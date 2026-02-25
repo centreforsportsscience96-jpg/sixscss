@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Registration Form - CSS</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: sans-serif; background-color: #f9fafb; }
+        .hidden { display: none !important; }
+        .fade-in { animation: fadeIn 0.5s; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+<div class="min-h-screen bg-gray-50 py-10 px-4">
+    <div class="max-w-3xl mx-auto bg-white rounded-2xl shadow-lg overflow-hidden">
+        
+        <div class="bg-blue-600 p-8 text-white">
+            <h1 class="text-3xl font-bold tracking-tight">Registration Form - CSS</h1>
+            <p class="mt-2 text-blue-100">Professional registration for Athletes, Interns, and Visitors.</p>
+        </div>
+
+        <form action="submit_data.php" method="POST" class="p-8 space-y-8">
+            
+            <section>
+                <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2 border-b pb-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-blue-600"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                    Basic Information
+                </h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 ml-1">Full Name</label>
+                        <input required type="text" name="fullName" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="John Doe">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 ml-1">Date of Birth</label>
+                        <input required type="date" name="dob" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 ml-1">Gender</label>
+                        <select required name="gender" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                            <option value="">Select Gender</option>
+                            <option value="Male">Male</option>
+                            <option value="Female">Female</option>
+                            <option value="Non-binary">Other</option>
+                            <option value="Prefer not to say">Prefer not to say</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 ml-1">Phone Number</label>
+                        <div class="flex gap-2">
+                             <div class="flex items-center justify-center bg-gray-100 border border-gray-300 rounded-lg px-3 mt-1 text-gray-600 font-medium">+91</div>
+                             <input required type="tel" name="phone" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="9876543210">
+                        </div>
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="block text-sm font-medium text-gray-700 ml-1">Email Address</label>
+                        <input required type="email" name="email" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="john@example.com">
+                        <p class="text-xs text-blue-600 mt-1 ml-1 italic font-medium">(All reports & analytics will be sent here)</p>
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="block text-sm font-medium text-gray-700 ml-1">Residential Address</label>
+                        <textarea required name="address" rows="2" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="House No, Street Name"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 ml-1">State</label>
+                        <select required name="state" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                            <option value="">Select State</option>
+                            <option>Andhra Pradesh</option><option>Arunachal Pradesh</option><option>Assam</option><option>Bihar</option><option>Chhattisgarh</option><option>Goa</option><option>Gujarat</option><option>Haryana</option><option>Himachal Pradesh</option><option>Jharkhand</option><option>Karnataka</option><option>Kerala</option><option>Madhya Pradesh</option><option>Maharashtra</option><option>Manipur</option><option>Meghalaya</option><option>Mizoram</option><option>Nagaland</option><option>Odisha</option><option>Punjab</option><option>Rajasthan</option><option>Sikkim</option><option>Tamil Nadu</option><option>Telangana</option><option>Tripura</option><option>Uttar Pradesh</option><option>Uttarakhand</option><option>West Bengal</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 ml-1">Postal Code</label>
+                        <input required type="text" name="postalCode" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="6 digits">
+                    </div>
+                </div>
+            </section>
+
+            <section class="bg-blue-50 p-6 rounded-xl border border-blue-100">
+                <h2 class="text-lg font-semibold text-blue-900 mb-4">Registration Type</h2>
+                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                    <label class="flex items-center justify-center gap-2 p-4 rounded-xl border-2 cursor-pointer bg-white hover:border-blue-400 transition-all text-sm">
+                        <input type="radio" name="category" value="athlete" onclick="showSection('athlete')" class="w-4 h-4 text-blue-600">
+                        <span class="font-medium text-gray-700">Athlete</span>
+                    </label>
+                    <label class="flex items-center justify-center gap-2 p-4 rounded-xl border-2 cursor-pointer bg-white hover:border-blue-400 transition-all text-sm">
+                        <input type="radio" name="category" value="intern" onclick="showSection('intern')" class="w-4 h-4 text-blue-600">
+                        <span class="font-medium text-gray-700">Intern</span>
+                    </label>
+                    <label class="flex items-center justify-center gap-2 p-4 rounded-xl border-2 cursor-pointer bg-white hover:border-blue-400 transition-all text-sm">
+                        <input type="radio" name="category" value="visitor" onclick="showSection('visitor')" class="w-4 h-4 text-blue-600">
+                        <span class="font-medium text-gray-700">Visitor</span>
+                    </label>
+                    <label class="flex items-center justify-center gap-2 p-4 rounded-xl border-2 cursor-pointer bg-white hover:border-blue-400 transition-all text-sm">
+                        <input type="radio" name="category" value="special_athlete" onclick="showSection('special_athlete')" class="w-4 h-4 text-blue-600">
+                        <span class="font-medium text-gray-700">Special Athlete</span>
+                    </label>                    
+                </div>
+            </section>
+
+            <div id="athlete-section" class="hidden fade-in">
+                <h2 class="text-xl font-bold text-gray-800 mb-4 border-b pb-2">Athlete Details</h2>
+                <div class="grid grid-cols-1 gap-6">
+                    <div id="sport-container">
+                        <label class="block text-sm font-medium text-gray-700">Type of Sport</label>
+                        <select name="sportType" id="sportSelect" onchange="toggleOther('sportSelect', 'sportOther')" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
+                            <option value="">Select Sport</option>
+                            <option>Football</option><option>Cricket</option><option>Basketball</option><option>Tennis</option><option>Badminton</option><option>Volleyball</option><option>Hockey</option><option>Swimming</option><option>Athletics</option><option>Boxing</option><option>Wrestling</option><option>Martial Arts</option><option>Cycling</option><option>Golf</option><option>Table Tennis</option><option>Kabaddi</option><option>Kho-Kho</option><option>Rugby</option><option>Baseball</option><option>Squash</option><option>Rowing</option><option>Gymnastics</option><option>Weightlifting</option><option>Shooting</option><option>Archery</option><option>Judo</option><option>Taekwondo</option><option>Karate</option><option>MMA</option><option>Triathlon</option><option>Marathon</option><option>Handball</option><option>Water Polo</option><option>Other</option>
+                        </select>
+                        <div id="sportOther" class="hidden mt-2 animate-in zoom-in duration-200">
+                            <input type="text" name="otherSport" placeholder="Specify sport name" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Purpose of Visit</label>
+                        <select name="purpose" id="purposeSelect" onchange="toggleOther('purposeSelect', 'purposeOther')" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
+                            <option value="">Select Purpose</option>
+                            <option>Physiotherapy</option><option>Nutrition</option><option>Strength and Conditioning</option><option>Psychology</option><option>Biomechanics</option><option>Consultancy Performance</option><option>Consultancy Injury</option><option>Other</option>
+                        </select>
+                        <div id="purposeOther" class="hidden mt-2 animate-in zoom-in duration-200">
+                            <input type="text" name="otherPurpose" placeholder="Please specify purpose" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="intern-section" class="hidden fade-in">
+                <h2 class="text-xl font-bold text-gray-800 mb-4 border-b pb-2">Academic Details</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="md:col-span-2">
+                        <label class="block text-sm font-medium text-gray-700">College / University</label>
+                        <select name="college" id="collegeSelect" onchange="toggleOther('collegeSelect', 'collegeOther')" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
+                            <option value="">Select College</option>
+                            <option>Hosmat College of Physiotherapy</option><option>Sanjay Gandhi Institute</option><option>R V College of Physiotherapy</option><option>Hillside College of Physiotherapy</option><option>Alvas College of Physiotherapy</option><option>Krupanidha College of Physiotherapy</option><option>Manjunatha College of Physiotherapy</option><option>The Oxford College of Physiotherapy</option><option>Tripura Institute of Paramedical science</option><option>Acharya Institute</option><option>Columbia College</option><option>Other</option>
+                        </select>
+                        <div id="collegeOther" class="hidden mt-2 animate-in zoom-in duration-200">
+                            <input type="text" name="otherCollege" placeholder="Enter college name" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Type of Course</label>
+                        <select name="courseType" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
+                            <option value="">Select Course</option>
+                            <option>Bachelors degree (BPT)</option><option>Masters degree (MPT)</option><option>Clinical</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Degree Year</label>
+                        <select name="degreeYear" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
+                            <option value="">Select Year</option>
+                            <option>1st Year</option><option>2nd Year</option><option>3rd Year</option><option>4th Year</option><option>Final Year</option><option>Post-Graduate</option><option>Internship Phase</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="mt-6 pt-6 border-t border-gray-200">
+                    <p class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">Internship Coordinator Details</p>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-gray-50 p-4 rounded-xl border border-gray-100">
+                        <input type="text" name="coordinatorName" placeholder="Name" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                        <input type="tel" name="coordinatorPhone" placeholder="Phone" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                        <input type="email" name="coordinatorEmail" placeholder="Email" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                    </div>
+                </div>
+            </div>
+
+            <div id="visitor-section" class="hidden fade-in">
+                <h2 class="text-xl font-bold text-gray-800 mb-4 border-b pb-2">Visitor Details</h2>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Purpose of Visit</label>
+                    <select name="visitorPurpose" id="visitorPurposeSelect" onchange="toggleOther('visitorPurposeSelect', 'visitorPurposeOther')" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
+                        <option value="">Select Purpose</option>
+                        <option>Physiotherapy</option><option>Nutrition</option><option>Strength and Conditioning</option><option>Psychology</option><option>Biomechanics</option><option>Consultancy Performance</option><option>Consultancy Injury</option><option>Other</option>
+                    </select>
+                    <div id="visitorPurposeOther" class="hidden mt-2 animate-in zoom-in duration-200">
+                        <input type="text" name="otherVisitorPurpose" placeholder="Type purpose here..." class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                    </div>
+                </div>
+            </div>
+
+            <div class="pt-6 border-t">
+                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-xl shadow-lg transition-all">
+                    Submit Registration
+                </button>
+            </div>
+
+        </form>
+    </div>
+</div>
+
+<script>
+    // Updated function to handle logic for Special Athletes
+    function showSection(type) {
+        // Hide all major sections first
+        document.getElementById('athlete-section').classList.add('hidden');
+        document.getElementById('intern-section').classList.add('hidden');
+        document.getElementById('visitor-section').classList.add('hidden');
+        
+        // Check if the selection is either 'athlete' or 'special_athlete'
+        if (type === 'athlete' || type === 'special_athlete') {
+            document.getElementById('athlete-section').classList.remove('hidden');
+            
+            // If it is 'special_athlete', hide the Sport Type container. Otherwise, show it.
+            if (type === 'special_athlete') {
+                document.getElementById('sport-container').classList.add('hidden');
+            } else {
+                document.getElementById('sport-container').classList.remove('hidden');
+            }
+        } else {
+            // For intern and visitor
+            document.getElementById(type + '-section').classList.remove('hidden');
+        }
+    }
+
+    function toggleOther(selectId, inputDivId) {
+        var selectElement = document.getElementById(selectId);
+        var inputDiv = document.getElementById(inputDivId);
+        
+        if (selectElement.value === 'Other') {
+            inputDiv.classList.remove('hidden');
+        } else {
+            inputDiv.classList.add('hidden');
+        }
+    }
+</script>
+
+</body>
+</html>

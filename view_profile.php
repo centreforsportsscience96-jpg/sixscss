@@ -1,0 +1,192 @@
+<?php
+session_start();
+
+// SECURITY KICK-OUT
+if (!isset($_SESSION['is_logged_in'])) {
+    header("Location: login.html");
+    exit;
+}
+
+// DATABASE CONNECTION
+$servername = "localhost";
+$username = "ilitmysport_admin"; 
+$password = "CSSsixs@123";        
+$dbname = "ilitmysport_sportdb";    
+
+$conn = new mysqli($servername, $username, $password, $dbname);
+if ($conn->connect_error) { die("Database Connection Failed."); }
+
+// GET THE PROFILE ID FROM THE URL
+$profile_id = $_GET['id'] ?? 0;
+$profile_data = null;
+
+if ($profile_id > 0) {
+    $stmt = $conn->prepare("SELECT * FROM registrations WHERE id = ?");
+    $stmt->bind_param("i", $profile_id);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    
+    if ($result->num_rows > 0) {
+        $profile_data = $result->fetch_assoc();
+    }
+    $stmt->close();
+}
+?>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>View Profile - I Lit My Sport</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: white; font-family: sans-serif; }
+    </style>
+</head>
+<body class="flex flex-col h-screen overflow-hidden">
+
+    <header class="bg-gray-800 border-b border-gray-700 p-4 flex items-center justify-between shadow-md z-10">
+        <div class="flex items-center gap-4">
+            <button onclick="history.back()" class="bg-gray-700 hover:bg-gray-600 text-gray-300 hover:text-white px-4 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2 border border-gray-600">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                Back to Dashboard
+            </button>
+            <div class="text-lg font-bold tracking-wider flex items-center gap-2 border-l border-gray-600 pl-4 ml-2">
+                <span class="text-blue-500">⚡</span> Digital Record
+            </div>
+        </div>
+        <div class="text-xs text-gray-500">
+            Record ID: #<?php echo str_pad($profile_id, 5, '0', STR_PAD_LEFT); ?>
+        </div>
+    </header>
+
+    <main class="flex-1 overflow-y-auto p-6 md:p-10">
+        <div class="max-w-5xl mx-auto">
+            
+            <?php if ($profile_data): ?>
+                
+                <?php
+                    // Set up badge colors and formatting based on category
+                    $cat = $profile_data['category'];
+                    $badge_class = "bg-gray-500/20 text-gray-400 border-gray-500/50";
+                    if ($cat == 'athlete') $badge_class = "bg-blue-500/20 text-blue-400 border-blue-500/50";
+                    if ($cat == 'special_athlete') $badge_class = "bg-purple-500/20 text-purple-400 border-purple-500/50";
+                    if ($cat == 'intern') $badge_class = "bg-yellow-500/20 text-yellow-400 border-yellow-500/50";
+                    if ($cat == 'visitor') $badge_class = "bg-green-500/20 text-green-400 border-green-500/50";
+                    
+                    $display_category = ucwords(str_replace('_', ' ', $cat));
+                ?>
+
+                <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-xl p-8 mb-8 flex flex-col md:flex-row items-center gap-8 relative overflow-hidden">
+                    <div class="absolute top-0 right-0 w-64 h-64 bg-blue-600 rounded-full blur-[100px] opacity-10 pointer-events-none"></div>
+                    
+                    <div class="w-32 h-32 rounded-full bg-gray-700 border-4 border-gray-600 flex items-center justify-center text-5xl text-gray-400 shadow-inner">
+                        <?php echo strtoupper(substr($profile_data['full_name'], 0, 1)); ?>
+                    </div>
+                    
+                    <div class="flex-1 text-center md:text-left">
+                        <div class="flex flex-col md:flex-row md:items-center gap-3 mb-2">
+                            <h1 class="text-4xl font-extrabold text-white"><?php echo htmlspecialchars($profile_data['full_name']); ?></h1>
+                            <span class="inline-block px-3 py-1 rounded-full text-xs font-bold border uppercase tracking-wider <?php echo $badge_class; ?>">
+                                <?php echo $display_category; ?>
+                            </span>
+                        </div>
+                        <p class="text-gray-400 flex items-center justify-center md:justify-start gap-4">
+                            <span>📱 <?php echo htmlspecialchars($profile_data['phone']); ?></span>
+                            <span>✉️ <?php echo htmlspecialchars($profile_data['email']); ?></span>
+                        </p>
+                    </div>
+                    
+                    <div class="text-center md:text-right">
+                        <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">Registered On</p>
+                        <p class="text-sm font-medium text-gray-300 bg-gray-900 px-4 py-2 rounded-lg border border-gray-700">
+                            <?php echo date('M j, Y - g:i A', strtotime($profile_data['reg_date'])); ?>
+                        </p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    
+                    <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg p-6">
+                        <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4 flex items-center gap-2">
+                            <span class="text-blue-400">👤</span> Personal Details
+                        </h2>
+                        <div class="space-y-4">
+                            <div class="flex justify-between border-b border-gray-700/50 pb-2">
+                                <span class="text-gray-400 text-sm">Date of Birth</span>
+                                <span class="text-white font-medium"><?php echo date('F j, Y', strtotime($profile_data['dob'])); ?></span>
+                            </div>
+                            <div class="flex justify-between border-b border-gray-700/50 pb-2">
+                                <span class="text-gray-400 text-sm">Gender</span>
+                                <span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['gender']); ?></span>
+                            </div>
+                            <div class="flex flex-col border-b border-gray-700/50 pb-2">
+                                <span class="text-gray-400 text-sm mb-1">Residential Address</span>
+                                <span class="text-white font-medium"><?php echo nl2br(htmlspecialchars($profile_data['address'])); ?></span>
+                                <span class="text-gray-300 text-sm mt-1"><?php echo htmlspecialchars($profile_data['state']); ?>, <?php echo htmlspecialchars($profile_data['postal_code']); ?></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg p-6">
+                        <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4 flex items-center gap-2">
+                            <span class="text-blue-400">🎯</span> Visit Information
+                        </h2>
+                        
+                        <div class="space-y-4">
+                            <?php if ($cat == 'athlete' || $cat == 'special_athlete'): ?>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2">
+                                    <span class="text-gray-400 text-sm">Primary Purpose</span>
+                                    <span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['visit_purpose']); ?></span>
+                                </div>
+                                <?php if (!empty($profile_data['sport_type'])): ?>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2">
+                                    <span class="text-gray-400 text-sm">Sport</span>
+                                    <span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['sport_type']); ?></span>
+                                </div>
+                                <?php endif; ?>
+                            <?php endif; ?>
+
+                            <?php if ($cat == 'intern'): ?>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2">
+                                    <span class="text-gray-400 text-sm">University/College</span>
+                                    <span class="text-white font-medium text-right"><?php echo htmlspecialchars($profile_data['college']); ?></span>
+                                </div>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2">
+                                    <span class="text-gray-400 text-sm">Course</span>
+                                    <span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['course_type']); ?> (<?php echo htmlspecialchars($profile_data['degree_year']); ?>)</span>
+                                </div>
+                                <div class="mt-4 bg-gray-900 p-4 rounded-lg border border-gray-700">
+                                    <p class="text-xs text-gray-500 uppercase tracking-wider mb-2">Coordinator Contact</p>
+                                    <p class="text-sm text-gray-300">👤 <?php echo htmlspecialchars($profile_data['coord_name']); ?></p>
+                                    <p class="text-sm text-gray-300">📱 <?php echo htmlspecialchars($profile_data['coord_phone']); ?></p>
+                                    <p class="text-sm text-gray-300">✉️ <?php echo htmlspecialchars($profile_data['coord_email']); ?></p>
+                                </div>
+                            <?php endif; ?>
+
+                            <?php if ($cat == 'visitor'): ?>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2">
+                                    <span class="text-gray-400 text-sm">Purpose of Visit</span>
+                                    <span class="text-white font-medium text-right"><?php echo htmlspecialchars($profile_data['visit_purpose']); ?></span>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </div>
+
+            <?php else: ?>
+                <div class="bg-gray-800 border border-red-500/50 rounded-2xl p-10 text-center shadow-xl">
+                    <div class="w-20 h-20 bg-red-500/20 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4 text-4xl">!</div>
+                    <h2 class="text-2xl font-bold text-white mb-2">Record Not Found</h2>
+                    <p class="text-gray-400">The requested profile ID does not exist in the database.</p>
+                </div>
+            <?php endif; ?>
+
+        </div>
+    </main>
+</body>
+</html>
+<?php 
+if (isset($conn)) $conn->close(); 
+?>

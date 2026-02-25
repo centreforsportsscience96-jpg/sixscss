@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Centre for Sports Science</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; font-family: sans-serif; }
+        .role-card { cursor: pointer; transition: all 0.2s; }
+        .role-card:hover { border-color: #3b82f6; background-color: #1e293b; }
+        .role-card.selected { border-color: #3b82f6; background-color: rgba(59, 130, 246, 0.1); box-shadow: 0 0 15px rgba(59, 130, 246, 0.1); }
+        .fade-in { animation: fadeIn 0.4s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="text-white min-h-screen flex items-center justify-center p-4">
+
+    <div class="bg-gray-800/50 backdrop-blur-lg p-6 md:p-8 rounded-3xl shadow-2xl w-full max-w-5xl flex flex-col md:flex-row gap-8 border border-gray-700">
+        
+        <div class="w-full md:w-1/2">
+            <div class="mb-6">
+                <a href="index.html" class="text-sm text-gray-400 hover:text-white flex items-center gap-1 mb-2">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg> Back to Home
+                </a>
+                <h2 class="text-3xl font-bold">Welcome Back</h2>
+                <p class="text-gray-400 text-sm mt-1">Choose your account type to continue.</p>
+            </div>
+            
+            <div class="grid grid-cols-1 gap-3 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
+                <div onclick="selectRole('Super Admin')" id="btn-Super Admin" class="role-card p-4 rounded-xl border border-gray-600 bg-gray-800 flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-full bg-purple-500/20 flex items-center justify-center text-purple-400 text-xl">⚡</div>
+                    <div>
+                        <div class="font-bold text-lg">Super Admin</div>
+                        <div class="text-xs text-gray-400">Full System Control</div>
+                    </div>
+                </div>
+
+                <div onclick="selectRole('Admin')" id="btn-Admin" class="role-card p-4 rounded-xl border border-gray-600 bg-gray-800 flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-400 text-xl">🛡️</div>
+                    <div>
+                        <div class="font-bold text-lg">Admin</div>
+                        <div class="text-xs text-gray-400">Management Dashboard</div>
+                    </div>
+                </div>
+
+                <div onclick="selectRole('Specialist')" id="btn-Specialist" class="role-card p-4 rounded-xl border border-gray-600 bg-gray-800 flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-full bg-green-500/20 flex items-center justify-center text-green-400 text-xl">🩺</div>
+                    <div>
+                        <div class="font-bold text-lg">Specialist</div>
+                        <div class="text-xs text-gray-400">Physio, Nutrition & Science</div>
+                    </div>
+                </div>
+
+                <div onclick="selectRole('Interns')" id="btn-Interns" class="role-card p-4 rounded-xl border border-gray-600 bg-gray-800 flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-full bg-yellow-500/20 flex items-center justify-center text-yellow-400 text-xl">🎓</div>
+                    <div>
+                        <div class="font-bold text-lg">Intern</div>
+                        <div class="text-xs text-gray-400">Learning & Reports</div>
+                    </div>
+                </div>
+
+                <div onclick="selectRole('Athlete')" id="btn-Athlete" class="role-card p-4 rounded-xl border border-gray-600 bg-gray-800 flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-full bg-red-500/20 flex items-center justify-center text-red-400 text-xl">🏃</div>
+                    <div>
+                        <div class="font-bold text-lg">Athlete</div>
+                        <div class="text-xs text-gray-400">My Performance Data</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="w-full md:w-1/2 flex flex-col justify-center bg-gray-900/50 rounded-2xl p-8 border border-gray-700 relative overflow-hidden">
+            
+            <div id="login-placeholder" class="text-center text-gray-500 py-12 flex flex-col items-center">
+                <div class="w-16 h-16 bg-gray-800 rounded-full flex items-center justify-center mb-4">
+                    <svg class="w-8 h-8 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"></path></svg>
+                </div>
+                <p class="text-lg">Select your role from the list <br>to access your secure login.</p>
+            </div>
+
+            <form id="login-form" class="hidden space-y-6 relative z-10" action="admin_login.php" method="POST">
+                
+                <div class="border-b border-gray-700 pb-4 mb-4">
+                    <p class="text-gray-400 text-xs uppercase tracking-wider font-semibold">Logging in as</p>
+                    <h3 id="role-display" class="text-2xl font-bold text-blue-400">...</h3>
+                </div>
+
+                <input type="hidden" name="role" id="role-input">
+
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-300 mb-1 ml-1">Username / Email ID</label>
+                        <input required type="text" name="username" class="w-full bg-gray-800 border border-gray-600 rounded-xl p-4 text-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none transition" placeholder="Enter your ID">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-300 mb-1 ml-1">Password</label>
+                        <input required type="password" name="password" class="w-full bg-gray-800 border border-gray-600 rounded-xl p-4 text-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none transition" placeholder="••••••••">
+                    </div>
+                </div>
+
+                <div class="pt-2">
+                    <button type="submit" class="w-full bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-500 hover:to-blue-600 text-white font-bold py-4 rounded-xl transition-all shadow-lg shadow-blue-500/25 flex items-center justify-center gap-2">
+                        <span>Access Dashboard</span>
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                    </button>
+                </div>
+
+                <div class="text-center">
+                    <a href="#" class="text-xs text-gray-500 hover:text-blue-400 transition">Forgot your password?</a>
+                </div>
+            </form>
+
+        </div>
+    </div>
+
+    <script>
+        function selectRole(role) {
+            // 1. Remove 'selected' class from all buttons
+            document.querySelectorAll('.role-card').forEach(btn => btn.classList.remove('selected'));
+            
+            // 2. Add 'selected' class to the clicked button
+            document.getElementById('btn-' + role).classList.add('selected');
+
+            // 3. Hide placeholder and show form with animation
+            const placeholder = document.getElementById('login-placeholder');
+            const form = document.getElementById('login-form');
+            
+            placeholder.classList.add('hidden');
+            form.classList.remove('hidden');
+            form.classList.add('fade-in');
+
+            // 4. Update the text and hidden input value
+            document.getElementById('role-display').innerText = role;
+            document.getElementById('role-input').value = role;
+        }
+    </script>
+
+</body>
+</html>

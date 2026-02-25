@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Centre for Sports Science - Welcome</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom Shapes for the blue background effect */
+        .blob-shape {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 55%;
+            height: 100%;
+            background: linear-gradient(135deg, #2563eb 0%, #1e40af 100%);
+            clip-path: ellipse(80% 100% at 75% 50%);
+            z-index: -1;
+            display: none; /* Hidden on mobile */
+        }
+        @media (min-width: 768px) {
+            .blob-shape { display: block; }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white font-sans overflow-x-hidden relative h-screen">
+
+    <div class="blob-shape"></div>
+
+    <nav class="flex justify-between items-center p-6 max-w-7xl mx-auto relative z-10">
+        <div class="text-2xl font-bold tracking-wider flex items-center gap-2">
+            <span class="text-blue-500 text-3xl">⚡</span> CENTRE FOR SPORTS  SCIENCE
+        </div>
+        <div class="hidden md:flex gap-8 items-center text-gray-300 font-medium">
+            <a href="#" class="hover:text-blue-400 transition">Home</a>
+            <a href="#" class="hover:text-blue-400 transition">Services</a>
+            <a href="#" class="hover:text-blue-400 transition">About</a>
+            <a href="login.html" class="px-6 py-2 border border-blue-500 text-blue-500 rounded-full hover:bg-blue-600 hover:text-white transition font-bold">
+                Log In
+            </a>
+        </div>
+        <a href="login.html" class="md:hidden text-blue-400 font-bold">Login</a>
+    </nav>
+
+    <div class="max-w-7xl mx-auto px-6 flex flex-col md:flex-row items-center mt-10 md:mt-20 relative z-10">
+        
+        <div class="md:w-1/2 space-y-8">
+            <h1 class="text-5xl md:text-7xl font-extrabold leading-tight">
+                Unlock Your <br>
+                <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-blue-600">Performance</span>
+            </h1>
+            <p class="text-gray-400 text-lg max-w-lg leading-relaxed">
+                The ultimate athlete management platform. Track progress, manage internships, and optimize sports science data in one secure cloud environment.
+            </p>
+            
+            <div class="flex flex-col sm:flex-row gap-4">
+                <a href="register.html" class="bg-blue-600 px-8 py-4 rounded-full text-white font-bold hover:bg-blue-700 transition shadow-lg shadow-blue-500/30 text-center">
+                    Register Now
+                </a>
+                <a href="#" class="px-8 py-4 rounded-full border border-gray-600 hover:border-white transition text-center">
+                    Learn More
+                </a>
+            </div>
+            
+            <div class="flex items-center gap-4 text-sm text-gray-500">
+                <div class="flex -space-x-2">
+                    <div class="w-8 h-8 rounded-full bg-gray-700 border-2 border-gray-900"></div>
+                    <div class="w-8 h-8 rounded-full bg-gray-600 border-2 border-gray-900"></div>
+                    <div class="w-8 h-8 rounded-full bg-gray-500 border-2 border-gray-900"></div>
+                </div>
+                <p>Join 500+ Athletes & Specialists</p>
+            </div>
+        </div>
+
+        <div class="md:w-1/2 flex justify-center mt-12 md:mt-0 relative">
+            <div class="absolute w-96 h-96 bg-blue-500 rounded-full blur-[100px] opacity-20 -z-10"></div>
+            
+            <div class="relative w-80 h-[450px] bg-gray-800 rounded-3xl shadow-2xl border border-gray-700 overflow-hidden group">
+                <div class="absolute inset-0 bg-gradient-to-b from-gray-700 to-gray-900"></div>
+                
+                <div class="absolute inset-0 flex flex-col items-center justify-center text-gray-500">
+                    <svg class="w-24 h-24 mb-4 text-blue-500 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
+                    <p class="font-medium">Athlete Profile</p>
+                </div>
+
+                <div class="absolute bottom-6 left-6 right-6 bg-gray-900/90 backdrop-blur p-4 rounded-xl border border-gray-700">
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="text-xs text-gray-400">Performance</span>
+                        <span class="text-xs text-green-400">+12%</span>
+                    </div>
+                    <div class="w-full bg-gray-700 h-2 rounded-full">
+                        <div class="bg-blue-500 h-2 rounded-full w-3/4"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</body>
+</html>
