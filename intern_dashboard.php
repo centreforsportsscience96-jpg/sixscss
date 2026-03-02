@@ -87,8 +87,17 @@ if ($reg_id) {
         ?>
                 <div class="max-w-4xl space-y-6">
                     <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 flex flex-col md:flex-row items-center gap-6">
-                        <div class="w-20 h-20 rounded-full bg-yellow-600/20 border-2 border-yellow-500/50 flex items-center justify-center text-2xl font-bold text-yellow-400">
-                            <?php echo strtoupper(substr($r['full_name'] ?? '?', 0, 1)); ?>
+                        <div class="w-20 h-20 rounded-full bg-yellow-600/20 border-2 border-yellow-500/50 flex items-center justify-center text-2xl font-bold text-yellow-400 overflow-hidden flex-shrink-0 relative">
+                            <?php
+                            $id_photo = trim($r['photo_path'] ?? '');
+                            $id_photo_url = $id_photo ? htmlspecialchars($id_photo, ENT_QUOTES, 'UTF-8') : '';
+                            $id_initial = strtoupper(substr($r['full_name'] ?? '?', 0, 1));
+                            if ($id_photo_url): ?>
+                            <img src="<?php echo $id_photo_url; ?>" alt="" class="w-full h-full object-cover" onerror="this.style.display='none'; var f=document.getElementById('internDashPhotoFallback'); if(f) f.style.display='flex';">
+                            <span id="internDashPhotoFallback" class="absolute inset-0 rounded-full bg-yellow-600/20 flex items-center justify-center text-2xl font-bold text-yellow-400" style="display:none;"><?php echo $id_initial; ?></span>
+                            <?php else: ?>
+                            <span><?php echo $id_initial; ?></span>
+                            <?php endif; ?>
                         </div>
                         <div class="flex-1 text-center md:text-left">
                             <h2 class="text-xl font-bold text-white"><?php echo htmlspecialchars($r['full_name'] ?? '—'); ?></h2>
@@ -157,7 +166,15 @@ if ($reg_id) {
                     <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
                         <h3 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Documents</h3>
                         <dl class="space-y-2 text-sm">
-                            <div class="flex justify-between"><dt class="text-gray-500">Photo</dt><dd class="text-white"><?php echo !empty($r['photo_path']) ? basename($r['photo_path']) : '—'; ?></dd></div>
+                            <div class="flex justify-between items-center"><dt class="text-gray-500">Photo</dt><dd class="text-white flex items-center gap-2"><?php
+                            if (!empty($r['photo_path'])) {
+                                $id_pv = htmlspecialchars($r['photo_path'], ENT_QUOTES);
+                                $id_pv_initial = htmlspecialchars(strtoupper(substr($r['full_name'] ?? '?', 0, 1)));
+                                echo "<a href='" . $id_pv . "' target='_blank' class='flex items-center gap-2'><span class='relative w-12 h-12 rounded-full bg-gray-700 border border-gray-600 overflow-hidden flex-shrink-0'><img src='" . $id_pv . "' alt='' class='w-full h-full object-cover' onerror=\"this.style.display='none'; var s=this.nextElementSibling; if(s) s.style.display='flex';\" /><span class='absolute inset-0 rounded-full bg-gray-700 flex items-center justify-center text-lg font-bold text-gray-400' style='display:none'>" . $id_pv_initial . "</span></span><span>" . htmlspecialchars(basename($r['photo_path'])) . "</span></a>";
+                            } else {
+                                echo '—';
+                            }
+                            ?></dd></div>
                             <div class="flex justify-between"><dt class="text-gray-500">NOC</dt><dd class="text-white"><?php echo !empty($r['noc_path']) ? basename($r['noc_path']) : (!empty($r['noc_brought']) ? 'Brought along' : '—'); ?></dd></div>
                         </dl>
                     </div>

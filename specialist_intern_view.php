@@ -128,8 +128,17 @@ if ($id > 0) {
             ?>
                 <div class="max-w-4xl space-y-6">
                     <div class="bg-gray-800 border border-gray-700 rounded-2xl p-8 flex flex-col md:flex-row items-center gap-6">
-                        <div class="w-24 h-24 rounded-full bg-green-600/20 border-2 border-green-500/50 flex items-center justify-center text-3xl font-bold text-green-400">
-                            <?php echo strtoupper(substr($d['full_name'] ?? '?', 0, 1)); ?>
+                        <div class="w-24 h-24 rounded-full bg-green-600/20 border-2 border-green-500/50 flex items-center justify-center text-3xl font-bold text-green-400 overflow-hidden flex-shrink-0 relative">
+                            <?php
+                            $sp_photo = trim($d['photo_path'] ?? '');
+                            $sp_photo_url = $sp_photo ? htmlspecialchars($sp_photo, ENT_QUOTES, 'UTF-8') : '';
+                            $sp_initial = strtoupper(substr($d['full_name'] ?? '?', 0, 1));
+                            if ($sp_photo_url): ?>
+                            <img src="<?php echo $sp_photo_url; ?>" alt="" class="w-full h-full object-cover" onerror="this.style.display='none'; var f=document.getElementById('specInternPhotoFallback'); if(f) f.style.display='flex';">
+                            <span id="specInternPhotoFallback" class="absolute inset-0 rounded-full bg-green-600/20 flex items-center justify-center text-3xl font-bold text-green-400" style="display:none;"><?php echo $sp_initial; ?></span>
+                            <?php else: ?>
+                            <span><?php echo $sp_initial; ?></span>
+                            <?php endif; ?>
                         </div>
                         <div class="flex-1 text-center md:text-left">
                             <h2 class="text-2xl font-bold text-white"><?php echo htmlspecialchars($d['full_name'] ?? '—'); ?></h2>
@@ -183,7 +192,15 @@ if ($id > 0) {
                     <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
                         <h3 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Documents & Verification</h3>
                         <dl class="space-y-2 text-sm">
-                            <div class="flex justify-between"><dt class="text-gray-400">Photo</dt><dd class="text-white"><?php echo !empty($d['photo_path']) ? basename($d['photo_path']) : '—'; ?></dd></div>
+                            <div class="flex justify-between items-center"><dt class="text-gray-400">Photo</dt><dd class="text-white flex items-center gap-2"><?php
+                            if (!empty($d['photo_path'])) {
+                                $pv = htmlspecialchars($d['photo_path'], ENT_QUOTES);
+                                $pv_initial = htmlspecialchars(strtoupper(substr($d['full_name'] ?? '?', 0, 1)));
+                                echo "<a href='" . $pv . "' target='_blank' class='flex items-center gap-2'><span class='relative w-12 h-12 rounded-full bg-gray-700 border border-gray-600 overflow-hidden flex-shrink-0'><img src='" . $pv . "' alt='' class='w-full h-full object-cover' onerror=\"this.style.display='none'; var s=this.nextElementSibling; if(s) s.style.display='flex';\" /><span class='absolute inset-0 rounded-full bg-gray-700 flex items-center justify-center text-lg font-bold text-gray-400' style='display:none'>" . $pv_initial . "</span></span><span>" . htmlspecialchars(basename($d['photo_path'])) . "</span></a>";
+                            } else {
+                                echo '—';
+                            }
+                            ?></dd></div>
                             <div class="flex justify-between"><dt class="text-gray-400">NOC</dt><dd class="text-white"><?php echo !empty($d['noc_path']) ? basename($d['noc_path']) : (!empty($d['noc_brought']) ? 'Brought along' : '—'); ?></dd></div>
                             <?php if (isset($d['photo_verified']) || isset($d['noc_verified']) || isset($d['amount_paid'])): ?>
                             <div class="flex justify-between mt-2 pt-2 border-t border-gray-700"><dt class="text-gray-400">Photo verified</dt><dd class="text-white"><?php echo !empty($d['photo_verified']) ? 'Yes' : 'No'; ?></dd></div>

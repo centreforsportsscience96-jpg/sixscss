@@ -166,10 +166,14 @@ $cap_per_batch = 50;
                                     $noc_verified = !empty($row['noc_verified']);
                                     $amount_paid = $row['amount_paid'] ?? '';
                                     $batch_num = isset($row['batch_number']) && $row['batch_number'] !== null && $row['batch_number'] !== '' ? (int)$row['batch_number'] : null;
+                                    $adm_initial = strtoupper(substr($row['full_name'] ?? '?', 0, 1));
+                                    $adm_avatar = $photo_path
+                                        ? "<span class='inline-flex items-center gap-2'><span class='w-10 h-10 rounded-full bg-gray-700 border border-gray-600 overflow-hidden flex-shrink-0 relative inline-flex'><img src='" . htmlspecialchars($photo_path, ENT_QUOTES) . "' alt='' class='w-full h-full object-cover' onerror=\"this.style.display='none'; this.nextElementSibling.style.display='flex';\" /><span class='absolute inset-0 rounded-full bg-gray-700 flex items-center justify-center text-sm font-bold text-gray-400' style='display:none'>" . htmlspecialchars($adm_initial) . "</span></span>" . htmlspecialchars($row['full_name']) . "</span>"
+                                        : "<span class='inline-flex items-center gap-2'><span class='w-10 h-10 rounded-full bg-gray-700 border border-gray-600 flex items-center justify-center text-sm font-bold text-gray-400 flex-shrink-0'>" . htmlspecialchars($adm_initial) . "</span>" . htmlspecialchars($row['full_name']) . "</span>";
                                     echo "<tr class='hover:bg-gray-700/50 transition'>";
                                     echo "<td class='p-4 font-medium text-white'>" . ($batch_num ? 'Batch ' . $batch_num : '—') . "</td>";
                                     echo "<td class='p-4 font-mono text-yellow-400'>" . htmlspecialchars($row['batch_code'] ?? '—') . "</td>";
-                                    echo "<td class='p-4 font-bold text-white'>" . htmlspecialchars($row['full_name']) . "</td>";
+                                    echo "<td class='p-4 font-bold text-white'>" . $adm_avatar . "</td>";
                                     echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($aadhaar_display) . "</td>";
                                     echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($college) . "<br><span class='text-gray-500 text-xs'>" . htmlspecialchars($course) . "</span></td>";
                                     echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($row['phone']) . "<br><span class='text-xs'>" . htmlspecialchars($row['email']) . "</span></td>";
