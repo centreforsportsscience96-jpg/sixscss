@@ -1,0 +1,173 @@
+<?php
+session_start();
+
+if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Interns') {
+    header("Location: login.html");
+    exit;
+}
+
+$reg_id = (int) ($_SESSION['registration_id'] ?? 0);
+$registration = null;
+
+if ($reg_id) {
+    $servername = "localhost";
+    $username = "ilitmysport_admin";
+    $password = "CSSsixs@123";
+    $dbname = "ilitmysport_sportdb";
+
+    $conn = new mysqli($servername, $username, $password, $dbname);
+    if (!$conn->connect_error) {
+        $stmt = $conn->prepare("SELECT * FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");
+        if ($stmt) {
+            $stmt->bind_param("i", $reg_id);
+            if ($stmt->execute()) {
+                $res = $stmt->get_result();
+                if ($res) {
+                    $registration = $res->fetch_assoc();
+                }
+            }
+            $stmt->close();
+        }
+        $conn->close();
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Intern Dashboard - I Lit My Sport</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: white; font-family: sans-serif; }
+        ::-webkit-scrollbar { height: 8px; width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
+        <div class="p-6 border-b border-gray-700">
+            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
+                <span class="text-blue-500 text-2xl">⚡</span> CSS
+            </div>
+            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-yellow-400 font-bold">Intern</span></p>
+        </div>
+        <nav class="p-4 space-y-2 flex-1">
+            <a href="intern_dashboard.php" class="block px-4 py-3 bg-yellow-600/20 border border-yellow-500/50 text-yellow-400 rounded-lg font-medium transition">🏠 Dashboard</a>
+            <a href="intern_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 Attendance</a>
+            <a href="intern_rules.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📜 Rules &amp; Regulations</a>
+        </nav>
+        <div class="p-4 border-t border-gray-700">
+            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col overflow-hidden">
+        <header class="bg-gray-800 border-b border-gray-700 p-4 flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <span class="text-blue-500 text-2xl">⚡</span>
+                <span class="font-bold">Centre for Sports Science</span>
+            </div>
+        </header>
+
+        <div class="flex-1 overflow-y-auto p-6 md:p-8 max-w-4xl">
+        <div class="flex items-center gap-3 mb-6">
+            <div class="w-12 h-12 rounded-full bg-yellow-500/20 flex items-center justify-center text-yellow-400 text-2xl">🎓</div>
+            <div>
+                <h1 class="text-2xl font-bold text-white">Intern Dashboard</h1>
+                <p class="text-gray-400 text-sm">Your learning &amp; reports workspace</p>
+            </div>
+        </div>
+
+        <?php if ($registration):
+            $r = $registration;
+            $batch_display = (isset($r['batch_number']) && $r['batch_number'] !== null && $r['batch_number'] !== '') ? 'Batch ' . (int)$r['batch_number'] : '—';
+        ?>
+                <div class="max-w-4xl space-y-6">
+                    <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 flex flex-col md:flex-row items-center gap-6">
+                        <div class="w-20 h-20 rounded-full bg-yellow-600/20 border-2 border-yellow-500/50 flex items-center justify-center text-2xl font-bold text-yellow-400">
+                            <?php echo strtoupper(substr($r['full_name'] ?? '?', 0, 1)); ?>
+                        </div>
+                        <div class="flex-1 text-center md:text-left">
+                            <h2 class="text-xl font-bold text-white"><?php echo htmlspecialchars($r['full_name'] ?? '—'); ?></h2>
+                            <p class="text-yellow-400 font-medium mt-1"><?php echo htmlspecialchars($batch_display); ?></p>
+                            <p class="text-gray-500 text-sm mt-1"><?php echo htmlspecialchars($r['batch_code'] ?? '—'); ?> · Registered <?php echo isset($r['reg_date']) ? date('M j, Y', strtotime($r['reg_date'])) : '—'; ?></p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
+                            <h3 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Personal Details</h3>
+                            <dl class="space-y-3 text-sm">
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Date of Birth</dt><dd class="text-white"><?php echo !empty($r['dob']) ? date('M j, Y', strtotime($r['dob'])) : '&#8212;'; ?></dd></div>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Gender</dt><dd class="text-white"><?php echo htmlspecialchars($r['gender'] ?? '—'); ?></dd></div>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Phone</dt><dd class="text-white"><?php echo htmlspecialchars($r['phone'] ?? '&#8212;'); ?></dd></div>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Email</dt><dd class="text-white"><?php echo htmlspecialchars($r['email'] ?? '—'); ?></dd></div>
+                                <div class="border-b border-gray-700/50 pb-2">
+                                    <dt class="text-gray-500 mb-1">Address</dt>
+                                    <dd class="text-white"><?php echo nl2br(htmlspecialchars($r['address'] ?? '—')); ?></dd>
+                                    <?php if (!empty($r['state']) || !empty($r['postal_code'])): ?>
+                                    <dd class="text-gray-400 text-xs mt-1"><?php echo htmlspecialchars(trim(($r['state'] ?? '') . ' ' . ($r['postal_code'] ?? ''))); ?></dd>
+                                    <?php endif; ?>
+                                </div>
+                                <?php if (!empty($r['aadhaar_number'])): $aad = preg_replace('/\D/', '', $r['aadhaar_number']); ?>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Aadhaar</dt><dd class="text-white">XXXX XXXX <?php echo htmlspecialchars(substr($aad, -4)); ?></dd></div>
+                                <?php endif; ?>
+                            </dl>
+                        </div>
+
+                        <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
+                            <h3 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Academic &amp; Internship</h3>
+                            <dl class="space-y-3 text-sm">
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">College</dt><dd class="text-white text-right"><?php echo htmlspecialchars($r['college'] ?? '&#8212;'); ?></dd></div>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Course</dt><dd class="text-white"><?php echo htmlspecialchars($r['course_type'] ?? '—'); ?></dd></div>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Degree Year</dt><dd class="text-white"><?php echo htmlspecialchars($r['degree_year'] ?? '—'); ?></dd></div>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Batch</dt><dd class="text-yellow-400 font-medium"><?php echo htmlspecialchars($batch_display); ?></dd></div>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Batch code</dt><dd class="text-white font-mono text-xs"><?php echo htmlspecialchars($r['batch_code'] ?? '&#8212;'); ?></dd></div>
+                                <div class="pt-2 border-t border-gray-700">
+                                    <dt class="text-gray-500 mb-2">Internship Coordinator</dt>
+                                    <dd class="text-white"><?php echo htmlspecialchars($r['coord_name'] ?? '—'); ?></dd>
+                                    <?php if (!empty($r['coord_phone']) || !empty($r['coord_email'])): ?>
+                                    <dd class="text-gray-400 text-xs mt-1"><?php echo htmlspecialchars($r['coord_phone'] ?? ''); ?> <?php echo !empty($r['coord_phone']) && !empty($r['coord_email']) ? '&middot;' : ''; ?> <?php echo htmlspecialchars($r['coord_email'] ?? ''); ?></dd>
+                                    <?php endif; ?>
+                                </div>
+                            </dl>
+                        </div>
+                    </div>
+
+                    <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
+                        <h3 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Payment</h3>
+                        <dl class="space-y-2 text-sm">
+                            <div class="flex justify-between"><dt class="text-gray-500">Mode of Payment</dt><dd class="text-white"><?php echo htmlspecialchars($r['payment_mode'] ?? '—'); ?></dd></div>
+                            <?php if (!empty($r['utr_no']) && ($r['payment_mode'] ?? '') === 'Online payment'): ?>
+                            <div class="flex justify-between"><dt class="text-gray-500">UTR No.</dt><dd class="text-white font-mono"><?php echo htmlspecialchars($r['utr_no']); ?></dd></div>
+                            <?php endif; ?>
+                        </dl>
+                    </div>
+
+                    <?php if (!empty(trim($r['reason_for_internship'] ?? ''))): ?>
+                    <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
+                        <h3 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Reason for joining internship</h3>
+                        <p class="text-gray-300 whitespace-pre-wrap"><?php echo nl2br(htmlspecialchars($r['reason_for_internship'])); ?></p>
+                    </div>
+                    <?php endif; ?>
+
+                    <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
+                        <h3 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Documents</h3>
+                        <dl class="space-y-2 text-sm">
+                            <div class="flex justify-between"><dt class="text-gray-500">Photo</dt><dd class="text-white"><?php echo !empty($r['photo_path']) ? basename($r['photo_path']) : '—'; ?></dd></div>
+                            <div class="flex justify-between"><dt class="text-gray-500">NOC</dt><dd class="text-white"><?php echo !empty($r['noc_path']) ? basename($r['noc_path']) : (!empty($r['noc_brought']) ? 'Brought along' : '—'); ?></dd></div>
+                        </dl>
+                    </div>
+                </div>
+        <?php else: ?>
+        <div class="bg-gray-800 border border-gray-700 rounded-2xl p-8 text-center text-gray-400">
+            <p>Your registration details could not be loaded. Please contact the Front Desk.</p>
+        </div>
+        <?php endif; ?>
+        </div>
+    </main>
+</body>
+</html>

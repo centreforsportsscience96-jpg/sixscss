@@ -1,15 +1,19 @@
 <?php
-// ============================================
-// CREDENTIALS
-// ============================================
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Location: register.html');
+    exit;
+}
+
 $servername = "localhost";
-$username = "ilitmysport_admin"; // <--- UPDATE THIS
-$password = "CSSsixs@123";        // <--- UPDATE THIS
-$dbname = "ilitmysport_sportdb";    // <--- UPDATE THIS
-// ============================================
+$username = "ilitmysport_admin";
+$password = "CSSsixs@123";
+$dbname = "ilitmysport_sportdb";
 
 $conn = new mysqli($servername, $username, $password, $dbname);
-if ($conn->connect_error) { die("Connection failed: " . $conn->connect_error); }
+if ($conn->connect_error) {
+    header('Location: register.html?error=1');
+    exit;
+}
 
 // --- 1. CAPTURE BASIC DATA ---
 $full_name = $_POST['fullName'] ?? '';
@@ -22,13 +26,12 @@ $state = $_POST['state'] ?? '';
 $postal_code = $_POST['postalCode'] ?? '';
 $category = $_POST['category'] ?? '';
 
-// --- 2. HANDLE "OTHER" LOGIC ---
 $sport_type = $_POST['sportType'] ?? '';
 if ($sport_type === 'Other') { $sport_type = $_POST['otherSport'] ?? 'Other'; }
 
 $visit_purpose = $_POST['purpose'] ?? ($_POST['visitorPurpose'] ?? '');
-if ($visit_purpose === 'Other') { 
-    $visit_purpose = $_POST['otherPurpose'] ?? ($_POST['otherVisitorPurpose'] ?? 'Other'); 
+if ($visit_purpose === 'Other') {
+    $visit_purpose = $_POST['otherPurpose'] ?? ($_POST['otherVisitorPurpose'] ?? 'Other');
 }
 
 $college = $_POST['college'] ?? '';
@@ -36,34 +39,187 @@ if ($college === 'Other') { $college = $_POST['otherCollege'] ?? 'Other'; }
 
 $course_type = $_POST['courseType'] ?? '';
 $degree_year = $_POST['degreeYear'] ?? '';
-
 $coord_name = $_POST['coordinatorName'] ?? '';
 $coord_phone = $_POST['coordinatorPhone'] ?? '';
 $coord_email = $_POST['coordinatorEmail'] ?? '';
+$strong_area_1 = $_POST['strongArea1'] ?? '';
+$strong_area_2 = $_POST['strongArea2'] ?? '';
+$strong_area_3 = $_POST['strongArea3'] ?? '';
+$referred_by = $_POST['referredBy'] ?? '';
+$coach_name = $_POST['coachName'] ?? '';
+$coach_phone = $_POST['coachPhone'] ?? '';
+$coach_email = $_POST['coachEmail'] ?? '';
+$payment_mode = $_POST['paymentMode'] ?? '';
+$utr_no = $_POST['utrNo'] ?? '';
 
-// --- 3. INSERT INTO DATABASE ---
-$stmt = $conn->prepare("INSERT INTO registrations 
-(full_name, dob, gender, phone, email, address, state, postal_code, category, sport_type, visit_purpose, college, course_type, degree_year, coord_name, coord_phone, coord_email) 
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+$aadhaar_number = null;
+$photo_path = null;
+$noc_path = null;
+$reason_for_internship = '';
 
-$stmt->bind_param("sssssssssssssssss", 
-    $full_name, $dob, $gender, $phone, $email, $address, $state, $postal_code, $category, 
-    $sport_type, $visit_purpose, $college, $course_type, $degree_year, 
-    $coord_name, $coord_phone, $coord_email
-);
+if ($category === 'intern') {
+    $reason_for_internship = trim($_POST['reason_for_internship'] ?? '');
+    $aadhaar_raw = str_replace(' ', '', $_POST['aadhaarNumber'] ?? '');
+    if (!preg_match('/^[0-9]{12}$/', $aadhaar_raw)) {
+        header('Location: register.html?error=aadhaar');
+        exit;
+    }
+    $aadhaar_number = $aadhaar_raw;
 
-if ($stmt->execute()) {
-    // --- THIS IS THE NEW REDIRECT LOGIC ---
-    // It pops up a small alert confirming success, then instantly routes to the dashboard
-    $safe_name = htmlspecialchars($full_name, ENT_QUOTES);
-    echo "<script>
-            alert('✅ Registration Successful for $safe_name!');
-            window.location.href = 'admin_dashboard.php';
-          </script>";
-} else {
-    echo "Error: " . $stmt->error;
+    $max_size = 50 * 1024; // 50 KB
+    $allowed = ['image/jpeg', 'image/jpg', 'image/png'];
+    $photo = $_FILES['intern_photo'] ?? null;
+    $noc_brought = !empty($_POST['noc_brought']);
+    if (!$photo || $photo['error'] !== UPLOAD_ERR_OK || !in_array($photo['type'] ?? '', $allowed) || ($photo['size'] ?? 0) > $max_size) {
+        header('Location: register.html?error=photo');
+        exit;
+    }
+    if (!$noc_brought) {
+        header('Location: register.html?error=noc');
+        exit;
+    }
 }
 
-$stmt->close();
+// --- 2. INSERT REGISTRATION (with optional intern columns if present) ---
+$has_intern_cols = false;
+$cols = "full_name, dob, gender, phone, email, address, state, postal_code, category, sport_type, visit_purpose, college, course_type, degree_year, coord_name, coord_phone, coord_email, strong_area_1, strong_area_2, strong_area_3, referred_by, coach_name, coach_phone, coach_email, payment_mode, utr_no";
+$placeholders = "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?";
+$params = [$full_name, $dob, $gender, $phone, $email, $address, $state, $postal_code, $category, $sport_type, $visit_purpose, $college, $course_type, $degree_year, $coord_name, $coord_phone, $coord_email, $strong_area_1, $strong_area_2, $strong_area_3, $referred_by, $coach_name, $coach_phone, $coach_email, $payment_mode, $utr_no];
+$types = "ssssssssssssssssssssssssss";
+
+$stmt = $conn->prepare("INSERT INTO registrations ($cols) VALUES ($placeholders)");
+if ($stmt) {
+    $stmt->bind_param($types, ...$params);
+    $ok = $stmt->execute();
+    $reg_id = $ok ? $conn->insert_id : 0;
+    $stmt->close();
+} else {
+    $ok = false;
+    $reg_id = 0;
+}
+
+if (!$ok) {
+    $conn->close();
+    header('Location: register.html?error=1');
+    exit;
+}
+
+// --- 3. INTERN: save files, batch code, create user ---
+if ($category === 'intern' && $reg_id) {
+    $upload_dir = __DIR__ . '/uploads/interns/';
+    if (!is_dir($upload_dir)) {
+        mkdir($upload_dir, 0755, true);
+    }
+    $base = $reg_id . '_';
+    $photo_mime = $photo['type'] ?? '';
+    $ext = ($photo_mime === 'image/png') ? '.png' : '.jpg';
+    $photo_path_rel = 'uploads/interns/' . $base . 'photo' . $ext;
+    if (move_uploaded_file($photo['tmp_name'], $upload_dir . $base . 'photo' . $ext)) {
+        $photo_path = $photo_path_rel;
+    }
+    // NOC is acknowledged as brought physically; no file upload (noc_path remains null)
+    $noc_brought_int = 1; // validated above for intern
+
+    $college_short = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $college));
+    $college_short = substr($college_short, 0, 3);
+    if (strlen($college_short) < 3) {
+        $college_short = str_pad($college_short, 3, 'X');
+    }
+    $month = date('m');
+    $year = date('y');
+    $key_esc = $conn->real_escape_string($college_short . '/' . $month . '/' . $year);
+    $count_result = $conn->query("SELECT COUNT(*) FROM registrations WHERE category = 'intern' AND batch_code LIKE '%/" . $key_esc . "'");
+    $seq = 1;
+    if ($count_result && $row = $count_result->fetch_row()) {
+        $seq = (int)$row[0] + 1;
+    }
+    $batch_code = sprintf('%02d/%s/%s/%s', $seq, $college_short, $month, $year);
+
+    // Batch number: cap 50 per batch. Batch 1, Batch 2, ...
+    $batch_number = 1;
+    $has_batch_num = false;
+    $crb = $conn->query("SHOW COLUMNS FROM registrations LIKE 'batch_number'");
+    if ($crb && $crb->num_rows > 0) {
+        $has_batch_num = true;
+        $max_r = $conn->query("SELECT COALESCE(MAX(batch_number), 0) AS mx FROM registrations WHERE category = 'intern'");
+        $max_batch = 0;
+        if ($max_r && $row = $max_r->fetch_assoc()) $max_batch = (int)$row['mx'];
+        $count_r = $conn->query("SELECT COUNT(*) AS c FROM registrations WHERE category = 'intern' AND batch_number = " . (int)$max_batch);
+        $count_in_max = 0;
+        if ($count_r && $row = $count_r->fetch_assoc()) $count_in_max = (int)$row['c'];
+        $batch_number = ($max_batch === 0 || $count_in_max >= 50) ? $max_batch + 1 : $max_batch;
+    }
+
+    $has_reason_col = false;
+    $cr = $conn->query("SHOW COLUMNS FROM registrations LIKE 'reason_for_internship'");
+    if ($cr && $cr->num_rows > 0) $has_reason_col = true;
+    $has_noc_brought = false;
+    $crn = $conn->query("SHOW COLUMNS FROM registrations LIKE 'noc_brought'");
+    if ($crn && $crn->num_rows > 0) $has_noc_brought = true;
+
+    if ($has_reason_col && $has_batch_num && $has_noc_brought) {
+        $upd = $conn->prepare("UPDATE registrations SET aadhaar_number = ?, photo_path = ?, noc_path = ?, noc_brought = ?, batch_code = ?, reason_for_internship = ?, batch_number = ? WHERE id = ?");
+        if ($upd) { $upd->bind_param("sssissii", $aadhaar_number, $photo_path, $noc_path, $noc_brought_int, $batch_code, $reason_for_internship, $batch_number, $reg_id); $upd->execute(); $upd->close(); }
+    } elseif ($has_reason_col && $has_batch_num) {
+        $upd = $conn->prepare("UPDATE registrations SET aadhaar_number = ?, photo_path = ?, noc_path = ?, batch_code = ?, reason_for_internship = ?, batch_number = ? WHERE id = ?");
+        if ($upd) { $upd->bind_param("sssssii", $aadhaar_number, $photo_path, $noc_path, $batch_code, $reason_for_internship, $batch_number, $reg_id); $upd->execute(); $upd->close(); }
+    } elseif ($has_reason_col && $has_noc_brought) {
+        $upd = $conn->prepare("UPDATE registrations SET aadhaar_number = ?, photo_path = ?, noc_path = ?, noc_brought = ?, batch_code = ?, reason_for_internship = ? WHERE id = ?");
+        if ($upd) { $upd->bind_param("sssissi", $aadhaar_number, $photo_path, $noc_path, $noc_brought_int, $batch_code, $reason_for_internship, $reg_id); $upd->execute(); $upd->close(); }
+    } elseif ($has_reason_col) {
+        $upd = $conn->prepare("UPDATE registrations SET aadhaar_number = ?, photo_path = ?, noc_path = ?, batch_code = ?, reason_for_internship = ? WHERE id = ?");
+        if ($upd) { $upd->bind_param("sssssi", $aadhaar_number, $photo_path, $noc_path, $batch_code, $reason_for_internship, $reg_id); $upd->execute(); $upd->close(); }
+    } elseif ($has_batch_num && $has_noc_brought) {
+        $upd = $conn->prepare("UPDATE registrations SET aadhaar_number = ?, photo_path = ?, noc_path = ?, noc_brought = ?, batch_code = ?, batch_number = ? WHERE id = ?");
+        if ($upd) { $upd->bind_param("sssisii", $aadhaar_number, $photo_path, $noc_path, $noc_brought_int, $batch_code, $batch_number, $reg_id); $upd->execute(); $upd->close(); }
+    } elseif ($has_batch_num) {
+        $upd = $conn->prepare("UPDATE registrations SET aadhaar_number = ?, photo_path = ?, noc_path = ?, batch_code = ?, batch_number = ? WHERE id = ?");
+        if ($upd) { $upd->bind_param("ssssii", $aadhaar_number, $photo_path, $noc_path, $batch_code, $batch_number, $reg_id); $upd->execute(); $upd->close(); }
+    } elseif ($has_noc_brought) {
+        $upd = $conn->prepare("UPDATE registrations SET aadhaar_number = ?, photo_path = ?, noc_path = ?, noc_brought = ?, batch_code = ? WHERE id = ?");
+        if ($upd) { $upd->bind_param("sssisi", $aadhaar_number, $photo_path, $noc_path, $noc_brought_int, $batch_code, $reg_id); $upd->execute(); $upd->close(); }
+    } else {
+        $upd = $conn->prepare("UPDATE registrations SET aadhaar_number = ?, photo_path = ?, noc_path = ?, batch_code = ? WHERE id = ?");
+        if ($upd) { $upd->bind_param("ssssi", $aadhaar_number, $photo_path, $noc_path, $batch_code, $reg_id); $upd->execute(); $upd->close(); }
+    }
+
+    $unique_id = 'INT' . str_pad((string)$reg_id, 5, '0', STR_PAD_LEFT);
+    $plain_password = bin2hex(random_bytes(4));
+    $password_hash = password_hash($plain_password, PASSWORD_DEFAULT);
+
+    $users_has_reg = false;
+    $check = $conn->query("SHOW COLUMNS FROM users LIKE 'registration_id'");
+    if ($check && $check->num_rows > 0) {
+        $users_has_reg = true;
+    }
+    if ($users_has_reg) {
+        $ins = $conn->prepare("INSERT INTO users (username, password_hash, role, registration_id) VALUES (?, ?, 'Interns', ?)");
+        if ($ins) {
+            $ins->bind_param("ssi", $unique_id, $password_hash, $reg_id);
+            $ins->execute();
+            $ins->close();
+        }
+    } else {
+        $ins = $conn->prepare("INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'Interns')");
+        if ($ins) {
+            $ins->bind_param("ss", $unique_id, $password_hash);
+            $ins->execute();
+            $ins->close();
+        }
+    }
+
+    session_start();
+    $_SESSION['intern_show_credentials'] = true;
+    $_SESSION['intern_unique_id'] = $unique_id;
+    $_SESSION['intern_password'] = $plain_password;
+}
+
 $conn->close();
-?>
+
+if ($category === 'intern' && $reg_id) {
+    header('Location: registration_success_intern.php');
+    exit;
+}
+
+header('Location: registration_success.html');
+exit;

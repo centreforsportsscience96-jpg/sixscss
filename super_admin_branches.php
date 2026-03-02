@@ -1,0 +1,60 @@
+<?php
+session_start();
+
+if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Super Admin') {
+    header("Location: login.html");
+    exit;
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Branches - Super Admin | I Lit My Sport</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: white; font-family: sans-serif; }
+        ::-webkit-scrollbar { height: 8px; width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
+        <div class="p-6 border-b border-gray-700">
+            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
+                <span class="text-purple-500 text-2xl">⚡</span> Super Admin
+            </div>
+            <p class="text-xs text-gray-400 mt-2">Centre for Sports Science</p>
+        </div>
+        <nav class="p-4 space-y-2 flex-1">
+            <a href="super_admin_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard</a>
+            <a href="super_admin_interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🎓 Interns</a>
+            <a href="super_admin_departments.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📁 Departments</a>
+            <a href="super_admin_coach_colleges.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏫 Coach/Colleges</a>
+            <a href="super_admin_branches.php" class="block px-4 py-3 bg-purple-600/20 border border-purple-500/50 text-purple-400 rounded-lg font-medium transition">🏢 Branches</a>
+            <a href="super_admin_revenue.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">💰 Revenue</a>
+        </nav>
+        <div class="p-4 border-t border-gray-700">
+            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col overflow-hidden">
+        <header class="bg-gray-800 border-b border-gray-700 p-6 flex justify-between items-center">
+            <div>
+                <h1 class="text-2xl font-bold">Branches</h1>
+                <p class="text-gray-400 text-sm mt-1">Manage branches.</p>
+            </div>
+            <a href="super_admin_dashboard.php" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
+        </header>
+        <div class="flex-1 overflow-y-auto p-6 md:p-8">
+            <div class="bg-gray-800 border border-gray-700 rounded-2xl p-8 text-center text-gray-400">
+                <p class="text-lg">Branches section — content coming soon.</p>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

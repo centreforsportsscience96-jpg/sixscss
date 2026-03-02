@@ -175,6 +175,55 @@ if ($profile_id > 0) {
                     </div>
                 </div>
 
+                <?php if ($cat == 'intern'): ?>
+                <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg p-6 mt-8">
+                    <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4 flex items-center gap-2">
+                        <span class="text-yellow-400">📋</span> Frontdesk verification
+                    </h2>
+                    <form id="internVerifyForm" class="space-y-4">
+                        <input type="hidden" name="id" value="<?php echo (int)$profile_id; ?>">
+                        <div class="flex flex-wrap items-center gap-6">
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" name="photo_verified" value="1" <?php echo !empty($profile_data['photo_verified']) ? 'checked' : ''; ?> class="w-4 h-4 rounded border-gray-500 bg-gray-700 text-yellow-500 focus:ring-yellow-500">
+                                <span class="text-gray-300">Photo verified</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" name="noc_verified" value="1" <?php echo !empty($profile_data['noc_verified']) ? 'checked' : ''; ?> class="w-4 h-4 rounded border-gray-500 bg-gray-700 text-yellow-500 focus:ring-yellow-500">
+                                <span class="text-gray-300">NOC verified</span>
+                            </label>
+                            <div class="flex items-center gap-2">
+                                <label for="amount_paid" class="text-gray-400 text-sm whitespace-nowrap">Amount paid by Intern</label>
+                                <input type="text" name="amount_paid" id="amount_paid" value="<?php echo htmlspecialchars($profile_data['amount_paid'] ?? ''); ?>" placeholder="e.g. 500" class="px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white w-32">
+                            </div>
+                            <button type="submit" class="px-4 py-2 bg-yellow-600 hover:bg-yellow-500 text-gray-900 font-medium rounded-lg transition">Save</button>
+                        </div>
+                        <p id="internVerifyMsg" class="text-sm hidden"></p>
+                    </form>
+                </div>
+                <script>
+                document.getElementById('internVerifyForm').addEventListener('submit', function(e) {
+                    e.preventDefault();
+                    var form = this;
+                    var msg = document.getElementById('internVerifyMsg');
+                    var fd = new FormData(form);
+                    fd.set('photo_verified', form.querySelector('[name="photo_verified"]').checked ? '1' : '0');
+                    fd.set('noc_verified', form.querySelector('[name="noc_verified"]').checked ? '1' : '0');
+                    fetch('update_intern_record.php', { method: 'POST', body: fd })
+                        .then(function(r) { return r.json(); })
+                        .then(function(d) {
+                            msg.classList.remove('hidden');
+                            msg.className = 'text-sm ' + (d.ok ? 'text-green-400' : 'text-red-400');
+                            msg.textContent = d.ok ? 'Saved.' : (d.message || 'Failed.');
+                        })
+                        .catch(function() {
+                            msg.classList.remove('hidden');
+                            msg.className = 'text-sm text-red-400';
+                            msg.textContent = 'Request failed.';
+                        });
+                });
+                </script>
+                <?php endif; ?>
+
             <?php else: ?>
                 <div class="bg-gray-800 border border-red-500/50 rounded-2xl p-10 text-center shadow-xl">
                     <div class="w-20 h-20 bg-red-500/20 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4 text-4xl">!</div>

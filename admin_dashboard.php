@@ -24,6 +24,12 @@ $athlete_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category
 $intern_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category='intern'")->fetch_row()[0] ?? 0;
 $visitor_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category='visitor'")->fetch_row()[0] ?? 0;
 
+$batch_counts = [];
+$batch_res = $conn->query("SELECT batch_number, COUNT(*) AS c FROM registrations WHERE category = 'intern' AND batch_number IS NOT NULL GROUP BY batch_number ORDER BY batch_number");
+if ($batch_res) while ($r = $batch_res->fetch_assoc()) $batch_counts[(int)$r['batch_number']] = (int)$r['c'];
+$current_batch = $batch_counts ? max(array_keys($batch_counts)) : 0;
+$cap_per_batch = 50;
+
 // 4. FETCH RECENT REGISTRATIONS (For the Day-0 Front Desk view)
 $recent_regs = $conn->query("SELECT * FROM registrations ORDER BY reg_date DESC LIMIT 5");
 ?>
@@ -56,8 +62,7 @@ $recent_regs = $conn->query("SELECT * FROM registrations ORDER BY reg_date DESC 
         <nav class="p-4 space-y-2 flex-1">
             <a href="admin_dashboard.php" class="block px-4 py-3 bg-blue-600/20 border border-blue-500/50 text-blue-400 rounded-lg font-medium transition">🏠 Dashboard Hub</a>
             <a href="scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Central Scheduler</a>
-            <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏃 Athlete Roster</a>
-            <a href="manage_staff.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🩺 Staff & Interns</a>
+            <a href="interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🎓 Interns</a>
         </nav>
 
         <div class="p-4 border-t border-gray-700">
@@ -103,6 +108,18 @@ $recent_regs = $conn->query("SELECT * FROM registrations ORDER BY reg_date DESC 
                     <div class="w-12 h-12 rounded-full bg-green-500/20 flex items-center justify-center text-green-400 text-2xl">👁️</div>
                 </div>
             </div>
+
+            <?php if ($intern_count > 0): ?>
+            <div class="bg-gray-800 border border-gray-700 p-6 rounded-2xl shadow-lg mb-8">
+                <h2 class="text-lg font-bold border-b border-gray-700 pb-2 mb-3">🎓 Intern Batches (cap <?php echo $cap_per_batch; ?> per batch)</h2>
+                <p class="text-gray-400 text-sm mb-3">Current batch: <span class="font-bold text-yellow-400"><?php echo $current_batch ? 'Batch ' . $current_batch : '—'; ?></span></p>
+                <div class="flex flex-wrap gap-3">
+                    <?php foreach ($batch_counts as $bn => $cnt): ?>
+                        <span class="px-4 py-2 bg-gray-700 rounded-lg text-sm">Batch <?php echo (int)$bn; ?>: <strong><?php echo (int)$cnt; ?></strong>/<?php echo $cap_per_batch; ?></span>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+            <?php endif; ?>
 
             <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                 <div class="p-6 border-b border-gray-700 flex justify-between items-center">

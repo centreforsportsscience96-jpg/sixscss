@@ -1,0 +1,204 @@
+<?php
+session_start();
+
+if (!isset($_SESSION['is_logged_in'])) {
+    header("Location: login.html");
+    exit;
+}
+
+$active_role = $_SESSION['role'] ?? 'Admin';
+
+$servername = "localhost";
+$username = "ilitmysport_admin";
+$password = "CSSsixs@123";
+$dbname = "ilitmysport_sportdb";
+
+$conn = new mysqli($servername, $username, $password, $dbname);
+if ($conn->connect_error) { die("Database Connection Failed."); }
+
+$selected_college = isset($_GET['college']) ? trim($_GET['college']) : '';
+
+$colleges = [];
+$cr = $conn->query("SELECT DISTINCT college FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND college IS NOT NULL AND TRIM(college) != '' ORDER BY college");
+if ($cr && $cr->num_rows > 0) {
+    while ($row = $cr->fetch_assoc()) $colleges[] = $row['college'];
+}
+
+$base_sql = "SELECT * FROM registrations WHERE category = 'intern'";
+$count_sql = "SELECT COUNT(*) FROM registrations WHERE category = 'intern'";
+if ($selected_college !== '') {
+    $base_sql .= " AND college = ?";
+    $count_sql .= " AND college = ?";
+}
+$base_sql .= " ORDER BY batch_number ASC, reg_date DESC";
+
+if ($selected_college !== '') {
+    $stmt = $conn->prepare($count_sql);
+    $stmt->bind_param("s", $selected_college);
+    $stmt->execute();
+    $intern_count = $stmt->get_result()->fetch_row()[0] ?? 0;
+    $stmt->close();
+    $stmt = $conn->prepare($base_sql);
+    $stmt->bind_param("s", $selected_college);
+    $stmt->execute();
+    $interns = $stmt->get_result();
+    $stmt->close();
+} else {
+    $intern_count = $conn->query($count_sql)->fetch_row()[0] ?? 0;
+    $interns = $conn->query($base_sql);
+}
+
+$batch_counts = [];
+$batch_res = $conn->query("SELECT batch_number, COUNT(*) AS c FROM registrations WHERE category = 'intern' AND batch_number IS NOT NULL GROUP BY batch_number ORDER BY batch_number");
+if ($batch_res) while ($r = $batch_res->fetch_assoc()) $batch_counts[(int)$r['batch_number']] = (int)$r['c'];
+$current_batch = $batch_counts ? max(array_keys($batch_counts)) : 0;
+$cap_per_batch = 50;
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interns - Front Desk | I Lit My Sport</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: white; font-family: sans-serif; }
+        ::-webkit-scrollbar { height: 8px; width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
+        <div class="p-6 border-b border-gray-700">
+            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
+                <span class="text-blue-500 text-2xl">⚡</span> Centre for Sports Science
+            </div>
+            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
+        </div>
+        <nav class="p-4 space-y-2 flex-1">
+            <a href="admin_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard Hub</a>
+            <a href="scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Central Scheduler</a>
+            <a href="interns.php" class="block px-4 py-3 bg-yellow-600/20 border border-yellow-500/50 text-yellow-400 rounded-lg font-medium transition">🎓 Interns</a>
+        </nav>
+        <div class="p-4 border-t border-gray-700">
+            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col overflow-hidden">
+        <header class="bg-gray-800 border-b border-gray-700 p-6 flex justify-between items-center">
+            <div>
+                <h1 class="text-2xl font-bold">Interns</h1>
+                <p class="text-gray-400 text-sm mt-1">All registrations with category <strong>Intern</strong>.</p>
+            </div>
+            <a href="admin_dashboard.php" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
+        </header>
+
+        <div class="flex-1 overflow-y-auto p-6 md:p-8">
+            <div class="mb-6 flex flex-wrap items-center gap-4">
+                <div class="bg-gray-800 border border-gray-700 px-6 py-3 rounded-xl">
+                    <span class="text-gray-400 text-sm">Total Interns</span>
+                    <span class="text-2xl font-bold text-yellow-400 ml-2"><?php echo (int)$intern_count; ?></span>
+                </div>
+                <div class="bg-gray-800 border border-gray-700 px-6 py-3 rounded-xl">
+                    <span class="text-gray-400 text-sm">Current batch</span>
+                    <span class="text-2xl font-bold text-white ml-2"><?php echo $current_batch ? 'Batch ' . $current_batch : '—'; ?></span>
+                </div>
+                <div class="text-gray-400 text-sm">Cap: <?php echo $cap_per_batch; ?> per batch</div>
+                <?php if (!empty($batch_counts)): ?>
+                <div class="flex flex-wrap gap-2">
+                    <?php foreach ($batch_counts as $bn => $cnt): ?>
+                        <span class="px-3 py-1 bg-gray-700 rounded-lg text-xs">Batch <?php echo (int)$bn; ?>: <?php echo (int)$cnt; ?>/<?php echo $cap_per_batch; ?></span>
+                    <?php endforeach; ?>
+                </div>
+                <?php endif; ?>
+            </div>
+
+            <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
+                <div class="p-6 border-b border-gray-700 flex flex-wrap items-center justify-between gap-4">
+                    <h2 class="text-lg font-bold">Intern Registrations</h2>
+                    <div class="flex items-center gap-2">
+                        <label for="collegeFilter" class="text-gray-400 text-sm">College</label>
+                        <select id="collegeFilter" class="bg-gray-700 border border-gray-600 text-white px-4 py-2 rounded-lg min-w-[200px] focus:border-yellow-500 outline-none">
+                            <option value="">All colleges</option>
+                            <?php foreach ($colleges as $c): ?>
+                            <option value="<?php echo htmlspecialchars($c); ?>" <?php echo $selected_college === $c ? 'selected' : ''; ?>><?php echo htmlspecialchars($c); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
+                                <th class="p-4 font-medium">Batch</th>
+                                <th class="p-4 font-medium">Batch code</th>
+                                <th class="p-4 font-medium">Name</th>
+                                <th class="p-4 font-medium">Aadhaar</th>
+                                <th class="p-4 font-medium">College / Course</th>
+                                <th class="p-4 font-medium">Contact</th>
+                                <th class="p-4 font-medium">Payment</th>
+                                <th class="p-4 font-medium">Photo</th>
+                                <th class="p-4 font-medium">NOC</th>
+                                <th class="p-4 font-medium">Amount paid</th>
+                                <th class="p-4 font-medium">Date Registered</th>
+                                <th class="p-4 font-medium text-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-700 text-sm">
+                            <?php
+                            if ($interns && $interns->num_rows > 0) {
+                                while ($row = $interns->fetch_assoc()) {
+                                    $college = $row['college'] ?? '—';
+                                    $course = ($row['course_type'] ?? '') . ($row['degree_year'] ? ' / ' . $row['degree_year'] : '');
+                                    $payment = $row['payment_mode'] ?? '—';
+                                    if (!empty($row['utr_no']) && ($row['payment_mode'] ?? '') === 'Online payment') {
+                                        $payment = 'Online (UTR: ' . htmlspecialchars($row['utr_no']) . ')';
+                                    }
+                                    $aadhaar = $row['aadhaar_number'] ?? '';
+                                    $aadhaar_display = (strlen($aadhaar) === 12) ? ('XXXX XXXX ' . substr($aadhaar, -4)) : '—';
+                                    $photo_path = $row['photo_path'] ?? '';
+                                    $noc_path = $row['noc_path'] ?? '';
+                                    $noc_brought = !empty($row['noc_brought']);
+                                    $photo_verified = !empty($row['photo_verified']);
+                                    $noc_verified = !empty($row['noc_verified']);
+                                    $amount_paid = $row['amount_paid'] ?? '';
+                                    $batch_num = isset($row['batch_number']) && $row['batch_number'] !== null && $row['batch_number'] !== '' ? (int)$row['batch_number'] : null;
+                                    echo "<tr class='hover:bg-gray-700/50 transition'>";
+                                    echo "<td class='p-4 font-medium text-white'>" . ($batch_num ? 'Batch ' . $batch_num : '—') . "</td>";
+                                    echo "<td class='p-4 font-mono text-yellow-400'>" . htmlspecialchars($row['batch_code'] ?? '—') . "</td>";
+                                    echo "<td class='p-4 font-bold text-white'>" . htmlspecialchars($row['full_name']) . "</td>";
+                                    echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($aadhaar_display) . "</td>";
+                                    echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($college) . "<br><span class='text-gray-500 text-xs'>" . htmlspecialchars($course) . "</span></td>";
+                                    echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($row['phone']) . "<br><span class='text-xs'>" . htmlspecialchars($row['email']) . "</span></td>";
+                                    echo "<td class='p-4 text-gray-400'>" . $payment . "</td>";
+                                    echo "<td class='p-4'>" . ($photo_path ? "<a href='" . htmlspecialchars($photo_path) . "' target='_blank' class='text-blue-400 hover:underline'>View</a>" : "—") . ($photo_verified ? " <span class='text-green-400 text-xs'>Verified</span>" : "") . "</td>";
+                                    echo "<td class='p-4'>" . ($noc_path ? "<a href='" . htmlspecialchars($noc_path) . "' target='_blank' class='text-blue-400 hover:underline'>View</a>" : ($noc_brought ? 'Brought along' : '—')) . ($noc_verified ? " <span class='text-green-400 text-xs'>Verified</span>" : "") . "</td>";
+                                    echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($amount_paid ?: '—') . "</td>";
+                                    echo "<td class='p-4 text-gray-400'>" . (isset($row['reg_date']) ? date('M j, Y g:i A', strtotime($row['reg_date'])) : '—') . "</td>";
+                                    echo "<td class='p-4 text-right'>";
+                                    echo "<a href='view_profile.php?id=" . (int)($row['id']) . "' class='inline-block bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded border border-blue-600 text-xs transition'>View</a>";
+                                    echo "</td>";
+                                    echo "</tr>";
+                                }
+                            } else {
+                                echo "<tr><td colspan='12' class='p-8 text-center text-gray-500'>No intern registrations yet.</td></tr>";
+                            }
+                            ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+<script>
+document.getElementById('collegeFilter').addEventListener('change', function() {
+    var val = this.value;
+    window.location = val ? ('interns.php?college=' + encodeURIComponent(val)) : 'interns.php';
+});
+</script>
+</body>
+</html>
+<?php if (isset($conn)) $conn->close(); ?>

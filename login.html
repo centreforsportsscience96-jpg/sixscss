@@ -36,10 +36,10 @@
                     </div>
                 </div>
 
-                <div onclick="selectRole('Admin')" id="btn-Admin" class="role-card p-4 rounded-xl border border-gray-600 bg-gray-800 flex items-center gap-4">
+                <div onclick="selectRole('Admin/Frontdesk')" id="btn-Admin/Frontdesk" class="role-card p-4 rounded-xl border border-gray-600 bg-gray-800 flex items-center gap-4">
                     <div class="w-12 h-12 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-400 text-xl">🛡️</div>
                     <div>
-                        <div class="font-bold text-lg">Admin</div>
+                        <div class="font-bold text-lg">Admin/Frontdesk</div>
                         <div class="text-xs text-gray-400">Management Dashboard</div>
                     </div>
                 </div>
@@ -57,6 +57,14 @@
                     <div>
                         <div class="font-bold text-lg">Intern</div>
                         <div class="text-xs text-gray-400">Learning & Reports</div>
+                    </div>
+                </div>
+
+                <div onclick="selectRole('Coach')" id="btn-Coach" class="role-card p-4 rounded-xl border border-gray-600 bg-gray-800 flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-full bg-cyan-500/20 flex items-center justify-center text-cyan-400 text-xl">🏫</div>
+                    <div>
+                        <div class="font-bold text-lg">Coach/College</div>
+                        <div class="text-xs text-gray-400">Coaches & College Coordinators</div>
                     </div>
                 </div>
 
@@ -79,7 +87,7 @@
                 <p class="text-lg">Select your role from the list <br>to access your secure login.</p>
             </div>
 
-            <form id="login-form" class="hidden space-y-6 relative z-10" action="admin_login.php" method="POST">
+            <form id="login-form" class="hidden space-y-6 relative z-10" action="" method="POST">
                 
                 <div class="border-b border-gray-700 pb-4 mb-4">
                     <p class="text-gray-400 text-xs uppercase tracking-wider font-semibold">Logging in as</p>
@@ -116,6 +124,15 @@
     </div>
 
     <script>
+        // Ensure form posts to admin_login.php in the same directory as this page (avoids 404 on subdirs)
+        (function() {
+            var form = document.getElementById('login-form');
+            if (form) {
+                var base = window.location.href.replace(/\/[^\/]*$/, '/');
+                form.action = base + 'admin_login.php';
+            }
+        })();
+
         function selectRole(role) {
             // 1. Remove 'selected' class from all buttons
             document.querySelectorAll('.role-card').forEach(btn => btn.classList.remove('selected'));
@@ -131,9 +148,9 @@
             form.classList.remove('hidden');
             form.classList.add('fade-in');
 
-            // 4. Update the text and hidden input value
-            document.getElementById('role-display').innerText = role;
-            document.getElementById('role-input').value = role;
+            // 4. Update the text and hidden input value (display "Coach/College" for Coach; backend expects "Admin" for Admin/Frontdesk)
+            document.getElementById('role-display').innerText = role === 'Coach' ? 'Coach/College' : role;
+            document.getElementById('role-input').value = (role === 'Admin/Frontdesk') ? 'Admin' : role;
         }
     </script>
 

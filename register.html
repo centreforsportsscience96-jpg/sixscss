@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="Permissions-Policy" content="camera=(self), fullscreen=(self)">
     <title>Registration Form - CSS</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -16,186 +17,950 @@
 
 <div class="min-h-screen bg-gray-50 py-10 px-4">
     <div class="max-w-3xl mx-auto bg-white rounded-2xl shadow-lg overflow-hidden">
-        
+        <div id="successBanner" class="hidden mx-4 mt-4 p-4 bg-green-100 border border-green-400 text-green-800 rounded-xl text-center font-medium">
+            Registration submitted successfully. Please visit the Front Desk to get further instructions.
+        </div>
+        <div id="errorBanner" class="hidden mx-4 mt-4 p-4 bg-red-100 border border-red-400 text-red-800 rounded-xl text-center font-medium">
+            Something went wrong. Please try again or contact support.
+        </div>
         <div class="bg-blue-600 p-8 text-white">
             <h1 class="text-3xl font-bold tracking-tight">Registration Form - CSS</h1>
             <p class="mt-2 text-blue-100">Professional registration for Athletes, Interns, and Visitors.</p>
         </div>
 
-        <form action="submit_data.php" method="POST" class="p-8 space-y-8">
-            
-            <section>
-                <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2 border-b pb-2">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-blue-600"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                    Basic Information
+        <form id="registrationForm" action="submit_data.php" method="post" class="p-8 space-y-8" novalidate enctype="multipart/form-data">
+            <p class="text-center text-gray-600 text-lg leading-relaxed px-4 py-3 bg-blue-50 border border-blue-100 rounded-xl">
+                Thank you for choosing Centre for Sports Science.<br>
+                Please fill the Registration form and help us to know you better.
+            </p>
+            <!-- ========== SECTION 1: Registration Type + Purpose of Visit ========== -->
+            <section id="stepSection1" class="form-step">
+                <h2 class="text-xl font-bold text-gray-800 mb-2 flex items-center gap-2 border-b pb-2">
+                    <span class="flex items-center justify-center w-8 h-8 rounded-full bg-blue-600 text-white text-sm font-bold">1</span>
+                    Registration Type
                 </h2>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 ml-1">Full Name</label>
-                        <input required type="text" name="fullName" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="John Doe">
-                    </div>
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 ml-1">Date of Birth</label>
-                        <input required type="date" name="dob" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
-                    </div>
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 ml-1">Gender</label>
-                        <select required name="gender" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
-                            <option value="">Select Gender</option>
-                            <option value="Male">Male</option>
-                            <option value="Female">Female</option>
-                            <option value="Non-binary">Other</option>
-                            <option value="Prefer not to say">Prefer not to say</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 ml-1">Phone Number</label>
-                        <div class="flex gap-2">
-                             <div class="flex items-center justify-center bg-gray-100 border border-gray-300 rounded-lg px-3 mt-1 text-gray-600 font-medium">+91</div>
-                             <input required type="tel" name="phone" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="9876543210">
-                        </div>
-                    </div>
-                    <div class="md:col-span-2">
-                        <label class="block text-sm font-medium text-gray-700 ml-1">Email Address</label>
-                        <input required type="email" name="email" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="john@example.com">
-                        <p class="text-xs text-blue-600 mt-1 ml-1 italic font-medium">(All reports & analytics will be sent here)</p>
-                    </div>
-                    <div class="md:col-span-2">
-                        <label class="block text-sm font-medium text-gray-700 ml-1">Residential Address</label>
-                        <textarea required name="address" rows="2" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="House No, Street Name"></textarea>
-                    </div>
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 ml-1">State</label>
-                        <select required name="state" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
-                            <option value="">Select State</option>
-                            <option>Andhra Pradesh</option><option>Arunachal Pradesh</option><option>Assam</option><option>Bihar</option><option>Chhattisgarh</option><option>Goa</option><option>Gujarat</option><option>Haryana</option><option>Himachal Pradesh</option><option>Jharkhand</option><option>Karnataka</option><option>Kerala</option><option>Madhya Pradesh</option><option>Maharashtra</option><option>Manipur</option><option>Meghalaya</option><option>Mizoram</option><option>Nagaland</option><option>Odisha</option><option>Punjab</option><option>Rajasthan</option><option>Sikkim</option><option>Tamil Nadu</option><option>Telangana</option><option>Tripura</option><option>Uttar Pradesh</option><option>Uttarakhand</option><option>West Bengal</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 ml-1">Postal Code</label>
-                        <input required type="text" name="postalCode" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="6 digits">
-                    </div>
-                </div>
-            </section>
-
-            <section class="bg-blue-50 p-6 rounded-xl border border-blue-100">
-                <h2 class="text-lg font-semibold text-blue-900 mb-4">Registration Type</h2>
-                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                    <label class="flex items-center justify-center gap-2 p-4 rounded-xl border-2 cursor-pointer bg-white hover:border-blue-400 transition-all text-sm">
+                <p class="text-gray-600 mb-4">Select the one which identifies you the best.</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                    <label class="flex items-center justify-center gap-2 p-4 rounded-xl border-2 border-gray-200 cursor-pointer bg-white hover:border-blue-400 transition-all text-sm has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
                         <input type="radio" name="category" value="athlete" onclick="showSection('athlete')" class="w-4 h-4 text-blue-600">
                         <span class="font-medium text-gray-700">Athlete</span>
                     </label>
-                    <label class="flex items-center justify-center gap-2 p-4 rounded-xl border-2 cursor-pointer bg-white hover:border-blue-400 transition-all text-sm">
+                    <label class="flex items-center justify-center gap-2 p-4 rounded-xl border-2 border-gray-200 cursor-pointer bg-white hover:border-blue-400 transition-all text-sm has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
                         <input type="radio" name="category" value="intern" onclick="showSection('intern')" class="w-4 h-4 text-blue-600">
                         <span class="font-medium text-gray-700">Intern</span>
                     </label>
-                    <label class="flex items-center justify-center gap-2 p-4 rounded-xl border-2 cursor-pointer bg-white hover:border-blue-400 transition-all text-sm">
+                    <label class="flex items-center justify-center gap-2 p-4 rounded-xl border-2 border-gray-200 cursor-pointer bg-white hover:border-blue-400 transition-all text-sm has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
                         <input type="radio" name="category" value="visitor" onclick="showSection('visitor')" class="w-4 h-4 text-blue-600">
                         <span class="font-medium text-gray-700">Visitor</span>
                     </label>
-                    <label class="flex items-center justify-center gap-2 p-4 rounded-xl border-2 cursor-pointer bg-white hover:border-blue-400 transition-all text-sm">
+                    <label class="flex items-center justify-center gap-2 p-4 rounded-xl border-2 border-gray-200 cursor-pointer bg-white hover:border-blue-400 transition-all text-sm has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
                         <input type="radio" name="category" value="special_athlete" onclick="showSection('special_athlete')" class="w-4 h-4 text-blue-600">
                         <span class="font-medium text-gray-700">Special Athlete</span>
-                    </label>                    
+                    </label>
+                </div>
+                <div id="purposeOfVisitSection" class="hidden">
+                    <label class="block text-sm font-medium text-gray-700 ml-1 mb-1">Purpose of Visit</label>
+                    <select name="purpose" id="purposeSelect" onchange="toggleOther('purposeSelect', 'purposeOther')" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                        <option value="">Select Purpose</option>
+                        <option value="Physiotherapy">Physiotherapy</option>
+                        <option value="Nutrition">Nutrition</option>
+                        <option value="Strength and Conditioning">Strength and Conditioning</option>
+                        <option value="Psychology">Psychology</option>
+                        <option value="Biomechanics">Biomechanics</option>
+                        <option value="Consultancy Performance">Consultancy Performance</option>
+                        <option value="Consultancy Injury">Consultancy Injury</option>
+                        <option value="Internship">Internship</option>
+                        <option value="Other">Other</option>
+                    </select>
+                    <div id="purposeOther" class="hidden mt-2">
+                        <input type="text" name="otherPurpose" placeholder="Please specify purpose" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                    </div>
+                </div>
+                <div class="mt-6">
+                    <button type="button" id="btnToSection2" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-xl shadow transition-all disabled:opacity-50">
+                        Continue to Details
+                    </button>
                 </div>
             </section>
 
-            <div id="athlete-section" class="hidden fade-in">
-                <h2 class="text-xl font-bold text-gray-800 mb-4 border-b pb-2">Athlete Details</h2>
-                <div class="grid grid-cols-1 gap-6">
-                    <div id="sport-container">
-                        <label class="block text-sm font-medium text-gray-700">Type of Sport</label>
-                        <select name="sportType" id="sportSelect" onchange="toggleOther('sportSelect', 'sportOther')" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
-                            <option value="">Select Sport</option>
-                            <option>Football</option><option>Cricket</option><option>Basketball</option><option>Tennis</option><option>Badminton</option><option>Volleyball</option><option>Hockey</option><option>Swimming</option><option>Athletics</option><option>Boxing</option><option>Wrestling</option><option>Martial Arts</option><option>Cycling</option><option>Golf</option><option>Table Tennis</option><option>Kabaddi</option><option>Kho-Kho</option><option>Rugby</option><option>Baseball</option><option>Squash</option><option>Rowing</option><option>Gymnastics</option><option>Weightlifting</option><option>Shooting</option><option>Archery</option><option>Judo</option><option>Taekwondo</option><option>Karate</option><option>MMA</option><option>Triathlon</option><option>Marathon</option><option>Handball</option><option>Water Polo</option><option>Other</option>
-                        </select>
-                        <div id="sportOther" class="hidden mt-2 animate-in zoom-in duration-200">
-                            <input type="text" name="otherSport" placeholder="Specify sport name" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+            <!-- ========== SECTION 2: Rest of registration details ========== -->
+            <section id="stepSection2" class="form-step hidden">
+                <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2 border-b pb-2">
+                    <span class="flex items-center justify-center w-8 h-8 rounded-full bg-blue-600 text-white text-sm font-bold">2</span>
+                    Your Details
+                </h2>
+
+                <div class="mb-8">
+                    <h3 class="text-lg font-semibold text-gray-700 mb-3">Basic Information</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 ml-1">Full Name</label>
+                            <input required type="text" name="fullName" id="fullName" pattern="[A-Za-z\s\-'.]+" maxlength="100" autocomplete="name" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="John Doe" title="Letters and spaces only">
+                            <p class="text-xs text-gray-500 mt-1 ml-1">Letters and spaces only</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 ml-1">Date of Birth</label>
+                            <input required type="date" name="dob" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 ml-1">Gender</label>
+                            <select required name="gender" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="">Select Gender</option>
+                                <option value="Male">Male</option>
+                                <option value="Female">Female</option>
+                                <option value="Non-binary">Other</option>
+                                <option value="Prefer not to say">Prefer not to say</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 ml-1">Phone Number</label>
+                            <div class="flex gap-2">
+                                <div class="flex items-center justify-center bg-gray-100 border border-gray-300 rounded-lg px-3 mt-1 text-gray-600 font-medium">+91</div>
+                                <input required type="text" name="phone" id="phone" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" autocomplete="tel" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="10 digits only" title="Enter 10-digit mobile number">
+                            </div>
+                            <p class="text-xs text-gray-500 mt-1 ml-1">Numbers only, 10 digits</p>
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-sm font-medium text-gray-700 ml-1">Email Address</label>
+                            <input required type="email" name="email" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="john@example.com">
+                            <p class="text-xs text-blue-600 mt-1 ml-1 italic font-medium">(All reports & analytics will be sent here)</p>
+                        </div>
+                        <div id="aadhaarSection" class="md:col-span-2 hidden">
+                            <label class="block text-sm font-medium text-gray-700 ml-1">Aadhaar Number</label>
+                            <input type="text" name="aadhaarNumber" id="aadhaarNumber" maxlength="14" placeholder="XXXX XXXX XXXX" autocomplete="off" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" title="12 digits only">
+                            <p class="text-xs text-gray-500 mt-1 ml-1">12 digits only (e.g. 1234 5678 9012)</p>
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-sm font-medium text-gray-700 ml-1">Residential Address</label>
+                            <textarea required name="address" rows="2" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="House No, Street Name"></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 ml-1">Postal Code</label>
+                            <input required type="text" name="postalCode" id="postalCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="postal-code" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="6 digits only" title="Enter 6-digit PIN code">
+                            <p class="text-xs text-gray-500 mt-1 ml-1">Numbers only, 6 digits</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 ml-1">State</label>
+                            <select required name="state" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="">Select State</option>
+                                <option value="Andhra Pradesh">Andhra Pradesh</option><option value="Arunachal Pradesh">Arunachal Pradesh</option><option value="Assam">Assam</option><option value="Bihar">Bihar</option><option value="Chhattisgarh">Chhattisgarh</option><option value="Goa">Goa</option><option value="Gujarat">Gujarat</option><option value="Haryana">Haryana</option><option value="Himachal Pradesh">Himachal Pradesh</option><option value="Jharkhand">Jharkhand</option><option value="Karnataka">Karnataka</option><option value="Kerala">Kerala</option><option value="Madhya Pradesh">Madhya Pradesh</option><option value="Maharashtra">Maharashtra</option><option value="Manipur">Manipur</option><option value="Meghalaya">Meghalaya</option><option value="Mizoram">Mizoram</option><option value="Nagaland">Nagaland</option><option value="Odisha">Odisha</option><option value="Punjab">Punjab</option><option value="Rajasthan">Rajasthan</option><option value="Sikkim">Sikkim</option><option value="Tamil Nadu">Tamil Nadu</option><option value="Telangana">Telangana</option><option value="Tripura">Tripura</option><option value="Uttar Pradesh">Uttar Pradesh</option><option value="Uttarakhand">Uttarakhand</option><option value="West Bengal">West Bengal</option>
+                                <option value="Delhi">Delhi</option>
+                                <option value="Chandigarh">Chandigarh</option>
+                                <option value="Puducherry">Puducherry</option>
+                                <option value="Andaman and Nicobar Islands">Andaman and Nicobar Islands</option>
+                                <option value="Dadra and Nagar Haveli and Daman and Diu">Dadra and Nagar Haveli and Daman and Diu</option>
+                                <option value="Jammu and Kashmir">Jammu and Kashmir</option>
+                                <option value="Ladakh">Ladakh</option>
+                                <option value="Lakshadweep">Lakshadweep</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 ml-1">City</label>
+                            <select name="city" id="citySelect" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="">Select City</option>
+                            </select>
+                            <p id="pinLookupHint" class="text-xs text-gray-500 mt-1 ml-1 hidden">Auto-detected from postal code.</p>
                         </div>
                     </div>
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700">Purpose of Visit</label>
-                        <select name="purpose" id="purposeSelect" onchange="toggleOther('purposeSelect', 'purposeOther')" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
-                            <option value="">Select Purpose</option>
-                            <option>Physiotherapy</option><option>Nutrition</option><option>Strength and Conditioning</option><option>Psychology</option><option>Biomechanics</option><option>Consultancy Performance</option><option>Consultancy Injury</option><option>Other</option>
-                        </select>
-                        <div id="purposeOther" class="hidden mt-2 animate-in zoom-in duration-200">
-                            <input type="text" name="otherPurpose" placeholder="Please specify purpose" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                </div>
+
+                <!-- Referred by + Coach / Trainer details (Section 2) - hidden for Intern -->
+                <div id="referredBySection" class="mb-8 pt-6 border-t border-gray-200">
+                    <h3 class="text-lg font-semibold text-gray-700 mb-3">Referred by</h3>
+                    <p class="text-sm text-gray-500 mb-3">Select one option</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+                        <label class="flex items-center gap-2 p-3 rounded-lg border-2 border-gray-200 cursor-pointer bg-white hover:border-blue-300 transition has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
+                            <input type="radio" name="referredBy" value="DYES" onchange="toggleCoachDetails()" class="w-4 h-4 text-blue-600">
+                            <span class="text-sm font-medium text-gray-700">DYES</span>
+                        </label>
+                        <label class="flex items-center gap-2 p-3 rounded-lg border-2 border-gray-200 cursor-pointer bg-white hover:border-blue-300 transition has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
+                            <input type="radio" name="referredBy" value="GETHNA" onchange="toggleCoachDetails()" class="w-4 h-4 text-blue-600">
+                            <span class="text-sm font-medium text-gray-700">GETHNA</span>
+                        </label>
+                        <label class="flex items-center gap-2 p-3 rounded-lg border-2 border-gray-200 cursor-pointer bg-white hover:border-blue-300 transition has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
+                            <input type="radio" name="referredBy" value="Company" onchange="toggleCoachDetails()" class="w-4 h-4 text-blue-600">
+                            <span class="text-sm font-medium text-gray-700">Company</span>
+                        </label>
+                        <label class="flex items-center gap-2 p-3 rounded-lg border-2 border-gray-200 cursor-pointer bg-white hover:border-blue-300 transition has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
+                            <input type="radio" name="referredBy" value="Government Employee" onchange="toggleCoachDetails()" class="w-4 h-4 text-blue-600">
+                            <span class="text-sm font-medium text-gray-700">Government Employee</span>
+                        </label>
+                    </div>
+                    <div id="coachDetailsContainer" class="hidden mt-4 p-4 bg-gray-50 rounded-xl border border-gray-200">
+                        <p class="text-sm font-semibold text-gray-700 mb-3">Coach / Trainer Details</p>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Name</label>
+                                <input type="text" name="coachName" id="coachName" placeholder="Coach / Trainer name" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Phone No.</label>
+                                <div class="flex gap-2">
+                                    <div class="flex items-center justify-center bg-gray-100 border border-gray-300 rounded-lg px-3 py-2 text-gray-600 font-medium shrink-0">+91</div>
+                                    <input type="text" name="coachPhone" id="coachPhone" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" placeholder="10 digits" autocomplete="tel" class="w-full px-4 py-2 border border-gray-300 rounded-lg" title="10-digit number">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                                <input type="email" name="coachEmail" id="coachEmail" placeholder="Coach / Trainer email" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                            </div>
                         </div>
                     </div>
                 </div>
-            </div>
 
-            <div id="intern-section" class="hidden fade-in">
-                <h2 class="text-xl font-bold text-gray-800 mb-4 border-b pb-2">Academic Details</h2>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div class="md:col-span-2">
-                        <label class="block text-sm font-medium text-gray-700">College / University</label>
-                        <select name="college" id="collegeSelect" onchange="toggleOther('collegeSelect', 'collegeOther')" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
-                            <option value="">Select College</option>
-                            <option>Hosmat College of Physiotherapy</option><option>Sanjay Gandhi Institute</option><option>R V College of Physiotherapy</option><option>Hillside College of Physiotherapy</option><option>Alvas College of Physiotherapy</option><option>Krupanidha College of Physiotherapy</option><option>Manjunatha College of Physiotherapy</option><option>The Oxford College of Physiotherapy</option><option>Tripura Institute of Paramedical science</option><option>Acharya Institute</option><option>Columbia College</option><option>Other</option>
-                        </select>
-                        <div id="collegeOther" class="hidden mt-2 animate-in zoom-in duration-200">
-                            <input type="text" name="otherCollege" placeholder="Enter college name" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                <div id="athlete-section" class="hidden fade-in mb-6">
+                    <h3 class="text-lg font-semibold text-gray-700 mb-3">Athlete Details</h3>
+                    <div class="grid grid-cols-1 gap-4">
+                        <div id="sport-container">
+                            <label class="block text-sm font-medium text-gray-700">Type of Sport</label>
+                            <select name="sportType" id="sportSelect" onchange="toggleSportStrongAreas(); toggleOther('sportSelect', 'sportOther');" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
+                                <option value="">Select Sport</option>
+                                <option value="Football">Football</option><option value="Cricket">Cricket</option><option value="Basketball">Basketball</option><option value="Tennis">Tennis</option><option value="Badminton">Badminton</option><option value="Volleyball">Volleyball</option><option value="Hockey">Hockey</option><option value="Swimming">Swimming</option><option value="Athletics">Athletics</option><option value="Boxing">Boxing</option><option value="Wrestling">Wrestling</option><option value="Martial Arts">Martial Arts</option><option value="Cycling">Cycling</option><option value="Golf">Golf</option><option value="Table Tennis">Table Tennis</option><option value="Kabaddi">Kabaddi</option><option value="Kho-Kho">Kho-Kho</option><option value="Rugby">Rugby</option><option value="Baseball">Baseball</option><option value="Squash">Squash</option><option value="Rowing">Rowing</option><option value="Gymnastics">Gymnastics</option><option value="Weightlifting">Weightlifting</option><option value="Shooting">Shooting</option><option value="Archery">Archery</option><option value="Judo">Judo</option><option value="Taekwondo">Taekwondo</option><option value="Karate">Karate</option><option value="MMA">MMA</option><option value="Triathlon">Triathlon</option><option value="Marathon">Marathon</option><option value="Handball">Handball</option><option value="Water Polo">Water Polo</option><option value="Other">Other</option>
+                            </select>
+                            <div id="sportOther" class="hidden mt-2">
+                                <input type="text" name="otherSport" placeholder="Specify sport name" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                            </div>
+                        </div>
+                        <div id="strongAreasContainer" class="hidden mt-4 p-4 bg-gray-50 rounded-xl border border-gray-200">
+                            <p class="text-sm font-medium text-gray-700 mb-3">Enter the 3 best areas in which you think you are strong</p>
+                            <div class="grid grid-cols-1 gap-3">
+                                <div>
+                                    <label class="block text-sm text-gray-600 mb-1">Strong area 1</label>
+                                    <input type="text" name="strongArea1" id="strongArea1" placeholder="e.g. Speed, Endurance" class="w-full px-4 py-2 border border-gray-300 rounded-lg" maxlength="100">
+                                </div>
+                                <div>
+                                    <label class="block text-sm text-gray-600 mb-1">Strong area 2</label>
+                                    <input type="text" name="strongArea2" id="strongArea2" placeholder="e.g. Strength, Agility" class="w-full px-4 py-2 border border-gray-300 rounded-lg" maxlength="100">
+                                </div>
+                                <div>
+                                    <label class="block text-sm text-gray-600 mb-1">Strong area 3</label>
+                                    <input type="text" name="strongArea3" id="strongArea3" placeholder="e.g. Technique, Recovery" class="w-full px-4 py-2 border border-gray-300 rounded-lg" maxlength="100">
+                                </div>
+                            </div>
                         </div>
                     </div>
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700">Type of Course</label>
-                        <select name="courseType" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
-                            <option value="">Select Course</option>
-                            <option>Bachelors degree (BPT)</option><option>Masters degree (MPT)</option><option>Clinical</option>
-                        </select>
+                </div>
+
+                <div id="intern-section" class="hidden fade-in mb-6">
+                    <h3 class="text-lg font-semibold text-gray-700 mb-3">Academic Details</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="md:col-span-2">
+                            <label class="block text-sm font-medium text-gray-700">College / University</label>
+                            <select name="college" id="collegeSelect" onchange="toggleOther('collegeSelect', 'collegeOther'); fillCoordinatorFromCollege();" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
+                                <option value="">Select College</option>
+                                <option value="Hosmat College of Physiotherapy">Hosmat College of Physiotherapy</option><option value="Sanjay Gandhi Institute">Sanjay Gandhi Institute</option><option value="R V College of Physiotherapy">R V College of Physiotherapy</option><option value="Hillside College of Physiotherapy">Hillside College of Physiotherapy</option><option value="Alvas College of Physiotherapy">Alvas College of Physiotherapy</option><option value="Krupanidha College of Physiotherapy">Krupanidha College of Physiotherapy</option><option value="Manjunatha College of Physiotherapy">Manjunatha College of Physiotherapy</option><option value="The Oxford College of Physiotherapy">The Oxford College of Physiotherapy</option><option value="Tripura Institute of Paramedical science">Tripura Institute of Paramedical science</option><option value="Acharya Institute">Acharya Institute</option><option value="Columbia College">Columbia College</option><option value="Other">Other</option>
+                            </select>
+                            <div id="collegeOther" class="hidden mt-2">
+                                <input type="text" name="otherCollege" placeholder="Enter college name" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Type of Course</label>
+                            <select name="courseType" id="courseTypeSelect" onchange="updateDegreeYearOptions()" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
+                                <option value="">Select Course</option>
+                                <option value="Bachelors degree (BPT)">Bachelors degree (BPT)</option>
+                                <option value="Masters degree (MPT)">Masters degree (MPT)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Degree Year</label>
+                            <select name="degreeYear" id="degreeYearSelect" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
+                                <option value="">Select Year</option>
+                            </select>
+                        </div>
                     </div>
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700">Degree Year</label>
-                        <select name="degreeYear" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
-                            <option value="">Select Year</option>
-                            <option>1st Year</option><option>2nd Year</option><option>3rd Year</option><option>4th Year</option><option>Final Year</option><option>Post-Graduate</option><option>Internship Phase</option>
-                        </select>
+                    <div class="mt-6 pt-6 border-t border-gray-200">
+                        <p class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">Internship Coordinator Details</p>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-gray-50 p-4 rounded-xl border border-gray-100">
+                            <input type="text" name="coordinatorName" placeholder="Name" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                            <input type="text" name="coordinatorPhone" id="coordinatorPhone" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" placeholder="10 digits only" autocomplete="tel" class="w-full px-4 py-2 border border-gray-300 rounded-lg" title="10-digit number">
+                            <input type="email" name="coordinatorEmail" placeholder="Email" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                        </div>
+                    </div>
+
+                    <div class="mt-6 pt-6 border-t border-gray-200">
+                        <p class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">Mode of Payment</p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+                            <label class="flex items-center gap-2 p-3 rounded-lg border-2 border-gray-200 cursor-pointer bg-white hover:border-blue-300 transition has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
+                                <input type="radio" name="paymentMode" value="Cash" onchange="toggleUtrField()" class="w-4 h-4 text-blue-600">
+                                <span class="text-sm font-medium text-gray-700">Cash</span>
+                            </label>
+                            <label class="flex items-center gap-2 p-3 rounded-lg border-2 border-gray-200 cursor-pointer bg-white hover:border-blue-300 transition has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
+                                <input type="radio" name="paymentMode" value="Online payment" onchange="toggleUtrField()" class="w-4 h-4 text-blue-600">
+                                <span class="text-sm font-medium text-gray-700">Online payment</span>
+                            </label>
+                        </div>
+                        <div id="utrContainer" class="hidden bg-gray-50 p-4 rounded-xl border border-gray-200">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">UTR No.</label>
+                            <input type="text" name="utrNo" id="utrNo" maxlength="40" placeholder="Enter UTR number" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                        </div>
+                    </div>
+
+                    <div class="mt-6 pt-6 border-t border-gray-200">
+                        <p class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">Upload Documents</p>
+                        <p class="text-xs text-gray-500 mb-3">Photo: JPEG or PNG, max 50 KB. On mobile, choose from Photos/Gallery.</p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1" for="intern_photo">Photo</label>
+                                <input type="file" name="intern_photo" id="intern_photo" accept="image/jpeg,image/jpg,image/*" class="w-full text-sm text-gray-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700" aria-label="Upload photo (JPEG or image)">
+                            </div>
+                            <div class="flex items-start">
+                                <label class="flex items-center gap-2 p-3 rounded-lg border-2 border-gray-200 cursor-pointer bg-white hover:border-blue-300 transition has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50 w-full">
+                                    <input type="checkbox" name="noc_brought" id="noc_brought" value="1" class="w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500">
+                                    <span class="text-sm font-medium text-gray-700">I acknowledge that I have brought the NOC document along with me</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-6 pt-6 border-t border-gray-200">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Reason for joining internship ?</label>
+                        <textarea name="reason_for_internship" id="reason_for_internship" rows="4" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Type your answer here..."></textarea>
                     </div>
                 </div>
 
-                <div class="mt-6 pt-6 border-t border-gray-200">
-                    <p class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">Internship Coordinator Details</p>
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-gray-50 p-4 rounded-xl border border-gray-100">
-                        <input type="text" name="coordinatorName" placeholder="Name" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
-                        <input type="tel" name="coordinatorPhone" placeholder="Phone" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
-                        <input type="email" name="coordinatorEmail" placeholder="Email" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
-                    </div>
+                <div id="visitor-section" class="hidden fade-in mb-6">
+                    <h3 class="text-lg font-semibold text-gray-700 mb-3">Visitor Details</h3>
+                    <p class="text-sm text-gray-500">Purpose of visit was selected in Section 1.</p>
                 </div>
-            </div>
 
-            <div id="visitor-section" class="hidden fade-in">
-                <h2 class="text-xl font-bold text-gray-800 mb-4 border-b pb-2">Visitor Details</h2>
-                <div>
-                    <label class="block text-sm font-medium text-gray-700">Purpose of Visit</label>
-                    <select name="visitorPurpose" id="visitorPurposeSelect" onchange="toggleOther('visitorPurposeSelect', 'visitorPurposeOther')" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
-                        <option value="">Select Purpose</option>
-                        <option>Physiotherapy</option><option>Nutrition</option><option>Strength and Conditioning</option><option>Psychology</option><option>Biomechanics</option><option>Consultancy Performance</option><option>Consultancy Injury</option><option>Other</option>
-                    </select>
-                    <div id="visitorPurposeOther" class="hidden mt-2 animate-in zoom-in duration-200">
-                        <input type="text" name="otherVisitorPurpose" placeholder="Type purpose here..." class="w-full px-4 py-2 border border-gray-300 rounded-lg">
-                    </div>
+                <p id="section2Error" class="hidden mt-4 mb-2 p-3 bg-amber-50 border border-amber-300 text-amber-800 rounded-lg text-sm"></p>
+                <div class="flex gap-3 mt-6">
+                    <button type="button" id="btnBackToSection1" class="flex-1 py-3 px-6 border border-gray-300 text-gray-700 font-medium rounded-xl hover:bg-gray-50 transition">
+                        Back
+                    </button>
+                    <button type="button" id="btnToSection3" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-xl shadow transition-all">
+                        Continue to Preview
+                    </button>
                 </div>
-            </div>
+            </section>
 
-            <div class="pt-6 border-t">
-                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-xl shadow-lg transition-all">
-                    Submit Registration
-                </button>
-            </div>
+            <!-- ========== SECTION 3: Preview + Submit ========== -->
+            <section id="stepSection3" class="form-step hidden">
+                <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2 border-b pb-2">
+                    <span class="flex items-center justify-center w-8 h-8 rounded-full bg-blue-600 text-white text-sm font-bold">3</span>
+                    Review & Submit
+                </h2>
+                <p class="text-gray-600 mb-4">Please review your details below. You can go back to edit if needed.</p>
+                <div id="formPreview" class="bg-gray-50 border border-gray-200 rounded-xl p-6 mb-6 text-sm space-y-4 overflow-hidden"></div>
+                <p id="formError" class="text-red-600 text-sm mb-3 hidden"></p>
+                <div class="flex gap-3">
+                    <button type="button" id="btnBackToSection2" class="flex-1 py-3 px-6 border border-gray-300 text-gray-700 font-medium rounded-xl hover:bg-gray-50 transition">
+                        Back to Edit
+                    </button>
+                    <button type="submit" id="submitBtn" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-xl shadow transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+                        Submit Registration
+                    </button>
+                </div>
+            </section>
 
         </form>
     </div>
 </div>
 
 <script>
-    // Updated function to handle logic for Special Athletes
+    // --- Input filters: numbers only where required ---
+    function allowOnlyDigits(el, maxLen) {
+        if (!el) return;
+        el.addEventListener('input', function() {
+            this.value = this.value.replace(/\D/g, '').slice(0, maxLen || 10);
+        });
+        el.addEventListener('keypress', function(e) {
+            if (e.key && e.key.length === 1 && !/[0-9]/.test(e.key)) e.preventDefault();
+        });
+        el.addEventListener('paste', function(e) {
+            e.preventDefault();
+            var text = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '').slice(0, maxLen || 10);
+            this.value = text;
+        });
+    }
+    // --- Full name: letters, spaces, hyphen, apostrophe, period only (no digits) ---
+    function allowOnlyLettersAndSpaces(el) {
+        if (!el) return;
+        var allowed = /[A-Za-z\s\-'.]/g;
+        function filter(val) {
+            var out = (val.match(allowed) || []).join('');
+            return out.slice(0, 100);
+        }
+        el.addEventListener('input', function() {
+            this.value = filter(this.value);
+        });
+        el.addEventListener('paste', function(e) {
+            e.preventDefault();
+            this.value = filter((e.clipboardData || window.clipboardData).getData('text'));
+        });
+    }
+    document.addEventListener('DOMContentLoaded', function() {
+        var phoneEl = document.getElementById('phone');
+        var postalEl = document.getElementById('postalCode');
+        var coordPhoneEl = document.getElementById('coordinatorPhone');
+        var fullNameEl = document.getElementById('fullName');
+        allowOnlyDigits(phoneEl, 10);
+        allowOnlyDigits(postalEl, 6);
+        allowOnlyDigits(coordPhoneEl, 10);
+        var coachPhoneEl = document.getElementById('coachPhone');
+        if (coachPhoneEl) allowOnlyDigits(coachPhoneEl, 10);
+        allowOnlyLettersAndSpaces(fullNameEl);
+
+        var aadhaarEl = document.getElementById('aadhaarNumber');
+        if (aadhaarEl) {
+            aadhaarEl.addEventListener('input', function() {
+                var d = this.value.replace(/\D/g, '').slice(0, 12);
+                var parts = [];
+                if (d.length > 0) parts.push(d.slice(0, 4));
+                if (d.length > 4) parts.push(d.slice(4, 8));
+                if (d.length > 8) parts.push(d.slice(8, 12));
+                this.value = parts.join(' ');
+            });
+        }
+
+        // PIN code auto-fill (State + City)
+        if (postalEl) {
+            var debouncedPin = debounce(function () {
+                handlePinLookup();
+            }, 350);
+            postalEl.addEventListener('input', debouncedPin);
+            postalEl.addEventListener('blur', handlePinLookup);
+        }
+
+        // Step navigation
+        document.getElementById('btnToSection2').addEventListener('click', function() {
+            var cat = document.querySelector('input[name="category"]:checked');
+            if (!cat) {
+                alert('Please select a registration type first.');
+                return;
+            }
+            document.getElementById('stepSection1').classList.add('hidden');
+            document.getElementById('stepSection2').classList.remove('hidden');
+            document.getElementById('stepSection2').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+        document.getElementById('btnBackToSection1').addEventListener('click', function() {
+            document.getElementById('stepSection2').classList.add('hidden');
+            document.getElementById('stepSection1').classList.remove('hidden');
+            document.getElementById('stepSection1').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+        document.getElementById('btnToSection3').addEventListener('click', function() {
+            var form = document.getElementById('registrationForm');
+            var errEl = document.getElementById('section2Error');
+            if (errEl) {
+                errEl.classList.add('hidden');
+                errEl.textContent = '';
+            }
+            var cat = (form && form.querySelector('input[name="category"]:checked')) ? form.querySelector('input[name="category"]:checked').value : '';
+            if (cat === 'intern') {
+                var internBlock = validateInternRequiredForPreview(form);
+                if (internBlock) {
+                    if (errEl) {
+                        errEl.textContent = internBlock.message;
+                        errEl.classList.remove('hidden');
+                        errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        if (internBlock.focusEl) {
+                            internBlock.focusEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            internBlock.focusEl.focus();
+                        }
+                    }
+                    return;
+                }
+            }
+            var err = validateSection2();
+            if (err) {
+                if (errEl) {
+                    errEl.textContent = err;
+                    errEl.classList.remove('hidden');
+                    errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+                return;
+            }
+            buildPreview();
+            document.getElementById('stepSection2').classList.add('hidden');
+            document.getElementById('stepSection3').classList.remove('hidden');
+            document.getElementById('formPreview').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+        document.getElementById('btnBackToSection2').addEventListener('click', function() {
+            document.getElementById('stepSection3').classList.add('hidden');
+            document.getElementById('stepSection2').classList.remove('hidden');
+            document.getElementById('stepSection2').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+
+        var params = new URLSearchParams(window.location.search);
+        if (params.get('success') === '1') {
+            document.getElementById('successBanner').classList.remove('hidden');
+            history.replaceState({}, '', window.location.pathname);
+        }
+        if (params.get('error') === '1') {
+            document.getElementById('errorBanner').classList.remove('hidden');
+            history.replaceState({}, '', window.location.pathname);
+        }
+    });
+
+    function validateInternRequiredForPreview(form) {
+        if (!form) return null;
+        function val(name) {
+            var el = form.querySelector('[name="' + name + '"]');
+            return (el && el.value) ? el.value.trim() : '';
+        }
+        var aadhaarEl = form.querySelector('[name="aadhaarNumber"]');
+        var aadhaarRaw = (val('aadhaarNumber') || '').replace(/\s/g, '');
+        if (!/^[0-9]{12}$/.test(aadhaarRaw)) {
+            return { message: 'Please enter your Aadhaar number (12 digits) before continuing to Preview.', focusEl: aadhaarEl };
+        }
+        var photoInput = form.querySelector('input[name="intern_photo"]');
+        if (!photoInput || !photoInput.files || !photoInput.files.length) {
+            return { message: 'Please upload your Photo (JPEG, max 50 KB) before continuing to Preview.', focusEl: photoInput };
+        }
+        if (photoInput.files[0].size > 51200) {
+            return { message: 'Photo must be 50 KB or less. Please upload a smaller file.', focusEl: photoInput };
+        }
+        var nocCheckbox = form.querySelector('input[name="noc_brought"]');
+        if (!nocCheckbox || !nocCheckbox.checked) {
+            return { message: 'Please tick the checkbox to acknowledge that you have brought the NOC document along with you.', focusEl: nocCheckbox };
+        }
+        var reasonEl = form.querySelector('[name="reason_for_internship"]');
+        var reason = (reasonEl && reasonEl.value) ? reasonEl.value.trim() : '';
+        if (!reason) {
+            return { message: 'Please fill "Reason for joining internship?" before continuing to Preview.', focusEl: reasonEl };
+        }
+        return null;
+    }
+
+    function validateSection2() {
+        var form = document.getElementById('registrationForm');
+        if (!form) return null;
+        function val(name) {
+            var el = form.querySelector('[name="' + name + '"]');
+            return (el && el.value) ? el.value.trim() : '';
+        }
+        function sel(name) {
+            var el = form.querySelector('[name="' + name + '"]');
+            if (!el || el.tagName !== 'SELECT') return '';
+            var opt = el.options[el.selectedIndex];
+            return opt ? (opt.value || '').trim() : '';
+        }
+        var missing = [];
+        var cat = (form.querySelector('input[name="category"]:checked') || {}).value;
+
+        // Basic Information (required for all)
+        if (!val('fullName')) missing.push('Full Name');
+        if (!val('dob')) missing.push('Date of Birth');
+        if (!sel('gender')) missing.push('Gender');
+        if (!/^[0-9]{10}$/.test(val('phone'))) missing.push('Phone Number (10 digits)');
+        if (!val('email')) missing.push('Email Address');
+        if (!val('address')) missing.push('Residential Address');
+        if (!sel('state')) missing.push('State');
+        if (!/^[0-9]{6}$/.test(val('postalCode'))) missing.push('Postal Code (6 digits)');
+
+        if (cat === 'intern') {
+            var aadhaarRaw = (val('aadhaarNumber') || '').replace(/\s/g, '');
+            if (!/^[0-9]{12}$/.test(aadhaarRaw)) missing.push('Aadhaar Number (12 digits)');
+            if (!sel('college')) missing.push('College / University');
+            else if (sel('college') === 'Other' && !val('otherCollege')) missing.push('College name (when Other is selected)');
+            if (!sel('courseType')) missing.push('Type of Course');
+            if (!sel('degreeYear')) missing.push('Degree Year');
+            var paymentMode = (form.querySelector('input[name="paymentMode"]:checked') || {}).value;
+            if (!paymentMode) missing.push('Mode of Payment');
+            else if (paymentMode === 'Online payment' && !val('utrNo')) missing.push('UTR No. (required for Online payment)');
+            var photoInput = form.querySelector('input[name="intern_photo"]');
+            var nocCheckbox = form.querySelector('input[name="noc_brought"]');
+            if (!photoInput || !photoInput.files || !photoInput.files.length) missing.push('Photo (JPEG, max 50 KB)');
+            else if (photoInput.files[0].size > 51200) missing.push('Photo must be max 50 KB');
+            if (!nocCheckbox || !nocCheckbox.checked) missing.push('NOC acknowledgement (tick that you have brought the document)');
+            if (!(val('reason_for_internship') || '').trim()) missing.push('Reason for joining internship');
+        }
+
+        if (cat === 'athlete' || cat === 'special_athlete') {
+            var sportSelect = form.querySelector('#sportSelect');
+            var hasSport = sportSelect && sportSelect.value && sportSelect.value.trim() !== '';
+            if (cat === 'athlete' && !hasSport) missing.push('Type of Sport');
+            if ((cat === 'athlete' && hasSport) || cat === 'special_athlete') {
+                if (!val('strongArea1') || !val('strongArea2') || !val('strongArea3')) missing.push('All 3 Strong areas');
+            }
+        }
+
+        var referredBy = (form.querySelector('input[name="referredBy"]:checked') || {}).value;
+        if (referredBy) {
+            if (!val('coachName')) missing.push('Coach / Trainer Name');
+            if (!/^[0-9]{10}$/.test(val('coachPhone'))) missing.push('Coach / Trainer Phone (10 digits)');
+            if (!val('coachEmail')) missing.push('Coach / Trainer Email');
+        }
+
+        if (missing.length === 0) return null;
+        return 'Please complete the following before continuing: ' + missing.join(', ') + '.';
+    }
+
+    function debounce(fn, wait) {
+        var t;
+        return function () {
+            var ctx = this, args = arguments;
+            clearTimeout(t);
+            t = setTimeout(function () { fn.apply(ctx, args); }, wait);
+        };
+    }
+
+    var __pinCache = {};
+    async function handlePinLookup() {
+        var pinEl = document.getElementById('postalCode');
+        var stateEl = document.querySelector('select[name="state"]');
+        var cityEl = document.getElementById('citySelect');
+        var hintEl = document.getElementById('pinLookupHint');
+        if (!pinEl || !stateEl || !cityEl) return;
+
+        var pin = (pinEl.value || '').trim();
+        if (!/^[0-9]{6}$/.test(pin)) {
+            if (hintEl) hintEl.classList.add('hidden');
+            cityEl.innerHTML = '<option value=\"\">Select City</option>';
+            return;
+        }
+
+        try {
+            var data = __pinCache[pin];
+            if (!data) {
+                var controller = new AbortController();
+                var timer = setTimeout(function () { controller.abort(); }, 6000);
+                var res = await fetch('https://api.postalpincode.in/pincode/' + encodeURIComponent(pin), { signal: controller.signal });
+                clearTimeout(timer);
+                if (!res.ok) throw new Error('PIN lookup failed');
+                var json = await res.json();
+                data = json && json[0] ? json[0] : null;
+                __pinCache[pin] = data;
+            }
+
+            if (!data || data.Status !== 'Success' || !data.PostOffice || !data.PostOffice.length) {
+                if (hintEl) hintEl.classList.add('hidden');
+                cityEl.innerHTML = '<option value=\"\">Select City</option>';
+                return;
+            }
+
+            var state = data.PostOffice[0].State || '';
+            var districts = Array.from(new Set(data.PostOffice.map(function (p) { return p.District; }).filter(Boolean)));
+
+            // Select state (add option if missing)
+            if (state) {
+                var hasStateOpt = false;
+                for (var i = 0; i < stateEl.options.length; i++) {
+                    if ((stateEl.options[i].value || '') === state) { hasStateOpt = true; break; }
+                }
+                if (!hasStateOpt) {
+                    var opt = document.createElement('option');
+                    opt.value = state;
+                    opt.textContent = state;
+                    stateEl.appendChild(opt);
+                }
+                stateEl.value = state;
+            }
+
+            // Populate cities (districts)
+            cityEl.innerHTML = '<option value=\"\">Select City</option>';
+            districts.forEach(function (d) {
+                var o = document.createElement('option');
+                o.value = d;
+                o.textContent = d;
+                cityEl.appendChild(o);
+            });
+            if (districts.length === 1) cityEl.value = districts[0];
+
+            if (hintEl) hintEl.classList.remove('hidden');
+        } catch (e) {
+            if (hintEl) hintEl.classList.add('hidden');
+            cityEl.innerHTML = '<option value=\"\">Select City</option>';
+        }
+    }
+
+    function buildPreview() {
+        var form = document.getElementById('registrationForm');
+        var cat = (form.querySelector('input[name="category"]:checked') || {}).value;
+        var catLabel = { athlete: 'Athlete', intern: 'Intern', visitor: 'Visitor', special_athlete: 'Special Athlete' }[cat] || cat;
+        var purposeSel = form.querySelector('#purposeSelect');
+        var purpose = purposeSel ? purposeSel.options[purposeSel.selectedIndex].text : '';
+        if (purposeSel && purposeSel.value === 'Other') {
+            var other = form.querySelector('[name="otherPurpose"]');
+            purpose = other && other.value ? other.value : 'Other';
+        }
+        function val(name) {
+            var el = form.querySelector('[name="' + name + '"]');
+            if (!el) return '';
+            return (el.value || '').trim();
+        }
+        function sel(name) {
+            var el = form.querySelector('[name="' + name + '"]');
+            if (!el || el.tagName !== 'SELECT') return '';
+            var opt = el.options[el.selectedIndex];
+            return opt ? opt.text : '';
+        }
+        var html = '';
+        html += '<div class="grid grid-cols-1 gap-3">';
+        html += '<div class="font-semibold text-gray-700 border-b border-gray-200 pb-2">Registration Type & Purpose</div>';
+        html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Registration Type:</span><span class="font-medium">' + (catLabel || '—') + '</span></div>';
+        html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Purpose of Visit:</span><span class="font-medium">' + (purpose || '—') + '</span></div>';
+        html += '<div class="font-semibold text-gray-700 border-b border-gray-200 pb-2 pt-2">Basic Information</div>';
+        html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Full Name:</span><span>' + (val('fullName') || '—') + '</span></div>';
+        html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Date of Birth:</span><span>' + (val('dob') || '—') + '</span></div>';
+        html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Gender:</span><span>' + (sel('gender') || '—') + '</span></div>';
+        html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Phone:</span><span>+91 ' + (val('phone') || '—') + '</span></div>';
+        html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Email:</span><span>' + (val('email') || '—') + '</span></div>';
+        html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Address:</span><span>' + (val('address') || '—') + '</span></div>';
+        html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Postal Code:</span><span>' + (val('postalCode') || '—') + '</span></div>';
+        html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">State:</span><span>' + (val('state') || sel('state') || '—') + '</span></div>';
+        html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">City:</span><span>' + (val('city') || sel('city') || '—') + '</span></div>';
+        var referredBy = (form.querySelector('input[name="referredBy"]:checked') || {}).value;
+        if (referredBy) {
+            html += '<div class="font-semibold text-gray-700 border-b border-gray-200 pb-2 pt-2">Referred by & Coach / Trainer</div>';
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Referred by:</span><span>' + referredBy + '</span></div>';
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Coach Name:</span><span>' + (val('coachName') || '—') + '</span></div>';
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Coach Phone:</span><span>' + (val('coachPhone') ? '+91 ' + val('coachPhone') : '—') + '</span></div>';
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Coach Email:</span><span>' + (val('coachEmail') || '—') + '</span></div>';
+        }
+        if (cat === 'athlete' || cat === 'special_athlete') {
+            var sport = sel('sportType');
+            if (form.querySelector('[name="sportType"]') && form.querySelector('#sportOther') && !form.querySelector('#sportOther').classList.contains('hidden')) sport = val('otherSport') || sport;
+            html += '<div class="font-semibold text-gray-700 border-b border-gray-200 pb-2 pt-2">Athlete Details</div>';
+            if (cat === 'athlete') html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Type of Sport:</span><span>' + (sport || '—') + '</span></div>';
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Strong area 1:</span><span>' + (val('strongArea1') || '—') + '</span></div>';
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Strong area 2:</span><span>' + (val('strongArea2') || '—') + '</span></div>';
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Strong area 3:</span><span>' + (val('strongArea3') || '—') + '</span></div>';
+        }
+        if (cat === 'intern') {
+            html += '<div class="font-semibold text-gray-700 border-b border-gray-200 pb-2 pt-2">Academic Details</div>';
+            var college = sel('college');
+            if (form.querySelector('#collegeOther') && !form.querySelector('#collegeOther').classList.contains('hidden')) college = val('otherCollege') || college;
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">College:</span><span>' + (college || '—') + '</span></div>';
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Course:</span><span>' + (sel('courseType') || '—') + '</span></div>';
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Degree Year:</span><span>' + (sel('degreeYear') || '—') + '</span></div>';
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Coordinator Name:</span><span>' + (val('coordinatorName') || '—') + '</span></div>';
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Coordinator Phone:</span><span>' + (val('coordinatorPhone') || '—') + '</span></div>';
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Coordinator Email:</span><span>' + (val('coordinatorEmail') || '—') + '</span></div>';
+            var paymentMode = (form.querySelector('input[name="paymentMode"]:checked') || {}).value;
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Payment Mode:</span><span>' + (paymentMode || '—') + '</span></div>';
+            if (paymentMode === 'Online payment') {
+                html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">UTR No.:</span><span>' + (val('utrNo') || '—') + '</span></div>';
+            }
+            var aadhaarRaw = (val('aadhaarNumber') || '').replace(/\s/g, '');
+            if (aadhaarRaw.length === 12) {
+                html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Aadhaar:</span><span>XXXX XXXX ' + aadhaarRaw.slice(-4) + '</span></div>';
+            }
+            var photoInput = form.querySelector('input[name="intern_photo"]');
+            var nocCheckbox = form.querySelector('input[name="noc_brought"]');
+            if (photoInput && photoInput.files && photoInput.files[0]) html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Photo:</span><span>' + photoInput.files[0].name + '</span></div>';
+            if (nocCheckbox && nocCheckbox.checked) html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">NOC:</span><span>Brought along (acknowledged)</span></div>';
+            var reason = (val('reason_for_internship') || '').trim();
+            if (reason) html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Reason for joining internship:</span><span>' + reason.replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</span></div>';
+        }
+        html += '</div>';
+        document.getElementById('formPreview').innerHTML = html;
+    }
+
+    // --- Form submit: validate and prevent double submit ---
+    document.getElementById('registrationForm').addEventListener('submit', function(e) {
+        var form = this;
+        var errEl = document.getElementById('formError');
+        errEl.classList.add('hidden');
+        errEl.textContent = '';
+
+        var fullNameEl = form.querySelector('#fullName') || form.querySelector('[name="fullName"]');
+        var fullName = (fullNameEl && fullNameEl.value) ? fullNameEl.value.trim() : '';
+        if (!fullName) {
+            e.preventDefault();
+            errEl.textContent = 'Please enter your full name.';
+            errEl.classList.remove('hidden');
+            errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (fullNameEl) fullNameEl.focus();
+            return;
+        }
+        if (/[0-9]/.test(fullName)) {
+            e.preventDefault();
+            errEl.textContent = 'Full name should contain only letters and spaces (no numbers).';
+            errEl.classList.remove('hidden');
+            errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (fullNameEl) fullNameEl.focus();
+            return;
+        }
+        var category = (form.querySelector('input[name="category"]:checked') || {}).value;
+        if (!category) {
+            e.preventDefault();
+            errEl.textContent = 'Please select a registration type (Athlete, Intern, Visitor, or Special Athlete).';
+            errEl.classList.remove('hidden');
+            errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            form.querySelector('[name="category"]')?.closest('section')?.scrollIntoView({ behavior: 'smooth' });
+            return;
+        }
+
+        var phoneEl = form.querySelector('#phone');
+        var phone = (phoneEl && phoneEl.value) ? phoneEl.value.trim() : '';
+        if (!/^[0-9]{10}$/.test(phone)) {
+            e.preventDefault();
+            errEl.textContent = 'Please enter a valid 10-digit phone number (numbers only).';
+            errEl.classList.remove('hidden');
+            errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (phoneEl) phoneEl.focus();
+            return;
+        }
+
+        var postalEl = form.querySelector('#postalCode');
+        var postal = (postalEl && postalEl.value) ? postalEl.value.trim() : '';
+        if (!/^[0-9]{6}$/.test(postal)) {
+            e.preventDefault();
+            errEl.textContent = 'Please enter a valid 6-digit postal code (numbers only).';
+            errEl.classList.remove('hidden');
+            errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (postalEl) postalEl.focus();
+            return;
+        }
+
+        var coordPhoneEl = form.querySelector('#coordinatorPhone');
+        var coordPhone = (coordPhoneEl && coordPhoneEl.value) ? coordPhoneEl.value.trim() : '';
+        if (coordPhone && !/^[0-9]{10}$/.test(coordPhone)) {
+            e.preventDefault();
+            errEl.textContent = 'Coordinator phone must be exactly 10 digits if provided.';
+            errEl.classList.remove('hidden');
+            errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (coordPhoneEl) coordPhoneEl.focus();
+            return;
+        }
+
+        var referredBy = (form.querySelector('input[name="referredBy"]:checked') || {}).value;
+        if (referredBy) {
+            var coachName = (form.querySelector('[name="coachName"]') || {}).value;
+            var coachPhone = (form.querySelector('[name="coachPhone"]') || {}).value;
+            var coachEmail = (form.querySelector('[name="coachEmail"]') || {}).value;
+            if (!(coachName && coachName.trim())) {
+                e.preventDefault();
+                errEl.textContent = 'Please enter Coach / Trainer name when Referred by is selected.';
+                errEl.classList.remove('hidden');
+                errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                form.querySelector('[name="coachName"]')?.focus();
+                return;
+            }
+            if (!/^[0-9]{10}$/.test((coachPhone || '').trim())) {
+                e.preventDefault();
+                errEl.textContent = 'Please enter a valid 10-digit Coach / Trainer phone number.';
+                errEl.classList.remove('hidden');
+                errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                form.querySelector('[name="coachPhone"]')?.focus();
+                return;
+            }
+            if (!(coachEmail && coachEmail.trim())) {
+                e.preventDefault();
+                errEl.textContent = 'Please enter Coach / Trainer email when Referred by is selected.';
+                errEl.classList.remove('hidden');
+                errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                form.querySelector('[name="coachEmail"]')?.focus();
+                return;
+            }
+        }
+
+        var sportSelect = form.querySelector('#sportSelect');
+        var hasSport = sportSelect && sportSelect.value && sportSelect.value.trim() !== '';
+        if ((category === 'athlete' && hasSport) || category === 'special_athlete') {
+            var sa1 = (form.querySelector('[name="strongArea1"]') || {}).value;
+            var sa2 = (form.querySelector('[name="strongArea2"]') || {}).value;
+            var sa3 = (form.querySelector('[name="strongArea3"]') || {}).value;
+            if (!(sa1 && sa1.trim()) || !(sa2 && sa2.trim()) || !(sa3 && sa3.trim())) {
+                e.preventDefault();
+                errEl.textContent = 'Please enter all 3 strong areas (Athlete Details).';
+                errEl.classList.remove('hidden');
+                errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                form.querySelector('[name="strongArea1"]')?.focus();
+                return;
+            }
+        }
+
+        if (category === 'intern') {
+            var paymentMode = (form.querySelector('input[name="paymentMode"]:checked') || {}).value;
+            if (!paymentMode) {
+                e.preventDefault();
+                errEl.textContent = 'Please select a mode of payment (Cash or Online payment).';
+                errEl.classList.remove('hidden');
+                errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                form.querySelector('input[name="paymentMode"]')?.closest('div')?.scrollIntoView({ behavior: 'smooth' });
+                return;
+            }
+            if (paymentMode === 'Online payment') {
+                var utrNo = (form.querySelector('[name="utrNo"]') || {}).value;
+                if (!(utrNo && utrNo.trim())) {
+                    e.preventDefault();
+                    errEl.textContent = 'Please enter the UTR No. for Online payment.';
+                    errEl.classList.remove('hidden');
+                    errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    form.querySelector('[name="utrNo"]')?.focus();
+                    return;
+                }
+            }
+            var aadhaarRaw = ((form.querySelector('[name="aadhaarNumber"]') || {}).value || '').replace(/\s/g, '');
+            if (!/^[0-9]{12}$/.test(aadhaarRaw)) {
+                e.preventDefault();
+                errEl.textContent = 'Please enter a valid 12-digit Aadhaar Number.';
+                errEl.classList.remove('hidden');
+                errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                form.querySelector('[name="aadhaarNumber"]')?.focus();
+                return;
+            }
+            var photoInput = form.querySelector('input[name="intern_photo"]');
+            var nocCheckbox = form.querySelector('input[name="noc_brought"]');
+            if (!photoInput || !photoInput.files || !photoInput.files.length) {
+                e.preventDefault();
+                errEl.textContent = 'Please upload your Photo (JPEG, max 50 KB).';
+                errEl.classList.remove('hidden');
+                errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+            }
+            if (photoInput.files[0].size > 51200) {
+                e.preventDefault();
+                errEl.textContent = 'Photo must be 50 KB or less.';
+                errEl.classList.remove('hidden');
+                errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+            }
+            if (!nocCheckbox || !nocCheckbox.checked) {
+                e.preventDefault();
+                errEl.textContent = 'Please tick the checkbox to acknowledge that you have brought the NOC document along with you.';
+                errEl.classList.remove('hidden');
+                errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+            }
+            var reason = (form.querySelector('[name="reason_for_internship"]') || {}).value;
+            if (!(reason && reason.trim())) {
+                e.preventDefault();
+                errEl.textContent = 'Please enter the reason for joining internship.';
+                errEl.classList.remove('hidden');
+                errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                form.querySelector('[name="reason_for_internship"]') && form.querySelector('[name="reason_for_internship"]').focus();
+                return;
+            }
+        }
+
+        var btn = document.getElementById('submitBtn');
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Submitting…';
+        }
+        // Allow form to submit to submit_data.php (no preventDefault)
+    });
+
+    // Updated function to handle logic for Special Athletes, Intern, Visitor
     function showSection(type) {
         // Hide all major sections first
         document.getElementById('athlete-section').classList.add('hidden');
         document.getElementById('intern-section').classList.add('hidden');
         document.getElementById('visitor-section').classList.add('hidden');
+
+        var purposeSection = document.getElementById('purposeOfVisitSection');
+        var referredBySection = document.getElementById('referredBySection');
+        if (type === 'intern') {
+            if (purposeSection) purposeSection.classList.add('hidden');
+            if (referredBySection) referredBySection.classList.add('hidden');
+            var aadhaarSection = document.getElementById('aadhaarSection');
+            if (aadhaarSection) aadhaarSection.classList.remove('hidden');
+            var purposeSelect = document.getElementById('purposeSelect');
+            if (purposeSelect) { purposeSelect.value = ''; toggleOther('purposeSelect', 'purposeOther'); }
+            var refRadios = document.querySelectorAll('input[name="referredBy"]');
+            refRadios.forEach(function (r) { r.checked = false; });
+            var coachContainer = document.getElementById('coachDetailsContainer');
+            if (coachContainer) coachContainer.classList.add('hidden');
+        } else {
+            if (purposeSection) purposeSection.classList.remove('hidden');
+            if (referredBySection) referredBySection.classList.remove('hidden');
+            var aadhaarSection = document.getElementById('aadhaarSection');
+            if (aadhaarSection) aadhaarSection.classList.add('hidden');
+        }
         
         // Check if the selection is either 'athlete' or 'special_athlete'
         if (type === 'athlete' || type === 'special_athlete') {
@@ -207,9 +972,57 @@
             } else {
                 document.getElementById('sport-container').classList.remove('hidden');
             }
+            toggleSportStrongAreas();
         } else {
             // For intern and visitor
             document.getElementById(type + '-section').classList.remove('hidden');
+            if (type === 'intern') { updateDegreeYearOptions(); toggleUtrField(); }
+        }
+    }
+
+    function updateDegreeYearOptions() {
+        var courseSelect = document.getElementById('courseTypeSelect');
+        var yearSelect = document.getElementById('degreeYearSelect');
+        if (!courseSelect || !yearSelect) return;
+        var course = (courseSelect.value || '').trim();
+        var options = [{ value: '', text: 'Select Year' }];
+        if (course === 'Bachelors degree (BPT)') {
+            options.push({ value: '3rd Year', text: '3rd Year' }, { value: '4th Year', text: '4th Year' }, { value: 'Internship Phase', text: 'Internship Phase' });
+        } else if (course === 'Masters degree (MPT)') {
+            options.push({ value: '1st Year', text: '1st Year' }, { value: '2nd Year', text: '2nd Year' }, { value: 'Internship Phase', text: 'Internship Phase' });
+        }
+        yearSelect.innerHTML = '';
+        options.forEach(function (opt) {
+            var o = document.createElement('option');
+            o.value = opt.value;
+            o.textContent = opt.text;
+            yearSelect.appendChild(o);
+        });
+    }
+
+    // College -> Internship coordinator details (auto-fill when user selects college as Intern)
+    var collegeCoordinatorMap = {
+        'Acharya Institute': { name: 'Dr. Meghana (PT)', phone: '8617449290', email: '' },
+        'The Oxford College of Physiotherapy': { name: 'Janani Radhakrishnan', phone: '8825934550', email: 'jananiradhakrishnan11@gmail.com' },
+        'Hosmat College of Physiotherapy': { name: 'Annie', phone: '8660781904', email: 'hhei.bng@gmail.com' }
+    };
+    function fillCoordinatorFromCollege() {
+        var form = document.getElementById('registrationForm');
+        if (!form) return;
+        var collegeSelect = document.getElementById('collegeSelect');
+        var coord = collegeSelect && collegeCoordinatorMap[collegeSelect.value];
+        var nameEl = form.querySelector('[name="coordinatorName"]');
+        var phoneEl = form.querySelector('[name="coordinatorPhone"]');
+        var emailEl = form.querySelector('[name="coordinatorEmail"]');
+        if (!nameEl || !phoneEl || !emailEl) return;
+        if (coord) {
+            nameEl.value = coord.name || '';
+            phoneEl.value = (coord.phone || '').replace(/\D/g, '').slice(0, 10);
+            emailEl.value = coord.email || '';
+        } else {
+            nameEl.value = '';
+            phoneEl.value = '';
+            emailEl.value = '';
         }
     }
 
@@ -221,6 +1034,45 @@
             inputDiv.classList.remove('hidden');
         } else {
             inputDiv.classList.add('hidden');
+        }
+    }
+
+    function toggleCoachDetails() {
+        var ref = document.querySelector('input[name="referredBy"]:checked');
+        var container = document.getElementById('coachDetailsContainer');
+        if (container) {
+            if (ref && ref.value) {
+                container.classList.remove('hidden');
+            } else {
+                container.classList.add('hidden');
+            }
+        }
+    }
+
+    function toggleSportStrongAreas() {
+        var sportSelect = document.getElementById('sportSelect');
+        var container = document.getElementById('strongAreasContainer');
+        var cat = document.querySelector('input[name="category"]:checked');
+        if (!container) return;
+        var isSpecialAthlete = cat && cat.value === 'special_athlete';
+        var hasSport = sportSelect && sportSelect.value && sportSelect.value.trim() !== '';
+        if (isSpecialAthlete || hasSport) {
+            container.classList.remove('hidden');
+        } else {
+            container.classList.add('hidden');
+        }
+    }
+
+    function toggleUtrField() {
+        var selected = document.querySelector('input[name="paymentMode"]:checked');
+        var utrContainer = document.getElementById('utrContainer');
+        var utrInput = document.getElementById('utrNo');
+        if (!utrContainer) return;
+        if (selected && selected.value === 'Online payment') {
+            utrContainer.classList.remove('hidden');
+        } else {
+            utrContainer.classList.add('hidden');
+            if (utrInput) utrInput.value = '';
         }
     }
 </script>
