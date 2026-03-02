@@ -81,8 +81,17 @@ if ($profile_id > 0) {
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-xl p-8 mb-8 flex flex-col md:flex-row items-center gap-8 relative overflow-hidden">
                     <div class="absolute top-0 right-0 w-64 h-64 bg-blue-600 rounded-full blur-[100px] opacity-10 pointer-events-none"></div>
                     
-                    <div class="w-32 h-32 rounded-full bg-gray-700 border-4 border-gray-600 flex items-center justify-center text-5xl text-gray-400 shadow-inner">
-                        <?php echo strtoupper(substr($profile_data['full_name'], 0, 1)); ?>
+                    <div class="w-32 h-32 rounded-full bg-gray-700 border-4 border-gray-600 flex items-center justify-center text-5xl text-gray-400 shadow-inner overflow-hidden flex-shrink-0 relative" id="profilePhotoWrap">
+                        <?php
+                        $photo_path = trim($profile_data['photo_path'] ?? '');
+                        $photo_url = $photo_path ? htmlspecialchars($photo_path, ENT_QUOTES, 'UTF-8') : '';
+                        $initial = strtoupper(substr($profile_data['full_name'], 0, 1));
+                        if ($photo_url): ?>
+                        <img src="<?php echo $photo_url; ?>" alt="<?php echo htmlspecialchars($profile_data['full_name']); ?> profile" class="w-full h-full object-cover" id="profilePhotoImg" onerror="this.style.display='none'; var f=document.getElementById('profilePhotoFallback'); if(f) f.style.display='flex';">
+                        <span id="profilePhotoFallback" class="absolute inset-0 rounded-full bg-gray-700 flex items-center justify-center text-5xl text-gray-400" style="display:none;"><?php echo $initial; ?></span>
+                        <?php else: ?>
+                        <span><?php echo $initial; ?></span>
+                        <?php endif; ?>
                     </div>
                     
                     <div class="flex-1 text-center md:text-left">
