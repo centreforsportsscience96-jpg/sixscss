@@ -21,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['delete_user_id'])) {
     $success_msg = "Intern user removed.";
 }
 
-$interns_list = $conn->query("SELECT u.id, u.username, u.created_at, u.registration_id, r.full_name FROM users u LEFT JOIN registrations r ON r.id = u.registration_id AND LOWER(TRIM(COALESCE(r.category,''))) = 'intern' WHERE u.role = 'Interns' ORDER BY u.created_at DESC");
+$interns_list = $conn->query("SELECT u.id, u.username, u.created_at, u.registration_id, r.full_name, r.photo_path FROM users u LEFT JOIN registrations r ON r.id = u.registration_id AND LOWER(TRIM(COALESCE(r.category,''))) = 'intern' WHERE u.role = 'Interns' ORDER BY u.created_at DESC");
 $intern_count = $interns_list ? $interns_list->num_rows : 0;
 
 $batch_counts = [];
@@ -112,6 +112,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
+                                <th class="p-4 font-medium w-14">Photo</th>
                                 <th class="p-4 font-medium">Name</th>
                                 <th class="p-4 font-medium">Created</th>
                                 <th class="p-4 font-medium text-right">Action</th>
@@ -126,7 +127,13 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                                     $name_cell = $reg_id > 0
                                         ? "<a href='specialist_intern_view.php?id=" . $reg_id . "' class='text-white hover:text-purple-400 underline underline-offset-2 transition'>" . htmlspecialchars($display_name) . "</a>"
                                         : htmlspecialchars($display_name);
+                                    $sa_photo = trim($row['photo_path'] ?? '');
+                                    $sa_initial = $display_name !== '' ? strtoupper(substr($display_name, 0, 1)) : '?';
+                                    $sa_avatar = $sa_photo
+                                        ? "<div class='w-10 h-10 rounded-full bg-gray-700 border border-gray-600 overflow-hidden flex-shrink-0 relative'><img src='" . htmlspecialchars($sa_photo, ENT_QUOTES) . "' alt='' class='w-full h-full object-cover' onerror=\"this.style.display='none'; this.nextElementSibling.style.display='flex';\" /><span class='absolute inset-0 rounded-full bg-gray-700 flex items-center justify-center text-sm font-bold text-gray-400' style='display:none'>" . htmlspecialchars($sa_initial) . "</span></div>"
+                                        : "<div class='w-10 h-10 rounded-full bg-gray-700 border border-gray-600 flex items-center justify-center text-sm font-bold text-gray-400'>" . htmlspecialchars($sa_initial) . "</div>";
                                     echo "<tr class='hover:bg-gray-700/50 transition'>";
+                                    echo "<td class='p-4'>" . $sa_avatar . "</td>";
                                     echo "<td class='p-4 font-medium text-white'>" . $name_cell . "</td>";
                                     echo "<td class='p-4 text-gray-400'>" . date('M j, Y g:i A', strtotime($row['created_at'])) . "</td>";
                                     echo "<td class='p-4 text-right'>";
@@ -138,7 +145,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                                     echo "</tr>";
                                 }
                             } else {
-                                echo "<tr><td colspan='3' class='p-8 text-center text-gray-500'>No Intern users yet. They appear here when created via registration or from the Dashboard.</td></tr>";
+                                echo "<tr><td colspan='4' class='p-8 text-center text-gray-500'>No Intern users yet. They appear here when created via registration or from the Dashboard.</td></tr>";
                             }
                             ?>
                         </tbody>

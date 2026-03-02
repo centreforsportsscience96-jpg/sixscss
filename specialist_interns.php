@@ -15,7 +15,7 @@ $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 
 $intern_list = [];
-$sql = "SELECT id, full_name, batch_code, batch_number, college FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' ORDER BY batch_number ASC, full_name";
+$sql = "SELECT id, full_name, batch_code, batch_number, college, photo_path FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' ORDER BY batch_number ASC, full_name";
 $interns = $conn->query($sql);
 if ($interns && $interns->num_rows > 0) while ($r = $interns->fetch_assoc()) $intern_list[] = $r;
 
@@ -110,6 +110,7 @@ $conn->close();
                         <thead>
                             <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
                                 <th class="p-4 font-medium">#</th>
+                                <th class="p-4 font-medium w-14">Photo</th>
                                 <th class="p-4 font-medium">Intern Name</th>
                                 <th class="p-4 font-medium">Batch No.</th>
                                 <th class="p-4 font-medium">Batch code</th>
@@ -119,7 +120,7 @@ $conn->close();
                         <tbody class="divide-y divide-gray-700 text-sm">
                             <?php
                             if (empty($intern_list)) {
-                                echo "<tr><td colspan='5' class='p-8 text-center text-gray-500'>No interns registered.</td></tr>";
+                                echo "<tr><td colspan='6' class='p-8 text-center text-gray-500'>No interns registered.</td></tr>";
                             } else {
                                 foreach ($intern_list as $i => $intern) {
                                     $reg_id = (int)$intern['id'];
@@ -128,8 +129,14 @@ $conn->close();
                                     $batch_code = trim($intern['batch_code'] ?? '') !== '' ? $intern['batch_code'] : '—';
                                     $batch_num = isset($intern['batch_number']) && $intern['batch_number'] !== null && $intern['batch_number'] !== '' ? (int)$intern['batch_number'] : null;
                                     $batch_display = $batch_num !== null ? 'Batch ' . $batch_num : '—';
+                                    $si_photo = trim($intern['photo_path'] ?? '');
+                                    $si_initial = strtoupper(substr($intern['full_name'] ?? '?', 0, 1));
+                                    $si_avatar = $si_photo
+                                        ? "<div class='w-10 h-10 rounded-full bg-gray-700 border border-gray-600 overflow-hidden flex-shrink-0 relative'><img src='" . htmlspecialchars($si_photo, ENT_QUOTES) . "' alt='' class='w-full h-full object-cover' onerror=\"this.style.display='none'; this.nextElementSibling.style.display='flex';\" /><span class='absolute inset-0 rounded-full bg-gray-700 flex items-center justify-center text-sm font-bold text-gray-400' style='display:none'>" . htmlspecialchars($si_initial) . "</span></div>"
+                                        : "<div class='w-10 h-10 rounded-full bg-gray-700 border border-gray-600 flex items-center justify-center text-sm font-bold text-gray-400'>" . htmlspecialchars($si_initial) . "</div>";
                                     echo "<tr class='hover:bg-gray-700/50 transition' data-reg-id='" . $reg_id . "'>";
                                     echo "<td class='p-4 text-gray-400'>" . ($i + 1) . "</td>";
+                                    echo "<td class='p-4'>" . $si_avatar . "</td>";
                                     echo "<td class='p-4 font-medium'><a href='specialist_intern_view.php?id=" . $reg_id . "' class='text-white hover:text-green-400 underline underline-offset-2 transition'>" . htmlspecialchars($intern['full_name']) . "</a></td>";
                                     echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($batch_display) . "</td>";
                                     echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($batch_code) . "</td>";
