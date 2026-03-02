@@ -1,0 +1,271 @@
+<?php
+session_start();
+
+if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
+    header("Location: login.html");
+    exit;
+}
+
+$user_id = (int) ($_SESSION['user_id'] ?? 0);
+$today = date('Y-m-d');
+
+$servername = "localhost";
+$username = "ilitmysport_admin";
+$password = "CSSsixs@123";
+$dbname = "ilitmysport_sportdb";
+$conn = new mysqli($servername, $username, $password, $dbname);
+if ($conn->connect_error) {
+    $today_record = null;
+} else {
+    $tbl = $conn->query("SHOW TABLES LIKE 'specialist_attendance'");
+    if (!$tbl || $tbl->num_rows === 0) {
+        $conn->query("CREATE TABLE specialist_attendance (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            user_id INT NOT NULL,
+            attendance_date DATE NOT NULL,
+            start_type ENUM('in_office', 'out_of_office') NOT NULL,
+            start_ts DATETIME NOT NULL,
+            location VARCHAR(255) NULL,
+            reason TEXT NULL,
+            end_ts DATETIME NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY unique_specialist_date (user_id, attendance_date),
+            KEY idx_date (attendance_date),
+            KEY idx_user_date (user_id, attendance_date)
+        )");
+    }
+    $stmt = $conn->prepare("SELECT attendance_date, start_type, start_ts, location, reason, end_ts FROM specialist_attendance WHERE user_id = ? AND attendance_date = ?");
+    if ($stmt) {
+        $stmt->bind_param("is", $user_id, $today);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $today_record = $res && $res->num_rows > 0 ? $res->fetch_assoc() : null;
+        $stmt->close();
+    } else {
+        $today_record = null;
+    }
+    $conn->close();
+}
+
+$active_role = 'Specialist';
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Attendance | Specialist</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: white; font-family: sans-serif; }
+        ::-webkit-scrollbar { height: 8px; width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
+        <div class="p-6 border-b border-gray-700">
+            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
+                <span class="text-blue-500 text-2xl">⚡</span> CSS Clinical
+            </div>
+            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-green-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
+        </div>
+        <nav class="p-4 space-y-2 flex-1">
+            <a href="specialist_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 My Workspace</a>
+            <a href="specialist_attendance.php" class="block px-4 py-3 bg-green-600/20 border border-green-500/50 text-green-400 rounded-lg font-medium transition">📋 My Attendance</a>
+            <a href="scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 My Schedule</a>
+            <a href="specialist_interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👥 Interns</a>
+            <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 Patient Records</a>
+            <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🧪 Lab Data & Reports</a>
+        </nav>
+        <div class="p-4 border-t border-gray-700">
+            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col overflow-hidden">
+        <header class="bg-gray-800 border-b border-gray-700 p-6 flex justify-between items-center">
+            <div>
+                <h1 class="text-2xl font-bold">My Attendance</h1>
+                <p class="text-gray-400 text-sm mt-1">Mark start and end of day. One entry per day. Timestamps are recorded server-side.</p>
+            </div>
+            <a href="specialist_dashboard.php" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition">← Back to Workspace</a>
+        </header>
+
+        <div class="flex-1 overflow-y-auto p-6 md:p-8 max-w-2xl">
+            <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 mb-6">
+                <p class="text-gray-400 text-sm uppercase tracking-wider">Today</p>
+                <p class="text-xl font-bold text-white mt-1"><?php echo date('l, F j, Y', strtotime($today)); ?></p>
+            </div>
+
+            <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
+
+            <?php if ($today_record === null): ?>
+                <!-- No start yet: show In Office / Out of Office -->
+                <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
+                    <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Mark Start of Day</h2>
+                    <p class="text-gray-400 text-sm mb-4">Choose how you are starting today. You can only mark start once per day.</p>
+                    <div class="space-y-4">
+                        <div class="flex flex-wrap gap-3">
+                            <button type="button" id="btnInOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-green-600/20 border-green-500 text-green-400 hover:bg-green-600/40">
+                                In Office
+                            </button>
+                            <button type="button" id="btnOutOfOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-amber-600/20 border-amber-500 text-amber-400 hover:bg-amber-600/40">
+                                Out of Office
+                            </button>
+                        </div>
+                        <div id="outOfOfficeFields" class="hidden space-y-3 pt-2 border-t border-gray-700">
+                            <div>
+                                <label for="location" class="block text-sm font-medium text-gray-400 mb-1">Location <span class="text-red-400">*</span></label>
+                                <input type="text" id="location" name="location" placeholder="e.g. Field visit, Home" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-green-500 focus:border-transparent" maxlength="255">
+                                <p class="text-xs text-gray-500 mt-1">Required when marking Out of Office.</p>
+                            </div>
+                            <div>
+                                <label for="reason" class="block text-sm font-medium text-gray-400 mb-1">Reason (optional)</label>
+                                <textarea id="reason" name="reason" rows="2" placeholder="e.g. External camp" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-green-500 focus:border-transparent resize-none"></textarea>
+                            </div>
+                        </div>
+                        <div id="submitStartWrap" class="hidden pt-2">
+                            <button type="button" id="btnSubmitStart" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-white font-medium rounded-xl transition">Save Start of Day</button>
+                        </div>
+                    </div>
+                    <input type="hidden" id="startType" name="start_type" value="">
+                </div>
+            <?php else:
+                $start_type = $today_record['start_type'];
+                $start_ts = $today_record['start_ts'];
+                $location = $today_record['location'] ?? '';
+                $reason = $today_record['reason'] ?? '';
+                $end_ts = $today_record['end_ts'] ?? null;
+            ?>
+                <!-- Start already marked -->
+                <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 mb-6">
+                    <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Today's Record</h2>
+                    <dl class="space-y-2 text-sm">
+                        <div class="flex justify-between"><dt class="text-gray-400">Start</dt><dd class="text-white font-medium"><?php echo $start_type === 'in_office' ? 'In Office' : 'Out of Office'; ?> — <?php echo date('M j, Y g:i A', strtotime($start_ts)); ?></dd></div>
+                        <?php if ($start_type === 'out_of_office'): ?>
+                            <?php if ($location !== ''): ?><div class="flex justify-between"><dt class="text-gray-400">Location</dt><dd class="text-white"><?php echo htmlspecialchars($location); ?></dd></div><?php endif; ?>
+                            <?php if ($reason !== ''): ?><div class="flex justify-between"><dt class="text-gray-400">Reason</dt><dd class="text-white"><?php echo nl2br(htmlspecialchars($reason)); ?></dd></div><?php endif; ?>
+                        <?php endif; ?>
+                        <?php if ($end_ts): ?>
+                            <div class="flex justify-between pt-2 border-t border-gray-700"><dt class="text-gray-400">End of Day</dt><dd class="text-white font-medium"><?php echo date('M j, Y g:i A', strtotime($end_ts)); ?></dd></div>
+                        <?php endif; ?>
+                    </dl>
+                    <?php if (!$end_ts): ?>
+                        <div class="mt-6 pt-4 border-t border-gray-700">
+                            <button type="button" id="btnEndOfDay" class="px-6 py-3 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded-xl transition">Mark End of Day</button>
+                            <p class="text-xs text-gray-500 mt-2">You can mark end of day only once per day.</p>
+                        </div>
+                    <?php else: ?>
+                        <p class="text-gray-500 text-sm mt-4">You have completed today's attendance.</p>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
+        </div>
+    </main>
+
+    <script>
+(function() {
+    var startTypeInput = document.getElementById('startType');
+    var btnInOffice = document.getElementById('btnInOffice');
+    var btnOutOfOffice = document.getElementById('btnOutOfOffice');
+    var outOfOfficeFields = document.getElementById('outOfOfficeFields');
+    var submitStartWrap = document.getElementById('submitStartWrap');
+    var btnSubmitStart = document.getElementById('btnSubmitStart');
+    var btnEndOfDay = document.getElementById('btnEndOfDay');
+    var messageEl = document.getElementById('message');
+
+    function showMessage(text, isError) {
+        if (!messageEl) return;
+        messageEl.textContent = text;
+        messageEl.className = 'mb-6 p-4 rounded-xl text-sm ' + (isError ? 'bg-red-900/30 border border-red-500 text-red-400' : 'bg-green-900/30 border border-green-500 text-green-400');
+        messageEl.classList.remove('hidden');
+    }
+
+    function hideMessage() {
+        if (messageEl) messageEl.classList.add('hidden');
+    }
+
+    if (btnInOffice) {
+        btnInOffice.addEventListener('click', function() {
+            startTypeInput.value = 'in_office';
+            outOfOfficeFields.classList.add('hidden');
+            submitStartWrap.classList.remove('hidden');
+            btnInOffice.classList.add('bg-green-600/40', 'border-green-400');
+            btnOutOfOffice.classList.remove('bg-amber-600/40', 'border-amber-400');
+        });
+    }
+    if (btnOutOfOffice) {
+        btnOutOfOffice.addEventListener('click', function() {
+            startTypeInput.value = 'out_of_office';
+            outOfOfficeFields.classList.remove('hidden');
+            submitStartWrap.classList.remove('hidden');
+            btnOutOfOffice.classList.add('bg-amber-600/40', 'border-amber-400');
+            btnInOffice.classList.remove('bg-green-600/40', 'border-green-400');
+        });
+    }
+    if (btnSubmitStart) {
+        btnSubmitStart.addEventListener('click', function() {
+            var startType = startTypeInput ? startTypeInput.value : '';
+            if (startType !== 'in_office' && startType !== 'out_of_office') {
+                showMessage('Please select In Office or Out of Office.', true);
+                return;
+            }
+            var location = document.getElementById('location') ? document.getElementById('location').value.trim() : '';
+            if (startType === 'out_of_office' && !location) {
+                showMessage('Location is required when marking Out of Office.', true);
+                return;
+            }
+            var reason = document.getElementById('reason') ? document.getElementById('reason').value.trim() : '';
+            var fd = new FormData();
+            fd.append('action', 'start');
+            fd.append('start_type', startType);
+            fd.append('location', location);
+            fd.append('reason', reason);
+            btnSubmitStart.disabled = true;
+            fetch('save_specialist_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(d) {
+                    if (d.ok) {
+                        showMessage(d.message || 'Saved.');
+                        setTimeout(function() { window.location.reload(); }, 800);
+                    } else {
+                        showMessage(d.message || 'Failed.', true);
+                        btnSubmitStart.disabled = false;
+                    }
+                })
+                .catch(function() {
+                    showMessage('Request failed.', true);
+                    btnSubmitStart.disabled = false;
+                });
+        });
+    }
+    if (btnEndOfDay) {
+        btnEndOfDay.addEventListener('click', function() {
+            var fd = new FormData();
+            fd.append('action', 'end');
+            btnEndOfDay.disabled = true;
+            fetch('save_specialist_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(d) {
+                    if (d.ok) {
+                        showMessage(d.message || 'End of day recorded.');
+                        setTimeout(function() { window.location.reload(); }, 800);
+                    } else {
+                        showMessage(d.message || 'Failed.', true);
+                        btnEndOfDay.disabled = false;
+                    }
+                })
+                .catch(function() {
+                    showMessage('Request failed.', true);
+                    btnEndOfDay.disabled = false;
+                });
+        });
+    }
+})();
+    </script>
+</body>
+</html>

@@ -58,6 +58,7 @@ $my_patients = $conn->query("
         
         <nav class="p-4 space-y-2 flex-1">
             <a href="specialist_dashboard.php" class="block px-4 py-3 bg-green-600/20 border border-green-500/50 text-green-400 rounded-lg font-medium transition">🏠 My Workspace</a>
+            <a href="specialist_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
             <a href="scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 My Schedule</a>
             <a href="specialist_interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👥 Interns</a>
             <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 Patient Records</a>
@@ -81,7 +82,10 @@ $my_patients = $conn->query("
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
-            
+            <a href="specialist_attendance.php" class="block mb-6 p-4 bg-green-900/20 border border-green-500/50 rounded-xl text-green-300 hover:bg-green-900/30 transition">
+                <span class="font-medium">📋 My Attendance</span> — Mark start of day (In Office / Out of Office) and end of day. You appear as available for patient booking only when marked <strong>In Office</strong>.
+            </a>
+
             <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
                 <div class="bg-gray-800 border border-gray-700 p-6 rounded-2xl shadow-lg flex items-center justify-between">
                     <div>
