@@ -33,6 +33,12 @@ if ($attendance_table_exists) {
     while ($row = $res->fetch_assoc()) $attendance_by_reg[(int)$row['registration_id']] = $row['status'];
     $stmt->close();
 }
+
+// Pre-evaluation list (for Interns List section on this page)
+$pre_eval_list = [];
+$pre_sql = "SELECT r.id AS registration_id, r.full_name, r.batch_code, r.batch_number, r.college, e.total_marks, e.submitted_at FROM registrations r LEFT JOIN intern_pre_evaluation e ON e.registration_id = r.id WHERE LOWER(TRIM(COALESCE(r.category,''))) = 'intern' ORDER BY r.batch_number ASC, r.full_name";
+$pre_res = $conn->query($pre_sql);
+if ($pre_res && $pre_res->num_rows > 0) while ($row = $pre_res->fetch_assoc()) $pre_eval_list[] = $row;
 $conn->close();
 ?>
 <!DOCTYPE html>
@@ -74,13 +80,64 @@ $conn->close();
     <main class="flex-1 flex flex-col overflow-hidden">
         <header class="bg-gray-800 border-b border-gray-700 p-6 flex flex-wrap justify-between items-center gap-4">
             <div>
-                <h1 class="text-2xl font-bold">Interns – Attendance</h1>
-                <p class="text-gray-400 text-sm mt-1">Mark daily attendance. By default each intern is <strong>Present</strong>; use the button to mark <strong>Absent</strong>.</p>
+                <h1 class="text-2xl font-bold">Interns</h1>
+                <p class="text-gray-400 text-sm mt-1">Interns list (pre-evaluation) and daily attendance.</p>
             </div>
             <a href="specialist_dashboard.php" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition">← Back</a>
         </header>
 
+        <div class="px-6 pt-4 flex gap-2 border-b border-gray-700 bg-gray-800/50">
+            <button type="button" id="tabBtnInternsList" class="tab-btn px-5 py-3 rounded-t-lg font-medium transition text-gray-400 hover:text-white hover:bg-gray-700/50" data-tab="interns-list">Interns List</button>
+            <button type="button" id="tabBtnAttendance" class="tab-btn px-5 py-3 rounded-t-lg font-medium transition bg-green-600/20 border border-b-0 border-green-500/50 text-green-400" data-tab="attendance">Attendance</button>
+        </div>
+
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
+            <div id="tab-interns-list" class="tab-panel hidden">
+            <section class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
+                <div class="p-6 border-b border-gray-700">
+                    <h2 class="text-lg font-bold">Interns List</h2>
+                    <p class="text-gray-400 text-sm mt-1">Pre-evaluation marks and answers. Click <strong>View answers</strong> to see full submission.</p>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
+                                <th class="p-4 font-medium">Name</th>
+                                <th class="p-4 font-medium">Batch</th>
+                                <th class="p-4 font-medium">College</th>
+                                <th class="p-4 font-medium">Marks</th>
+                                <th class="p-4 font-medium">Submitted</th>
+                                <th class="p-4 font-medium text-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-700 text-sm">
+                            <?php
+                            foreach ($pre_eval_list as $row):
+                                $has_submission = $row['submitted_at'] !== null;
+                                $marks = $has_submission ? (int)$row['total_marks'] : '—';
+                            ?>
+                            <tr class="hover:bg-gray-700/50 transition">
+                                <td class="p-4 font-medium"><a href="specialist_intern_view.php?id=<?php echo (int)$row['registration_id']; ?>" class="text-white hover:text-green-400 underline underline-offset-2 transition"><?php echo htmlspecialchars($row['full_name']); ?></a></td>
+                                <td class="p-4 text-yellow-400"><?php echo $row['batch_code'] ? htmlspecialchars($row['batch_code']) : '—'; ?></td>
+                                <td class="p-4 text-gray-400"><?php echo htmlspecialchars($row['college'] ?? '—'); ?></td>
+                                <td class="p-4 font-medium"><?php echo $has_submission ? $marks . ' / 20' : '<span class="text-gray-500">Not submitted</span>'; ?></td>
+                                <td class="p-4 text-gray-400"><?php echo $has_submission ? date('M j, Y g:i A', strtotime($row['submitted_at'])) : '—'; ?></td>
+                                <td class="p-4 text-right">
+                                    <?php if ($has_submission): ?>
+                                    <a href="specialist_intern_pre_evaluation_view.php?registration_id=<?php echo (int)$row['registration_id']; ?>" class="inline-block bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded border border-blue-600 text-xs transition">View answers</a>
+                                    <?php else: ?>
+                                    <span class="text-gray-500">—</span>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+            </div>
+
+            <div id="tab-attendance" class="tab-panel">
             <?php if (!$attendance_table_exists): ?>
                 <div class="mb-6 p-4 bg-amber-900/30 border border-amber-600/50 rounded-xl text-amber-200">
                     Attendance table not found. Run <code class="bg-gray-800 px-1 rounded">create_intern_attendance_table.sql</code> in your database.
@@ -138,7 +195,7 @@ $conn->close();
                                     echo "<tr class='hover:bg-gray-700/50 transition' data-reg-id='" . $reg_id . "'>";
                                     echo "<td class='p-4 text-gray-400'>" . ($i + 1) . "</td>";
                                     echo "<td class='p-4'>" . $si_avatar . "</td>";
-                                    echo "<td class='p-4 font-medium'><a href='specialist_intern_view.php?id=" . $reg_id . "' class='text-white hover:text-green-400 underline underline-offset-2 transition'>" . htmlspecialchars($intern['full_name']) . "</a></td>";
+                                    echo "<td class='p-4 font-medium text-white'>" . htmlspecialchars($intern['full_name']) . "</td>";
                                     echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($batch_display) . "</td>";
                                     echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($batch_code) . "</td>";
                                     echo "<td class='p-4 text-right'>";
@@ -160,11 +217,40 @@ $conn->close();
                 </div>
                 <?php endif; ?>
             </section>
+            </div>
         </div>
     </main>
 
     <script>
 document.addEventListener('DOMContentLoaded', function() {
+    var tabInternsList = document.getElementById('tab-interns-list');
+    var tabAttendance = document.getElementById('tab-attendance');
+    var btnInternsList = document.getElementById('tabBtnInternsList');
+    var btnAttendance = document.getElementById('tabBtnAttendance');
+    var activeTabClass = 'bg-green-600/20 border border-b-0 border-green-500/50 text-green-400';
+    var inactiveTabClass = 'text-gray-400 hover:text-white hover:bg-gray-700/50';
+
+    function showTab(tabName) {
+        if (tabName === 'interns-list') {
+            if (tabInternsList) tabInternsList.classList.remove('hidden');
+            if (tabAttendance) tabAttendance.classList.add('hidden');
+            if (btnInternsList) { btnInternsList.className = 'tab-btn px-5 py-3 rounded-t-lg font-medium transition ' + activeTabClass; }
+            if (btnAttendance) { btnAttendance.className = 'tab-btn px-5 py-3 rounded-t-lg font-medium transition ' + inactiveTabClass; }
+            window.location.hash = 'interns-list';
+        } else {
+            if (tabInternsList) tabInternsList.classList.add('hidden');
+            if (tabAttendance) tabAttendance.classList.remove('hidden');
+            if (btnInternsList) { btnInternsList.className = 'tab-btn px-5 py-3 rounded-t-lg font-medium transition ' + inactiveTabClass; }
+            if (btnAttendance) { btnAttendance.className = 'tab-btn px-5 py-3 rounded-t-lg font-medium transition ' + activeTabClass; }
+            window.location.hash = '';
+        }
+    }
+    if (btnInternsList) btnInternsList.addEventListener('click', function() { showTab('interns-list'); });
+    if (btnAttendance) btnAttendance.addEventListener('click', function() { showTab('attendance'); });
+    var hash = (window.location.hash || '').replace('#', '');
+    if (hash === 'interns-list' || hash === 'pre-evaluation') showTab('interns-list');
+    else showTab('attendance');
+
     var dateEl = document.getElementById('date');
     function buildUrl() {
         var date = dateEl ? dateEl.value : '';

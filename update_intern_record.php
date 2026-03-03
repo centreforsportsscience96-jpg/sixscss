@@ -10,6 +10,7 @@ if (!isset($_SESSION['is_logged_in']) || $_SERVER['REQUEST_METHOD'] !== 'POST') 
 $id = (int) ($_POST['id'] ?? 0);
 $photo_verified = (int) ($_POST['photo_verified'] ?? 0);
 $noc_verified = (int) ($_POST['noc_verified'] ?? 0);
+$pre_paid = (int) ($_POST['pre_paid'] ?? 0);
 $amount_paid = trim($_POST['amount_paid'] ?? '');
 
 if ($id <= 0) {
@@ -28,7 +29,12 @@ if ($conn->connect_error) {
     exit;
 }
 
-// Check if columns exist
+// Ensure pre_paid column exists
+$check = $conn->query("SHOW COLUMNS FROM registrations LIKE 'pre_paid'");
+if (!$check || $check->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN pre_paid TINYINT(1) DEFAULT 0");
+}
+
 $check = $conn->query("SHOW COLUMNS FROM registrations LIKE 'photo_verified'");
 if (!$check || $check->num_rows === 0) {
     $conn->close();
@@ -36,13 +42,13 @@ if (!$check || $check->num_rows === 0) {
     exit;
 }
 
-$stmt = $conn->prepare("UPDATE registrations SET photo_verified = ?, noc_verified = ?, amount_paid = ? WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");
+$stmt = $conn->prepare("UPDATE registrations SET photo_verified = ?, noc_verified = ?, pre_paid = ?, amount_paid = ? WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");
 if (!$stmt) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Update failed']);
     exit;
 }
-$stmt->bind_param("iisi", $photo_verified, $noc_verified, $amount_paid, $id);
+$stmt->bind_param("iiisi", $photo_verified, $noc_verified, $pre_paid, $amount_paid, $id);
 $stmt->execute();
 $stmt->close();
 $conn->close();

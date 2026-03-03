@@ -1,8 +1,6 @@
 <?php
 session_start();
 
-$admin_password = "CSSsixs@123"; // Super Admin master password
-
 if ($_SERVER['REQUEST_METHOD'] != 'POST') {
     header("Location: login.html");
     exit;
@@ -12,12 +10,20 @@ $role = $_POST['role'] ?? '';
 $password = $_POST['password'] ?? '';
 $login_username = trim($_POST['username'] ?? '');
 
-// Super Admin: check users table first if username given, else master password
+// Super Admin: check users table first if username given, else master password from app_settings
 if ($role === 'Super Admin') {
     $logged_in = false;
-    if ($login_username !== '') {
-        $conn_sa = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
-        if (!$conn_sa->connect_error) {
+    $conn_sa = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    if (!$conn_sa->connect_error) {
+        $conn_sa->query("CREATE TABLE IF NOT EXISTS app_settings (id INT AUTO_INCREMENT PRIMARY KEY, setting_key VARCHAR(100) NOT NULL, setting_value TEXT, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, UNIQUE KEY uk_setting_key (setting_key))");
+        $hash_row = $conn_sa->query("SELECT setting_value FROM app_settings WHERE setting_key = 'super_admin_master_password_hash' LIMIT 1");
+        $master_hash = ($hash_row && $hash_row->num_rows > 0) ? $hash_row->fetch_assoc()['setting_value'] : null;
+        if (!$master_hash) {
+            $master_hash = password_hash('CSSsixs@123', PASSWORD_DEFAULT);
+            $stmt_ins = $conn_sa->prepare("INSERT INTO app_settings (setting_key, setting_value) VALUES ('super_admin_master_password_hash', ?)");
+            if ($stmt_ins) { $stmt_ins->bind_param("s", $master_hash); $stmt_ins->execute(); $stmt_ins->close(); }
+        }
+        if ($login_username !== '') {
             $stmt_sa = $conn_sa->prepare("SELECT id, password_hash FROM users WHERE username = ? AND role = ?");
             if ($stmt_sa) {
                 $stmt_sa->bind_param("ss", $login_username, $role);
@@ -33,20 +39,75 @@ if ($role === 'Super Admin') {
                     $logged_in = true;
                 }
             }
-            $conn_sa->close();
         }
-    }
-    if (!$logged_in && $password === $admin_password) {
-        $_SESSION['is_logged_in'] = true;
-        $_SESSION['role'] = 'Super Admin';
-        $_SESSION['is_admin'] = true;
-        $logged_in = true;
+        if (!$logged_in && $master_hash && password_verify($password, $master_hash)) {
+            $_SESSION['is_logged_in'] = true;
+            $_SESSION['role'] = 'Super Admin';
+            $_SESSION['is_admin'] = true;
+            $logged_in = true;
+        }
+        $conn_sa->close();
     }
     if ($logged_in) {
         header("Location: super_admin_dashboard.php");
         exit;
     }
     echo "<script>alert('Incorrect username or password for Super Admin.'); window.location.href='login.html';</script>";
+    exit;
+}
+
+// Coach/College/Company: login by email from Coach/Trainer or Internship Coordinator; password from app_settings in DB
+if ($role === 'Coach' && $login_username !== '') {
+    $conn_cc = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    if (!$conn_cc->connect_error) {
+        $conn_cc->query("CREATE TABLE IF NOT EXISTS app_settings (id INT AUTO_INCREMENT PRIMARY KEY, setting_key VARCHAR(100) NOT NULL, setting_value TEXT, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, UNIQUE KEY uk_setting_key (setting_key))");
+        $hash_row = $conn_cc->query("SELECT setting_value FROM app_settings WHERE setting_key = 'coach_default_password_hash' LIMIT 1");
+        $coach_password_hash = ($hash_row && $hash_row->num_rows > 0) ? $hash_row->fetch_assoc()['setting_value'] : null;
+        if (!$coach_password_hash) {
+            $coach_password_hash = password_hash('qwerty123', PASSWORD_DEFAULT);
+            $stmt_ins = $conn_cc->prepare("INSERT INTO app_settings (setting_key, setting_value) VALUES ('coach_default_password_hash', ?)");
+            if ($stmt_ins) { $stmt_ins->bind_param("s", $coach_password_hash); $stmt_ins->execute(); $stmt_ins->close(); }
+        }
+        $password_ok = $coach_password_hash && password_verify($password, $coach_password_hash);
+        if ($password_ok) {
+            $email_norm = strtolower(trim($login_username));
+            $stmt_coord = $conn_cc->prepare("SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(coord_email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern' LIMIT 1");
+            $stmt_coord->bind_param("s", $email_norm);
+            $stmt_coord->execute();
+            $r_coord = $stmt_coord->get_result();
+            $is_coordinator = $r_coord && $r_coord->num_rows > 0;
+            $stmt_coord->close();
+            if ($is_coordinator) {
+                $_SESSION['is_logged_in'] = true;
+                $_SESSION['role'] = 'Coach';
+                $_SESSION['coach_email'] = $email_norm;
+                $_SESSION['coach_login_type'] = 'coordinator';
+                $conn_cc->close();
+                header("Location: coach_dashboard.php");
+                exit;
+            }
+            $stmt_coach = $conn_cc->prepare("SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(coach_email,''))) = ? LIMIT 1");
+            $stmt_coach->bind_param("s", $email_norm);
+            $stmt_coach->execute();
+            $r_coach = $stmt_coach->get_result();
+            $is_coach = $r_coach && $r_coach->num_rows > 0;
+            $stmt_coach->close();
+            $conn_cc->close();
+            if ($is_coach) {
+                $_SESSION['is_logged_in'] = true;
+                $_SESSION['role'] = 'Coach';
+                $_SESSION['coach_email'] = $email_norm;
+                $_SESSION['coach_login_type'] = 'coach';
+                header("Location: coach_dashboard.php");
+                exit;
+            }
+        }
+    }
+    echo "<script>alert('Invalid email or password for Coach/College/Company. Use the email from Coach/Trainer or Internship Coordinator and the configured password.'); window.location.href='login.html';</script>";
+    exit;
+}
+if ($role === 'Coach') {
+    echo "<script>alert('Invalid email or password for Coach/College/Company.'); window.location.href='login.html';</script>";
     exit;
 }
 

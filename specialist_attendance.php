@@ -139,9 +139,8 @@ $active_role = 'Specialist';
                                 <p class="text-xs text-gray-500 mt-1">Required when marking Out of Office.</p>
                             </div>
                             <div>
-                                <label for="reason" class="block text-sm font-medium text-gray-400 mb-1">Reason <span class="text-red-400">*</span></label>
+                                <label for="reason" class="block text-sm font-medium text-gray-400 mb-1">Reason (optional)</label>
                                 <textarea id="reason" name="reason" rows="2" placeholder="e.g. External camp" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-green-500 focus:border-transparent resize-none"></textarea>
-                                <p class="text-xs text-gray-500 mt-1">Required when marking Out of Office.</p>
                             </div>
                         </div>
                         <div id="submitStartWrap" class="hidden pt-2">
@@ -238,6 +237,7 @@ $active_role = 'Specialist';
             startTypeInput.value = 'in_office';
             if (inOfficeFields) inOfficeFields.classList.remove('hidden');
             outOfOfficeFields.classList.add('hidden');
+            if (reasonFieldWrap) reasonFieldWrap.classList.remove('hidden');
             submitStartWrap.classList.remove('hidden');
             btnInOffice.classList.add('bg-green-600/40', 'border-green-400');
             btnOutOfOffice.classList.remove('bg-amber-600/40', 'border-amber-400');
@@ -248,6 +248,7 @@ $active_role = 'Specialist';
             startTypeInput.value = 'out_of_office';
             if (inOfficeFields) inOfficeFields.classList.add('hidden');
             outOfOfficeFields.classList.remove('hidden');
+            if (reasonFieldWrap) reasonFieldWrap.classList.remove('hidden');
             submitStartWrap.classList.remove('hidden');
             btnOutOfOffice.classList.add('bg-amber-600/40', 'border-amber-400');
             btnInOffice.classList.remove('bg-green-600/40', 'border-green-400');
@@ -284,9 +285,9 @@ $active_role = 'Specialist';
                     return;
                 }
             }
-            var reason = (startType === 'out_of_office') ? (document.getElementById('reason') ? document.getElementById('reason').value.trim() : '') : '';
-            if (startType === 'out_of_office' && !reason) {
-                showMessage('Reason is required when marking Out of Office.', true);
+            var reason = document.getElementById('reason') ? document.getElementById('reason').value.trim() : '';
+            if (!reason) {
+                showMessage('Reason is required.', true);
                 return;
             }
             var fd = new FormData();

@@ -28,6 +28,15 @@ if ($profile_id > 0) {
     
     if ($result->num_rows > 0) {
         $profile_data = $result->fetch_assoc();
+        // Coach/College/Company: may only view profiles where their email is coord_email or coach_email
+        if (isset($_SESSION['role']) && $_SESSION['role'] === 'Coach') {
+            $coach_email = $_SESSION['coach_email'] ?? '';
+            $pe = strtolower(trim($profile_data['coord_email'] ?? ''));
+            $ce = strtolower(trim($profile_data['coach_email'] ?? ''));
+            if ($coach_email === '' || ($pe !== $coach_email && $ce !== $coach_email)) {
+                $profile_data = null;
+            }
+        }
     }
     $stmt->close();
 }
@@ -200,11 +209,18 @@ if ($profile_id > 0) {
                                 <input type="checkbox" name="noc_verified" value="1" <?php echo !empty($profile_data['noc_verified']) ? 'checked' : ''; ?> class="w-4 h-4 rounded border-gray-500 bg-gray-700 text-yellow-500 focus:ring-yellow-500">
                                 <span class="text-gray-300">NOC verified</span>
                             </label>
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" name="pre_paid" value="1" <?php echo !empty($profile_data['pre_paid']) ? 'checked' : ''; ?> class="w-4 h-4 rounded border-gray-500 bg-gray-700 text-yellow-500 focus:ring-yellow-500">
+                                <span class="text-gray-300">Pre-paid</span>
+                            </label>
                             <div class="flex items-center gap-2">
                                 <label for="amount_paid" class="text-gray-400 text-sm whitespace-nowrap">Amount paid by Intern</label>
                                 <input type="text" name="amount_paid" id="amount_paid" value="<?php echo htmlspecialchars($profile_data['amount_paid'] ?? ''); ?>" placeholder="e.g. 500" class="px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white w-32">
                             </div>
-                            <button type="submit" class="px-4 py-2 bg-yellow-600 hover:bg-yellow-500 text-gray-900 font-medium rounded-lg transition">Save</button>
+                            <div class="flex items-center gap-2">
+                                <button type="submit" class="px-4 py-2 bg-yellow-600 hover:bg-yellow-500 text-gray-900 font-medium rounded-lg transition">Save</button>
+                                <span id="internVerifySuccess" class="text-sm text-green-400 hidden">Saved successfully</span>
+                            </div>
                         </div>
                         <p id="internVerifyMsg" class="text-sm hidden"></p>
                     </form>
@@ -214,15 +230,23 @@ if ($profile_id > 0) {
                     e.preventDefault();
                     var form = this;
                     var msg = document.getElementById('internVerifyMsg');
+                    var successEl = document.getElementById('internVerifySuccess');
                     var fd = new FormData(form);
                     fd.set('photo_verified', form.querySelector('[name="photo_verified"]').checked ? '1' : '0');
                     fd.set('noc_verified', form.querySelector('[name="noc_verified"]').checked ? '1' : '0');
+                    fd.set('pre_paid', form.querySelector('[name="pre_paid"]').checked ? '1' : '0');
+                    if (successEl) successEl.classList.add('hidden');
+                    msg.classList.add('hidden');
                     fetch('update_intern_record.php', { method: 'POST', body: fd })
                         .then(function(r) { return r.json(); })
                         .then(function(d) {
-                            msg.classList.remove('hidden');
-                            msg.className = 'text-sm ' + (d.ok ? 'text-green-400' : 'text-red-400');
-                            msg.textContent = d.ok ? 'Saved.' : (d.message || 'Failed.');
+                            if (d.ok) {
+                                if (successEl) { successEl.classList.remove('hidden'); }
+                            } else {
+                                msg.classList.remove('hidden');
+                                msg.className = 'text-sm text-red-400';
+                                msg.textContent = d.message || 'Failed.';
+                            }
                         })
                         .catch(function() {
                             msg.classList.remove('hidden');
