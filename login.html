@@ -63,8 +63,8 @@
                 <div onclick="selectRole('Coach')" id="btn-Coach" class="role-card p-4 rounded-xl border border-gray-600 bg-gray-800 flex items-center gap-4">
                     <div class="w-12 h-12 rounded-full bg-cyan-500/20 flex items-center justify-center text-cyan-400 text-xl">🏫</div>
                     <div>
-                        <div class="font-bold text-lg">Coach/College</div>
-                        <div class="text-xs text-gray-400">Coaches & College Coordinators</div>
+                        <div class="font-bold text-lg">Coach/College/Company</div>
+                        <div class="text-xs text-gray-400">Coaches, College & Company Coordinators</div>
                     </div>
                 </div>
 
@@ -149,7 +149,7 @@
             form.classList.add('fade-in');
 
             // 4. Update the text and hidden input value (display "Coach/College" for Coach; backend expects "Admin" for Admin/Frontdesk)
-            document.getElementById('role-display').innerText = role === 'Coach' ? 'Coach/College' : role;
+            document.getElementById('role-display').innerText = role === 'Coach' ? 'Coach/College/Company' : role;
             document.getElementById('role-input').value = (role === 'Admin/Frontdesk') ? 'Admin' : role;
         }
     </script>

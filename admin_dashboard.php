@@ -63,6 +63,7 @@ $recent_regs = $conn->query("SELECT * FROM registrations ORDER BY reg_date DESC 
             <a href="admin_dashboard.php" class="block px-4 py-3 bg-blue-600/20 border border-blue-500/50 text-blue-400 rounded-lg font-medium transition">🏠 Dashboard Hub</a>
             <a href="scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Central Scheduler</a>
             <a href="interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🎓 Interns</a>
+            <a href="billing.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">💰 Billing</a>
         </nav>
 
         <div class="p-4 border-t border-gray-700">

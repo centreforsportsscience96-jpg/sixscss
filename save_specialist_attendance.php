@@ -82,6 +82,10 @@ if ($action === 'start') {
 
     $location = trim($_POST['location'] ?? '');
     $reason = trim($_POST['reason'] ?? '');
+    if ($reason === '') {
+        $conn->close();
+        sendJson(['ok' => false, 'message' => 'Reason is required.']);
+    }
     if ($start_type === 'out_of_office' && $location === '') {
         $conn->close();
         sendJson(['ok' => false, 'message' => 'Location is required when marking Out of Office.']);
