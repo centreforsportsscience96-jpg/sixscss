@@ -117,6 +117,21 @@ $active_role = 'Specialist';
                                 Out of Office
                             </button>
                         </div>
+                        <div id="inOfficeFields" class="hidden space-y-3 pt-2 border-t border-gray-700">
+                            <div>
+                                <label for="locationSelectInOffice" class="block text-sm font-medium text-gray-400 mb-1">Location <span class="text-red-400">*</span></label>
+                                <select id="locationSelectInOffice" name="location_select_in_office" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500 focus:border-transparent">
+                                    <option value="">— Select location —</option>
+                                    <option value="CSS Kanteerva">CSS Kanteerva</option>
+                                    <option value="Other">Other</option>
+                                </select>
+                                <div id="locationOtherWrapInOffice" class="mt-3 hidden">
+                                    <label for="locationOtherInOffice" class="block text-sm font-medium text-gray-400 mb-1">Specify location</label>
+                                    <input type="text" id="locationOtherInOffice" name="location_other_in_office" placeholder="Enter specific location" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-green-500 focus:border-transparent" maxlength="255">
+                                </div>
+                                <p class="text-xs text-gray-500 mt-1">Required when marking In Office.</p>
+                            </div>
+                        </div>
                         <div id="outOfOfficeFields" class="hidden space-y-3 pt-2 border-t border-gray-700">
                             <div>
                                 <label for="location" class="block text-sm font-medium text-gray-400 mb-1">Location <span class="text-red-400">*</span></label>
@@ -147,10 +162,8 @@ $active_role = 'Specialist';
                     <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Today's Record</h2>
                     <dl class="space-y-2 text-sm">
                         <div class="flex justify-between"><dt class="text-gray-400">Start</dt><dd class="text-white font-medium"><?php echo $start_type === 'in_office' ? 'In Office' : 'Out of Office'; ?> — <?php echo date('M j, Y g:i A', strtotime($start_ts)); ?></dd></div>
-                        <?php if ($start_type === 'out_of_office'): ?>
-                            <?php if ($location !== ''): ?><div class="flex justify-between"><dt class="text-gray-400">Location</dt><dd class="text-white"><?php echo htmlspecialchars($location); ?></dd></div><?php endif; ?>
-                            <?php if ($reason !== ''): ?><div class="flex justify-between"><dt class="text-gray-400">Reason</dt><dd class="text-white"><?php echo nl2br(htmlspecialchars($reason)); ?></dd></div><?php endif; ?>
-                        <?php endif; ?>
+                        <?php if ($location !== ''): ?><div class="flex justify-between"><dt class="text-gray-400">Location</dt><dd class="text-white"><?php echo htmlspecialchars($location); ?></dd></div><?php endif; ?>
+                        <?php if ($start_type === 'out_of_office' && $reason !== ''): ?><div class="flex justify-between"><dt class="text-gray-400">Reason</dt><dd class="text-white"><?php echo nl2br(htmlspecialchars($reason)); ?></dd></div><?php endif; ?>
                         <?php if ($end_ts): ?>
                             <div class="flex justify-between pt-2 border-t border-gray-700"><dt class="text-gray-400">End of Day</dt><dd class="text-white font-medium"><?php echo date('M j, Y g:i A', strtotime($end_ts)); ?></dd></div>
                         <?php endif; ?>
@@ -190,10 +203,24 @@ $active_role = 'Specialist';
         if (messageEl) messageEl.classList.add('hidden');
     }
 
-    var reasonFieldWrap = document.getElementById('reasonFieldWrap');
+    var inOfficeFields = document.getElementById('inOfficeFields');
+    var locationSelectInOffice = document.getElementById('locationSelectInOffice');
+    var locationOtherWrapInOffice = document.getElementById('locationOtherWrapInOffice');
+    var locationOtherInOffice = document.getElementById('locationOtherInOffice');
+    if (locationSelectInOffice && locationOtherWrapInOffice) {
+        locationSelectInOffice.addEventListener('change', function() {
+            if (this.value === 'Other') {
+                locationOtherWrapInOffice.classList.remove('hidden');
+            } else {
+                locationOtherWrapInOffice.classList.add('hidden');
+                if (locationOtherInOffice) locationOtherInOffice.value = '';
+            }
+        });
+    }
     if (btnInOffice) {
         btnInOffice.addEventListener('click', function() {
             startTypeInput.value = 'in_office';
+            if (inOfficeFields) inOfficeFields.classList.remove('hidden');
             outOfOfficeFields.classList.add('hidden');
             if (reasonFieldWrap) reasonFieldWrap.classList.remove('hidden');
             submitStartWrap.classList.remove('hidden');
@@ -204,6 +231,7 @@ $active_role = 'Specialist';
     if (btnOutOfOffice) {
         btnOutOfOffice.addEventListener('click', function() {
             startTypeInput.value = 'out_of_office';
+            if (inOfficeFields) inOfficeFields.classList.add('hidden');
             outOfOfficeFields.classList.remove('hidden');
             if (reasonFieldWrap) reasonFieldWrap.classList.remove('hidden');
             submitStartWrap.classList.remove('hidden');
@@ -218,10 +246,29 @@ $active_role = 'Specialist';
                 showMessage('Please select In Office or Out of Office.', true);
                 return;
             }
-            var location = document.getElementById('location') ? document.getElementById('location').value.trim() : '';
-            if (startType === 'out_of_office' && !location) {
-                showMessage('Location is required when marking Out of Office.', true);
-                return;
+            var location = '';
+            if (startType === 'in_office') {
+                var locSel = document.getElementById('locationSelectInOffice');
+                var locVal = locSel ? locSel.value : '';
+                if (!locVal) {
+                    showMessage('Please select a location.', true);
+                    return;
+                }
+                if (locVal === 'Other') {
+                    location = locationOtherInOffice ? locationOtherInOffice.value.trim() : '';
+                    if (!location) {
+                        showMessage('Please enter the specific location.', true);
+                        return;
+                    }
+                } else {
+                    location = locVal;
+                }
+            } else {
+                location = document.getElementById('location') ? document.getElementById('location').value.trim() : '';
+                if (!location) {
+                    showMessage('Location is required when marking Out of Office.', true);
+                    return;
+                }
             }
             var reason = document.getElementById('reason') ? document.getElementById('reason').value.trim() : '';
             if (!reason) {
