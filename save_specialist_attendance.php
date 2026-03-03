@@ -21,7 +21,7 @@ if ($user_id <= 0) {
 }
 
 $action = trim($_POST['action'] ?? '');
-if (!in_array($action, ['start', 'end'], true)) {
+if (!in_array($action, ['start', 'end', 'switch_out_of_office'], true)) {
     sendJson(['ok' => false, 'message' => 'Invalid action']);
 }
 
@@ -58,10 +58,11 @@ if (!$check || $check->num_rows === 0) {
     }
 }
 
+// All timestamps use server system time (not client); computed at request time
 $today = date('Y-m-d');
-$now = date('Y-m-d H:i:s');
 
 if ($action === 'start') {
+    $now = date('Y-m-d H:i:s');
     // One start per day: if row exists for today, reject
     $exists = $conn->prepare("SELECT id FROM specialist_attendance WHERE user_id = ? AND attendance_date = ?");
     $exists->bind_param("is", $user_id, $today);
@@ -82,6 +83,9 @@ if ($action === 'start') {
 
     $location = trim($_POST['location'] ?? '');
     $reason = trim($_POST['reason'] ?? '');
+    if ($start_type === 'in_office') {
+        $reason = ''; // Reason does not apply to In Office
+    }
     if ($start_type === 'in_office' && $location === '') {
         $conn->close();
         sendJson(['ok' => false, 'message' => 'Please select a location for In Office.']);
@@ -89,6 +93,10 @@ if ($action === 'start') {
     if ($start_type === 'out_of_office' && $location === '') {
         $conn->close();
         sendJson(['ok' => false, 'message' => 'Location is required when marking Out of Office.']);
+    }
+    if ($start_type === 'out_of_office' && $reason === '') {
+        $conn->close();
+        sendJson(['ok' => false, 'message' => 'Reason is required when marking Out of Office.']);
     }
 
     $ins = $conn->prepare("INSERT INTO specialist_attendance (user_id, attendance_date, start_type, start_ts, location, reason) VALUES (?, ?, ?, ?, ?, ?)");
@@ -106,6 +114,31 @@ if ($action === 'start') {
         'start_ts' => $now,
         'start_type' => $start_type
     ]);
+}
+
+// action === 'switch_out_of_office' (switch from In Office to Out of Office during the day)
+if ($action === 'switch_out_of_office') {
+    $location = trim($_POST['location'] ?? '');
+    $reason = trim($_POST['reason'] ?? '');
+    if ($location === '') {
+        $conn->close();
+        sendJson(['ok' => false, 'message' => 'Location is required.']);
+    }
+    if ($reason === '') {
+        $conn->close();
+        sendJson(['ok' => false, 'message' => 'Reason is required when marking Out of Office.']);
+    }
+    $now = date('Y-m-d H:i:s'); // Server system time
+    $upd = $conn->prepare("UPDATE specialist_attendance SET start_type = 'out_of_office', start_ts = ?, location = ?, reason = ?, updated_at = NOW() WHERE user_id = ? AND attendance_date = CURDATE() AND end_ts IS NULL AND start_type = 'in_office'");
+    $upd->bind_param("sssi", $now, $location, $reason, $user_id);
+    if (!$upd->execute() || $upd->affected_rows === 0) {
+        $upd->close();
+        $conn->close();
+        sendJson(['ok' => false, 'message' => 'Could not update. You may have already ended the day or are already Out of Office.']);
+    }
+    $upd->close();
+    $conn->close();
+    sendJson(['ok' => true, 'message' => 'You are now marked Out of Office.', 'start_ts' => $now]);
 }
 
 // action === 'end'
@@ -126,6 +159,7 @@ if (!empty($rec['end_ts'])) {
     sendJson(['ok' => false, 'message' => 'You have already marked End of Day for today.']);
 }
 
+$now = date('Y-m-d H:i:s'); // Server system time for end of day
 $upd = $conn->prepare("UPDATE specialist_attendance SET end_ts = ?, updated_at = NOW() WHERE user_id = ? AND attendance_date = ? AND end_ts IS NULL");
 $upd->bind_param("sis", $now, $user_id, $today);
 if (!$upd->execute() || $upd->affected_rows === 0) {
