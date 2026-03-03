@@ -30,8 +30,8 @@ if ($batch_res) while ($r = $batch_res->fetch_assoc()) $batch_counts[(int)$r['ba
 $current_batch = $batch_counts ? max(array_keys($batch_counts)) : 0;
 $cap_per_batch = 50;
 
-// 4. FETCH RECENT REGISTRATIONS (For the Day-0 Front Desk view)
-$recent_regs = $conn->query("SELECT * FROM registrations ORDER BY reg_date DESC LIMIT 5");
+// 4. FETCH RECENT REGISTRATIONS — exclude interns; they are shown only under the Interns tab
+$recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern' ORDER BY reg_date DESC LIMIT 5");
 ?>
 
 <!DOCTYPE html>
@@ -122,9 +122,9 @@ $recent_regs = $conn->query("SELECT * FROM registrations ORDER BY reg_date DESC 
             <?php endif; ?>
 
             <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
-                <div class="p-6 border-b border-gray-700 flex justify-between items-center">
+                <div class="p-6 border-b border-gray-700 flex flex-wrap items-center justify-between gap-2">
                     <h2 class="text-lg font-bold">Recent Walk-ins & Registrations</h2>
-                    <button class="text-sm text-blue-400 hover:text-blue-300">View All</button>
+                    <p class="text-xs text-gray-500">Athletes, visitors &amp; other non-intern only. Interns are in <a href="interns.php" class="text-yellow-400 hover:underline font-medium">🎓 Interns</a> tab.</p>
                 </div>
                 
                 <div class="overflow-x-auto">
@@ -167,13 +167,12 @@ $recent_regs = $conn->query("SELECT * FROM registrations ORDER BY reg_date DESC 
                                     echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($row['phone']) . "</td>";
                                     echo "<td class='p-4 text-gray-400'>" . date('M j, Y g:i A', strtotime($row['reg_date'])) . "</td>";
                                     echo "<td class='p-4 text-right'>";
-                                    // UPDATED: Now an actual link that takes you to scheduler.php
-                                    echo "<a href='route_appointment.php?id=" . $row['id'] . "' class='inline-block bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded border border-blue-600 text-xs transition shadow'>Route to Scheduler</a>";
+                                    echo "<a href='scheduler.php' class='inline-block bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded border border-blue-600 text-xs transition shadow'>Scheduler</a>";
                                     echo "</td>";
                                     echo "</tr>";
                                 }
                             } else {
-                                echo "<tr><td colspan='6' class='p-8 text-center text-gray-500'>No registrations found in the database yet.</td></tr>";
+                                echo "<tr><td colspan='6' class='p-8 text-center text-gray-500'>No walk-ins or registrations (excluding interns). View <a href='interns.php' class='text-yellow-400 hover:underline'>Interns</a> for intern listings.</td></tr>";
                             }
                             ?>
                         </tbody>
