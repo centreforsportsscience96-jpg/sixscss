@@ -17,6 +17,8 @@ $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 
 $selected_college = isset($_GET['college']) ? trim($_GET['college']) : '';
+$selected_batch = isset($_GET['batch']) ? (int)$_GET['batch'] : null;
+if ($selected_batch <= 0) $selected_batch = null;
 
 $colleges = [];
 $cr = $conn->query("SELECT DISTINCT college FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND college IS NOT NULL AND TRIM(college) != '' ORDER BY college");
@@ -26,20 +28,30 @@ if ($cr && $cr->num_rows > 0) {
 
 $base_sql = "SELECT * FROM registrations WHERE category = 'intern'";
 $count_sql = "SELECT COUNT(*) FROM registrations WHERE category = 'intern'";
+$params = [];
+$types = '';
 if ($selected_college !== '') {
     $base_sql .= " AND college = ?";
     $count_sql .= " AND college = ?";
+    $params[] = $selected_college;
+    $types .= 's';
+}
+if ($selected_batch !== null) {
+    $base_sql .= " AND batch_number = ?";
+    $count_sql .= " AND batch_number = ?";
+    $params[] = $selected_batch;
+    $types .= 'i';
 }
 $base_sql .= " ORDER BY batch_number ASC, reg_date DESC";
 
-if ($selected_college !== '') {
+if (!empty($params)) {
     $stmt = $conn->prepare($count_sql);
-    $stmt->bind_param("s", $selected_college);
+    $stmt->bind_param($types, ...$params);
     $stmt->execute();
     $intern_count = $stmt->get_result()->fetch_row()[0] ?? 0;
     $stmt->close();
     $stmt = $conn->prepare($base_sql);
-    $stmt->bind_param("s", $selected_college);
+    $stmt->bind_param($types, ...$params);
     $stmt->execute();
     $interns = $stmt->get_result();
     $stmt->close();
@@ -109,9 +121,21 @@ $cap_per_batch = 50;
                 </div>
                 <div class="text-gray-400 text-sm">Cap: <?php echo $cap_per_batch; ?> per batch</div>
                 <?php if (!empty($batch_counts)): ?>
-                <div class="flex flex-wrap gap-2">
+                <div class="flex flex-wrap gap-2 items-center">
+                    <?php if ($selected_batch !== null): ?>
+                        <?php
+                        $url_all = 'interns.php';
+                        if ($selected_college !== '') $url_all .= '?college=' . urlencode($selected_college);
+                        ?>
+                        <a href="<?php echo htmlspecialchars($url_all); ?>" class="px-3 py-1.5 bg-gray-600 hover:bg-gray-500 rounded-lg text-xs font-medium transition border border-gray-500">All batches</a>
+                    <?php endif; ?>
                     <?php foreach ($batch_counts as $bn => $cnt): ?>
-                        <span class="px-3 py-1 bg-gray-700 rounded-lg text-xs">Batch <?php echo (int)$bn; ?>: <?php echo (int)$cnt; ?>/<?php echo $cap_per_batch; ?></span>
+                        <?php
+                        $url = 'interns.php?batch=' . (int)$bn;
+                        if ($selected_college !== '') $url .= '&college=' . urlencode($selected_college);
+                        $active = ($selected_batch === (int)$bn);
+                        ?>
+                        <a href="<?php echo htmlspecialchars($url); ?>" class="px-3 py-1.5 rounded-lg text-xs font-medium transition <?php echo $active ? 'bg-yellow-600 text-white border border-yellow-500' : 'bg-gray-700 hover:bg-gray-600 border border-gray-600'; ?>">Batch <?php echo (int)$bn; ?>: <?php echo (int)$cnt; ?>/<?php echo $cap_per_batch; ?></a>
                     <?php endforeach; ?>
                 </div>
                 <?php endif; ?>
@@ -119,9 +143,15 @@ $cap_per_batch = 50;
 
             <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                 <div class="p-6 border-b border-gray-700 flex flex-wrap items-center justify-between gap-4">
-                    <h2 class="text-lg font-bold">Intern Registrations</h2>
+                    <h2 class="text-lg font-bold">Intern Registrations<?php if ($selected_batch !== null): ?> <span class="text-yellow-400 font-normal">(Batch <?php echo $selected_batch; ?>)</span><?php endif; ?></h2>
                     <div class="flex items-center gap-3 flex-wrap">
-                        <a href="export_interns_names.php<?php echo $selected_college !== '' ? '?college=' . urlencode($selected_college) : ''; ?>" class="inline-flex items-center gap-2 bg-green-600 hover:bg-green-500 text-white px-4 py-2 rounded-lg font-medium transition text-sm">📥 Export Excel (Names)</a>
+                        <?php
+                        $export_params = [];
+                        if ($selected_college !== '') $export_params['college'] = $selected_college;
+                        if ($selected_batch !== null) $export_params['batch'] = $selected_batch;
+                        $export_qs = $export_params ? '?' . http_build_query($export_params) : '';
+                        ?>
+                        <a href="export_interns_names.php<?php echo $export_qs; ?>" class="inline-flex items-center gap-2 bg-green-600 hover:bg-green-500 text-white px-4 py-2 rounded-lg font-medium transition text-sm">📥 Export Excel (Names)</a>
                         <label for="collegeFilter" class="text-gray-400 text-sm">College</label>
                         <select id="collegeFilter" class="bg-gray-700 border border-gray-600 text-white px-4 py-2 rounded-lg min-w-[200px] focus:border-yellow-500 outline-none">
                             <option value="">All colleges</option>
