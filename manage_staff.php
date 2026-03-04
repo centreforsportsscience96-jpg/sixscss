@@ -115,10 +115,13 @@ $staff_list = $conn->query("SELECT * FROM staff ORDER BY department ASC, role AS
                         <label class="block text-sm font-medium text-gray-400 mb-1">Department</label>
                         <select required name="department" class="w-full bg-gray-900 border border-gray-600 rounded-lg p-3 text-white focus:border-blue-500 outline-none">
                             <option value="">Select Department</option>
+                            <option value="Specialists">Specialists</option>
                             <option value="Physiotherapy">Physiotherapy</option>
-                            <option value="Strength & Conditioning">Strength & Conditioning</option>
-                            <option value="Psychology">Psychology</option>
                             <option value="Biomechanics">Biomechanics</option>
+                            <option value="Strength & Conditioning">S and C</option>
+                            <option value="Physiology">Physiology</option>
+                            <option value="Psychology">Psychology</option>
+                            <option value="Nutrition">Nutrition</option>
                             <option value="General">General / Front Desk</option>
                         </select>
                     </div>
