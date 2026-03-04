@@ -168,7 +168,7 @@ $recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALES
                                     echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($row['phone']) . "</td>";
                                     echo "<td class='p-4 text-gray-400'>" . date('M j, Y g:i A', strtotime($row['reg_date'])) . "</td>";
                                     echo "<td class='p-4 text-right'>";
-                                    echo "<a href='scheduler.php' class='inline-block bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded border border-blue-600 text-xs transition shadow'>Scheduler</a>";
+                                    echo "<button type='button' onclick='openScheduleModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded border border-blue-600 text-xs transition shadow'>Scheduler</button>";
                                     echo "</td>";
                                     echo "</tr>";
                                 }
@@ -182,7 +182,182 @@ $recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALES
             </div>
 
         </div>
+
+        <!-- Schedule appointment modal -->
+        <div id="scheduleModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
+            <div class="flex min-h-full items-center justify-center p-4">
+                <div class="fixed inset-0 bg-black/60" onclick="closeScheduleModal()"></div>
+                <div class="relative bg-gray-800 border border-gray-600 rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+                    <div class="p-6 border-b border-gray-700">
+                        <h3 class="text-xl font-bold">Schedule appointment</h3>
+                        <p id="scheduleRegName" class="text-gray-400 text-sm mt-1"></p>
+                    </div>
+                    <div class="p-6 space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-400 mb-2">Select Department</label>
+                            <select id="scheduleDepartment" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:border-blue-500 outline-none">
+                                <option value="">— Choose department —</option>
+                                <option value="Specialists">Specialists</option>
+                                <option value="Physiotherapy">Physiotherapy</option>
+                                <option value="Biomechanics">Biomechanics</option>
+                                <option value="S and C">S and C</option>
+                                <option value="Physiology">Physiology</option>
+                                <option value="Psychology">Psychology</option>
+                                <option value="Nutrition">Nutrition</option>
+                            </select>
+                        </div>
+                        <div id="inOfficeSection" class="hidden">
+                            <label class="block text-sm font-medium text-gray-400 mb-2">In office (click to select)</label>
+                            <div id="inOfficeList" class="space-y-2 max-h-40 overflow-y-auto rounded-lg border border-gray-600 p-2 bg-gray-900/50"></div>
+                            <p id="inOfficeNone" class="text-gray-500 text-sm mt-2 hidden">No one in office in this department today.</p>
+                        </div>
+                        <div id="dateTimeSection" class="hidden">
+                            <label class="block text-sm font-medium text-gray-400 mb-2">Date</label>
+                            <input type="date" id="scheduleDate" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:border-blue-500 outline-none mb-3" />
+                            <label class="block text-sm font-medium text-gray-400 mb-2">Time slot</label>
+                            <div id="scheduleSlots" class="flex flex-wrap gap-2"></div>
+                            <p id="slotsNone" class="text-gray-500 text-sm hidden">No slots available. Pick another date.</p>
+                        </div>
+                    </div>
+                    <div class="p-6 border-t border-gray-700 flex justify-end gap-2">
+                        <button type="button" onclick="closeScheduleModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Cancel</button>
+                        <button type="button" id="bookBtn" onclick="bookAppointment()" disabled class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition disabled:opacity-50 disabled:cursor-not-allowed">Book</button>
+                    </div>
+                </div>
+            </div>
+        </div>
     </main>
+
+    <script>
+    var scheduleRegId = 0;
+    var scheduleStaffId = 0;
+    var scheduleStaffName = '';
+    var scheduleTime = '';
+
+    function openScheduleModal(regId, regName) {
+        scheduleRegId = regId;
+        scheduleStaffId = 0;
+        scheduleStaffName = '';
+        scheduleTime = '';
+        document.getElementById('scheduleRegName').textContent = regName || ('Registration #' + regId);
+        document.getElementById('scheduleDepartment').value = '';
+        document.getElementById('inOfficeSection').classList.add('hidden');
+        document.getElementById('dateTimeSection').classList.add('hidden');
+        document.getElementById('bookBtn').disabled = true;
+        document.getElementById('scheduleModal').classList.remove('hidden');
+    }
+
+    function closeScheduleModal() {
+        document.getElementById('scheduleModal').classList.add('hidden');
+    }
+
+    document.getElementById('scheduleDepartment').addEventListener('change', function() {
+        var dept = this.value;
+        document.getElementById('inOfficeList').innerHTML = '';
+        document.getElementById('inOfficeNone').classList.add('hidden');
+        document.getElementById('dateTimeSection').classList.add('hidden');
+        document.getElementById('bookBtn').disabled = true;
+        scheduleStaffId = 0;
+        scheduleStaffName = '';
+        scheduleTime = '';
+        if (!dept) {
+            document.getElementById('inOfficeSection').classList.add('hidden');
+            return;
+        }
+        document.getElementById('inOfficeSection').classList.remove('hidden');
+        fetch('get_in_office_specialists.php?department=' + encodeURIComponent(dept))
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                var list = document.getElementById('inOfficeList');
+                list.innerHTML = '';
+                if (data.ok && data.specialists && data.specialists.length > 0) {
+                    data.specialists.forEach(function(s) {
+                        var btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'block w-full text-left px-3 py-2 rounded-lg border border-gray-600 hover:border-green-500 hover:bg-green-900/20 text-gray-300 hover:text-green-300 transition';
+                        btn.textContent = s.full_name;
+                        btn.dataset.staffId = s.staff_id;
+                        btn.dataset.fullName = s.full_name;
+                        btn.onclick = function() {
+                            document.querySelectorAll('#inOfficeList button').forEach(function(b) { b.classList.remove('border-green-500', 'bg-green-900/20', 'text-green-300'); b.classList.add('border-gray-600', 'text-gray-300'); });
+                            this.classList.remove('border-gray-600', 'text-gray-300'); this.classList.add('border-green-500', 'bg-green-900/20', 'text-green-300');
+                            scheduleStaffId = parseInt(this.dataset.staffId, 10);
+                            scheduleStaffName = this.dataset.fullName;
+                            showDateTimeSection();
+                        };
+                        list.appendChild(btn);
+                    });
+                } else {
+                    document.getElementById('inOfficeNone').classList.remove('hidden');
+                }
+            })
+            .catch(function() { document.getElementById('inOfficeNone').classList.remove('hidden'); });
+    });
+
+    function showDateTimeSection() {
+        var today = new Date().toISOString().slice(0, 10);
+        document.getElementById('scheduleDate').value = today;
+        document.getElementById('scheduleDate').min = today;
+        document.getElementById('dateTimeSection').classList.remove('hidden');
+        loadSlots();
+    }
+
+    document.getElementById('scheduleDate').addEventListener('change', loadSlots);
+
+    function loadSlots() {
+        var date = document.getElementById('scheduleDate').value;
+        document.getElementById('scheduleSlots').innerHTML = '';
+        document.getElementById('slotsNone').classList.add('hidden');
+        document.getElementById('bookBtn').disabled = true;
+        scheduleTime = '';
+        if (!date || scheduleStaffId <= 0) return;
+        fetch('get_available_slots.php?staff_id=' + scheduleStaffId + '&date=' + encodeURIComponent(date))
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                var container = document.getElementById('scheduleSlots');
+                if (data.ok && data.slots && data.slots.length > 0) {
+                    data.slots.forEach(function(slot) {
+                        var btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'px-3 py-2 rounded-lg border border-gray-600 hover:border-blue-500 hover:bg-blue-900/20 text-gray-300 hover:text-blue-300 transition';
+                        btn.textContent = slot.label;
+                        btn.dataset.time = slot.time;
+                        btn.onclick = function() {
+                            document.querySelectorAll('#scheduleSlots button').forEach(function(b) { b.classList.remove('border-blue-500', 'bg-blue-900/20', 'text-blue-300'); b.classList.add('border-gray-600', 'text-gray-300'); });
+                            this.classList.remove('border-gray-600', 'text-gray-300'); this.classList.add('border-blue-500', 'bg-blue-900/20', 'text-blue-300');
+                            scheduleTime = this.dataset.time;
+                            document.getElementById('bookBtn').disabled = false;
+                        };
+                        container.appendChild(btn);
+                    });
+                } else {
+                    document.getElementById('slotsNone').classList.remove('hidden');
+                }
+            });
+    }
+
+    function bookAppointment() {
+        if (scheduleRegId <= 0 || scheduleStaffId <= 0 || !scheduleTime) return;
+        var date = document.getElementById('scheduleDate').value;
+        var fd = new FormData();
+        fd.append('registration_id', scheduleRegId);
+        fd.append('staff_id', scheduleStaffId);
+        fd.append('appointment_date', date);
+        fd.append('appointment_time', scheduleTime);
+        fetch('book_appointment.php', { method: 'POST', body: fd })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.ok) {
+                    alert('Appointment booked successfully.');
+                    closeScheduleModal();
+                    window.location.reload();
+                } else {
+                    alert(data.message || 'Booking failed.');
+                }
+            })
+            .catch(function() { alert('Request failed.'); });
+    }
+    </script>
 </body>
 </html>
 <?php 
