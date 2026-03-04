@@ -138,11 +138,10 @@ $active_role = 'Specialist';
                                 <input type="text" id="location" name="location" placeholder="e.g. Field visit, Home" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-green-500 focus:border-transparent" maxlength="255">
                                 <p class="text-xs text-gray-500 mt-1">Required when marking Out of Office.</p>
                             </div>
-                        </div>
-                        <div id="reasonFieldWrap" class="hidden pt-2 border-t border-gray-700 space-y-1">
-                            <label for="reason" class="block text-sm font-medium text-gray-400 mb-1">Reason <span class="text-red-400">*</span></label>
-                            <textarea id="reason" name="reason" rows="2" placeholder="e.g. External camp, Clinic duties" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-green-500 focus:border-transparent resize-none" required></textarea>
-                            <p class="text-xs text-gray-500">Required for all attendance entries.</p>
+                            <div>
+                                <label for="reason" class="block text-sm font-medium text-gray-400 mb-1">Reason (optional)</label>
+                                <textarea id="reason" name="reason" rows="2" placeholder="e.g. External camp" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-green-500 focus:border-transparent resize-none"></textarea>
+                            </div>
                         </div>
                         <div id="submitStartWrap" class="hidden pt-2">
                             <button type="button" id="btnSubmitStart" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-white font-medium rounded-xl transition">Save Start of Day</button>
@@ -169,6 +168,22 @@ $active_role = 'Specialist';
                         <?php endif; ?>
                     </dl>
                     <?php if (!$end_ts): ?>
+                        <?php if ($start_type === 'in_office'): ?>
+                        <div class="mt-6 pt-4 border-t border-gray-700">
+                            <h3 class="text-sm font-bold text-gray-300 mb-3">Going Out of Office?</h3>
+                            <div class="space-y-3">
+                                <div>
+                                    <label for="switchLocation" class="block text-sm font-medium text-gray-400 mb-1">Location <span class="text-red-400">*</span></label>
+                                    <input type="text" id="switchLocation" name="switch_location" placeholder="e.g. Field visit, CSS Kanteerva" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-green-500 focus:border-transparent" maxlength="255">
+                                </div>
+                                <div>
+                                    <label for="switchReason" class="block text-sm font-medium text-gray-400 mb-1">Reason <span class="text-red-400">*</span></label>
+                                    <textarea id="switchReason" rows="2" placeholder="e.g. External camp" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-green-500 focus:border-transparent resize-none"></textarea>
+                                </div>
+                                <button type="button" id="btnSwitchOutOfOffice" class="px-6 py-3 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded-xl transition">Mark Out of Office</button>
+                            </div>
+                        </div>
+                        <?php endif; ?>
                         <div class="mt-6 pt-4 border-t border-gray-700">
                             <button type="button" id="btnEndOfDay" class="px-6 py-3 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded-xl transition">Mark End of Day</button>
                             <p class="text-xs text-gray-500 mt-2">You can mark end of day only once per day.</p>
@@ -295,6 +310,42 @@ $active_role = 'Specialist';
                 .catch(function() {
                     showMessage('Request failed.', true);
                     btnSubmitStart.disabled = false;
+                });
+        });
+    }
+    var switchReason = document.getElementById('switchReason');
+    var btnSwitchOutOfOffice = document.getElementById('btnSwitchOutOfOffice');
+    if (btnSwitchOutOfOffice) {
+        btnSwitchOutOfOffice.addEventListener('click', function() {
+            var location = document.getElementById('switchLocation') ? document.getElementById('switchLocation').value.trim() : '';
+            if (!location) {
+                showMessage('Location is required.', true);
+                return;
+            }
+            var reason = switchReason ? switchReason.value.trim() : '';
+            if (!reason) {
+                showMessage('Reason is required when marking Out of Office.', true);
+                return;
+            }
+            var fd = new FormData();
+            fd.append('action', 'switch_out_of_office');
+            fd.append('location', location);
+            fd.append('reason', reason);
+            btnSwitchOutOfOffice.disabled = true;
+            fetch('save_specialist_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(d) {
+                    if (d.ok) {
+                        showMessage(d.message || 'Updated.');
+                        setTimeout(function() { window.location.reload(); }, 800);
+                    } else {
+                        showMessage(d.message || 'Failed.', true);
+                        btnSwitchOutOfOffice.disabled = false;
+                    }
+                })
+                .catch(function() {
+                    showMessage('Request failed.', true);
+                    btnSwitchOutOfOffice.disabled = false;
                 });
         });
     }
