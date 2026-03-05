@@ -8,6 +8,7 @@ if (!isset($_SESSION['is_logged_in'])) {
 }
 
 $active_role = $_SESSION['role'] ?? 'Specialist';
+$user_id = (int) ($_SESSION['user_id'] ?? 0);
 
 // DATABASE CONNECTION
 $servername = "localhost";
@@ -18,18 +19,38 @@ $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 
-// FETCH STATS (For now, viewing all allotted appointments)
-$allotted_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE appointment_status='Allotted'")->fetch_row()[0] ?? 0;
-$completed_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE appointment_status='Completed'")->fetch_row()[0] ?? 0;
+// Ensure staff has user_id; get this specialist's staff_id (from linked staff or auto-created row)
+$col = $conn->query("SHOW COLUMNS FROM staff LIKE 'user_id'");
+if (!$col || $col->num_rows === 0) $conn->query("ALTER TABLE staff ADD COLUMN user_id INT NULL DEFAULT NULL");
+foreach (['appointment_date', 'appointment_time'] as $c) {
+    $rc = $conn->query("SHOW COLUMNS FROM registrations LIKE '$c'");
+    if (!$rc || $rc->num_rows === 0) {
+        if ($c === 'appointment_date') $conn->query("ALTER TABLE registrations ADD COLUMN appointment_date DATE NULL DEFAULT NULL");
+        if ($c === 'appointment_time') $conn->query("ALTER TABLE registrations ADD COLUMN appointment_time TIME NULL DEFAULT NULL");
+    }
+}
+$staff_id = 0;
+if ($user_id > 0) {
+    $r = $conn->query("SELECT staff_id FROM staff WHERE user_id = $user_id LIMIT 1");
+    if ($r && $r->num_rows > 0) $staff_id = (int) $r->fetch_row()[0];
+}
 
-// FETCH ALLOTTED PATIENTS (Linking registrations to the staff member assigned)
-$my_patients = $conn->query("
-    SELECT r.*, s.full_name as specialist_name, s.department 
-    FROM registrations r 
-    JOIN staff s ON r.allotted_staff_id = s.staff_id 
-    WHERE r.appointment_status = 'Allotted' 
-    ORDER BY r.reg_date DESC
-");
+// FETCH STATS (only this specialist's allotted/completed)
+$allotted_count = 0;
+$completed_count = 0;
+$my_patients = null;
+if ($staff_id > 0) {
+    $allotted_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE appointment_status='Allotted' AND allotted_staff_id = $staff_id")->fetch_row()[0] ?? 0;
+    $completed_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE appointment_status='Completed' AND allotted_staff_id = $staff_id")->fetch_row()[0] ?? 0;
+    $my_patients = $conn->query("
+        SELECT r.*, s.full_name as specialist_name, s.department,
+               r.appointment_date, r.appointment_time
+        FROM registrations r
+        JOIN staff s ON r.allotted_staff_id = s.staff_id
+        WHERE r.appointment_status = 'Allotted' AND r.allotted_staff_id = $staff_id
+        ORDER BY r.appointment_date ASC, r.appointment_time ASC, r.reg_date DESC
+    ");
+}
 ?>
 
 <!DOCTYPE html>
@@ -114,7 +135,7 @@ $my_patients = $conn->query("
 
             <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                 <div class="p-6 border-b border-gray-700 flex justify-between items-center">
-                    <h2 class="text-lg font-bold">Athletes Allotted to Clinical Team</h2>
+                    <h2 class="text-lg font-bold">Athletes &amp; Visitors Allotted to You</h2>
                 </div>
                 
                 <div class="overflow-x-auto">
@@ -122,34 +143,39 @@ $my_patients = $conn->query("
                         <thead>
                             <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
                                 <th class="p-4 font-medium">Patient Name</th>
+                                <th class="p-4 font-medium">Category</th>
                                 <th class="p-4 font-medium">Sport / Purpose</th>
-                                <th class="p-4 font-medium">Assigned To</th>
-                                <th class="p-4 font-medium">Department</th>
+                                <th class="p-4 font-medium">Appointment</th>
                                 <th class="p-4 font-medium text-right">Action</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-700 text-sm">
                             <?php
-                            if ($my_patients && $my_patients->num_rows > 0) {
+                            if ($staff_id <= 0) {
+                                echo "<tr><td colspan='5' class='p-8 text-center text-gray-500'>Your account is not linked to a staff profile. Contact the front desk so they can link you in Manage Staff; then your booked appointments will appear here.</td></tr>";
+                            } elseif ($my_patients && $my_patients->num_rows > 0) {
                                 while($row = $my_patients->fetch_assoc()) {
-                                    
                                     $purpose = $row['visit_purpose'];
                                     if (!empty($row['sport_type'])) {
                                         $purpose = $row['sport_type'] . " - " . $row['visit_purpose'];
                                     }
+                                    $cat = isset($row['category']) ? ucwords(str_replace('_', ' ', $row['category'])) : '—';
+                                    $apt_date = isset($row['appointment_date']) && $row['appointment_date'] ? date('M j, Y', strtotime($row['appointment_date'])) : '—';
+                                    $apt_time = isset($row['appointment_time']) && $row['appointment_time'] ? date('g:i A', strtotime($row['appointment_time'])) : '—';
+                                    $apt_str = $apt_date . ' · ' . $apt_time;
 
                                     echo "<tr class='hover:bg-gray-700/50 transition'>";
                                     echo "<td class='p-4 font-bold text-white'>" . htmlspecialchars($row['full_name']) . "</td>";
+                                    echo "<td class='p-4 text-gray-400'><span class='bg-gray-700 px-2 py-1 rounded text-xs'>" . htmlspecialchars($cat) . "</span></td>";
                                     echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($purpose) . "</td>";
-                                    echo "<td class='p-4 text-blue-400 font-medium'>" . htmlspecialchars($row['specialist_name']) . "</td>";
-                                    echo "<td class='p-4 text-gray-400'><span class='bg-gray-700 px-2 py-1 rounded text-xs'>" . htmlspecialchars($row['department']) . "</span></td>";
+                                    echo "<td class='p-4 text-blue-400'>" . htmlspecialchars($apt_str) . "</td>";
                                     echo "<td class='p-4 text-right'>";
                                     echo "<button class='inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition shadow'>Start Session</button>";
                                     echo "</td>";
                                     echo "</tr>";
                                 }
                             } else {
-                                echo "<tr><td colspan='5' class='p-8 text-center text-gray-500'>No athletes currently allotted to clinical staff.</td></tr>";
+                                echo "<tr><td colspan='5' class='p-8 text-center text-gray-500'>No one allotted to you yet. Appointments booked by the front desk will appear here.</td></tr>";
                             }
                             ?>
                         </tbody>

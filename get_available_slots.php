@@ -57,35 +57,24 @@ if ($has_date && $has_time) {
     }
 }
 
-// Available blocks for this staff on this date
-$stmt = $conn->prepare("SELECT schedule_hour, status FROM schedule_blocks WHERE staff_id = ? AND schedule_date = ? AND status = 'Available' ORDER BY schedule_hour");
-if (!$stmt) {
-    $conn->close();
-    echo json_encode(['ok' => true, 'slots' => []]);
-    exit;
-}
-$stmt->bind_param("is", $staff_id, $date);
-$stmt->execute();
-$result = $stmt->get_result();
-
+// Apply same slot logic for every specialist: 30-min session + 5-min break, 9:00 AM to 7:05 PM
 $slots = [];
-while ($row = $result->fetch_assoc()) {
-    $raw = $row['schedule_hour'];
-    $timeStr = is_string($raw) ? substr($raw, 0, 5) : (is_object($raw) && method_exists($raw, 'format') ? $raw->format('H:i') : '');
-    if ($timeStr === '' && $raw !== null && $raw !== '') $timeStr = $raw;
-    $norm = preg_replace('/^(\d{1,2}):(\d{2}).*/', '$1:$2', $timeStr);
-    if (in_array($norm, $booked_times)) continue;
-    $slots[] = ['time' => $timeStr, 'label' => date('g:i A', strtotime($date . ' ' . $timeStr))];
-}
-$stmt->close();
-
-// If no blocks in DB, offer default hourly slots 9–17 for the chosen date
-if (empty($slots)) {
-    for ($h = 9; $h <= 17; $h++) {
-        $timeStr = sprintf('%02d:00', $h);
-        if (in_array($timeStr, $booked_times)) continue;
-        $slots[] = ['time' => $timeStr, 'label' => date('g:i A', strtotime($date . ' ' . $timeStr))];
-    }
+$session_mins = 30;
+$break_mins = 5;
+$interval_mins = $session_mins + $break_mins; // 35
+$start_mins = 9 * 60 + 0;   // 9:00 AM
+$end_limit_mins = 19 * 60 + 5; // 7:05 PM (last session must end by this time)
+for ($mins = $start_mins; $mins + $session_mins <= $end_limit_mins; $mins += $interval_mins) {
+    $h = (int) floor($mins / 60);
+    $m = $mins % 60;
+    $timeStr = sprintf('%02d:%02d', $h, $m);
+    $end_mins = $mins + $session_mins;
+    $eh = (int) floor($end_mins / 60);
+    $em = $end_mins % 60;
+    $end_time_str = sprintf('%02d:%02d', $eh, $em);
+    $label = date('g:i A', strtotime($date . ' ' . $timeStr)) . ' - ' . date('g:i A', strtotime($date . ' ' . $end_time_str));
+    if (in_array($timeStr, $booked_times)) continue;
+    $slots[] = ['time' => $timeStr, 'label' => $label];
 }
 $conn->close();
 
