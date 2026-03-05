@@ -53,7 +53,8 @@ if ($cr && $cr->num_rows > 0 && $user_id > 0) {
     $stmt->bind_param("i", $user_id);
     $stmt->execute();
     $r = $stmt->get_result();
-    if ($r && $row = $r->fetch_assoc() && $row['staff_id'] !== null) {
+    $row = $r ? $r->fetch_assoc() : null;
+    if ($row !== null && isset($row['staff_id']) && $row['staff_id'] !== null) {
         $staff_id = (int)$row['staff_id'];
     }
     $stmt->close();

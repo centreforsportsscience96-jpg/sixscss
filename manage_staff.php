@@ -18,7 +18,16 @@ $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 
-// 3. HANDLE NEW STAFF SUBMISSION
+// 3. HANDLE LINK STAFF REDIRECT MESSAGES
+$link_msg = "";
+if (isset($_GET['linked']) && (int)$_GET['linked'] === 1) {
+    $link_msg = "✅ Link saved. When this specialist marks \"In Office\" in My Attendance, they will appear in the scheduler.";
+}
+if (isset($_GET['err'])) {
+    $link_msg = "❌ Could not save link. Try again.";
+}
+
+// 4. HANDLE NEW STAFF SUBMISSION
 $success_msg = "";
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_staff'])) {
     $full_name = $_POST['full_name'];
@@ -36,8 +45,15 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_staff'])) {
     $stmt->close();
 }
 
-// 4. FETCH CURRENT STAFF DIRECTORY
-$staff_list = $conn->query("SELECT * FROM staff ORDER BY department ASC, role ASC");
+// Ensure staff has user_id for linking to login
+$col = $conn->query("SHOW COLUMNS FROM staff LIKE 'user_id'");
+if (!$col || $col->num_rows === 0) {
+    $conn->query("ALTER TABLE staff ADD COLUMN user_id INT NULL DEFAULT NULL");
+}
+
+// 5. FETCH CURRENT STAFF DIRECTORY (with linked login if any)
+$staff_list = $conn->query("SELECT s.*, u.username AS linked_username FROM staff s LEFT JOIN users u ON s.user_id = u.id ORDER BY s.department ASC, s.role ASC");
+$specialist_users = $conn->query("SELECT id, username FROM users WHERE role IN ('Specialist', 'Department Head') ORDER BY username");
 ?>
 
 <!DOCTYPE html>
@@ -91,6 +107,11 @@ $staff_list = $conn->query("SELECT * FROM staff ORDER BY department ASC, role AS
                     <?php echo $success_msg; ?>
                 </div>
             <?php endif; ?>
+            <?php if ($link_msg): ?>
+                <div class="mb-6 p-4 bg-blue-900/30 border border-blue-500 text-blue-400 rounded-lg">
+                    <?php echo $link_msg; ?>
+                </div>
+            <?php endif; ?>
 
             <div class="bg-gray-800 border border-gray-700 p-6 rounded-2xl shadow-lg mb-8">
                 <h2 class="text-lg font-bold mb-4 border-b border-gray-700 pb-2">➕ Add New Personnel</h2>
@@ -137,6 +158,7 @@ $staff_list = $conn->query("SELECT * FROM staff ORDER BY department ASC, role AS
             <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                 <div class="p-6 border-b border-gray-700">
                     <h2 class="text-lg font-bold">CSS Staff List</h2>
+                    <p class="text-gray-400 text-sm mt-1">Link staff to a login account so they appear as &quot;In office&quot; in the scheduler when they mark attendance.</p>
                 </div>
                 
                 <div class="overflow-x-auto">
@@ -147,6 +169,7 @@ $staff_list = $conn->query("SELECT * FROM staff ORDER BY department ASC, role AS
                                 <th class="p-4 font-medium">Full Name</th>
                                 <th class="p-4 font-medium">Department</th>
                                 <th class="p-4 font-medium">Role</th>
+                                <th class="p-4 font-medium">Link to login</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-700 text-sm">
@@ -160,15 +183,34 @@ $staff_list = $conn->query("SELECT * FROM staff ORDER BY department ASC, role AS
                                     if ($row['role'] == 'Specialist') $role_badge = "bg-blue-500/20 text-blue-400 border-blue-500/50";
                                     if ($row['role'] == 'Intern') $role_badge = "bg-yellow-500/20 text-yellow-400 border-yellow-500/50";
 
+                                    $linked = !empty($row['linked_username']) ? htmlspecialchars($row['linked_username']) : '—';
+                                    $current_uid = isset($row['user_id']) && $row['user_id'] !== null ? (int)$row['user_id'] : '';
+
                                     echo "<tr class='hover:bg-gray-700/50 transition'>";
                                     echo "<td class='p-4 text-gray-500'>#" . $row['staff_id'] . "</td>";
                                     echo "<td class='p-4 font-bold text-white'>" . htmlspecialchars($row['full_name']) . "</td>";
                                     echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($row['department']) . "</td>";
                                     echo "<td class='p-4'><span class='px-3 py-1 rounded-full text-xs font-medium border " . $role_badge . "'>" . $row['role'] . "</span></td>";
+                                    echo "<td class='p-4'>";
+                                    echo "<form method='post' action='link_staff_user.php' class='flex flex-wrap items-center gap-2'>";
+                                    echo "<input type='hidden' name='staff_id' value='" . (int)$row['staff_id'] . "'>";
+                                    echo "<select name='user_id' class='bg-gray-900 border border-gray-600 rounded-lg px-2 py-1.5 text-white text-sm focus:border-blue-500 outline-none min-w-[140px]'>";
+                                    echo "<option value=''>— None —</option>";
+                                    if ($specialist_users && $specialist_users->num_rows > 0) {
+                                        $specialist_users->data_seek(0);
+                                        while ($u = $specialist_users->fetch_assoc()) {
+                                            $sel = ((int)$u['id'] === (int)($row['user_id'] ?? 0)) ? ' selected' : '';
+                                            echo "<option value='" . (int)$u['id'] . "'" . $sel . ">" . htmlspecialchars($u['username']) . "</option>";
+                                        }
+                                    }
+                                    echo "</select>";
+                                    echo "<button type='submit' class='px-2 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-xs'>Link</button>";
+                                    echo "</form>";
+                                    echo "</td>";
                                     echo "</tr>";
                                 }
                             } else {
-                                echo "<tr><td colspan='4' class='p-8 text-center text-gray-500'>No staff members have been added yet. Use the form above to add your first member.</td></tr>";
+                                echo "<tr><td colspan='5' class='p-8 text-center text-gray-500'>No staff members have been added yet. Use the form above to add your first member.</td></tr>";
                             }
                             ?>
                         </tbody>

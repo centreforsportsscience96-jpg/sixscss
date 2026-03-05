@@ -61,6 +61,7 @@ $recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALES
         
         <nav class="p-4 space-y-2 flex-1">
             <a href="admin_dashboard.php" class="block px-4 py-3 bg-blue-600/20 border border-blue-500/50 text-blue-400 rounded-lg font-medium transition">🏠 Dashboard Hub</a>
+            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
             <a href="scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Central Scheduler</a>
             <a href="interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🎓 Interns</a>
             <a href="billing.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">💰 Billing</a>
@@ -209,7 +210,7 @@ $recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALES
                         <div id="inOfficeSection" class="hidden">
                             <label class="block text-sm font-medium text-gray-400 mb-2">In office (click to select)</label>
                             <div id="inOfficeList" class="space-y-2 max-h-40 overflow-y-auto rounded-lg border border-gray-600 p-2 bg-gray-900/50"></div>
-                            <p id="inOfficeNone" class="text-gray-500 text-sm mt-2 hidden">No one in office in this department today.</p>
+                            <p id="inOfficeNone" class="text-gray-500 text-sm mt-2 hidden">No one in office in this department today. In <a href="manage_staff.php" target="_blank" class="text-blue-400 hover:underline">Manage Staff</a>, link each specialist to their login account (Link to login), then have them mark &quot;In Office&quot; in My Attendance.</p>
                         </div>
                         <div id="dateTimeSection" class="hidden">
                             <label class="block text-sm font-medium text-gray-400 mb-2">Date</label>
