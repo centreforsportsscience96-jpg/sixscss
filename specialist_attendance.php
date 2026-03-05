@@ -1,10 +1,13 @@
 <?php
 session_start();
+// Set the PHP timezone to Indian Standard Time
+date_default_timezone_set('Asia/Kolkata'); 
 
 if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
     header("Location: login.html");
     exit;
 }
+// ... rest of your code
 
 $user_id = (int) ($_SESSION['user_id'] ?? 0);
 $today = date('Y-m-d');
@@ -18,6 +21,7 @@ $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
     $today_record = null;
 } else {
+    $conn->query("SET time_zone = '+05:30'");
     $tbl = $conn->query("SHOW TABLES LIKE 'specialist_attendance'");
     if (!$tbl || $tbl->num_rows === 0) {
         $conn->query("CREATE TABLE specialist_attendance (
