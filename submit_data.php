@@ -52,6 +52,13 @@ $coach_email = $_POST['coachEmail'] ?? '';
 $payment_mode = $_POST['paymentMode'] ?? '';
 $utr_no = $_POST['utrNo'] ?? '';
 
+$level = trim($_POST['level'] ?? '');
+$dominant_side = trim($_POST['dominantSide'] ?? '');
+$pain_area = trim($_POST['painArea'] ?? '');
+$type_of_problem = trim($_POST['typeOfProblem'] ?? '');
+$type_of_problem_other = trim($_POST['typeOfProblemOther'] ?? '');
+$how_know_css = trim($_POST['howKnowCss'] ?? '');
+
 $aadhaar_number = null;
 $photo_path = null;
 $noc_path = null;
@@ -80,12 +87,23 @@ if ($category === 'intern') {
     }
 }
 
-// --- 2. INSERT REGISTRATION (with optional intern columns if present) ---
-$has_intern_cols = false;
+// --- 2. INSERT REGISTRATION (with optional athlete/visitor columns if present) ---
 $cols = "full_name, dob, gender, phone, email, address, state, postal_code, category, sport_type, visit_purpose, college, course_type, degree_year, coord_name, coord_phone, coord_email, strong_area_1, strong_area_2, strong_area_3, referred_by, coach_name, coach_phone, coach_email, payment_mode, utr_no";
 $placeholders = "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?";
 $params = [$full_name, $dob, $gender, $phone, $email, $address, $state, $postal_code, $category, $sport_type, $visit_purpose, $college, $course_type, $degree_year, $coord_name, $coord_phone, $coord_email, $strong_area_1, $strong_area_2, $strong_area_3, $referred_by, $coach_name, $coach_phone, $coach_email, $payment_mode, $utr_no];
 $types = "ssssssssssssssssssssssssss";
+
+$extra_cols = ['level', 'dominant_side', 'pain_area', 'type_of_problem', 'type_of_problem_other', 'how_know_css'];
+$extra_vals = [$level, $dominant_side, $pain_area, $type_of_problem, $type_of_problem_other, $how_know_css];
+foreach ($extra_cols as $idx => $ec) {
+    $cr = $conn->query("SHOW COLUMNS FROM registrations LIKE " . $conn->real_escape_string($ec));
+    if ($cr && $cr->num_rows > 0) {
+        $cols .= ", " . $ec;
+        $placeholders .= ", ?";
+        $params[] = $extra_vals[$idx];
+        $types .= "s";
+    }
+}
 
 $stmt = $conn->prepare("INSERT INTO registrations ($cols) VALUES ($placeholders)");
 if ($stmt) {

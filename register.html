@@ -100,7 +100,12 @@
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700 ml-1">Date of Birth</label>
-                            <input required type="date" name="dob" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                            <input required type="date" name="dob" id="dobInput" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div id="ageDisplayWrap" class="hidden">
+                            <label class="block text-sm font-medium text-gray-700 ml-1">Age</label>
+                            <p id="ageDisplay" class="mt-1 px-4 py-2 bg-gray-100 border border-gray-200 rounded-lg text-gray-700 font-medium">—</p>
+                            <p class="text-xs text-gray-500 mt-1 ml-1">Auto-calculated from Date of Birth</p>
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700 ml-1">Gender</label>
@@ -238,6 +243,48 @@
                                 </div>
                             </div>
                         </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Level</label>
+                                <select name="level" id="levelSelect" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="">Select Level</option>
+                                    <option value="Recreational">Recreational</option>
+                                    <option value="Amateur">Amateur</option>
+                                    <option value="Professional">Professional</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Dominant Side</label>
+                                <select name="dominantSide" id="dominantSideSelect" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="">Select</option>
+                                    <option value="Right">Right</option>
+                                    <option value="Left">Left</option>
+                                </select>
+                            </div>
+                            <div class="md:col-span-2">
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Pain Area</label>
+                                <input type="text" name="painArea" id="painArea" placeholder="e.g. Lower back, Knee" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" maxlength="200">
+                            </div>
+                            <div id="typeOfProblemContainer" class="md:col-span-2">
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Type of Problem</label>
+                                <select name="typeOfProblem" id="typeOfProblemSelect" onchange="toggleOther('typeOfProblemSelect', 'typeOfProblemOther');" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="">Select</option>
+                                    <option value="Orthopaedic">Orthopaedic</option>
+                                    <option value="Sport">Sport</option>
+                                    <option value="Musculoskeletal">Musculoskeletal</option>
+                                    <option value="Neurology">Neurology</option>
+                                    <option value="Geriatric">Geriatric</option>
+                                    <option value="Other">Other</option>
+                                </select>
+                                <div id="typeOfProblemOther" class="hidden mt-2">
+                                    <input type="text" name="typeOfProblemOther" placeholder="Please specify" class="w-full px-4 py-2 border border-gray-300 rounded-lg" maxlength="100">
+                                </div>
+                            </div>
+                            <div class="md:col-span-2">
+                                <label class="block text-sm font-medium text-gray-700 mb-1">How did you come to know about CSS?</label>
+                                <input type="text" name="howKnowCss" id="howKnowCss" placeholder="e.g. Referral, Social media, Website" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" maxlength="300">
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -321,7 +368,11 @@
 
                 <div id="visitor-section" class="hidden fade-in mb-6">
                     <h3 class="text-lg font-semibold text-gray-700 mb-3">Visitor Details</h3>
-                    <p class="text-sm text-gray-500">Purpose of visit was selected in Section 1.</p>
+                    <p class="text-sm text-gray-500 mb-3">Purpose of visit was selected in Section 1.</p>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">How did you come to know about CSS?</label>
+                        <input type="text" name="howKnowCss" id="howKnowCssVisitor" placeholder="e.g. Referral, Social media, Website" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" maxlength="300">
+                    </div>
                 </div>
 
                 <p id="section2Error" class="hidden mt-4 mb-2 p-3 bg-amber-50 border border-amber-300 text-amber-800 rounded-lg text-sm"></p>
@@ -424,6 +475,12 @@
         }
 
         // Step navigation
+        var dobInput = document.getElementById('dobInput');
+        if (dobInput) {
+            dobInput.addEventListener('change', updateAgeDisplay);
+            dobInput.addEventListener('input', updateAgeDisplay);
+        }
+
         document.getElementById('btnToSection2').addEventListener('click', function() {
             var cat = document.querySelector('input[name="category"]:checked');
             if (!cat) {
@@ -432,6 +489,7 @@
             }
             document.getElementById('stepSection1').classList.add('hidden');
             document.getElementById('stepSection2').classList.remove('hidden');
+            if (typeof updateAgeDisplay === 'function') updateAgeDisplay();
             document.getElementById('stepSection2').scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
         document.getElementById('btnBackToSection1').addEventListener('click', function() {
@@ -694,6 +752,11 @@
         html += '<div class="font-semibold text-gray-700 border-b border-gray-200 pb-2 pt-2">Basic Information</div>';
         html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Full Name:</span><span>' + (val('fullName') || '—') + '</span></div>';
         html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Date of Birth:</span><span>' + (val('dob') || '—') + '</span></div>';
+        if (cat === 'athlete' || cat === 'special_athlete' || cat === 'visitor') {
+            var ageEl = document.getElementById('ageDisplay');
+            var ageText = (ageEl && ageEl.textContent) ? ageEl.textContent.trim() : '—';
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Age:</span><span>' + (ageText !== '—' ? ageText : '—') + '</span></div>';
+        }
         html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Gender:</span><span>' + (sel('gender') || '—') + '</span></div>';
         html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Phone:</span><span>+91 ' + (val('phone') || '—') + '</span></div>';
         html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Email:</span><span>' + (val('email') || '—') + '</span></div>';
@@ -712,11 +775,22 @@
         if (cat === 'athlete' || cat === 'special_athlete') {
             var sport = sel('sportType');
             if (form.querySelector('[name="sportType"]') && form.querySelector('#sportOther') && !form.querySelector('#sportOther').classList.contains('hidden')) sport = val('otherSport') || sport;
+            var typeOfProblem = sel('typeOfProblem');
+            if (form.querySelector('#typeOfProblemOther') && !form.querySelector('#typeOfProblemOther').classList.contains('hidden')) typeOfProblem = val('typeOfProblemOther') || typeOfProblem;
             html += '<div class="font-semibold text-gray-700 border-b border-gray-200 pb-2 pt-2">Athlete Details</div>';
             if (cat === 'athlete') html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Type of Sport:</span><span>' + (sport || '—') + '</span></div>';
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Level:</span><span>' + (sel('level') || '—') + '</span></div>';
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Dominant Side:</span><span>' + (sel('dominantSide') || '—') + '</span></div>';
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Pain Area:</span><span>' + (val('painArea') || '—') + '</span></div>';
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Type of Problem:</span><span>' + (typeOfProblem || '—') + '</span></div>';
             html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Strong area 1:</span><span>' + (val('strongArea1') || '—') + '</span></div>';
             html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Strong area 2:</span><span>' + (val('strongArea2') || '—') + '</span></div>';
             html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Strong area 3:</span><span>' + (val('strongArea3') || '—') + '</span></div>';
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">How did you come to know about CSS?</span><span>' + (val('howKnowCss') || '—') + '</span></div>';
+        }
+        if (cat === 'visitor') {
+            html += '<div class="font-semibold text-gray-700 border-b border-gray-200 pb-2 pt-2">Visitor Details</div>';
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">How did you come to know about CSS?</span><span>' + (val('howKnowCss') || '—') + '</span></div>';
         }
         if (cat === 'intern') {
             html += '<div class="font-semibold text-gray-700 border-b border-gray-200 pb-2 pt-2">Academic Details</div>';
@@ -962,6 +1036,17 @@
             if (aadhaarSection) aadhaarSection.classList.add('hidden');
         }
         
+        // Age (auto-calculated): show for Athlete, Special Athlete, Visitor; hide for Intern
+        var ageWrap = document.getElementById('ageDisplayWrap');
+        if (ageWrap) {
+            if (type === 'athlete' || type === 'special_athlete' || type === 'visitor') {
+                ageWrap.classList.remove('hidden');
+                updateAgeDisplay();
+            } else {
+                ageWrap.classList.add('hidden');
+            }
+        }
+
         // Check if the selection is either 'athlete' or 'special_athlete'
         if (type === 'athlete' || type === 'special_athlete') {
             document.getElementById('athlete-section').classList.remove('hidden');
@@ -978,6 +1063,23 @@
             document.getElementById(type + '-section').classList.remove('hidden');
             if (type === 'intern') { updateDegreeYearOptions(); toggleUtrField(); }
         }
+    }
+
+    function updateAgeDisplay() {
+        var dobInput = document.getElementById('dobInput');
+        var ageDisplay = document.getElementById('ageDisplay');
+        if (!dobInput || !ageDisplay) return;
+        var dobVal = (dobInput.value || '').trim();
+        if (!dobVal) {
+            ageDisplay.textContent = '—';
+            return;
+        }
+        var birth = new Date(dobVal);
+        var today = new Date();
+        var age = today.getFullYear() - birth.getFullYear();
+        var m = today.getMonth() - birth.getMonth();
+        if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
+        ageDisplay.textContent = age >= 0 ? age + ' years' : '—';
     }
 
     function updateDegreeYearOptions() {
