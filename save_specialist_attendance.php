@@ -21,7 +21,7 @@ if ($user_id <= 0) {
 }
 
 $action = trim($_POST['action'] ?? '');
-if (!in_array($action, ['start', 'end', 'switch_out_of_office'], true)) {
+if (!in_array($action, ['start', 'end', 'switch_out_of_office', 'switch_in_office'], true)) {
     sendJson(['ok' => false, 'message' => 'Invalid action']);
 }
 
@@ -32,6 +32,22 @@ $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
     sendJson(['ok' => false, 'message' => 'Database error']);
+}
+
+// Ensure specialist_attendance_log table exists (every record shown in Today's Record)
+$check_log = $conn->query("SHOW TABLES LIKE 'specialist_attendance_log'");
+if (!$check_log || $check_log->num_rows === 0) {
+    $conn->query("CREATE TABLE specialist_attendance_log (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        attendance_date DATE NOT NULL,
+        logged_at DATETIME NOT NULL,
+        action VARCHAR(32) NOT NULL,
+        location VARCHAR(255) NULL,
+        reason TEXT NULL,
+        KEY idx_user_date (user_id, attendance_date),
+        KEY idx_logged (attendance_date, logged_at)
+    )");
 }
 
 // Ensure specialist_attendance table exists
@@ -107,6 +123,11 @@ if ($action === 'start') {
         sendJson(['ok' => false, 'message' => 'Failed to save attendance.']);
     }
     $ins->close();
+    $log_action = $start_type === 'in_office' ? 'start_in_office' : 'start_out_of_office';
+    $log_ins = $conn->prepare("INSERT INTO specialist_attendance_log (user_id, attendance_date, logged_at, action, location, reason) VALUES (?, ?, ?, ?, ?, ?)");
+    $log_ins->bind_param("isssss", $user_id, $today, $now, $log_action, $location, $reason);
+    $log_ins->execute();
+    $log_ins->close();
     $conn->close();
     sendJson([
         'ok' => true,
@@ -137,8 +158,37 @@ if ($action === 'switch_out_of_office') {
         sendJson(['ok' => false, 'message' => 'Could not update. You may have already ended the day or are already Out of Office.']);
     }
     $upd->close();
+    $log_ins = $conn->prepare("INSERT INTO specialist_attendance_log (user_id, attendance_date, logged_at, action, location, reason) VALUES (?, ?, ?, 'switch_out_of_office', ?, ?)");
+    $log_ins->bind_param("issss", $user_id, $today, $now, $location, $reason);
+    $log_ins->execute();
+    $log_ins->close();
     $conn->close();
     sendJson(['ok' => true, 'message' => 'You are now marked Out of Office.', 'start_ts' => $now]);
+}
+
+// action === 'switch_in_office' (switch from Out of Office back to In Office during the day)
+if ($action === 'switch_in_office') {
+    $location = trim($_POST['location'] ?? '');
+    if ($location === '') {
+        $conn->close();
+        sendJson(['ok' => false, 'message' => 'Please select or enter a location for In Office.']);
+    }
+    $now = date('Y-m-d H:i:s'); // Server system time
+    $reason = '';
+    $upd = $conn->prepare("UPDATE specialist_attendance SET start_type = 'in_office', start_ts = ?, location = ?, reason = ?, updated_at = NOW() WHERE user_id = ? AND attendance_date = CURDATE() AND end_ts IS NULL AND start_type = 'out_of_office'");
+    $upd->bind_param("sssi", $now, $location, $reason, $user_id);
+    if (!$upd->execute() || $upd->affected_rows === 0) {
+        $upd->close();
+        $conn->close();
+        sendJson(['ok' => false, 'message' => 'Could not update. You may have already ended the day or are already In Office.']);
+    }
+    $upd->close();
+    $log_ins = $conn->prepare("INSERT INTO specialist_attendance_log (user_id, attendance_date, logged_at, action, location, reason) VALUES (?, ?, ?, 'switch_in_office', ?, '')");
+    $log_ins->bind_param("isss", $user_id, $today, $now, $location);
+    $log_ins->execute();
+    $log_ins->close();
+    $conn->close();
+    sendJson(['ok' => true, 'message' => 'You are now marked In Office.', 'start_ts' => $now]);
 }
 
 // action === 'end'
@@ -168,5 +218,9 @@ if (!$upd->execute() || $upd->affected_rows === 0) {
     sendJson(['ok' => false, 'message' => 'Failed to save End of Day.']);
 }
 $upd->close();
+$log_ins = $conn->prepare("INSERT INTO specialist_attendance_log (user_id, attendance_date, logged_at, action, location, reason) VALUES (?, ?, ?, 'end_of_day', NULL, NULL)");
+$log_ins->bind_param("iss", $user_id, $today, $now);
+$log_ins->execute();
+$log_ins->close();
 $conn->close();
 sendJson(['ok' => true, 'message' => 'End of Day recorded.', 'end_ts' => $now]);
