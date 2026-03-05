@@ -1,10 +1,13 @@
 <?php
 session_start();
+// Set the PHP timezone to Indian Standard Time
+date_default_timezone_set('Asia/Kolkata'); 
 
 if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
     header("Location: login.html");
     exit;
 }
+// ... rest of your code
 
 $user_id = (int) ($_SESSION['user_id'] ?? 0);
 $today = date('Y-m-d');
@@ -18,6 +21,7 @@ $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
     $today_record = null;
 } else {
+    $conn->query("SET time_zone = '+05:30'");
     $tbl = $conn->query("SHOW TABLES LIKE 'specialist_attendance'");
     if (!$tbl || $tbl->num_rows === 0) {
         $conn->query("CREATE TABLE specialist_attendance (
@@ -88,6 +92,7 @@ $active_role = 'Specialist';
         </div>
         <nav class="p-4 space-y-2 flex-1">
             <a href="specialist_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 My Workspace</a>
+            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
             <a href="specialist_attendance.php" class="block px-4 py-3 bg-green-600/20 border border-green-500/50 text-green-400 rounded-lg font-medium transition">📋 My Attendance</a>
             <a href="specialist_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 My Schedule</a>
             <a href="specialist_interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👥 Interns</a>

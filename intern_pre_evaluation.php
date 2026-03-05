@@ -32,6 +32,31 @@ $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 
+// Assessment lock: check batch_assessments for this intern's batch
+$assessment_locked = false;
+$assessment_message = 'Please wait for your Mentor to start the assessment.';
+$conn->query("CREATE TABLE IF NOT EXISTS batch_assessments (id INT AUTO_INCREMENT PRIMARY KEY, batch_code VARCHAR(50) NOT NULL, status ENUM('pending', 'active', 'completed') NOT NULL DEFAULT 'pending', updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, UNIQUE KEY unique_batch (batch_code))");
+$stmt_batch = $conn->prepare("SELECT batch_number FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");
+$stmt_batch->bind_param("i", $reg_id);
+$stmt_batch->execute();
+$res_batch = $stmt_batch->get_result();
+$row_batch = $res_batch ? $res_batch->fetch_assoc() : null;
+$stmt_batch->close();
+if ($row_batch && $row_batch['batch_number'] !== null && $row_batch['batch_number'] !== '') {
+    $batch_code = (string)(int)$row_batch['batch_number'];
+    $stmt_st = $conn->prepare("SELECT status FROM batch_assessments WHERE batch_code = ?");
+    $stmt_st->bind_param("s", $batch_code);
+    $stmt_st->execute();
+    $res_st = $stmt_st->get_result();
+    $row_st = $res_st ? $res_st->fetch_assoc() : null;
+    $stmt_st->close();
+    $exam_status = $row_st ? $row_st['status'] : 'pending';
+    if ($exam_status !== 'active') {
+        $assessment_locked = true;
+        $assessment_message = $exam_status === 'completed' ? 'This assessment has ended.' : 'Please wait for your Mentor to start the assessment.';
+    }
+}
+
 // Ensure table exists (single-line SQL for compatibility)
 $create_sql = "CREATE TABLE IF NOT EXISTS intern_pre_evaluation (id INT AUTO_INCREMENT PRIMARY KEY, registration_id INT NOT NULL, q1 CHAR(1) NULL, q2 CHAR(1) NULL, q3 CHAR(1) NULL, q4 CHAR(1) NULL, q5 CHAR(1) NULL, q6 CHAR(1) NULL, q7 CHAR(1) NULL, q8 CHAR(1) NULL, q9 CHAR(1) NULL, q10 CHAR(1) NULL, q11 CHAR(1) NULL, q12 CHAR(1) NULL, q13 CHAR(1) NULL, q14 CHAR(1) NULL, q15 CHAR(1) NULL, q16 CHAR(1) NULL, q17 CHAR(1) NULL, q18 CHAR(1) NULL, q19 CHAR(1) NULL, q20 CHAR(1) NULL, q21_text TEXT NULL, q22_text TEXT NULL, total_marks INT NOT NULL DEFAULT 0, submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY unique_registration (registration_id), KEY idx_registration (registration_id))";
 $conn->query($create_sql);
@@ -99,7 +124,7 @@ if (!$submission) {
 }
 $conn->close();
 
-$show_form = ($submission === null);
+$show_form = ($submission === null) && !$assessment_locked;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -149,7 +174,12 @@ $show_form = ($submission === null);
             <h1 class="text-2xl font-bold text-white mb-2">Pre-Evaluation</h1>
             <p class="text-gray-400 text-sm mb-6">Questions 1–20 carry 1 mark each. Questions 21–22 are mandatory (no marks). You can submit only once.</p>
 
-            <?php if (!empty($err)): ?>
+            <?php if ($assessment_locked && $submission === null): ?>
+            <div class="flex flex-col items-center justify-center min-h-[40vh] text-center px-4">
+                <p class="text-xl font-medium text-amber-400 mb-2"><?php echo htmlspecialchars($assessment_message); ?></p>
+                <p class="text-gray-500 text-sm">Refresh the page after your Mentor starts the assessment.</p>
+            </div>
+            <?php elseif (!empty($err)): ?>
             <div class="mb-6 p-4 bg-red-900/30 border border-red-500/50 text-red-300 rounded-xl text-sm">
                 <ul class="list-disc list-inside">
                     <?php foreach ($err as $e): echo '<li>' . htmlspecialchars($e) . '</li>'; endforeach; ?>
@@ -158,7 +188,7 @@ $show_form = ($submission === null);
             <?php endif; ?>
 
             <?php if ($show_form): ?>
-            <form method="post" action="intern_pre_evaluation.php" class="space-y-8">
+            <form id="evaluation_form" method="post" action="intern_pre_evaluation.php" class="space-y-8">
                 <?php foreach ($sections as $sec): ?>
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
                     <h2 class="text-lg font-bold border-b border-gray-700 pb-2 mb-4"><?php echo htmlspecialchars($sec['title']); ?></h2>
@@ -198,7 +228,7 @@ $show_form = ($submission === null);
                     <button type="submit" class="px-6 py-3 bg-yellow-600 hover:bg-yellow-500 text-gray-900 font-bold rounded-xl transition">Submit Pre-Evaluation</button>
                 </div>
             </form>
-            <?php else: ?>
+            <?php elseif ($submission !== null): ?>
             <div class="mb-6 p-4 bg-green-900/30 border border-green-500/50 rounded-xl">
                 <p class="text-xl font-bold text-green-400">Your score: <?php echo (int)$submission['total_marks']; ?> / 20</p>
                 <p class="text-gray-400 text-sm mt-1">Submitted on <?php echo date('M j, Y g:i A', strtotime($submission['submitted_at'])); ?>. This form cannot be edited.</p>
@@ -241,5 +271,38 @@ $show_form = ($submission === null);
             <?php endif; ?>
         </div>
     </main>
+
+    <?php if ($show_form): ?>
+    <script>
+    (function() {
+        var form = document.getElementById('evaluation_form');
+        if (!form) return;
+        var submittedByTimer = false;
+        function disableForm() {
+            if (submittedByTimer) return;
+            submittedByTimer = true;
+            form.querySelectorAll('input, textarea, button').forEach(function(el) {
+                el.disabled = true;
+            });
+        }
+        function doAutoSubmit() {
+            disableForm();
+            alert('Time is up! Submitting your assessment...');
+            form.submit();
+        }
+        setInterval(function() {
+            if (submittedByTimer) return;
+            fetch('check_exam_status.php', { credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data && data.status === 'completed') {
+                        doAutoSubmit();
+                    }
+                })
+                .catch(function() {});
+        }, 5000);
+    })();
+    </script>
+    <?php endif; ?>
 </body>
 </html>

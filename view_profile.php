@@ -40,6 +40,21 @@ if ($profile_id > 0) {
     }
     $stmt->close();
 }
+
+// Super Admin: fetch counselling notes history and prepare payment/consolidated view
+$is_super_admin = isset($_SESSION['role']) && $_SESSION['role'] === 'Super Admin';
+$counselling_notes_list = [];
+if ($is_super_admin && $profile_id > 0) {
+    $cn_check = $conn->query("SHOW TABLES LIKE 'counselling_notes'");
+    if ($cn_check && $cn_check->num_rows > 0) {
+        $stmt_cn = $conn->prepare("SELECT id, registration_id, staff_id, note_date, note_text, form_data, created_at FROM counselling_notes WHERE registration_id = ? ORDER BY note_date DESC, created_at DESC");
+        $stmt_cn->bind_param("i", $profile_id);
+        $stmt_cn->execute();
+        $res_cn = $stmt_cn->get_result();
+        while ($row = $res_cn->fetch_assoc()) $counselling_notes_list[] = $row;
+        $stmt_cn->close();
+    }
+}
 ?>
 
 <!DOCTYPE html>
@@ -190,8 +205,71 @@ if ($profile_id > 0) {
                                 </div>
                             <?php endif; ?>
                         </div>
+                </div>
+            </div>
+
+                <?php if ($is_super_admin): ?>
+                <div class="mt-8 space-y-6">
+                    <h2 class="text-xl font-bold border-b border-gray-600 pb-2 flex items-center gap-2">
+                        <span class="text-purple-400">🔐</span> Super Admin — Consolidated View
+                    </h2>
+
+                    <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg p-6">
+                        <h3 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Day-0 Registration Details</h3>
+                        <p class="text-gray-400 text-sm mb-2">Original registration at first sign-up.</p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                            <div class="flex justify-between border-b border-gray-700/50 pb-2"><span class="text-gray-400">Name</span><span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['full_name']); ?></span></div>
+                            <div class="flex justify-between border-b border-gray-700/50 pb-2"><span class="text-gray-400">Registration date</span><span class="text-white font-medium"><?php echo date('M j, Y g:i A', strtotime($profile_data['reg_date'])); ?></span></div>
+                            <div class="flex justify-between border-b border-gray-700/50 pb-2"><span class="text-gray-400">Category</span><span class="text-white font-medium"><?php echo htmlspecialchars(ucwords(str_replace('_', ' ', $profile_data['category'] ?? ''))); ?></span></div>
+                            <div class="flex justify-between border-b border-gray-700/50 pb-2"><span class="text-gray-400">Phone</span><span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['phone'] ?? '—'); ?></span></div>
+                            <div class="flex justify-between border-b border-gray-700/50 pb-2"><span class="text-gray-400">Email</span><span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['email'] ?? '—'); ?></span></div>
+                            <div class="flex justify-between border-b border-gray-700/50 pb-2"><span class="text-gray-400">DOB</span><span class="text-white font-medium"><?php echo !empty($profile_data['dob']) ? date('F j, Y', strtotime($profile_data['dob'])) : '—'; ?></span></div>
+                        </div>
+                    </div>
+
+                    <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg p-6">
+                        <h3 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Payment Details</h3>
+                        <div class="space-y-3 text-sm">
+                            <div class="flex justify-between border-b border-gray-700/50 pb-2"><span class="text-gray-400">Payment mode</span><span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['payment_mode'] ?? '—'); ?></span></div>
+                            <?php if (!empty($profile_data['utr_no'])): ?>
+                            <div class="flex justify-between border-b border-gray-700/50 pb-2"><span class="text-gray-400">UTR number</span><span class="text-white font-mono"><?php echo htmlspecialchars($profile_data['utr_no']); ?></span></div>
+                            <?php endif; ?>
+                            <?php if (isset($profile_data['amount_paid']) && $profile_data['amount_paid'] !== '' && $profile_data['amount_paid'] !== null): ?>
+                            <div class="flex justify-between border-b border-gray-700/50 pb-2"><span class="text-gray-400">Amount paid</span><span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['amount_paid']); ?></span></div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+
+                    <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg p-6 overflow-hidden">
+                        <h3 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Counselling Form — History</h3>
+                        <p class="text-gray-400 text-sm mb-4">All records saved from the Counselling Form for this athlete.</p>
+                        <?php if (!empty($counselling_notes_list)): ?>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse text-sm">
+                                <thead>
+                                    <tr class="bg-gray-900/50 text-gray-400 uppercase tracking-wider text-xs">
+                                        <th class="p-3 font-medium">Date of session</th>
+                                        <th class="p-3 font-medium">Notes</th>
+                                        <th class="p-3 font-medium">Recorded at</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-700">
+                                    <?php foreach ($counselling_notes_list as $cn): ?>
+                                    <tr class="hover:bg-gray-700/50">
+                                        <td class="p-3 text-white font-medium"><?php echo date('M j, Y', strtotime($cn['note_date'])); ?></td>
+                                        <td class="p-3 text-gray-300"><?php echo nl2br(htmlspecialchars($cn['note_text'] ?? '—')); ?></td>
+                                        <td class="p-3 text-gray-400"><?php echo date('M j, Y g:i A', strtotime($cn['created_at'])); ?></td>
+                                    </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                        <?php else: ?>
+                        <p class="text-gray-500">No counselling notes recorded yet.</p>
+                        <?php endif; ?>
                     </div>
                 </div>
+                <?php endif; ?>
 
                 <?php if ($cat == 'intern'): ?>
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg p-6 mt-8">

@@ -1,11 +1,43 @@
 <?php
 session_start();
+// ADD THIS: Set PHP to use Indian Standard Time
+date_default_timezone_set('Asia/Kolkata'); 
+
 header('Content-Type: application/json; charset=utf-8');
 
 function sendJson($data) {
     echo json_encode($data);
     exit;
 }
+
+// ... [Existing authorization and method checks] ...
+
+$servername = "localhost";
+$username = "ilitmysport_admin";
+$password = "CSSsixs@123";
+$dbname = "ilitmysport_sportdb";
+$conn = new mysqli($servername, $username, $password, $dbname);
+
+if ($conn->connect_error) {
+    sendJson(['ok' => false, 'message' => 'Database error']);
+}
+
+// ADD THIS: Set the MySQL session to Indian Standard Time offset
+$conn->query("SET time_zone = '+05:30'");
+
+// Ensure specialist_attendance_log table exists
+$check_log = $conn->query("SHOW TABLES LIKE 'specialist_attendance_log'");
+// ... [Existing table creation and logic] ...
+
+// All timestamps now use Asia/Kolkata system time
+$today = date('Y-m-d');
+
+if ($action === 'start') {
+    $now = date('Y-m-d H:i:s'); // This will now be correct IST
+    // ... rest of the start logic ...
+}
+
+// ... [rest of the file remains the same] ...
 
 if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
     sendJson(['ok' => false, 'message' => 'Unauthorized']);

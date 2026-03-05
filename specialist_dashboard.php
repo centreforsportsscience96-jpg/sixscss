@@ -1,64 +1,87 @@
 <?php
+ini_set('display_errors', 1);
+error_reporting(E_ALL);
 session_start();
 
-// SECURITY KICK-OUT
-if (!isset($_SESSION['is_logged_in'])) {
+if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
     header("Location: login.html");
     exit;
 }
 
 $active_role = $_SESSION['role'] ?? 'Specialist';
-$user_id = (int) ($_SESSION['user_id'] ?? 0);
+$user_id = (int)($_SESSION['user_id'] ?? 0);
 
-// DATABASE CONNECTION
 $servername = "localhost";
-$username = "ilitmysport_admin"; 
-$password = "CSSsixs@123";        
-$dbname = "ilitmysport_sportdb";    
-
+$username = "ilitmysport_admin";
+$password = "CSSsixs@123";
+$dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 
-// Ensure staff has user_id; get this specialist's staff_id (from linked staff or auto-created row)
-$col = $conn->query("SHOW COLUMNS FROM staff LIKE 'user_id'");
-if (!$col || $col->num_rows === 0) $conn->query("ALTER TABLE staff ADD COLUMN user_id INT NULL DEFAULT NULL");
-foreach (['appointment_date', 'appointment_time'] as $c) {
-    $rc = $conn->query("SHOW COLUMNS FROM registrations LIKE '$c'");
-    if (!$rc || $rc->num_rows === 0) {
-        if ($c === 'appointment_date') $conn->query("ALTER TABLE registrations ADD COLUMN appointment_date DATE NULL DEFAULT NULL");
-        if ($c === 'appointment_time') $conn->query("ALTER TABLE registrations ADD COLUMN appointment_time TIME NULL DEFAULT NULL");
+// Resolve staff_id for this Specialist (if users.staff_id exists)
+$staff_id = null;
+$cr = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
+if ($cr && $cr->num_rows > 0 && $user_id > 0) {
+    $stmt = $conn->prepare("SELECT staff_id FROM users WHERE id = ? AND role = 'Specialist'");
+    $stmt->bind_param("i", $user_id);
+    $stmt->execute();
+    $r = $stmt->get_result();
+    if ($r && $row = $r->fetch_assoc() && !empty($row['staff_id'])) {
+        $staff_id = (int)$row['staff_id'];
     }
-}
-$staff_id = 0;
-if ($user_id > 0) {
-    $r = $conn->query("SELECT staff_id FROM staff WHERE user_id = $user_id LIMIT 1");
-    if ($r && $r->num_rows > 0) $staff_id = (int) $r->fetch_row()[0];
+    $stmt->close();
 }
 
-// FETCH STATS (only this specialist's allotted/completed)
-$allotted_count = 0;
-$completed_count = 0;
-$my_patients = null;
-if ($staff_id > 0) {
-    $allotted_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE appointment_status='Allotted' AND allotted_staff_id = $staff_id")->fetch_row()[0] ?? 0;
-    $completed_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE appointment_status='Completed' AND allotted_staff_id = $staff_id")->fetch_row()[0] ?? 0;
-    $my_patients = $conn->query("
-        SELECT r.*, s.full_name as specialist_name, s.department,
-               r.appointment_date, r.appointment_time
-        FROM registrations r
-        JOIN staff s ON r.allotted_staff_id = s.staff_id
-        WHERE r.appointment_status = 'Allotted' AND r.allotted_staff_id = $staff_id
-        ORDER BY r.appointment_date ASC, r.appointment_time ASC, r.reg_date DESC
+$has_counsellor_col = false;
+$cr2 = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counsellor_staff_id'");
+if ($cr2 && $cr2->num_rows > 0) $has_counsellor_col = true;
+
+// --- Tab 1: Specialist — athletes/patients allotted to this staff (category != Intern)
+$specialist_where = "r.appointment_status = 'Allotted' AND LOWER(TRIM(COALESCE(r.category,''))) != 'intern'";
+if ($staff_id !== null) {
+    $specialist_where .= " AND r.allotted_staff_id = " . $staff_id;
+}
+$my_patients = $conn->query("
+    SELECT r.*, s.full_name as specialist_name, s.department 
+    FROM registrations r 
+    LEFT JOIN staff s ON r.allotted_staff_id = s.staff_id 
+    WHERE " . $specialist_where . "
+    ORDER BY r.reg_date DESC
+");
+$specialist_list = [];
+if ($my_patients && $my_patients->num_rows > 0) {
+    while ($row = $my_patients->fetch_assoc()) $specialist_list[] = $row;
+}
+$allotted_count = count($specialist_list);
+$completed_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE appointment_status='Completed' AND LOWER(TRIM(COALESCE(category,''))) != 'intern'")->fetch_row()[0] ?? 0;
+
+// --- Tab 2: Mentor — clicking the tab goes directly to specialist_interns.php (no content here)
+
+// --- Tab 3: Counsellor — users assigned to this staff for counselling
+$counsellor_list = [];
+if ($has_counsellor_col && $staff_id !== null) {
+    $counsellor_res = $conn->query("
+        SELECT r.*, s.full_name as counsellor_name 
+        FROM registrations r 
+        LEFT JOIN staff s ON r.counsellor_staff_id = s.staff_id 
+        WHERE r.counsellor_staff_id = " . $staff_id . " 
+        ORDER BY r.reg_date DESC
     ");
+    if ($counsellor_res && $counsellor_res->num_rows > 0) {
+        while ($row = $counsellor_res->fetch_assoc()) $counsellor_list[] = $row;
+    }
+} else {
+    // No column or no staff_id: show empty list (Super Admin can assign later)
 }
-?>
 
+$conn->close();
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Specialist Portal - I Lit My Sport</title>
+    <title>Multi-Role Workspace | Specialist</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { background-color: #0f172a; color: white; font-family: sans-serif; }
@@ -69,124 +92,309 @@ if ($staff_id > 0) {
 </head>
 <body class="flex h-screen overflow-hidden">
 
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col flex-shrink-0" id="sidebar">
         <div class="p-6 border-b border-gray-700">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span> CSS Clinical
             </div>
-            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-green-400 font-bold"><?php echo $active_role; ?></span></p>
+            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-green-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
         </div>
-        
-        <nav class="p-4 space-y-2 flex-1">
-            <a href="specialist_dashboard.php" class="block px-4 py-3 bg-green-600/20 border border-green-500/50 text-green-400 rounded-lg font-medium transition">🏠 My Workspace</a>
-            <a href="specialist_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
-            <a href="specialist_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 My Schedule</a>
-            <a href="specialist_interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👥 Interns</a>
-            <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 Patient Records</a>
-            <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🧪 Lab Data & Reports</a>
+        <nav class="p-4 space-y-2 flex-1" id="sidebarNav">
+            <!-- Specialist tab nav (default) -->
+            <div id="nav-specialist" class="sidebar-panel space-y-2">
+                <a href="specialist_dashboard.php" class="block px-4 py-3 bg-green-600/20 border border-green-500/50 text-green-400 rounded-lg font-medium transition">🏠 My Workspace</a>
+                <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
+                <a href="specialist_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
+                <a href="specialist_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 My Schedule</a>
+                <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 Patient Records</a>
+                <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🧪 Lab Data & Reports</a>
+            </div>
+            <!-- Mentor tab nav -->
+            <div id="nav-mentor" class="sidebar-panel hidden space-y-2">
+                <a href="specialist_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 My Workspace</a>
+                <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
+                <a href="specialist_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
+                <a href="specialist_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 My Schedule</a>
+                <a href="specialist_interns.php" class="block px-4 py-3 bg-amber-600/20 border border-amber-500/50 text-amber-400 rounded-lg font-medium transition">👥 Interns (Attendance & Performance)</a>
+                <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 Patient Records</a>
+                <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🧪 Lab Data & Reports</a>
+            </div>
+            <!-- Counsellor tab nav -->
+            <div id="nav-counsellor" class="sidebar-panel hidden space-y-2">
+                <a href="specialist_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 My Workspace</a>
+                <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
+                <a href="specialist_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
+                <a href="specialist_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 My Schedule</a>
+                <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 Patient Records</a>
+                <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🧪 Lab Data & Reports</a>
+            </div>
         </nav>
-
         <div class="p-4 border-t border-gray-700">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
         </div>
     </aside>
 
-    <main class="flex-1 flex flex-col overflow-hidden">
-        
-        <header class="bg-gray-800 border-b border-gray-700 p-6 flex justify-between items-center">
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0">
+        <header class="bg-gray-800 border-b border-gray-700 p-4 md:p-6 flex flex-wrap justify-between items-center gap-4 flex-shrink-0">
             <div>
                 <h1 class="text-2xl font-bold">Clinical Workspace</h1>
+                <p class="text-gray-400 text-sm mt-1">Specialist · Mentor · Counsellor</p>
             </div>
-            <button class="bg-gray-700 hover:bg-gray-600 text-white px-5 py-2 rounded-lg font-bold shadow-lg transition border border-gray-600">
+            <button type="button" class="bg-gray-700 hover:bg-gray-600 text-white px-5 py-2 rounded-lg font-bold shadow-lg transition border border-gray-600">
                 🔍 Search Athlete
             </button>
         </header>
 
+        <!-- Tab bar -->
+        <div class="flex gap-1 px-6 pt-4 pb-0 border-b border-gray-700 bg-gray-800/50 flex-shrink-0">
+            <button type="button" id="tabSpecialist" class="role-tab px-5 py-3 rounded-t-lg font-medium transition bg-green-600/20 border border-b-0 border-green-500/50 text-green-400" data-role="specialist">Specialist</button>
+            <button type="button" id="tabMentor" class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-gray-400 hover:text-white hover:bg-gray-700/50" data-role="mentor">Mentor</button>
+            <button type="button" id="tabCounsellor" class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-gray-400 hover:text-white hover:bg-gray-700/50" data-role="counsellor">Counsellor</button>
+        </div>
+
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
-            <a href="specialist_attendance.php" class="block mb-6 p-4 bg-green-900/20 border border-green-500/50 rounded-xl text-green-300 hover:bg-green-900/30 transition">
-                <span class="font-medium">📋 My Attendance</span> — Mark start of day (In Office / Out of Office) and end of day. You appear as available for patient booking only when marked <strong>In Office</strong>.
-            </a>
-
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-                <div class="bg-gray-800 border border-gray-700 p-6 rounded-2xl shadow-lg flex items-center justify-between">
-                    <div>
-                        <p class="text-gray-400 text-sm font-medium uppercase tracking-wider">Today's Queue</p>
-                        <p class="text-3xl font-bold text-white mt-1"><?php echo $allotted_count; ?></p>
+            <!-- Tab 1: Specialist (default) -->
+            <div id="content-specialist" class="role-content">
+                <a href="specialist_attendance.php" class="block mb-6 p-4 bg-green-900/20 border border-green-500/50 rounded-xl text-green-300 hover:bg-green-900/30 transition">
+                    <span class="font-medium">📋 My Attendance</span> — Mark start of day (In Office / Out of Office) and end of day. You appear as available for patient booking only when marked <strong>In Office</strong>.
+                </a>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                    <div class="bg-gray-800 border border-gray-700 p-6 rounded-2xl shadow-lg flex items-center justify-between">
+                        <div>
+                            <p class="text-gray-400 text-sm font-medium uppercase tracking-wider">Today's Queue</p>
+                            <p class="text-3xl font-bold text-white mt-1"><?php echo $allotted_count; ?></p>
+                        </div>
+                        <div class="w-12 h-12 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-400 text-2xl">⏳</div>
                     </div>
-                    <div class="w-12 h-12 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-400 text-2xl">⏳</div>
-                </div>
-                
-                <div class="bg-gray-800 border border-gray-700 p-6 rounded-2xl shadow-lg flex items-center justify-between">
-                    <div>
-                        <p class="text-gray-400 text-sm font-medium uppercase tracking-wider">Completed Sessions</p>
-                        <p class="text-3xl font-bold text-white mt-1"><?php echo $completed_count; ?></p>
+                    <div class="bg-gray-800 border border-gray-700 p-6 rounded-2xl shadow-lg flex items-center justify-between">
+                        <div>
+                            <p class="text-gray-400 text-sm font-medium uppercase tracking-wider">Completed Sessions</p>
+                            <p class="text-3xl font-bold text-white mt-1"><?php echo $completed_count; ?></p>
+                        </div>
+                        <div class="w-12 h-12 rounded-full bg-green-500/20 flex items-center justify-center text-green-400 text-2xl">✅</div>
                     </div>
-                    <div class="w-12 h-12 rounded-full bg-green-500/20 flex items-center justify-center text-green-400 text-2xl">✅</div>
-                </div>
-
-                <div class="bg-gray-800 border border-gray-700 p-6 rounded-2xl shadow-lg flex items-center justify-between">
-                    <div>
-                        <p class="text-gray-400 text-sm font-medium uppercase tracking-wider">Pending Notes</p>
-                        <p class="text-3xl font-bold text-red-400 mt-1">2</p>
+                    <div class="bg-gray-800 border border-gray-700 p-6 rounded-2xl shadow-lg flex items-center justify-between">
+                        <div>
+                            <p class="text-gray-400 text-sm font-medium uppercase tracking-wider">Pending Notes</p>
+                            <p class="text-3xl font-bold text-red-400 mt-1">—</p>
+                        </div>
+                        <div class="w-12 h-12 rounded-full bg-red-500/20 flex items-center justify-center text-red-400 text-2xl">📝</div>
                     </div>
-                    <div class="w-12 h-12 rounded-full bg-red-500/20 flex items-center justify-center text-red-400 text-2xl">📝</div>
                 </div>
-            </div>
-
-            <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
-                <div class="p-6 border-b border-gray-700 flex justify-between items-center">
-                    <h2 class="text-lg font-bold">Athletes &amp; Visitors Allotted to You</h2>
-                </div>
-                
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
-                        <thead>
-                            <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
-                                <th class="p-4 font-medium">Patient Name</th>
-                                <th class="p-4 font-medium">Category</th>
-                                <th class="p-4 font-medium">Sport / Purpose</th>
-                                <th class="p-4 font-medium">Appointment</th>
-                                <th class="p-4 font-medium text-right">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-gray-700 text-sm">
-                            <?php
-                            if ($staff_id <= 0) {
-                                echo "<tr><td colspan='5' class='p-8 text-center text-gray-500'>Your account is not linked to a staff profile. Contact the front desk so they can link you in Manage Staff; then your booked appointments will appear here.</td></tr>";
-                            } elseif ($my_patients && $my_patients->num_rows > 0) {
-                                while($row = $my_patients->fetch_assoc()) {
-                                    $purpose = $row['visit_purpose'];
-                                    if (!empty($row['sport_type'])) {
-                                        $purpose = $row['sport_type'] . " - " . $row['visit_purpose'];
+                <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
+                    <div class="p-6 border-b border-gray-700 flex justify-between items-center">
+                        <h2 class="text-lg font-bold">Athletes / Patients Allotted to You</h2>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
+                                    <th class="p-4 font-medium">Patient Name</th>
+                                    <th class="p-4 font-medium">Sport / Purpose</th>
+                                    <th class="p-4 font-medium">Assigned To</th>
+                                    <th class="p-4 font-medium">Department</th>
+                                    <th class="p-4 font-medium text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-700 text-sm">
+                                <?php
+                                if (!empty($specialist_list)) {
+                                    foreach ($specialist_list as $row) {
+                                        $purpose = $row['visit_purpose'] ?? '';
+                                        if (!empty($row['sport_type'])) $purpose = $row['sport_type'] . ' – ' . $purpose;
+                                        echo "<tr class='hover:bg-gray-700/50 transition'>";
+                                        echo "<td class='p-4 font-bold text-white'>" . htmlspecialchars($row['full_name']) . "</td>";
+                                        echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($purpose) . "</td>";
+                                        echo "<td class='p-4 text-blue-400 font-medium'>" . htmlspecialchars($row['specialist_name'] ?? '—') . "</td>";
+                                        echo "<td class='p-4 text-gray-400'><span class='bg-gray-700 px-2 py-1 rounded text-xs'>" . htmlspecialchars($row['department'] ?? '—') . "</span></td>";
+                                        echo "<td class='p-4 text-right'><a href='view_profile.php?id=" . (int)$row['id'] . "' class='inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition'>Start Session</a></td>";
+                                        echo "</tr>";
                                     }
-                                    $cat = isset($row['category']) ? ucwords(str_replace('_', ' ', $row['category'])) : '—';
-                                    $apt_date = isset($row['appointment_date']) && $row['appointment_date'] ? date('M j, Y', strtotime($row['appointment_date'])) : '—';
-                                    $apt_time = isset($row['appointment_time']) && $row['appointment_time'] ? date('g:i A', strtotime($row['appointment_time'])) : '—';
-                                    $apt_str = $apt_date . ' · ' . $apt_time;
-
-                                    echo "<tr class='hover:bg-gray-700/50 transition'>";
-                                    echo "<td class='p-4 font-bold text-white'>" . htmlspecialchars($row['full_name']) . "</td>";
-                                    echo "<td class='p-4 text-gray-400'><span class='bg-gray-700 px-2 py-1 rounded text-xs'>" . htmlspecialchars($cat) . "</span></td>";
-                                    echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($purpose) . "</td>";
-                                    echo "<td class='p-4 text-blue-400'>" . htmlspecialchars($apt_str) . "</td>";
-                                    echo "<td class='p-4 text-right'>";
-                                    echo "<button class='inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition shadow'>Start Session</button>";
-                                    echo "</td>";
-                                    echo "</tr>";
+                                } else {
+                                    echo "<tr><td colspan='5' class='p-8 text-center text-gray-500'>No athletes currently allotted to you. " . ($staff_id === null ? "Link your account to a staff record (users.staff_id) to see your list." : "") . "</td></tr>";
                                 }
-                            } else {
-                                echo "<tr><td colspan='5' class='p-8 text-center text-gray-500'>No one allotted to you yet. Appointments booked by the front desk will appear here.</td></tr>";
-                            }
-                            ?>
-                        </tbody>
-                    </table>
+                                ?>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
+            <!-- Tab 2: Mentor — no content; clicking the tab navigates directly to specialist_interns.php -->
+
+            <!-- Tab 3: Counsellor -->
+            <div id="content-counsellor" class="role-content hidden">
+                <div class="mb-6 p-4 bg-indigo-900/20 border border-indigo-500/50 rounded-xl text-indigo-200">
+                    <span class="font-medium">💬 Counsellor view</span> — Athletes/patients assigned to you for counselling. Use <strong>View Profile &amp; Counsel</strong> to open profile and the counselling form.
+                </div>
+                <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
+                    <div class="p-6 border-b border-gray-700">
+                        <h2 class="text-lg font-bold">Assigned for Counselling</h2>
+                        <p class="text-gray-400 text-sm mt-1">Only registrations where you are set as counsellor (counsellor_staff_id).</p>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
+                                    <th class="p-4 font-medium">Name</th>
+                                    <th class="p-4 font-medium">Category</th>
+                                    <th class="p-4 font-medium">Contact</th>
+                                    <th class="p-4 font-medium text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-700 text-sm">
+                                <?php
+                                if (!empty($counsellor_list)) {
+                                    foreach ($counsellor_list as $row) {
+                                        $cat = ucwords(str_replace('_', ' ', trim($row['category'] ?? '')));
+                                        echo "<tr class='hover:bg-gray-700/50 transition'>";
+                                        echo "<td class='p-4 font-medium text-white'>" . htmlspecialchars($row['full_name']) . "</td>";
+                                        echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($cat) . "</td>";
+                                        echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
+                                        echo "<td class='p-4 text-right'>";
+                                        echo "<a href='view_profile.php?id=" . (int)$row['id'] . "' class='inline-block bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded border border-indigo-600 text-xs transition mr-2'>View Profile</a>";
+                                        echo "<button type='button' class='open-counsel-modal inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition' data-reg-id='" . (int)$row['id'] . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "'>View Profile &amp; Counsel</button>";
+                                        echo "</td></tr>";
+                                    }
+                                } else {
+                                    $msg = 'No athletes assigned to you for counselling.';
+                                    if (!$has_counsellor_col) $msg .= ' (Add counsellor_staff_id to registrations and assign athletes to your staff_id.)';
+                                    elseif ($staff_id === null) $msg .= ' (Link your user to a staff record via users.staff_id.)';
+                                    echo "<tr><td colspan='4' class='p-8 text-center text-gray-500'>" . $msg . "</td></tr>";
+                                }
+                                ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
         </div>
     </main>
+
+    <!-- Counselling Form Modal (placeholder – form coming soon) -->
+    <div id="counselModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-hidden="true">
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div class="fixed inset-0 bg-black/60 transition-opacity" id="counselModalBackdrop"></div>
+            <div class="relative bg-gray-800 border border-gray-600 rounded-2xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-hidden">
+                <div class="p-6 border-b border-gray-700 flex justify-between items-center">
+                    <h3 class="text-lg font-bold">Counselling Form — <span id="counselModalName"></span></h3>
+                    <button type="button" id="counselModalClose" class="text-gray-400 hover:text-white p-1 rounded">✕</button>
+                </div>
+                <form id="counsellingForm" class="p-6 overflow-y-auto max-h-[60vh]">
+                    <input type="hidden" name="registration_id" id="counselRegId" value="">
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-gray-400 text-sm mb-1">Date of session</label>
+                            <input type="date" name="note_date" id="counselNoteDate" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg" required>
+                        </div>
+                        <div>
+                            <label class="block text-gray-400 text-sm mb-1">Notes (placeholder — full form coming soon)</label>
+                            <textarea name="note_text" id="counselNoteText" rows="5" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg" placeholder="Counselling notes..."></textarea>
+                        </div>
+                    </div>
+                    <div class="mt-6 flex justify-end gap-3">
+                        <button type="button" id="counselModalCancel" class="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded-lg transition">Cancel</button>
+                        <button type="submit" class="px-4 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg font-medium transition">Save to record</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', function() {
+        var activeRole = 'specialist';
+        var tabSpecialist = document.getElementById('tabSpecialist');
+        var tabMentor = document.getElementById('tabMentor');
+        var tabCounsellor = document.getElementById('tabCounsellor');
+        var contentSpecialist = document.getElementById('content-specialist');
+        var contentMentor = document.getElementById('content-mentor');
+        var contentCounsellor = document.getElementById('content-counsellor');
+        var navSpecialist = document.getElementById('nav-specialist');
+        var navMentor = document.getElementById('nav-mentor');
+        var navCounsellor = document.getElementById('nav-counsellor');
+
+        var activeTabClass = 'bg-green-600/20 border border-b-0 border-green-500/50 text-green-400';
+        var inactiveTabClass = 'text-gray-400 hover:text-white hover:bg-gray-700/50';
+
+        function setActiveRole(role) {
+            activeRole = role;
+            [contentSpecialist, contentMentor, contentCounsellor].forEach(function(el) { if (el) el.classList.add('hidden'); });
+            [navSpecialist, navMentor, navCounsellor].forEach(function(el) { if (el) el.classList.add('hidden'); });
+            tabSpecialist.className = 'role-tab px-5 py-3 rounded-t-lg font-medium transition ' + inactiveTabClass;
+            tabMentor.className = 'role-tab px-5 py-3 rounded-t-lg font-medium transition ' + inactiveTabClass;
+            tabCounsellor.className = 'role-tab px-5 py-3 rounded-t-lg font-medium transition ' + inactiveTabClass;
+
+            if (role === 'specialist') {
+                if (contentSpecialist) contentSpecialist.classList.remove('hidden');
+                if (navSpecialist) navSpecialist.classList.remove('hidden');
+                if (tabSpecialist) tabSpecialist.className = 'role-tab px-5 py-3 rounded-t-lg font-medium transition ' + activeTabClass;
+            } else if (role === 'mentor') {
+                if (contentMentor) contentMentor.classList.remove('hidden');
+                if (navMentor) navMentor.classList.remove('hidden');
+                if (tabMentor) tabMentor.className = 'role-tab px-5 py-3 rounded-t-lg font-medium transition bg-amber-600/20 border border-b-0 border-amber-500/50 text-amber-400';
+            } else {
+                if (contentCounsellor) contentCounsellor.classList.remove('hidden');
+                if (navCounsellor) navCounsellor.classList.remove('hidden');
+                if (tabCounsellor) tabCounsellor.className = 'role-tab px-5 py-3 rounded-t-lg font-medium transition bg-indigo-600/20 border border-b-0 border-indigo-500/50 text-indigo-400';
+            }
+            window.location.hash = role;
+        }
+
+        if (tabSpecialist) tabSpecialist.addEventListener('click', function() { setActiveRole('specialist'); });
+        if (tabMentor) tabMentor.addEventListener('click', function() { window.location.href = 'specialist_interns.php'; return; });
+        if (tabCounsellor) tabCounsellor.addEventListener('click', function() { setActiveRole('counsellor'); });
+
+        var hash = (window.location.hash || '').replace('#', '');
+        if (hash === 'mentor') { window.location.href = 'specialist_interns.php'; return; }
+        if (hash === 'counsellor') setActiveRole('counsellor');
+        else setActiveRole('specialist');
+
+        // Counselling modal
+        var counselModal = document.getElementById('counselModal');
+        var counselModalName = document.getElementById('counselModalName');
+        var counselRegId = document.getElementById('counselRegId');
+        var counselNoteDate = document.getElementById('counselNoteDate');
+        var counselNoteText = document.getElementById('counselNoteText');
+        var counselForm = document.getElementById('counsellingForm');
+        if (!counselNoteDate.value) counselNoteDate.value = new Date().toISOString().slice(0, 10);
+
+        document.querySelectorAll('.open-counsel-modal').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var id = this.getAttribute('data-reg-id');
+                var name = this.getAttribute('data-name') || 'Patient';
+                if (counselRegId) counselRegId.value = id;
+                if (counselModalName) counselModalName.textContent = name;
+                if (counselNoteDate) counselNoteDate.value = new Date().toISOString().slice(0, 10);
+                if (counselNoteText) counselNoteText.value = '';
+                if (counselModal) counselModal.classList.remove('hidden');
+            });
+        });
+        function closeCounselModal() {
+            if (counselModal) counselModal.classList.add('hidden');
+        }
+        if (document.getElementById('counselModalClose')) document.getElementById('counselModalClose').addEventListener('click', closeCounselModal);
+        if (document.getElementById('counselModalCancel')) document.getElementById('counselModalCancel').addEventListener('click', closeCounselModal);
+        if (document.getElementById('counselModalBackdrop')) document.getElementById('counselModalBackdrop').addEventListener('click', closeCounselModal);
+
+        if (counselForm) {
+            counselForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                var fd = new FormData(counselForm);
+                fetch('save_counselling_notes.php', { method: 'POST', body: fd })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        if (data.ok) {
+                            alert('Counselling note saved.');
+                            closeCounselModal();
+                        } else {
+                            alert(data.message || 'Could not save.');
+                        }
+                    })
+                    .catch(function() { alert('Request failed.'); });
+            });
+        }
+    });
+    </script>
 </body>
 </html>
-<?php 
-if (isset($conn)) $conn->close(); 
-?>
