@@ -14,12 +14,27 @@ $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 
 $selected_college = isset($_GET['college']) ? trim($_GET['college']) : '';
-$sql = "SELECT full_name FROM registrations WHERE category = 'intern' ORDER BY batch_number ASC, reg_date DESC";
-$stmt = null;
+$selected_batch = isset($_GET['batch']) ? (int)$_GET['batch'] : null;
+if ($selected_batch <= 0) $selected_batch = null;
+
+$sql = "SELECT full_name FROM registrations WHERE category = 'intern'";
+$params = [];
+$types = '';
 if ($selected_college !== '') {
-    $sql = "SELECT full_name FROM registrations WHERE category = 'intern' AND college = ? ORDER BY batch_number ASC, reg_date DESC";
+    $sql .= " AND college = ?";
+    $params[] = $selected_college;
+    $types .= 's';
+}
+if ($selected_batch !== null) {
+    $sql .= " AND batch_number = ?";
+    $params[] = $selected_batch;
+    $types .= 'i';
+}
+$sql .= " ORDER BY batch_number ASC, reg_date DESC";
+$stmt = null;
+if (!empty($params)) {
     $stmt = $conn->prepare($sql);
-    $stmt->bind_param("s", $selected_college);
+    $stmt->bind_param($types, ...$params);
     $stmt->execute();
     $result = $stmt->get_result();
 } else {
