@@ -1,0 +1,76 @@
+<?php
+session_start();
+header('Content-Type: application/json; charset=utf-8');
+
+function sendJson($data) {
+    echo json_encode($data);
+    exit;
+}
+
+if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
+    sendJson(['ok' => false, 'message' => 'Unauthorized']);
+}
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    sendJson(['ok' => false, 'message' => 'Invalid method']);
+}
+
+$registration_id = (int)($_POST['registration_id'] ?? 0);
+$note_date = trim($_POST['note_date'] ?? '');
+$note_text = trim($_POST['note_text'] ?? '');
+
+if ($registration_id <= 0 || !$note_date || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $note_date)) {
+    sendJson(['ok' => false, 'message' => 'Invalid registration or date']);
+}
+
+$servername = "localhost";
+$username = "ilitmysport_admin";
+$password = "CSSsixs@123";
+$dbname = "ilitmysport_sportdb";
+$conn = new mysqli($servername, $username, $password, $dbname);
+if ($conn->connect_error) {
+    sendJson(['ok' => false, 'message' => 'Database error']);
+}
+
+// Ensure counselling_notes table exists
+$conn->query("CREATE TABLE IF NOT EXISTS counselling_notes (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    registration_id INT NOT NULL,
+    staff_id INT NULL,
+    note_date DATE NOT NULL,
+    note_text TEXT NULL,
+    form_data JSON NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_registration (registration_id),
+    KEY idx_note_date (note_date)
+)");
+
+$user_id = (int)($_SESSION['user_id'] ?? 0);
+$staff_id = null;
+$cr = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
+if ($cr && $cr->num_rows > 0 && $user_id > 0) {
+    $stmt = $conn->prepare("SELECT staff_id FROM users WHERE id = ? AND role = 'Specialist'");
+    $stmt->bind_param("i", $user_id);
+    $stmt->execute();
+    $r = $stmt->get_result();
+    $row = $r ? $r->fetch_assoc() : null;
+    if ($row !== null && isset($row['staff_id']) && $row['staff_id'] !== null) {
+        $staff_id = (int)$row['staff_id'];
+    }
+    $stmt->close();
+}
+
+$stmt = $conn->prepare("INSERT INTO counselling_notes (registration_id, staff_id, note_date, note_text) VALUES (?, ?, ?, ?)");
+if (!$stmt) {
+    $conn->close();
+    sendJson(['ok' => false, 'message' => 'Statement error']);
+}
+$stmt->bind_param("iiss", $registration_id, $staff_id, $note_date, $note_text);
+if (!$stmt->execute()) {
+    $stmt->close();
+    $conn->close();
+    sendJson(['ok' => false, 'message' => 'Save failed']);
+}
+$stmt->close();
+$conn->close();
+sendJson(['ok' => true]);
