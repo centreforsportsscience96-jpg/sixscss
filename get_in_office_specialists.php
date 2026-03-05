@@ -13,13 +13,12 @@ if ($department === '') {
     exit;
 }
 
-// Map UI label to staff.department value(s)
+// Map UI dropdown to department name (for matching departments.name or staff.department)
 $dept_map = [
     'S and C' => 'Strength & Conditioning',
 ];
-$staff_department = $dept_map[$department] ?? $department;
-// "Specialists" can match department General or Specialists
-$specialists_dept_match = ($department === 'Specialists');
+$target_department = $dept_map[$department] ?? $department;
+$is_specialists_general = ($department === 'Specialists');
 
 $servername = "localhost";
 $username = "ilitmysport_admin";
@@ -31,54 +30,72 @@ if ($conn->connect_error) {
     exit;
 }
 
-// Ensure staff has user_id column (for linking to specialist_attendance)
+// Ensure tables/columns exist
+$conn->query("CREATE TABLE IF NOT EXISTS departments (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
+$cr = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'");
+if (!$cr || $cr->num_rows === 0) $conn->query("ALTER TABLE users ADD COLUMN department_id INT NULL");
+$cr2 = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'");
+if (!$cr2 || $cr2->num_rows === 0) $conn->query("ALTER TABLE users ADD COLUMN is_hod TINYINT(1) NOT NULL DEFAULT 0");
 $col = $conn->query("SHOW COLUMNS FROM staff LIKE 'user_id'");
-if (!$col || $col->num_rows === 0) {
-    $conn->query("ALTER TABLE staff ADD COLUMN user_id INT NULL DEFAULT NULL");
-}
+if (!$col || $col->num_rows === 0) $conn->query("ALTER TABLE staff ADD COLUMN user_id INT NULL DEFAULT NULL");
 
-// In-office = specialist_attendance today, start_type in_office, end_ts IS NULL
-// Get staff in this department who are in office today
 $today = date('Y-m-d');
-if ($specialists_dept_match) {
-    $sql = "SELECT s.staff_id, s.full_name, s.department
-            FROM staff s
-            INNER JOIN specialist_attendance a ON a.user_id = s.user_id
-              AND a.attendance_date = ?
-              AND a.start_type = 'in_office'
-              AND a.end_ts IS NULL
-            WHERE TRIM(COALESCE(s.department,'')) IN ('Specialists', 'General')
-            ORDER BY s.full_name";
-    $stmt = $conn->prepare($sql);
-    if ($stmt) $stmt->bind_param("s", $today);
-} else {
-    $sql = "SELECT s.staff_id, s.full_name, s.department
-            FROM staff s
-            INNER JOIN specialist_attendance a ON a.user_id = s.user_id
-              AND a.attendance_date = ?
-              AND a.start_type = 'in_office'
-              AND a.end_ts IS NULL
-            WHERE TRIM(COALESCE(s.department,'')) = ?
-            ORDER BY s.full_name";
-    $stmt = $conn->prepare($sql);
-    if ($stmt) $stmt->bind_param("ss", $today, $staff_department);
-}
+
+// 1) Get all Specialist users who are in office today (from specialist_attendance)
+$sql = "SELECT u.id AS user_id, u.username, u.department_id, u.is_hod,
+               COALESCE(d.name, 'General') AS department_name
+        FROM specialist_attendance a
+        INNER JOIN users u ON u.id = a.user_id AND u.role = 'Specialist'
+        LEFT JOIN departments d ON d.id = u.department_id
+        WHERE a.attendance_date = ? AND a.start_type = 'in_office' AND a.end_ts IS NULL
+        ORDER BY u.is_hod DESC, u.username";
+$stmt = $conn->prepare($sql);
 if (!$stmt) {
     $conn->close();
     echo json_encode(['ok' => false, 'specialists' => []]);
     exit;
 }
+$stmt->bind_param("s", $today);
 $stmt->execute();
 $result = $stmt->get_result();
+$stmt->close();
+
 $specialists = [];
 while ($row = $result->fetch_assoc()) {
-    $specialists[] = [
-        'staff_id' => (int) $row['staff_id'],
-        'full_name' => $row['full_name'],
-        'department' => $row['department'],
-    ];
-}
-$stmt->close();
-$conn->close();
+    $dept_name = trim($row['department_name'] ?? '') ?: 'General';
+    // Filter by selected department: "Specialists" = show all in-office; else match department name
+    if (!$is_specialists_general && $dept_name !== $target_department) continue;
 
+    $user_id = (int) $row['user_id'];
+    $role = !empty($row['is_hod']) ? 'Department Head' : 'Specialist';
+    $display_name = $row['username'];
+
+    // 2) Get or create staff row so booking can use staff_id
+    $staff_row = $conn->query("SELECT staff_id, full_name, department FROM staff WHERE user_id = $user_id LIMIT 1");
+    if ($staff_row && $staff_row->num_rows > 0) {
+        $s = $staff_row->fetch_assoc();
+        $specialists[] = [
+            'staff_id' => (int) $s['staff_id'],
+            'full_name' => $s['full_name'] ?: $display_name,
+            'department' => $s['department'],
+        ];
+        continue;
+    }
+    // Auto-create staff row for this specialist user
+    $ins = $conn->prepare("INSERT INTO staff (full_name, role, department, user_id) VALUES (?, ?, ?, ?)");
+    if ($ins) {
+        $ins->bind_param("sssi", $display_name, $role, $dept_name, $user_id);
+        if ($ins->execute()) {
+            $staff_id = $conn->insert_id;
+            $specialists[] = [
+                'staff_id' => (int) $staff_id,
+                'full_name' => $display_name,
+                'department' => $dept_name,
+            ];
+        }
+        $ins->close();
+    }
+}
+
+$conn->close();
 echo json_encode(['ok' => true, 'specialists' => $specialists]);
