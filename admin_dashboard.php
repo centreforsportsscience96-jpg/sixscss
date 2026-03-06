@@ -30,8 +30,17 @@ if ($batch_res) while ($r = $batch_res->fetch_assoc()) $batch_counts[(int)$r['ba
 $current_batch = $batch_counts ? max(array_keys($batch_counts)) : 0;
 $cap_per_batch = 50;
 
-// 4. FETCH RECENT REGISTRATIONS — exclude interns; they are shown only under the Interns tab
-$recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern' ORDER BY reg_date DESC LIMIT 5");
+// Ensure counselling_completed exists (athletes show again here after specialist marks counselling complete)
+$cc = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_completed'");
+if (!$cc || $cc->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN counselling_completed TINYINT(1) NOT NULL DEFAULT 0");
+}
+
+// 4. FETCH RECENT REGISTRATIONS — exclude interns; put "counselling done" first so front desk can allot for sessions
+$recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern' ORDER BY COALESCE(counselling_completed, 0) DESC, reg_date DESC LIMIT 20");
+
+// Staff list for "Assign for counselling" dropdown (Specialist / Department Head only)
+$counsellor_staff_list = $conn->query("SELECT staff_id, full_name, department FROM staff WHERE role IN ('Specialist', 'Department Head') ORDER BY department, full_name");
 ?>
 
 <!DOCTYPE html>
@@ -126,7 +135,7 @@ $recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALES
             <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                 <div class="p-6 border-b border-gray-700 flex flex-wrap items-center justify-between gap-2">
                     <h2 class="text-lg font-bold">Recent Walk-ins & Registrations</h2>
-                    <p class="text-xs text-gray-500">Athletes, visitors &amp; other non-intern only. Interns are in <a href="interns.php" class="text-yellow-400 hover:underline font-medium">🎓 Interns</a> tab.</p>
+                    <p class="text-xs text-gray-500">1) Use <strong class="text-indigo-400">Assign for counselling</strong> first — athlete will show in specialist's Counsellor tab only. 2) After the specialist clicks <strong class="text-amber-400">Mark counselling complete</strong>, the patient is removed from the Counsellor tab and here you will see only <strong class="text-green-400">Proceed to pay</strong>. Interns in <a href="interns.php" class="text-yellow-400 hover:underline font-medium">🎓 Interns</a> tab.</p>
                 </div>
                 
                 <div class="overflow-x-auto">
@@ -138,6 +147,7 @@ $recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALES
                                 <th class="p-4 font-medium">Purpose/Sport</th>
                                 <th class="p-4 font-medium">Contact</th>
                                 <th class="p-4 font-medium">Date Registered</th>
+                                <th class="p-4 font-medium">Notes</th>
                                 <th class="p-4 font-medium text-right">Action</th>
                             </tr>
                         </thead>
@@ -168,13 +178,19 @@ $recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALES
                                     echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($purpose) . "</td>";
                                     echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($row['phone']) . "</td>";
                                     echo "<td class='p-4 text-gray-400'>" . date('M j, Y g:i A', strtotime($row['reg_date'])) . "</td>";
+                                    echo "<td class='p-4'><button type='button' onclick='openNotesModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-cyan-600 hover:bg-cyan-500 text-white px-3 py-2 rounded border border-cyan-600 text-xs transition'>Notes</button></td>";
                                     echo "<td class='p-4 text-right'>";
-                                    echo "<button type='button' onclick='openScheduleModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded border border-blue-600 text-xs transition shadow'>Scheduler</button>";
+                                    if (!empty($row['counselling_completed'])) {
+                                        echo "<a href='billing.php?id=" . (int)$row['id'] . "' class='inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition shadow font-medium'>Proceed to pay</a>";
+                                    } else {
+                                        echo "<button type='button' onclick='openCounsellorModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded border border-indigo-600 text-xs transition shadow mr-2'>Assign for counselling</button>";
+                                        echo "<button type='button' onclick='openScheduleModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-gray-600 hover:bg-gray-500 text-white px-3 py-2 rounded border border-gray-600 text-xs transition shadow' title='Use after counselling is complete'>Scheduler</button>";
+                                    }
                                     echo "</td>";
                                     echo "</tr>";
                                 }
                             } else {
-                                echo "<tr><td colspan='6' class='p-8 text-center text-gray-500'>No walk-ins or registrations (excluding interns). View <a href='interns.php' class='text-yellow-400 hover:underline'>Interns</a> for intern listings.</td></tr>";
+                                echo "<tr><td colspan='7' class='p-8 text-center text-gray-500'>No walk-ins or registrations (excluding interns). View <a href='interns.php' class='text-yellow-400 hover:underline'>Interns</a> for intern listings.</td></tr>";
                             }
                             ?>
                         </tbody>
@@ -227,10 +243,64 @@ $recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALES
                 </div>
             </div>
         </div>
+
+        <!-- Assign for counselling modal -->
+        <div id="counsellorModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
+            <div class="flex min-h-full items-center justify-center p-4">
+                <div class="fixed inset-0 bg-black/60" onclick="closeCounsellorModal()"></div>
+                <div class="relative bg-gray-800 border border-gray-600 rounded-2xl shadow-xl w-full max-w-md">
+                    <div class="p-6 border-b border-gray-700">
+                        <h3 class="text-xl font-bold">Assign for counselling</h3>
+                        <p id="counsellorRegName" class="text-gray-400 text-sm mt-1"></p>
+                    </div>
+                    <div class="p-6">
+                        <label class="block text-sm font-medium text-gray-400 mb-2">Select specialist (counsellor)</label>
+                        <select id="counsellorStaffId" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:border-indigo-500 outline-none">
+                            <option value="">— Choose specialist —</option>
+                            <?php
+                            if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
+                                while ($s = $counsellor_staff_list->fetch_assoc()) {
+                                    echo "<option value=\"" . (int)$s['staff_id'] . "\">" . htmlspecialchars($s['full_name']) . " — " . htmlspecialchars($s['department']) . "</option>";
+                                }
+                            }
+                            ?>
+                        </select>
+                        <p class="text-gray-500 text-xs mt-2">Athlete will appear in that specialist's Counsellor tab. Use Scheduler only after counselling is complete.</p>
+                    </div>
+                    <div class="p-6 border-t border-gray-700 flex justify-end gap-2">
+                        <button type="button" onclick="closeCounsellorModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Cancel</button>
+                        <button type="button" id="assignCounsellorBtn" onclick="assignCounsellor()" class="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 transition">Assign</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Counselling notes modal (front desk) -->
+        <div id="notesModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
+            <div class="flex min-h-full items-center justify-center p-4">
+                <div class="fixed inset-0 bg-black/60" onclick="closeNotesModal()"></div>
+                <div class="relative bg-gray-800 border border-gray-600 rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+                    <div class="p-6 border-b border-gray-700 flex justify-between items-center">
+                        <div>
+                            <h3 class="text-xl font-bold">Counselling notes</h3>
+                            <p id="notesModalRegName" class="text-gray-400 text-sm mt-1"></p>
+                        </div>
+                        <button type="button" onclick="closeNotesModal()" class="text-gray-400 hover:text-white p-1 rounded">✕</button>
+                    </div>
+                    <div id="notesModalContent" class="p-6 overflow-y-auto flex-1">
+                        <p class="text-gray-500">Loading…</p>
+                    </div>
+                    <div class="p-4 border-t border-gray-700">
+                        <button type="button" onclick="closeNotesModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Close</button>
+                    </div>
+                </div>
+            </div>
+        </div>
     </main>
 
     <script>
     var scheduleRegId = 0;
+    var counsellorRegId = 0;
     var scheduleStaffId = 0;
     var scheduleStaffName = '';
     var scheduleTime = '';
@@ -250,6 +320,74 @@ $recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALES
 
     function closeScheduleModal() {
         document.getElementById('scheduleModal').classList.add('hidden');
+    }
+
+    function openCounsellorModal(regId, regName) {
+        counsellorRegId = regId;
+        document.getElementById('counsellorRegName').textContent = regName || ('Registration #' + regId);
+        document.getElementById('counsellorStaffId').value = '';
+        document.getElementById('counsellorModal').classList.remove('hidden');
+    }
+    function closeCounsellorModal() {
+        document.getElementById('counsellorModal').classList.add('hidden');
+    }
+
+    function openNotesModal(regId, regName) {
+        document.getElementById('notesModalRegName').textContent = regName || ('Registration #' + regId);
+        document.getElementById('notesModalContent').innerHTML = '<p class="text-gray-500">Loading…</p>';
+        document.getElementById('notesModal').classList.remove('hidden');
+        fetch('get_registration_notes.php?registration_id=' + encodeURIComponent(regId))
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                var el = document.getElementById('notesModalContent');
+                if (!data.ok) {
+                    el.innerHTML = '<p class="text-red-400">' + (data.message || 'Could not load notes.') + '</p>';
+                    return;
+                }
+                var notes = data.notes || [];
+                if (notes.length === 0) {
+                    el.innerHTML = '<p class="text-gray-500">No counselling notes yet for this registration.</p>';
+                    return;
+                }
+                var html = '<div class="space-y-4">';
+                notes.forEach(function(n) {
+                    var dateStr = n.note_date ? new Date(n.note_date).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+                    var specialist = (n.specialist_name || '—').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    var text = (n.note_text || '').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
+                    html += '<div class="border border-gray-600 rounded-lg p-4 bg-gray-900/50"><div class="flex justify-between text-sm text-gray-400 mb-2"><span>' + dateStr + '</span><span>' + specialist + '</span></div><div class="text-gray-300 text-sm">' + (text || '—') + '</div></div>';
+                });
+                html += '</div>';
+                el.innerHTML = html;
+            })
+            .catch(function() {
+                document.getElementById('notesModalContent').innerHTML = '<p class="text-red-400">Request failed.</p>';
+            });
+    }
+    function closeNotesModal() {
+        document.getElementById('notesModal').classList.add('hidden');
+    }
+
+    function assignCounsellor() {
+        var staffId = document.getElementById('counsellorStaffId').value;
+        if (!staffId || counsellorRegId <= 0) {
+            alert('Please select a specialist.');
+            return;
+        }
+        var fd = new FormData();
+        fd.append('registration_id', counsellorRegId);
+        fd.append('staff_id', staffId);
+        fetch('assign_counsellor.php', { method: 'POST', body: fd })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.ok) {
+                    alert(data.message || 'Assigned.');
+                    closeCounsellorModal();
+                    window.location.reload();
+                } else {
+                    alert(data.message || 'Failed.');
+                }
+            })
+            .catch(function() { alert('Request failed.'); });
     }
 
     document.getElementById('scheduleDepartment').addEventListener('change', function() {

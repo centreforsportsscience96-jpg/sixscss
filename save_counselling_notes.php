@@ -47,17 +47,28 @@ $conn->query("CREATE TABLE IF NOT EXISTS counselling_notes (
 
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $staff_id = null;
-$cr = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
-if ($cr && $cr->num_rows > 0 && $user_id > 0) {
-    $stmt = $conn->prepare("SELECT staff_id FROM users WHERE id = ? AND role = 'Specialist'");
-    $stmt->bind_param("i", $user_id);
-    $stmt->execute();
-    $r = $stmt->get_result();
-    $row = $r ? $r->fetch_assoc() : null;
-    if ($row !== null && isset($row['staff_id']) && $row['staff_id'] !== null) {
-        $staff_id = (int)$row['staff_id'];
+if ($user_id > 0) {
+    $cr = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
+    if ($cr && $cr->num_rows > 0) {
+        $stmt = $conn->prepare("SELECT staff_id FROM users WHERE id = ? AND role = 'Specialist'");
+        $stmt->bind_param("i", $user_id);
+        $stmt->execute();
+        $r = $stmt->get_result();
+        $row = $r ? $r->fetch_assoc() : null;
+        if ($row !== null && isset($row['staff_id']) && $row['staff_id'] !== null) {
+            $staff_id = (int)$row['staff_id'];
+        }
+        $stmt->close();
     }
-    $stmt->close();
+    if ($staff_id === null) {
+        $col = $conn->query("SHOW COLUMNS FROM staff LIKE 'user_id'");
+        if ($col && $col->num_rows > 0) {
+            $r2 = $conn->query("SELECT staff_id FROM staff WHERE user_id = " . $user_id . " LIMIT 1");
+            if ($r2 && $r2->num_rows > 0) {
+                $staff_id = (int)$r2->fetch_row()[0];
+            }
+        }
+    }
 }
 
 $stmt = $conn->prepare("INSERT INTO counselling_notes (registration_id, staff_id, note_date, note_text) VALUES (?, ?, ?, ?)");

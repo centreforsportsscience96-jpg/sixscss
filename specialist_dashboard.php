@@ -18,28 +18,43 @@ $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 
-// Resolve staff_id for this Specialist (if users.staff_id exists)
+// Resolve staff_id for this Specialist: try users.staff_id first, else staff.user_id (Manage Staff link)
 $staff_id = null;
-$cr = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
-if ($cr && $cr->num_rows > 0 && $user_id > 0) {
-    $stmt = $conn->prepare("SELECT staff_id FROM users WHERE id = ? AND role = 'Specialist'");
-    $stmt->bind_param("i", $user_id);
-    $stmt->execute();
-    $r = $stmt->get_result();
-    if ($r && $row = $r->fetch_assoc() && !empty($row['staff_id'])) {
-        $staff_id = (int)$row['staff_id'];
+if ($user_id > 0) {
+    $cr = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
+    if ($cr && $cr->num_rows > 0) {
+        $stmt = $conn->prepare("SELECT staff_id FROM users WHERE id = ? AND role = 'Specialist'");
+        $stmt->bind_param("i", $user_id);
+        $stmt->execute();
+        $r = $stmt->get_result();
+        $row = $r ? $r->fetch_assoc() : null;
+        if ($row && !empty($row['staff_id'])) {
+            $staff_id = (int)$row['staff_id'];
+        }
+        $stmt->close();
     }
-    $stmt->close();
+    if ($staff_id === null) {
+        $col = $conn->query("SHOW COLUMNS FROM staff LIKE 'user_id'");
+        if ($col && $col->num_rows > 0) {
+            $r2 = $conn->query("SELECT staff_id FROM staff WHERE user_id = " . $user_id . " LIMIT 1");
+            if ($r2 && $r2->num_rows > 0) {
+                $staff_id = (int)$r2->fetch_row()[0];
+            }
+        }
+    }
 }
 
 $has_counsellor_col = false;
 $cr2 = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counsellor_staff_id'");
 if ($cr2 && $cr2->num_rows > 0) $has_counsellor_col = true;
 
-// --- Tab 1: Specialist — athletes/patients allotted to this staff (category != Intern)
+// --- Tab 1: Specialist — only show patients allotted for SESSION (after counselling done). If assigned for counselling only, they show in Counsellor tab only.
 $specialist_where = "r.appointment_status = 'Allotted' AND LOWER(TRIM(COALESCE(r.category,''))) != 'intern'";
 if ($staff_id !== null) {
     $specialist_where .= " AND r.allotted_staff_id = " . $staff_id;
+}
+if ($has_counsellor_col) {
+    $specialist_where .= " AND (COALESCE(r.counselling_completed, 0) = 1 OR r.counsellor_staff_id IS NULL)";
 }
 $my_patients = $conn->query("
     SELECT r.*, s.full_name as specialist_name, s.department 
@@ -57,7 +72,13 @@ $completed_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE appoin
 
 // --- Tab 2: Mentor — clicking the tab goes directly to specialist_interns.php (no content here)
 
-// --- Tab 3: Counsellor — users assigned to this staff for counselling
+// Ensure counselling_completed exists on registrations (so athlete can show again at front desk after counselling)
+$cc_col = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_completed'");
+if (!$cc_col || $cc_col->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN counselling_completed TINYINT(1) NOT NULL DEFAULT 0");
+}
+
+// --- Tab 3: Counsellor — users assigned to this staff for counselling (not yet marked complete)
 $counsellor_list = [];
 if ($has_counsellor_col && $staff_id !== null) {
     $counsellor_res = $conn->query("
@@ -65,6 +86,7 @@ if ($has_counsellor_col && $staff_id !== null) {
         FROM registrations r 
         LEFT JOIN staff s ON r.counsellor_staff_id = s.staff_id 
         WHERE r.counsellor_staff_id = " . $staff_id . " 
+        AND (r.counselling_completed IS NULL OR r.counselling_completed = 0)
         ORDER BY r.reg_date DESC
     ");
     if ($counsellor_res && $counsellor_res->num_rows > 0) {
@@ -253,7 +275,9 @@ $conn->close();
                                         echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
                                         echo "<td class='p-4 text-right'>";
                                         echo "<a href='view_profile.php?id=" . (int)$row['id'] . "' class='inline-block bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded border border-indigo-600 text-xs transition mr-2'>View Profile</a>";
-                                        echo "<button type='button' class='open-counsel-modal inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition' data-reg-id='" . (int)$row['id'] . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "'>View Profile &amp; Counsel</button>";
+                                        echo "<button type='button' class='open-counsel-modal inline-block bg-cyan-600 hover:bg-cyan-500 text-white px-3 py-2 rounded border border-cyan-600 text-xs transition mr-2' data-reg-id='" . (int)$row['id'] . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "'>Notes</button>";
+                                        echo "<button type='button' class='open-counsel-modal inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition mr-2' data-reg-id='" . (int)$row['id'] . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "'>View Profile &amp; Counsel</button>";
+                                        echo "<button type='button' class='mark-counselling-complete inline-block bg-amber-600 hover:bg-amber-500 text-white px-3 py-2 rounded border border-amber-600 text-xs transition' data-reg-id='" . (int)$row['id'] . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "'>Mark counselling complete</button>";
                                         echo "</td></tr>";
                                     }
                                 } else {
@@ -288,8 +312,8 @@ $conn->close();
                             <input type="date" name="note_date" id="counselNoteDate" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg" required>
                         </div>
                         <div>
-                            <label class="block text-gray-400 text-sm mb-1">Notes (placeholder — full form coming soon)</label>
-                            <textarea name="note_text" id="counselNoteText" rows="5" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg" placeholder="Counselling notes..."></textarea>
+                            <label class="block text-gray-400 text-sm mb-1">Notes</label>
+                            <textarea name="note_text" id="counselNoteText" rows="6" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg" placeholder="Type your counselling notes here. These will be saved and visible to the front desk."></textarea>
                         </div>
                     </div>
                     <div class="mt-6 flex justify-end gap-3">
@@ -368,6 +392,16 @@ $conn->close();
                 if (counselNoteDate) counselNoteDate.value = new Date().toISOString().slice(0, 10);
                 if (counselNoteText) counselNoteText.value = '';
                 if (counselModal) counselModal.classList.remove('hidden');
+                // Load saved notes for this registration so they see what they entered before
+                fetch('get_counselling_notes.php?registration_id=' + encodeURIComponent(id))
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        if (data.ok && data.note_date) {
+                            if (counselNoteDate) counselNoteDate.value = data.note_date;
+                            if (counselNoteText) counselNoteText.value = data.note_text || '';
+                        }
+                    })
+                    .catch(function() {});
             });
         });
         function closeCounselModal() {
@@ -385,7 +419,7 @@ $conn->close();
                     .then(function(r) { return r.json(); })
                     .then(function(data) {
                         if (data.ok) {
-                            alert('Counselling note saved.');
+                            alert('Counselling note saved. It will appear on the front desk dashboard.');
                             closeCounselModal();
                         } else {
                             alert(data.message || 'Could not save.');
@@ -394,6 +428,27 @@ $conn->close();
                     .catch(function() { alert('Request failed.'); });
             });
         }
+
+        document.querySelectorAll('.mark-counselling-complete').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var regId = this.getAttribute('data-reg-id');
+                var name = this.getAttribute('data-name') || 'Athlete';
+                if (!confirm('Mark counselling as complete for ' + name + '? They will then appear at the front desk for session allotment.')) return;
+                var fd = new FormData();
+                fd.append('registration_id', regId);
+                fetch('mark_counselling_complete.php', { method: 'POST', body: fd })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        if (data.ok) {
+                            alert(data.message || 'Done.');
+                            window.location.reload();
+                        } else {
+                            alert(data.message || 'Could not update.');
+                        }
+                    })
+                    .catch(function() { alert('Request failed.'); });
+            });
+        });
     });
     </script>
 </body>
