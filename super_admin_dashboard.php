@@ -143,6 +143,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                             <option value="Admin">Admin</option>
                             <option value="Specialist">Specialist</option>
                             <option value="Interns">Intern</option>
+                            <option value="Athlete">Athlete</option>
                             <option value="Coach">Coach/College</option>
                         </select>
                     </div>
@@ -175,6 +176,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                                     if ($row['role'] == 'Admin') $role_badge = "bg-blue-500/20 text-blue-400";
                                     if ($row['role'] == 'Specialist') $role_badge = "bg-green-500/20 text-green-400";
                                     if ($row['role'] == 'Interns') $role_badge = "bg-yellow-500/20 text-yellow-400";
+                                    if ($row['role'] == 'Athlete') $role_badge = "bg-orange-500/20 text-orange-400";
                                     if ($row['role'] == 'Coach') $role_badge = "bg-cyan-500/20 text-cyan-400";
                                     echo "<tr class='hover:bg-gray-700/50 transition'>";
                                     echo "<td class='p-4 font-medium text-white'>" . htmlspecialchars($row['username']) . "</td>";

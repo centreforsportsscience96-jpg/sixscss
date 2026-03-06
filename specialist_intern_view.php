@@ -205,7 +205,7 @@ if ($id > 0) {
                             <div class="flex justify-between"><dt class="text-gray-400">NOC</dt><dd class="text-white"><?php echo !empty($d['noc_path']) ? basename($d['noc_path']) : (!empty($d['noc_brought']) ? 'Brought along' : '—'); ?></dd></div>
                             <?php if (isset($d['photo_verified']) || isset($d['noc_verified']) || isset($d['pre_paid']) || isset($d['amount_paid'])): ?>
                             <div class="flex justify-between mt-2 pt-2 border-t border-gray-700"><dt class="text-gray-400">Photo verified</dt><dd class="text-white"><?php echo !empty($d['photo_verified']) ? 'Yes' : 'No'; ?></dd></div>
-                            <div class="flex justify-between"><dt class="text-gray-400">NOC verified</dt><dd class="text-white"><?php echo !empty($d['noc_verified']) ? 'Yes' : 'No'; ?></dd></div>
+                            <div class="flex justify-between"><dt class="text-gray-400">NOC received</dt><dd class="text-white"><?php echo !empty($d['noc_verified']) ? 'Yes' : 'No'; ?></dd></div>
                             <div class="flex justify-between"><dt class="text-gray-400">Pre-paid</dt><dd class="text-white"><?php echo !empty($d['pre_paid']) ? 'Yes' : 'No'; ?></dd></div>
                             <div class="flex justify-between"><dt class="text-gray-400">Amount paid</dt><dd class="text-white"><?php echo htmlspecialchars($d['amount_paid'] ?? '—'); ?></dd></div>
                             <?php endif; ?>

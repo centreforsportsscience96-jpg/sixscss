@@ -211,7 +211,7 @@ $cap_per_batch = 50;
                                     echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($row['phone']) . "<br><span class='text-xs'>" . htmlspecialchars($row['email']) . "</span></td>";
                                     echo "<td class='p-4 text-gray-400'>" . $payment . "</td>";
                                     echo "<td class='p-4'>" . ($photo_path ? "<a href='" . htmlspecialchars($photo_path) . "' target='_blank' class='text-blue-400 hover:underline'>View</a>" : "—") . ($photo_verified ? " <span class='text-green-400 text-xs'>Verified</span>" : "") . "</td>";
-                                    echo "<td class='p-4'>" . ($noc_path ? "<a href='" . htmlspecialchars($noc_path) . "' target='_blank' class='text-blue-400 hover:underline'>View</a>" : ($noc_brought ? 'Brought along' : '—')) . ($noc_verified ? " <span class='text-green-400 text-xs'>Verified</span>" : "") . "</td>";
+                                    echo "<td class='p-4'>" . ($noc_path ? "<a href='" . htmlspecialchars($noc_path) . "' target='_blank' class='text-blue-400 hover:underline'>View</a>" : ($noc_brought ? 'Brought along' : '—')) . ($noc_verified ? " <span class='text-green-400 text-xs'>Received</span>" : "") . "</td>";
                                     echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($amount_paid ?: '—') . "</td>";
                                     echo "<td class='p-4 text-gray-400'>" . (isset($row['reg_date']) ? date('M j, Y g:i A', strtotime($row['reg_date'])) : '—') . "</td>";
                                     echo "<td class='p-4 text-right'>";

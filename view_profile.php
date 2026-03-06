@@ -237,6 +237,9 @@ if ($is_super_admin && $profile_id > 0) {
                             <?php if (isset($profile_data['amount_paid']) && $profile_data['amount_paid'] !== '' && $profile_data['amount_paid'] !== null): ?>
                             <div class="flex justify-between border-b border-gray-700/50 pb-2"><span class="text-gray-400">Amount paid</span><span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['amount_paid']); ?></span></div>
                             <?php endif; ?>
+                            <?php if (!empty($profile_data['payment_bank'])): ?>
+                            <div class="flex justify-between border-b border-gray-700/50 pb-2"><span class="text-gray-400">Bank</span><span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['payment_bank']); ?></span></div>
+                            <?php endif; ?>
                         </div>
                     </div>
 
@@ -285,7 +288,7 @@ if ($is_super_admin && $profile_id > 0) {
                             </label>
                             <label class="flex items-center gap-2 cursor-pointer">
                                 <input type="checkbox" name="noc_verified" value="1" <?php echo !empty($profile_data['noc_verified']) ? 'checked' : ''; ?> class="w-4 h-4 rounded border-gray-500 bg-gray-700 text-yellow-500 focus:ring-yellow-500">
-                                <span class="text-gray-300">NOC verified</span>
+                                <span class="text-gray-300">NOC received</span>
                             </label>
                             <label class="flex items-center gap-2 cursor-pointer">
                                 <input type="checkbox" name="pre_paid" value="1" <?php echo !empty($profile_data['pre_paid']) ? 'checked' : ''; ?> class="w-4 h-4 rounded border-gray-500 bg-gray-700 text-yellow-500 focus:ring-yellow-500">
@@ -294,6 +297,14 @@ if ($is_super_admin && $profile_id > 0) {
                             <div class="flex items-center gap-2">
                                 <label for="amount_paid" class="text-gray-400 text-sm whitespace-nowrap">Amount paid by Intern</label>
                                 <input type="text" name="amount_paid" id="amount_paid" value="<?php echo htmlspecialchars($profile_data['amount_paid'] ?? ''); ?>" placeholder="e.g. 500" class="px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white w-32">
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <label for="payment_bank" class="text-gray-400 text-sm whitespace-nowrap">Bank</label>
+                                <select name="payment_bank" id="payment_bank" class="px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white">
+                                    <option value="">Select bank</option>
+                                    <option value="Canara Bank" <?php echo (isset($profile_data['payment_bank']) && $profile_data['payment_bank'] === 'Canara Bank') ? 'selected' : ''; ?>>Canara Bank</option>
+                                    <option value="Bank of Baroda" <?php echo (isset($profile_data['payment_bank']) && $profile_data['payment_bank'] === 'Bank of Baroda') ? 'selected' : ''; ?>>Bank of Baroda</option>
+                                </select>
                             </div>
                             <div class="flex items-center gap-2">
                                 <button type="submit" class="px-4 py-2 bg-yellow-600 hover:bg-yellow-500 text-gray-900 font-medium rounded-lg transition">Save</button>

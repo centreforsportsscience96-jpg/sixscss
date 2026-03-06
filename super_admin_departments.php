@@ -202,7 +202,7 @@ $conn->close();
         <header class="bg-gray-800 border-b border-gray-700 p-6 flex justify-between items-center">
             <div>
                 <h1 class="text-2xl font-bold">Departments</h1>
-                <p class="text-gray-400 text-sm mt-1">Create departments, assign HODs, and add Specialists. HODs and Specialists log in as <strong>Specialist</strong>.</p>
+                <p class="text-gray-400 text-sm mt-1">Create a department, then assign an HOD/Consultant (required). You can then add Specialists. They log in as <strong>Specialist</strong>.</p>
             </div>
             <a href="super_admin_dashboard.php" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
         </header>
@@ -215,64 +215,84 @@ $conn->close();
             <div class="mb-4 p-4 bg-red-900/30 border border-red-600/50 text-red-300 rounded-xl"><?php echo htmlspecialchars($error_msg); ?></div>
             <?php endif; ?>
 
-            <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 mb-8">
-                <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">+ Create Department</h2>
-                <form method="post" class="flex flex-wrap items-end gap-4">
+            <!-- Step 1: Create Department -->
+            <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 mb-6">
+                <div class="flex items-center gap-2 mb-1">
+                    <span class="flex items-center justify-center w-8 h-8 rounded-full bg-purple-600/30 text-purple-400 text-sm font-bold">1</span>
+                    <h2 class="text-lg font-bold text-white">Create Department</h2>
+                </div>
+                <p class="text-gray-400 text-sm mb-4 ml-10">Add a new department. You must then assign an HOD/Consultant for that department; after that you can add Specialists.</p>
+                <form method="post" class="flex flex-wrap items-end gap-4 ml-10">
                     <input type="hidden" name="add_department" value="1">
                     <div class="flex-1 min-w-[200px]">
                         <label class="block text-sm text-gray-400 mb-1">Department name</label>
                         <input type="text" name="department_name" required maxlength="100" placeholder="e.g. Physiotherapy" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-4 py-2 text-white focus:border-purple-500 outline-none">
                     </div>
-                    <button type="submit" class="bg-purple-600 hover:bg-purple-500 text-white font-bold px-5 py-2 rounded-lg transition">Create Department</button>
+                    <button type="submit" class="bg-purple-600 hover:bg-purple-500 text-white font-medium px-5 py-2 rounded-lg transition">Create Department</button>
                 </form>
             </div>
 
             <?php if (empty($dept_list)): ?>
-            <div class="bg-gray-800 border border-gray-700 rounded-2xl p-8 text-center text-gray-400">
-                <p>No departments yet. Create one above, then add an HOD and Specialists for that department.</p>
+            <div class="bg-gray-800/50 border border-gray-700 rounded-2xl p-10 text-center text-gray-400">
+                <p class="text-lg">No departments yet.</p>
+                <p class="text-sm mt-2">Create a department above. For each department you must add an HOD/Consultant, then you can add Specialists.</p>
             </div>
             <?php else: ?>
-            <div class="space-y-6">
+            <p class="text-gray-400 text-sm mb-4">For each department, add an HOD/Consultant (required), then you can add Specialists.</p>
+            <div class="space-y-4">
                 <?php foreach ($dept_list as $dept):
                     $did = (int)$dept['id'];
                     $hod = $hod_by_dept[$did] ?? null;
                     $specialists = $specialists_by_dept[$did] ?? [];
                 ?>
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden">
-                    <div class="p-6 border-b border-gray-700 flex flex-wrap justify-between items-center gap-4">
+                    <div class="p-4 flex justify-between items-center border-b border-gray-700/70">
                         <h3 class="text-lg font-bold text-white"><?php echo htmlspecialchars($dept['name']); ?></h3>
                         <form method="post" class="inline" onsubmit="return confirm('Remove this department? HOD and Specialists will be unlinked.');">
                             <input type="hidden" name="delete_department" value="<?php echo $did; ?>">
                             <button type="submit" class="text-red-400 hover:text-red-300 text-sm">Remove department</button>
                         </form>
                     </div>
-                    <div class="p-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="p-4 space-y-6">
+                        <!-- Step 2 (required): HOD / Consultant -->
                         <div>
-                            <h4 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3">Head of Department (HOD)</h4>
+                            <div class="flex items-center gap-2 mb-3">
+                                <span class="flex items-center justify-center w-6 h-6 rounded-full bg-amber-600/50 text-amber-300 text-xs font-bold">2</span>
+                                <h4 class="text-sm font-semibold text-gray-300 uppercase tracking-wider">HOD / Consultant <span class="text-amber-400 font-normal normal-case">(required)</span></h4>
+                            </div>
                             <?php if ($hod): ?>
-                            <div class="flex items-center justify-between p-3 bg-gray-900/50 rounded-lg">
+                            <div class="flex flex-wrap items-center justify-between gap-2 p-3 bg-gray-900/50 rounded-lg border border-gray-700/50">
                                 <span class="text-green-400 font-medium"><?php echo htmlspecialchars($hod['username']); ?></span>
                                 <span class="text-xs text-gray-500">Logs in as Specialist</span>
                                 <form method="post" class="inline" onsubmit="return confirm('Remove this HOD?');">
                                     <input type="hidden" name="delete_dept_user_id" value="<?php echo (int)$hod['id']; ?>">
-                                    <button type="submit" class="text-red-400 hover:text-red-300 text-xs">Remove</button>
+                                    <button type="submit" class="text-red-400 hover:text-red-300 text-sm">Remove</button>
                                 </form>
                             </div>
                             <?php else: ?>
-                            <form method="post" class="space-y-3 p-4 bg-gray-900/50 rounded-lg border border-gray-700">
-                                <input type="hidden" name="add_hod" value="1">
-                                <input type="hidden" name="department_id" value="<?php echo $did; ?>">
-                                <input type="text" name="hod_username" required placeholder="HOD username / email" class="w-full bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:border-purple-500 outline-none">
-                                <input type="password" name="hod_password" required placeholder="Password" class="w-full bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:border-purple-500 outline-none">
-                                <button type="submit" class="bg-green-600 hover:bg-green-500 text-white text-sm font-medium px-4 py-2 rounded-lg transition">Create HOD</button>
-                            </form>
+                            <div class="p-4 bg-amber-900/20 rounded-lg border border-amber-600/40">
+                                <p class="text-amber-200/90 text-sm mb-3">This department must have an HOD/Consultant. Add one below.</p>
+                                <form method="post" class="space-y-3 max-w-md">
+                                    <input type="hidden" name="add_hod" value="1">
+                                    <input type="hidden" name="department_id" value="<?php echo $did; ?>">
+                                    <input type="text" name="hod_username" required placeholder="Username / email" class="w-full bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:border-purple-500 outline-none">
+                                    <input type="password" name="hod_password" required placeholder="Password" class="w-full bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:border-purple-500 outline-none">
+                                    <button type="submit" class="bg-green-600 hover:bg-green-500 text-white text-sm font-medium px-4 py-2 rounded-lg transition">Create HOD</button>
+                                </form>
+                            </div>
                             <?php endif; ?>
                         </div>
+                        <!-- Step 3 (optional): Specialists - only when HOD exists -->
                         <div>
-                            <h4 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3">Specialists</h4>
+                            <div class="flex items-center gap-2 mb-3">
+                                <span class="flex items-center justify-center w-6 h-6 rounded-full bg-gray-600/50 text-gray-300 text-xs font-bold">3</span>
+                                <h4 class="text-sm font-semibold text-gray-300 uppercase tracking-wider">Specialists <span class="text-gray-500 font-normal normal-case">(optional)</span></h4>
+                            </div>
+                            <?php if ($hod): ?>
+                            <?php if (!empty($specialists)): ?>
                             <ul class="space-y-2 mb-3">
                                 <?php foreach ($specialists as $s): ?>
-                                <li class="flex items-center justify-between p-2 bg-gray-900/50 rounded-lg text-sm">
+                                <li class="flex items-center justify-between p-2 bg-gray-900/50 rounded-lg text-sm border border-gray-700/50">
                                     <span class="text-white"><?php echo htmlspecialchars($s['username']); ?></span>
                                     <form method="post" class="inline" onsubmit="return confirm('Remove this Specialist?');">
                                         <input type="hidden" name="delete_dept_user_id" value="<?php echo (int)$s['id']; ?>">
@@ -280,20 +300,27 @@ $conn->close();
                                     </form>
                                 </li>
                                 <?php endforeach; ?>
-                                <?php if (empty($specialists)): ?>
-                                <li class="text-gray-500 text-sm p-2">No specialists yet.</li>
-                                <?php endif; ?>
                             </ul>
-                            <?php if ($hod): ?>
-                            <form method="post" class="flex flex-wrap gap-2 p-4 bg-gray-900/50 rounded-lg border border-gray-700">
-                                <input type="hidden" name="add_specialist" value="1">
-                                <input type="hidden" name="department_id" value="<?php echo $did; ?>">
-                                <input type="text" name="specialist_username" required placeholder="Specialist username" class="flex-1 min-w-[120px] bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:border-purple-500 outline-none">
-                                <input type="password" name="specialist_password" required placeholder="Password" class="w-28 bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:border-purple-500 outline-none">
-                                <button type="submit" class="bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium px-4 py-2 rounded-lg transition">Add Specialist</button>
-                            </form>
+                            <?php endif; ?>
+                            <details class="group">
+                                <summary class="cursor-pointer list-none flex items-center gap-2 p-3 bg-gray-900/30 rounded-lg border border-gray-700/50 hover:border-gray-600 text-gray-300 text-sm">
+                                    <span class="text-purple-400">+</span> Add Specialist (optional)
+                                </summary>
+                                <div class="mt-2 p-4 bg-gray-900/30 rounded-lg border border-gray-700/50">
+                                    <form method="post" class="flex flex-wrap gap-2 max-w-2xl">
+                                        <input type="hidden" name="add_specialist" value="1">
+                                        <input type="hidden" name="department_id" value="<?php echo $did; ?>">
+                                        <input type="text" name="specialist_username" required placeholder="Specialist username" class="flex-1 min-w-[140px] bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:border-purple-500 outline-none">
+                                        <input type="password" name="specialist_password" required placeholder="Password" class="w-32 bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:border-purple-500 outline-none">
+                                        <button type="submit" class="bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium px-4 py-2 rounded-lg transition">Add Specialist</button>
+                                    </form>
+                                </div>
+                            </details>
+                            <?php if (empty($specialists)): ?>
+                            <p class="text-gray-500 text-xs mt-1">No specialists yet. Use “Add Specialist” above to add one.</p>
+                            <?php endif; ?>
                             <?php else: ?>
-                            <p class="text-gray-500 text-sm p-4">Create the HOD for this department first, then you can add Specialists.</p>
+                            <p class="text-gray-500 text-sm p-3 bg-gray-900/30 rounded-lg border border-gray-700/50">Add an HOD/Consultant for this department first, then you can add Specialists.</p>
                             <?php endif; ?>
                         </div>
                     </div>

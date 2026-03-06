@@ -1,4 +1,6 @@
 <?php
+ini_set('display_errors', 1);
+error_reporting(E_ALL);
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: register.html');
     exit;
@@ -54,9 +56,6 @@ $utr_no = $_POST['utrNo'] ?? '';
 
 $level = trim($_POST['level'] ?? '');
 $dominant_side = trim($_POST['dominantSide'] ?? '');
-$pain_area = trim($_POST['painArea'] ?? '');
-$type_of_problem = trim($_POST['typeOfProblem'] ?? '');
-$type_of_problem_other = trim($_POST['typeOfProblemOther'] ?? '');
 $how_know_css = trim($_POST['howKnowCss'] ?? '');
 
 $aadhaar_number = null;
@@ -93,10 +92,11 @@ $placeholders = "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 
 $params = [$full_name, $dob, $gender, $phone, $email, $address, $state, $postal_code, $category, $sport_type, $visit_purpose, $college, $course_type, $degree_year, $coord_name, $coord_phone, $coord_email, $strong_area_1, $strong_area_2, $strong_area_3, $referred_by, $coach_name, $coach_phone, $coach_email, $payment_mode, $utr_no];
 $types = "ssssssssssssssssssssssssss";
 
-$extra_cols = ['level', 'dominant_side', 'pain_area', 'type_of_problem', 'type_of_problem_other', 'how_know_css'];
-$extra_vals = [$level, $dominant_side, $pain_area, $type_of_problem, $type_of_problem_other, $how_know_css];
+$extra_cols = ['level', 'dominant_side', 'how_know_css'];
+$extra_vals = [$level, $dominant_side, $how_know_css];
 foreach ($extra_cols as $idx => $ec) {
-    $cr = $conn->query("SHOW COLUMNS FROM registrations LIKE " . $conn->real_escape_string($ec));
+    // THE BUG WAS FIXED ON THIS LINE BELOW
+    $cr = $conn->query("SHOW COLUMNS FROM registrations LIKE '" . $conn->real_escape_string($ec) . "'");
     if ($cr && $cr->num_rows > 0) {
         $cols .= ", " . $ec;
         $placeholders .= ", ?";
