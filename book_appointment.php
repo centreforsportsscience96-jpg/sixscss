@@ -37,7 +37,7 @@ if ($conn->connect_error) {
     exit;
 }
 
-// Ensure registrations has appointment columns
+// Ensure registrations has appointment columns (session allotment only — used after counselling is done)
 foreach (['appointment_status', 'allotted_staff_id', 'appointment_date', 'appointment_time'] as $c) {
     $r = $conn->query("SHOW COLUMNS FROM registrations LIKE '$c'");
     if (!$r || $r->num_rows === 0) {
@@ -53,6 +53,7 @@ if (preg_match('/^(\d{1,2}):(\d{2})/', $appointment_time, $m)) {
     $appointment_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
 }
 
+// Session allotment only (front desk uses Scheduler after counselling is complete — then athlete shows in Specialist tab)
 $stmt = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ? WHERE id = ?");
 if (!$stmt) {
     $conn->close();

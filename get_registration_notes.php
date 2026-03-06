@@ -1,0 +1,59 @@
+<?php
+session_start();
+header('Content-Type: application/json; charset=utf-8');
+
+function sendJson($data) {
+    echo json_encode($data);
+    exit;
+}
+
+if (!isset($_SESSION['is_logged_in'])) {
+    sendJson(['ok' => false, 'message' => 'Unauthorized']);
+}
+// Only block roles that have their own dashboard and are not front desk. Allow everyone else (Admin, Super Admin, Frontdesk, any variant).
+$role = trim((string)($_SESSION['role'] ?? ''));
+$blocked_roles = ['Specialist', 'Interns', 'Coach'];
+if (in_array($role, $blocked_roles, true)) {
+    sendJson(['ok' => false, 'message' => 'Forbidden']);
+}
+
+$registration_id = (int)($_REQUEST['registration_id'] ?? 0);
+if ($registration_id <= 0) {
+    sendJson(['ok' => false, 'message' => 'Invalid registration']);
+}
+
+$servername = "localhost";
+$username = "ilitmysport_admin";
+$password = "CSSsixs@123";
+$dbname = "ilitmysport_sportdb";
+$conn = new mysqli($servername, $username, $password, $dbname);
+if ($conn->connect_error) {
+    sendJson(['ok' => false, 'message' => 'Database error']);
+}
+
+$notes = [];
+$tbl = $conn->query("SHOW TABLES LIKE 'counselling_notes'");
+if ($tbl && $tbl->num_rows > 0) {
+    $stmt = $conn->prepare("
+        SELECT cn.id, cn.note_date, cn.note_text, cn.created_at, s.full_name AS specialist_name
+        FROM counselling_notes cn
+        LEFT JOIN staff s ON s.staff_id = cn.staff_id
+        WHERE cn.registration_id = ?
+        ORDER BY cn.note_date DESC, cn.created_at DESC
+    ");
+    $stmt->bind_param("i", $registration_id);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    while ($row = $res->fetch_assoc()) {
+        $notes[] = [
+            'note_date' => $row['note_date'],
+            'note_text' => $row['note_text'] ?? '',
+            'specialist_name' => $row['specialist_name'] ?? '—',
+            'created_at' => $row['created_at'],
+        ];
+    }
+    $stmt->close();
+}
+$conn->close();
+
+sendJson(['ok' => true, 'notes' => $notes]);

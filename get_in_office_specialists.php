@@ -38,11 +38,13 @@ $cr2 = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'");
 if (!$cr2 || $cr2->num_rows === 0) $conn->query("ALTER TABLE users ADD COLUMN is_hod TINYINT(1) NOT NULL DEFAULT 0");
 $col = $conn->query("SHOW COLUMNS FROM staff LIKE 'user_id'");
 if (!$col || $col->num_rows === 0) $conn->query("ALTER TABLE staff ADD COLUMN user_id INT NULL DEFAULT NULL");
+$cr3 = $conn->query("SHOW COLUMNS FROM users LIKE 'full_name'");
+if (!$cr3 || $cr3->num_rows === 0) $conn->query("ALTER TABLE users ADD COLUMN full_name VARCHAR(120) NULL DEFAULT NULL");
 
 $today = date('Y-m-d');
 
 // 1) Get all Specialist users who are in office today (from specialist_attendance)
-$sql = "SELECT u.id AS user_id, u.username, u.department_id, u.is_hod,
+$sql = "SELECT u.id AS user_id, u.username, u.full_name, u.department_id, u.is_hod,
                COALESCE(d.name, 'General') AS department_name
         FROM specialist_attendance a
         INNER JOIN users u ON u.id = a.user_id AND u.role = 'Specialist'
@@ -68,20 +70,29 @@ while ($row = $result->fetch_assoc()) {
 
     $user_id = (int) $row['user_id'];
     $role = !empty($row['is_hod']) ? 'Department Head' : 'Specialist';
-    $display_name = $row['username'];
+    // Prefer name from profile (users.full_name); else friendly name from email (e.g. gayatri@css.com -> Gayatri)
+    $raw_name = trim($row['full_name'] ?? '');
+    if ($raw_name !== '') {
+        $display_name = $raw_name;
+    } else {
+        $un = $row['username'];
+        $at = strpos($un, '@');
+        $display_name = ($at !== false) ? ucfirst(strtolower(substr($un, 0, $at))) : $un;
+    }
 
     // 2) Get or create staff row so booking can use staff_id
     $staff_row = $conn->query("SELECT staff_id, full_name, department FROM staff WHERE user_id = $user_id LIMIT 1");
     if ($staff_row && $staff_row->num_rows > 0) {
         $s = $staff_row->fetch_assoc();
+        $show_name = trim($s['full_name'] ?? '') !== '' && strpos($s['full_name'], '@') === false ? $s['full_name'] : $display_name;
         $specialists[] = [
             'staff_id' => (int) $s['staff_id'],
-            'full_name' => $s['full_name'] ?: $display_name,
+            'full_name' => $show_name,
             'department' => $s['department'],
         ];
         continue;
     }
-    // Auto-create staff row for this specialist user
+    // Auto-create staff row for this specialist user (use display name, not email)
     $ins = $conn->prepare("INSERT INTO staff (full_name, role, department, user_id) VALUES (?, ?, ?, ?)");
     if ($ins) {
         $ins->bind_param("sssi", $display_name, $role, $dept_name, $user_id);
