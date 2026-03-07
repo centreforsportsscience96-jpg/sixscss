@@ -47,7 +47,11 @@ $counselling_notes_list = [];
 if ($is_super_admin && $profile_id > 0) {
     $cn_check = $conn->query("SHOW TABLES LIKE 'counselling_notes'");
     if ($cn_check && $cn_check->num_rows > 0) {
-        $stmt_cn = $conn->prepare("SELECT id, registration_id, staff_id, note_date, note_text, form_data, created_at FROM counselling_notes WHERE registration_id = ? ORDER BY note_date DESC, created_at DESC");
+        $col_ref = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'refer_to_department'");
+        if (!$col_ref || $col_ref->num_rows === 0) {
+            $conn->query("ALTER TABLE counselling_notes ADD COLUMN refer_to_department VARCHAR(100) NULL AFTER note_text");
+        }
+        $stmt_cn = $conn->prepare("SELECT id, registration_id, staff_id, note_date, note_text, refer_to_department, form_data, created_at FROM counselling_notes WHERE registration_id = ? ORDER BY note_date DESC, created_at DESC");
         $stmt_cn->bind_param("i", $profile_id);
         $stmt_cn->execute();
         $res_cn = $stmt_cn->get_result();
@@ -252,6 +256,7 @@ if ($is_super_admin && $profile_id > 0) {
                                 <thead>
                                     <tr class="bg-gray-900/50 text-gray-400 uppercase tracking-wider text-xs">
                                         <th class="p-3 font-medium">Date of session</th>
+                                        <th class="p-3 font-medium">Refer to department</th>
                                         <th class="p-3 font-medium">Notes</th>
                                         <th class="p-3 font-medium">Recorded at</th>
                                     </tr>
@@ -260,6 +265,7 @@ if ($is_super_admin && $profile_id > 0) {
                                     <?php foreach ($counselling_notes_list as $cn): ?>
                                     <tr class="hover:bg-gray-700/50">
                                         <td class="p-3 text-white font-medium"><?php echo date('M j, Y', strtotime($cn['note_date'])); ?></td>
+                                        <td class="p-3 text-cyan-400"><?php echo htmlspecialchars($cn['refer_to_department'] ?? '—'); ?></td>
                                         <td class="p-3 text-gray-300"><?php echo nl2br(htmlspecialchars($cn['note_text'] ?? '—')); ?></td>
                                         <td class="p-3 text-gray-400"><?php echo date('M j, Y g:i A', strtotime($cn['created_at'])); ?></td>
                                     </tr>

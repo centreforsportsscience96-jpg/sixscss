@@ -54,15 +54,19 @@ if ($user_id > 0) {
 $tbl = $conn->query("SHOW TABLES LIKE 'counselling_notes'");
 if (!$tbl || $tbl->num_rows === 0) {
     $conn->close();
-    sendJson(['ok' => true, 'note_date' => '', 'note_text' => '', 'notes' => []]);
+    sendJson(['ok' => true, 'note_date' => '', 'note_text' => '', 'refer_to_department' => '', 'notes' => []]);
+}
+$col_ref = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'refer_to_department'");
+if (!$col_ref || $col_ref->num_rows === 0) {
+    $conn->query("ALTER TABLE counselling_notes ADD COLUMN refer_to_department VARCHAR(100) NULL AFTER note_text");
 }
 
 // Latest note for this registration (prefer current staff's notes, then any)
 if ($staff_id !== null) {
-    $stmt = $conn->prepare("SELECT note_date, note_text FROM counselling_notes WHERE registration_id = ? AND staff_id = ? ORDER BY created_at DESC, id DESC LIMIT 1");
+    $stmt = $conn->prepare("SELECT note_date, note_text, refer_to_department FROM counselling_notes WHERE registration_id = ? AND staff_id = ? ORDER BY created_at DESC, id DESC LIMIT 1");
     $stmt->bind_param("ii", $registration_id, $staff_id);
 } else {
-    $stmt = $conn->prepare("SELECT note_date, note_text FROM counselling_notes WHERE registration_id = ? ORDER BY created_at DESC, id DESC LIMIT 1");
+    $stmt = $conn->prepare("SELECT note_date, note_text, refer_to_department FROM counselling_notes WHERE registration_id = ? ORDER BY created_at DESC, id DESC LIMIT 1");
     $stmt->bind_param("i", $registration_id);
 }
 $stmt->execute();
@@ -71,17 +75,18 @@ $latest = $res && $res->num_rows > 0 ? $res->fetch_assoc() : null;
 $stmt->close();
 
 // All notes for this registration (for display in modal)
-$stmt2 = $conn->prepare("SELECT id, note_date, note_text, created_at FROM counselling_notes WHERE registration_id = ? ORDER BY note_date DESC, created_at DESC LIMIT 20");
+$stmt2 = $conn->prepare("SELECT id, note_date, note_text, refer_to_department, created_at FROM counselling_notes WHERE registration_id = ? ORDER BY note_date DESC, created_at DESC LIMIT 20");
 $stmt2->bind_param("i", $registration_id);
 $stmt2->execute();
 $res2 = $stmt2->get_result();
 $notes = [];
 while ($row = $res2->fetch_assoc()) {
-    $notes[] = ['id' => (int)$row['id'], 'note_date' => $row['note_date'], 'note_text' => $row['note_text'], 'created_at' => $row['created_at']];
+    $notes[] = ['id' => (int)$row['id'], 'note_date' => $row['note_date'], 'note_text' => $row['note_text'], 'refer_to_department' => $row['refer_to_department'] ?? '', 'created_at' => $row['created_at']];
 }
 $stmt2->close();
 $conn->close();
 
 $note_date = $latest ? $latest['note_date'] : '';
 $note_text = $latest ? ($latest['note_text'] ?? '') : '';
-sendJson(['ok' => true, 'note_date' => $note_date, 'note_text' => $note_text, 'notes' => $notes]);
+$refer_to_department = $latest ? ($latest['refer_to_department'] ?? '') : '';
+sendJson(['ok' => true, 'note_date' => $note_date, 'note_text' => $note_text, 'refer_to_department' => $refer_to_department, 'notes' => $notes]);

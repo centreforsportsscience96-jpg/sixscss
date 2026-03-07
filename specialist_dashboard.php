@@ -18,28 +18,28 @@ $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 
-// Resolve staff_id for this Specialist: try users.staff_id first, else staff.user_id (Manage Staff link)
+// Resolve staff_id for this Specialist: use staff.user_id first (same as Assign for counselling dropdown and in-office list), then users.staff_id as fallback
 $staff_id = null;
 if ($user_id > 0) {
-    $cr = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
-    if ($cr && $cr->num_rows > 0) {
-        $stmt = $conn->prepare("SELECT staff_id FROM users WHERE id = ? AND role = 'Specialist'");
-        $stmt->bind_param("i", $user_id);
-        $stmt->execute();
-        $r = $stmt->get_result();
-        $row = $r ? $r->fetch_assoc() : null;
-        if ($row && !empty($row['staff_id'])) {
-            $staff_id = (int)$row['staff_id'];
+    $col = $conn->query("SHOW COLUMNS FROM staff LIKE 'user_id'");
+    if ($col && $col->num_rows > 0) {
+        $r2 = $conn->query("SELECT staff_id FROM staff WHERE user_id = " . $user_id . " LIMIT 1");
+        if ($r2 && $r2->num_rows > 0) {
+            $staff_id = (int)$r2->fetch_row()[0];
         }
-        $stmt->close();
     }
     if ($staff_id === null) {
-        $col = $conn->query("SHOW COLUMNS FROM staff LIKE 'user_id'");
-        if ($col && $col->num_rows > 0) {
-            $r2 = $conn->query("SELECT staff_id FROM staff WHERE user_id = " . $user_id . " LIMIT 1");
-            if ($r2 && $r2->num_rows > 0) {
-                $staff_id = (int)$r2->fetch_row()[0];
+        $cr = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
+        if ($cr && $cr->num_rows > 0) {
+            $stmt = $conn->prepare("SELECT staff_id FROM users WHERE id = ? AND role = 'Specialist'");
+            $stmt->bind_param("i", $user_id);
+            $stmt->execute();
+            $r = $stmt->get_result();
+            $row = $r ? $r->fetch_assoc() : null;
+            if ($row && !empty($row['staff_id'])) {
+                $staff_id = (int)$row['staff_id'];
             }
+            $stmt->close();
         }
     }
 }
@@ -252,7 +252,7 @@ $conn->close();
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                     <div class="p-6 border-b border-gray-700">
                         <h2 class="text-lg font-bold">Assigned for Counselling</h2>
-                        <p class="text-gray-400 text-sm mt-1">Only registrations where you are set as counsellor (counsellor_staff_id).</p>
+                        <p class="text-gray-400 text-sm mt-1">Only registrations where you are set as counsellor (counsellor_staff_id). If an athlete was just assigned to you, refresh this page to see them.</p>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
@@ -283,7 +283,7 @@ $conn->close();
                                 } else {
                                     $msg = 'No athletes assigned to you for counselling.';
                                     if (!$has_counsellor_col) $msg .= ' (Add counsellor_staff_id to registrations and assign athletes to your staff_id.)';
-                                    elseif ($staff_id === null) $msg .= ' (Link your user to a staff record via users.staff_id.)';
+                                    elseif ($staff_id === null) $msg .= ' Your login is not linked to a staff profile. Ask an admin to link your account in <strong>Manage Staff</strong> (Link to login) so assigned athletes appear here.';
                                     echo "<tr><td colspan='4' class='p-8 text-center text-gray-500'>" . $msg . "</td></tr>";
                                 }
                                 ?>
@@ -310,6 +310,16 @@ $conn->close();
                         <div>
                             <label class="block text-gray-400 text-sm mb-1">Date of session</label>
                             <input type="date" name="note_date" id="counselNoteDate" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg" required>
+                        </div>
+                        <div>
+                            <label class="block text-gray-400 text-sm mb-1">Refer to department</label>
+                            <select name="refer_to_department" id="counselReferToDept" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg">
+                                <option value="">— None —</option>
+                                <option value="Strength and conditioning">Strength and conditioning</option>
+                                <option value="Physiotherapy">Physiotherapy</option>
+                                <option value="Biomechanics">Biomechanics</option>
+                                <option value="Nutrition">Nutrition</option>
+                            </select>
                         </div>
                         <div>
                             <label class="block text-gray-400 text-sm mb-1">Notes</label>
@@ -391,6 +401,8 @@ $conn->close();
                 if (counselModalName) counselModalName.textContent = name;
                 if (counselNoteDate) counselNoteDate.value = new Date().toISOString().slice(0, 10);
                 if (counselNoteText) counselNoteText.value = '';
+                var counselReferToDept = document.getElementById('counselReferToDept');
+                if (counselReferToDept) counselReferToDept.value = '';
                 if (counselModal) counselModal.classList.remove('hidden');
                 // Load saved notes for this registration so they see what they entered before
                 fetch('get_counselling_notes.php?registration_id=' + encodeURIComponent(id))
@@ -399,6 +411,7 @@ $conn->close();
                         if (data.ok && data.note_date) {
                             if (counselNoteDate) counselNoteDate.value = data.note_date;
                             if (counselNoteText) counselNoteText.value = data.note_text || '';
+                            if (counselReferToDept && data.refer_to_department) counselReferToDept.value = data.refer_to_department;
                         }
                     })
                     .catch(function() {});

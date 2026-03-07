@@ -39,8 +39,18 @@ if (!$cc || $cc->num_rows === 0) {
 // 4. FETCH RECENT REGISTRATIONS — exclude interns; put "counselling done" first so front desk can allot for sessions
 $recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern' ORDER BY COALESCE(counselling_completed, 0) DESC, reg_date DESC LIMIT 20");
 
-// Staff list for "Assign for counselling" dropdown (Specialist / Department Head only)
-$counsellor_staff_list = $conn->query("SELECT staff_id, full_name, department FROM staff WHERE role IN ('Specialist', 'Department Head') ORDER BY department, full_name");
+// Staff list for "Assign for counselling" dropdown: only specialists who are in office today (all specialists are counsellors)
+$counsellor_staff_list = $conn->query("
+    SELECT s.staff_id, s.full_name, s.department
+    FROM staff s
+    INNER JOIN specialist_attendance a ON a.user_id = s.user_id
+    WHERE s.role IN ('Specialist', 'Department Head')
+      AND s.user_id IS NOT NULL
+      AND a.attendance_date = CURDATE()
+      AND a.start_type = 'in_office'
+      AND a.end_ts IS NULL
+    ORDER BY s.department, s.full_name
+");
 ?>
 
 <!DOCTYPE html>
@@ -265,7 +275,10 @@ $counsellor_staff_list = $conn->query("SELECT staff_id, full_name, department FR
                             }
                             ?>
                         </select>
-                        <p class="text-gray-500 text-xs mt-2">Athlete will appear in that specialist's Counsellor tab. Use Scheduler only after counselling is complete.</p>
+                        <p class="text-gray-500 text-xs mt-2">Only specialists marked <strong>In Office</strong> today are listed. Athlete will appear in that specialist's Counsellor tab. Use Scheduler only after counselling is complete.</p>
+                        <?php if (!$counsellor_staff_list || $counsellor_staff_list->num_rows === 0): ?>
+                        <p class="text-amber-400/90 text-xs mt-2">No specialists in office today. Specialists must mark &quot;In Office&quot; in <strong>My Attendance</strong> to appear here.</p>
+                        <?php endif; ?>
                     </div>
                     <div class="p-6 border-t border-gray-700 flex justify-end gap-2">
                         <button type="button" onclick="closeCounsellorModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Cancel</button>
@@ -353,8 +366,10 @@ $counsellor_staff_list = $conn->query("SELECT staff_id, full_name, department FR
                 notes.forEach(function(n) {
                     var dateStr = n.note_date ? new Date(n.note_date).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
                     var specialist = (n.specialist_name || '—').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    var referDept = (n.refer_to_department || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
                     var text = (n.note_text || '').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
-                    html += '<div class="border border-gray-600 rounded-lg p-4 bg-gray-900/50"><div class="flex justify-between text-sm text-gray-400 mb-2"><span>' + dateStr + '</span><span>' + specialist + '</span></div><div class="text-gray-300 text-sm">' + (text || '—') + '</div></div>';
+                    var referLine = referDept ? '<div class="text-cyan-400 text-sm mb-2">Refer to department: ' + referDept + '</div>' : '';
+                    html += '<div class="border border-gray-600 rounded-lg p-4 bg-gray-900/50"><div class="flex justify-between text-sm text-gray-400 mb-2"><span>' + dateStr + '</span><span>' + specialist + '</span></div>' + referLine + '<div class="text-gray-300 text-sm">' + (text || '—') + '</div></div>';
                 });
                 html += '</div>';
                 el.innerHTML = html;

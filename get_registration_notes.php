@@ -34,8 +34,12 @@ if ($conn->connect_error) {
 $notes = [];
 $tbl = $conn->query("SHOW TABLES LIKE 'counselling_notes'");
 if ($tbl && $tbl->num_rows > 0) {
+    $col_ref = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'refer_to_department'");
+    if (!$col_ref || $col_ref->num_rows === 0) {
+        $conn->query("ALTER TABLE counselling_notes ADD COLUMN refer_to_department VARCHAR(100) NULL AFTER note_text");
+    }
     $stmt = $conn->prepare("
-        SELECT cn.id, cn.note_date, cn.note_text, cn.created_at, s.full_name AS specialist_name
+        SELECT cn.id, cn.note_date, cn.note_text, cn.refer_to_department, cn.created_at, s.full_name AS specialist_name
         FROM counselling_notes cn
         LEFT JOIN staff s ON s.staff_id = cn.staff_id
         WHERE cn.registration_id = ?
@@ -48,6 +52,7 @@ if ($tbl && $tbl->num_rows > 0) {
         $notes[] = [
             'note_date' => $row['note_date'],
             'note_text' => $row['note_text'] ?? '',
+            'refer_to_department' => $row['refer_to_department'] ?? '',
             'specialist_name' => $row['specialist_name'] ?? '—',
             'created_at' => $row['created_at'],
         ];

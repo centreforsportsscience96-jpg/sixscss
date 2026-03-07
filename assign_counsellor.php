@@ -50,4 +50,4 @@ if (!$stmt->execute() || $conn->affected_rows === 0) {
 }
 $stmt->close();
 $conn->close();
-echo json_encode(['ok' => true, 'message' => 'Athlete assigned for counselling. They will appear in that specialist\'s Counsellor tab.']);
+echo json_encode(['ok' => true, 'message' => 'Athlete assigned. They will appear in that specialist\'s Counsellor tab (they may need to refresh that page).']);

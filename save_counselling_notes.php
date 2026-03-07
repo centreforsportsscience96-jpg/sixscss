@@ -17,6 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 $registration_id = (int)($_POST['registration_id'] ?? 0);
 $note_date = trim($_POST['note_date'] ?? '');
 $note_text = trim($_POST['note_text'] ?? '');
+$refer_to_department = trim($_POST['refer_to_department'] ?? '');
 
 if ($registration_id <= 0 || !$note_date || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $note_date)) {
     sendJson(['ok' => false, 'message' => 'Invalid registration or date']);
@@ -38,12 +39,18 @@ $conn->query("CREATE TABLE IF NOT EXISTS counselling_notes (
     staff_id INT NULL,
     note_date DATE NOT NULL,
     note_text TEXT NULL,
+    refer_to_department VARCHAR(100) NULL,
     form_data JSON NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     KEY idx_registration (registration_id),
     KEY idx_note_date (note_date)
 )");
+// Add refer_to_department column if table already existed without it
+$col = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'refer_to_department'");
+if (!$col || $col->num_rows === 0) {
+    $conn->query("ALTER TABLE counselling_notes ADD COLUMN refer_to_department VARCHAR(100) NULL AFTER note_text");
+}
 
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $staff_id = null;
@@ -71,12 +78,12 @@ if ($user_id > 0) {
     }
 }
 
-$stmt = $conn->prepare("INSERT INTO counselling_notes (registration_id, staff_id, note_date, note_text) VALUES (?, ?, ?, ?)");
+$stmt = $conn->prepare("INSERT INTO counselling_notes (registration_id, staff_id, note_date, note_text, refer_to_department) VALUES (?, ?, ?, ?, ?)");
 if (!$stmt) {
     $conn->close();
     sendJson(['ok' => false, 'message' => 'Statement error']);
 }
-$stmt->bind_param("iiss", $registration_id, $staff_id, $note_date, $note_text);
+$stmt->bind_param("iisss", $registration_id, $staff_id, $note_date, $note_text, $refer_to_department);
 if (!$stmt->execute()) {
     $stmt->close();
     $conn->close();
