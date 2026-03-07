@@ -233,6 +233,10 @@ $counsellor_staff_list = $conn->query("
                                 <option value="Nutrition">Nutrition</option>
                             </select>
                         </div>
+                        <div id="allocateToDeptSection" class="hidden border-t border-gray-700 pt-4 mt-4">
+                            <p class="text-gray-400 text-sm mb-2">Or send to department queue for HOD to assign to a specialist:</p>
+                            <button type="button" id="allocateToDeptBtn" class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white transition">Allocate to department only</button>
+                        </div>
                         <div id="inOfficeSection" class="hidden">
                             <label class="block text-sm font-medium text-gray-400 mb-2">In office (click to select)</label>
                             <div id="inOfficeList" class="space-y-2 max-h-40 overflow-y-auto rounded-lg border border-gray-600 p-2 bg-gray-900/50"></div>
@@ -328,12 +332,40 @@ $counsellor_staff_list = $conn->query("
         document.getElementById('inOfficeSection').classList.add('hidden');
         document.getElementById('dateTimeSection').classList.add('hidden');
         document.getElementById('bookBtn').disabled = true;
+        var allocateToDeptSection = document.getElementById('allocateToDeptSection');
+        if (allocateToDeptSection) allocateToDeptSection.classList.add('hidden');
         document.getElementById('scheduleModal').classList.remove('hidden');
     }
 
     function closeScheduleModal() {
         document.getElementById('scheduleModal').classList.add('hidden');
     }
+
+    function allocateToDepartmentOnly() {
+        var dept = document.getElementById('scheduleDepartment').value;
+        if (!dept || dept === 'Specialists') {
+            alert('Select a specific department (not Specialists) to allocate to department.');
+            return;
+        }
+        if (scheduleRegId <= 0) return;
+        var fd = new FormData();
+        fd.append('registration_id', scheduleRegId);
+        fd.append('department', dept);
+        fetch('allocate_to_department.php', { method: 'POST', body: fd })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.ok) {
+                    alert(data.message || 'Allocated to department.');
+                    closeScheduleModal();
+                    window.location.reload();
+                } else {
+                    alert(data.message || 'Failed.');
+                }
+            })
+            .catch(function() { alert('Request failed.'); });
+    }
+    var allocateToDeptBtn = document.getElementById('allocateToDeptBtn');
+    if (allocateToDeptBtn) allocateToDeptBtn.addEventListener('click', allocateToDepartmentOnly);
 
     function openCounsellorModal(regId, regName) {
         counsellorRegId = regId;
@@ -414,6 +446,14 @@ $counsellor_staff_list = $conn->query("
         scheduleStaffId = 0;
         scheduleStaffName = '';
         scheduleTime = '';
+        var allocateToDeptSection = document.getElementById('allocateToDeptSection');
+        if (allocateToDeptSection) {
+            if (dept && dept !== 'Specialists') {
+                allocateToDeptSection.classList.remove('hidden');
+            } else {
+                allocateToDeptSection.classList.add('hidden');
+            }
+        }
         if (!dept) {
             document.getElementById('inOfficeSection').classList.add('hidden');
             return;

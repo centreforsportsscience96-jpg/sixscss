@@ -10,6 +10,9 @@ if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Speciali
 
 $active_role = $_SESSION['role'] ?? 'Specialist';
 $user_id = (int)($_SESSION['user_id'] ?? 0);
+$is_hod = false;
+$hod_department_id = 0;
+$hod_department_name = '';
 
 $servername = "localhost";
 $username = "ilitmysport_admin";
@@ -18,28 +21,38 @@ $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 
-// Resolve staff_id for this Specialist: use staff.user_id first (same as Assign for counselling dropdown and in-office list), then users.staff_id as fallback
+// Resolve staff_id and HOD status for this Specialist
 $staff_id = null;
 if ($user_id > 0) {
-    $col = $conn->query("SHOW COLUMNS FROM staff LIKE 'user_id'");
-    if ($col && $col->num_rows > 0) {
-        $r2 = $conn->query("SELECT staff_id FROM staff WHERE user_id = " . $user_id . " LIMIT 1");
-        if ($r2 && $r2->num_rows > 0) {
-            $staff_id = (int)$r2->fetch_row()[0];
+    $has_hod_col = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'")->num_rows > 0;
+    $has_dept_col = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'")->num_rows > 0;
+    $user_cols = "staff_id";
+    if ($has_hod_col) $user_cols .= ", is_hod";
+    if ($has_dept_col) $user_cols .= ", department_id";
+    $stmt_u = $conn->prepare("SELECT " . $user_cols . " FROM users WHERE id = ? AND role = 'Specialist'");
+    if ($stmt_u) {
+        $stmt_u->bind_param("i", $user_id);
+        $stmt_u->execute();
+        $ru = $stmt_u->get_result();
+        if ($ru && $ru->num_rows > 0) {
+            $urow = $ru->fetch_assoc();
+            if (!empty($urow['staff_id'])) $staff_id = (int)$urow['staff_id'];
+            if ($has_hod_col && !empty($urow['is_hod'])) $is_hod = true;
+            if ($is_hod && $has_dept_col && !empty($urow['department_id'])) {
+                $hod_department_id = (int)$urow['department_id'];
+                $dres = $conn->query("SELECT name FROM departments WHERE id = " . $hod_department_id . " LIMIT 1");
+                if ($dres && $dres->num_rows > 0) $hod_department_name = $dres->fetch_assoc()['name'];
+            }
         }
+        $stmt_u->close();
     }
     if ($staff_id === null) {
-        $cr = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
-        if ($cr && $cr->num_rows > 0) {
-            $stmt = $conn->prepare("SELECT staff_id FROM users WHERE id = ? AND role = 'Specialist'");
-            $stmt->bind_param("i", $user_id);
-            $stmt->execute();
-            $r = $stmt->get_result();
-            $row = $r ? $r->fetch_assoc() : null;
-            if ($row && !empty($row['staff_id'])) {
-                $staff_id = (int)$row['staff_id'];
+        $col = $conn->query("SHOW COLUMNS FROM staff LIKE 'user_id'");
+        if ($col && $col->num_rows > 0) {
+            $r2 = $conn->query("SELECT staff_id FROM staff WHERE user_id = " . $user_id . " LIMIT 1");
+            if ($r2 && $r2->num_rows > 0) {
+                $staff_id = (int)$r2->fetch_row()[0];
             }
-            $stmt->close();
         }
     }
 }
@@ -96,6 +109,36 @@ if ($has_counsellor_col && $staff_id !== null) {
     // No column or no staff_id: show empty list (Super Admin can assign later)
 }
 
+// --- HOD only: "Allocated to the Department" — registrations allocated to this department, not yet assigned to a specialist
+$dept_allocated_list = [];
+$hod_department_specialists = [];
+if ($is_hod && $hod_department_id > 0) {
+    $cr_dept = $conn->query("SHOW COLUMNS FROM registrations LIKE 'allotted_department_id'");
+    if (!$cr_dept || $cr_dept->num_rows === 0) {
+        $conn->query("ALTER TABLE registrations ADD COLUMN allotted_department_id INT NULL DEFAULT NULL");
+    }
+    $dept_alloc = $conn->query("
+        SELECT r.* FROM registrations r
+        WHERE r.allotted_department_id = " . $hod_department_id . "
+        AND (r.allotted_staff_id IS NULL OR r.allotted_staff_id = 0)
+        AND LOWER(TRIM(COALESCE(r.category,''))) != 'intern'
+        ORDER BY r.reg_date DESC
+    ");
+    if ($dept_alloc && $dept_alloc->num_rows > 0) {
+        while ($r = $dept_alloc->fetch_assoc()) $dept_allocated_list[] = $r;
+    }
+    // Specialists in this department (for HOD assign dropdown): staff linked to users with this department_id
+    $hod_spec = $conn->query("
+        SELECT s.staff_id, s.full_name, s.department
+        FROM staff s
+        INNER JOIN users u ON u.id = s.user_id AND u.role = 'Specialist' AND u.department_id = " . $hod_department_id . "
+        ORDER BY u.is_hod ASC, s.full_name
+    ");
+    if ($hod_spec && $hod_spec->num_rows > 0) {
+        while ($row = $hod_spec->fetch_assoc()) $hod_department_specialists[] = $row;
+    }
+}
+
 $conn->close();
 ?>
 <!DOCTYPE html>
@@ -119,7 +162,10 @@ $conn->close();
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span> CSS Clinical
             </div>
-            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-green-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
+            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-green-400 font-bold"><?php echo htmlspecialchars($active_role); ?><?php if ($is_hod): ?> <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-500/30 text-amber-300 border border-amber-500/50">HOD</span><?php endif; ?></span></p>
+            <?php if ($is_hod && $hod_department_name !== ''): ?>
+            <p class="text-xs text-gray-500 mt-1"><?php echo htmlspecialchars($hod_department_name); ?></p>
+            <?php endif; ?>
         </div>
         <nav class="p-4 space-y-2 flex-1" id="sidebarNav">
             <!-- Specialist tab nav (default) -->
@@ -160,7 +206,7 @@ $conn->close();
         <header class="bg-gray-800 border-b border-gray-700 p-4 md:p-6 flex flex-wrap justify-between items-center gap-4 flex-shrink-0">
             <div>
                 <h1 class="text-2xl font-bold">Clinical Workspace</h1>
-                <p class="text-gray-400 text-sm mt-1">Specialist · Mentor · Counsellor</p>
+                <p class="text-gray-400 text-sm mt-1">Specialist<?php if ($is_hod): ?> <span class="text-amber-400 font-medium">(HOD)</span><?php endif; ?> · Mentor · Counsellor</p>
             </div>
             <button type="button" class="bg-gray-700 hover:bg-gray-600 text-white px-5 py-2 rounded-lg font-bold shadow-lg transition border border-gray-600">
                 🔍 Search Athlete
@@ -203,6 +249,13 @@ $conn->close();
                         <div class="w-12 h-12 rounded-full bg-red-500/20 flex items-center justify-center text-red-400 text-2xl">📝</div>
                     </div>
                 </div>
+                <?php if ($is_hod): ?>
+                <div class="flex gap-1 mb-4 border-b border-gray-700">
+                    <button type="button" id="patientTabAllotted" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition bg-green-600/20 border border-b-0 border-green-500/50 text-green-400" data-list="allotted">Athletes / Patients Allotted to You</button>
+                    <button type="button" id="patientTabDept" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition text-gray-400 hover:text-white hover:bg-gray-700/50" data-list="dept">Allocated to the Department</button>
+                </div>
+                <?php endif; ?>
+                <div id="patientListAllotted" class="patient-list-panel">
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                     <div class="p-6 border-b border-gray-700 flex justify-between items-center">
                         <h2 class="text-lg font-bold">Athletes / Patients Allotted to You</h2>
@@ -240,6 +293,57 @@ $conn->close();
                         </table>
                     </div>
                 </div>
+                </div>
+                <?php if ($is_hod): ?>
+                <div id="patientListDept" class="patient-list-panel hidden">
+                <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
+                    <div class="p-6 border-b border-gray-700">
+                        <h2 class="text-lg font-bold">Allocated to the Department</h2>
+                        <p class="text-gray-400 text-sm mt-1">Patients allocated to <?php echo htmlspecialchars($hod_department_name); ?> by Frontdesk. Assign each to a specialist below.</p>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
+                                    <th class="p-4 font-medium">Patient Name</th>
+                                    <th class="p-4 font-medium">Sport / Purpose</th>
+                                    <th class="p-4 font-medium">Contact</th>
+                                    <th class="p-4 font-medium">Assign to Specialist</th>
+                                    <th class="p-4 font-medium text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-700 text-sm">
+                                <?php
+                                if (!empty($dept_allocated_list)) {
+                                    foreach ($dept_allocated_list as $row) {
+                                        $purpose = $row['visit_purpose'] ?? '';
+                                        if (!empty($row['sport_type'])) $purpose = $row['sport_type'] . ' – ' . $purpose;
+                                        $rid = (int)$row['id'];
+                                        echo "<tr class='hover:bg-gray-700/50 transition' data-reg-id='" . $rid . "'>";
+                                        echo "<td class='p-4 font-bold text-white'>" . htmlspecialchars($row['full_name']) . "</td>";
+                                        echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($purpose) . "</td>";
+                                        echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
+                                        echo "<td class='p-4'>";
+                                        echo "<select class='assign-specialist-select w-full max-w-xs bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm' data-reg-id='" . $rid . "'>";
+                                        echo "<option value=''>— Select specialist —</option>";
+                                        foreach ($hod_department_specialists as $spec) {
+                                            echo "<option value='" . (int)$spec['staff_id'] . "'>" . htmlspecialchars($spec['full_name']) . "</option>";
+                                        }
+                                        echo "</select>";
+                                        echo "</td>";
+                                        echo "<td class='p-4 text-right'><button type='button' class='assign-patient-btn bg-amber-600 hover:bg-amber-500 text-white px-3 py-2 rounded border border-amber-600 text-xs transition' data-reg-id='" . $rid . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "'>Assign</button></td>";
+                                        echo "</tr>";
+                                    }
+                                } else {
+                                    echo "<tr><td colspan='5' class='p-8 text-center text-gray-500'>No patients allocated to the department. Frontdesk can allocate using &quot;Allocate to department only&quot; in Schedule appointment.</td></tr>";
+                                }
+                                ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                </div>
+                <?php endif; ?>
             </div>
 
             <!-- Tab 2: Mentor — no content; clicking the tab navigates directly to specialist_interns.php -->
@@ -383,6 +487,59 @@ $conn->close();
         if (hash === 'mentor') { window.location.href = 'specialist_interns.php'; return; }
         if (hash === 'counsellor') setActiveRole('counsellor');
         else setActiveRole('specialist');
+
+        // HOD: Patient list sub-tabs (Allotted to You / Allocated to the Department)
+        var patientTabAllotted = document.getElementById('patientTabAllotted');
+        var patientTabDept = document.getElementById('patientTabDept');
+        var patientListAllotted = document.getElementById('patientListAllotted');
+        var patientListDept = document.getElementById('patientListDept');
+        if (patientTabAllotted && patientTabDept && patientListAllotted && patientListDept) {
+            var activePatientTab = 'bg-green-600/20 border border-b-0 border-green-500/50 text-green-400';
+            var inactivePatientTab = 'text-gray-400 hover:text-white hover:bg-gray-700/50';
+            patientTabAllotted.addEventListener('click', function() {
+                patientTabAllotted.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + activePatientTab;
+                patientTabDept.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
+                patientListAllotted.classList.remove('hidden');
+                patientListDept.classList.add('hidden');
+            });
+            patientTabDept.addEventListener('click', function() {
+                patientTabDept.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + activePatientTab;
+                patientTabAllotted.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
+                patientListDept.classList.remove('hidden');
+                patientListAllotted.classList.add('hidden');
+            });
+        }
+
+        // HOD: Assign patient to specialist
+        document.querySelectorAll('.assign-patient-btn').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var regId = this.getAttribute('data-reg-id');
+                var name = this.getAttribute('data-name') || 'Patient';
+                var row = this.closest('tr');
+                var select = row ? row.querySelector('.assign-specialist-select') : null;
+                var staffId = select ? select.value : '';
+                if (!staffId) {
+                    alert('Please select a specialist first.');
+                    return;
+                }
+                var fd = new FormData();
+                fd.append('registration_id', regId);
+                fd.append('staff_id', staffId);
+                fd.append('appointment_date', new Date().toISOString().slice(0, 10));
+                fd.append('appointment_time', new Date().toTimeString().slice(0, 8));
+                fetch('assign_patient_to_specialist.php', { method: 'POST', body: fd })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        if (data.ok) {
+                            alert(data.message || 'Assigned.');
+                            window.location.reload();
+                        } else {
+                            alert(data.message || 'Failed.');
+                        }
+                    })
+                    .catch(function() { alert('Request failed.'); });
+            });
+        });
 
         // Counselling modal
         var counselModal = document.getElementById('counselModal');

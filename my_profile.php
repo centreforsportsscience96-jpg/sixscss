@@ -93,10 +93,13 @@ if ($conn->connect_error) {
     } elseif ($role === 'Specialist') {
         $dashboard_url = 'specialist_dashboard.php';
         $display_name = 'Specialist';
+        $profile['is_hod'] = false;
         if ($user_id > 0) {
             $has_dept = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'")->num_rows > 0;
+            $has_hod = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'")->num_rows > 0;
             $cols = "id, username, role, created_at";
             if ($has_dept) $cols .= ", department_id";
+            if ($has_hod) $cols .= ", is_hod";
             $stmt = $conn->prepare("SELECT $cols FROM users WHERE id = ? AND role = ?");
             if ($stmt) {
                 $stmt->bind_param("is", $user_id, $role);
@@ -111,6 +114,7 @@ if ($conn->connect_error) {
                             $profile['department_name'] = $d->fetch_assoc()['name'];
                         }
                     }
+                    if (!empty($profile['is_hod'])) $profile['is_hod'] = true;
                 }
                 $stmt->close();
             }
@@ -326,6 +330,18 @@ if (!empty($profile['date_of_joining'])) {
                 <div class="bg-gray-800 rounded-2xl border border-gray-700 p-6">
                     <h2 class="text-lg font-bold text-white border-b border-gray-700 pb-3 mb-4">Professional Information</h2>
                     <div class="space-y-4">
+                        <?php if ($role === 'Specialist'): ?>
+                        <div class="flex flex-wrap items-center gap-2 pb-3 border-b border-gray-700/50">
+                            <span class="text-sm font-medium text-gray-400">Role:</span>
+                            <span class="text-white font-medium">Specialist</span>
+                            <?php if (!empty($profile['is_hod'])): ?>
+                            <span class="inline-block px-2 py-1 rounded text-xs font-bold uppercase tracking-wider bg-amber-500/30 text-amber-300 border border-amber-500/50">Head of Department</span>
+                            <?php if (!empty($profile['department_name'])): ?>
+                            <span class="text-gray-400 text-sm">— <?php echo htmlspecialchars($profile['department_name']); ?></span>
+                            <?php endif; ?>
+                            <?php endif; ?>
+                        </div>
+                        <?php endif; ?>
                         <div>
                             <label for="qualifications" class="block text-sm font-medium text-gray-400 mb-1">Qualifications</label>
                             <input type="text" id="qualifications" name="qualifications" value="<?php echo htmlspecialchars($profile['qualifications'] ?? ''); ?>" class="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="e.g., BPT, MPT, DPT">
