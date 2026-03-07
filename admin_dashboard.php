@@ -36,13 +36,20 @@ if (!$cc || $cc->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN counselling_completed TINYINT(1) NOT NULL DEFAULT 0");
 }
 
-// Ensure referred_to_department_id exists (referred athletes also show on HOD dashboard; front desk still shows them with Proceed to pay)
+// Ensure referred_to_department_id column exists (legacy; front desk now sends to dept via Send to Department after payment)
 $cr_ref = $conn->query("SHOW COLUMNS FROM registrations LIKE 'referred_to_department_id'");
 if (!$cr_ref || $cr_ref->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN referred_to_department_id INT NULL DEFAULT NULL");
 }
-// 4. FETCH RECENT REGISTRATIONS — exclude interns; counselling-complete (including referred to dept) show with Proceed to pay
+// 4. FETCH RECENT REGISTRATIONS — exclude interns; counselling-complete show with Proceed to pay; front desk sends to dept after payment
 $recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern' ORDER BY COALESCE(counselling_completed, 0) DESC, reg_date DESC LIMIT 20");
+
+// Departments for "Send to Department" (front desk sends athlete to HOD after payment)
+$dept_list = $conn->query("SELECT id, name FROM departments ORDER BY name");
+$dept_options = [];
+if ($dept_list && $dept_list->num_rows > 0) {
+    while ($d = $dept_list->fetch_assoc()) $dept_options[] = $d;
+}
 
 // Staff list for "Assign for counselling" dropdown: only specialists who are in office today (all specialists are counsellors)
 $counsellor_staff_list = $conn->query("
@@ -150,7 +157,7 @@ $counsellor_staff_list = $conn->query("
             <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                 <div class="p-6 border-b border-gray-700 flex flex-wrap items-center justify-between gap-2">
                     <h2 class="text-lg font-bold">Recent Walk-ins & Registrations</h2>
-                    <p class="text-xs text-gray-500">1) Use <strong class="text-indigo-400">Assign for counselling</strong> first — athlete will show in specialist's Counsellor tab only. 2) After the specialist clicks <strong class="text-amber-400">Mark counselling complete</strong>, the patient is removed from the Counsellor tab and here you will see only <strong class="text-green-400">Proceed to pay</strong>. Interns in <a href="interns.php" class="text-yellow-400 hover:underline font-medium">🎓 Interns</a> tab.</p>
+                    <p class="text-xs text-gray-500">1) Use <strong class="text-indigo-400">Assign for counselling</strong> first — athlete will show in specialist's Counsellor tab. 2) After the specialist clicks <strong class="text-amber-400">Mark counselling complete</strong>, use <strong class="text-green-400">Proceed to pay</strong>. 3) After payment, use <strong class="text-amber-400">Send to Department</strong> to send the athlete to the department HOD (they will appear in that HOD's &quot;Allocated to the Department&quot;). Interns in <a href="interns.php" class="text-yellow-400 hover:underline font-medium">🎓 Interns</a> tab.</p>
                 </div>
                 
                 <div class="overflow-x-auto">
@@ -196,7 +203,11 @@ $counsellor_staff_list = $conn->query("
                                     echo "<td class='p-4'><button type='button' onclick='openNotesModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-cyan-600 hover:bg-cyan-500 text-white px-3 py-2 rounded border border-cyan-600 text-xs transition'>Notes</button></td>";
                                     echo "<td class='p-4 text-right'>";
                                     if (!empty($row['counselling_completed'])) {
-                                        echo "<a href='billing.php?id=" . (int)$row['id'] . "' class='inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition shadow font-medium'>Proceed to pay</a>";
+                                        echo "<a href='billing.php?id=" . (int)$row['id'] . "' class='inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition shadow font-medium mr-2'>Proceed to pay</a>";
+                                        $allotted_dept = (int)($row['allotted_department_id'] ?? 0);
+                                        if ($allotted_dept === 0) {
+                                            echo "<button type='button' onclick='openSendToDeptModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-amber-600 hover:bg-amber-500 text-white px-3 py-2 rounded border border-amber-600 text-xs transition shadow'>Send to Department</button>";
+                                        }
                                     } else {
                                         echo "<button type='button' onclick='openCounsellorModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded border border-indigo-600 text-xs transition shadow mr-2'>Assign for counselling</button>";
                                         echo "<button type='button' onclick='openScheduleModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-gray-600 hover:bg-gray-500 text-white px-3 py-2 rounded border border-gray-600 text-xs transition shadow' title='Use after counselling is complete'>Scheduler</button>";
@@ -297,6 +308,33 @@ $counsellor_staff_list = $conn->query("
             </div>
         </div>
 
+        <!-- Send to Department modal (front desk: after payment, send athlete to department HOD) -->
+        <div id="sendToDeptModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
+            <div class="flex min-h-full items-center justify-center p-4">
+                <div class="fixed inset-0 bg-black/60" onclick="closeSendToDeptModal()"></div>
+                <div class="relative bg-gray-800 border border-gray-600 rounded-2xl shadow-xl w-full max-w-md">
+                    <div class="p-6 border-b border-gray-700">
+                        <h3 class="text-xl font-bold">Send to Department</h3>
+                        <p id="sendToDeptRegName" class="text-gray-400 text-sm mt-1"></p>
+                    </div>
+                    <div class="p-6">
+                        <label class="block text-sm font-medium text-gray-400 mb-2">Select department</label>
+                        <select id="sendToDeptDepartment" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:border-amber-500 outline-none">
+                            <option value="">— Choose department —</option>
+                            <?php foreach ($dept_options as $d): ?>
+                            <option value="<?php echo htmlspecialchars($d['name'], ENT_QUOTES); ?>"><?php echo htmlspecialchars($d['name']); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <p class="text-gray-500 text-xs mt-2">Athlete will appear in that department's HOD &quot;Allocated to the Department&quot; list. Use after payment is complete.</p>
+                    </div>
+                    <div class="p-6 border-t border-gray-700 flex justify-end gap-2">
+                        <button type="button" onclick="closeSendToDeptModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Cancel</button>
+                        <button type="button" id="sendToDeptBtn" onclick="submitSendToDept()" class="px-4 py-2 rounded-lg bg-amber-600 text-white hover:bg-amber-500 transition">Send</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- Counselling notes modal (front desk) -->
         <div id="notesModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
             <div class="flex min-h-full items-center justify-center p-4">
@@ -380,6 +418,39 @@ $counsellor_staff_list = $conn->query("
     }
     function closeCounsellorModal() {
         document.getElementById('counsellorModal').classList.add('hidden');
+    }
+
+    var sendToDeptRegId = 0;
+    function openSendToDeptModal(regId, regName) {
+        sendToDeptRegId = regId;
+        document.getElementById('sendToDeptRegName').textContent = regName || ('Registration #' + regId);
+        document.getElementById('sendToDeptDepartment').value = '';
+        document.getElementById('sendToDeptModal').classList.remove('hidden');
+    }
+    function closeSendToDeptModal() {
+        document.getElementById('sendToDeptModal').classList.add('hidden');
+    }
+    function submitSendToDept() {
+        var dept = document.getElementById('sendToDeptDepartment').value;
+        if (!dept || sendToDeptRegId <= 0) {
+            alert('Please select a department.');
+            return;
+        }
+        var fd = new FormData();
+        fd.append('registration_id', sendToDeptRegId);
+        fd.append('department', dept);
+        fetch('allocate_to_department.php', { method: 'POST', body: fd })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.ok) {
+                    alert(data.message || 'Sent to department. HOD can now assign to a specialist.');
+                    closeSendToDeptModal();
+                    window.location.reload();
+                } else {
+                    alert(data.message || 'Failed.');
+                }
+            })
+            .catch(function() { alert('Request failed.'); });
     }
 
     function openNotesModal(regId, regName) {

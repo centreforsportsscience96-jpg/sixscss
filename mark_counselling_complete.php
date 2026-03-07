@@ -62,10 +62,6 @@ $cc = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_completed'
 if (!$cc || $cc->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN counselling_completed TINYINT(1) NOT NULL DEFAULT 0");
 }
-$cr_ref = $conn->query("SHOW COLUMNS FROM registrations LIKE 'referred_to_department_id'");
-if (!$cr_ref || $cr_ref->num_rows === 0) {
-    $conn->query("ALTER TABLE registrations ADD COLUMN referred_to_department_id INT NULL DEFAULT NULL");
-}
 
 $chk = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND counsellor_staff_id = ?");
 $chk->bind_param("ii", $registration_id, $staff_id);
@@ -77,61 +73,9 @@ if ($chk->get_result()->num_rows === 0) {
 }
 $chk->close();
 
-// Resolve referred department from latest counselling note (refer_to_department text -> departments.id)
-$referred_dept_id = null;
-$tbl_cn = $conn->query("SHOW TABLES LIKE 'counselling_notes'");
-if ($tbl_cn && $tbl_cn->num_rows > 0) {
-    $col_ref = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'refer_to_department'");
-    if ($col_ref && $col_ref->num_rows > 0) {
-        $stmt_cn = $conn->prepare("SELECT refer_to_department FROM counselling_notes WHERE registration_id = ? ORDER BY created_at DESC, id DESC LIMIT 1");
-        $stmt_cn->bind_param("i", $registration_id);
-        $stmt_cn->execute();
-        $res_cn = $stmt_cn->get_result();
-        if ($res_cn && $res_cn->num_rows > 0) {
-            $row_cn = $res_cn->fetch_assoc();
-            $ref_dept_name = trim($row_cn['refer_to_department'] ?? '');
-            $stmt_cn->close();
-            if ($ref_dept_name !== '' && strtolower($ref_dept_name) !== 'none') {
-                // Map form value to department (exact name or common variant)
-                $name_map = [
-                    'Strength and conditioning' => ['Strength and conditioning', 'Strength & Conditioning', 'S and C'],
-                    'Physiotherapy' => ['Physiotherapy'],
-                    'Biomechanics' => ['Biomechanics'],
-                    'Nutrition' => ['Nutrition'],
-                ];
-                $names_to_try = [$ref_dept_name];
-                foreach ($name_map as $form_val => $variants) {
-                    if (stripos($ref_dept_name, $form_val) !== false || stripos($form_val, $ref_dept_name) !== false) {
-                        $names_to_try = array_merge($names_to_try, $variants);
-                        break;
-                    }
-                }
-                foreach (array_unique($names_to_try) as $dname) {
-                    $esc = $conn->real_escape_string($dname);
-                    $dr = $conn->query("SELECT id FROM departments WHERE TRIM(name) = '" . $esc . "' LIMIT 1");
-                    if ($dr && $dr->num_rows > 0) {
-                        $referred_dept_id = (int)$dr->fetch_row()[0];
-                        break;
-                    }
-                }
-                if ($referred_dept_id === null) {
-                    $dr2 = $conn->query("SELECT id FROM departments WHERE TRIM(name) LIKE '%" . $conn->real_escape_string($ref_dept_name) . "%' LIMIT 1");
-                    if ($dr2 && $dr2->num_rows > 0) $referred_dept_id = (int)$dr2->fetch_row()[0];
-                }
-            }
-        } else {
-            $stmt_cn->close();
-        }
-    }
-}
-
-if ($referred_dept_id !== null) {
-    $upd = $conn->prepare("UPDATE registrations SET counselling_completed = 1, referred_to_department_id = ? WHERE id = ? AND counsellor_staff_id = ?");
-    $upd->bind_param("iii", $referred_dept_id, $registration_id, $staff_id);
-} else {
-    $upd = $conn->prepare("UPDATE registrations SET counselling_completed = 1, referred_to_department_id = NULL WHERE id = ? AND counsellor_staff_id = ?");
-    $upd->bind_param("ii", $registration_id, $staff_id);
-}
+// Only set counselling_completed. Front desk sends to department HOD after payment (via "Send to Department").
+$upd = $conn->prepare("UPDATE registrations SET counselling_completed = 1 WHERE id = ? AND counsellor_staff_id = ?");
+$upd->bind_param("ii", $registration_id, $staff_id);
 if (!$upd->execute() || $conn->affected_rows === 0) {
     $upd->close();
     $conn->close();
@@ -139,8 +83,4 @@ if (!$upd->execute() || $conn->affected_rows === 0) {
 }
 $upd->close();
 $conn->close();
-if ($referred_dept_id !== null) {
-    sendJson(['ok' => true, 'message' => 'Counselling marked complete. Athlete has been sent to the department HOD dashboard only.']);
-} else {
-    sendJson(['ok' => true, 'message' => 'Counselling marked complete. Athlete will appear on the department HOD dashboard if a department was set in the counselling note.']);
-}
+sendJson(['ok' => true, 'message' => 'Counselling marked complete. Athlete will appear at the front desk (Proceed to pay). Front desk will send them to the department HOD after payment.']);
