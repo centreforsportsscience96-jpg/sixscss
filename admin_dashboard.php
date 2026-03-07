@@ -210,7 +210,12 @@ $counsellor_staff_list = $conn->query("
                                     echo "<td class='p-4'><button type='button' onclick='openNotesModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-cyan-600 hover:bg-cyan-500 text-white px-3 py-2 rounded border border-cyan-600 text-xs transition'>Notes</button></td>";
                                     echo "<td class='p-4 text-right'>";
                                     if (!empty($row['counselling_completed'])) {
-                                        echo "<a href='billing.php?id=" . (int)$row['id'] . "' class='inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition shadow font-medium mr-2'>Proceed to pay</a>";
+                                        $has_payment = isset($row['amount_paid']) && trim((string)($row['amount_paid'] ?? '')) !== '';
+                                        if (!$has_payment) {
+                                            echo "<button type='button' onclick='openPaymentModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition shadow font-medium mr-2'>Proceed to pay</button>";
+                                        } else {
+                                            echo "<span class='inline-block bg-gray-600 text-gray-300 px-3 py-2 rounded border border-gray-500 text-xs font-medium mr-2'>Payment completed</span>";
+                                        }
                                         $allotted_dept = (int)($row['allotted_department_id'] ?? 0);
                                         if ($allotted_dept === 0) {
                                             echo "<button type='button' onclick='openSendToDeptModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-amber-600 hover:bg-amber-500 text-white px-3 py-2 rounded border border-amber-600 text-xs transition shadow'>Send to Department</button>";
@@ -310,6 +315,28 @@ $counsellor_staff_list = $conn->query("
                     <div class="p-6 border-t border-gray-700 flex justify-end gap-2">
                         <button type="button" onclick="closeCounsellorModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Cancel</button>
                         <button type="button" id="assignCounsellorBtn" onclick="assignCounsellor()" class="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 transition">Assign</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Complete payment modal (dummy payment for testing) -->
+        <div id="paymentModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
+            <div class="flex min-h-full items-center justify-center p-4">
+                <div class="fixed inset-0 bg-black/60" onclick="closePaymentModal()"></div>
+                <div class="relative bg-gray-800 border border-gray-600 rounded-2xl shadow-xl w-full max-w-md">
+                    <div class="p-6 border-b border-gray-700">
+                        <h3 class="text-xl font-bold">Complete payment</h3>
+                        <p id="paymentModalRegName" class="text-gray-400 text-sm mt-1"></p>
+                    </div>
+                    <div class="p-6">
+                        <label class="block text-sm font-medium text-gray-400 mb-2">Amount</label>
+                        <input type="text" id="paymentAmount" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:border-green-500 outline-none" placeholder="e.g. 500" inputmode="decimal">
+                        <p class="text-gray-500 text-xs mt-2">Dummy payment for testing. Enter amount and click Complete.</p>
+                    </div>
+                    <div class="p-6 border-t border-gray-700 flex justify-end gap-2">
+                        <button type="button" onclick="closePaymentModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Cancel</button>
+                        <button type="button" id="completePaymentBtn" onclick="submitPayment()" class="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-500 transition">Complete</button>
                     </div>
                 </div>
             </div>
@@ -425,6 +452,43 @@ $counsellor_staff_list = $conn->query("
     }
     function closeCounsellorModal() {
         document.getElementById('counsellorModal').classList.add('hidden');
+    }
+
+    var paymentRegId = 0;
+    function openPaymentModal(regId, regName) {
+        paymentRegId = regId;
+        document.getElementById('paymentModalRegName').textContent = regName || ('Registration #' + regId);
+        document.getElementById('paymentAmount').value = '';
+        document.getElementById('paymentModal').classList.remove('hidden');
+    }
+    function closePaymentModal() {
+        document.getElementById('paymentModal').classList.add('hidden');
+    }
+    function submitPayment() {
+        var amount = (document.getElementById('paymentAmount').value || '').trim();
+        if (!amount || paymentRegId <= 0) {
+            alert('Please enter amount.');
+            return;
+        }
+        if (!/^\d+(\.\d{1,2})?$/.test(amount)) {
+            alert('Enter a valid amount (e.g. 500 or 500.00).');
+            return;
+        }
+        var fd = new FormData();
+        fd.append('registration_id', paymentRegId);
+        fd.append('amount', amount);
+        fetch('complete_payment.php', { method: 'POST', body: fd })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.ok) {
+                    alert(data.message || 'Payment completed.');
+                    closePaymentModal();
+                    window.location.reload();
+                } else {
+                    alert(data.message || 'Failed.');
+                }
+            })
+            .catch(function() { alert('Request failed.'); });
     }
 
     var sendToDeptRegId = 0;
