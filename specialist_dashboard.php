@@ -137,6 +137,24 @@ if ($is_hod && $hod_department_id > 0) {
     if ($hod_spec && $hod_spec->num_rows > 0) {
         while ($row = $hod_spec->fetch_assoc()) $hod_department_specialists[] = $row;
     }
+    // Appointment requests from athletes (pending) for this department
+    $appointment_requests_list = [];
+    $ar_table = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
+    if ($ar_table && $ar_table->num_rows > 0) {
+        $ar_res = $conn->query("
+            SELECT ar.id AS request_id, ar.registration_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time, ar.status,
+                   r.full_name, r.phone, r.email
+            FROM appointment_requests ar
+            INNER JOIN registrations r ON r.id = ar.registration_id
+            WHERE ar.department_id = " . $hod_department_id . " AND ar.status = 'pending'
+            ORDER BY ar.requested_date ASC, ar.slot_start_time ASC
+        ");
+        if ($ar_res && $ar_res->num_rows > 0) {
+            while ($row = $ar_res->fetch_assoc()) $appointment_requests_list[] = $row;
+        }
+    }
+} else {
+    $appointment_requests_list = [];
 }
 
 $conn->close();
@@ -253,6 +271,7 @@ $conn->close();
                 <div class="flex flex-wrap gap-1 mb-4 border-b border-gray-700">
                     <button type="button" id="patientTabAllotted" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition bg-green-600/20 border border-b-0 border-green-500/50 text-green-400" data-list="allotted">Athletes / Patients Allotted to You</button>
                     <button type="button" id="patientTabDept" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition text-gray-400 hover:text-white hover:bg-gray-700/50" data-list="dept">Allocated to the Department</button>
+                    <button type="button" id="patientTabApptRequests" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition text-gray-400 hover:text-white hover:bg-gray-700/50" data-list="appt_requests">Appointment Requests</button>
                 </div>
                 <?php endif; ?>
                 <div id="patientListAllotted" class="patient-list-panel">
@@ -336,6 +355,59 @@ $conn->close();
                                     }
                                 } else {
                                     echo "<tr><td colspan='5' class='p-8 text-center text-gray-500'>No patients allocated to the department. Front desk sends athletes here after payment using &quot;Send to Department&quot; on the dashboard.</td></tr>";
+                                }
+                                ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                </div>
+                <div id="patientListApptRequests" class="patient-list-panel hidden">
+                <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
+                    <div class="p-6 border-b border-gray-700">
+                        <h2 class="text-lg font-bold">Appointment Requests</h2>
+                        <p class="text-gray-400 text-sm mt-1">Athletes have requested appointments for <?php echo htmlspecialchars($hod_department_name); ?>. Assign each request to a specialist below.</p>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
+                                    <th class="p-4 font-medium">Athlete</th>
+                                    <th class="p-4 font-medium">Contact</th>
+                                    <th class="p-4 font-medium">Requested date</th>
+                                    <th class="p-4 font-medium">Time slot</th>
+                                    <th class="p-4 font-medium">Assign to Specialist</th>
+                                    <th class="p-4 font-medium text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-700 text-sm">
+                                <?php
+                                if (!empty($appointment_requests_list)) {
+                                    foreach ($appointment_requests_list as $ar) {
+                                        $req_id = (int)$ar['request_id'];
+                                        $slot_start = $ar['slot_start_time'];
+                                        $slot_end = $ar['slot_end_time'];
+                                        if (is_string($slot_start) && strlen($slot_start) > 5) $slot_start = substr($slot_start, 0, 5);
+                                        if (is_string($slot_end) && strlen($slot_end) > 5) $slot_end = substr($slot_end, 0, 5);
+                                        $slot_label = $slot_start . ' – ' . $slot_end;
+                                        echo "<tr class='hover:bg-gray-700/50 transition' data-request-id='" . $req_id . "'>";
+                                        echo "<td class='p-4 font-bold text-white'>" . htmlspecialchars($ar['full_name']) . "</td>";
+                                        echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($ar['phone'] ?? $ar['email'] ?? '—') . "</td>";
+                                        echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($ar['requested_date']) . "</td>";
+                                        echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($slot_label) . "</td>";
+                                        echo "<td class='p-4'>";
+                                        echo "<select class='assign-request-specialist-select w-full max-w-xs bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm' data-request-id='" . $req_id . "'>";
+                                        echo "<option value=''>— Select specialist —</option>";
+                                        foreach ($hod_department_specialists as $spec) {
+                                            echo "<option value='" . (int)$spec['staff_id'] . "'>" . htmlspecialchars($spec['full_name']) . "</option>";
+                                        }
+                                        echo "</select>";
+                                        echo "</td>";
+                                        echo "<td class='p-4 text-right'><button type='button' class='assign-request-btn bg-amber-600 hover:bg-amber-500 text-white px-3 py-2 rounded border border-amber-600 text-xs transition' data-request-id='" . $req_id . "' data-name='" . htmlspecialchars($ar['full_name'], ENT_QUOTES) . "'>Assign</button></td>";
+                                        echo "</tr>";
+                                    }
+                                } else {
+                                    echo "<tr><td colspan='6' class='p-8 text-center text-gray-500'>No pending appointment requests. Athletes will appear here when they book from their dashboard.</td></tr>";
                                 }
                                 ?>
                             </tbody>
@@ -485,26 +557,44 @@ $conn->close();
         if (hash === 'counsellor') setActiveRole('counsellor');
         else setActiveRole('specialist');
 
-        // HOD: Patient list sub-tabs (Allotted to You / Allocated to the Department)
+        // HOD: Patient list sub-tabs (Allotted / Allocated to Dept / Appointment Requests)
         var patientTabAllotted = document.getElementById('patientTabAllotted');
         var patientTabDept = document.getElementById('patientTabDept');
+        var patientTabApptRequests = document.getElementById('patientTabApptRequests');
         var patientListAllotted = document.getElementById('patientListAllotted');
         var patientListDept = document.getElementById('patientListDept');
-        if (patientTabAllotted && patientTabDept && patientListAllotted && patientListDept) {
+        var patientListApptRequests = document.getElementById('patientListApptRequests');
+        if (patientTabAllotted && patientListAllotted) {
             var activePatientTab = 'bg-green-600/20 border border-b-0 border-green-500/50 text-green-400';
             var inactivePatientTab = 'text-gray-400 hover:text-white hover:bg-gray-700/50';
             patientTabAllotted.addEventListener('click', function() {
                 patientTabAllotted.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + activePatientTab;
-                patientTabDept.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
+                if (patientTabDept) patientTabDept.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
+                if (patientTabApptRequests) patientTabApptRequests.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
                 patientListAllotted.classList.remove('hidden');
-                patientListDept.classList.add('hidden');
+                if (patientListDept) patientListDept.classList.add('hidden');
+                if (patientListApptRequests) patientListApptRequests.classList.add('hidden');
             });
-            patientTabDept.addEventListener('click', function() {
-                patientTabDept.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + activePatientTab;
-                patientTabAllotted.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
-                patientListDept.classList.remove('hidden');
-                patientListAllotted.classList.add('hidden');
-            });
+            if (patientTabDept && patientListDept) {
+                patientTabDept.addEventListener('click', function() {
+                    patientTabDept.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + activePatientTab;
+                    patientTabAllotted.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
+                    if (patientTabApptRequests) patientTabApptRequests.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
+                    patientListDept.classList.remove('hidden');
+                    patientListAllotted.classList.add('hidden');
+                    if (patientListApptRequests) patientListApptRequests.classList.add('hidden');
+                });
+            }
+            if (patientTabApptRequests && patientListApptRequests) {
+                patientTabApptRequests.addEventListener('click', function() {
+                    patientTabApptRequests.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + activePatientTab;
+                    patientTabAllotted.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
+                    if (patientTabDept) patientTabDept.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
+                    patientListApptRequests.classList.remove('hidden');
+                    patientListAllotted.classList.add('hidden');
+                    if (patientListDept) patientListDept.classList.add('hidden');
+                });
+            }
         }
 
         // HOD: Assign patient to specialist
@@ -525,6 +615,34 @@ $conn->close();
                 fd.append('appointment_date', new Date().toISOString().slice(0, 10));
                 fd.append('appointment_time', new Date().toTimeString().slice(0, 8));
                 fetch('assign_patient_to_specialist.php', { method: 'POST', body: fd })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        if (data.ok) {
+                            alert(data.message || 'Assigned.');
+                            window.location.reload();
+                        } else {
+                            alert(data.message || 'Failed.');
+                        }
+                    })
+                    .catch(function() { alert('Request failed.'); });
+            });
+        });
+
+        // HOD: Assign appointment request to specialist
+        document.querySelectorAll('.assign-request-btn').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var requestId = this.getAttribute('data-request-id');
+                var row = this.closest('tr');
+                var select = row ? row.querySelector('.assign-request-specialist-select') : null;
+                var staffId = select ? select.value : '';
+                if (!staffId) {
+                    alert('Please select a specialist first.');
+                    return;
+                }
+                var fd = new FormData();
+                fd.append('request_id', requestId);
+                fd.append('staff_id', staffId);
+                fetch('assign_appointment_request.php', { method: 'POST', body: fd })
                     .then(function(r) { return r.json(); })
                     .then(function(data) {
                         if (data.ok) {
