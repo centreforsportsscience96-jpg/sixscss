@@ -1,0 +1,139 @@
+<?php
+// Embedded counselling form for view_profile.php. Expects: $counselling_reg_id, $counselling_mark_complete (bool), $counselling_submit_label
+if (!isset($counselling_reg_id) || $counselling_reg_id <= 0) return;
+$embed_reg_id = (int)$counselling_reg_id;
+$embed_mark_complete = !empty($counselling_mark_complete);
+$embed_label = isset($counselling_submit_label) ? $counselling_submit_label : 'Save Assessment & Package';
+?>
+<style>.counsel-embed .hidden { display: none !important; } .counsel-embed .fade-in { animation: counselFadeIn 0.4s ease-in-out; } @keyframes counselFadeIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }</style>
+<div class="counsel-embed mt-10">
+    <h2 class="text-xl font-bold border-b border-gray-600 pb-2 mb-6 flex items-center gap-2">
+        <span class="text-indigo-400">📋</span> Counselling &amp; Assessment
+    </h2>
+    <form action="save_counselling.php" method="post" class="space-y-6">
+        <input type="hidden" name="registration_id" value="<?php echo $embed_reg_id; ?>">
+        <?php if ($embed_mark_complete): ?><input type="hidden" name="mark_counselling_complete" value="1"><?php endif; ?>
+
+        <div class="bg-gray-800 border border-gray-700 rounded-xl p-6">
+            <h3 class="text-lg font-bold border-b border-gray-700 pb-2 mb-4 text-gray-200">Profile &amp; Routing</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-400 mb-1">Occupation</label>
+                    <select id="occupationSelect" name="occupation" onchange="toggleOccupationOther()" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <option value="">Select Occupation</option>
+                        <option value="Student">Student</option>
+                        <option value="Professional Athlete">Professional Athlete</option>
+                        <option value="Corporate / IT">Corporate / IT Professional</option>
+                        <option value="Coach / Trainer">Coach / Trainer</option>
+                        <option value="Other">Other</option>
+                    </select>
+                    <div id="occupationOtherDiv" class="hidden mt-2 fade-in">
+                        <input type="text" name="other_occupation" placeholder="Please specify" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-bold text-indigo-400 mb-1">Target Department</label>
+                    <select id="departmentSelect" name="department" onchange="routeDepartment()" class="w-full px-4 py-2 bg-gray-700 border-2 border-indigo-500 rounded-lg text-white font-semibold">
+                        <option value="">-- Select Department --</option>
+                        <option value="physio">Physiotherapy & Rehab</option>
+                        <option value="biomechanics">Biomechanics</option>
+                        <option value="snc">Strength & Conditioning</option>
+                        <option value="psychology">Sports Psychology</option>
+                        <option value="integrated">Integrated Performance (Multi)</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div id="dept_physio" class="dept-section hidden fade-in bg-gray-800 border border-red-500/50 rounded-xl p-6">
+            <h3 class="text-lg font-bold text-red-300 mb-4 border-b border-red-500/50 pb-2">⚕️ Physiotherapy Assessment</h3>
+            <div class="grid grid-cols-1 gap-4">
+                <div><label class="block text-sm text-gray-400 mb-1">Chief Complaint</label><textarea name="physio_complaint" rows="2" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white"></textarea></div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div><label class="block text-sm text-gray-400 mb-1">Type of Problem</label><select name="problem_type" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white"><option value="">Select</option><option value="Orthopaedic/Sport/Musculoskeletal">Orthopaedic / Sport / Musculoskeletal</option><option value="Neurology">Neurology</option><option value="Geriatric">Geriatric</option></select></div>
+                    <div><label class="block text-sm text-gray-400 mb-1">Specific Pain Area</label><input type="text" name="pain_area" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white"></div>
+                </div>
+                <div><label class="block text-sm text-gray-400 mb-1">Past Medical / Injury History</label><textarea name="medical_history" rows="2" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white"></textarea></div>
+            </div>
+        </div>
+        <div id="dept_biomechanics" class="dept-section hidden fade-in bg-gray-800 border border-green-500/50 rounded-xl p-6">
+            <h3 class="text-lg font-bold text-green-300 mb-4 border-b border-green-500/50 pb-2">🔬 Biomechanics Testing</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div><label class="block text-sm text-gray-400 mb-1">Category of Assessment</label><select name="bio_assessment_category" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white"><option value="">Select</option><option value="General Fitness">General Fitness</option><option value="Performance">Performance Assessment</option><option value="Return to Sport">Return to Sport Testing</option></select></div>
+                <div><label class="block text-sm text-gray-400 mb-2">Testing Parameters</label><div class="grid grid-cols-2 gap-2"><label class="flex items-center gap-2 text-sm text-gray-300"><input type="checkbox" name="bio_tests[]" value="Posture" class="rounded text-green-500"> Posture</label><label class="flex items-center gap-2 text-sm text-gray-300"><input type="checkbox" name="bio_tests[]" value="Mobility" class="rounded text-green-500"> Mobility</label><label class="flex items-center gap-2 text-sm text-gray-300"><input type="checkbox" name="bio_tests[]" value="Power" class="rounded text-green-500"> Power & Strength</label><label class="flex items-center gap-2 text-sm text-gray-300"><input type="checkbox" name="bio_tests[]" value="Agility" class="rounded text-green-500"> Speed & Agility</label></div></div>
+            </div>
+        </div>
+        <div id="dept_snc" class="dept-section hidden fade-in bg-gray-800 border border-blue-500/50 rounded-xl p-6">
+            <h3 class="text-lg font-bold text-blue-300 mb-4 border-b border-blue-500/50 pb-2">🏋️ Strength &amp; Conditioning</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div><label class="block text-sm text-gray-400 mb-1">Testing / Goal Category</label><select name="snc_category" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white"><option value="">Select</option><option value="General Fitness">General Fitness</option><option value="Performance Assessment">Performance Assessment</option></select></div>
+                <div><label class="block text-sm text-gray-400 mb-1">Primary Fitness Goals</label><textarea name="snc_goals" rows="2" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white"></textarea></div>
+            </div>
+        </div>
+        <div id="dept_psychology" class="dept-section hidden fade-in bg-gray-800 border border-orange-500/50 rounded-xl p-6">
+            <h3 class="text-lg font-bold text-orange-300 mb-4 border-b border-orange-500/50 pb-2">🧠 Sports Psychology</h3>
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-2 text-sm text-gray-300">
+                <label class="flex items-center gap-2"><input type="checkbox" name="psych_params[]" value="Focus & Attention" class="rounded text-orange-500"> Focus &amp; Attention</label>
+                <label class="flex items-center gap-2"><input type="checkbox" name="psych_params[]" value="Competitive Anxiety" class="rounded text-orange-500"> Competitive Anxiety</label>
+                <label class="flex items-center gap-2"><input type="checkbox" name="psych_params[]" value="Confidence" class="rounded text-orange-500"> Confidence</label>
+                <label class="flex items-center gap-2"><input type="checkbox" name="psych_params[]" value="Motivation" class="rounded text-orange-500"> Motivation</label>
+                <label class="flex items-center gap-2"><input type="checkbox" name="psych_params[]" value="Emotional Regulation" class="rounded text-orange-500"> Emotional Regulation</label>
+            </div>
+        </div>
+        <div id="dept_integrated" class="dept-section hidden fade-in bg-gray-800 border border-indigo-500/50 rounded-xl p-6">
+            <h3 class="text-lg font-bold text-indigo-300 mb-4 border-b border-indigo-500/50 pb-2">⚡ Integrated Performance</h3>
+            <div><label class="block text-sm text-gray-400 mb-1">Multidisciplinary Goals</label><textarea name="integrated_goals" rows="2" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white"></textarea></div>
+        </div>
+
+        <div id="packages_section" class="hidden fade-in bg-gray-800 border border-gray-700 rounded-xl p-6">
+            <h3 class="text-lg font-bold border-b border-gray-700 pb-2 mb-4 text-yellow-400">💳 Recommended Package</h3>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3" id="packageList">
+                <label class="pkg-card physio flex gap-3 p-3 border border-gray-600 rounded-lg hover:border-indigo-500 cursor-pointer has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-900/20"><input type="radio" name="selected_package" value="Physio_Consultation" class="mt-1 w-4 h-4 text-indigo-500"><div><span class="font-medium text-white">Physiotherapy Consultation</span><span class="text-xs text-gray-400 block">₹1,000 + GST</span></div></label>
+                <label class="pkg-card physio flex gap-3 p-3 border border-gray-600 rounded-lg hover:border-indigo-500 cursor-pointer has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-900/20"><input type="radio" name="selected_package" value="Rehab_1Week" class="mt-1 w-4 h-4 text-indigo-500"><div><span class="font-medium text-white">1-Week Rehabilitation</span><span class="text-xs text-gray-400 block">₹5,500</span></div></label>
+                <label class="pkg-card physio flex gap-3 p-3 border border-gray-600 rounded-lg hover:border-indigo-500 cursor-pointer has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-900/20"><input type="radio" name="selected_package" value="Rehab_15Day" class="mt-1 w-4 h-4 text-indigo-500"><div><span class="font-medium text-white">15-Day Rehabilitation</span><span class="text-xs text-gray-400 block">₹11,500</span></div></label>
+                <label class="pkg-card physio flex gap-3 p-3 border border-gray-600 rounded-lg hover:border-indigo-500 cursor-pointer has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-900/20"><input type="radio" name="selected_package" value="Rehab_1Month" class="mt-1 w-4 h-4 text-indigo-500"><div><span class="font-medium text-white">1-Month Rehabilitation</span><span class="text-xs text-gray-400 block">₹21,000</span></div></label>
+                <label class="pkg-card snc flex gap-3 p-3 border border-gray-600 rounded-lg hover:border-indigo-500 cursor-pointer has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-900/20"><input type="radio" name="selected_package" value="SNC_1Day" class="mt-1 w-4 h-4 text-indigo-500"><div><span class="font-medium text-white">S&C 1-Day Session</span><span class="text-xs text-gray-400 block">₹1,000</span></div></label>
+                <label class="pkg-card snc flex gap-3 p-3 border border-gray-600 rounded-lg hover:border-indigo-500 cursor-pointer has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-900/20"><input type="radio" name="selected_package" value="SNC_1Month" class="mt-1 w-4 h-4 text-indigo-500"><div><span class="font-medium text-white">S&C 1-Month Package</span><span class="text-xs text-gray-400 block">₹15,000</span></div></label>
+                <label class="pkg-card biomechanics flex gap-3 p-3 border border-gray-600 rounded-lg hover:border-indigo-500 cursor-pointer has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-900/20"><input type="radio" name="selected_package" value="Biomechanics_Assesment" class="mt-1 w-4 h-4 text-indigo-500"><div><span class="font-medium text-white">Biomechanics Assessment</span><span class="text-xs text-gray-400 block">₹5,000</span></div></label>
+                <label class="pkg-card psychology flex gap-3 p-3 border border-gray-600 rounded-lg hover:border-indigo-500 cursor-pointer has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-900/20"><input type="radio" name="selected_package" value="Psychology_Assessment" class="mt-1 w-4 h-4 text-indigo-500"><div><span class="font-medium text-white">Sports Psychology Assessment</span><span class="text-xs text-gray-400 block">₹2,000</span></div></label>
+                <label class="pkg-card integrated flex gap-3 p-3 border-2 border-indigo-500 rounded-lg cursor-pointer has-[:checked]:bg-indigo-900/30 col-span-full"><input type="radio" name="selected_package" value="Integrated_Performance" class="mt-1 w-4 h-4 text-indigo-500"><div><span class="font-bold text-white">Integrated Performance Training</span><span class="text-xs text-indigo-300 block">₹20,000 — S&C + Physio + Psychology</span></div></label>
+            </div>
+            <div class="mt-4 space-y-4">
+                <label class="flex items-start gap-3 text-sm text-gray-300"><input type="checkbox" name="financial_consent" value="1" class="mt-1 w-4 h-4 rounded text-indigo-500"> <span>Financial Discussion &amp; Consent Completed</span></label>
+                <div><label class="block text-sm text-gray-400 mb-1">Referred to</label><select name="referred_to" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white"><option value="">-- Select Department --</option><option value="Physiotherapy">Physiotherapy</option><option value="Strength and Conditioning">Strength and Conditioning</option><option value="Biomechanics (Testing)">Biomechanics (Testing)</option><option value="Nutrition">Nutrition</option><option value="Psychology">Psychology</option></select></div>
+                <div><label class="block text-sm text-gray-400 mb-1">Counsellor Remarks / Internal Notes</label><textarea name="counsellor_remarks" rows="3" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white" placeholder="Notes visible to Frontdesk..."></textarea></div>
+            </div>
+        </div>
+
+        <div class="pt-4 border-t border-gray-700 flex justify-end">
+            <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 px-8 rounded-xl transition">
+                <?php echo htmlspecialchars($embed_label); ?>
+            </button>
+        </div>
+    </form>
+</div>
+<script>
+(function() {
+    function toggleOccupationOther() {
+        var select = document.getElementById('occupationSelect');
+        var otherDiv = document.getElementById('occupationOtherDiv');
+        if (!select || !otherDiv) return;
+        if (select.value === 'Other') { otherDiv.classList.remove('hidden'); } else { otherDiv.classList.add('hidden'); var i = otherDiv.querySelector('input'); if (i) i.value = ''; }
+    }
+    function routeDepartment() {
+        var dept = document.getElementById('departmentSelect') && document.getElementById('departmentSelect').value;
+        document.querySelectorAll('.counsel-embed .dept-section').forEach(function(el) { el.classList.add('hidden'); });
+        if (dept === 'physio') { var e = document.getElementById('dept_physio'); if (e) e.classList.remove('hidden'); }
+        else if (dept === 'biomechanics') { var e = document.getElementById('dept_biomechanics'); if (e) e.classList.remove('hidden'); }
+        else if (dept === 'snc') { var e = document.getElementById('dept_snc'); if (e) e.classList.remove('hidden'); }
+        else if (dept === 'psychology') { var e = document.getElementById('dept_psychology'); if (e) e.classList.remove('hidden'); }
+        else if (dept === 'integrated') { var e = document.getElementById('dept_integrated'); if (e) e.classList.remove('hidden'); }
+        var pkg = document.getElementById('packages_section');
+        var cards = document.querySelectorAll('.counsel-embed .pkg-card');
+        document.querySelectorAll('.counsel-embed input[name="selected_package"]').forEach(function(el) { el.checked = false; });
+        if (!dept) { if (pkg) pkg.classList.add('hidden'); } else { if (pkg) pkg.classList.remove('hidden'); cards.forEach(function(c) { c.style.display = c.classList.contains(dept) ? 'flex' : 'none'; }); }
+    }
+    if (document.getElementById('occupationSelect')) document.getElementById('occupationSelect').onchange = toggleOccupationOther;
+    if (document.getElementById('departmentSelect')) document.getElementById('departmentSelect').onchange = routeDepartment;
+})();
+</script>

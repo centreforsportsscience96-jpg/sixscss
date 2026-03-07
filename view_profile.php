@@ -142,6 +142,9 @@ if ($is_super_admin && $profile_id > 0) {
                         </p>
                     </div>
                 </div>
+                <?php if (isset($_GET['saved']) && $_GET['saved'] == '1'): ?>
+                <div class="mb-6 p-4 bg-green-900/30 border border-green-500/50 rounded-xl text-green-300 text-sm">Assessment and package saved. Counselling marked as completed. Frontdesk can see the Referred to department and notes.</div>
+                <?php endif; ?>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
                     
@@ -175,12 +178,26 @@ if ($is_super_admin && $profile_id > 0) {
                             <?php if ($cat == 'athlete' || $cat == 'special_athlete'): ?>
                                 <div class="flex justify-between border-b border-gray-700/50 pb-2">
                                     <span class="text-gray-400 text-sm">Primary Purpose</span>
-                                    <span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['visit_purpose']); ?></span>
+                                    <span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['visit_purpose'] ?? '—'); ?></span>
                                 </div>
                                 <?php if (!empty($profile_data['sport_type'])): ?>
                                 <div class="flex justify-between border-b border-gray-700/50 pb-2">
                                     <span class="text-gray-400 text-sm">Sport</span>
                                     <span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['sport_type']); ?></span>
+                                </div>
+                                <?php endif; ?>
+                                <?php if (!empty($profile_data['referred_by'])): ?>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2">
+                                    <span class="text-gray-400 text-sm">Referred by</span>
+                                    <span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['referred_by']); ?></span>
+                                </div>
+                                <?php endif; ?>
+                                <?php if (!empty($profile_data['coach_name']) || !empty($profile_data['coach_email'])): ?>
+                                <div class="mt-3 pt-3 border-t border-gray-700/50">
+                                    <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">Coach / Trainer</p>
+                                    <?php if (!empty($profile_data['coach_name'])): ?><p class="text-sm text-gray-300"><?php echo htmlspecialchars($profile_data['coach_name']); ?></p><?php endif; ?>
+                                    <?php if (!empty($profile_data['coach_phone'])): ?><p class="text-sm text-gray-300">📱 <?php echo htmlspecialchars($profile_data['coach_phone']); ?></p><?php endif; ?>
+                                    <?php if (!empty($profile_data['coach_email'])): ?><p class="text-sm text-gray-300">✉️ <?php echo htmlspecialchars($profile_data['coach_email']); ?></p><?php endif; ?>
                                 </div>
                                 <?php endif; ?>
                             <?php endif; ?>
@@ -205,12 +222,33 @@ if ($is_super_admin && $profile_id > 0) {
                             <?php if ($cat == 'visitor'): ?>
                                 <div class="flex justify-between border-b border-gray-700/50 pb-2">
                                     <span class="text-gray-400 text-sm">Purpose of Visit</span>
-                                    <span class="text-white font-medium text-right"><?php echo htmlspecialchars($profile_data['visit_purpose']); ?></span>
+                                    <span class="text-white font-medium text-right"><?php echo htmlspecialchars($profile_data['visit_purpose'] ?? '—'); ?></span>
                                 </div>
                             <?php endif; ?>
                         </div>
                 </div>
             </div>
+
+                <?php if (($cat == 'athlete' || $cat == 'special_athlete' || $cat == 'visitor') && !empty($profile_data['payment_mode'])): ?>
+                <div class="mt-6 bg-gray-800 border border-gray-700 rounded-2xl shadow-lg p-6">
+                    <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4 flex items-center gap-2">
+                        <span class="text-blue-400">💳</span> Payment (Registration)
+                    </h2>
+                    <div class="space-y-2 text-sm">
+                        <div class="flex justify-between border-b border-gray-700/50 pb-2"><span class="text-gray-400">Payment mode</span><span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['payment_mode']); ?></span></div>
+                        <?php if (!empty($profile_data['utr_no'])): ?><div class="flex justify-between border-b border-gray-700/50 pb-2"><span class="text-gray-400">UTR number</span><span class="text-white font-mono"><?php echo htmlspecialchars($profile_data['utr_no']); ?></span></div><?php endif; ?>
+                    </div>
+                </div>
+                <?php endif; ?>
+
+                <?php if (($cat == 'athlete' || $cat == 'special_athlete' || $cat == 'visitor') && isset($_SESSION['role']) && $_SESSION['role'] === 'Specialist'): ?>
+                <?php
+                $counselling_reg_id = $profile_id;
+                $counselling_mark_complete = true;
+                $counselling_submit_label = 'Save Assessment and Mark counselling as completed';
+                include __DIR__ . '/counselling_form_embed.inc.php';
+                ?>
+                <?php endif; ?>
 
                 <?php if ($is_super_admin): ?>
                 <div class="mt-8 space-y-6">

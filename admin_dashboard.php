@@ -36,9 +36,13 @@ if (!$cc || $cc->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN counselling_completed TINYINT(1) NOT NULL DEFAULT 0");
 }
 
-// Ensure referred_to_department_id column exists (legacy; front desk now sends to dept via Send to Department after payment)
-$cr_ref = $conn->query("SHOW COLUMNS FROM registrations LIKE 'referred_to_department_id'");
+// Ensure referred_to_department (counsellor referral - display for Frontdesk) and referred_to_department_id exist
+$cr_ref = $conn->query("SHOW COLUMNS FROM registrations LIKE 'referred_to_department'");
 if (!$cr_ref || $cr_ref->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN referred_to_department VARCHAR(100) NULL DEFAULT NULL");
+}
+$cr_ref2 = $conn->query("SHOW COLUMNS FROM registrations LIKE 'referred_to_department_id'");
+if (!$cr_ref2 || $cr_ref2->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN referred_to_department_id INT NULL DEFAULT NULL");
 }
 // 4. FETCH RECENT REGISTRATIONS — exclude interns; counselling-complete show with Proceed to pay; front desk sends to dept after payment
@@ -169,6 +173,7 @@ $counsellor_staff_list = $conn->query("
                                 <th class="p-4 font-medium">Purpose/Sport</th>
                                 <th class="p-4 font-medium">Contact</th>
                                 <th class="p-4 font-medium">Date Registered</th>
+                                <th class="p-4 font-medium">Referred to</th>
                                 <th class="p-4 font-medium">Notes</th>
                                 <th class="p-4 font-medium text-right">Action</th>
                             </tr>
@@ -200,6 +205,8 @@ $counsellor_staff_list = $conn->query("
                                     echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($purpose) . "</td>";
                                     echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($row['phone']) . "</td>";
                                     echo "<td class='p-4 text-gray-400'>" . date('M j, Y g:i A', strtotime($row['reg_date'])) . "</td>";
+                                    $referred_to = $row['referred_to_department'] ?? '';
+                                    echo "<td class='p-4'><span class='text-cyan-300 font-medium'>" . htmlspecialchars($referred_to ?: '—') . "</span></td>";
                                     echo "<td class='p-4'><button type='button' onclick='openNotesModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-cyan-600 hover:bg-cyan-500 text-white px-3 py-2 rounded border border-cyan-600 text-xs transition'>Notes</button></td>";
                                     echo "<td class='p-4 text-right'>";
                                     if (!empty($row['counselling_completed'])) {
@@ -216,7 +223,7 @@ $counsellor_staff_list = $conn->query("
                                     echo "</tr>";
                                 }
                             } else {
-                                echo "<tr><td colspan='7' class='p-8 text-center text-gray-500'>No walk-ins or registrations (excluding interns). View <a href='interns.php' class='text-yellow-400 hover:underline'>Interns</a> for intern listings.</td></tr>";
+                                echo "<tr><td colspan='8' class='p-8 text-center text-gray-500'>No walk-ins or registrations (excluding interns). View <a href='interns.php' class='text-yellow-400 hover:underline'>Interns</a> for intern listings.</td></tr>";
                             }
                             ?>
                         </tbody>
@@ -476,8 +483,19 @@ $counsellor_staff_list = $conn->query("
                     var specialist = (n.specialist_name || '—').replace(/</g, '&lt;').replace(/>/g, '&gt;');
                     var referDept = (n.refer_to_department || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
                     var text = (n.note_text || '').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
-                    var referLine = referDept ? '<div class="text-cyan-400 text-sm mb-2">Refer to department: ' + referDept + '</div>' : '';
-                    html += '<div class="border border-gray-600 rounded-lg p-4 bg-gray-900/50"><div class="flex justify-between text-sm text-gray-400 mb-2"><span>' + dateStr + '</span><span>' + specialist + '</span></div>' + referLine + '<div class="text-gray-300 text-sm">' + (text || '—') + '</div></div>';
+                    var referLine = referDept ? '<div class="text-cyan-400 text-sm mb-2 font-medium">Referred to: ' + referDept + '</div>' : '';
+                    var formBlock = '';
+                    if (n.form_data && typeof n.form_data === 'object') {
+                        var fd = n.form_data;
+                        formBlock = '<div class="mt-3 pt-3 border-t border-gray-600 text-sm space-y-1">';
+                        if (fd.occupation) formBlock += '<div><span class="text-gray-500">Occupation:</span> ' + (fd.occupation + (fd.other_occupation ? ' (' + fd.other_occupation + ')' : '')).replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</div>';
+                        if (fd.department) formBlock += '<div><span class="text-gray-500">Target department:</span> ' + String(fd.department).replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</div>';
+                        if (fd.selected_package) formBlock += '<div><span class="text-gray-500">Package:</span> ' + String(fd.selected_package).replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</div>';
+                        if (fd.referred_to) formBlock += '<div><span class="text-cyan-400 font-medium">Referred to:</span> ' + String(fd.referred_to).replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</div>';
+                        if (fd.counsellor_remarks) formBlock += '<div class="text-gray-300 mt-1">' + String(fd.counsellor_remarks).replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>') + '</div>';
+                        formBlock += '</div>';
+                    }
+                    html += '<div class="border border-gray-600 rounded-lg p-4 bg-gray-900/50"><div class="flex justify-between text-sm text-gray-400 mb-2"><span>' + dateStr + '</span><span>' + specialist + '</span></div>' + referLine + '<div class="text-gray-300 text-sm">' + (text || '—') + '</div>' + formBlock + '</div>';
                 });
                 html += '</div>';
                 el.innerHTML = html;

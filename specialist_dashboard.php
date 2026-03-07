@@ -378,10 +378,7 @@ $conn->close();
                                         echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($cat) . "</td>";
                                         echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
                                         echo "<td class='p-4 text-right'>";
-                                        echo "<a href='view_profile.php?id=" . (int)$row['id'] . "' class='inline-block bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded border border-indigo-600 text-xs transition mr-2'>View Profile</a>";
-                                        echo "<button type='button' class='open-counsel-modal inline-block bg-cyan-600 hover:bg-cyan-500 text-white px-3 py-2 rounded border border-cyan-600 text-xs transition mr-2' data-reg-id='" . (int)$row['id'] . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "'>Notes</button>";
-                                        echo "<button type='button' class='open-counsel-modal inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition mr-2' data-reg-id='" . (int)$row['id'] . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "'>View Profile &amp; Counsel</button>";
-                                        echo "<button type='button' class='mark-counselling-complete inline-block bg-amber-600 hover:bg-amber-500 text-white px-3 py-2 rounded border border-amber-600 text-xs transition' data-reg-id='" . (int)$row['id'] . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "'>Mark counselling complete</button>";
+                                        echo "<a href='view_profile.php?id=" . (int)$row['id'] . "' class='inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition'>View Profile &amp; Counsel</a>";
                                         echo "</td></tr>";
                                     }
                                 } else {
@@ -599,26 +596,6 @@ $conn->close();
             });
         }
 
-        document.querySelectorAll('.mark-counselling-complete').forEach(function(btn) {
-            btn.addEventListener('click', function() {
-                var regId = this.getAttribute('data-reg-id');
-                var name = this.getAttribute('data-name') || 'Athlete';
-                if (!confirm('Mark counselling as complete for ' + name + '? The athlete will appear at the front desk (Proceed to pay). Front desk will send them to the department HOD after payment.')) return;
-                var fd = new FormData();
-                fd.append('registration_id', regId);
-                fetch('mark_counselling_complete.php', { method: 'POST', body: fd })
-                    .then(function(r) { return r.json(); })
-                    .then(function(data) {
-                        if (data.ok) {
-                            alert(data.message || 'Done.');
-                            window.location.reload();
-                        } else {
-                            alert(data.message || 'Could not update.');
-                        }
-                    })
-                    .catch(function() { alert('Request failed.'); });
-            });
-        });
     });
     </script>
 </body>

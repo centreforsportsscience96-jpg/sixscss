@@ -38,8 +38,11 @@ if ($tbl && $tbl->num_rows > 0) {
     if (!$col_ref || $col_ref->num_rows === 0) {
         $conn->query("ALTER TABLE counselling_notes ADD COLUMN refer_to_department VARCHAR(100) NULL AFTER note_text");
     }
+    $has_form = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'form_data'")->num_rows > 0;
+    $cols = "cn.id, cn.note_date, cn.note_text, cn.refer_to_department, cn.created_at";
+    if ($has_form) $cols .= ", cn.form_data";
     $stmt = $conn->prepare("
-        SELECT cn.id, cn.note_date, cn.note_text, cn.refer_to_department, cn.created_at, s.full_name AS specialist_name
+        SELECT $cols, s.full_name AS specialist_name
         FROM counselling_notes cn
         LEFT JOIN staff s ON s.staff_id = cn.staff_id
         WHERE cn.registration_id = ?
@@ -49,13 +52,17 @@ if ($tbl && $tbl->num_rows > 0) {
     $stmt->execute();
     $res = $stmt->get_result();
     while ($row = $res->fetch_assoc()) {
-        $notes[] = [
+        $note = [
             'note_date' => $row['note_date'],
             'note_text' => $row['note_text'] ?? '',
             'refer_to_department' => $row['refer_to_department'] ?? '',
             'specialist_name' => $row['specialist_name'] ?? '—',
             'created_at' => $row['created_at'],
         ];
+        if ($has_form && !empty($row['form_data'])) {
+            $note['form_data'] = is_string($row['form_data']) ? json_decode($row['form_data'], true) : $row['form_data'];
+        }
+        $notes[] = $note;
     }
     $stmt->close();
 }
