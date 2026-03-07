@@ -47,17 +47,19 @@ if (!$u || !$has_hod || empty($u['is_hod'])) {
 
 $hod_dept_id = $has_dept ? (int)($u['department_id'] ?? 0) : 0;
 
-$reg = $conn->query("SELECT id, allotted_department_id FROM registrations WHERE id = $registration_id AND LOWER(TRIM(COALESCE(category,''))) != 'intern' LIMIT 1");
+$reg = $conn->query("SELECT id, allotted_department_id, referred_to_department_id FROM registrations WHERE id = $registration_id AND LOWER(TRIM(COALESCE(category,''))) != 'intern' LIMIT 1");
 if (!$reg || $reg->num_rows === 0) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Registration not found']);
     exit;
 }
 $row = $reg->fetch_assoc();
-$reg_dept_id = (int)($row['allotted_department_id'] ?? 0);
-if ($reg_dept_id !== $hod_dept_id) {
+$reg_alloc_dept = (int)($row['allotted_department_id'] ?? 0);
+$reg_referred_dept = (int)($row['referred_to_department_id'] ?? 0);
+$belongs_to_hod = ($reg_alloc_dept === $hod_dept_id || $reg_referred_dept === $hod_dept_id);
+if (!$belongs_to_hod) {
     $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'Patient is not allocated to your department']);
+    echo json_encode(['ok' => false, 'message' => 'Patient is not allocated or referred to your department']);
     exit;
 }
 
@@ -85,7 +87,7 @@ if (preg_match('/^(\d{1,2}):(\d{2})/', $appointment_time, $m)) {
     $appointment_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
 }
 
-$upd = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ?, allotted_department_id = NULL WHERE id = ?");
+$upd = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ?, allotted_department_id = NULL, referred_to_department_id = NULL WHERE id = ?");
 $upd->bind_param("issi", $staff_id, $appointment_date, $appointment_time, $registration_id);
 $done = $upd->execute() && $upd->affected_rows > 0;
 $upd->close();

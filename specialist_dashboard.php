@@ -109,7 +109,7 @@ if ($has_counsellor_col && $staff_id !== null) {
     // No column or no staff_id: show empty list (Super Admin can assign later)
 }
 
-// --- HOD only: "Allocated to the Department" — registrations allocated to this department, not yet assigned to a specialist
+// --- HOD only: "Allocated to the Department" (Frontdesk-allocated + referred from counselling, not yet assigned to specialist)
 $dept_allocated_list = [];
 $hod_department_specialists = [];
 if ($is_hod && $hod_department_id > 0) {
@@ -117,11 +117,19 @@ if ($is_hod && $hod_department_id > 0) {
     if (!$cr_dept || $cr_dept->num_rows === 0) {
         $conn->query("ALTER TABLE registrations ADD COLUMN allotted_department_id INT NULL DEFAULT NULL");
     }
+    $cr_ref = $conn->query("SHOW COLUMNS FROM registrations LIKE 'referred_to_department_id'");
+    if (!$cr_ref || $cr_ref->num_rows === 0) {
+        $conn->query("ALTER TABLE registrations ADD COLUMN referred_to_department_id INT NULL DEFAULT NULL");
+    }
+    // Both: Frontdesk allocated to this dept OR referred from counselling to this dept; not yet assigned to a specialist
     $dept_alloc = $conn->query("
         SELECT r.* FROM registrations r
-        WHERE r.allotted_department_id = " . $hod_department_id . "
+        WHERE LOWER(TRIM(COALESCE(r.category,''))) != 'intern'
         AND (r.allotted_staff_id IS NULL OR r.allotted_staff_id = 0)
-        AND LOWER(TRIM(COALESCE(r.category,''))) != 'intern'
+        AND (
+            (r.allotted_department_id = " . $hod_department_id . ")
+            OR (r.referred_to_department_id = " . $hod_department_id . ")
+        )
         ORDER BY r.reg_date DESC
     ");
     if ($dept_alloc && $dept_alloc->num_rows > 0) {
@@ -250,7 +258,7 @@ $conn->close();
                     </div>
                 </div>
                 <?php if ($is_hod): ?>
-                <div class="flex gap-1 mb-4 border-b border-gray-700">
+                <div class="flex flex-wrap gap-1 mb-4 border-b border-gray-700">
                     <button type="button" id="patientTabAllotted" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition bg-green-600/20 border border-b-0 border-green-500/50 text-green-400" data-list="allotted">Athletes / Patients Allotted to You</button>
                     <button type="button" id="patientTabDept" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition text-gray-400 hover:text-white hover:bg-gray-700/50" data-list="dept">Allocated to the Department</button>
                 </div>
@@ -299,7 +307,7 @@ $conn->close();
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                     <div class="p-6 border-b border-gray-700">
                         <h2 class="text-lg font-bold">Allocated to the Department</h2>
-                        <p class="text-gray-400 text-sm mt-1">Patients allocated to <?php echo htmlspecialchars($hod_department_name); ?> by Frontdesk. Assign each to a specialist below.</p>
+                        <p class="text-gray-400 text-sm mt-1">Patients allocated to <?php echo htmlspecialchars($hod_department_name); ?> by Frontdesk or referred from counselling (counsellor selected your department). Assign each to a specialist below.</p>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
@@ -335,7 +343,7 @@ $conn->close();
                                         echo "</tr>";
                                     }
                                 } else {
-                                    echo "<tr><td colspan='5' class='p-8 text-center text-gray-500'>No patients allocated to the department. Frontdesk can allocate using &quot;Allocate to department only&quot; in Schedule appointment.</td></tr>";
+                                    echo "<tr><td colspan='5' class='p-8 text-center text-gray-500'>No patients allocated to the department. Frontdesk can allocate using &quot;Allocate to department only&quot; in Schedule appointment, or athletes appear here when a counsellor marks counselling complete with your department as &quot;Refer to department&quot;.</td></tr>";
                                 }
                                 ?>
                             </tbody>
@@ -603,7 +611,7 @@ $conn->close();
             btn.addEventListener('click', function() {
                 var regId = this.getAttribute('data-reg-id');
                 var name = this.getAttribute('data-name') || 'Athlete';
-                if (!confirm('Mark counselling as complete for ' + name + '? They will then appear at the front desk for session allotment.')) return;
+                if (!confirm('Mark counselling as complete for ' + name + '? If you selected a "Refer to department", they will appear on that department\'s HOD dashboard. At the front desk, "Proceed to pay" will appear.')) return;
                 var fd = new FormData();
                 fd.append('registration_id', regId);
                 fetch('mark_counselling_complete.php', { method: 'POST', body: fd })

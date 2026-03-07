@@ -36,7 +36,12 @@ if (!$cc || $cc->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN counselling_completed TINYINT(1) NOT NULL DEFAULT 0");
 }
 
-// 4. FETCH RECENT REGISTRATIONS — exclude interns; put "counselling done" first so front desk can allot for sessions
+// Ensure referred_to_department_id exists (referred athletes also show on HOD dashboard; front desk still shows them with Proceed to pay)
+$cr_ref = $conn->query("SHOW COLUMNS FROM registrations LIKE 'referred_to_department_id'");
+if (!$cr_ref || $cr_ref->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN referred_to_department_id INT NULL DEFAULT NULL");
+}
+// 4. FETCH RECENT REGISTRATIONS — exclude interns; counselling-complete (including referred to dept) show with Proceed to pay
 $recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern' ORDER BY COALESCE(counselling_completed, 0) DESC, reg_date DESC LIMIT 20");
 
 // Staff list for "Assign for counselling" dropdown: only specialists who are in office today (all specialists are counsellors)
