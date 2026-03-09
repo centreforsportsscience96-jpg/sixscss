@@ -49,6 +49,26 @@ if ($user_id > 0) {
     }
 }
 
+// For appointments page: load departments and athlete's current booking
+$departments = [];
+$my_booking_dept_name = null;
+if ($page === 'appointments') {
+    $dept_res = $conn->query("SELECT id, name FROM departments ORDER BY name");
+    if ($dept_res && $dept_res->num_rows > 0) {
+        while ($d = $dept_res->fetch_assoc()) $departments[] = $d;
+    }
+    if ($profile_data && !empty($profile_data['id'])) {
+        $aid = (int)$profile_data['id'];
+        $alloc = $conn->query("SELECT r.allotted_department_id, d.name FROM registrations r LEFT JOIN departments d ON d.id = r.allotted_department_id WHERE r.id = $aid AND (r.allotted_staff_id IS NULL OR r.allotted_staff_id = 0) LIMIT 1");
+        if ($alloc && $alloc->num_rows > 0) {
+            $arow = $alloc->fetch_assoc();
+            if (!empty($arow['allotted_department_id']) && !empty($arow['name'])) {
+                $my_booking_dept_name = $arow['name'];
+            }
+        }
+    }
+}
+
 $conn->close();
 
 $display_name = '';
@@ -202,12 +222,51 @@ if ($profile_data) {
                     <?php endif; ?>
                 </div>
             <?php elseif ($page === 'appointments'): ?>
-                <div class="max-w-2xl mx-auto">
-                    <div class="bg-gray-800 border border-gray-700 rounded-2xl p-12 text-center">
-                        <div class="w-20 h-20 rounded-full bg-orange-500/20 flex items-center justify-center text-4xl mx-auto mb-4">📅</div>
-                        <h2 class="text-xl font-bold text-white mb-2">Appointments</h2>
-                        <p class="text-gray-400">Content coming soon.</p>
-                    </div>
+                <div class="max-w-2xl mx-auto space-y-6">
+                    <?php if (isset($_GET['success']) && $_GET['success'] === '1'): ?>
+                        <div class="bg-green-500/20 border border-green-500/50 text-green-300 rounded-xl px-4 py-3 text-sm">
+                            Session booked. The department HOD will see you under &quot;Allocated to the Department&quot; and can assign you to a specialist.
+                        </div>
+                    <?php endif; ?>
+                    <?php if (!empty($_GET['error'])): ?>
+                        <div class="bg-red-500/20 border border-red-500/50 text-red-300 rounded-xl px-4 py-3 text-sm">
+                            <?php echo htmlspecialchars($_GET['error']); ?>
+                        </div>
+                    <?php endif; ?>
+
+                    <?php if (!$profile_data): ?>
+                        <div class="bg-gray-800 border border-gray-700 rounded-2xl p-12 text-center">
+                            <div class="w-20 h-20 rounded-full bg-orange-500/20 flex items-center justify-center text-4xl mx-auto mb-4">📅</div>
+                            <h2 class="text-xl font-bold text-white mb-2">Appointments</h2>
+                            <p class="text-gray-400">Your account is not linked to an athlete registration yet. Please register at the centre or ensure your login email matches your registration email to book sessions.</p>
+                        </div>
+                    <?php else: ?>
+                        <?php if ($my_booking_dept_name): ?>
+                            <div class="bg-amber-500/20 border border-amber-500/50 rounded-xl px-4 py-3 text-sm text-amber-200">
+                                <strong>Current booking:</strong> You are allocated to <strong><?php echo htmlspecialchars($my_booking_dept_name); ?></strong>. The department HOD will assign you to a specialist and you will see your appointment details here once assigned. Booking again will update your requested department.
+                            </div>
+                        <?php endif; ?>
+                        <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 md:p-8">
+                            <h2 class="text-xl font-bold text-white mb-2">Book a session</h2>
+                            <p class="text-gray-400 text-sm mb-6">Choose a department. Your request will appear under &quot;Allocated to the Department&quot; on that department&apos;s HOD dashboard (e.g. Physiotherapy, Strength &amp; Conditioning).</p>
+                            <form action="athlete_book_session.php" method="post" class="space-y-4">
+                                <div>
+                                    <label for="department_id" class="block text-sm font-medium text-gray-400 mb-2">Department</label>
+                                    <select id="department_id" name="department_id" required class="w-full bg-gray-700 border border-gray-600 text-white rounded-lg px-4 py-3 focus:border-orange-500 outline-none">
+                                        <option value="">— Select department —</option>
+                                        <?php foreach ($departments as $d): ?>
+                                        <option value="<?php echo (int)$d['id']; ?>"><?php echo htmlspecialchars($d['name']); ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <?php if (count($departments) === 0): ?>
+                                <p class="text-amber-400 text-sm">No departments are set up yet. Contact the centre to enable booking.</p>
+                                <?php else: ?>
+                                <button type="submit" class="w-full md:w-auto px-6 py-3 bg-orange-600 hover:bg-orange-500 text-white font-medium rounded-lg transition">Book session</button>
+                                <?php endif; ?>
+                            </form>
+                        </div>
+                    <?php endif; ?>
                 </div>
             <?php else: ?>
                 <div class="max-w-2xl mx-auto">
