@@ -1,0 +1,113 @@
+<?php
+session_start();
+header('Content-Type: application/json; charset=utf-8');
+
+if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
+    echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
+    exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    echo json_encode(['ok' => false, 'message' => 'Invalid method']);
+    exit;
+}
+
+$request_id = (int)($_POST['request_id'] ?? 0);
+$staff_id = (int)($_POST['staff_id'] ?? 0);
+if ($request_id <= 0 || $staff_id <= 0) {
+    echo json_encode(['ok' => false, 'message' => 'Missing request_id or staff_id']);
+    exit;
+}
+
+$user_id = (int)($_SESSION['user_id'] ?? 0);
+$servername = "localhost";
+$username = "ilitmysport_admin";
+$password = "CSSsixs@123";
+$dbname = "ilitmysport_sportdb";
+$conn = new mysqli($servername, $username, $password, $dbname);
+if ($conn->connect_error) {
+    echo json_encode(['ok' => false, 'message' => 'Database error']);
+    exit;
+}
+
+$has_hod = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'")->num_rows > 0;
+$has_dept = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'")->num_rows > 0;
+$stmt = $conn->prepare("SELECT is_hod, department_id FROM users WHERE id = ? AND role = 'Specialist'");
+$stmt->bind_param("i", $user_id);
+$stmt->execute();
+$u = $stmt->get_result()->fetch_assoc();
+$stmt->close();
+if (!$u || !$has_hod || empty($u['is_hod'])) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Only HOD can assign appointment requests']);
+    exit;
+}
+
+$hod_dept_id = $has_dept ? (int)($u['department_id'] ?? 0) : 0;
+
+$req = $conn->query("SELECT id, registration_id, department_id, requested_date, slot_start_time, slot_end_time, status FROM appointment_requests WHERE id = " . $request_id . " LIMIT 1");
+if (!$req || $req->num_rows === 0) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Request not found']);
+    exit;
+}
+$row = $req->fetch_assoc();
+if ($row['status'] !== 'pending') {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Request already assigned or cancelled']);
+    exit;
+}
+if ((int)$row['department_id'] !== $hod_dept_id) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'This request is not for your department']);
+    exit;
+}
+
+$staff_row = $conn->query("SELECT s.staff_id, u.department_id FROM staff s LEFT JOIN users u ON u.id = s.user_id AND u.role = 'Specialist' WHERE s.staff_id = " . $staff_id . " LIMIT 1");
+if (!$staff_row || $staff_row->num_rows === 0) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Invalid specialist']);
+    exit;
+}
+$s = $staff_row->fetch_assoc();
+if ((int)($s['department_id'] ?? 0) !== $hod_dept_id) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Specialist must be from your department']);
+    exit;
+}
+
+$registration_id = (int)$row['registration_id'];
+$appointment_date = $row['requested_date'];
+$appointment_time = $row['slot_start_time'];
+
+$conn->begin_transaction();
+try {
+    $upd1 = $conn->prepare("UPDATE appointment_requests SET assigned_staff_id = ?, status = 'assigned', assigned_at = NOW() WHERE id = ?");
+    $upd1->bind_param("ii", $staff_id, $request_id);
+    $upd1->execute();
+    $upd1->close();
+
+    foreach (['appointment_status', 'allotted_staff_id', 'appointment_date', 'appointment_time'] as $c) {
+        $r = $conn->query("SHOW COLUMNS FROM registrations LIKE '$c'");
+        if (!$r || $r->num_rows === 0) {
+            if ($c === 'appointment_status') $conn->query("ALTER TABLE registrations ADD COLUMN appointment_status VARCHAR(50) NULL DEFAULT NULL");
+            if ($c === 'allotted_staff_id') $conn->query("ALTER TABLE registrations ADD COLUMN allotted_staff_id INT NULL DEFAULT NULL");
+            if ($c === 'appointment_date') $conn->query("ALTER TABLE registrations ADD COLUMN appointment_date DATE NULL DEFAULT NULL");
+            if ($c === 'appointment_time') $conn->query("ALTER TABLE registrations ADD COLUMN appointment_time TIME NULL DEFAULT NULL");
+        }
+    }
+    $upd2 = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ? WHERE id = ?");
+    $upd2->bind_param("issi", $staff_id, $appointment_date, $appointment_time, $registration_id);
+    $upd2->execute();
+    $upd2->close();
+
+    $conn->commit();
+} catch (Exception $e) {
+    $conn->rollback();
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Update failed']);
+    exit;
+}
+$conn->close();
+echo json_encode(['ok' => true, 'message' => 'Specialist assigned. Athlete has been allotted to the selected specialist.']);
+?>

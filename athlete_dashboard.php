@@ -222,49 +222,130 @@ if ($profile_data) {
                     <?php endif; ?>
                 </div>
             <?php elseif ($page === 'appointments'): ?>
-                <div class="max-w-2xl mx-auto space-y-6">
-                    <?php if (isset($_GET['success']) && $_GET['success'] === '1'): ?>
-                        <div class="bg-green-500/20 border border-green-500/50 text-green-300 rounded-xl px-4 py-3 text-sm">
-                            Session booked. The department HOD will see you under &quot;Allocated to the Department&quot; and can assign you to a specialist.
+                <?php
+                $reg_id = $profile_data ? (int)($profile_data['id'] ?? 0) : 0;
+                $referred_dept_id = $profile_data ? (int)($profile_data['referred_to_department_id'] ?? 0) : 0;
+                $referred_dept_name = $profile_data ? trim($profile_data['referred_to_department'] ?? '') : '';
+                ?>
+                <div class="max-w-2xl mx-auto">
+                    <?php if ($reg_id > 0 && $referred_dept_id > 0 && $referred_dept_name !== ''): ?>
+                        <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
+                            <div class="p-6 border-b border-gray-700">
+                                <h2 class="text-xl font-bold text-white">Book an appointment</h2>
+                                <p class="text-gray-400 text-sm mt-1">You can only book with the department you were referred to by your counsellor.</p>
+                            </div>
+                            <div class="p-6 space-y-6">
+                                <div>
+                                    <label class="block text-gray-400 text-sm font-medium mb-1">Referred department</label>
+                                    <p class="text-white font-medium"><?php echo htmlspecialchars($referred_dept_name); ?></p>
+                                </div>
+                                <form id="appointmentRequestForm">
+                                    <input type="hidden" name="registration_id" value="<?php echo $reg_id; ?>">
+                                    <input type="hidden" name="department_id" value="<?php echo $referred_dept_id; ?>">
+                                    <div class="space-y-4">
+                                        <div>
+                                            <label for="apptDate" class="block text-gray-400 text-sm font-medium mb-1">Select date</label>
+                                            <input type="date" id="apptDate" name="requested_date" min="<?php echo date('Y-m-d'); ?>" class="w-full bg-gray-700 border border-gray-600 text-white px-4 py-2.5 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500" required>
+                                        </div>
+                                        <div id="slotSection" class="hidden">
+                                            <label for="apptSlot" class="block text-gray-400 text-sm font-medium mb-1">Select time slot</label>
+                                            <select id="apptSlot" name="slot" class="w-full bg-gray-700 border border-gray-600 text-white px-4 py-2.5 rounded-lg focus:ring-2 focus:ring-orange-500">
+                                                <option value="">— Choose time —</option>
+                                            </select>
+                                            <p id="slotHint" class="text-gray-500 text-xs mt-1"></p>
+                                        </div>
+                                        <div class="pt-2">
+                                            <button type="submit" id="apptSubmitBtn" class="w-full bg-orange-600 hover:bg-orange-500 text-white font-semibold py-3 px-4 rounded-lg transition disabled:opacity-50" disabled>Submit request</button>
+                                        </div>
+                                    </div>
+                                </form>
+                                <p id="apptMessage" class="text-sm hidden"></p>
+                            </div>
                         </div>
-                    <?php endif; ?>
-                    <?php if (!empty($_GET['error'])): ?>
-                        <div class="bg-red-500/20 border border-red-500/50 text-red-300 rounded-xl px-4 py-3 text-sm">
-                            <?php echo htmlspecialchars($_GET['error']); ?>
+                        <div class="mt-6 bg-gray-800 border border-gray-700 rounded-2xl p-6">
+                            <h3 class="font-bold text-white mb-2">Your appointment requests</h3>
+                            <p class="text-gray-400 text-sm">After you submit a request, the department HOD will assign a specialist. You can view your allotted appointment in your profile once it is confirmed.</p>
                         </div>
-                    <?php endif; ?>
+                        <script>
+                        (function() {
+                            var form = document.getElementById('appointmentRequestForm');
+                            var dateInput = document.getElementById('apptDate');
+                            var slotSelect = document.getElementById('apptSlot');
+                            var slotSection = document.getElementById('slotSection');
+                            var slotHint = document.getElementById('slotHint');
+                            var submitBtn = document.getElementById('apptSubmitBtn');
+                            var msgEl = document.getElementById('apptMessage');
+                            var deptId = form.querySelector('input[name="department_id"]').value;
+                            var regId = form.querySelector('input[name="registration_id"]').value;
 
-                    <?php if (!$profile_data): ?>
+                            function showMsg(text, isError) {
+                                msgEl.textContent = text;
+                                msgEl.className = 'text-sm ' + (isError ? 'text-red-400' : 'text-green-400');
+                                msgEl.classList.remove('hidden');
+                            }
+
+                            dateInput.addEventListener('change', function() {
+                                var d = this.value;
+                                if (!d) { slotSection.classList.add('hidden'); slotSelect.innerHTML = '<option value="">— Choose time —</option>'; submitBtn.disabled = true; return; }
+                                slotSelect.innerHTML = '<option value="">Loading…</option>';
+                                slotSection.classList.remove('hidden');
+                                fetch('get_appointment_slots.php?date=' + encodeURIComponent(d) + '&department_id=' + encodeURIComponent(deptId))
+                                    .then(function(r) { return r.json(); })
+                                    .then(function(data) {
+                                        slotSelect.innerHTML = '<option value="">— Choose time —</option>';
+                                        if (data.ok && data.slots && data.slots.length) {
+                                            data.slots.forEach(function(s) {
+                                                var opt = document.createElement('option');
+                                                opt.value = s.start + '|' + s.end;
+                                                opt.textContent = s.label;
+                                                slotSelect.appendChild(opt);
+                                            });
+                                            if (data.department && data.department.toLowerCase().indexOf('strength') !== -1) slotHint.textContent = '1-hour slots with 5-minute break (Strength & Conditioning).';
+                                            else slotHint.textContent = '30-minute slots with 5-minute break.';
+                                        } else {
+                                            slotSelect.innerHTML = '<option value="">No slots available</option>';
+                                        }
+                                        submitBtn.disabled = slotSelect.value === '';
+                                    })
+                                    .catch(function() { slotSelect.innerHTML = '<option value="">Error loading slots</option>'; submitBtn.disabled = true; });
+                            });
+
+                            slotSelect.addEventListener('change', function() { submitBtn.disabled = !this.value; });
+
+                            form.addEventListener('submit', function(e) {
+                                e.preventDefault();
+                                var slotVal = slotSelect.value;
+                                if (!slotVal) return;
+                                var parts = slotVal.split('|');
+                                var fd = new FormData();
+                                fd.append('registration_id', regId);
+                                fd.append('department_id', deptId);
+                                fd.append('requested_date', dateInput.value);
+                                fd.append('slot_start', parts[0]);
+                                fd.append('slot_end', parts[1] || parts[0]);
+                                submitBtn.disabled = true;
+                                fetch('submit_appointment_request.php', { method: 'POST', body: fd })
+                                    .then(function(r) { return r.json(); })
+                                    .then(function(data) {
+                                        if (data.ok) {
+                                            showMsg(data.message, false);
+                                            form.reset();
+                                            slotSection.classList.add('hidden');
+                                            slotSelect.innerHTML = '<option value="">— Choose time —</option>';
+                                        } else {
+                                            showMsg(data.message || 'Request failed.', true);
+                                        }
+                                        submitBtn.disabled = false;
+                                    })
+                                    .catch(function() { showMsg('Request failed.', true); submitBtn.disabled = false; });
+                            });
+                        })();
+                        </script>
+                    <?php else: ?>
                         <div class="bg-gray-800 border border-gray-700 rounded-2xl p-12 text-center">
                             <div class="w-20 h-20 rounded-full bg-orange-500/20 flex items-center justify-center text-4xl mx-auto mb-4">📅</div>
                             <h2 class="text-xl font-bold text-white mb-2">Appointments</h2>
-                            <p class="text-gray-400">Your account is not linked to an athlete registration yet. Please register at the centre or ensure your login email matches your registration email to book sessions.</p>
-                        </div>
-                    <?php else: ?>
-                        <?php if ($my_booking_dept_name): ?>
-                            <div class="bg-amber-500/20 border border-amber-500/50 rounded-xl px-4 py-3 text-sm text-amber-200">
-                                <strong>Current booking:</strong> You are allocated to <strong><?php echo htmlspecialchars($my_booking_dept_name); ?></strong>. The department HOD will assign you to a specialist and you will see your appointment details here once assigned. Booking again will update your requested department.
-                            </div>
-                        <?php endif; ?>
-                        <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 md:p-8">
-                            <h2 class="text-xl font-bold text-white mb-2">Book a session</h2>
-                            <p class="text-gray-400 text-sm mb-6">Choose a department. Your request will appear under &quot;Allocated to the Department&quot; on that department&apos;s HOD dashboard (e.g. Physiotherapy, Strength &amp; Conditioning).</p>
-                            <form action="athlete_book_session.php" method="post" class="space-y-4">
-                                <div>
-                                    <label for="department_id" class="block text-sm font-medium text-gray-400 mb-2">Department</label>
-                                    <select id="department_id" name="department_id" required class="w-full bg-gray-700 border border-gray-600 text-white rounded-lg px-4 py-3 focus:border-orange-500 outline-none">
-                                        <option value="">— Select department —</option>
-                                        <?php foreach ($departments as $d): ?>
-                                        <option value="<?php echo (int)$d['id']; ?>"><?php echo htmlspecialchars($d['name']); ?></option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                </div>
-                                <?php if (count($departments) === 0): ?>
-                                <p class="text-amber-400 text-sm">No departments are set up yet. Contact the centre to enable booking.</p>
-                                <?php else: ?>
-                                <button type="submit" class="w-full md:w-auto px-6 py-3 bg-orange-600 hover:bg-orange-500 text-white font-medium rounded-lg transition">Book session</button>
-                                <?php endif; ?>
-                            </form>
+                            <p class="text-gray-400">You have not been referred to a department yet. Please complete counselling with your specialist first; then you can book an appointment here.</p>
                         </div>
                     <?php endif; ?>
                 </div>

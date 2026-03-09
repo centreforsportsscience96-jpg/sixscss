@@ -77,6 +77,30 @@ if ($user_id > 0) {
         }
     }
 }
+if ($staff_id === null && $user_id > 0) {
+    $stmt = $conn->prepare("SELECT staff_id FROM staff WHERE user_id = ? LIMIT 1");
+    if ($stmt) {
+        $stmt->bind_param("i", $user_id);
+        $stmt->execute();
+        $r = $stmt->get_result();
+        if ($r && $row = $r->fetch_assoc()) {
+            $staff_id = (int)$row['staff_id'];
+        }
+        $stmt->close();
+    }
+}
+if ($staff_id === null && $user_id > 0) {
+    $stmt = $conn->prepare("SELECT staff_id FROM staff WHERE user_id = ? LIMIT 1");
+    if ($stmt) {
+        $stmt->bind_param("i", $user_id);
+        $stmt->execute();
+        $r = $stmt->get_result();
+        if ($r && $row = $r->fetch_assoc()) {
+            $staff_id = (int)$row['staff_id'];
+        }
+        $stmt->close();
+    }
+}
 
 $stmt = $conn->prepare("INSERT INTO counselling_notes (registration_id, staff_id, note_date, note_text, refer_to_department) VALUES (?, ?, ?, ?, ?)");
 if (!$stmt) {

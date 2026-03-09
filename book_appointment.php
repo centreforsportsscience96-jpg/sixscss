@@ -53,7 +53,40 @@ if (preg_match('/^(\d{1,2}):(\d{2})/', $appointment_time, $m)) {
     $appointment_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
 }
 
+<<<<<<< Updated upstream
+<<<<<<< Updated upstream
 // Session allotment only (front desk uses Scheduler after counselling is complete — then athlete shows in Specialist tab)
+=======
+=======
+>>>>>>> Stashed changes
+// Only allow assigning to Specialists/Counsellors who have marked attendance as "In Office" today
+$today = date('Y-m-d');
+$attendance_table = $conn->query("SHOW TABLES LIKE 'specialist_attendance'");
+if ($attendance_table && $attendance_table->num_rows > 0) {
+    $check = $conn->prepare("
+        SELECT 1 FROM staff st
+        INNER JOIN users u ON u.id = st.user_id AND u.role = 'Specialist'
+        INNER JOIN specialist_attendance a ON a.user_id = u.id AND a.attendance_date = ? AND a.start_type = 'in_office' AND a.end_ts IS NULL
+        WHERE st.staff_id = ?
+    ");
+    if ($check) {
+        $check->bind_param("si", $today, $staff_id);
+        $check->execute();
+        $check_res = $check->get_result();
+        if (!$check_res || $check_res->num_rows === 0) {
+            $check->close();
+            $conn->close();
+            echo json_encode(['ok' => false, 'message' => 'This Specialist/Counsellor is not marked In Office today. Assignments are only allowed for staff who have marked their attendance as In Office.']);
+            exit;
+        }
+        $check->close();
+    }
+}
+
+<<<<<<< Updated upstream
+>>>>>>> Stashed changes
+=======
+>>>>>>> Stashed changes
 $stmt = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ? WHERE id = ?");
 if (!$stmt) {
     $conn->close();

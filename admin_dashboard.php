@@ -18,6 +18,12 @@ $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 
+// Ensure counselling_status column exists for Front Desk flow
+$cr_cs = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_status'");
+if (!$cr_cs || $cr_cs->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN counselling_status VARCHAR(32) NULL DEFAULT NULL");
+}
+
 // 3. FETCH QUICK STATS
 // UPDATED: Now counts BOTH 'athlete' and 'special_athlete'
 $athlete_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category IN ('athlete', 'special_athlete')")->fetch_row()[0] ?? 0;
@@ -173,8 +179,16 @@ $counsellor_staff_list = $conn->query("
                                 <th class="p-4 font-medium">Purpose/Sport</th>
                                 <th class="p-4 font-medium">Contact</th>
                                 <th class="p-4 font-medium">Date Registered</th>
+<<<<<<< Updated upstream
+<<<<<<< Updated upstream
                                 <th class="p-4 font-medium">Referred to</th>
                                 <th class="p-4 font-medium">Notes</th>
+=======
+                                <th class="p-4 font-medium">Counselling Status</th>
+>>>>>>> Stashed changes
+=======
+                                <th class="p-4 font-medium">Counselling Status</th>
+>>>>>>> Stashed changes
                                 <th class="p-4 font-medium text-right">Action</th>
                             </tr>
                         </thead>
@@ -199,12 +213,18 @@ $counsellor_staff_list = $conn->query("
                                     // Format Category text to look nice (e.g. "Special_athlete" -> "Special Athlete")
                                     $display_category = ucwords(str_replace('_', ' ', $row['category']));
 
-                                    echo "<tr class='hover:bg-gray-700/50 transition'>";
+                                    $counselling_status = $row['counselling_status'] ?? '';
+                                    $has_counsellor = !empty($row['counsellor_staff_id']);
+                                    $is_completed = ($counselling_status === 'completed');
+
+                                    echo "<tr class='hover:bg-gray-700/50 transition' id='row-" . (int)$row['id'] . "'>";
                                     echo "<td class='p-4 font-bold text-white'>" . htmlspecialchars($row['full_name']) . "</td>";
                                     echo "<td class='p-4'><span class='px-3 py-1 rounded-full text-xs font-medium border " . $badge . "'>" . $display_category . "</span></td>";
                                     echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($purpose) . "</td>";
                                     echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($row['phone']) . "</td>";
                                     echo "<td class='p-4 text-gray-400'>" . date('M j, Y g:i A', strtotime($row['reg_date'])) . "</td>";
+<<<<<<< Updated upstream
+<<<<<<< Updated upstream
                                     $referred_to = $row['referred_to_department'] ?? '';
                                     echo "<td class='p-4'><span class='text-cyan-300 font-medium'>" . htmlspecialchars($referred_to ?: '—') . "</span></td>";
                                     echo "<td class='p-4'><button type='button' onclick='openNotesModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-cyan-600 hover:bg-cyan-500 text-white px-3 py-2 rounded border border-cyan-600 text-xs transition'>Notes</button></td>";
@@ -224,11 +244,53 @@ $counsellor_staff_list = $conn->query("
                                         echo "<button type='button' onclick='openCounsellorModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded border border-indigo-600 text-xs transition shadow mr-2'>Assign for counselling</button>";
                                         echo "<button type='button' onclick='openScheduleModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-gray-600 hover:bg-gray-500 text-white px-3 py-2 rounded border border-gray-600 text-xs transition shadow' title='Use after counselling is complete'>Scheduler</button>";
                                     }
+=======
+                                    echo "<td class='p-4'>";
+                                    if ($is_completed) {
+                                        echo "<span class='text-green-400 font-medium'>Completed</span>";
+                                    } elseif ($has_counsellor) {
+                                        echo "<span class='text-indigo-400 font-medium'>Assigned to Counsellor</span>";
+                                    } else {
+                                        echo "<span class='text-gray-500'>—</span>";
+                                    }
+                                    echo "</td>";
+                                    echo "<td class='p-4 text-right'>";
+=======
+                                    echo "<td class='p-4'>";
+                                    if ($is_completed) {
+                                        echo "<span class='text-green-400 font-medium'>Completed</span>";
+                                    } elseif ($has_counsellor) {
+                                        echo "<span class='text-indigo-400 font-medium'>Assigned to Counsellor</span>";
+                                    } else {
+                                        echo "<span class='text-gray-500'>—</span>";
+                                    }
+                                    echo "</td>";
+                                    echo "<td class='p-4 text-right'>";
+>>>>>>> Stashed changes
+                                    if ($has_counsellor) {
+                                        echo "<button type='button' onclick='openViewNotesModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-amber-600 hover:bg-amber-500 text-white px-3 py-2 rounded border border-amber-600 text-xs transition shadow mr-1'>View notes</button> ";
+                                    }
+                                    if ($is_completed) {
+                                        echo "<button type='button' onclick='openPayModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition shadow'>Pay</button> ";
+                                    }
+                                    if (!$has_counsellor) {
+                                        echo "<button type='button' onclick='openAssignCounsellorModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded border border-indigo-600 text-xs transition shadow'>Assign to Counsellor</button> ";
+                                    }
+                                    echo "<button type='button' onclick='openScheduleModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded border border-blue-600 text-xs transition shadow'>Scheduler</button>";
+>>>>>>> Stashed changes
                                     echo "</td>";
                                     echo "</tr>";
                                 }
                             } else {
+<<<<<<< Updated upstream
+<<<<<<< Updated upstream
                                 echo "<tr><td colspan='8' class='p-8 text-center text-gray-500'>No walk-ins or registrations (excluding interns). View <a href='interns.php' class='text-yellow-400 hover:underline'>Interns</a> for intern listings.</td></tr>";
+=======
+                                echo "<tr><td colspan='7' class='p-8 text-center text-gray-500'>No walk-ins or registrations (excluding interns). View <a href='interns.php' class='text-yellow-400 hover:underline'>Interns</a> for intern listings.</td></tr>";
+>>>>>>> Stashed changes
+=======
+                                echo "<tr><td colspan='7' class='p-8 text-center text-gray-500'>No walk-ins or registrations (excluding interns). View <a href='interns.php' class='text-yellow-400 hover:underline'>Interns</a> for intern listings.</td></tr>";
+>>>>>>> Stashed changes
                             }
                             ?>
                         </tbody>
@@ -266,7 +328,7 @@ $counsellor_staff_list = $conn->query("
                             <button type="button" id="allocateToDeptBtn" class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white transition">Allocate to department only</button>
                         </div>
                         <div id="inOfficeSection" class="hidden">
-                            <label class="block text-sm font-medium text-gray-400 mb-2">In office (click to select)</label>
+                            <label class="block text-sm font-medium text-gray-400 mb-2">Specialists / Counsellors in office today (click to select)</label>
                             <div id="inOfficeList" class="space-y-2 max-h-40 overflow-y-auto rounded-lg border border-gray-600 p-2 bg-gray-900/50"></div>
                             <p id="inOfficeNone" class="text-gray-500 text-sm mt-2 hidden">No one in office in this department today. In <a href="manage_staff.php" target="_blank" class="text-blue-400 hover:underline">Manage Staff</a>, link each specialist to their login account (Link to login), then have them mark &quot;In Office&quot; in My Attendance.</p>
                         </div>
@@ -286,6 +348,8 @@ $counsellor_staff_list = $conn->query("
             </div>
         </div>
 
+<<<<<<< Updated upstream
+<<<<<<< Updated upstream
         <!-- Assign for counselling modal -->
         <div id="counsellorModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
             <div class="flex min-h-full items-center justify-center p-4">
@@ -315,11 +379,40 @@ $counsellor_staff_list = $conn->query("
                     <div class="p-6 border-t border-gray-700 flex justify-end gap-2">
                         <button type="button" onclick="closeCounsellorModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Cancel</button>
                         <button type="button" id="assignCounsellorBtn" onclick="assignCounsellor()" class="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 transition">Assign</button>
+=======
+=======
+>>>>>>> Stashed changes
+        <!-- Assign to Counsellor modal -->
+        <div id="assignCounsellorModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
+            <div class="flex min-h-full items-center justify-center p-4">
+                <div class="fixed inset-0 bg-black/60" onclick="closeAssignCounsellorModal()"></div>
+                <div class="relative bg-gray-800 border border-gray-600 rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+                    <div class="p-6 border-b border-gray-700">
+                        <h3 class="text-xl font-bold">Assign to Counsellor</h3>
+                        <p id="assignCounsellorRegName" class="text-gray-400 text-sm mt-1"></p>
+                    </div>
+                    <div class="p-6 space-y-4">
+                        <p class="text-gray-400 text-sm">Only <strong class="text-green-400">Specialists and Counsellors</strong> who have marked their attendance as <strong class="text-green-400">In Office</strong> today are shown. The assigned case will appear on the selected person’s dashboard.</p>
+                        <label class="block text-sm font-medium text-gray-400 mb-2">Select Specialist / Counsellor (in office today)</label>
+                        <select id="assignCounsellorSelect" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2.5 text-white focus:border-indigo-500 outline-none">
+                            <option value="">— Select Specialist / Counsellor —</option>
+                        </select>
+                        <p id="assignCounsellorNone" class="text-gray-500 text-sm mt-2 hidden">No one in office today. Ask Specialists/Counsellors to mark &quot;In Office&quot; in My Attendance.</p>
+                    </div>
+                    <div class="p-6 border-t border-gray-700 flex justify-end gap-2">
+                        <button type="button" onclick="closeAssignCounsellorModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Cancel</button>
+                        <button type="button" id="assignCounsellorBtn" onclick="submitAssignCounsellor()" disabled class="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 transition disabled:opacity-50 disabled:cursor-not-allowed">Assign</button>
+<<<<<<< Updated upstream
+>>>>>>> Stashed changes
+=======
+>>>>>>> Stashed changes
                     </div>
                 </div>
             </div>
         </div>
 
+<<<<<<< Updated upstream
+<<<<<<< Updated upstream
         <!-- Complete payment modal (dummy payment for testing) -->
         <div id="paymentModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
             <div class="flex min-h-full items-center justify-center p-4">
@@ -386,6 +479,65 @@ $counsellor_staff_list = $conn->query("
                     </div>
                     <div class="p-4 border-t border-gray-700">
                         <button type="button" onclick="closeNotesModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Close</button>
+=======
+=======
+>>>>>>> Stashed changes
+        <!-- Pay modal (process payment for completed counselling) -->
+        <div id="payModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
+            <div class="flex min-h-full items-center justify-center p-4">
+                <div class="fixed inset-0 bg-black/60" onclick="closePayModal()"></div>
+                <div class="relative bg-gray-800 border border-gray-600 rounded-2xl shadow-xl w-full max-w-md">
+                    <div class="p-6 border-b border-gray-700">
+                        <h3 class="text-xl font-bold">Process Payment</h3>
+                        <p id="payRegName" class="text-gray-400 text-sm mt-1"></p>
+                    </div>
+                    <form id="payForm" class="p-6 space-y-4">
+                        <input type="hidden" name="registration_id" id="payRegId" value="">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-400 mb-1">Amount paid</label>
+                            <input type="text" name="amount_paid" id="payAmount" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white" placeholder="e.g. 500" required>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-400 mb-1">Payment mode</label>
+                            <select name="payment_mode" id="payMode" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                                <option value="Cash">Cash</option>
+                                <option value="Online payment">Online payment</option>
+                                <option value="Card">Card</option>
+                                <option value="UPI">UPI</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                        <div id="payUtrWrap" class="hidden">
+                            <label class="block text-sm font-medium text-gray-400 mb-1">UTR / Reference</label>
+                            <input type="text" name="utr_no" id="payUtr" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white" placeholder="Optional">
+                        </div>
+                    </form>
+                    <div class="p-6 border-t border-gray-700 flex justify-end gap-2">
+                        <button type="button" onclick="closePayModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Cancel</button>
+                        <button type="button" onclick="submitPayment()" class="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-500 transition">Save Payment</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Case details & Counsellor notes modal -->
+        <div id="viewNotesModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
+            <div class="flex min-h-full items-center justify-center p-4">
+                <div class="fixed inset-0 bg-black/60" onclick="closeViewNotesModal()"></div>
+                <div class="relative bg-gray-800 border border-gray-600 rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+                    <div class="p-6 border-b border-gray-700 flex-shrink-0">
+                        <h3 class="text-xl font-bold">Case details &amp; Counsellor notes</h3>
+                        <p id="viewNotesRegName" class="text-gray-400 text-sm mt-1"></p>
+                    </div>
+                    <div id="viewNotesContent" class="p-6 overflow-y-auto flex-1 min-h-0">
+                        <p class="text-gray-500">Loading…</p>
+                    </div>
+                    <div class="p-6 border-t border-gray-700 flex-shrink-0">
+                        <button type="button" onclick="closeViewNotesModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Close</button>
+<<<<<<< Updated upstream
+>>>>>>> Stashed changes
+=======
+>>>>>>> Stashed changes
                     </div>
                 </div>
             </div>
@@ -398,6 +550,157 @@ $counsellor_staff_list = $conn->query("
     var scheduleStaffId = 0;
     var scheduleStaffName = '';
     var scheduleTime = '';
+    var assignCounsellorRegId = 0;
+
+    function openAssignCounsellorModal(regId, regName) {
+        assignCounsellorRegId = regId;
+        document.getElementById('assignCounsellorRegName').textContent = regName || ('Registration #' + regId);
+        var sel = document.getElementById('assignCounsellorSelect');
+        sel.innerHTML = '<option value="">— Select Specialist / Counsellor —</option>';
+        document.getElementById('assignCounsellorNone').classList.add('hidden');
+        document.getElementById('assignCounsellorBtn').disabled = true;
+        document.getElementById('assignCounsellorModal').classList.remove('hidden');
+        fetch('get_in_office_counsellors.php')
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.ok && data.counsellors && data.counsellors.length > 0) {
+                    data.counsellors.forEach(function(c) {
+                        var opt = document.createElement('option');
+                        opt.value = c.staff_id;
+                        opt.textContent = c.full_name + (c.department ? ' (' + c.department + ')' : '');
+                        sel.appendChild(opt);
+                    });
+                } else {
+                    document.getElementById('assignCounsellorNone').classList.remove('hidden');
+                }
+            })
+            .catch(function() { document.getElementById('assignCounsellorNone').classList.remove('hidden'); });
+    }
+    function closeAssignCounsellorModal() {
+        document.getElementById('assignCounsellorModal').classList.add('hidden');
+    }
+    document.getElementById('assignCounsellorSelect').addEventListener('change', function() {
+        document.getElementById('assignCounsellorBtn').disabled = !this.value;
+    });
+    function submitAssignCounsellor() {
+        var staffId = document.getElementById('assignCounsellorSelect').value;
+        if (assignCounsellorRegId <= 0 || !staffId) return;
+        var fd = new FormData();
+        fd.append('registration_id', assignCounsellorRegId);
+        fd.append('counsellor_staff_id', staffId);
+        fetch('assign_counsellor.php', { method: 'POST', body: fd })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.ok) {
+                    closeAssignCounsellorModal();
+                    alert('Assigned. The case will now appear on the selected Specialist/Counsellor\'s dashboard for them to review and proceed with the session.');
+                    window.location.reload();
+                } else {
+                    alert(data.message || 'Could not assign.');
+                }
+            })
+            .catch(function() { alert('Request failed.'); });
+    }
+
+    function openPayModal(regId, regName) {
+        document.getElementById('payRegId').value = regId;
+        document.getElementById('payRegName').textContent = regName || ('Registration #' + regId);
+        document.getElementById('payAmount').value = '';
+        document.getElementById('payMode').value = 'Cash';
+        document.getElementById('payUtr').value = '';
+        document.getElementById('payUtrWrap').classList.add('hidden');
+        document.getElementById('payModal').classList.remove('hidden');
+    }
+    function closePayModal() {
+        document.getElementById('payModal').classList.add('hidden');
+    }
+    var payModeEl = document.getElementById('payMode');
+    if (payModeEl) payModeEl.addEventListener('change', function() {
+        document.getElementById('payUtrWrap').classList.toggle('hidden', this.value !== 'Online payment');
+    });
+    function submitPayment() {
+        var regId = document.getElementById('payRegId').value;
+        var amount = document.getElementById('payAmount').value.trim();
+        if (!regId || !amount) { alert('Please enter amount.'); return; }
+        var fd = new FormData(document.getElementById('payForm'));
+        fetch('process_payment.php', { method: 'POST', body: fd })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.ok) {
+                    closePayModal();
+                    window.location.reload();
+                } else {
+                    alert(data.message || 'Could not save payment.');
+                }
+            })
+            .catch(function() { alert('Request failed.'); });
+    }
+
+    function openViewNotesModal(regId, regName) {
+        document.getElementById('viewNotesRegName').textContent = regName || ('Registration #' + regId);
+        document.getElementById('viewNotesContent').innerHTML = '<p class="text-gray-500">Loading…</p>';
+        document.getElementById('viewNotesModal').classList.remove('hidden');
+        fetch('get_counselling_notes.php?registration_id=' + encodeURIComponent(regId))
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                var el = document.getElementById('viewNotesContent');
+                if (!data.ok) {
+                    el.innerHTML = '<p class="text-red-400">' + (data.message || 'Could not load.') + '</p>';
+                    return;
+                }
+                var c = data.case;
+                var status = c.counselling_status === 'completed' ? 'Completed' : (c.counselling_status === 'assigned_to_counsellor' ? 'Assigned to Counsellor' : '—');
+                var html = '<div class="space-y-6">';
+                html += '<div class="bg-gray-900/50 rounded-xl p-4 border border-gray-700"><h4 class="text-sm font-bold text-gray-400 uppercase tracking-wider mb-3">Case details</h4>';
+                html += '<div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">';
+                html += '<div><span class="text-gray-500">Name</span><br><span class="text-white font-medium">' + escapeHtml(c.full_name || '—') + '</span></div>';
+                html += '<div><span class="text-gray-500">Category</span><br><span class="text-white">' + escapeHtml((c.category || '—').replace(/_/g, ' ')) + '</span></div>';
+                html += '<div><span class="text-gray-500">Phone</span><br><span class="text-white">' + escapeHtml(c.phone || '—') + '</span></div>';
+                html += '<div><span class="text-gray-500">Email</span><br><span class="text-white">' + escapeHtml(c.email || '—') + '</span></div>';
+                html += '<div><span class="text-gray-500">Registered</span><br><span class="text-white">' + (c.reg_date ? formatDate(c.reg_date) : '—') + '</span></div>';
+                html += '<div><span class="text-gray-500">Counselling status</span><br><span class="' + (status === 'Completed' ? 'text-green-400' : 'text-indigo-400') + ' font-medium">' + status + '</span></div>';
+                if (c.counsellor_name) html += '<div><span class="text-gray-500">Counsellor</span><br><span class="text-white">' + escapeHtml(c.counsellor_name) + '</span></div>';
+                if (c.visit_purpose || c.sport_type) html += '<div class="md:col-span-2"><span class="text-gray-500">Purpose / Sport</span><br><span class="text-white">' + escapeHtml([c.sport_type, c.visit_purpose].filter(Boolean).join(' – ') || '—') + '</span></div>';
+                html += '</div></div>';
+                html += '<div class="bg-gray-900/50 rounded-xl p-4 border border-gray-700"><h4 class="text-sm font-bold text-gray-400 uppercase tracking-wider mb-3">Counsellor notes</h4>';
+                if (data.notes && data.notes.length > 0) {
+                    html += '<div class="space-y-4">';
+                    data.notes.forEach(function(n) {
+                        html += '<div class="border-l-2 border-amber-500/50 pl-3 py-1">';
+                        html += '<p class="text-xs text-gray-500">' + (n.note_date ? formatDate(n.note_date) : '') + (n.created_at ? ' · ' + formatDateTime(n.created_at) : '') + '</p>';
+                        html += '<p class="text-gray-300 text-sm mt-1 whitespace-pre-wrap">' + escapeHtml(n.note_text || '—') + '</p>';
+                        html += '</div>';
+                    });
+                    html += '</div>';
+                } else {
+                    html += '<p class="text-gray-500">No notes saved yet for this case.</p>';
+                }
+                html += '</div></div>';
+                el.innerHTML = html;
+            })
+            .catch(function() {
+                document.getElementById('viewNotesContent').innerHTML = '<p class="text-red-400">Request failed.</p>';
+            });
+    }
+    function closeViewNotesModal() {
+        document.getElementById('viewNotesModal').classList.add('hidden');
+    }
+    function escapeHtml(s) {
+        if (s == null) return '';
+        var d = document.createElement('div');
+        d.textContent = s;
+        return d.innerHTML;
+    }
+    function formatDate(str) {
+        if (!str) return '—';
+        var d = new Date(str);
+        return isNaN(d.getTime()) ? str : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+    function formatDateTime(str) {
+        if (!str) return '';
+        var d = new Date(str);
+        return isNaN(d.getTime()) ? str : d.toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' });
+    }
 
     function openScheduleModal(regId, regName) {
         scheduleRegId = regId;
