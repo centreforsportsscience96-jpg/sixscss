@@ -74,6 +74,30 @@ $stmt->bind_param("issi", $staff_id, $counselling_date, $counselling_time, $regi
 $stmt->execute();
 $affected = $conn->affected_rows;
 $stmt->close();
+
+// Record counselling session allocation in session_allocations (run session_allocations_table.sql once if table missing)
+if ($affected > 0) {
+    $conn->query("CREATE TABLE IF NOT EXISTS session_allocations (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        registration_id INT NOT NULL,
+        staff_id INT NOT NULL,
+        session_type VARCHAR(20) NOT NULL DEFAULT 'counselling',
+        scheduled_date DATE NOT NULL,
+        scheduled_time TIME NULL,
+        status VARCHAR(30) NOT NULL DEFAULT 'scheduled',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_registration (registration_id),
+        INDEX idx_staff (staff_id),
+        INDEX idx_scheduled (scheduled_date, scheduled_time)
+    )");
+    $ins = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, session_type, scheduled_date, scheduled_time, status) VALUES (?, ?, 'counselling', ?, ?, 'scheduled')");
+    if ($ins) {
+        $ins->bind_param("iiss", $registration_id, $staff_id, $counselling_date, $counselling_time);
+        $ins->execute();
+        $ins->close();
+    }
+}
 $conn->close();
 
 if ($affected === 0) {

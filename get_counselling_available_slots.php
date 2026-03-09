@@ -69,7 +69,7 @@ for ($mins = $start_mins; $mins + $session_mins <= $end_limit_mins; $mins += $in
     $end_str = sprintf('%02d:%02d', $eh, $em);
 
     if (in_array($start_str, $booked_starts)) continue;
-    if ($is_today && $now_hm !== null && $end_str <= $now_hm) continue;
+    if ($is_today && $now_hm !== null && $start_str <= $now_hm) continue;
 
     $slots[] = [
         'start' => $start_str,

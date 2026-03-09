@@ -77,6 +77,11 @@ if (($att_row['start_type'] ?? '') !== 'in_office') {
     exit;
 }
 
+// When date is today, only show slots that start after current time
+$today = date('Y-m-d');
+$is_today = ($date === $today);
+$now_hm = $is_today ? date('H:i') : null;
+
 // Department slot rules: Strength & Conditioning = 1hr + 5min; others = 30min + 5min. 9:00–19:00
 $dept = $conn->query("SELECT name FROM departments WHERE id = " . $department_id . " LIMIT 1");
 $dept_name = ($dept && $dept->num_rows > 0) ? $dept->fetch_assoc()['name'] : '';
@@ -91,6 +96,10 @@ while ($t + $slot_duration_min <= $end) {
     $h1 = floor($t / 60);
     $m1 = $t % 60;
     $slot_start = sprintf('%02d:%02d', $h1, $m1);
+    if ($is_today && $now_hm !== null && $slot_start <= $now_hm) {
+        $t += $slot_duration_min + $break_min;
+        continue;
+    }
     $t += $slot_duration_min;
     $h2 = floor($t / 60);
     $m2 = $t % 60;

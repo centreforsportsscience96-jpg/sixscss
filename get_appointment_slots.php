@@ -25,6 +25,8 @@ if ($date < $today) {
     echo json_encode(['ok' => false, 'message' => 'Date must be today or in the future']);
     exit;
 }
+$is_today = ($date === $today);
+$now_hm = $is_today ? date('H:i') : null;
 
 $servername = "localhost";
 $username = "ilitmysport_admin";
@@ -58,6 +60,10 @@ while ($t + $slot_duration_min <= $end) {
     $h1 = floor($t / 60);
     $m1 = $t % 60;
     $slot_start = sprintf('%02d:%02d', $h1, $m1);
+    if ($is_today && $now_hm !== null && $slot_start <= $now_hm) {
+        $t += $slot_duration_min + $break_min;
+        continue;
+    }
     $t += $slot_duration_min;
     $h2 = floor($t / 60);
     $m2 = $t % 60;

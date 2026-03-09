@@ -57,6 +57,11 @@ if ($has_date && $has_time) {
     }
 }
 
+// When date is today, only show slots that start after current time
+$today = date('Y-m-d');
+$is_today = ($date === $today);
+$now_hm = $is_today ? date('H:i') : null;
+
 // Apply same slot logic for every specialist: 30-min session + 5-min break, 9:00 AM to 7:05 PM
 $slots = [];
 $session_mins = 30;
@@ -68,6 +73,7 @@ for ($mins = $start_mins; $mins + $session_mins <= $end_limit_mins; $mins += $in
     $h = (int) floor($mins / 60);
     $m = $mins % 60;
     $timeStr = sprintf('%02d:%02d', $h, $m);
+    if ($is_today && $now_hm !== null && $timeStr <= $now_hm) continue;
     $end_mins = $mins + $session_mins;
     $eh = (int) floor($end_mins / 60);
     $em = $end_mins % 60;

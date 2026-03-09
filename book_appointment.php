@@ -53,12 +53,6 @@ if (preg_match('/^(\d{1,2}):(\d{2})/', $appointment_time, $m)) {
     $appointment_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
 }
 
-<<<<<<< Updated upstream
-<<<<<<< Updated upstream
-// Session allotment only (front desk uses Scheduler after counselling is complete — then athlete shows in Specialist tab)
-=======
-=======
->>>>>>> Stashed changes
 // Only allow assigning to Specialists/Counsellors who have marked attendance as "In Office" today
 $today = date('Y-m-d');
 $attendance_table = $conn->query("SHOW TABLES LIKE 'specialist_attendance'");
@@ -83,10 +77,6 @@ if ($attendance_table && $attendance_table->num_rows > 0) {
     }
 }
 
-<<<<<<< Updated upstream
->>>>>>> Stashed changes
-=======
->>>>>>> Stashed changes
 $stmt = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ? WHERE id = ?");
 if (!$stmt) {
     $conn->close();
@@ -96,6 +86,30 @@ if (!$stmt) {
 $stmt->bind_param("issi", $staff_id, $appointment_date, $appointment_time, $registration_id);
 $done = $stmt->execute() && $stmt->affected_rows > 0;
 $stmt->close();
+
+// Record this session allocation in session_allocations (run session_allocations_table.sql once if table missing)
+if ($done) {
+    $conn->query("CREATE TABLE IF NOT EXISTS session_allocations (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        registration_id INT NOT NULL,
+        staff_id INT NOT NULL,
+        session_type VARCHAR(20) NOT NULL DEFAULT 'counselling',
+        scheduled_date DATE NOT NULL,
+        scheduled_time TIME NULL,
+        status VARCHAR(30) NOT NULL DEFAULT 'scheduled',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_registration (registration_id),
+        INDEX idx_staff (staff_id),
+        INDEX idx_scheduled (scheduled_date, scheduled_time)
+    )");
+    $ins = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, session_type, scheduled_date, scheduled_time, status) VALUES (?, ?, 'regular', ?, ?, 'scheduled')");
+    if ($ins) {
+        $ins->bind_param("iiss", $registration_id, $staff_id, $appointment_date, $appointment_time);
+        $ins->execute();
+        $ins->close();
+    }
+}
 $conn->close();
 
 if (!$done) {
