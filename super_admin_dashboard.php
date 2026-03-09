@@ -87,6 +87,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
         <nav class="p-4 space-y-2 flex-1">
             <a href="super_admin_dashboard.php" class="block px-4 py-3 bg-purple-600/20 border border-purple-500/50 text-purple-400 rounded-lg font-medium transition">🏠 Dashboard</a>
             <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
+            <a href="scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Central Scheduler</a>
             <a href="super_admin_interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🎓 Interns</a>
             <a href="super_admin_departments.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📁 Departments</a>
             <a href="super_admin_coach_colleges.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏫 Coach/Colleges</a>

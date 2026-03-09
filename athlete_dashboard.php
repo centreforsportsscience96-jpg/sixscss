@@ -1,7 +1,8 @@
 <?php
 session_start();
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Athlete') {
+$session_role = $_SESSION['role'] ?? '';
+if (!isset($_SESSION['is_logged_in']) || !in_array($session_role, ['Athlete', 'Visitor'], true)) {
     header("Location: login.html");
     exit;
 }
@@ -23,7 +24,7 @@ $user_row = null;
 $profile_data = null;
 
 if ($user_id > 0) {
-    $stmt = $conn->prepare("SELECT id, username, role, created_at FROM users WHERE id = ? AND role = 'Athlete'");
+    $stmt = $conn->prepare("SELECT id, username, role, created_at FROM users WHERE id = ? AND role IN ('Athlete', 'Visitor')");
     if ($stmt) {
         $stmt->bind_param("i", $user_id);
         $stmt->execute();
@@ -33,7 +34,7 @@ if ($user_id > 0) {
             $login_email = trim($user_row['username'] ?? '');
             if ($login_email !== '') {
                 $email_lower = strtolower($login_email);
-                $stmt_reg = $conn->prepare("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'special_athlete') ORDER BY reg_date DESC LIMIT 1");
+                $stmt_reg = $conn->prepare("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'special_athlete', 'visitor') ORDER BY reg_date DESC LIMIT 1");
                 if ($stmt_reg) {
                     $stmt_reg->bind_param("s", $email_lower);
                     $stmt_reg->execute();

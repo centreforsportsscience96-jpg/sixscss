@@ -87,15 +87,19 @@ if ($reg_row && (int)($reg_row['portal_credentials_sent'] ?? 0) === 0) {
 
         $role_label = 'Athlete';
         $subject_suffix = 'Athlete';
+        $portal_role = 'Athlete';
         if ($category === 'intern') {
             $role_label = 'Intern';
             $subject_suffix = 'Intern';
+            $portal_role = 'Interns';
         } elseif ($category === 'visitor') {
             $role_label = 'Visitor';
             $subject_suffix = 'Visitor';
+            $portal_role = 'Visitor';
         } elseif ($category === 'special_athlete') {
             $role_label = 'Athlete';
             $subject_suffix = 'Athlete';
+            $portal_role = 'Athlete';
         }
 
         $subject = "🔐 Your {$subject_suffix} Portal Credentials - Centre for Sports Science";
@@ -111,6 +115,44 @@ if ($reg_row && (int)($reg_row['portal_credentials_sent'] ?? 0) === 0) {
         }
         if ($coordinator_email !== null) {
             send_portal_credentials_mail($coordinator_email, $subject, $body, $reg_email);
+        }
+
+        // Ensure the person can log in with email + qwerty123 and reach their dashboard
+        $login_username = strtolower(trim($reg_email));
+        $pw_hash = password_hash('qwerty123', PASSWORD_DEFAULT);
+        if ($portal_role === 'Interns') {
+            $has_reg_col = $conn->query("SHOW COLUMNS FROM users LIKE 'registration_id'");
+            $has_reg_col = $has_reg_col && $has_reg_col->num_rows > 0;
+            if ($has_reg_col) {
+                $upd = $conn->prepare("UPDATE users SET username = ?, password_hash = ? WHERE role = 'Interns' AND registration_id = ?");
+                if ($upd) {
+                    $upd->bind_param("ssi", $login_username, $pw_hash, $registration_id);
+                    $upd->execute();
+                    if ($upd->affected_rows === 0) {
+                        $ins = $conn->prepare("INSERT INTO users (username, password_hash, role, registration_id) VALUES (?, ?, 'Interns', ?)");
+                        if ($ins) {
+                            $ins->bind_param("ssi", $login_username, $pw_hash, $registration_id);
+                            $ins->execute();
+                            $ins->close();
+                        }
+                    }
+                    $upd->close();
+                }
+            } else {
+                $ins = $conn->prepare("INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'Interns')");
+                if ($ins) {
+                    $ins->bind_param("ss", $login_username, $pw_hash);
+                    $ins->execute();
+                    $ins->close();
+                }
+            }
+        } else {
+            $ins = $conn->prepare("INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash)");
+            if ($ins) {
+                $ins->bind_param("sss", $login_username, $pw_hash, $portal_role);
+                $ins->execute();
+                $ins->close();
+            }
         }
 
         $conn->query("UPDATE registrations SET portal_credentials_sent = 1 WHERE id = " . (int)$registration_id);

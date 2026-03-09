@@ -167,7 +167,7 @@ if ($user && password_verify($password, $user['password_hash'])) {
         header("Location: intern_dashboard.php");
     } else if ($role === 'Coach') {
         header("Location: coach_dashboard.php");
-    } else if ($role === 'Athlete') {
+    } else if ($role === 'Athlete' || $role === 'Visitor') {
         header("Location: athlete_dashboard.php");
     } else {
         header("Location: admin_dashboard.php");

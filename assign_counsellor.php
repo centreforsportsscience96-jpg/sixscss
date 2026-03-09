@@ -131,13 +131,30 @@ if (!$check_res || $check_res->num_rows === 0) {
 }
 $check->close();
 
-$stmt = $conn->prepare("UPDATE registrations SET counsellor_staff_id = ?, counselling_status = 'assigned_to_counsellor' WHERE id = ?");
+// Counselling scheduled date/time (default today 1 PM if not provided)
+$counselling_date = trim($_POST['counselling_date'] ?? '');
+$counselling_time = trim($_POST['counselling_time'] ?? '');
+if ($counselling_date === '') $counselling_date = date('Y-m-d');
+if ($counselling_time === '') $counselling_time = '13:00';
+$ts = strtotime($counselling_date);
+if ($ts) $counselling_date = date('Y-m-d', $ts);
+if (preg_match('/^(\d{1,2}):(\d{2})/', $counselling_time, $m)) $counselling_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
+
+foreach (['counselling_scheduled_date', 'counselling_scheduled_time'] as $col) {
+    $cx = $conn->query("SHOW COLUMNS FROM registrations LIKE '" . $conn->real_escape_string($col) . "'");
+    if (!$cx || $cx->num_rows === 0) {
+        if ($col === 'counselling_scheduled_date') $conn->query("ALTER TABLE registrations ADD COLUMN counselling_scheduled_date DATE NULL DEFAULT NULL");
+        if ($col === 'counselling_scheduled_time') $conn->query("ALTER TABLE registrations ADD COLUMN counselling_scheduled_time TIME NULL DEFAULT NULL");
+    }
+}
+
+$stmt = $conn->prepare("UPDATE registrations SET counsellor_staff_id = ?, counselling_status = 'assigned_to_counsellor', counselling_scheduled_date = ?, counselling_scheduled_time = ? WHERE id = ?");
 if (!$stmt) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Update failed']);
     exit;
 }
-$stmt->bind_param("ii", $counsellor_staff_id, $registration_id);
+$stmt->bind_param("issi", $counsellor_staff_id, $counselling_date, $counselling_time, $registration_id);
 $done = $stmt->execute() && $stmt->affected_rows > 0;
 $stmt->close();
 $conn->close();

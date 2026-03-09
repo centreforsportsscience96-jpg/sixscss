@@ -25,47 +25,131 @@ if ($conn->connect_error) {
     exit;
 }
 
-// Ensure staff table has user_id column so we can link staff to login user
 $col = $conn->query("SHOW COLUMNS FROM staff LIKE 'user_id'");
 if (!$col || $col->num_rows === 0) {
     $conn->query("ALTER TABLE staff ADD COLUMN user_id INT NULL DEFAULT NULL AFTER staff_id");
 }
 
+// Resolve staff_id for this user, and whether they are HOD (then we show all in department)
+$staff_id = null;
+$is_hod = false;
+$hod_department_id = null;
+$has_hod = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'")->num_rows > 0;
+$has_dept = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'")->num_rows > 0;
+$user_cols = "id";
+if ($has_hod) $user_cols .= ", is_hod";
+if ($has_dept) $user_cols .= ", department_id";
+$has_staff_col = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'")->num_rows > 0;
+if ($has_staff_col) $user_cols .= ", staff_id";
+$stmt_u = $conn->prepare("SELECT " . $user_cols . " FROM users WHERE id = ? AND role = 'Specialist'");
+if ($stmt_u) {
+    $stmt_u->bind_param("i", $user_id);
+    $stmt_u->execute();
+    $ru = $stmt_u->get_result();
+    if ($ru && $ru->num_rows > 0) {
+        $urow = $ru->fetch_assoc();
+        if ($has_staff_col && !empty($urow['staff_id'])) $staff_id = (int)$urow['staff_id'];
+        if ($has_hod && !empty($urow['is_hod'])) $is_hod = true;
+        if ($has_dept && !empty($urow['department_id'])) $hod_department_id = (int)$urow['department_id'];
+    }
+    $stmt_u->close();
+}
+if ($staff_id === null) {
+    $stmt_s = $conn->prepare("SELECT staff_id FROM staff WHERE user_id = ? LIMIT 1");
+    if ($stmt_s) {
+        $stmt_s->bind_param("i", $user_id);
+        $stmt_s->execute();
+        $rs = $stmt_s->get_result();
+        if ($rs && $rs->num_rows > 0) $staff_id = (int)$rs->fetch_assoc()['staff_id'];
+        $stmt_s->close();
+    }
+}
+
+// Staff IDs to include: only this specialist, or all specialists in department if HOD
+$staff_ids = [];
+if ($staff_id !== null) {
+    if ($is_hod && $hod_department_id > 0) {
+        $st = $conn->prepare("SELECT s.staff_id FROM staff s INNER JOIN users u ON u.id = s.user_id WHERE u.role = 'Specialist' AND u.department_id = ?");
+        if ($st) {
+            $st->bind_param("i", $hod_department_id);
+            $st->execute();
+            $rr = $st->get_result();
+            while ($rr && $row = $rr->fetch_assoc()) $staff_ids[] = (int)$row['staff_id'];
+            $st->close();
+        }
+        if (empty($staff_ids)) $staff_ids = [$staff_id];
+    } else {
+        $staff_ids = [$staff_id];
+    }
+}
+
 $events = [];
 
-// Fetch schedule blocks only for the logged-in specialist (staff linked to this user_id)
-$sql = "SELECT sb.schedule_date, sb.schedule_hour, sb.status, s.full_name, s.role 
-        FROM schedule_blocks sb 
-        JOIN staff s ON sb.staff_id = s.staff_id 
-        WHERE s.user_id = ?";
-$stmt = $conn->prepare($sql);
-if (!$stmt) {
-    $conn->close();
-    echo json_encode([]);
-    exit;
-}
-$stmt->bind_param("i", $user_id);
-$stmt->execute();
-$result = $stmt->get_result();
-$stmt->close();
-
-if ($result && $result->num_rows > 0) {
-    while ($row = $result->fetch_assoc()) {
-        $start_datetime = $row['schedule_date'] . 'T' . $row['schedule_hour'];
-        $end_datetime = date('Y-m-d\TH:i:s', strtotime($start_datetime . ' +1 hour'));
-
-        $color = '#16a34a'; // Green for Available
-        if ($row['status'] == 'Blocked') {
-            $color = '#2563eb'; // Blue for blocked specialist time
+// 1) Schedule blocks: for this specialist only, or all in department if HOD
+if (!empty($staff_ids)) {
+    $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
+    $sql = "SELECT sb.schedule_date, sb.schedule_hour, sb.status, s.full_name, s.role 
+            FROM schedule_blocks sb 
+            JOIN staff s ON sb.staff_id = s.staff_id 
+            WHERE sb.staff_id IN ($placeholders)";
+    $stmt = $conn->prepare($sql);
+    if ($stmt) {
+        $stmt->bind_param(str_repeat('i', count($staff_ids)), ...$staff_ids);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $stmt->close();
+        if ($result && $result->num_rows > 0) {
+            while ($row = $result->fetch_assoc()) {
+                $start_datetime = $row['schedule_date'] . 'T' . $row['schedule_hour'];
+                $end_datetime = date('Y-m-d\TH:i:s', strtotime($start_datetime . ' +1 hour'));
+                $color = '#16a34a';
+                if ($row['status'] == 'Blocked') $color = '#2563eb';
+                $events[] = [
+                    'title' => $row['full_name'] . ' (' . $row['status'] . ')',
+                    'start' => $start_datetime,
+                    'end' => $end_datetime,
+                    'backgroundColor' => $color,
+                    'borderColor' => $color
+                ];
+            }
         }
+    }
+}
 
-        $events[] = [
-            'title' => $row['full_name'] . ' (' . $row['status'] . ')',
-            'start' => $start_datetime,
-            'end' => $end_datetime,
-            'backgroundColor' => $color,
-            'borderColor' => $color
-        ];
+// 2) Allocations: patients allotted to this specialist (or to any specialist in department if HOD)
+$has_date = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_date'")->num_rows > 0;
+$has_time = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_time'")->num_rows > 0;
+if (!empty($staff_ids) && $has_date && $has_time) {
+    $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
+    $alloc_sql = "SELECT r.appointment_date, r.appointment_time, r.full_name AS patient_name, s.full_name AS specialist_name
+                  FROM registrations r
+                  INNER JOIN staff s ON r.allotted_staff_id = s.staff_id
+                  WHERE r.allotted_staff_id IN ($placeholders) AND r.appointment_date IS NOT NULL AND r.appointment_time IS NOT NULL
+                    AND LOWER(TRIM(COALESCE(r.category,''))) != 'intern'";
+    $stmt_a = $conn->prepare($alloc_sql);
+    if ($stmt_a) {
+        $stmt_a->bind_param(str_repeat('i', count($staff_ids)), ...$staff_ids);
+        $stmt_a->execute();
+        $alloc = $stmt_a->get_result();
+        $stmt_a->close();
+        if ($alloc && $alloc->num_rows > 0) {
+            while ($row = $alloc->fetch_assoc()) {
+                $date = $row['appointment_date'];
+                $time = $row['appointment_time'];
+                if (strlen($time) === 5) $time .= ':00';
+                $start_datetime = $date . 'T' . $time;
+                $end_datetime = date('Y-m-d\TH:i:s', strtotime($start_datetime . ' +1 hour'));
+                $title = $row['patient_name'];
+                if ($is_hod && count($staff_ids) > 1) $title .= ' (' . $row['specialist_name'] . ')';
+                $events[] = [
+                    'title' => $title,
+                    'start' => $start_datetime,
+                    'end' => $end_datetime,
+                    'backgroundColor' => '#d97706',
+                    'borderColor' => '#b45309'
+                ];
+            }
+        }
     }
 }
 
