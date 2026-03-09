@@ -47,6 +47,7 @@ if ($conn->connect_error) { die("Database Connection Failed."); }
 // Resolve staff_id and HOD status for this Specialist
 $staff_id = null;
 if ($user_id > 0) {
+<<<<<<< Updated upstream
     $has_hod_col = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'")->num_rows > 0;
     $has_dept_col = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'")->num_rows > 0;
     $user_cols = "staff_id";
@@ -76,6 +77,30 @@ if ($user_id > 0) {
             if ($r2 && $r2->num_rows > 0) {
                 $staff_id = (int)$r2->fetch_row()[0];
             }
+=======
+    $cr = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
+    if ($cr && $cr->num_rows > 0) {
+        $stmt = $conn->prepare("SELECT staff_id FROM users WHERE id = ? AND role = 'Specialist'");
+        $stmt->bind_param("i", $user_id);
+        $stmt->execute();
+        $r = $stmt->get_result();
+        if ($r && $row = $r->fetch_assoc() && isset($row['staff_id']) && $row['staff_id'] !== null && $row['staff_id'] !== '') {
+            $staff_id = (int)$row['staff_id'];
+        }
+        $stmt->close();
+    }
+    // If no users.staff_id, get staff_id from staff table (staff.user_id = this user)
+    if ($staff_id === null) {
+        $stmt = $conn->prepare("SELECT staff_id FROM staff WHERE user_id = ? LIMIT 1");
+        if ($stmt) {
+            $stmt->bind_param("i", $user_id);
+            $stmt->execute();
+            $r = $stmt->get_result();
+            if ($r && $row = $r->fetch_assoc()) {
+                $staff_id = (int)$row['staff_id'];
+            }
+            $stmt->close();
+>>>>>>> Stashed changes
         }
     }
 }
@@ -83,6 +108,10 @@ if ($user_id > 0) {
 $has_counsellor_col = false;
 $cr2 = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counsellor_staff_id'");
 if ($cr2 && $cr2->num_rows > 0) $has_counsellor_col = true;
+$cr_cs = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_status'");
+if (!$cr_cs || $cr_cs->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN counselling_status VARCHAR(32) NULL DEFAULT NULL");
+}
 
 // --- Tab 1: Specialist — only show patients allotted for SESSION (after counselling done). If assigned for counselling only, they show in Counsellor tab only.
 $specialist_where = "r.appointment_status = 'Allotted' AND LOWER(TRIM(COALESCE(r.category,''))) != 'intern'";
@@ -491,12 +520,16 @@ $conn->close();
             <!-- Tab 3: Counsellor -->
             <div id="content-counsellor" class="role-content hidden">
                 <div class="mb-6 p-4 bg-indigo-900/20 border border-indigo-500/50 rounded-xl text-indigo-200">
-                    <span class="font-medium">💬 Counsellor view</span> — Athletes/patients assigned to you for counselling. Use <strong>View Profile &amp; Counsel</strong> to open profile and the counselling form.
+                    <span class="font-medium">💬 Counsellor view</span> — When Front Desk assigns a case to you via &quot;Assign to Counsellor&quot;, it appears here. Review the case and use <strong>View Profile &amp; Counsel</strong> to open the profile and counselling form, add notes, and mark the session as Completed when done.
                 </div>
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                     <div class="p-6 border-b border-gray-700">
                         <h2 class="text-lg font-bold">Assigned for Counselling</h2>
+<<<<<<< Updated upstream
                         <p class="text-gray-400 text-sm mt-1">Only registrations where you are set as counsellor (counsellor_staff_id). If an athlete was just assigned to you, refresh this page to see them.</p>
+=======
+                        <p class="text-gray-400 text-sm mt-1">Cases assigned to you from the Front Desk. Only registrations where you are set as counsellor are shown.</p>
+>>>>>>> Stashed changes
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
@@ -505,6 +538,7 @@ $conn->close();
                                     <th class="p-4 font-medium">Name</th>
                                     <th class="p-4 font-medium">Category</th>
                                     <th class="p-4 font-medium">Contact</th>
+                                    <th class="p-4 font-medium">Status</th>
                                     <th class="p-4 font-medium text-right">Action</th>
                                 </tr>
                             </thead>
@@ -513,10 +547,19 @@ $conn->close();
                                 if (!empty($counsellor_list)) {
                                     foreach ($counsellor_list as $row) {
                                         $cat = ucwords(str_replace('_', ' ', trim($row['category'] ?? '')));
+                                        $c_status = $row['counselling_status'] ?? '';
+                                        $is_done = ($c_status === 'completed');
                                         echo "<tr class='hover:bg-gray-700/50 transition'>";
                                         echo "<td class='p-4 font-medium text-white'>" . htmlspecialchars($row['full_name']) . "</td>";
                                         echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($cat) . "</td>";
                                         echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
+                                        echo "<td class='p-4'>";
+                                        if ($is_done) {
+                                            echo "<span class='text-green-400 font-medium'>Completed</span>";
+                                        } else {
+                                            echo "<span class='text-amber-400'>Pending</span>";
+                                        }
+                                        echo "</td>";
                                         echo "<td class='p-4 text-right'>";
                                         echo "<a href='view_profile.php?id=" . (int)$row['id'] . "' class='inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition'>View Profile &amp; Counsel</a>";
                                         echo "</td></tr>";
@@ -524,8 +567,13 @@ $conn->close();
                                 } else {
                                     $msg = 'No athletes assigned to you for counselling.';
                                     if (!$has_counsellor_col) $msg .= ' (Add counsellor_staff_id to registrations and assign athletes to your staff_id.)';
+<<<<<<< Updated upstream
                                     elseif ($staff_id === null) $msg .= ' Your login is not linked to a staff profile. Ask an admin to link your account in <strong>Manage Staff</strong> (Link to login) so assigned athletes appear here.';
                                     echo "<tr><td colspan='4' class='p-8 text-center text-gray-500'>" . $msg . "</td></tr>";
+=======
+                                    elseif ($staff_id === null) $msg .= ' (In Manage Staff, use "Link to login" to link your staff record to your login account.)';
+                                    echo "<tr><td colspan='5' class='p-8 text-center text-gray-500'>" . $msg . "</td></tr>";
+>>>>>>> Stashed changes
                                 }
                                 ?>
                             </tbody>
@@ -553,6 +601,7 @@ $conn->close();
                             <input type="date" name="note_date" id="counselNoteDate" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg" required>
                         </div>
                         <div>
+<<<<<<< Updated upstream
                             <label class="block text-gray-400 text-sm mb-1">Refer to department</label>
                             <select name="refer_to_department" id="counselReferToDept" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg">
                                 <option value="">— None —</option>
@@ -565,11 +614,18 @@ $conn->close();
                         <div>
                             <label class="block text-gray-400 text-sm mb-1">Notes</label>
                             <textarea name="note_text" id="counselNoteText" rows="6" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg" placeholder="Type your counselling notes here. These will be saved and visible to the front desk."></textarea>
+=======
+                            <label class="block text-gray-400 text-sm mb-1">Notes</label>
+                            <textarea name="note_text" id="counselNoteText" rows="5" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg" placeholder="Counselling notes..."></textarea>
+>>>>>>> Stashed changes
                         </div>
                     </div>
-                    <div class="mt-6 flex justify-end gap-3">
-                        <button type="button" id="counselModalCancel" class="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded-lg transition">Cancel</button>
-                        <button type="submit" class="px-4 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg font-medium transition">Save to record</button>
+                    <div class="mt-6 flex justify-between items-center gap-3 flex-wrap">
+                        <button type="button" id="counselMarkCompletedBtn" class="px-4 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg font-bold transition">Mark session as Completed</button>
+                        <div class="flex gap-3">
+                            <button type="button" id="counselModalCancel" class="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded-lg transition">Cancel</button>
+                            <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-medium transition">Save notes</button>
+                        </div>
                     </div>
                 </form>
             </div>
@@ -866,6 +922,31 @@ $conn->close();
             });
         }
 
+<<<<<<< Updated upstream
+=======
+        var counselMarkCompletedBtn = document.getElementById('counselMarkCompletedBtn');
+        if (counselMarkCompletedBtn) {
+            counselMarkCompletedBtn.addEventListener('click', function() {
+                var regId = counselRegId ? counselRegId.value : '';
+                if (!regId) return;
+                if (!confirm('Mark this counselling session as Completed? The Front Desk will see the status and can process payment.')) return;
+                var fd = new FormData();
+                fd.append('registration_id', regId);
+                fetch('complete_counselling_session.php', { method: 'POST', body: fd })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        if (data.ok) {
+                            alert(data.message || 'Session marked as Completed.');
+                            closeCounselModal();
+                            window.location.reload();
+                        } else {
+                            alert(data.message || 'Could not mark as completed.');
+                        }
+                    })
+                    .catch(function() { alert('Request failed.'); });
+            });
+        }
+>>>>>>> Stashed changes
     });
     </script>
 </body>

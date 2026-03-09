@@ -6,15 +6,26 @@ if (!isset($_SESSION['is_logged_in'])) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;
 }
+<<<<<<< Updated upstream
+=======
+
+>>>>>>> Stashed changes
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     echo json_encode(['ok' => false, 'message' => 'Invalid method']);
     exit;
 }
 
+<<<<<<< Updated upstream
 $registration_id = (int)($_POST['registration_id'] ?? 0);
 $staff_id = (int)($_POST['staff_id'] ?? 0);
 if ($registration_id <= 0 || $staff_id <= 0) {
     echo json_encode(['ok' => false, 'message' => 'Missing registration or counsellor']);
+=======
+$registration_id = (int) ($_POST['registration_id'] ?? 0);
+$counsellor_staff_id = (int) ($_POST['counsellor_staff_id'] ?? 0);
+if ($registration_id <= 0) {
+    echo json_encode(['ok' => false, 'message' => 'Missing or invalid registration_id']);
+>>>>>>> Stashed changes
     exit;
 }
 
@@ -28,6 +39,7 @@ if ($conn->connect_error) {
     exit;
 }
 
+<<<<<<< Updated upstream
 $cc = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counsellor_staff_id'");
 if (!$cc || $cc->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN counsellor_staff_id INT NULL DEFAULT NULL");
@@ -51,3 +63,75 @@ if (!$stmt->execute() || $conn->affected_rows === 0) {
 $stmt->close();
 $conn->close();
 echo json_encode(['ok' => true, 'message' => 'Athlete assigned. They will appear in that specialist\'s Counsellor tab (they may need to refresh that page).']);
+=======
+// Ensure registrations has counsellor_staff_id and counselling_status columns
+$cr = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counsellor_staff_id'");
+if (!$cr || $cr->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN counsellor_staff_id INT NULL DEFAULT NULL");
+}
+$cr2 = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_status'");
+if (!$cr2 || $cr2->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN counselling_status VARCHAR(32) NULL DEFAULT NULL");
+}
+
+// If clearing assignment (counsellor_staff_id = 0 or not sent), allow it
+if ($counsellor_staff_id <= 0) {
+    $stmt = $conn->prepare("UPDATE registrations SET counsellor_staff_id = NULL, counselling_status = NULL WHERE id = ?");
+    if ($stmt) {
+        $stmt->bind_param("i", $registration_id);
+        $done = $stmt->execute() && $stmt->affected_rows >= 0;
+        $stmt->close();
+        $conn->close();
+        echo json_encode(['ok' => true, 'message' => 'Counsellor assignment cleared.']);
+        exit;
+    }
+}
+
+// Only allow assigning to staff who are In Office today
+$today = date('Y-m-d');
+$attendance_table = $conn->query("SHOW TABLES LIKE 'specialist_attendance'");
+if (!$attendance_table || $attendance_table->num_rows === 0) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Attendance system not available. Cannot assign counsellor.']);
+    exit;
+}
+
+$check = $conn->prepare("
+    SELECT 1 FROM staff st
+    INNER JOIN users u ON u.id = st.user_id AND u.role = 'Specialist'
+    INNER JOIN specialist_attendance a ON a.user_id = u.id AND a.attendance_date = ? AND a.start_type = 'in_office' AND a.end_ts IS NULL
+    WHERE st.staff_id = ?
+");
+if (!$check) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Validation error']);
+    exit;
+}
+$check->bind_param("si", $today, $counsellor_staff_id);
+$check->execute();
+$check_res = $check->get_result();
+if (!$check_res || $check_res->num_rows === 0) {
+    $check->close();
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'This Counsellor is not marked In Office today. You can only assign Counsellors who have marked their attendance as In Office.']);
+    exit;
+}
+$check->close();
+
+$stmt = $conn->prepare("UPDATE registrations SET counsellor_staff_id = ?, counselling_status = 'assigned_to_counsellor' WHERE id = ?");
+if (!$stmt) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Update failed']);
+    exit;
+}
+$stmt->bind_param("ii", $counsellor_staff_id, $registration_id);
+$done = $stmt->execute() && $stmt->affected_rows > 0;
+$stmt->close();
+$conn->close();
+
+if (!$done) {
+    echo json_encode(['ok' => false, 'message' => 'Registration not found or update failed']);
+    exit;
+}
+echo json_encode(['ok' => true, 'message' => 'Counsellor assigned successfully.']);
+>>>>>>> Stashed changes
