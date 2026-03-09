@@ -54,8 +54,11 @@ if (preg_match('/^(\d{1,2}):(\d{2})/', $appointment_time, $m)) {
 }
 
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
 // Session allotment only (front desk uses Scheduler after counselling is complete — then athlete shows in Specialist tab)
 =======
+=======
+>>>>>>> Stashed changes
 // Only allow assigning to Specialists/Counsellors who have marked attendance as "In Office" today
 $today = date('Y-m-d');
 $attendance_table = $conn->query("SHOW TABLES LIKE 'specialist_attendance'");
@@ -80,6 +83,9 @@ if ($attendance_table && $attendance_table->num_rows > 0) {
     }
 }
 
+<<<<<<< Updated upstream
+>>>>>>> Stashed changes
+=======
 >>>>>>> Stashed changes
 $stmt = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ? WHERE id = ?");
 if (!$stmt) {

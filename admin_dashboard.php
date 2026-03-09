@@ -180,8 +180,12 @@ $counsellor_staff_list = $conn->query("
                                 <th class="p-4 font-medium">Contact</th>
                                 <th class="p-4 font-medium">Date Registered</th>
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
                                 <th class="p-4 font-medium">Referred to</th>
                                 <th class="p-4 font-medium">Notes</th>
+=======
+                                <th class="p-4 font-medium">Counselling Status</th>
+>>>>>>> Stashed changes
 =======
                                 <th class="p-4 font-medium">Counselling Status</th>
 >>>>>>> Stashed changes
@@ -220,6 +224,7 @@ $counsellor_staff_list = $conn->query("
                                     echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($row['phone']) . "</td>";
                                     echo "<td class='p-4 text-gray-400'>" . date('M j, Y g:i A', strtotime($row['reg_date'])) . "</td>";
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
                                     $referred_to = $row['referred_to_department'] ?? '';
                                     echo "<td class='p-4'><span class='text-cyan-300 font-medium'>" . htmlspecialchars($referred_to ?: '—') . "</span></td>";
                                     echo "<td class='p-4'><button type='button' onclick='openNotesModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-cyan-600 hover:bg-cyan-500 text-white px-3 py-2 rounded border border-cyan-600 text-xs transition'>Notes</button></td>";
@@ -250,6 +255,18 @@ $counsellor_staff_list = $conn->query("
                                     }
                                     echo "</td>";
                                     echo "<td class='p-4 text-right'>";
+=======
+                                    echo "<td class='p-4'>";
+                                    if ($is_completed) {
+                                        echo "<span class='text-green-400 font-medium'>Completed</span>";
+                                    } elseif ($has_counsellor) {
+                                        echo "<span class='text-indigo-400 font-medium'>Assigned to Counsellor</span>";
+                                    } else {
+                                        echo "<span class='text-gray-500'>—</span>";
+                                    }
+                                    echo "</td>";
+                                    echo "<td class='p-4 text-right'>";
+>>>>>>> Stashed changes
                                     if ($has_counsellor) {
                                         echo "<button type='button' onclick='openViewNotesModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-amber-600 hover:bg-amber-500 text-white px-3 py-2 rounded border border-amber-600 text-xs transition shadow mr-1'>View notes</button> ";
                                     }
@@ -266,7 +283,11 @@ $counsellor_staff_list = $conn->query("
                                 }
                             } else {
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
                                 echo "<tr><td colspan='8' class='p-8 text-center text-gray-500'>No walk-ins or registrations (excluding interns). View <a href='interns.php' class='text-yellow-400 hover:underline'>Interns</a> for intern listings.</td></tr>";
+=======
+                                echo "<tr><td colspan='7' class='p-8 text-center text-gray-500'>No walk-ins or registrations (excluding interns). View <a href='interns.php' class='text-yellow-400 hover:underline'>Interns</a> for intern listings.</td></tr>";
+>>>>>>> Stashed changes
 =======
                                 echo "<tr><td colspan='7' class='p-8 text-center text-gray-500'>No walk-ins or registrations (excluding interns). View <a href='interns.php' class='text-yellow-400 hover:underline'>Interns</a> for intern listings.</td></tr>";
 >>>>>>> Stashed changes
@@ -328,6 +349,7 @@ $counsellor_staff_list = $conn->query("
         </div>
 
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
         <!-- Assign for counselling modal -->
         <div id="counsellorModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
             <div class="flex min-h-full items-center justify-center p-4">
@@ -358,6 +380,8 @@ $counsellor_staff_list = $conn->query("
                         <button type="button" onclick="closeCounsellorModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Cancel</button>
                         <button type="button" id="assignCounsellorBtn" onclick="assignCounsellor()" class="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 transition">Assign</button>
 =======
+=======
+>>>>>>> Stashed changes
         <!-- Assign to Counsellor modal -->
         <div id="assignCounsellorModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
             <div class="flex min-h-full items-center justify-center p-4">
@@ -378,12 +402,16 @@ $counsellor_staff_list = $conn->query("
                     <div class="p-6 border-t border-gray-700 flex justify-end gap-2">
                         <button type="button" onclick="closeAssignCounsellorModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Cancel</button>
                         <button type="button" id="assignCounsellorBtn" onclick="submitAssignCounsellor()" disabled class="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 transition disabled:opacity-50 disabled:cursor-not-allowed">Assign</button>
+<<<<<<< Updated upstream
+>>>>>>> Stashed changes
+=======
 >>>>>>> Stashed changes
                     </div>
                 </div>
             </div>
         </div>
 
+<<<<<<< Updated upstream
 <<<<<<< Updated upstream
         <!-- Complete payment modal (dummy payment for testing) -->
         <div id="paymentModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
@@ -452,6 +480,8 @@ $counsellor_staff_list = $conn->query("
                     <div class="p-4 border-t border-gray-700">
                         <button type="button" onclick="closeNotesModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Close</button>
 =======
+=======
+>>>>>>> Stashed changes
         <!-- Pay modal (process payment for completed counselling) -->
         <div id="payModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
             <div class="flex min-h-full items-center justify-center p-4">
@@ -504,6 +534,9 @@ $counsellor_staff_list = $conn->query("
                     </div>
                     <div class="p-6 border-t border-gray-700 flex-shrink-0">
                         <button type="button" onclick="closeViewNotesModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Close</button>
+<<<<<<< Updated upstream
+>>>>>>> Stashed changes
+=======
 >>>>>>> Stashed changes
                     </div>
                 </div>

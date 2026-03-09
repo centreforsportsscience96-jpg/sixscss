@@ -7,6 +7,10 @@ if (!isset($_SESSION['is_logged_in'])) {
     exit;
 }
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
+=======
+
+>>>>>>> Stashed changes
 =======
 
 >>>>>>> Stashed changes
@@ -16,15 +20,21 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
 $registration_id = (int)($_POST['registration_id'] ?? 0);
 $staff_id = (int)($_POST['staff_id'] ?? 0);
 if ($registration_id <= 0 || $staff_id <= 0) {
     echo json_encode(['ok' => false, 'message' => 'Missing registration or counsellor']);
 =======
+=======
+>>>>>>> Stashed changes
 $registration_id = (int) ($_POST['registration_id'] ?? 0);
 $counsellor_staff_id = (int) ($_POST['counsellor_staff_id'] ?? 0);
 if ($registration_id <= 0) {
     echo json_encode(['ok' => false, 'message' => 'Missing or invalid registration_id']);
+<<<<<<< Updated upstream
+>>>>>>> Stashed changes
+=======
 >>>>>>> Stashed changes
     exit;
 }
@@ -39,6 +49,7 @@ if ($conn->connect_error) {
     exit;
 }
 
+<<<<<<< Updated upstream
 <<<<<<< Updated upstream
 $cc = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counsellor_staff_id'");
 if (!$cc || $cc->num_rows === 0) {
@@ -64,6 +75,8 @@ $stmt->close();
 $conn->close();
 echo json_encode(['ok' => true, 'message' => 'Athlete assigned. They will appear in that specialist\'s Counsellor tab (they may need to refresh that page).']);
 =======
+=======
+>>>>>>> Stashed changes
 // Ensure registrations has counsellor_staff_id and counselling_status columns
 $cr = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counsellor_staff_id'");
 if (!$cr || $cr->num_rows === 0) {
@@ -134,4 +147,7 @@ if (!$done) {
     exit;
 }
 echo json_encode(['ok' => true, 'message' => 'Counsellor assigned successfully.']);
+<<<<<<< Updated upstream
+>>>>>>> Stashed changes
+=======
 >>>>>>> Stashed changes

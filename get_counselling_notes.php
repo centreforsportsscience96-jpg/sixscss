@@ -3,6 +3,7 @@ session_start();
 header('Content-Type: application/json; charset=utf-8');
 
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
 function sendJson($data) {
     echo json_encode($data);
     exit;
@@ -16,6 +17,8 @@ $registration_id = (int)($_REQUEST['registration_id'] ?? 0);
 if ($registration_id <= 0) {
     sendJson(['ok' => false, 'message' => 'Invalid registration']);
 =======
+=======
+>>>>>>> Stashed changes
 if (!isset($_SESSION['is_logged_in'])) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;
@@ -25,6 +28,9 @@ $registration_id = (int) ($_GET['registration_id'] ?? $_POST['registration_id'] 
 if ($registration_id <= 0) {
     echo json_encode(['ok' => false, 'message' => 'Invalid registration_id']);
     exit;
+<<<<<<< Updated upstream
+>>>>>>> Stashed changes
+=======
 >>>>>>> Stashed changes
 }
 
@@ -34,6 +40,7 @@ $password = "CSSsixs@123";
 $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
+<<<<<<< Updated upstream
 <<<<<<< Updated upstream
     sendJson(['ok' => false, 'message' => 'Database error']);
 }
@@ -104,6 +111,8 @@ $note_text = $latest ? ($latest['note_text'] ?? '') : '';
 $refer_to_department = $latest ? ($latest['refer_to_department'] ?? '') : '';
 sendJson(['ok' => true, 'note_date' => $note_date, 'note_text' => $note_text, 'refer_to_department' => $refer_to_department, 'notes' => $notes]);
 =======
+=======
+>>>>>>> Stashed changes
     echo json_encode(['ok' => false, 'message' => 'Database error']);
     exit;
 }
@@ -171,4 +180,7 @@ echo json_encode([
     ],
     'notes' => $notes,
 ]);
+<<<<<<< Updated upstream
+>>>>>>> Stashed changes
+=======
 >>>>>>> Stashed changes

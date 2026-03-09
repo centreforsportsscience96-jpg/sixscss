@@ -48,6 +48,7 @@ if ($conn->connect_error) { die("Database Connection Failed."); }
 $staff_id = null;
 if ($user_id > 0) {
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
     $has_hod_col = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'")->num_rows > 0;
     $has_dept_col = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'")->num_rows > 0;
     $user_cols = "staff_id";
@@ -78,6 +79,8 @@ if ($user_id > 0) {
                 $staff_id = (int)$r2->fetch_row()[0];
             }
 =======
+=======
+>>>>>>> Stashed changes
     $cr = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
     if ($cr && $cr->num_rows > 0) {
         $stmt = $conn->prepare("SELECT staff_id FROM users WHERE id = ? AND role = 'Specialist'");
@@ -100,6 +103,9 @@ if ($user_id > 0) {
                 $staff_id = (int)$row['staff_id'];
             }
             $stmt->close();
+<<<<<<< Updated upstream
+>>>>>>> Stashed changes
+=======
 >>>>>>> Stashed changes
         }
     }
@@ -526,7 +532,11 @@ $conn->close();
                     <div class="p-6 border-b border-gray-700">
                         <h2 class="text-lg font-bold">Assigned for Counselling</h2>
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
                         <p class="text-gray-400 text-sm mt-1">Only registrations where you are set as counsellor (counsellor_staff_id). If an athlete was just assigned to you, refresh this page to see them.</p>
+=======
+                        <p class="text-gray-400 text-sm mt-1">Cases assigned to you from the Front Desk. Only registrations where you are set as counsellor are shown.</p>
+>>>>>>> Stashed changes
 =======
                         <p class="text-gray-400 text-sm mt-1">Cases assigned to you from the Front Desk. Only registrations where you are set as counsellor are shown.</p>
 >>>>>>> Stashed changes
@@ -568,8 +578,13 @@ $conn->close();
                                     $msg = 'No athletes assigned to you for counselling.';
                                     if (!$has_counsellor_col) $msg .= ' (Add counsellor_staff_id to registrations and assign athletes to your staff_id.)';
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
                                     elseif ($staff_id === null) $msg .= ' Your login is not linked to a staff profile. Ask an admin to link your account in <strong>Manage Staff</strong> (Link to login) so assigned athletes appear here.';
                                     echo "<tr><td colspan='4' class='p-8 text-center text-gray-500'>" . $msg . "</td></tr>";
+=======
+                                    elseif ($staff_id === null) $msg .= ' (In Manage Staff, use "Link to login" to link your staff record to your login account.)';
+                                    echo "<tr><td colspan='5' class='p-8 text-center text-gray-500'>" . $msg . "</td></tr>";
+>>>>>>> Stashed changes
 =======
                                     elseif ($staff_id === null) $msg .= ' (In Manage Staff, use "Link to login" to link your staff record to your login account.)';
                                     echo "<tr><td colspan='5' class='p-8 text-center text-gray-500'>" . $msg . "</td></tr>";
@@ -602,6 +617,7 @@ $conn->close();
                         </div>
                         <div>
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
                             <label class="block text-gray-400 text-sm mb-1">Refer to department</label>
                             <select name="refer_to_department" id="counselReferToDept" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg">
                                 <option value="">— None —</option>
@@ -615,6 +631,8 @@ $conn->close();
                             <label class="block text-gray-400 text-sm mb-1">Notes</label>
                             <textarea name="note_text" id="counselNoteText" rows="6" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg" placeholder="Type your counselling notes here. These will be saved and visible to the front desk."></textarea>
 =======
+=======
+>>>>>>> Stashed changes
                             <label class="block text-gray-400 text-sm mb-1">Notes</label>
                             <textarea name="note_text" id="counselNoteText" rows="5" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg" placeholder="Counselling notes..."></textarea>
 >>>>>>> Stashed changes
@@ -923,7 +941,10 @@ $conn->close();
         }
 
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
 =======
+=======
+>>>>>>> Stashed changes
         var counselMarkCompletedBtn = document.getElementById('counselMarkCompletedBtn');
         if (counselMarkCompletedBtn) {
             counselMarkCompletedBtn.addEventListener('click', function() {
@@ -946,6 +967,9 @@ $conn->close();
                     .catch(function() { alert('Request failed.'); });
             });
         }
+<<<<<<< Updated upstream
+>>>>>>> Stashed changes
+=======
 >>>>>>> Stashed changes
     });
     </script>
