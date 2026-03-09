@@ -14,6 +14,29 @@ $is_hod = false;
 $hod_department_id = 0;
 $hod_department_name = '';
 
+// Specialist: first login of the day — redirect to attendance if not marked
+if ($user_id > 0 && $active_role === 'Specialist') {
+    $conn_att = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    if (!$conn_att->connect_error) {
+        $tbl = $conn_att->query("SHOW TABLES LIKE 'specialist_attendance'");
+        if ($tbl && $tbl->num_rows > 0) {
+            $today = date('Y-m-d');
+            $st = $conn_att->prepare("SELECT id FROM specialist_attendance WHERE user_id = ? AND attendance_date = ?");
+            $st->bind_param("is", $user_id, $today);
+            $st->execute();
+            $res_att = $st->get_result();
+            $st->close();
+            $conn_att->close();
+            if (!$res_att || $res_att->num_rows === 0) {
+                header("Location: specialist_attendance.php");
+                exit;
+            }
+        } else {
+            $conn_att->close();
+        }
+    }
+}
+
 $servername = "localhost";
 $username = "ilitmysport_admin";
 $password = "CSSsixs@123";
@@ -127,13 +150,26 @@ if ($is_hod && $hod_department_id > 0) {
     if ($dept_alloc && $dept_alloc->num_rows > 0) {
         while ($r = $dept_alloc->fetch_assoc()) $dept_allocated_list[] = $r;
     }
-    // Specialists in this department (for HOD assign dropdown): staff linked to users with this department_id
-    $hod_spec = $conn->query("
-        SELECT s.staff_id, s.full_name, s.department
-        FROM staff s
-        INNER JOIN users u ON u.id = s.user_id AND u.role = 'Specialist' AND u.department_id = " . $hod_department_id . "
-        ORDER BY u.is_hod ASC, s.full_name
-    ");
+    // Specialists in this department who are In Office today (for HOD assign dropdown)
+    $att_tbl = $conn->query("SHOW TABLES LIKE 'specialist_attendance'");
+    if ($att_tbl && $att_tbl->num_rows > 0) {
+        $today = date('Y-m-d');
+        $hod_spec = $conn->query("
+            SELECT s.staff_id, s.full_name, s.department
+            FROM staff s
+            INNER JOIN users u ON u.id = s.user_id AND u.role = 'Specialist' AND u.department_id = " . $hod_department_id . "
+            INNER JOIN specialist_attendance a ON a.user_id = s.user_id AND a.attendance_date = '" . $conn->real_escape_string($today) . "'
+            AND a.start_type = 'in_office' AND a.end_ts IS NULL
+            ORDER BY u.is_hod ASC, s.full_name
+        ");
+    } else {
+        $hod_spec = $conn->query("
+            SELECT s.staff_id, s.full_name, s.department
+            FROM staff s
+            INNER JOIN users u ON u.id = s.user_id AND u.role = 'Specialist' AND u.department_id = " . $hod_department_id . "
+            ORDER BY u.is_hod ASC, s.full_name
+        ");
+    }
     if ($hod_spec && $hod_spec->num_rows > 0) {
         while ($row = $hod_spec->fetch_assoc()) $hod_department_specialists[] = $row;
     }
@@ -318,7 +354,7 @@ $conn->close();
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                     <div class="p-6 border-b border-gray-700">
                         <h2 class="text-lg font-bold">Allocated to the Department</h2>
-                        <p class="text-gray-400 text-sm mt-1">Patients sent to <?php echo htmlspecialchars($hod_department_name); ?> by Front desk (after payment). Assign each to a specialist below.</p>
+                        <p class="text-gray-400 text-sm mt-1">Patients sent to <?php echo htmlspecialchars($hod_department_name); ?> by Front desk (after payment). Only specialists marked <strong>In Office</strong> today are listed. Click Assign to choose date and time slot (30 min + 5 min break for this department; S&C uses 1 hr + 5 min).</p>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
@@ -416,6 +452,38 @@ $conn->close();
                 </div>
                 </div>
                 <?php endif; ?>
+            </div>
+
+            <!-- HOD: Assign patient modal (date + time slot) -->
+            <div id="assignPatientModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-hidden="true">
+                <div class="flex min-h-full items-center justify-center p-4">
+                    <div class="fixed inset-0 bg-black/60 transition-opacity" id="assignModalBackdrop"></div>
+                    <div class="relative bg-gray-800 border border-gray-600 rounded-2xl shadow-xl max-w-md w-full p-6">
+                        <h3 class="text-lg font-bold text-white mb-4">Assign patient to specialist</h3>
+                        <p id="assignModalPatientName" class="text-gray-400 text-sm mb-4"></p>
+                        <p id="assignModalSpecialistName" class="text-green-400 font-medium mb-4"></p>
+                        <input type="hidden" id="assignModalRegId" value="">
+                        <input type="hidden" id="assignModalStaffId" value="">
+                        <input type="hidden" id="assignModalDeptId" value="<?php echo (int)$hod_department_id; ?>">
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-gray-400 text-sm mb-1">Date</label>
+                                <input type="date" id="assignModalDate" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg" min="<?php echo date('Y-m-d'); ?>">
+                            </div>
+                            <div id="assignModalSlotWrap" class="hidden">
+                                <label class="block text-gray-400 text-sm mb-1">Time slot</label>
+                                <select id="assignModalSlot" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg">
+                                    <option value="">Select date first</option>
+                                </select>
+                                <p id="assignModalSlotHint" class="text-gray-500 text-xs mt-1"></p>
+                            </div>
+                        </div>
+                        <div class="mt-6 flex justify-end gap-3">
+                            <button type="button" id="assignModalCancel" class="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded-lg transition">Cancel</button>
+                            <button type="button" id="assignModalConfirm" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-lg font-medium transition disabled:opacity-50" disabled>Confirm Assign</button>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- Tab 2: Mentor — no content; clicking the tab navigates directly to specialist_interns.php -->
@@ -597,7 +665,105 @@ $conn->close();
             }
         }
 
-        // HOD: Assign patient to specialist
+        // HOD: Assign patient to specialist — open modal, then pick date + slot
+        var assignModal = document.getElementById('assignPatientModal');
+        var assignModalRegId = document.getElementById('assignModalRegId');
+        var assignModalStaffId = document.getElementById('assignModalStaffId');
+        var assignModalDeptId = document.getElementById('assignModalDeptId');
+        var assignModalPatientName = document.getElementById('assignModalPatientName');
+        var assignModalSpecialistName = document.getElementById('assignModalSpecialistName');
+        var assignModalDate = document.getElementById('assignModalDate');
+        var assignModalSlotWrap = document.getElementById('assignModalSlotWrap');
+        var assignModalSlot = document.getElementById('assignModalSlot');
+        var assignModalSlotHint = document.getElementById('assignModalSlotHint');
+        var assignModalConfirm = document.getElementById('assignModalConfirm');
+
+        function openAssignModal(regId, patientName, staffId, specialistName) {
+            if (!assignModalRegId) return;
+            assignModalRegId.value = regId;
+            assignModalStaffId.value = staffId;
+            if (assignModalPatientName) assignModalPatientName.textContent = 'Patient: ' + patientName;
+            if (assignModalSpecialistName) assignModalSpecialistName.textContent = 'Specialist: ' + specialistName;
+            assignModalDate.value = '';
+            assignModalSlot.innerHTML = '<option value="">Select date first</option>';
+            assignModalSlotWrap.classList.add('hidden');
+            assignModalConfirm.disabled = true;
+            if (assignModal) assignModal.classList.remove('hidden');
+        }
+
+        function closeAssignModal() {
+            if (assignModal) assignModal.classList.add('hidden');
+        }
+
+        if (assignModalDate) {
+            assignModalDate.addEventListener('change', function() {
+                var date = this.value;
+                var staffId = assignModalStaffId ? assignModalStaffId.value : '';
+                var deptId = assignModalDeptId ? assignModalDeptId.value : '';
+                if (!date || !staffId || !deptId) {
+                    assignModalSlotWrap.classList.add('hidden');
+                    return;
+                }
+                assignModalSlot.innerHTML = '<option value="">Loading…</option>';
+                assignModalSlotWrap.classList.remove('hidden');
+                fetch('get_hod_assign_slots.php?date=' + encodeURIComponent(date) + '&staff_id=' + encodeURIComponent(staffId) + '&department_id=' + encodeURIComponent(deptId))
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        assignModalSlot.innerHTML = '<option value="">— Choose slot —</option>';
+                        if (data.ok && data.slots && data.slots.length > 0) {
+                            data.slots.forEach(function(s) {
+                                var opt = document.createElement('option');
+                                opt.value = s.start + '|' + s.end;
+                                opt.textContent = s.label;
+                                assignModalSlot.appendChild(opt);
+                            });
+                            if (data.department && data.department.toLowerCase().indexOf('strength') !== -1) assignModalSlotHint.textContent = '1-hour slots, 5-min break (S&C).';
+                            else assignModalSlotHint.textContent = '30-min slots, 5-min break.';
+                        } else {
+                            assignModalSlot.innerHTML = '<option value="">' + (data.message || 'No slots available') + '</option>';
+                            assignModalSlotHint.textContent = data.message || 'Specialist may be out of office or all slots booked.';
+                        }
+                        assignModalConfirm.disabled = !assignModalSlot.value || assignModalSlot.value.indexOf('|') === -1;
+                    })
+                    .catch(function() {
+                        assignModalSlot.innerHTML = '<option value="">Error loading slots</option>';
+                        assignModalConfirm.disabled = true;
+                    });
+            });
+        }
+        if (assignModalSlot) assignModalSlot.addEventListener('change', function() { assignModalConfirm.disabled = !this.value || this.value.indexOf('|') === -1; });
+        if (document.getElementById('assignModalCancel')) document.getElementById('assignModalCancel').addEventListener('click', closeAssignModal);
+        if (document.getElementById('assignModalBackdrop')) document.getElementById('assignModalBackdrop').addEventListener('click', closeAssignModal);
+        if (assignModalConfirm) {
+            assignModalConfirm.addEventListener('click', function() {
+                var regId = assignModalRegId ? assignModalRegId.value : '';
+                var staffId = assignModalStaffId ? assignModalStaffId.value : '';
+                var date = assignModalDate ? assignModalDate.value : '';
+                var slotVal = assignModalSlot ? assignModalSlot.value : '';
+                if (!regId || !staffId || !date || !slotVal || slotVal.indexOf('|') === -1) return;
+                var parts = slotVal.split('|');
+                var fd = new FormData();
+                fd.append('registration_id', regId);
+                fd.append('staff_id', staffId);
+                fd.append('appointment_date', date);
+                fd.append('appointment_time', parts[0]);
+                assignModalConfirm.disabled = true;
+                fetch('assign_patient_to_specialist.php', { method: 'POST', body: fd })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        if (data.ok) {
+                            alert(data.message || 'Assigned.');
+                            closeAssignModal();
+                            window.location.reload();
+                        } else {
+                            alert(data.message || 'Failed.');
+                            assignModalConfirm.disabled = false;
+                        }
+                    })
+                    .catch(function() { alert('Request failed.'); assignModalConfirm.disabled = false; });
+            });
+        }
+
         document.querySelectorAll('.assign-patient-btn').forEach(function(btn) {
             btn.addEventListener('click', function() {
                 var regId = this.getAttribute('data-reg-id');
@@ -605,26 +771,12 @@ $conn->close();
                 var row = this.closest('tr');
                 var select = row ? row.querySelector('.assign-specialist-select') : null;
                 var staffId = select ? select.value : '';
+                var specialistName = select ? select.options[select.selectedIndex].text : '';
                 if (!staffId) {
                     alert('Please select a specialist first.');
                     return;
                 }
-                var fd = new FormData();
-                fd.append('registration_id', regId);
-                fd.append('staff_id', staffId);
-                fd.append('appointment_date', new Date().toISOString().slice(0, 10));
-                fd.append('appointment_time', new Date().toTimeString().slice(0, 8));
-                fetch('assign_patient_to_specialist.php', { method: 'POST', body: fd })
-                    .then(function(r) { return r.json(); })
-                    .then(function(data) {
-                        if (data.ok) {
-                            alert(data.message || 'Assigned.');
-                            window.location.reload();
-                        } else {
-                            alert(data.message || 'Failed.');
-                        }
-                    })
-                    .catch(function() { alert('Request failed.'); });
+                openAssignModal(regId, name, staffId, specialistName);
             });
         });
 
