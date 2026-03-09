@@ -147,6 +147,106 @@ function build_registration_success_body($full_name, $category, $phone, $date, $
 }
 
 /**
+ * Build HTML for Coach/Trainer notification: "Your Athlete [name] has registered at CSS"
+ * From: registrations@ilitmysport.com
+ */
+function build_coach_athlete_notification_body($coach_name, $athlete_name, $sport, $reg_date) {
+    $cname = htmlspecialchars($coach_name ?: 'Coach');
+    $aname = htmlspecialchars($athlete_name);
+    $sport = htmlspecialchars($sport);
+    $date = htmlspecialchars($reg_date);
+    return '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#1f2937;line-height:1.6;">'
+        . '<p style="font-size:1.1em;font-weight:bold;color:#1e40af;">&#9889; Centre for Sports Science</p>'
+        . '<p>Dear ' . $cname . ' (Coach),</p>'
+        . '<p>We are pleased to inform you that your athlete, ' . $aname . ', has successfully registered at the Centre for Sports Science (CSS) for sports science support and assessment.</p>'
+        . '<p style="margin-top:1.25em;"><strong>&#9619; Athlete Details</strong><br>'
+        . 'Athlete Name: ' . $aname . '<br>Sport: ' . $sport . '<br>Registered On: ' . $date . '</p>'
+        . '<p>As their designated coach/trainer, we want to keep you informed. Depending on their chosen package, our specialists will be working on their performance, biomechanics, or rehabilitation.</p>'
+        . '<p>We look forward to collaborating with you to maximize your athlete\'s potential.</p>'
+        . '<p style="margin-top:1.25em;font-weight:600;">Train Harder. Think Stronger. Perform Smarter.</p>'
+        . '<p>Best Regards,<br>The CSS Team</p>'
+        . '<p style="margin-top:2em;font-size:0.85em;color:#6b7280;">&copy; ' . date('Y') . ' Centre for Sports Science. All rights reserved.<br>This is an automated message, please do not reply directly to this email.</p>'
+        . '</body></html>';
+}
+
+/**
+ * Build HTML for Intern's College Coordinator notification
+ * From: registrations@ilitmysport.com
+ */
+function build_coordinator_intern_notification_body($coord_name, $intern_name, $college, $course_type, $reg_date) {
+    $coord = htmlspecialchars($coord_name ?: 'Coordinator');
+    $intern = htmlspecialchars($intern_name);
+    $col = htmlspecialchars($college);
+    $course = htmlspecialchars($course_type);
+    $date = htmlspecialchars($reg_date);
+    return '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#1f2937;line-height:1.6;">'
+        . '<p style="font-size:1.1em;font-weight:bold;color:#1e40af;">&#9889; Centre for Sports Science</p>'
+        . '<p>Dear ' . $coord . ',</p>'
+        . '<p>This is an automated notification to inform you that your student, ' . $intern . ', has successfully registered for the practical Internship Program at the Centre for Sports Science (CSS).</p>'
+        . '<p style="margin-top:1.25em;"><strong>&#9619; Intern Details</strong><br>'
+        . 'Intern Name: ' . $intern . '<br>College/University: ' . $col . '<br>Course Type: ' . $course . '<br>Registered On: ' . $date . '</p>'
+        . '<p>We have successfully recorded their details and acknowledge their college affiliation. We look forward to hosting them and providing a high-quality, hands-on learning experience in sports science and rehabilitation.</p>'
+        . '<p>Best Regards,<br>The CSS Team</p>'
+        . '<p style="margin-top:2em;font-size:0.85em;color:#6b7280;">&copy; ' . date('Y') . ' Centre for Sports Science. All rights reserved.<br>This is an automated message, please do not reply directly to this email.</p>'
+        . '</body></html>';
+}
+
+/**
+ * Build HTML for Portal Credentials email (from info@ilitmysport.com).
+ * Sent once per person when front desk completes payment.
+ * $role_label: "Athlete", "Intern", "Visitor", etc. (Assigned Role in body)
+ * $dashboard_intro: optional short sentence about what they can do (default for Athlete)
+ */
+function build_portal_credentials_body($full_name, $role_label, $login_url = 'https://ilitmysport.com/login.html', $dashboard_intro = null) {
+    $name = htmlspecialchars($full_name);
+    $role = htmlspecialchars($role_label);
+    $url = htmlspecialchars($login_url);
+    if ($dashboard_intro === null || $dashboard_intro === '') {
+        if (stripos($role_label, 'Athlete') !== false) {
+            $dashboard_intro = 'Through your dashboard, you will be able to access your sports science assessment reports, track your biomechanical and physical progress, and review the training or rehab plans assigned by your specialists.';
+        } elseif (stripos($role_label, 'Intern') !== false) {
+            $dashboard_intro = 'Through your dashboard, you will be able to access internship schedules, submit attendance, upload documents, and view evaluations from the Centre for Sports Science.';
+        } else {
+            $dashboard_intro = 'Through your dashboard, you will be able to access your visit details and any reports or communications from the Centre for Sports Science.';
+        }
+    }
+    $intro = htmlspecialchars($dashboard_intro);
+
+    return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#1f2937;line-height:1.6;background:#f9fafb;">'
+        . '<div style="background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.06);">'
+        . '<div style="background:#1e40af;color:#fff;padding:24px;text-align:center;"><span style="font-size:1.2em;">&#9889;</span> <strong style="font-size:1.1em;">Centre for Sports Science</strong></div>'
+        . '<div style="padding:24px;">'
+        . '<p>Dear ' . $name . ',</p>'
+        . '<p>Welcome to your personal CSS ' . $role . ' Portal! Your account has been successfully generated.</p>'
+        . '<p>' . $intro . '</p>'
+        . '<p>Please find your secure login credentials below:</p>'
+        . '<div style="background:#fef3c7;border:1px solid #f59e0b;border-radius:8px;padding:16px;margin:16px 0;">'
+        . '<p style="margin:0 0 8px 0;font-weight:bold;">&#128310; Portal Access Details</p>'
+        . '<p style="margin:4px 0;">Dashboard Link: <a href="' . $url . '" style="color:#1d4ed8;">' . $url . '</a></p>'
+        . '<p style="margin:4px 0;">Username: <strong>{{USERNAME}}</strong></p>'
+        . '<p style="margin:4px 0;">Password: <strong>qwerty123</strong></p>'
+        . '<p style="margin:4px 0;">Assigned Role: <strong>' . $role . '</strong></p>'
+        . '</div>'
+        . '<p style="margin-top:16px;"><strong>&#9888;&#65039; Security Notice:</strong> For your security, please do not share these credentials with anyone. We highly recommend changing your password immediately after your first login by navigating to the &quot;My Profile&quot; section.</p>'
+        . '<p><strong>Need Help?</strong><br>If you have any trouble logging in or finding your reports, please reply to this email or speak with the Front Desk during your next visit.</p>'
+        . '<p style="margin-top:24px;">Train Harder. Think Stronger. Perform Smarter.</p>'
+        . '<p>Best Regards,<br><strong>CSS IT Support</strong></p>'
+        . '</div>'
+        . '<div style="background:#1f2937;color:#9ca3af;text-align:center;padding:16px;font-size:12px;">'
+        . '<p style="margin:0;">&copy; ' . date('Y') . ' Centre for Sports Science. All rights reserved.</p>'
+        . '<p style="margin:8px 0 0 0;">This is an automated message, please do not reply directly to this email.</p>'
+        . '</div></div></body></html>';
+}
+
+/**
+ * Send portal credentials email (from info@). Replace {{USERNAME}} in body with $username (e.g. registrant email).
+ */
+function send_portal_credentials_mail($to_email, $subject, $body_html_with_placeholder, $username) {
+    $body = str_replace('{{USERNAME}}', htmlspecialchars($username), $body_html_with_placeholder);
+    return send_ilitmysport_mail($to_email, $subject, $body, 'info', []);
+}
+
+/**
  * Convenience function for sending reports
  */
 function send_report_to_user($to_email, $subject, $body_html, $attachment_path = '') {

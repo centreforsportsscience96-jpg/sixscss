@@ -134,6 +134,13 @@ if (in_array($category, ['athlete', 'special_athlete', 'visitor'], true)) {
     foreach ($reg_success_recipients as $to) {
         send_ilitmysport_mail($to, $subject, $reg_success_body, 'registrations');
     }
+    // --- Email to Coach/Trainer: "Your Athlete [name] has registered at CSS" (registrations@) ---
+    $coach_email_trim = trim($coach_email);
+    if ($coach_email_trim !== '' && filter_var($coach_email_trim, FILTER_VALIDATE_EMAIL) && in_array($category, ['athlete', 'special_athlete'], true)) {
+        $coach_subject = 'Update: Your Athlete ' . $full_name . ' has registered at CSS';
+        $coach_body = build_coach_athlete_notification_body($coach_name, $full_name, $sport_type ?: $visit_purpose ?: '—', $reg_date);
+        send_ilitmysport_mail($coach_email_trim, $coach_subject, $coach_body, 'registrations');
+    }
 }
 
 // --- 3. INTERN: save files, batch code, create user ---
@@ -256,6 +263,15 @@ if ($category === 'intern' && $reg_id) {
     $subject = 'Registration Successful - Centre for Sports Science';
     foreach ($reg_success_recipients as $to) {
         send_ilitmysport_mail($to, $subject, $reg_success_body, 'registrations');
+    }
+    // --- Email to Intern's College Coordinator (registrations@) ---
+    $coord_email_trim = trim($coord_email);
+    if ($coord_email_trim !== '' && filter_var($coord_email_trim, FILTER_VALIDATE_EMAIL)) {
+        $coord_subject = 'Internship Registration: ' . $full_name . ' - Centre for Sports Science';
+        $course_display = $course_type ?: '—';
+        if (trim($degree_year ?? '') !== '') $course_display .= ' (' . trim($degree_year) . ')';
+        $coord_body = build_coordinator_intern_notification_body($coord_name, $full_name, $college ?: '—', $course_display, $reg_date);
+        send_ilitmysport_mail($coord_email_trim, $coord_subject, $coord_body, 'registrations');
     }
 }
 

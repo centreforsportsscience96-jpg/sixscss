@@ -41,6 +41,10 @@ foreach (['amount_paid', 'payment_mode', 'utr_no'] as $col) {
         if ($col === 'utr_no') $conn->query("ALTER TABLE registrations ADD COLUMN utr_no VARCHAR(100) NULL DEFAULT NULL");
     }
 }
+$r = $conn->query("SHOW COLUMNS FROM registrations LIKE 'portal_credentials_sent'");
+if (!$r || $r->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN portal_credentials_sent TINYINT(1) NOT NULL DEFAULT 0");
+}
 
 $stmt = $conn->prepare("UPDATE registrations SET amount_paid = ?, payment_mode = ?, utr_no = ? WHERE id = ?");
 if (!$stmt) {
@@ -51,10 +55,67 @@ if (!$stmt) {
 $stmt->bind_param("sssi", $amount_paid, $payment_mode, $utr_no, $registration_id);
 $done = $stmt->execute() && $stmt->affected_rows >= 0;
 $stmt->close();
-$conn->close();
 
 if (!$done) {
+    $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Registration not found or update failed']);
     exit;
 }
+
+// --- Send portal credentials (login id = email, password = qwerty123) from info@ — once per person ---
+$reg_row = null;
+$sel = $conn->prepare("SELECT email, full_name, category, coach_email, coord_email, COALESCE(portal_credentials_sent, 0) AS portal_credentials_sent FROM registrations WHERE id = ?");
+if ($sel) {
+    $sel->bind_param("i", $registration_id);
+    $sel->execute();
+    $res = $sel->get_result();
+    if ($res && $res->num_rows > 0) {
+        $reg_row = $res->fetch_assoc();
+    }
+    $sel->close();
+}
+
+if ($reg_row && (int)($reg_row['portal_credentials_sent'] ?? 0) === 0) {
+    $reg_email = trim($reg_row['email'] ?? '');
+    $full_name = trim($reg_row['full_name'] ?? '');
+    $category = strtolower(trim($reg_row['category'] ?? ''));
+    $coach_email = trim($reg_row['coach_email'] ?? '');
+    $coord_email = trim($reg_row['coord_email'] ?? '');
+
+    if ($reg_email !== '' && filter_var($reg_email, FILTER_VALIDATE_EMAIL)) {
+        require_once __DIR__ . '/includes/send_ilitmysport_mail.php';
+
+        $role_label = 'Athlete';
+        $subject_suffix = 'Athlete';
+        if ($category === 'intern') {
+            $role_label = 'Intern';
+            $subject_suffix = 'Intern';
+        } elseif ($category === 'visitor') {
+            $role_label = 'Visitor';
+            $subject_suffix = 'Visitor';
+        } elseif ($category === 'special_athlete') {
+            $role_label = 'Athlete';
+            $subject_suffix = 'Athlete';
+        }
+
+        $subject = "🔐 Your {$subject_suffix} Portal Credentials - Centre for Sports Science";
+        $body = build_portal_credentials_body($full_name, $role_label);
+
+        send_portal_credentials_mail($reg_email, $subject, $body, $reg_email);
+
+        $coordinator_email = null;
+        if (in_array($category, ['athlete', 'special_athlete'], true) && $coach_email !== '' && filter_var($coach_email, FILTER_VALIDATE_EMAIL)) {
+            $coordinator_email = $coach_email;
+        } elseif ($category === 'intern' && $coord_email !== '' && filter_var($coord_email, FILTER_VALIDATE_EMAIL)) {
+            $coordinator_email = $coord_email;
+        }
+        if ($coordinator_email !== null) {
+            send_portal_credentials_mail($coordinator_email, $subject, $body, $reg_email);
+        }
+
+        $conn->query("UPDATE registrations SET portal_credentials_sent = 1 WHERE id = " . (int)$registration_id);
+    }
+}
+
+$conn->close();
 echo json_encode(['ok' => true, 'message' => 'Payment recorded successfully.']);
