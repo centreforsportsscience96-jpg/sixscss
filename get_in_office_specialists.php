@@ -42,6 +42,13 @@ $cr3 = $conn->query("SHOW COLUMNS FROM users LIKE 'full_name'");
 if (!$cr3 || $cr3->num_rows === 0) $conn->query("ALTER TABLE users ADD COLUMN full_name VARCHAR(120) NULL DEFAULT NULL");
 
 $today = date('Y-m-d');
+$slot_date = trim($_GET['date'] ?? $_GET['appointment_date'] ?? $_POST['date'] ?? '');
+$slot_time = trim($_GET['time'] ?? $_GET['appointment_time'] ?? $_POST['time'] ?? '');
+if ($slot_time !== '' && preg_match('/^(\d{1,2}):(\d{2})/', $slot_time, $m)) {
+    $slot_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
+} else {
+    $slot_time = '';
+}
 
 // 1) Get all Specialist users who are in office today (from specialist_attendance)
 $sql = "SELECT u.id AS user_id, u.username, u.full_name, u.department_id, u.is_hod,
@@ -62,10 +69,33 @@ $stmt->execute();
 $result = $stmt->get_result();
 $stmt->close();
 
+// If slot date/time provided, get staff_id list that are booked at that slot (exclude from list)
+$booked_staff_ids = [];
+if ($slot_date !== '' && $slot_time !== '') {
+    $esc_date = $conn->real_escape_string($slot_date);
+    $esc_time = $conn->real_escape_string($slot_time);
+    $bok1 = $conn->query("SELECT allotted_staff_id AS sid FROM registrations WHERE allotted_staff_id IS NOT NULL AND appointment_date = '$esc_date' AND (appointment_time = '$esc_time' OR TIME(appointment_time) = TIME('$esc_time'))");
+    if ($bok1 && $bok1->num_rows > 0) {
+        while ($b = $bok1->fetch_assoc()) {
+            if (!empty($b['sid'])) $booked_staff_ids[(int)$b['sid']] = true;
+        }
+    }
+    $cs_col = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_scheduled_date'");
+    $has_cs = $cs_col && $cs_col->num_rows > 0;
+    if ($has_cs) {
+        $bok2 = $conn->query("SELECT counsellor_staff_id AS sid FROM registrations WHERE counsellor_staff_id IS NOT NULL AND counselling_scheduled_date = '$esc_date' AND (counselling_scheduled_time = '$esc_time' OR TIME(counselling_scheduled_time) = TIME('$esc_time'))");
+        if ($bok2 && $bok2->num_rows > 0) {
+            while ($b = $bok2->fetch_assoc()) {
+                if (!empty($b['sid'])) $booked_staff_ids[(int)$b['sid']] = true;
+            }
+        }
+    }
+}
+
 $specialists = [];
 while ($row = $result->fetch_assoc()) {
     $dept_name = trim($row['department_name'] ?? '') ?: 'General';
-    // Filter by selected department: "Specialists" = show all in-office; else match department name
+    // Filter by selected department: "Specialists" = show all in-office; else match department name (HOD only their dept)
     if (!$is_specialists_general && $dept_name !== $target_department) continue;
 
     $user_id = (int) $row['user_id'];
@@ -84,9 +114,11 @@ while ($row = $result->fetch_assoc()) {
     $staff_row = $conn->query("SELECT staff_id, full_name, department FROM staff WHERE user_id = $user_id LIMIT 1");
     if ($staff_row && $staff_row->num_rows > 0) {
         $s = $staff_row->fetch_assoc();
+        $sid = (int)$s['staff_id'];
+        if (isset($booked_staff_ids[$sid])) continue;
         $show_name = trim($s['full_name'] ?? '') !== '' && strpos($s['full_name'], '@') === false ? $s['full_name'] : $display_name;
         $specialists[] = [
-            'staff_id' => (int) $s['staff_id'],
+            'staff_id' => $sid,
             'full_name' => $show_name,
             'department' => $s['department'],
         ];
@@ -98,6 +130,7 @@ while ($row = $result->fetch_assoc()) {
         $ins->bind_param("sssi", $display_name, $role, $dept_name, $user_id);
         if ($ins->execute()) {
             $staff_id = $conn->insert_id;
+            if (isset($booked_staff_ids[$staff_id])) { $ins->close(); continue; }
             $specialists[] = [
                 'staff_id' => (int) $staff_id,
                 'full_name' => $display_name,
