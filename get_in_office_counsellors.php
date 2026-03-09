@@ -17,18 +17,16 @@ if ($conn->connect_error) {
     exit;
 }
 
-// Ensure specialist_attendance and staff.user_id exist
 $tbl = $conn->query("SHOW TABLES LIKE 'specialist_attendance'");
 if (!$tbl || $tbl->num_rows === 0) {
     $conn->close();
     echo json_encode(['ok' => true, 'counsellors' => []]);
     exit;
 }
+// Ensure staff has user_id column (we may create staff rows)
 $col = $conn->query("SHOW COLUMNS FROM staff LIKE 'user_id'");
 if (!$col || $col->num_rows === 0) {
-    $conn->close();
-    echo json_encode(['ok' => true, 'counsellors' => []]);
-    exit;
+    $conn->query("ALTER TABLE staff ADD COLUMN user_id INT NULL DEFAULT NULL");
 }
 
 $today = date('Y-m-d');
@@ -41,12 +39,12 @@ if ($slot_time !== '' && preg_match('/^(\d{1,2}):(\d{2})/', $slot_time, $m)) {
     $slot_time = '';
 }
 
-// Get all staff who are linked to a Specialist user and are In Office today
-$sql = "SELECT st.staff_id, st.full_name AS staff_full_name, u.full_name AS user_full_name, u.username, st.department
-        FROM staff st
-        INNER JOIN users u ON u.id = st.user_id AND u.role = 'Specialist'
-        INNER JOIN specialist_attendance a ON a.user_id = u.id AND a.attendance_date = ? AND a.start_type = 'in_office' AND a.end_ts IS NULL
-        ORDER BY st.department ASC, st.full_name ASC";
+// Start from attendance: get all users who are In Office today (Specialist or Department Head), then resolve staff_id
+$sql = "SELECT u.id AS user_id, u.username, u.full_name AS user_full_name
+        FROM specialist_attendance a
+        INNER JOIN users u ON u.id = a.user_id AND (u.role = 'Specialist' OR u.role = 'Department Head')
+        WHERE a.attendance_date = ? AND LOWER(TRIM(a.start_type)) = 'in_office' AND a.end_ts IS NULL
+        ORDER BY u.username ASC";
 $stmt = $conn->prepare($sql);
 if (!$stmt) {
     $conn->close();
@@ -83,25 +81,43 @@ if ($slot_date !== '' && $slot_time !== '') {
 
 $counsellors = [];
 while ($row = $result->fetch_assoc()) {
-    $staff_id = (int)$row['staff_id'];
-    if (isset($booked_staff_ids[$staff_id])) continue;
+    $user_id = (int)$row['user_id'];
     $raw_name = trim($row['user_full_name'] ?? '');
     if ($raw_name !== '') {
         $display_name = $raw_name;
     } else {
-        $sn = trim($row['staff_full_name'] ?? '');
-        $display_name = ($sn !== '' && strpos($sn, '@') === false) ? $sn : null;
-    }
-    if ($display_name === null || $display_name === '') {
         $un = $row['username'] ?? '';
         $at = strpos($un, '@');
         $display_name = ($at !== false) ? ucfirst(strtolower(substr($un, 0, $at))) : $un;
     }
-    if ($display_name === '') $display_name = 'Staff #' . $row['staff_id'];
+    if ($display_name === '') $display_name = 'Staff (user #' . $user_id . ')';
+
+    // Get or create staff row for this user (so we have a staff_id for assign_counsellor)
+    $staff_id = null;
+    $department = '';
+    $staff_row = $conn->query("SELECT staff_id, full_name, department FROM staff WHERE user_id = $user_id LIMIT 1");
+    if ($staff_row && $staff_row->num_rows > 0) {
+        $s = $staff_row->fetch_assoc();
+        $staff_id = (int)$s['staff_id'];
+        $department = $s['department'] ?? $department;
+        if (trim($s['full_name'] ?? '') !== '' && strpos($s['full_name'], '@') === false) $display_name = $s['full_name'];
+    } else {
+        $role = 'Specialist';
+        $ins = $conn->prepare("INSERT INTO staff (full_name, role, department, user_id) VALUES (?, ?, ?, ?)");
+        if ($ins) {
+            $ins->bind_param("sssi", $display_name, $role, $department, $user_id);
+            if ($ins->execute()) {
+                $staff_id = $conn->insert_id;
+            }
+            $ins->close();
+        }
+    }
+    if ($staff_id === null) continue;
+    if (isset($booked_staff_ids[$staff_id])) continue;
     $counsellors[] = [
-        'staff_id' => (int) $row['staff_id'],
+        'staff_id' => $staff_id,
         'full_name' => $display_name,
-        'department' => $row['department'] ?? '',
+        'department' => $department,
     ];
 }
 

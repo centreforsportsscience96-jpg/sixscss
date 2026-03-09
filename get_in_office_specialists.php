@@ -50,11 +50,11 @@ if ($slot_time !== '' && preg_match('/^(\d{1,2}):(\d{2})/', $slot_time, $m)) {
     $slot_time = '';
 }
 
-// 1) Get all Specialist users who are in office today (from specialist_attendance)
+// 1) Get all Specialist / Department Head users who are in office today (from specialist_attendance)
 $sql = "SELECT u.id AS user_id, u.username, u.full_name, u.department_id, u.is_hod,
                COALESCE(d.name, 'General') AS department_name
         FROM specialist_attendance a
-        INNER JOIN users u ON u.id = a.user_id AND u.role = 'Specialist'
+        INNER JOIN users u ON u.id = a.user_id AND (u.role = 'Specialist' OR u.role = 'Department Head')
         LEFT JOIN departments d ON d.id = u.department_id
         WHERE a.attendance_date = ? AND a.start_type = 'in_office' AND a.end_ts IS NULL
         ORDER BY u.is_hod DESC, u.username";

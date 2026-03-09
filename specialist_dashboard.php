@@ -173,27 +173,62 @@ if ($is_hod && $hod_department_id > 0) {
         while ($r = $dept_alloc->fetch_assoc()) $dept_allocated_list[] = $r;
     }
     // Specialists in this department who are In Office today (for HOD assign dropdown)
+    // Start from users + attendance so we include everyone in office even if staff.user_id was not set
+    $today = date('Y-m-d');
     $att_tbl = $conn->query("SHOW TABLES LIKE 'specialist_attendance'");
     if ($att_tbl && $att_tbl->num_rows > 0) {
-        $today = date('Y-m-d');
-        $hod_spec = $conn->query("
-            SELECT s.staff_id, s.full_name, s.department
-            FROM staff s
-            INNER JOIN users u ON u.id = s.user_id AND u.role = 'Specialist' AND u.department_id = " . $hod_department_id . "
-            INNER JOIN specialist_attendance a ON a.user_id = s.user_id AND a.attendance_date = '" . $conn->real_escape_string($today) . "'
+        $hod_users = $conn->query("
+            SELECT u.id AS user_id, u.username, u.full_name, COALESCE(d.name, '') AS dept_name
+            FROM users u
+            LEFT JOIN departments d ON d.id = u.department_id
+            INNER JOIN specialist_attendance a ON a.user_id = u.id AND a.attendance_date = '" . $conn->real_escape_string($today) . "'
             AND a.start_type = 'in_office' AND a.end_ts IS NULL
-            ORDER BY u.is_hod ASC, s.full_name
+            WHERE (u.role = 'Specialist' OR u.role = 'Department Head') AND u.department_id = " . $hod_department_id . "
+            ORDER BY u.is_hod ASC, u.full_name ASC, u.username ASC
         ");
     } else {
-        $hod_spec = $conn->query("
-            SELECT s.staff_id, s.full_name, s.department
-            FROM staff s
-            INNER JOIN users u ON u.id = s.user_id AND u.role = 'Specialist' AND u.department_id = " . $hod_department_id . "
-            ORDER BY u.is_hod ASC, s.full_name
+        $hod_users = $conn->query("
+            SELECT u.id AS user_id, u.username, u.full_name, COALESCE(d.name, '') AS dept_name
+            FROM users u
+            LEFT JOIN departments d ON d.id = u.department_id
+            WHERE (u.role = 'Specialist' OR u.role = 'Department Head') AND u.department_id = " . $hod_department_id . "
+            ORDER BY u.is_hod ASC, u.full_name ASC, u.username ASC
         ");
     }
-    if ($hod_spec && $hod_spec->num_rows > 0) {
-        while ($row = $hod_spec->fetch_assoc()) $hod_department_specialists[] = $row;
+    if ($hod_users && $hod_users->num_rows > 0) {
+        while ($urow = $hod_users->fetch_assoc()) {
+            $uid = (int)$urow['user_id'];
+            $name = trim($urow['full_name'] ?? '');
+            if ($name === '' || strpos($name, '@') !== false) {
+                $un = $urow['username'] ?? '';
+                $at = strpos($un, '@');
+                $name = ($at !== false) ? ucfirst(strtolower(substr($un, 0, $at))) : $un;
+            }
+            if ($name === '') $name = 'Staff #' . $uid;
+            $dept_name = trim($urow['dept_name'] ?? '') ?: $hod_department_name;
+            $staff_row = $conn->query("SELECT staff_id, full_name, department FROM staff WHERE user_id = $uid LIMIT 1");
+            if ($staff_row && $staff_row->num_rows > 0) {
+                $s = $staff_row->fetch_assoc();
+                $hod_department_specialists[] = [
+                    'staff_id' => (int)$s['staff_id'],
+                    'full_name' => trim($s['full_name'] ?? '') !== '' && strpos($s['full_name'], '@') === false ? $s['full_name'] : $name,
+                    'department' => $s['department'] ?? $dept_name,
+                ];
+            } else {
+                $ins = $conn->prepare("INSERT INTO staff (full_name, role, department, user_id) VALUES (?, 'Specialist', ?, ?)");
+                if ($ins) {
+                    $ins->bind_param("ssi", $name, $dept_name, $uid);
+                    if ($ins->execute()) {
+                        $hod_department_specialists[] = [
+                            'staff_id' => (int)$conn->insert_id,
+                            'full_name' => $name,
+                            'department' => $dept_name,
+                        ];
+                    }
+                    $ins->close();
+                }
+            }
+        }
     }
     // Appointment requests from athletes (pending) for this department
     $appointment_requests_list = [];
