@@ -47,40 +47,6 @@ if ($conn->connect_error) { die("Database Connection Failed."); }
 // Resolve staff_id and HOD status for this Specialist
 $staff_id = null;
 if ($user_id > 0) {
-<<<<<<< Updated upstream
-<<<<<<< Updated upstream
-    $has_hod_col = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'")->num_rows > 0;
-    $has_dept_col = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'")->num_rows > 0;
-    $user_cols = "staff_id";
-    if ($has_hod_col) $user_cols .= ", is_hod";
-    if ($has_dept_col) $user_cols .= ", department_id";
-    $stmt_u = $conn->prepare("SELECT " . $user_cols . " FROM users WHERE id = ? AND role = 'Specialist'");
-    if ($stmt_u) {
-        $stmt_u->bind_param("i", $user_id);
-        $stmt_u->execute();
-        $ru = $stmt_u->get_result();
-        if ($ru && $ru->num_rows > 0) {
-            $urow = $ru->fetch_assoc();
-            if (!empty($urow['staff_id'])) $staff_id = (int)$urow['staff_id'];
-            if ($has_hod_col && !empty($urow['is_hod'])) $is_hod = true;
-            if ($is_hod && $has_dept_col && !empty($urow['department_id'])) {
-                $hod_department_id = (int)$urow['department_id'];
-                $dres = $conn->query("SELECT name FROM departments WHERE id = " . $hod_department_id . " LIMIT 1");
-                if ($dres && $dres->num_rows > 0) $hod_department_name = $dres->fetch_assoc()['name'];
-            }
-        }
-        $stmt_u->close();
-    }
-    if ($staff_id === null) {
-        $col = $conn->query("SHOW COLUMNS FROM staff LIKE 'user_id'");
-        if ($col && $col->num_rows > 0) {
-            $r2 = $conn->query("SELECT staff_id FROM staff WHERE user_id = " . $user_id . " LIMIT 1");
-            if ($r2 && $r2->num_rows > 0) {
-                $staff_id = (int)$r2->fetch_row()[0];
-            }
-=======
-=======
->>>>>>> Stashed changes
     $cr = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
     if ($cr && $cr->num_rows > 0) {
         $stmt = $conn->prepare("SELECT staff_id FROM users WHERE id = ? AND role = 'Specialist'");
@@ -103,10 +69,31 @@ if ($user_id > 0) {
                 $staff_id = (int)$row['staff_id'];
             }
             $stmt->close();
-<<<<<<< Updated upstream
->>>>>>> Stashed changes
-=======
->>>>>>> Stashed changes
+        }
+    }
+    // Resolve HOD status and department (users.is_hod, users.department_id → departments.name)
+    $hod_col = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'");
+    $dept_col = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'");
+    if ($hod_col && $hod_col->num_rows > 0 && $dept_col && $dept_col->num_rows > 0) {
+        $stmt = $conn->prepare("SELECT is_hod, department_id FROM users WHERE id = ? AND role = 'Specialist' LIMIT 1");
+        if ($stmt) {
+            $stmt->bind_param("i", $user_id);
+            $stmt->execute();
+            $r = $stmt->get_result();
+            if ($r && $row = $r->fetch_assoc()) {
+                $user_is_hod = (isset($row['is_hod']) && ($row['is_hod'] == 1 || $row['is_hod'] === '1' || $row['is_hod'] === true));
+                $user_dept_id = isset($row['department_id']) ? (int)$row['department_id'] : 0;
+                if ($user_is_hod && $user_dept_id > 0) {
+                    $is_hod = true;
+                    $hod_department_id = $user_dept_id;
+                    $d = $conn->query("SELECT name FROM departments WHERE id = " . $hod_department_id . " LIMIT 1");
+                    if ($d && $d->num_rows > 0) {
+                        $drow = $d->fetch_assoc();
+                        $hod_department_name = trim($drow['name'] ?? '');
+                    }
+                }
+            }
+            $stmt->close();
         }
     }
 }
@@ -340,15 +327,15 @@ $conn->close();
                 </div>
                 <?php if ($is_hod): ?>
                 <div class="flex flex-wrap gap-1 mb-4 border-b border-gray-700">
-                    <button type="button" id="patientTabAllotted" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition bg-green-600/20 border border-b-0 border-green-500/50 text-green-400" data-list="allotted">Athletes / Patients Allotted to You</button>
-                    <button type="button" id="patientTabDept" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition text-gray-400 hover:text-white hover:bg-gray-700/50" data-list="dept">Allocated to the Department</button>
+                    <button type="button" id="patientTabAllotted" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition bg-green-600/20 border border-b-0 border-green-500/50 text-green-400" data-list="allotted">People Allocated to You</button>
+                    <button type="button" id="patientTabDept" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition text-gray-400 hover:text-white hover:bg-gray-700/50" data-list="dept">People Allocated to the Department</button>
                     <button type="button" id="patientTabApptRequests" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition text-gray-400 hover:text-white hover:bg-gray-700/50" data-list="appt_requests">Appointment Requests</button>
                 </div>
                 <?php endif; ?>
                 <div id="patientListAllotted" class="patient-list-panel">
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                     <div class="p-6 border-b border-gray-700 flex justify-between items-center">
-                        <h2 class="text-lg font-bold">Athletes / Patients Allotted to You</h2>
+                        <h2 class="text-lg font-bold"><?php echo $is_hod ? 'People Allocated to You' : 'Athletes / Patients Allotted to You'; ?></h2>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
@@ -388,8 +375,8 @@ $conn->close();
                 <div id="patientListDept" class="patient-list-panel hidden">
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                     <div class="p-6 border-b border-gray-700">
-                        <h2 class="text-lg font-bold">Allocated to the Department</h2>
-                        <p class="text-gray-400 text-sm mt-1">Patients sent to <?php echo htmlspecialchars($hod_department_name); ?> by Front desk (after payment). Only specialists marked <strong>In Office</strong> today are listed. Click Assign to choose date and time slot (30 min + 5 min break for this department; S&C uses 1 hr + 5 min).</p>
+                        <h2 class="text-lg font-bold">People Allocated to the Department</h2>
+                        <p class="text-gray-400 text-sm mt-1">Patients sent to <?php echo $hod_department_name !== '' ? htmlspecialchars($hod_department_name) : 'your department'; ?> by Front desk (after payment). Only specialists marked <strong>In Office</strong> today are listed. Click Assign to choose date and time slot (30 min + 5 min break for this department; S&C uses 1 hr + 5 min).</p>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
@@ -437,7 +424,7 @@ $conn->close();
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                     <div class="p-6 border-b border-gray-700">
                         <h2 class="text-lg font-bold">Appointment Requests</h2>
-                        <p class="text-gray-400 text-sm mt-1">Athletes have requested appointments for <?php echo htmlspecialchars($hod_department_name); ?>. Assign each request to a specialist below.</p>
+                        <p class="text-gray-400 text-sm mt-1">Athletes have requested appointments for <?php echo $is_hod && $hod_department_name !== '' ? htmlspecialchars($hod_department_name) : 'this department'; ?>. <?php if ($is_hod): ?>Assign each request to a specialist below.<?php else: ?>Only HOD can assign these requests.<?php endif; ?></p>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
@@ -500,6 +487,7 @@ $conn->close();
                         <input type="hidden" id="assignModalRegId" value="">
                         <input type="hidden" id="assignModalStaffId" value="">
                         <input type="hidden" id="assignModalDeptId" value="<?php echo (int)$hod_department_id; ?>">
+                        <input type="hidden" id="assignModalDeptName" value="<?php echo htmlspecialchars($hod_department_name ?? '', ENT_QUOTES); ?>">
                         <div class="space-y-4">
                             <div>
                                 <label class="block text-gray-400 text-sm mb-1">Date</label>
@@ -511,6 +499,12 @@ $conn->close();
                                     <option value="">Select date first</option>
                                 </select>
                                 <p id="assignModalSlotHint" class="text-gray-500 text-xs mt-1"></p>
+                            </div>
+                            <div id="assignModalSpecialistWrap" class="hidden">
+                                <label class="block text-gray-400 text-sm mb-1">Specialist (in office &amp; free for this slot)</label>
+                                <select id="assignModalSpecialistSelect" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg">
+                                    <option value="">Select slot first</option>
+                                </select>
                             </div>
                         </div>
                         <div class="mt-6 flex justify-end gap-3">
@@ -531,15 +525,7 @@ $conn->close();
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                     <div class="p-6 border-b border-gray-700">
                         <h2 class="text-lg font-bold">Assigned for Counselling</h2>
-<<<<<<< Updated upstream
-<<<<<<< Updated upstream
-                        <p class="text-gray-400 text-sm mt-1">Only registrations where you are set as counsellor (counsellor_staff_id). If an athlete was just assigned to you, refresh this page to see them.</p>
-=======
-                        <p class="text-gray-400 text-sm mt-1">Cases assigned to you from the Front Desk. Only registrations where you are set as counsellor are shown.</p>
->>>>>>> Stashed changes
-=======
-                        <p class="text-gray-400 text-sm mt-1">Cases assigned to you from the Front Desk. Only registrations where you are set as counsellor are shown.</p>
->>>>>>> Stashed changes
+                        <p class="text-gray-400 text-sm mt-1">Cases assigned to you from the Front Desk (counsellor_staff_id). If an athlete was just assigned to you, refresh this page to see them.</p>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
@@ -576,19 +562,12 @@ $conn->close();
                                     }
                                 } else {
                                     $msg = 'No athletes assigned to you for counselling.';
-                                    if (!$has_counsellor_col) $msg .= ' (Add counsellor_staff_id to registrations and assign athletes to your staff_id.)';
-<<<<<<< Updated upstream
-<<<<<<< Updated upstream
-                                    elseif ($staff_id === null) $msg .= ' Your login is not linked to a staff profile. Ask an admin to link your account in <strong>Manage Staff</strong> (Link to login) so assigned athletes appear here.';
-                                    echo "<tr><td colspan='4' class='p-8 text-center text-gray-500'>" . $msg . "</td></tr>";
-=======
-                                    elseif ($staff_id === null) $msg .= ' (In Manage Staff, use "Link to login" to link your staff record to your login account.)';
+                                    if (!$has_counsellor_col) {
+                                        $msg .= ' (Add counsellor_staff_id to registrations and assign athletes to your staff_id.)';
+                                    } elseif ($staff_id === null) {
+                                        $msg .= ' Your login is not linked to a staff profile. Ask an admin to link your account in <strong>Manage Staff</strong> (Link to login) so assigned athletes appear here.';
+                                    }
                                     echo "<tr><td colspan='5' class='p-8 text-center text-gray-500'>" . $msg . "</td></tr>";
->>>>>>> Stashed changes
-=======
-                                    elseif ($staff_id === null) $msg .= ' (In Manage Staff, use "Link to login" to link your staff record to your login account.)';
-                                    echo "<tr><td colspan='5' class='p-8 text-center text-gray-500'>" . $msg . "</td></tr>";
->>>>>>> Stashed changes
                                 }
                                 ?>
                             </tbody>
@@ -616,8 +595,6 @@ $conn->close();
                             <input type="date" name="note_date" id="counselNoteDate" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg" required>
                         </div>
                         <div>
-<<<<<<< Updated upstream
-<<<<<<< Updated upstream
                             <label class="block text-gray-400 text-sm mb-1">Refer to department</label>
                             <select name="refer_to_department" id="counselReferToDept" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg">
                                 <option value="">— None —</option>
@@ -630,12 +607,6 @@ $conn->close();
                         <div>
                             <label class="block text-gray-400 text-sm mb-1">Notes</label>
                             <textarea name="note_text" id="counselNoteText" rows="6" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg" placeholder="Type your counselling notes here. These will be saved and visible to the front desk."></textarea>
-=======
-=======
->>>>>>> Stashed changes
-                            <label class="block text-gray-400 text-sm mb-1">Notes</label>
-                            <textarea name="note_text" id="counselNoteText" rows="5" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg" placeholder="Counselling notes..."></textarea>
->>>>>>> Stashed changes
                         </div>
                     </div>
                     <div class="mt-6 flex justify-between items-center gap-3 flex-wrap">
@@ -761,6 +732,10 @@ $conn->close();
             assignModalDate.value = '';
             assignModalSlot.innerHTML = '<option value="">Select date first</option>';
             assignModalSlotWrap.classList.add('hidden');
+            var specialistWrap = document.getElementById('assignModalSpecialistWrap');
+            var specialistSelect = document.getElementById('assignModalSpecialistSelect');
+            if (specialistWrap) specialistWrap.classList.add('hidden');
+            if (specialistSelect) specialistSelect.innerHTML = '<option value="">Select slot first</option>';
             assignModalConfirm.disabled = true;
             if (assignModal) assignModal.classList.remove('hidden');
         }
@@ -776,8 +751,12 @@ $conn->close();
                 var deptId = assignModalDeptId ? assignModalDeptId.value : '';
                 if (!date || !staffId || !deptId) {
                     assignModalSlotWrap.classList.add('hidden');
+                    var sw = document.getElementById('assignModalSpecialistWrap');
+                    if (sw) sw.classList.add('hidden');
                     return;
                 }
+                var sw = document.getElementById('assignModalSpecialistWrap');
+                if (sw) sw.classList.add('hidden');
                 assignModalSlot.innerHTML = '<option value="">Loading…</option>';
                 assignModalSlotWrap.classList.remove('hidden');
                 fetch('get_hod_assign_slots.php?date=' + encodeURIComponent(date) + '&staff_id=' + encodeURIComponent(staffId) + '&department_id=' + encodeURIComponent(deptId))
@@ -797,7 +776,7 @@ $conn->close();
                             assignModalSlot.innerHTML = '<option value="">' + (data.message || 'No slots available') + '</option>';
                             assignModalSlotHint.textContent = data.message || 'Specialist may be out of office or all slots booked.';
                         }
-                        assignModalConfirm.disabled = !assignModalSlot.value || assignModalSlot.value.indexOf('|') === -1;
+                        assignModalConfirm.disabled = true;
                     })
                     .catch(function() {
                         assignModalSlot.innerHTML = '<option value="">Error loading slots</option>';
@@ -805,13 +784,53 @@ $conn->close();
                     });
             });
         }
-        if (assignModalSlot) assignModalSlot.addEventListener('change', function() { assignModalConfirm.disabled = !this.value || this.value.indexOf('|') === -1; });
+        if (assignModalSlot) assignModalSlot.addEventListener('change', function() {
+            var slotVal = this.value;
+            var specialistWrap = document.getElementById('assignModalSpecialistWrap');
+            var specialistSelect = document.getElementById('assignModalSpecialistSelect');
+            var deptNameEl = document.getElementById('assignModalDeptName');
+            var dateEl = document.getElementById('assignModalDate');
+            if (!slotVal || slotVal.indexOf('|') === -1) {
+                if (specialistWrap) specialistWrap.classList.add('hidden');
+                assignModalConfirm.disabled = true;
+                return;
+            }
+            var parts = slotVal.split('|');
+            var time = parts[0];
+            var date = dateEl ? dateEl.value : '';
+            var deptName = deptNameEl ? deptNameEl.value : '';
+            if (!date || !deptName) { assignModalConfirm.disabled = true; return; }
+            specialistSelect.innerHTML = '<option value="">Loading…</option>';
+            specialistWrap.classList.remove('hidden');
+            var preStaffId = assignModalStaffId ? assignModalStaffId.value : '';
+            fetch('get_in_office_specialists.php?department=' + encodeURIComponent(deptName) + '&date=' + encodeURIComponent(date) + '&time=' + encodeURIComponent(time))
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    specialistSelect.innerHTML = '<option value="">— Choose specialist —</option>';
+                    if (data.ok && data.specialists && data.specialists.length > 0) {
+                        data.specialists.forEach(function(s) {
+                            var opt = document.createElement('option');
+                            opt.value = s.staff_id;
+                            opt.textContent = s.full_name;
+                            if (String(s.staff_id) === String(preStaffId)) opt.selected = true;
+                            specialistSelect.appendChild(opt);
+                        });
+                    }
+                    assignModalConfirm.disabled = !specialistSelect.value;
+                })
+                .catch(function() {
+                    specialistSelect.innerHTML = '<option value="">Error loading specialists</option>';
+                    assignModalConfirm.disabled = true;
+                });
+        });
+        if (document.getElementById('assignModalSpecialistSelect')) document.getElementById('assignModalSpecialistSelect').addEventListener('change', function() { assignModalConfirm.disabled = !this.value; });
         if (document.getElementById('assignModalCancel')) document.getElementById('assignModalCancel').addEventListener('click', closeAssignModal);
         if (document.getElementById('assignModalBackdrop')) document.getElementById('assignModalBackdrop').addEventListener('click', closeAssignModal);
         if (assignModalConfirm) {
             assignModalConfirm.addEventListener('click', function() {
                 var regId = assignModalRegId ? assignModalRegId.value : '';
-                var staffId = assignModalStaffId ? assignModalStaffId.value : '';
+                var specialistSelect = document.getElementById('assignModalSpecialistSelect');
+                var staffId = specialistSelect ? specialistSelect.value : (assignModalStaffId ? assignModalStaffId.value : '');
                 var date = assignModalDate ? assignModalDate.value : '';
                 var slotVal = assignModalSlot ? assignModalSlot.value : '';
                 if (!regId || !staffId || !date || !slotVal || slotVal.indexOf('|') === -1) return;
@@ -940,11 +959,6 @@ $conn->close();
             });
         }
 
-<<<<<<< Updated upstream
-<<<<<<< Updated upstream
-=======
-=======
->>>>>>> Stashed changes
         var counselMarkCompletedBtn = document.getElementById('counselMarkCompletedBtn');
         if (counselMarkCompletedBtn) {
             counselMarkCompletedBtn.addEventListener('click', function() {
@@ -967,10 +981,6 @@ $conn->close();
                     .catch(function() { alert('Request failed.'); });
             });
         }
-<<<<<<< Updated upstream
->>>>>>> Stashed changes
-=======
->>>>>>> Stashed changes
     });
     </script>
 </body>

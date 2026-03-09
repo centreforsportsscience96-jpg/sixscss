@@ -63,16 +63,13 @@ if ($dept_list && $dept_list->num_rows > 0) {
     while ($d = $dept_list->fetch_assoc()) $dept_options[] = $d;
 }
 
-// Staff list for "Assign for counselling"
+// Staff list for "Assign for counselling" — only specialists who are In Office today (join via users + specialist_attendance)
 $counsellor_staff_list = $conn->query("
     SELECT s.staff_id, s.full_name, s.department
     FROM staff s
-    INNER JOIN specialist_attendance a ON a.user_id = s.user_id
-    WHERE s.role IN ('Specialist', 'Department Head')
-      AND s.user_id IS NOT NULL
-      AND a.attendance_date = CURDATE()
-      AND a.start_type = 'in_office'
-      AND a.end_ts IS NULL
+    INNER JOIN users u ON u.id = s.user_id AND u.role = 'Specialist'
+    INNER JOIN specialist_attendance a ON a.user_id = u.id AND a.attendance_date = CURDATE() AND a.start_type = 'in_office' AND a.end_ts IS NULL
+    WHERE s.user_id IS NOT NULL
     ORDER BY s.department, s.full_name
 ");
 ?>
@@ -274,10 +271,16 @@ $counsellor_staff_list = $conn->query("
                             <p class="text-gray-400 text-sm mb-2">Or send to department queue for HOD to assign to a specialist:</p>
                             <button type="button" id="allocateToDeptBtn" class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white transition">Allocate to department only</button>
                         </div>
+                        <div id="scheduleDateTimeSection" class="hidden space-y-3">
+                            <label class="block text-sm font-medium text-gray-400 mb-1">Appointment date</label>
+                            <input type="date" id="schedulePreferredDate" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:border-blue-500 outline-none">
+                            <label class="block text-sm font-medium text-gray-400 mb-1">Appointment time</label>
+                            <input type="time" id="schedulePreferredTime" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:border-blue-500 outline-none" step="300">
+                        </div>
                         <div id="inOfficeSection" class="hidden">
-                            <label class="block text-sm font-medium text-gray-400 mb-2">Specialists / Counsellors in office today (click to select)</label>
+                            <label class="block text-sm font-medium text-gray-400 mb-2">Specialists in office and available for chosen slot (click to select)</label>
                             <div id="inOfficeList" class="space-y-2 max-h-40 overflow-y-auto rounded-lg border border-gray-600 p-2 bg-gray-900/50"></div>
-                            <p id="inOfficeNone" class="text-gray-500 text-sm mt-2 hidden">No one in office in this department today.</p>
+                            <p id="inOfficeNone" class="text-gray-500 text-sm mt-2 hidden">No one in office in this department for the chosen date/time, or pick date & time above.</p>
                         </div>
                         <div id="dateTimeSection" class="hidden">
                             <label class="block text-sm font-medium text-gray-400 mb-2">Date</label>
@@ -298,31 +301,34 @@ $counsellor_staff_list = $conn->query("
         <div id="counsellorModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
             <div class="flex min-h-full items-center justify-center p-4">
                 <div class="fixed inset-0 bg-black/60" onclick="closeCounsellorModal()"></div>
-                <div class="relative bg-gray-800 border border-gray-600 rounded-2xl shadow-xl w-full max-w-md">
+                <div class="relative bg-gray-800 border border-gray-600 rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
                     <div class="p-6 border-b border-gray-700">
                         <h3 class="text-xl font-bold">Assign for counselling</h3>
                         <p id="counsellorRegName" class="text-gray-400 text-sm mt-1"></p>
                     </div>
-                    <div class="p-6">
-                        <label class="block text-sm font-medium text-gray-400 mb-2">Select specialist (counsellor)</label>
-                        <select id="counsellorStaffId" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:border-indigo-500 outline-none">
-                            <option value="">— Choose specialist —</option>
-                            <?php
-                            if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
-                                while ($s = $counsellor_staff_list->fetch_assoc()) {
-                                    echo "<option value=\"" . (int)$s['staff_id'] . "\">" . htmlspecialchars($s['full_name']) . " — " . htmlspecialchars($s['department']) . "</option>";
-                                }
-                            }
-                            ?>
-                        </select>
-                        <p class="text-gray-500 text-xs mt-2">Only specialists marked <strong>In Office</strong> today are listed.</p>
-                        <?php if (!$counsellor_staff_list || $counsellor_staff_list->num_rows === 0): ?>
-                        <p class="text-amber-400/90 text-xs mt-2">No specialists in office today.</p>
-                        <?php endif; ?>
+                    <div class="p-6 space-y-4 overflow-y-auto flex-1">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-400 mb-1">Counselling date</label>
+                            <input type="date" id="counsellorDate" class="w-full max-w-xs bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:border-indigo-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-400 mb-2">Select specialist (counsellor)</label>
+                            <select id="counsellorStaffId" class="w-full max-w-md bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:border-indigo-500 outline-none">
+                                <option value="">— Choose specialist —</option>
+                            </select>
+                            <p id="counsellorListHint" class="text-gray-500 text-xs mt-2">Only specialists marked <strong>In Office</strong> today are listed.</p>
+                            <p id="counsellorListNone" class="text-amber-400/90 text-xs mt-2 hidden">No specialists in office today.</p>
+                        </div>
+                        <div id="counsellorSlotSection" class="hidden">
+                            <label class="block text-sm font-medium text-gray-400 mb-2">Time slot <span class="text-red-400">*</span></label>
+                            <div id="counsellorSlotGrid" class="grid grid-cols-3 gap-3 max-h-56 overflow-y-auto rounded-lg border border-gray-600 p-3 bg-gray-900/50"></div>
+                            <p id="counsellorSlotNone" class="text-gray-500 text-sm mt-2 hidden">No available slots for this date. Past and already booked slots are hidden.</p>
+                            <p class="text-gray-500 text-xs mt-2">30-minute slots with 5-minute break between. Select one slot.</p>
+                        </div>
                     </div>
                     <div class="p-6 border-t border-gray-700 flex justify-end gap-2">
                         <button type="button" onclick="closeCounsellorModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Cancel</button>
-                        <button type="button" id="assignCounsellorBtn" onclick="assignCounsellor()" class="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 transition">Assign</button>
+                        <button type="button" id="assignCounsellorBtn" onclick="assignCounsellor()" class="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 transition disabled:opacity-50 disabled:cursor-not-allowed" disabled>Assign</button>
                     </div>
                 </div>
             </div>
@@ -470,14 +476,37 @@ $counsellor_staff_list = $conn->query("
         }
         if (!dept) {
             document.getElementById('inOfficeSection').classList.add('hidden');
+            document.getElementById('scheduleDateTimeSection').classList.add('hidden');
             return;
         }
+        document.getElementById('scheduleDateTimeSection').classList.remove('hidden');
         document.getElementById('inOfficeSection').classList.remove('hidden');
-        fetch('get_in_office_specialists.php?department=' + encodeURIComponent(dept))
+        var today = new Date().toISOString().slice(0, 10);
+        document.getElementById('schedulePreferredDate').value = today;
+        document.getElementById('schedulePreferredDate').min = today;
+        document.getElementById('schedulePreferredTime').value = '09:00';
+        loadScheduleSpecialists();
+    });
+    document.getElementById('schedulePreferredDate').addEventListener('change', loadScheduleSpecialists);
+    document.getElementById('schedulePreferredTime').addEventListener('change', loadScheduleSpecialists);
+
+    function loadScheduleSpecialists() {
+        var dept = document.getElementById('scheduleDepartment').value;
+        var date = document.getElementById('schedulePreferredDate').value;
+        var time = document.getElementById('schedulePreferredTime').value;
+        var list = document.getElementById('inOfficeList');
+        var noneEl = document.getElementById('inOfficeNone');
+        list.innerHTML = '';
+        noneEl.classList.add('hidden');
+        document.getElementById('bookBtn').disabled = true;
+        scheduleStaffId = 0;
+        scheduleStaffName = '';
+        scheduleTime = '';
+        if (!dept || !date || !time) return;
+        var url = 'get_in_office_specialists.php?department=' + encodeURIComponent(dept) + '&date=' + encodeURIComponent(date) + '&time=' + encodeURIComponent(time);
+        fetch(url)
             .then(function(r) { return r.json(); })
             .then(function(data) {
-                var list = document.getElementById('inOfficeList');
-                list.innerHTML = '';
                 if (data.ok && data.specialists && data.specialists.length > 0) {
                     data.specialists.forEach(function(s) {
                         var btn = document.createElement('button');
@@ -491,16 +520,17 @@ $counsellor_staff_list = $conn->query("
                             this.classList.remove('border-gray-600', 'text-gray-300'); this.classList.add('border-green-500', 'bg-green-900/20', 'text-green-300');
                             scheduleStaffId = parseInt(this.dataset.staffId, 10);
                             scheduleStaffName = this.dataset.fullName;
-                            showDateTimeSection();
+                            scheduleTime = document.getElementById('schedulePreferredTime').value;
+                            document.getElementById('bookBtn').disabled = false;
                         };
                         list.appendChild(btn);
                     });
                 } else {
-                    document.getElementById('inOfficeNone').classList.remove('hidden');
+                    noneEl.classList.remove('hidden');
                 }
             })
-            .catch(function() { document.getElementById('inOfficeNone').classList.remove('hidden'); });
-    });
+            .catch(function() { noneEl.classList.remove('hidden'); });
+    }
 
     function showDateTimeSection() {
         var today = new Date().toISOString().slice(0, 10);
@@ -546,7 +576,7 @@ $counsellor_staff_list = $conn->query("
 
     function bookAppointment() {
         if (scheduleRegId <= 0 || scheduleStaffId <= 0 || !scheduleTime) return;
-        var date = document.getElementById('scheduleDate').value;
+        var date = document.getElementById('schedulePreferredDate').value;
         var fd = new FormData();
         fd.append('registration_id', scheduleRegId);
         fd.append('staff_id', scheduleStaffId);
@@ -567,13 +597,95 @@ $counsellor_staff_list = $conn->query("
     }
 
     // Counsellor Assignment
+    var counsellorSelectedTime = '';
     function openCounsellorModal(regId, regName) {
         counsellorRegId = regId;
+        counsellorSelectedTime = '';
         document.getElementById('counsellorRegName').textContent = regName || ('Registration #' + regId);
         document.getElementById('counsellorStaffId').value = '';
+        var today = new Date().toISOString().slice(0, 10);
+        document.getElementById('counsellorDate').value = today;
+        document.getElementById('counsellorListNone').classList.add('hidden');
+        document.getElementById('counsellorSlotSection').classList.add('hidden');
+        document.getElementById('counsellorSlotGrid').innerHTML = '';
+        document.getElementById('assignCounsellorBtn').disabled = true;
+        loadCounsellorList();
         document.getElementById('counsellorModal').classList.remove('hidden');
     }
-    
+    function loadCounsellorList() {
+        var date = document.getElementById('counsellorDate').value || new Date().toISOString().slice(0, 10);
+        var sel = document.getElementById('counsellorStaffId');
+        var none = document.getElementById('counsellorListNone');
+        sel.innerHTML = '<option value="">— Choose specialist —</option>';
+        none.classList.add('hidden');
+        document.getElementById('counsellorSlotSection').classList.add('hidden');
+        document.getElementById('counsellorSlotGrid').innerHTML = '';
+        counsellorSelectedTime = '';
+        document.getElementById('assignCounsellorBtn').disabled = true;
+        fetch('get_in_office_counsellors.php?counselling_date=' + encodeURIComponent(date))
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.ok && data.counsellors && data.counsellors.length > 0) {
+                    data.counsellors.forEach(function(c) {
+                        var opt = document.createElement('option');
+                        opt.value = c.staff_id;
+                        opt.textContent = (c.full_name || '') + ' — ' + (c.department || '');
+                        sel.appendChild(opt);
+                    });
+                } else {
+                    none.classList.remove('hidden');
+                }
+            })
+            .catch(function() { none.classList.remove('hidden'); });
+    }
+    document.getElementById('counsellorDate').addEventListener('change', loadCounsellorList);
+
+    document.getElementById('counsellorStaffId').addEventListener('change', function() {
+        var date = document.getElementById('counsellorDate').value;
+        var staffId = this.value;
+        var section = document.getElementById('counsellorSlotSection');
+        var grid = document.getElementById('counsellorSlotGrid');
+        var noneEl = document.getElementById('counsellorSlotNone');
+        counsellorSelectedTime = '';
+        document.getElementById('assignCounsellorBtn').disabled = true;
+        if (!date || !staffId) {
+            section.classList.add('hidden');
+            return;
+        }
+        grid.innerHTML = '<p class="text-gray-500 col-span-3 py-4">Loading slots…</p>';
+        section.classList.remove('hidden');
+        noneEl.classList.add('hidden');
+        fetch('get_counselling_available_slots.php?date=' + encodeURIComponent(date) + '&staff_id=' + encodeURIComponent(staffId))
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                grid.innerHTML = '';
+                if (data.ok && data.slots && data.slots.length > 0) {
+                    data.slots.forEach(function(slot) {
+                        var card = document.createElement('button');
+                        card.type = 'button';
+                        card.className = 'counsellor-slot-card text-left px-4 py-3 rounded-xl border border-gray-600 bg-gray-800 hover:border-indigo-500 hover:bg-indigo-900/20 text-gray-300 hover:text-white transition flex flex-col gap-1';
+                        card.dataset.start = slot.start;
+                        card.dataset.end = slot.end;
+                        card.innerHTML = '<span class="font-bold text-sm flex items-center justify-between"><span>' + (slot.label || slot.start + ' – ' + slot.end) + '</span><span class="text-gray-500">🕐</span></span><span class="text-xs text-gray-500">30 minutes</span>';
+                        card.onclick = function() {
+                            document.querySelectorAll('.counsellor-slot-card').forEach(function(c) {
+                                c.classList.remove('border-indigo-500', 'bg-indigo-900/30', 'text-white', 'ring-2', 'ring-indigo-500');
+                                c.classList.add('border-gray-600', 'text-gray-300');
+                            });
+                            this.classList.remove('border-gray-600', 'text-gray-300');
+                            this.classList.add('border-indigo-500', 'bg-indigo-900/30', 'text-white', 'ring-2', 'ring-indigo-500');
+                            counsellorSelectedTime = this.dataset.start;
+                            document.getElementById('assignCounsellorBtn').disabled = false;
+                        };
+                        grid.appendChild(card);
+                    });
+                } else {
+                    noneEl.classList.remove('hidden');
+                }
+            })
+            .catch(function() { noneEl.classList.remove('hidden'); grid.innerHTML = ''; });
+    });
+
     function closeCounsellorModal() {
         document.getElementById('counsellorModal').classList.add('hidden');
     }
@@ -584,9 +696,15 @@ $counsellor_staff_list = $conn->query("
             alert('Please select a specialist.');
             return;
         }
+        if (!counsellorSelectedTime) {
+            alert('Please select a time slot.');
+            return;
+        }
         var fd = new FormData();
         fd.append('registration_id', counsellorRegId);
-        fd.append('staff_id', staffId);
+        fd.append('counsellor_staff_id', staffId);
+        fd.append('counselling_date', document.getElementById('counsellorDate').value || new Date().toISOString().slice(0, 10));
+        fd.append('counselling_time', counsellorSelectedTime);
         fetch('assign_counsellor.php', { method: 'POST', body: fd })
             .then(function(r) { return r.json(); })
             .then(function(data) {
