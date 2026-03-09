@@ -77,6 +77,8 @@ $form_data = [
     'selected_package' => trim($_POST['selected_package'] ?? ''),
     'financial_consent' => isset($_POST['financial_consent']) && $_POST['financial_consent'] ? '1' : '0',
     'referred_to' => $referred_to,
+    'vip' => isset($_POST['vip']) && $_POST['vip'] ? '1' : '0',
+    'vip_referred_by' => trim($_POST['vip_referred_by'] ?? ''),
     'counsellor_remarks' => $counsellor_remarks,
 ];
 $form_data_json = json_encode($form_data);
