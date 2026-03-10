@@ -98,6 +98,11 @@ if ($user_id > 0) {
     }
 }
 
+$has_internship_coordinator_permission = false;
+if ($user_id > 0) {
+    $perm_coord = $conn->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . (int)$user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
+    if ($perm_coord && $perm_coord->num_rows > 0) $has_internship_coordinator_permission = true;
+}
 $has_counsellor_col = false;
 $cr2 = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counsellor_staff_id'");
 if ($cr2 && $cr2->num_rows > 0) $has_counsellor_col = true;
@@ -283,6 +288,9 @@ $conn->close();
             <?php endif; ?>
         </div>
         <nav class="p-4 space-y-2 flex-1" id="sidebarNav">
+            <?php if ($has_internship_coordinator_permission): ?>
+            <a href="internship_coordinator.php" class="block px-4 py-3 text-amber-400 hover:text-amber-300 hover:bg-amber-600/10 rounded-lg border border-amber-500/40 transition">🎓 Internship Coordinator</a>
+            <?php endif; ?>
             <!-- Specialist tab nav (default) -->
             <div id="nav-specialist" class="sidebar-panel space-y-2">
                 <a href="specialist_dashboard.php" class="block px-4 py-3 bg-green-600/20 border border-green-500/50 text-green-400 rounded-lg font-medium transition">🏠 My Workspace</a>

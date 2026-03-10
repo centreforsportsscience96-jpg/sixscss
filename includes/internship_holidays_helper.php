@@ -1,0 +1,79 @@
+<?php
+/**
+ * Helper for internship batch period and holiday-aware working days.
+ * Uses 24-day period from batch MIN(reg_date); Sundays + internship_holidays = holidays.
+ */
+
+/**
+ * Returns per-batch: period_start, period_end, holiday_dates (array), total_working_days.
+ * @param mysqli $conn
+ * @return array [ batch_number => ['period_start'=>'Y-m-d', 'period_end'=>'Y-m-d', 'holiday_dates'=>[], 'total_working_days'=>int], ... ]
+ */
+function get_batch_holiday_info($conn) {
+    $info = [];
+    $batches = [];
+    $br = $conn->query("SELECT DISTINCT batch_number FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND batch_number IS NOT NULL AND batch_number > 0 ORDER BY batch_number");
+    if (!$br || $br->num_rows === 0) return $info;
+    while ($b = $br->fetch_assoc()) $batches[] = (int)$b['batch_number'];
+
+    foreach ($batches as $batch_number) {
+        $min_r = $conn->prepare("SELECT MIN(reg_date) AS period_start FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND batch_number = ?");
+        $min_r->bind_param("i", $batch_number);
+        $min_r->execute();
+        $mr = $min_r->get_result()->fetch_assoc();
+        $min_r->close();
+        if (!$mr || empty($mr['period_start'])) continue;
+        $period_start = $mr['period_start'];
+        $period_end = date('Y-m-d', strtotime($period_start . ' +23 days'));
+        $sundays = [];
+        $start_ts = strtotime($period_start);
+        $end_ts = strtotime($period_end);
+        for ($t = $start_ts; $t <= $end_ts; $t += 86400) {
+            if ((int)date('w', $t) === 0) $sundays[] = date('Y-m-d', $t);
+        }
+        $custom = [];
+        $table_exists = $conn->query("SHOW TABLES LIKE 'internship_holidays'")->num_rows > 0;
+        if ($table_exists) {
+            $cust = $conn->prepare("SELECT holiday_date FROM internship_holidays WHERE batch_number = ? ORDER BY holiday_date");
+            $cust->bind_param("i", $batch_number);
+            $cust->execute();
+            $cr = $cust->get_result();
+            while ($row = $cr->fetch_assoc()) $custom[] = $row['holiday_date'];
+            $cust->close();
+        }
+        $holiday_dates = array_values(array_unique(array_merge($sundays, $custom)));
+        sort($holiday_dates);
+        $total_working_days = 24 - count($holiday_dates);
+        $info[$batch_number] = [
+            'period_start' => $period_start,
+            'period_end' => $period_end,
+            'holiday_dates' => $holiday_dates,
+            'total_working_days' => max(1, $total_working_days),
+        ];
+    }
+    return $info;
+}
+
+/**
+ * Count working days from reg_date up to and including end_date (use min(today, period_end) as end_date).
+ * @param string $reg_date Y-m-d
+ * @param string $period_end Y-m-d
+ * @param array $holiday_dates list of Y-m-d
+ * @return int
+ */
+function get_working_days_elapsed($reg_date, $period_end, $holiday_dates) {
+    $today = date('Y-m-d');
+    $end = $period_end;
+    if ($today < $end) $end = $today;
+    if ($reg_date > $end) return 0;
+    $set = array_flip($holiday_dates);
+    $count = 0;
+    $t = strtotime($reg_date);
+    $end_ts = strtotime($end);
+    while ($t <= $end_ts) {
+        $d = date('Y-m-d', $t);
+        if (!isset($set[$d])) $count++;
+        $t += 86400;
+    }
+    return $count;
+}

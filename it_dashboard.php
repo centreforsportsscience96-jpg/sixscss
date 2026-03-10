@@ -41,9 +41,13 @@ $conn->query("CREATE TABLE IF NOT EXISTS packages (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 )");
-foreach (['view_billing','manage_billing','manage_appointments','access_medical_notes','view_reports','manage_users','manage_packages','view_system_logs'] as $p) {
-    $label = ucwords(str_replace('_', ' ', $p));
+foreach (['view_billing','manage_billing','manage_appointments','access_medical_notes','view_reports','manage_users','manage_packages','view_system_logs','internship_coordinator'] as $p) {
+    $label = ($p === 'internship_coordinator') ? 'Internship Co-ordinator Role' : ucwords(str_replace('_', ' ', $p));
     $conn->query("INSERT IGNORE INTO permissions (name, display_label) VALUES ('" . $conn->real_escape_string($p) . "', '" . $conn->real_escape_string($label) . "')");
+}
+$cr_cert = $conn->query("SHOW COLUMNS FROM registrations LIKE 'certificate_issued'");
+if (!$cr_cert || $cr_cert->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN certificate_issued TINYINT(1) NOT NULL DEFAULT 0");
 }
 $cr = $conn->query("SHOW COLUMNS FROM users LIKE 'full_name'");
 if (!$cr || $cr->num_rows === 0) $conn->query("ALTER TABLE users ADD COLUMN full_name VARCHAR(120) NULL DEFAULT NULL");

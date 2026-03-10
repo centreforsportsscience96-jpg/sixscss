@@ -256,4 +256,60 @@ function send_report_to_user($to_email, $subject, $body_html, $attachment_path =
     }
     return send_ilitmysport_mail($to_email, $subject, $body_html, 'reports', $opts);
 }
+
+/**
+ * Build HTML for Internship Completion Certificate email
+ * Congratulates the intern on completing the 4-week practical internship at CSS.
+ */
+function build_internship_certificate_email_body($full_name, $college) {
+    $name = htmlspecialchars($full_name);
+    $col = htmlspecialchars($college ?: 'your institution');
+    return '<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body { font-family: "Segoe UI", Arial, sans-serif; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); margin: 0; padding: 0; color: #e2e8f0; min-height: 100vh; }
+        .wrapper { max-width: 600px; margin: 0 auto; padding: 40px 20px; }
+        .card { background: rgba(30, 41, 59, 0.95); border-radius: 16px; overflow: hidden; border: 1px solid rgba(71, 85, 105, 0.5); box-shadow: 0 25px 50px -12px rgba(0,0,0,0.4); }
+        .header { background: linear-gradient(135deg, #d97706 0%, #b45309 100%); color: #fff; padding: 32px 24px; text-align: center; }
+        .header h1 { margin: 0; font-size: 22px; letter-spacing: 0.5px; }
+        .header .sub { margin-top: 8px; font-size: 13px; opacity: 0.95; }
+        .content { padding: 32px 24px; line-height: 1.7; }
+        .greeting { font-size: 18px; font-weight: 700; color: #fcd34d; margin-bottom: 16px; }
+        .highlight { background: rgba(251, 191, 36, 0.15); border-left: 4px solid #f59e0b; padding: 16px 20px; border-radius: 8px; margin: 24px 0; }
+        .cert-note { font-size: 14px; color: #94a3b8; margin-top: 24px; padding: 16px; background: rgba(15, 23, 42, 0.6); border-radius: 8px; }
+        .footer { text-align: center; padding: 24px; font-size: 12px; color: #64748b; border-top: 1px solid rgba(71, 85, 105, 0.5); }
+        .signature { margin-top: 28px; font-weight: 600; color: #fcd34d; }
+    </style>
+</head>
+<body>
+    <div class="wrapper">
+        <div class="card">
+            <div class="header">
+                <h1>⚡ Centre for Sports Science</h1>
+                <p class="sub">Internship Completion Certificate</p>
+            </div>
+            <div class="content">
+                <div class="greeting">Dear ' . $name . ',</div>
+                <p>Congratulations! We are pleased to inform you that you have successfully completed the <strong>4-week practical internship</strong> at the Centre for Sports Science (CSS).</p>
+                <div class="highlight">
+                    <p style="margin:0;">You have demonstrated commitment and participation throughout the programme. This certificate acknowledges your completion of the internship from <strong>' . $col . '</strong> and your engagement with our sports science and rehabilitation practices.</p>
+                </div>
+                <p>We hope this experience has been valuable for your professional growth. Your digital certificate is attached to this email (or you may receive a separate email with the certificate link from the Front Desk).</p>
+                <p>We wish you the very best in your sports science career and look forward to seeing you excel in the field.</p>
+                <div class="cert-note">If you do not see an attachment, please contact the Front Desk to collect your certificate or receive a download link.</div>
+                <p class="signature">Train Harder. Think Stronger. Perform Smarter.</p>
+                <p><strong>The CSS Team</strong></p>
+            </div>
+            <div class="footer">
+                <p>&copy; ' . date('Y') . ' Centre for Sports Science. All rights reserved.</p>
+                <p>This is an automated message. For certificate or queries, please contact the Front Desk.</p>
+            </div>
+        </div>
+    </div>
+</body>
+</html>';
+}
 ?>

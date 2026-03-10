@@ -10,6 +10,7 @@ if (!isset($_SESSION['is_logged_in'])) {
 }
 
 $active_role = $_SESSION['role'] ?? 'Admin';
+$admin_user_id = (int)($_SESSION['user_id'] ?? 0);
 
 // 2. DATABASE CONNECTION (Update these if needed)
 $servername = "localhost";
@@ -56,6 +57,11 @@ if (!$cr_ref2 || $cr_ref2->num_rows === 0) {
 // 4. FETCH RECENT REGISTRATIONS
 $recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern' ORDER BY COALESCE(counselling_completed, 0) DESC, reg_date DESC LIMIT 20");
 
+$admin_has_internship_coordinator = false;
+if ($admin_user_id > 0) {
+    $ap = $conn->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . $admin_user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
+    if ($ap && $ap->num_rows > 0) $admin_has_internship_coordinator = true;
+}
 // Departments for "Send to Department"
 $dept_list = $conn->query("SELECT id, name FROM departments ORDER BY name");
 $dept_options = [];
@@ -99,6 +105,9 @@ $counsellor_staff_list = $conn->query("
         </div>
         
         <nav class="p-4 space-y-2 flex-1">
+            <?php if ($admin_has_internship_coordinator): ?>
+            <a href="internship_coordinator.php" class="block px-4 py-3 text-amber-400 hover:text-amber-300 hover:bg-amber-600/10 rounded-lg border border-amber-500/40 transition">🎓 Internship Coordinator</a>
+            <?php endif; ?>
             <a href="admin_dashboard.php" class="block px-4 py-3 bg-blue-600/20 border border-blue-500/50 text-blue-400 rounded-lg font-medium transition">🏠 Dashboard Hub</a>
             <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
             <a href="central_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Live Calendar</a>

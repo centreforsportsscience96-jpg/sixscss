@@ -1,0 +1,228 @@
+<?php
+session_start();
+
+if (!isset($_SESSION['is_logged_in'])) {
+    header("Location: login.html");
+    exit;
+}
+
+$user_id = (int)($_SESSION['user_id'] ?? 0);
+$role = $_SESSION['role'] ?? '';
+$is_super_admin = ($role === 'Super Admin');
+$has_coordinator_permission = false;
+if ($user_id > 0 && !$is_super_admin) {
+    $conn_check = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    if (!$conn_check->connect_error) {
+        $p = $conn_check->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . $user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
+        if ($p && $p->num_rows > 0) $has_coordinator_permission = true;
+        $conn_check->close();
+    }
+}
+if (!$is_super_admin && !$has_coordinator_permission) {
+    header("Location: " . ($role === 'Admin' ? 'admin_dashboard.php' : 'specialist_dashboard.php'));
+    exit;
+}
+
+$servername = "localhost";
+$username = "ilitmysport_admin";
+$password = "CSSsixs@123";
+$dbname = "ilitmysport_sportdb";
+$conn = new mysqli($servername, $username, $password, $dbname);
+if ($conn->connect_error) { die("Database connection failed."); }
+
+$cr_cert = $conn->query("SHOW COLUMNS FROM registrations LIKE 'certificate_issued'");
+if (!$cr_cert || $cr_cert->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN certificate_issued TINYINT(1) NOT NULL DEFAULT 0");
+}
+
+$has_attendance = $conn->query("SHOW TABLES LIKE 'intern_attendance'")->num_rows > 0;
+$has_batch_assessments = $conn->query("SHOW TABLES LIKE 'batch_assessments'")->num_rows > 0;
+
+$interns = [];
+$sql = "SELECT r.id, r.full_name, r.email, r.phone, r.reg_date, r.batch_code, r.batch_number, r.college,
+        COALESCE(r.certificate_issued, 0) AS certificate_issued,
+        DATEDIFF(CURRENT_DATE(), r.reg_date) AS days_since_reg,
+        e.total_marks AS pre_eval_marks, e.submitted_at AS pre_eval_submitted
+        FROM registrations r
+        LEFT JOIN intern_pre_evaluation e ON e.registration_id = r.id
+        WHERE LOWER(TRIM(COALESCE(r.category,''))) = 'intern'
+        ORDER BY r.batch_number ASC, r.full_name";
+$res = $conn->query($sql);
+if ($res && $res->num_rows > 0) {
+    while ($row = $res->fetch_assoc()) {
+        $interns[] = $row;
+    }
+}
+
+$attendance_counts = [];
+if ($has_attendance && !empty($interns)) {
+    $ids = array_map(function ($i) { return (int)$i['id']; }, $interns);
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = $conn->prepare("SELECT registration_id, COUNT(*) AS cnt FROM intern_attendance WHERE registration_id IN ($placeholders) AND COALESCE(status,'present') IN ('present','Present') GROUP BY registration_id");
+    if ($stmt) {
+        $stmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+        $stmt->execute();
+        $ar = $stmt->get_result();
+        while ($r = $ar->fetch_assoc()) $attendance_counts[(int)$r['registration_id']] = (int)$r['cnt'];
+        $stmt->close();
+    }
+}
+
+$batch_status = [];
+if ($has_batch_assessments) {
+    $ba = $conn->query("SELECT batch_code, status FROM batch_assessments");
+    if ($ba && $ba->num_rows > 0) {
+        while ($b = $ba->fetch_assoc()) $batch_status[trim($b['batch_code'])] = $b['status'];
+    }
+}
+
+require_once __DIR__ . '/includes/internship_holidays_helper.php';
+$batch_holiday_info = get_batch_holiday_info($conn);
+
+$dashboard_url = ($role === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashboard.php';
+$conn->close();
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Internship Coordinator | CSS</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: white; font-family: sans-serif; }
+        ::-webkit-scrollbar { height: 8px; width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
+        <div class="p-6 border-b border-gray-700">
+            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
+                <span class="text-amber-500 text-2xl">⚡</span> CSS
+            </div>
+            <p class="text-xs text-gray-400 mt-2">Internship Coordinator</p>
+        </div>
+        <nav class="p-4 space-y-2 flex-1">
+            <a href="internship_coordinator.php" class="block px-4 py-3 bg-amber-600/20 border border-amber-500/50 text-amber-400 rounded-lg font-medium transition">🎓 Internship Coordinator</a>
+            <a href="manage_holidays.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Manage Holidays</a>
+            <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">← Back to Dashboard</a>
+            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
+        </nav>
+        <div class="p-4 border-t border-gray-700">
+            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+        </div>
+    </aside>
+    <main class="flex-1 flex flex-col overflow-hidden">
+        <header class="bg-gray-800 border-b border-gray-700 p-6 flex justify-between items-center">
+            <div>
+                <h1 class="text-2xl font-bold">Internship Coordinator</h1>
+                <p class="text-gray-400 text-sm mt-1">Manage interns, track progress, and issue completion certificates.</p>
+            </div>
+        </header>
+        <div class="flex-1 overflow-auto p-6">
+            <div class="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden">
+                <div class="p-4 border-b border-gray-700">
+                    <h2 class="text-lg font-bold text-white">All Interns</h2>
+                    <p class="text-gray-500 text-sm mt-1">Certificate can be issued after completing the required working days (excluding holidays). Certificate is sent by email.</p>
+                </div>
+                <div class="overflow-x-auto max-h-[calc(100vh-16rem)] overflow-y-auto">
+                    <table class="w-full text-left text-sm border-collapse">
+                        <thead class="bg-gray-900/80 text-gray-400 uppercase tracking-wider sticky top-0 z-10">
+                            <tr>
+                                <th class="p-3 font-medium">Sl.no</th>
+                                <th class="p-3 font-medium">Intern Name &amp; Contact</th>
+                                <th class="p-3 font-medium">Registration Date</th>
+                                <th class="p-3 font-medium">Attendance (Days Present)</th>
+                                <th class="p-3 font-medium">Pre-Evaluation Score</th>
+                                <th class="p-3 font-medium">Weekly Assessment Reports</th>
+                                <th class="p-3 font-medium text-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-700">
+                            <?php foreach ($interns as $idx => $i):
+                                $sl = $idx + 1;
+                                $rid = (int)$i['id'];
+                                $batch_num = isset($i['batch_number']) ? (int)$i['batch_number'] : 0;
+                                $binfo = $batch_holiday_info[$batch_num] ?? null;
+                                if ($binfo) {
+                                    $total_working_days = $binfo['total_working_days'];
+                                    $working_days_elapsed = get_working_days_elapsed($i['reg_date'], $binfo['period_end'], $binfo['holiday_dates']);
+                                } else {
+                                    $total_working_days = 24;
+                                    $working_days_elapsed = min((int)($i['days_since_reg'] ?? 0), 23);
+                                }
+                                $cert_done = !empty($i['certificate_issued']);
+                                $can_issue = ($working_days_elapsed >= $total_working_days && !$cert_done);
+                                $present_days = $attendance_counts[$rid] ?? 0;
+                                $batch_code = trim($i['batch_code'] ?? '');
+                                $weekly_status = $has_batch_assessments && $batch_code !== '' ? ($batch_status[$batch_code] ?? '—') : '—';
+                                $pre_marks = isset($i['pre_eval_marks']) && $i['pre_eval_marks'] !== null ? (int)$i['pre_eval_marks'] . ' / 20' : '—';
+                                $day_display = min($working_days_elapsed, $total_working_days);
+                            ?>
+                            <tr class="hover:bg-gray-700/30">
+                                <td class="p-3 text-gray-400 font-medium"><?php echo $sl; ?></td>
+                                <td class="p-3">
+                                    <span class="font-medium text-white"><?php echo htmlspecialchars($i['full_name']); ?></span>
+                                    <br><span class="text-gray-500 text-xs"><?php echo htmlspecialchars($i['email']); ?></span>
+                                    <?php if (!empty($i['phone'])): ?><br><span class="text-gray-500 text-xs"><?php echo htmlspecialchars($i['phone']); ?></span><?php endif; ?>
+                                </td>
+                                <td class="p-3 text-gray-300"><?php echo $i['reg_date'] ? date('M j, Y', strtotime($i['reg_date'])) : '—'; ?></td>
+                                <td class="p-3 text-gray-300"><?php echo $has_attendance ? (int)$present_days : '—'; ?></td>
+                                <td class="p-3 text-gray-300"><?php echo $pre_marks; ?></td>
+                                <td class="p-3 text-gray-300"><?php echo htmlspecialchars($weekly_status); ?></td>
+                                <td class="p-3 text-right">
+                                    <?php if ($cert_done): ?>
+                                    <span class="inline-block px-3 py-1 rounded-full text-xs font-medium bg-green-900/50 text-green-400 border border-green-500/50">Certificate Sent</span>
+                                    <?php elseif ($can_issue): ?>
+                                    <button type="button" class="issue-cert-btn inline-block px-3 py-2 rounded-lg text-xs font-medium bg-amber-600 hover:bg-amber-500 text-gray-900 transition" data-reg-id="<?php echo $rid; ?>" data-name="<?php echo htmlspecialchars($i['full_name']); ?>">Issue Internship Certificate</button>
+                                    <?php else: ?>
+                                    <span class="inline-block px-3 py-1 rounded-full text-xs font-medium bg-gray-700 text-gray-400 border border-gray-600">In Progress (Day <?php echo $day_display; ?> of <?php echo $total_working_days; ?>)</span>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+                            <?php if (empty($interns)): ?>
+                            <tr><td colspan="7" class="p-8 text-center text-gray-500">No interns registered yet.</td></tr>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+    <script>
+    (function() {
+        document.querySelectorAll('.issue-cert-btn').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var regId = this.getAttribute('data-reg-id');
+                var name = this.getAttribute('data-name');
+                if (!regId || !confirm('Issue internship completion certificate to ' + name + '? An email will be sent to their registered email address.')) return;
+                var el = this;
+                el.disabled = true;
+                el.textContent = 'Sending…';
+                var fd = new FormData();
+                fd.append('registration_id', regId);
+                fetch('issue_certificate.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function(r) { return r.json(); })
+                    .then(function(d) {
+                        if (d.ok) {
+                            el.outerHTML = '<span class="inline-block px-3 py-1 rounded-full text-xs font-medium bg-green-900/50 text-green-400 border border-green-500/50">Certificate Sent</span>';
+                        } else {
+                            el.disabled = false;
+                            el.textContent = 'Issue Internship Certificate';
+                            alert(d.message || 'Failed to issue certificate.');
+                        }
+                    })
+                    .catch(function() {
+                        el.disabled = false;
+                        el.textContent = 'Issue Internship Certificate';
+                        alert('Request failed.');
+                    });
+            });
+        });
+    })();
+    </script>
+</body>
+</html>

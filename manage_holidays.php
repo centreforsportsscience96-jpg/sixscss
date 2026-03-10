@@ -1,0 +1,358 @@
+<?php
+session_start();
+
+if (!isset($_SESSION['is_logged_in'])) {
+    header("Location: login.html");
+    exit;
+}
+
+$user_id = (int)($_SESSION['user_id'] ?? 0);
+$role = $_SESSION['role'] ?? '';
+$is_super_admin = ($role === 'Super Admin');
+$has_coordinator_permission = false;
+if ($user_id > 0 && !$is_super_admin) {
+    $conn_check = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    if (!$conn_check->connect_error) {
+        $p = $conn_check->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . $user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
+        if ($p && $p->num_rows > 0) $has_coordinator_permission = true;
+        $conn_check->close();
+    }
+}
+if (!$is_super_admin && !$has_coordinator_permission) {
+    header("Location: " . ($role === 'Admin' ? 'admin_dashboard.php' : 'specialist_dashboard.php'));
+    exit;
+}
+
+$servername = "localhost";
+$username = "ilitmysport_admin";
+$password = "CSSsixs@123";
+$dbname = "ilitmysport_sportdb";
+$conn = new mysqli($servername, $username, $password, $dbname);
+if ($conn->connect_error) { die("Database connection failed."); }
+
+$conn->query("CREATE TABLE IF NOT EXISTS internship_holidays (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    batch_number INT NOT NULL,
+    holiday_date DATE NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_batch_date (batch_number, holiday_date),
+    KEY idx_batch (batch_number)
+)");
+
+$saved_msg = isset($_GET['saved']) ? 'Holidays saved successfully.' : '';
+$saved_err = '';
+
+// POST: Save custom holidays for a batch
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_holidays'])) {
+    $batch_number = (int)($_POST['batch_number'] ?? 0);
+    $holidays_raw = $_POST['holidays'] ?? '';
+    $holidays_arr = array_filter(array_map('trim', explode(',', $holidays_raw)));
+    if ($batch_number <= 0) {
+        $saved_err = 'Select a batch first.';
+    } else {
+        $min_res = $conn->prepare("SELECT MIN(reg_date) AS period_start FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND batch_number = ?");
+        $min_res->bind_param("i", $batch_number);
+        $min_res->execute();
+        $min_row = $min_res->get_result()->fetch_assoc();
+        $min_res->close();
+        $period_start = $min_row && $min_row['period_start'] ? $min_row['period_start'] : null;
+        if (!$period_start) {
+            $saved_err = 'No interns found for this batch.';
+        } else {
+            $period_end = date('Y-m-d', strtotime($period_start . ' +23 days'));
+            $valid_dates = [];
+            foreach ($holidays_arr as $d) {
+                if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) continue;
+                $ts = strtotime($d);
+                $day_of_week = (int)date('w', $ts);
+                if ($day_of_week === 0) continue;
+                if ($d >= $period_start && $d <= $period_end) {
+                    $valid_dates[] = $d;
+                }
+            }
+            $valid_dates = array_unique($valid_dates);
+            sort($valid_dates);
+            $conn->query("DELETE FROM internship_holidays WHERE batch_number = " . (int)$batch_number);
+            $ins = $conn->prepare("INSERT INTO internship_holidays (batch_number, holiday_date) VALUES (?, ?)");
+            foreach ($valid_dates as $d) {
+                $ins->bind_param("is", $batch_number, $d);
+                $ins->execute();
+            }
+            $ins->close();
+            header('Location: manage_holidays.php?batch=' . (int)$batch_number . '&saved=1');
+            exit;
+        }
+    }
+}
+
+$batches = [];
+$br = $conn->query("SELECT DISTINCT batch_number FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND batch_number IS NOT NULL AND batch_number > 0 ORDER BY batch_number");
+if ($br && $br->num_rows > 0) {
+    while ($b = $br->fetch_assoc()) $batches[] = (int)$b['batch_number'];
+}
+
+$selected_batch = isset($_GET['batch']) ? (int)$_GET['batch'] : (count($batches) > 0 ? $batches[0] : 0);
+$period_start = null;
+$period_end = null;
+$sundays = [];
+$custom_holidays = [];
+
+if ($selected_batch > 0) {
+    $min_r = $conn->prepare("SELECT MIN(reg_date) AS period_start FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND batch_number = ?");
+    $min_r->bind_param("i", $selected_batch);
+    $min_r->execute();
+    $mr = $min_r->get_result()->fetch_assoc();
+    $min_r->close();
+    if ($mr && $mr['period_start']) {
+        $period_start = $mr['period_start'];
+        $period_end = date('Y-m-d', strtotime($period_start . ' +23 days'));
+        $start_ts = strtotime($period_start);
+        $end_ts = strtotime($period_end);
+        for ($t = $start_ts; $t <= $end_ts; $t += 86400) {
+            if ((int)date('w', $t) === 0) $sundays[] = date('Y-m-d', $t);
+        }
+        $cust = $conn->prepare("SELECT holiday_date FROM internship_holidays WHERE batch_number = ? ORDER BY holiday_date");
+        $cust->bind_param("i", $selected_batch);
+        $cust->execute();
+        $cr = $cust->get_result();
+        while ($row = $cr->fetch_assoc()) $custom_holidays[] = $row['holiday_date'];
+        $cust->close();
+    }
+}
+
+$dashboard_url = ($role === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashboard.php';
+$conn->close();
+
+$all_holiday_dates = array_merge($sundays, $custom_holidays);
+$all_holiday_dates = array_unique($all_holiday_dates);
+sort($all_holiday_dates);
+$total_days = 24;
+$holiday_count = count($all_holiday_dates);
+$working_days = $total_days - $holiday_count;
+
+// Period end = date when 24th working day is reached (based on holidays list)
+$period_end_display = $period_end;
+if ($period_start) {
+    $custom_set = array_flip($custom_holidays);
+    $count = 0;
+    $t = strtotime($period_start);
+    while ($count < 24) {
+        $d = date('Y-m-d', $t);
+        $is_sunday = ((int)date('w', $t) === 0);
+        $is_custom = isset($custom_set[$d]);
+        if (!$is_sunday && !$is_custom) $count++;
+        $period_end_display = $d;
+        $t += 86400;
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage Holidays | Internship Coordinator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: white; font-family: sans-serif; }
+        ::-webkit-scrollbar { height: 8px; width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
+        <div class="p-6 border-b border-gray-700">
+            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
+                <span class="text-amber-500 text-2xl">⚡</span> CSS
+            </div>
+            <p class="text-xs text-gray-400 mt-2">Internship Coordinator</p>
+        </div>
+        <nav class="p-4 space-y-2 flex-1">
+            <a href="internship_coordinator.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🎓 Internship Coordinator</a>
+            <a href="manage_holidays.php" class="block px-4 py-3 bg-amber-600/20 border border-amber-500/50 text-amber-400 rounded-lg font-medium transition">📅 Manage Holidays</a>
+            <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">← Back to Dashboard</a>
+            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
+        </nav>
+        <div class="p-4 border-t border-gray-700">
+            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+        </div>
+    </aside>
+    <main class="flex-1 flex flex-col overflow-hidden">
+        <header class="bg-gray-800 border-b border-gray-700 p-6 flex justify-between items-center">
+            <div>
+                <h1 class="text-2xl font-bold">Manage Holidays</h1>
+                <p class="text-gray-400 text-sm mt-1">Configure holidays for the 24-day internship period by batch. Sundays are holidays by default.</p>
+            </div>
+        </header>
+        <div class="flex-1 overflow-auto p-6">
+            <?php if ($saved_msg): ?>
+            <div class="mb-4 p-4 bg-green-900/30 border border-green-500/50 text-green-300 rounded-xl text-sm"><?php echo htmlspecialchars($saved_msg); ?></div>
+            <?php endif; ?>
+            <?php if ($saved_err): ?>
+            <div class="mb-4 p-4 bg-red-900/30 border border-red-500/50 text-red-300 rounded-xl text-sm"><?php echo htmlspecialchars($saved_err); ?></div>
+            <?php endif; ?>
+
+            <div class="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden mb-6">
+                <div class="p-4 border-b border-gray-700">
+                    <h2 class="text-lg font-bold text-white">Select Batch</h2>
+                    <p class="text-gray-500 text-sm mt-1">Holidays apply to the 24-day period starting from the earliest registration date in that batch.</p>
+                </div>
+                <div class="p-4 flex flex-wrap items-center gap-4">
+                    <label class="text-gray-400">Batch</label>
+                    <select id="batchSelect" class="px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
+                        <?php foreach ($batches as $bn): ?>
+                        <option value="<?php echo $bn; ?>" <?php echo $selected_batch === $bn ? 'selected' : ''; ?>>Batch <?php echo $bn; ?></option>
+                        <?php endforeach; ?>
+                        <?php if (empty($batches)): ?>
+                        <option value="">No batches</option>
+                        <?php endif; ?>
+                    </select>
+                    <button type="button" id="btnLoadBatch" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-gray-900 font-medium rounded-lg transition">Load</button>
+                </div>
+            </div>
+
+            <?php if ($selected_batch > 0 && $period_start): ?>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                <div class="bg-gray-800 border border-gray-700 rounded-xl p-4">
+                    <p class="text-gray-500 text-sm">Period (24 working days)</p>
+                    <p class="text-white font-medium mt-1"><?php echo date('M j, Y', strtotime($period_start)); ?> – <?php echo date('M j, Y', strtotime($period_end_display)); ?></p>
+                </div>
+                <div class="bg-gray-800 border border-gray-700 rounded-xl p-4">
+                    <p class="text-gray-500 text-sm">Working days</p>
+                    <p class="text-green-400 font-bold text-2xl mt-1">24</p>
+                </div>
+                <div class="bg-gray-800 border border-gray-700 rounded-xl p-4">
+                    <p class="text-gray-500 text-sm">Holidays</p>
+                    <p class="text-amber-400 font-bold text-2xl mt-1"><?php echo $holiday_count; ?></p>
+                </div>
+            </div>
+
+            <div class="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden mb-6">
+                <div class="p-4 border-b border-gray-700 flex flex-wrap items-center justify-between gap-4">
+                    <h2 class="text-lg font-bold text-white">Holiday list</h2>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <label class="text-gray-400 text-sm">Add custom date</label>
+                        <input type="date" id="newHolidayDate" class="px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none" min="<?php echo $period_start; ?>" max="<?php echo $period_end; ?>">
+                        <button type="button" id="btnAddHoliday" class="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded-lg transition text-sm">Add</button>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead class="bg-gray-900/80 text-gray-400 uppercase tracking-wider">
+                            <tr>
+                                <th class="p-3 font-medium">Date</th>
+                                <th class="p-3 font-medium">Day</th>
+                                <th class="p-3 font-medium">Type</th>
+                                <th class="p-3 font-medium text-right w-24">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-700" id="holidayTableBody">
+                            <?php
+                            $sunday_dates_set = array_flip($sundays);
+                            $custom_set = array_flip($custom_holidays);
+                            foreach ($all_holiday_dates as $d):
+                                $is_sunday = isset($sunday_dates_set[$d]);
+                                $day_name = date('l', strtotime($d));
+                            ?>
+                            <tr class="hover:bg-gray-700/30" data-date="<?php echo $d; ?>" data-type="<?php echo $is_sunday ? 'sunday' : 'custom'; ?>">
+                                <td class="p-3 text-white font-medium"><?php echo date('M j, Y', strtotime($d)); ?></td>
+                                <td class="p-3 text-gray-300"><?php echo $day_name; ?></td>
+                                <td class="p-3"><?php if ($is_sunday): ?><span class="text-amber-400 text-xs font-medium">Sunday (default)</span><?php else: ?><span class="text-gray-400 text-xs">Custom</span><?php endif; ?></td>
+                                <td class="p-3 text-right"><?php if (!$is_sunday): ?><button type="button" class="remove-holiday text-red-400 hover:text-red-300 text-xs" data-date="<?php echo $d; ?>">Remove</button><?php else: ?><span class="text-gray-600 text-xs">—</span><?php endif; ?></td>
+                            </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="p-4 border-t border-gray-700">
+                    <form method="post" id="saveHolidaysForm">
+                        <input type="hidden" name="save_holidays" value="1">
+                        <input type="hidden" name="batch_number" value="<?php echo $selected_batch; ?>">
+                        <input type="hidden" name="holidays" id="holidaysInput" value="<?php echo htmlspecialchars(implode(',', $custom_holidays)); ?>">
+                        <button type="submit" class="px-6 py-3 bg-amber-600 hover:bg-amber-500 text-gray-900 font-bold rounded-xl transition">Save Holidays</button>
+                    </form>
+                </div>
+            </div>
+            <?php elseif ($selected_batch > 0): ?>
+            <p class="text-gray-500">No registration period found for this batch.</p>
+            <?php endif; ?>
+        </div>
+    </main>
+    <script>
+    (function() {
+        document.getElementById('batchSelect').addEventListener('change', function() {
+            var batch = this.value;
+            if (batch) window.location = 'manage_holidays.php?batch=' + encodeURIComponent(batch);
+        });
+        var batchSelect = document.getElementById('batchSelect');
+        if (batchSelect) document.getElementById('btnLoadBatch').addEventListener('click', function() { if (batchSelect.value) window.location = 'manage_holidays.php?batch=' + encodeURIComponent(batchSelect.value); });
+
+        var periodStart = '<?php echo $period_start ? $period_start : ''; ?>';
+        var periodEnd = '<?php echo $period_end ? $period_end : ''; ?>';
+        var customDates = <?php echo json_encode($custom_holidays); ?>;
+        var sundayDates = <?php echo json_encode($sundays); ?>;
+
+        function getCustomDates() {
+            var rows = document.querySelectorAll('#holidayTableBody tr[data-type="custom"]');
+            var arr = [];
+            rows.forEach(function(r) { arr.push(r.getAttribute('data-date')); });
+            return arr.sort();
+        }
+        function updateHolidaysInput() {
+            var el = document.getElementById('holidaysInput');
+            if (el) el.value = getCustomDates().join(',');
+        }
+        function addHolidayRow(date, isNewCustom) {
+            if (!date) return;
+            var tbody = document.getElementById('holidayTableBody');
+            if (!tbody) return;
+            var dayName = new Date(date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long' });
+            var isSunday = (new Date(date + 'T12:00:00').getDay() === 0);
+            var type = isSunday ? 'sunday' : 'custom';
+            var displayDate = new Date(date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+            var typeLabel = isSunday ? '<span class="text-amber-400 text-xs font-medium">Sunday (default)</span>' : '<span class="text-gray-400 text-xs">Custom</span>';
+            var action = isSunday ? '<span class="text-gray-600 text-xs">—</span>' : '<button type="button" class="remove-holiday text-red-400 hover:text-red-300 text-xs" data-date="' + date + '">Remove</button>';
+            var tr = document.createElement('tr');
+            tr.className = 'hover:bg-gray-700/30';
+            tr.setAttribute('data-date', date);
+            tr.setAttribute('data-type', type);
+            tr.innerHTML = '<td class="p-3 text-white font-medium">' + displayDate + '</td><td class="p-3 text-gray-300">' + dayName + '</td><td class="p-3">' + typeLabel + '</td><td class="p-3 text-right">' + action + '</td>';
+            tbody.appendChild(tr);
+            if (isNewCustom && type === 'custom') customDates.push(date);
+            customDates.sort();
+            updateHolidaysInput();
+            var removeBtn = tr.querySelector('.remove-holiday');
+            if (removeBtn) removeBtn.addEventListener('click', function() { removeCustom(date); });
+        }
+        function removeCustom(date) {
+            var row = document.querySelector('#holidayTableBody tr[data-date="' + date + '"][data-type="custom"]');
+            if (row) row.remove();
+            customDates = customDates.filter(function(d) { return d !== date; });
+            updateHolidaysInput();
+        }
+        document.getElementById('holidayTableBody') && document.getElementById('holidayTableBody').addEventListener('click', function(e) {
+            var btn = e.target.closest('.remove-holiday');
+            if (btn) removeCustom(btn.getAttribute('data-date'));
+        });
+        var btnAdd = document.getElementById('btnAddHoliday');
+        var inputDate = document.getElementById('newHolidayDate');
+        if (btnAdd && inputDate && periodStart && periodEnd) {
+            inputDate.min = periodStart;
+            inputDate.max = periodEnd;
+            btnAdd.addEventListener('click', function() {
+                var d = inputDate.value;
+                if (!d) { alert('Select a date.'); return; }
+                if (d < periodStart || d > periodEnd) { alert('Date must be within the internship period.'); return; }
+                var dayOfWeek = new Date(d + 'T12:00:00').getDay();
+                if (dayOfWeek === 0) { alert('Sundays are already holidays by default.'); return; }
+                var already = document.querySelector('#holidayTableBody tr[data-date="' + d + '"]');
+                if (already) { alert('This date is already in the holiday list.'); return; }
+                addHolidayRow(d, true);
+                inputDate.value = '';
+            });
+        }
+    })();
+    </script>
+</body>
+</html>
