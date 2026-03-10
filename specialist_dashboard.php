@@ -114,10 +114,14 @@ if ($staff_id !== null) {
 if ($has_counsellor_col) {
     $specialist_where .= " AND (COALESCE(r.counselling_completed, 0) = 1 OR r.counsellor_staff_id IS NULL)";
 }
+$has_pp = $conn->query("SHOW TABLES LIKE 'patient_packages'")->num_rows > 0;
+$pp_cols = $has_pp ? ", pp.physio_total, pp.physio_used, pp.snc_total, pp.snc_used, pp.psych_total, pp.psych_used" : "";
+$pp_join = $has_pp ? " LEFT JOIN patient_packages pp ON pp.registration_id = r.id AND pp.status = 'Active' AND pp.validity_end_date >= CURDATE() AND pp.id = (SELECT MAX(p2.id) FROM patient_packages p2 WHERE p2.registration_id = r.id AND p2.status = 'Active' AND p2.validity_end_date >= CURDATE())" : "";
 $my_patients = $conn->query("
-    SELECT r.*, s.full_name as specialist_name, s.department 
-    FROM registrations r 
-    LEFT JOIN staff s ON r.allotted_staff_id = s.staff_id 
+    SELECT r.*, s.full_name as specialist_name, s.department " . $pp_cols . "
+    FROM registrations r
+    LEFT JOIN staff s ON r.allotted_staff_id = s.staff_id
+    " . $pp_join . "
     WHERE " . $specialist_where . "
     ORDER BY r.reg_date DESC
 ");
@@ -389,6 +393,18 @@ $conn->close();
                                     foreach ($specialist_list as $row) {
                                         $purpose = $row['visit_purpose'] ?? '';
                                         if (!empty($row['sport_type'])) $purpose = $row['sport_type'] . ' – ' . $purpose;
+                                        $dept = strtolower(trim($row['department'] ?? ''));
+                                        $session_info = '';
+                                        if (!empty($row['physio_total']) || !empty($row['snc_total']) || !empty($row['psych_total'])) {
+                                            if (strpos($dept, 'physio') !== false && (int)($row['physio_total'] ?? 0) > 0) {
+                                                $session_info = ' (Session ' . ((int)($row['physio_used'] ?? 0) + 1) . ' of ' . (int)$row['physio_total'] . ')';
+                                            } elseif ((strpos($dept, 'strength') !== false || strpos($dept, 'conditioning') !== false || $dept === 's and c') && (int)($row['snc_total'] ?? 0) > 0) {
+                                                $session_info = ' (Session ' . ((int)($row['snc_used'] ?? 0) + 1) . ' of ' . (int)$row['snc_total'] . ')';
+                                            } elseif (strpos($dept, 'psych') !== false && (int)($row['psych_total'] ?? 0) > 0) {
+                                                $session_info = ' (Session ' . ((int)($row['psych_used'] ?? 0) + 1) . ' of ' . (int)$row['psych_total'] . ')';
+                                            }
+                                        }
+                                        if ($session_info !== '') $purpose .= $session_info;
                                         echo "<tr class='hover:bg-gray-700/50 transition'>";
                                         echo "<td class='p-4 font-bold text-white'>" . htmlspecialchars($row['full_name']) . "</td>";
                                         echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($purpose) . "</td>";

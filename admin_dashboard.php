@@ -257,6 +257,7 @@ $counsellor_staff_list = $conn->query("
                     <div class="p-6 border-b border-gray-700">
                         <h3 class="text-xl font-bold">Schedule appointment</h3>
                         <p id="scheduleRegName" class="text-gray-400 text-sm mt-1"></p>
+                        <div id="schedulePackageBadge" class="mt-2 hidden text-xs text-cyan-300 bg-cyan-900/30 border border-cyan-500/50 rounded-lg px-3 py-2"></div>
                     </div>
                     <div class="p-6 space-y-4">
                         <div>
@@ -414,6 +415,7 @@ $counsellor_staff_list = $conn->query("
     var scheduleStaffId = 0;
     var scheduleStaffName = '';
     var scheduleTime = '';
+    var schedulePackage = null;
 
     // Schedule Appointment Functions
     function openScheduleModal(regId, regName) {
@@ -421,7 +423,11 @@ $counsellor_staff_list = $conn->query("
         scheduleStaffId = 0;
         scheduleStaffName = '';
         scheduleTime = '';
+        schedulePackage = null;
         document.getElementById('scheduleRegName').textContent = regName || ('Registration #' + regId);
+        var badgeEl = document.getElementById('schedulePackageBadge');
+        badgeEl.classList.add('hidden');
+        badgeEl.textContent = '';
         document.getElementById('scheduleDepartment').value = '';
         document.getElementById('inOfficeSection').classList.add('hidden');
         document.getElementById('dateTimeSection').classList.add('hidden');
@@ -429,6 +435,44 @@ $counsellor_staff_list = $conn->query("
         var allocateToDeptSection = document.getElementById('allocateToDeptSection');
         if (allocateToDeptSection) allocateToDeptSection.classList.add('hidden');
         document.getElementById('scheduleModal').classList.remove('hidden');
+        fetch('get_patient_package.php?registration_id=' + encodeURIComponent(regId))
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.ok && data.package) {
+                    schedulePackage = data.package;
+                    var p = data.package;
+                    var parts = ['Active Package: ' + (p.package_name || '—')];
+                    if (p.physio_total > 0) parts.push('Physio: ' + p.physio_used + '/' + p.physio_total + ' used');
+                    if (p.snc_total > 0) parts.push('S&C: ' + p.snc_used + '/' + p.snc_total + ' used');
+                    if (p.psych_total > 0) parts.push('Psych: ' + p.psych_used + '/' + p.psych_total + ' used');
+                    badgeEl.textContent = parts.join(' | ');
+                    badgeEl.classList.remove('hidden');
+                }
+                updateScheduleBookButtonState();
+            })
+            .catch(function() {});
+    }
+
+    function updateScheduleBookButtonState() {
+        var bookBtn = document.getElementById('bookBtn');
+        var dept = document.getElementById('scheduleDepartment').value;
+        if (!dept || dept === 'Specialists') {
+            if (scheduleStaffId > 0 && scheduleTime) bookBtn.disabled = false;
+            return;
+        }
+        var noCredits = false;
+        if (dept === 'Physiotherapy') {
+            if (!schedulePackage || schedulePackage.physio_total <= 0 || schedulePackage.physio_remaining <= 0) noCredits = true;
+        } else if (dept === 'S and C') {
+            if (!schedulePackage || schedulePackage.snc_total <= 0 || schedulePackage.snc_remaining <= 0) noCredits = true;
+        } else if (dept === 'Psychology') {
+            if (!schedulePackage || schedulePackage.psych_total <= 0 || schedulePackage.psych_remaining <= 0) noCredits = true;
+        }
+        if (noCredits) {
+            bookBtn.disabled = true;
+            return;
+        }
+        if (scheduleStaffId > 0 && scheduleTime) bookBtn.disabled = false;
     }
 
     function closeScheduleModal() {
@@ -526,7 +570,7 @@ $counsellor_staff_list = $conn->query("
                             scheduleStaffId = parseInt(this.dataset.staffId, 10);
                             scheduleStaffName = this.dataset.fullName;
                             scheduleTime = document.getElementById('schedulePreferredTime').value;
-                            document.getElementById('bookBtn').disabled = false;
+                            updateScheduleBookButtonState();
                         };
                         list.appendChild(btn);
                     });

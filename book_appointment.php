@@ -77,18 +77,111 @@ if ($attendance_table && $attendance_table->num_rows > 0) {
     }
 }
 
-$stmt = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ? WHERE id = ?");
-if (!$stmt) {
-    $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'Update failed']);
-    exit;
+// Resolve staff department for wallet credit type (Physiotherapy -> physio, S&C -> snc, Psychology -> psych)
+$staff_dept = '';
+$st = $conn->prepare("SELECT department FROM staff WHERE staff_id = ? LIMIT 1");
+if ($st) {
+    $st->bind_param("i", $staff_id);
+    $st->execute();
+    $st_res = $st->get_result();
+    if ($st_res && $row = $st_res->fetch_assoc()) {
+        $staff_dept = trim((string)($row['department'] ?? ''));
+    }
+    $st->close();
 }
-$stmt->bind_param("issi", $staff_id, $appointment_date, $appointment_time, $registration_id);
-$done = $stmt->execute() && $stmt->affected_rows > 0;
-$stmt->close();
+$dept_lower = strtolower($staff_dept);
+$credit_type = null;
+if (strpos($dept_lower, 'physio') !== false) {
+    $credit_type = 'physio';
+} elseif (strpos($dept_lower, 'strength') !== false || strpos($dept_lower, 'conditioning') !== false || strpos($dept_lower, 's and c') !== false || $staff_dept === 'S and C') {
+    $credit_type = 'snc';
+} elseif (strpos($dept_lower, 'psych') !== false) {
+    $credit_type = 'psych';
+}
 
-// Record this session allocation in session_allocations (run session_allocations_table.sql once if table missing)
-if ($done) {
+// Session Credit (Wallet): require active package with available credits for this department
+$tbl_pp = $conn->query("SHOW TABLES LIKE 'patient_packages'");
+if ($tbl_pp && $tbl_pp->num_rows > 0 && $credit_type !== null) {
+    $pkg = $conn->prepare("
+        SELECT id, package_name, physio_total, physio_used, snc_total, snc_used, psych_total, psych_used
+        FROM patient_packages
+        WHERE registration_id = ? AND status = 'Active' AND validity_end_date >= ?
+        ORDER BY id DESC LIMIT 1
+    ");
+    if ($pkg) {
+        $pkg->bind_param("is", $registration_id, $today);
+        $pkg->execute();
+        $pkg_res = $pkg->get_result();
+        $pkg_row = $pkg_res ? $pkg_res->fetch_assoc() : null;
+        $pkg->close();
+        $has_credit = false;
+        if ($pkg_row) {
+            if ($credit_type === 'physio') $has_credit = ((int)$pkg_row['physio_used']) < ((int)$pkg_row['physio_total']);
+            elseif ($credit_type === 'snc') $has_credit = ((int)$pkg_row['snc_used']) < ((int)$pkg_row['snc_total']);
+            elseif ($credit_type === 'psych') $has_credit = ((int)$pkg_row['psych_used']) < ((int)$pkg_row['psych_total']);
+        }
+        if (!$has_credit) {
+            $conn->close();
+            echo json_encode(['ok' => false, 'message' => 'No sessions remaining for this department. Please renew package.']);
+            exit;
+        }
+    }
+}
+
+$conn->begin_transaction();
+try {
+    $stmt = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ? WHERE id = ?");
+    if (!$stmt) {
+        $conn->rollback();
+        $conn->close();
+        echo json_encode(['ok' => false, 'message' => 'Update failed']);
+        exit;
+    }
+    $stmt->bind_param("issi", $staff_id, $appointment_date, $appointment_time, $registration_id);
+    $done = $stmt->execute() && $stmt->affected_rows > 0;
+    $stmt->close();
+    if (!$done) {
+        $conn->rollback();
+        $conn->close();
+        echo json_encode(['ok' => false, 'message' => 'Registration not found or update failed']);
+        exit;
+    }
+
+    // Deduct session credit and optionally mark package Completed
+    if ($tbl_pp && $tbl_pp->num_rows > 0 && $credit_type !== null) {
+        $pkg2 = $conn->prepare("
+            SELECT id, physio_total, physio_used, snc_total, snc_used, psych_total, psych_used
+            FROM patient_packages
+            WHERE registration_id = ? AND status = 'Active' AND validity_end_date >= ?
+            ORDER BY id DESC LIMIT 1
+        ");
+        if ($pkg2) {
+            $pkg2->bind_param("is", $registration_id, $today);
+            $pkg2->execute();
+            $pkg2_res = $pkg2->get_result();
+            $pkg2_row = $pkg2_res ? $pkg2_res->fetch_assoc() : null;
+            $pkg2->close();
+            if ($pkg2_row) {
+                $pkg_id = (int)$pkg2_row['id'];
+                $physio_used = (int)$pkg2_row['physio_used'];
+                $snc_used = (int)$pkg2_row['snc_used'];
+                $psych_used = (int)$pkg2_row['psych_used'];
+                $physio_total = (int)$pkg2_row['physio_total'];
+                $snc_total = (int)$pkg2_row['snc_total'];
+                $psych_total = (int)$pkg2_row['psych_total'];
+                if ($credit_type === 'physio') $physio_used++;
+                elseif ($credit_type === 'snc') $snc_used++;
+                elseif ($credit_type === 'psych') $psych_used++;
+                $upd = $conn->prepare("UPDATE patient_packages SET physio_used = ?, snc_used = ?, psych_used = ?, status = CASE WHEN ? >= physio_total AND ? >= snc_total AND ? >= psych_total THEN 'Completed' ELSE status END WHERE id = ?");
+                if ($upd) {
+                    $upd->bind_param("iiiiiii", $physio_used, $snc_used, $psych_used, $physio_used, $snc_used, $psych_used, $pkg_id);
+                    $upd->execute();
+                    $upd->close();
+                }
+            }
+        }
+    }
+
     $conn->query("CREATE TABLE IF NOT EXISTS session_allocations (
         id INT AUTO_INCREMENT PRIMARY KEY,
         registration_id INT NOT NULL,
@@ -109,11 +202,13 @@ if ($done) {
         $ins->execute();
         $ins->close();
     }
-}
-$conn->close();
 
-if (!$done) {
-    echo json_encode(['ok' => false, 'message' => 'Registration not found or update failed']);
+    $conn->commit();
+} catch (Exception $e) {
+    $conn->rollback();
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Booking failed. Please try again.']);
     exit;
 }
+$conn->close();
 echo json_encode(['ok' => true, 'message' => 'Appointment booked successfully']);

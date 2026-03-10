@@ -50,10 +50,90 @@ $stmt = $conn->prepare("UPDATE registrations SET amount_paid = ?, payment_mode =
 $stmt->bind_param("si", $amount, $registration_id);
 $done = $stmt->execute() && $conn->affected_rows > 0;
 $stmt->close();
-$conn->close();
 
 if (!$done) {
+    $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Registration not found or update failed']);
     exit;
 }
+
+// Create package wallet from counselling form_data->selected_package (Session Credit model)
+$conn->query("CREATE TABLE IF NOT EXISTS patient_packages (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    registration_id INT NOT NULL,
+    package_name VARCHAR(100) NOT NULL DEFAULT '',
+    physio_total INT NOT NULL DEFAULT 0,
+    physio_used INT NOT NULL DEFAULT 0,
+    snc_total INT NOT NULL DEFAULT 0,
+    snc_used INT NOT NULL DEFAULT 0,
+    psych_total INT NOT NULL DEFAULT 0,
+    psych_used INT NOT NULL DEFAULT 0,
+    validity_end_date DATE NOT NULL,
+    status ENUM('Active', 'Completed', 'Expired') NOT NULL DEFAULT 'Active',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_registration (registration_id),
+    INDEX idx_status (status),
+    INDEX idx_validity (validity_end_date)
+)");
+$has_form = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'form_data'")->num_rows > 0;
+$selected_package = '';
+if ($has_form) {
+    $stmt_cn = $conn->prepare("SELECT form_data FROM counselling_notes WHERE registration_id = ? ORDER BY note_date DESC, id DESC LIMIT 1");
+    if ($stmt_cn) {
+        $stmt_cn->bind_param("i", $registration_id);
+        $stmt_cn->execute();
+        $res_cn = $stmt_cn->get_result();
+        if ($res_cn && $row = $res_cn->fetch_assoc() && !empty($row['form_data'])) {
+            $fd = is_string($row['form_data']) ? json_decode($row['form_data'], true) : $row['form_data'];
+            $selected_package = trim((string)($fd['selected_package'] ?? ''));
+        }
+        $stmt_cn->close();
+    }
+}
+$today = date('Y-m-d');
+$package_name = $selected_package ?: 'Pay-per-session';
+$physio_total = 0;
+$physio_used = 0;
+$snc_total = 0;
+$snc_used = 0;
+$psych_total = 0;
+$psych_used = 0;
+$validity_end_date = $today;
+switch ($selected_package) {
+    case 'Rehab_1Week':
+        $physio_total = 7;
+        $validity_end_date = date('Y-m-d', strtotime($today . ' +7 days'));
+        break;
+    case 'Rehab_15Day':
+        $physio_total = 15;
+        $validity_end_date = date('Y-m-d', strtotime($today . ' +15 days'));
+        break;
+    case 'Rehab_1Month':
+        $physio_total = 30;
+        $validity_end_date = date('Y-m-d', strtotime($today . ' +30 days'));
+        break;
+    case 'SNC_1Month':
+        $snc_total = 16;
+        $validity_end_date = date('Y-m-d', strtotime($today . ' +30 days'));
+        break;
+    case 'Integrated_Performance':
+        $snc_total = 16;
+        $physio_total = 4;
+        $psych_total = 8;
+        $validity_end_date = date('Y-m-d', strtotime($today . ' +30 days'));
+        break;
+    default:
+        break;
+}
+if ($physio_total > 0 || $snc_total > 0 || $psych_total > 0) {
+    $ins = $conn->prepare("INSERT INTO patient_packages (registration_id, package_name, physio_total, physio_used, snc_total, snc_used, psych_total, psych_used, validity_end_date, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active')");
+    if ($ins) {
+        $ins->bind_param("isiiiiiss", $registration_id, $package_name, $physio_total, $physio_used, $snc_total, $snc_used, $psych_total, $psych_used, $validity_end_date);
+        $ins->execute();
+        $ins->close();
+    }
+}
+
+$conn->close();
 echo json_encode(['ok' => true, 'message' => 'Payment completed. You can now send the athlete to a department if needed.']);
