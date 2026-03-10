@@ -161,22 +161,21 @@ $cap_per_batch = 50;
                         </select>
                     </div>
                 </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
-                        <thead>
+                <div class="overflow-auto max-h-[calc(100vh-20rem)] border border-gray-700 rounded-xl">
+                    <table class="w-full text-left border-collapse min-w-[900px]">
+                        <thead class="sticky top-0 bg-gray-800 z-10 shadow-sm">
                             <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
-                                <th class="p-4 font-medium">Batch</th>
-                                <th class="p-4 font-medium">Batch code</th>
-                                <th class="p-4 font-medium">Name</th>
-                                <th class="p-4 font-medium">Aadhaar</th>
-                                <th class="p-4 font-medium">College / Course</th>
-                                <th class="p-4 font-medium">Contact</th>
-                                <th class="p-4 font-medium">Payment</th>
-                                <th class="p-4 font-medium">Photo</th>
-                                <th class="p-4 font-medium">NOC</th>
-                                <th class="p-4 font-medium">Amount paid</th>
-                                <th class="p-4 font-medium">Date Registered</th>
-                                <th class="p-4 font-medium text-right">Action</th>
+                                <th class="p-4 font-medium whitespace-nowrap">Batch</th>
+                                <th class="p-4 font-medium whitespace-nowrap">Batch code</th>
+                                <th class="p-4 font-medium whitespace-nowrap">Name</th>
+                                <th class="p-4 font-medium whitespace-nowrap">Aadhaar</th>
+                                <th class="p-4 font-medium whitespace-nowrap">College / Course</th>
+                                <th class="p-4 font-medium whitespace-nowrap">Contact</th>
+                                <th class="p-4 font-medium whitespace-nowrap">Amount paid</th>
+                                <th class="p-4 font-medium whitespace-nowrap">Payment</th>
+                                <th class="p-4 font-medium whitespace-nowrap">Photo</th>
+                                <th class="p-4 font-medium whitespace-nowrap">NOC</th>
+                                <th class="p-4 font-medium whitespace-nowrap">Date Registered</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-700 text-sm">
@@ -205,22 +204,19 @@ $cap_per_batch = 50;
                                     echo "<tr class='hover:bg-gray-700/50 transition'>";
                                     echo "<td class='p-4 font-medium text-white'>" . ($batch_num ? 'Batch ' . $batch_num : '—') . "</td>";
                                     echo "<td class='p-4 font-mono text-yellow-400'>" . htmlspecialchars($row['batch_code'] ?? '—') . "</td>";
-                                    echo "<td class='p-4 font-bold text-white'>" . $adm_avatar . "</td>";
+                                    echo "<td class='p-4 font-bold'><a href='view_profile.php?id=" . (int)$row['id'] . "' class='block text-white hover:text-blue-400 transition'>" . $adm_avatar . "</a></td>";
                                     echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($aadhaar_display) . "</td>";
                                     echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($college) . "<br><span class='text-gray-500 text-xs'>" . htmlspecialchars($course) . "</span></td>";
                                     echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($row['phone']) . "<br><span class='text-xs'>" . htmlspecialchars($row['email']) . "</span></td>";
+                                    echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($amount_paid ?: '—') . "</td>";
                                     echo "<td class='p-4 text-gray-400'>" . $payment . "</td>";
                                     echo "<td class='p-4'>" . ($photo_path ? "<a href='" . htmlspecialchars($photo_path) . "' target='_blank' class='text-blue-400 hover:underline'>View</a>" : "—") . ($photo_verified ? " <span class='text-green-400 text-xs'>Verified</span>" : "") . "</td>";
                                     echo "<td class='p-4'>" . ($noc_path ? "<a href='" . htmlspecialchars($noc_path) . "' target='_blank' class='text-blue-400 hover:underline'>View</a>" : ($noc_brought ? 'Brought along' : '—')) . ($noc_verified ? " <span class='text-green-400 text-xs'>Received</span>" : "") . "</td>";
-                                    echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($amount_paid ?: '—') . "</td>";
                                     echo "<td class='p-4 text-gray-400'>" . (isset($row['reg_date']) ? date('M j, Y g:i A', strtotime($row['reg_date'])) : '—') . "</td>";
-                                    echo "<td class='p-4 text-right'>";
-                                    echo "<a href='view_profile.php?id=" . (int)($row['id']) . "' class='inline-block bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded border border-blue-600 text-xs transition'>View</a>";
-                                    echo "</td>";
                                     echo "</tr>";
                                 }
                             } else {
-                                echo "<tr><td colspan='12' class='p-8 text-center text-gray-500'>No intern registrations yet.</td></tr>";
+                                echo "<tr><td colspan='11' class='p-8 text-center text-gray-500'>No intern registrations yet.</td></tr>";
                             }
                             ?>
                         </tbody>

@@ -6,6 +6,8 @@
     <meta name="Permissions-Policy" content="camera=(self), fullscreen=(self)">
     <title>Registration Form - CSS</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/choices.js@10.2.0/public/assets/scripts/choices.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/choices.js@10.2.0/public/assets/styles/choices.min.css">
     <style>
         body { font-family: sans-serif; background-color: #f9fafb; }
         .hidden { display: none !important; }
@@ -206,13 +208,84 @@
                         </div>
                         <div id="sport-container" class="md:col-span-2">
                             <label class="block text-sm font-medium text-gray-700">Type of Sport</label>
-                            <select name="sportType" id="sportSelect" onchange="toggleSportStrongAreas(); toggleOther('sportSelect', 'sportOther');" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
-                                <option value="">Select Sport</option>
-                                <option value="Football">Football</option><option value="Cricket">Cricket</option><option value="Basketball">Basketball</option><option value="Tennis">Tennis</option><option value="Badminton">Badminton</option><option value="Volleyball">Volleyball</option><option value="Hockey">Hockey</option><option value="Swimming">Swimming</option><option value="Athletics">Athletics</option><option value="Boxing">Boxing</option><option value="Wrestling">Wrestling</option><option value="Martial Arts">Martial Arts</option><option value="Cycling">Cycling</option><option value="Golf">Golf</option><option value="Table Tennis">Table Tennis</option><option value="Kabaddi">Kabaddi</option><option value="Kho-Kho">Kho-Kho</option><option value="Rugby">Rugby</option><option value="Baseball">Baseball</option><option value="Squash">Squash</option><option value="Rowing">Rowing</option><option value="Gymnastics">Gymnastics</option><option value="Weightlifting">Weightlifting</option><option value="Shooting">Shooting</option><option value="Archery">Archery</option><option value="Judo">Judo</option><option value="Taekwondo">Taekwondo</option><option value="Karate">Karate</option><option value="MMA">MMA</option><option value="Triathlon">Triathlon</option><option value="Marathon">Marathon</option><option value="Handball">Handball</option><option value="Water Polo">Water Polo</option><option value="Other">Other</option>
+                            <select name="sportType" id="sportSelect" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
+                                <option value="">Select Sport (type to search)</option>
+                                <optgroup label="Team Sports">
+                                    <option value="Football (Soccer)">Football (Soccer)</option>
+                                    <option value="Basketball">Basketball</option>
+                                    <option value="Cricket">Cricket</option>
+                                    <option value="Rugby (Union and Sevens)">Rugby (Union and Sevens)</option>
+                                    <option value="Field Hockey">Field Hockey</option>
+                                    <option value="Ice Hockey">Ice Hockey</option>
+                                    <option value="Volleyball">Volleyball</option>
+                                    <option value="Baseball">Baseball</option>
+                                    <option value="Softball">Softball</option>
+                                    <option value="Handball">Handball</option>
+                                    <option value="Water Polo">Water Polo</option>
+                                    <option value="Lacrosse">Lacrosse</option>
+                                </optgroup>
+                                <optgroup label="Athletics (Track and Field)">
+                                    <option value="Running (Sprints, Middle Distance, Long Distance, Marathon)">Running (Sprints, Middle Distance, Long Distance, Marathon)</option>
+                                    <option value="Jumping (High Jump, Long Jump, Triple Jump, Pole Vault)">Jumping (High Jump, Long Jump, Triple Jump, Pole Vault)</option>
+                                    <option value="Throwing (Shot Put, Discus, Hammer, Javelin)">Throwing (Shot Put, Discus, Hammer, Javelin)</option>
+                                    <option value="Combined (Decathlon, Heptathlon)">Combined (Decathlon, Heptathlon)</option>
+                                </optgroup>
+                                <optgroup label="Racket &amp; Net Sports">
+                                    <option value="Tennis">Tennis</option>
+                                    <option value="Badminton">Badminton</option>
+                                    <option value="Table Tennis">Table Tennis</option>
+                                    <option value="Squash">Squash</option>
+                                    <option value="Pickleball">Pickleball</option>
+                                </optgroup>
+                                <optgroup label="Combat Sports">
+                                    <option value="Boxing">Boxing</option>
+                                    <option value="Wrestling">Wrestling</option>
+                                    <option value="Judo">Judo</option>
+                                    <option value="Taekwondo">Taekwondo</option>
+                                    <option value="Karate">Karate</option>
+                                    <option value="Mixed Martial Arts (MMA)">Mixed Martial Arts (MMA)</option>
+                                    <option value="Fencing">Fencing</option>
+                                </optgroup>
+                                <optgroup label="Aquatic Sports">
+                                    <option value="Swimming">Swimming</option>
+                                    <option value="Diving">Diving</option>
+                                    <option value="Artistic Swimming">Artistic Swimming</option>
+                                    <option value="Rowing">Rowing</option>
+                                    <option value="Canoeing and Kayaking">Canoeing and Kayaking</option>
+                                    <option value="Sailing">Sailing</option>
+                                    <option value="Surfing">Surfing</option>
+                                </optgroup>
+                                <optgroup label="Winter Sports">
+                                    <option value="Alpine Skiing">Alpine Skiing</option>
+                                    <option value="Cross-Country Skiing">Cross-Country Skiing</option>
+                                    <option value="Snowboarding">Snowboarding</option>
+                                    <option value="Figure Skating">Figure Skating</option>
+                                    <option value="Speed Skating">Speed Skating</option>
+                                    <option value="Bobsleigh">Bobsleigh</option>
+                                    <option value="Skeleton">Skeleton</option>
+                                    <option value="Luge">Luge</option>
+                                    <option value="Curling">Curling</option>
+                                </optgroup>
+                                <optgroup label="Precision &amp; Strength Sports">
+                                    <option value="Golf">Golf</option>
+                                    <option value="Archery">Archery</option>
+                                    <option value="Shooting">Shooting</option>
+                                    <option value="Gymnastics">Gymnastics</option>
+                                    <option value="Weightlifting">Weightlifting</option>
+                                    <option value="Cycling (Road, Track, Mountain, BMX)">Cycling (Road, Track, Mountain, BMX)</option>
+                                    <option value="Equestrian">Equestrian</option>
+                                </optgroup>
+                                <option value="Other">Other</option>
                             </select>
                             <div id="sportOther" class="hidden mt-2">
                                 <input type="text" name="otherSport" placeholder="Specify sport name" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
                             </div>
+                        </div>
+                        <div id="currentRoleContainer" class="md:col-span-2">
+                            <label class="block text-sm font-medium text-gray-700">Current Role / Position / Discipline</label>
+                            <select name="currentRole" id="currentRoleSelect" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="">Select sport first</option>
+                            </select>
                         </div>
                         <div id="strongAreasContainer" class="hidden mt-4 p-4 bg-gray-50 rounded-xl border border-gray-200">
                             <p class="text-sm font-medium text-gray-700 mb-3">Enter the 3 best areas in which you think you are strong</p>
@@ -252,6 +325,7 @@
                                     <option value="">Select</option>
                                     <option value="Right">Right</option>
                                     <option value="Left">Left</option>
+                                    <option value="Ambidextrous/Both">Ambidextrous/Both</option>
                                 </select>
                             </div>
                             <div class="md:col-span-2">
@@ -753,6 +827,7 @@
             if (form.querySelector('[name="sportType"]') && form.querySelector('#sportOther') && !form.querySelector('#sportOther').classList.contains('hidden')) sport = val('otherSport') || sport;
             html += '<div class="font-semibold text-gray-700 border-b border-gray-200 pb-2 pt-2">Athlete Details</div>';
             if (cat === 'athlete') html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Type of Sport:</span><span>' + (sport || '—') + '</span></div>';
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Current Role / Position:</span><span>' + (sel('currentRole') || '—') + '</span></div>';
             html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Level:</span><span>' + (sel('level') || '—') + '</span></div>';
             html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Dominant Side:</span><span>' + (sel('dominantSide') || '—') + '</span></div>';
             html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Strong area 1:</span><span>' + (val('strongArea1') || '—') + '</span></div>';
@@ -1021,11 +1096,15 @@
         if (type === 'athlete' || type === 'special_athlete') {
             document.getElementById('athlete-section').classList.remove('hidden');
             
-            // If it is 'special_athlete', hide the Sport Type container. Otherwise, show it.
+            // If it is 'special_athlete', hide the Sport Type and Current Role containers. Otherwise, show them.
             if (type === 'special_athlete') {
                 document.getElementById('sport-container').classList.add('hidden');
+                var crContainer = document.getElementById('currentRoleContainer');
+                if (crContainer) crContainer.classList.add('hidden');
             } else {
                 document.getElementById('sport-container').classList.remove('hidden');
+                var crContainer = document.getElementById('currentRoleContainer');
+                if (crContainer) crContainer.classList.remove('hidden');
             }
             toggleSportStrongAreas();
         } else {
@@ -1133,6 +1212,96 @@
         } else {
             container.classList.add('hidden');
         }
+    }
+
+    // Sport -> Current Role / Position / Discipline mapping
+    var sportToRoles = {
+        'Football (Soccer)': ['Goalkeeper', 'Defender', 'Midfielder', 'Forward', 'Winger'],
+        'Basketball': ['Point Guard', 'Shooting Guard', 'Small Forward', 'Power Forward', 'Center'],
+        'Cricket': ['Batsman', 'Bowler', 'All-rounder', 'Wicket-keeper'],
+        'Rugby (Union and Sevens)': ['Scrum-half', 'Fly-half', 'Centre', 'Wing', 'Fullback', 'Prop', 'Hooker', 'Lock', 'Flanker', 'Number 8'],
+        'Field Hockey': ['Goalkeeper', 'Defender', 'Midfielder', 'Forward'],
+        'Ice Hockey': ['Goalkeeper', 'Defence', 'Centre', 'Winger'],
+        'Volleyball': ['Setter', 'Outside Hitter', 'Middle Blocker', 'Opposite Hitter', 'Libero'],
+        'Baseball': ['Pitcher', 'Catcher', 'First Base', 'Second Base', 'Third Base', 'Shortstop', 'Outfielder'],
+        'Softball': ['Pitcher', 'Catcher', 'First Base', 'Second Base', 'Third Base', 'Shortstop', 'Outfielder'],
+        'Handball': ['Goalkeeper', 'Left Back', 'Center Back', 'Right Back', 'Left Wing', 'Right Wing', 'Pivot'],
+        'Water Polo': ['Goalkeeper', 'Centre Forward', 'Field Player'],
+        'Lacrosse': ['Attack', 'Midfield', 'Defence', 'Goalkeeper'],
+        'Running (Sprints, Middle Distance, Long Distance, Marathon)': ['Sprint', 'Middle Distance', 'Long Distance', 'Marathon'],
+        'Jumping (High Jump, Long Jump, Triple Jump, Pole Vault)': ['High Jump', 'Long Jump', 'Triple Jump', 'Pole Vault'],
+        'Throwing (Shot Put, Discus, Hammer, Javelin)': ['Shot Put', 'Discus', 'Hammer', 'Javelin'],
+        'Combined (Decathlon, Heptathlon)': ['Decathlon', 'Heptathlon'],
+        'Tennis': ['Singles', 'Doubles'],
+        'Badminton': ['Singles', 'Doubles', 'Mixed Doubles'],
+        'Table Tennis': ['Singles', 'Doubles'],
+        'Squash': ['Singles', 'Doubles'],
+        'Pickleball': ['Singles', 'Doubles'],
+        'Boxing': ['Flyweight', 'Bantamweight', 'Featherweight', 'Lightweight', 'Welterweight', 'Middleweight', 'Light Heavyweight', 'Heavyweight'],
+        'Wrestling': ['Freestyle', 'Greco-Roman'],
+        'Judo': ['Extra Lightweight', 'Half Lightweight', 'Lightweight', 'Half Middleweight', 'Middleweight', 'Half Heavyweight', 'Heavyweight'],
+        'Taekwondo': ['Fly', 'Feather', 'Light', 'Welter', 'Middle', 'Heavy'],
+        'Karate': ['Kata', 'Kumite'],
+        'Mixed Martial Arts (MMA)': ['Flyweight', 'Bantamweight', 'Featherweight', 'Lightweight', 'Welterweight', 'Middleweight', 'Light Heavyweight', 'Heavyweight'],
+        'Fencing': ['Foil', 'Épée', 'Sabre'],
+        'Swimming': ['Freestyle', 'Backstroke', 'Breaststroke', 'Butterfly', 'Individual Medley', 'Open Water'],
+        'Diving': ['Springboard', 'Platform', 'Synchronized'],
+        'Artistic Swimming': ['Solo', 'Duet', 'Team'],
+        'Rowing': ['Sculling', 'Sweep', 'Coxed', 'Coxless'],
+        'Canoeing and Kayaking': ['Sprint', 'Slalom', 'Marathon', 'Kayak', 'Canoe'],
+        'Sailing': ['Dinghy', 'Keelboat', 'Windsurfing', 'Kiteboarding'],
+        'Surfing': ['Shortboard', 'Longboard', 'Bodyboard'],
+        'Alpine Skiing': ['Downhill', 'Super-G', 'Giant Slalom', 'Slalom', 'Combined'],
+        'Cross-Country Skiing': ['Sprint', 'Distance', 'Relay'],
+        'Snowboarding': ['Halfpipe', 'Slopestyle', 'Big Air', 'Snowboard Cross', 'Parallel Giant Slalom'],
+        'Figure Skating': ['Men\'s Singles', 'Women\'s Singles', 'Pairs', 'Ice Dance'],
+        'Speed Skating': ['Long Track', 'Short Track'],
+        'Bobsleigh': ['Pilot', 'Brakeman'],
+        'Skeleton': ['Men', 'Women'],
+        'Luge': ['Singles', 'Doubles'],
+        'Curling': ['Skip', 'Third', 'Second', 'Lead'],
+        'Golf': ['Professional', 'Amateur', 'Coach'],
+        'Archery': ['Recurve', 'Compound', 'Barebow'],
+        'Shooting': ['Pistol', 'Rifle', 'Shotgun'],
+        'Gymnastics': ['Artistic', 'Rhythmic', 'Trampoline', 'Acrobatic'],
+        'Weightlifting': ['Snatch', 'Clean and Jerk', 'Combined'],
+        'Cycling (Road, Track, Mountain, BMX)': ['Road', 'Track', 'Mountain', 'BMX', 'Cyclocross'],
+        'Equestrian': ['Dressage', 'Jumping', 'Eventing', 'Driving', 'Vaulting']
+    };
+
+    function updateCurrentRoleFromSport() {
+        var sportSelect = document.getElementById('sportSelect');
+        var roleSelect = document.getElementById('currentRoleSelect');
+        if (!sportSelect || !roleSelect) return;
+        var sport = (sportSelect.value || '').trim();
+        var roles = sport ? (sportToRoles[sport] || []) : [];
+        roleSelect.innerHTML = '';
+        var first = document.createElement('option');
+        first.value = '';
+        first.textContent = roles.length ? 'Select position / discipline' : 'Select sport first';
+        roleSelect.appendChild(first);
+        roles.forEach(function (r) {
+            var o = document.createElement('option');
+            o.value = r;
+            o.textContent = r;
+            roleSelect.appendChild(o);
+        });
+    }
+
+    function initSportChoices() {
+        var el = document.getElementById('sportSelect');
+        if (!el || typeof Choices === 'undefined') return;
+        new Choices(el, { searchEnabled: true, searchPlaceholderValue: 'Type to search sport...', itemSelectText: '' });
+        el.addEventListener('change', function () {
+            toggleSportStrongAreas();
+            toggleOther('sportSelect', 'sportOther');
+            updateCurrentRoleFromSport();
+        });
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initSportChoices);
+    } else {
+        initSportChoices();
     }
 
     function toggleUtrField() {

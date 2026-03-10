@@ -15,6 +15,7 @@ $display_name = '';
 $photo_path = '';
 $role_label = $role;
 $can_edit = ($user_id > 0 && $role !== 'Coach');
+$registration_id_for_view = 0;
 
 $servername = "localhost";
 $username = "ilitmysport_admin";
@@ -134,6 +135,7 @@ if ($conn->connect_error) {
                     $profile = array_merge($profile, $u);
                     $rid = $has_reg && !empty($u['registration_id']) ? (int)$u['registration_id'] : $reg_id;
                     if ($rid > 0) {
+                        $registration_id_for_view = $rid;
                         $r = $conn->prepare("SELECT full_name, email, phone, dob, gender, address, college, batch_code, batch_number, photo_path FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");
                         if ($r) {
                             $r->bind_param("i", $rid);
@@ -170,6 +172,9 @@ if ($conn->connect_error) {
         $display_name = $profile['email'] ?: 'Coach';
     }
 
+    if ($registration_id_for_view <= 0 && isset($_SESSION['registration_id']) && (int)$_SESSION['registration_id'] > 0) {
+        $registration_id_for_view = (int)$_SESSION['registration_id'];
+    }
     if (!empty($profile['photo_path'])) $photo_path = $profile['photo_path'];
     $conn->close();
 }
@@ -217,6 +222,14 @@ if (!empty($profile['date_of_joining'])) {
 
     <main class="flex-1 overflow-y-auto py-8 px-4 md:p-8">
         <div class="max-w-3xl mx-auto">
+            <?php if ($registration_id_for_view > 0): ?>
+            <div class="mb-6 p-4 bg-blue-900/30 border border-blue-500/50 rounded-xl">
+                <a href="view_profile.php?id=<?php echo (int)$registration_id_for_view; ?>" class="text-blue-400 hover:text-blue-300 font-medium flex items-center gap-2">
+                    <span>📋</span> View full registration record (all data you submitted)
+                </a>
+                <p class="text-gray-500 text-xs mt-1">Opens the complete registration form data visible to you, Frontdesk, Counsellor, Specialist, and Super Admin.</p>
+            </div>
+            <?php endif; ?>
             <p class="text-gray-400 text-xs uppercase tracking-wider font-semibold mb-1">Profile</p>
             <h1 class="text-3xl font-bold text-white mb-8">My Profile</h1>
 

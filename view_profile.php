@@ -28,12 +28,18 @@ if ($profile_id > 0) {
     
     if ($result->num_rows > 0) {
         $profile_data = $result->fetch_assoc();
-        // Coach/College/Company: may only view profiles where their email is coord_email or coach_email
-        if (isset($_SESSION['role']) && $_SESSION['role'] === 'Coach') {
+        $role = $_SESSION['role'] ?? '';
+        if ($role === 'Coach') {
             $coach_email = $_SESSION['coach_email'] ?? '';
             $pe = strtolower(trim($profile_data['coord_email'] ?? ''));
             $ce = strtolower(trim($profile_data['coach_email'] ?? ''));
             if ($coach_email === '' || ($pe !== $coach_email && $ce !== $coach_email)) {
+                $profile_data = null;
+            }
+        } else {
+            $allowed_roles = ['Super Admin', 'Admin', 'Specialist', 'Counsellor'];
+            $is_registrant = isset($_SESSION['registration_id']) && (int)$_SESSION['registration_id'] === (int)$profile_id;
+            if (!in_array($role, $allowed_roles, true) && !$is_registrant) {
                 $profile_data = null;
             }
         }
@@ -164,8 +170,14 @@ if ($is_super_admin && $profile_id > 0) {
                             <div class="flex flex-col border-b border-gray-700/50 pb-2">
                                 <span class="text-gray-400 text-sm mb-1">Residential Address</span>
                                 <span class="text-white font-medium"><?php echo nl2br(htmlspecialchars($profile_data['address'])); ?></span>
-                                <span class="text-gray-300 text-sm mt-1"><?php echo htmlspecialchars($profile_data['state']); ?>, <?php echo htmlspecialchars($profile_data['postal_code']); ?></span>
+                                <span class="text-gray-300 text-sm mt-1"><?php echo htmlspecialchars($profile_data['state']); ?>, <?php echo htmlspecialchars($profile_data['postal_code']); ?><?php if (!empty($profile_data['city'])): ?>, <?php echo htmlspecialchars($profile_data['city']); ?><?php endif; ?></span>
                             </div>
+                            <?php if (!empty($profile_data['city'])): ?>
+                            <div class="flex justify-between border-b border-gray-700/50 pb-2">
+                                <span class="text-gray-400 text-sm">City</span>
+                                <span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['city']); ?></span>
+                            </div>
+                            <?php endif; ?>
                         </div>
                     </div>
 
@@ -186,6 +198,24 @@ if ($is_super_admin && $profile_id > 0) {
                                     <span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['sport_type']); ?></span>
                                 </div>
                                 <?php endif; ?>
+                                <?php if (!empty($profile_data['current_role'])): ?>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2">
+                                    <span class="text-gray-400 text-sm">Current Role / Position</span>
+                                    <span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['current_role']); ?></span>
+                                </div>
+                                <?php endif; ?>
+                                <?php if (isset($profile_data['dominant_side']) && $profile_data['dominant_side'] !== ''): ?>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2">
+                                    <span class="text-gray-400 text-sm">Dominant Side</span>
+                                    <span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['dominant_side']); ?></span>
+                                </div>
+                                <?php endif; ?>
+                                <?php if (!empty($profile_data['level'])): ?>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2">
+                                    <span class="text-gray-400 text-sm">Level</span>
+                                    <span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['level']); ?></span>
+                                </div>
+                                <?php endif; ?>
                                 <?php if (!empty($profile_data['referred_by'])): ?>
                                 <div class="flex justify-between border-b border-gray-700/50 pb-2">
                                     <span class="text-gray-400 text-sm">Referred by</span>
@@ -200,22 +230,66 @@ if ($is_super_admin && $profile_id > 0) {
                                     <?php if (!empty($profile_data['coach_email'])): ?><p class="text-sm text-gray-300">✉️ <?php echo htmlspecialchars($profile_data['coach_email']); ?></p><?php endif; ?>
                                 </div>
                                 <?php endif; ?>
+                                <?php if (!empty($profile_data['strong_area_1']) || !empty($profile_data['strong_area_2']) || !empty($profile_data['strong_area_3'])): ?>
+                                <div class="mt-3 pt-3 border-t border-gray-700/50">
+                                    <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">Strong areas</p>
+                                    <p class="text-sm text-gray-300">1. <?php echo htmlspecialchars($profile_data['strong_area_1'] ?? '—'); ?></p>
+                                    <p class="text-sm text-gray-300">2. <?php echo htmlspecialchars($profile_data['strong_area_2'] ?? '—'); ?></p>
+                                    <p class="text-sm text-gray-300">3. <?php echo htmlspecialchars($profile_data['strong_area_3'] ?? '—'); ?></p>
+                                </div>
+                                <?php endif; ?>
+                                <?php if (!empty($profile_data['how_know_css'])): ?>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2 mt-2">
+                                    <span class="text-gray-400 text-sm">How did you come to know about CSS?</span>
+                                    <span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['how_know_css']); ?></span>
+                                </div>
+                                <?php endif; ?>
                             <?php endif; ?>
 
                             <?php if ($cat == 'intern'): ?>
                                 <div class="flex justify-between border-b border-gray-700/50 pb-2">
                                     <span class="text-gray-400 text-sm">University/College</span>
-                                    <span class="text-white font-medium text-right"><?php echo htmlspecialchars($profile_data['college']); ?></span>
+                                    <span class="text-white font-medium text-right"><?php echo htmlspecialchars($profile_data['college'] ?? '—'); ?></span>
                                 </div>
                                 <div class="flex justify-between border-b border-gray-700/50 pb-2">
                                     <span class="text-gray-400 text-sm">Course</span>
-                                    <span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['course_type']); ?> (<?php echo htmlspecialchars($profile_data['degree_year']); ?>)</span>
+                                    <span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['course_type'] ?? '—'); ?> (<?php echo htmlspecialchars($profile_data['degree_year'] ?? '—'); ?>)</span>
                                 </div>
+                                <?php if (!empty($profile_data['batch_code']) || isset($profile_data['batch_number'])): ?>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2">
+                                    <span class="text-gray-400 text-sm">Batch</span>
+                                    <span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['batch_code'] ?? '—'); ?><?php if (isset($profile_data['batch_number']) && $profile_data['batch_number'] !== '' && $profile_data['batch_number'] !== null): ?> (Batch <?php echo (int)$profile_data['batch_number']; ?>)<?php endif; ?></span>
+                                </div>
+                                <?php endif; ?>
+                                <?php if (!empty($profile_data['reason_for_internship'])): ?>
+                                <div class="flex flex-col border-b border-gray-700/50 pb-2">
+                                    <span class="text-gray-400 text-sm mb-1">Reason for joining internship</span>
+                                    <span class="text-white font-medium"><?php echo nl2br(htmlspecialchars($profile_data['reason_for_internship'])); ?></span>
+                                </div>
+                                <?php endif; ?>
+                                <?php if (!empty($profile_data['aadhaar_number'])): ?>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2">
+                                    <span class="text-gray-400 text-sm">Aadhaar</span>
+                                    <span class="text-white font-mono">XXXX XXXX <?php echo htmlspecialchars(substr($profile_data['aadhaar_number'], -4)); ?></span>
+                                </div>
+                                <?php endif; ?>
+                                <?php if (!empty($profile_data['payment_mode'])): ?>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2">
+                                    <span class="text-gray-400 text-sm">Payment mode</span>
+                                    <span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['payment_mode']); ?></span>
+                                </div>
+                                <?php if (!empty($profile_data['utr_no'])): ?>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2">
+                                    <span class="text-gray-400 text-sm">UTR No.</span>
+                                    <span class="text-white font-mono"><?php echo htmlspecialchars($profile_data['utr_no']); ?></span>
+                                </div>
+                                <?php endif; ?>
+                                <?php endif; ?>
                                 <div class="mt-4 bg-gray-900 p-4 rounded-lg border border-gray-700">
                                     <p class="text-xs text-gray-500 uppercase tracking-wider mb-2">Coordinator Contact</p>
-                                    <p class="text-sm text-gray-300">👤 <?php echo htmlspecialchars($profile_data['coord_name']); ?></p>
-                                    <p class="text-sm text-gray-300">📱 <?php echo htmlspecialchars($profile_data['coord_phone']); ?></p>
-                                    <p class="text-sm text-gray-300">✉️ <?php echo htmlspecialchars($profile_data['coord_email']); ?></p>
+                                    <p class="text-sm text-gray-300">👤 <?php echo htmlspecialchars($profile_data['coord_name'] ?? '—'); ?></p>
+                                    <p class="text-sm text-gray-300">📱 <?php echo htmlspecialchars($profile_data['coord_phone'] ?? '—'); ?></p>
+                                    <p class="text-sm text-gray-300">✉️ <?php echo htmlspecialchars($profile_data['coord_email'] ?? '—'); ?></p>
                                 </div>
                             <?php endif; ?>
 
@@ -224,12 +298,18 @@ if ($is_super_admin && $profile_id > 0) {
                                     <span class="text-gray-400 text-sm">Purpose of Visit</span>
                                     <span class="text-white font-medium text-right"><?php echo htmlspecialchars($profile_data['visit_purpose'] ?? '—'); ?></span>
                                 </div>
+                                <?php if (!empty($profile_data['how_know_css'])): ?>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2">
+                                    <span class="text-gray-400 text-sm">How did you come to know about CSS?</span>
+                                    <span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['how_know_css']); ?></span>
+                                </div>
+                                <?php endif; ?>
                             <?php endif; ?>
                         </div>
                 </div>
             </div>
 
-                <?php if (($cat == 'athlete' || $cat == 'special_athlete' || $cat == 'visitor') && !empty($profile_data['payment_mode'])): ?>
+                <?php if (!empty($profile_data['payment_mode'])): ?>
                 <div class="mt-6 bg-gray-800 border border-gray-700 rounded-2xl shadow-lg p-6">
                     <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4 flex items-center gap-2">
                         <span class="text-blue-400">💳</span> Payment (Registration)
@@ -237,9 +317,60 @@ if ($is_super_admin && $profile_id > 0) {
                     <div class="space-y-2 text-sm">
                         <div class="flex justify-between border-b border-gray-700/50 pb-2"><span class="text-gray-400">Payment mode</span><span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['payment_mode']); ?></span></div>
                         <?php if (!empty($profile_data['utr_no'])): ?><div class="flex justify-between border-b border-gray-700/50 pb-2"><span class="text-gray-400">UTR number</span><span class="text-white font-mono"><?php echo htmlspecialchars($profile_data['utr_no']); ?></span></div><?php endif; ?>
+                        <?php if (isset($profile_data['amount_paid']) && $profile_data['amount_paid'] !== '' && $profile_data['amount_paid'] !== null): ?><div class="flex justify-between border-b border-gray-700/50 pb-2"><span class="text-gray-400">Amount paid</span><span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['amount_paid']); ?></span></div><?php endif; ?>
+                        <?php if (!empty($profile_data['payment_bank'])): ?><div class="flex justify-between border-b border-gray-700/50 pb-2"><span class="text-gray-400">Bank</span><span class="text-white font-medium"><?php echo htmlspecialchars($profile_data['payment_bank']); ?></span></div><?php endif; ?>
+                        <?php if (!empty($profile_data['pre_paid'])): ?><div class="flex justify-between border-b border-gray-700/50 pb-2"><span class="text-gray-400">Pre-paid</span><span class="text-white font-medium">Yes</span></div><?php endif; ?>
                     </div>
                 </div>
                 <?php endif; ?>
+
+                <div class="mt-6 bg-gray-800 border border-gray-700 rounded-2xl shadow-lg p-6">
+                    <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4 flex items-center gap-2">
+                        <span class="text-blue-400">📋</span> All registration data
+                    </h2>
+                    <p class="text-gray-500 text-sm mb-4">Every field captured at registration (visible to Frontdesk, Counsellor, Specialist, Super Admin, and the registrant).</p>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+                        <?php
+                        $reg_labels = [
+                            'full_name' => 'Full name', 'dob' => 'Date of birth', 'gender' => 'Gender', 'phone' => 'Phone', 'email' => 'Email',
+                            'address' => 'Address', 'state' => 'State', 'postal_code' => 'Postal code', 'city' => 'City', 'category' => 'Category',
+                            'sport_type' => 'Sport type', 'visit_purpose' => 'Visit purpose', 'level' => 'Level', 'current_role' => 'Current role / position', 'dominant_side' => 'Dominant side',
+                            'referred_by' => 'Referred by', 'coach_name' => 'Coach name', 'coach_phone' => 'Coach phone', 'coach_email' => 'Coach email',
+                            'strong_area_1' => 'Strong area 1', 'strong_area_2' => 'Strong area 2', 'strong_area_3' => 'Strong area 3', 'how_know_css' => 'How did you know CSS',
+                            'college' => 'College', 'course_type' => 'Course type', 'degree_year' => 'Degree year',
+                            'coord_name' => 'Coordinator name', 'coord_phone' => 'Coordinator phone', 'coord_email' => 'Coordinator email',
+                            'payment_mode' => 'Payment mode', 'utr_no' => 'UTR No.', 'amount_paid' => 'Amount paid', 'payment_bank' => 'Payment bank', 'pre_paid' => 'Pre-paid',
+                            'aadhaar_number' => 'Aadhaar', 'reason_for_internship' => 'Reason for internship', 'batch_code' => 'Batch code', 'batch_number' => 'Batch number',
+                            'photo_verified' => 'Photo verified', 'noc_verified' => 'NOC verified', 'noc_brought' => 'NOC brought', 'reg_date' => 'Registration date'
+                        ];
+                        foreach ($reg_labels as $key => $label):
+                            if (!array_key_exists($key, $profile_data)) continue;
+                            $val = $profile_data[$key];
+                            if ($key === 'aadhaar_number' && $val !== '' && $val !== null) $val = 'XXXX XXXX ' . substr($val, -4);
+                            if ($key === 'photo_verified' || $key === 'noc_verified' || $key === 'pre_paid' || $key === 'noc_brought') $val = $val ? 'Yes' : 'No';
+                            if ($key === 'reg_date' && $val) $val = date('M j, Y g:i A', strtotime($val));
+                            if ($key === 'dob' && $val) $val = date('F j, Y', strtotime($val));
+                            if ((string)$val === '') $val = '—';
+                        ?>
+                        <div class="flex justify-between border-b border-gray-700/50 pb-2 gap-2">
+                            <span class="text-gray-400 shrink-0"><?php echo htmlspecialchars($label); ?></span>
+                            <span class="text-white font-medium text-right break-words"><?php echo is_scalar($val) ? htmlspecialchars($val) : '—'; ?></span>
+                        </div>
+                        <?php endforeach; ?>
+                        <?php if (!empty($profile_data['photo_path'])): ?>
+                        <div class="flex justify-between border-b border-gray-700/50 pb-2 gap-2 md:col-span-2">
+                            <span class="text-gray-400">Photo</span>
+                            <a href="<?php echo htmlspecialchars($profile_data['photo_path']); ?>" target="_blank" rel="noopener" class="text-blue-400 hover:underline break-all">View</a>
+                        </div>
+                        <?php endif; ?>
+                        <?php if (!empty($profile_data['noc_path'])): ?>
+                        <div class="flex justify-between border-b border-gray-700/50 pb-2 gap-2 md:col-span-2">
+                            <span class="text-gray-400">NOC document</span>
+                            <a href="<?php echo htmlspecialchars($profile_data['noc_path']); ?>" target="_blank" rel="noopener" class="text-blue-400 hover:underline break-all">View</a>
+                        </div>
+                        <?php endif; ?>
+                    </div>
+                </div>
 
                 <?php if (($cat == 'athlete' || $cat == 'special_athlete' || $cat == 'visitor') && isset($_SESSION['role']) && $_SESSION['role'] === 'Specialist'): ?>
                 <?php

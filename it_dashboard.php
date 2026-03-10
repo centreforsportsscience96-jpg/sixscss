@@ -1,0 +1,546 @@
+<?php
+session_start();
+
+if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Super Admin') {
+    header("Location: login.html");
+    exit;
+}
+
+$servername = "localhost";
+$username = "ilitmysport_admin";
+$password = "CSSsixs@123";
+$dbname = "ilitmysport_sportdb";
+$conn = new mysqli($servername, $username, $password, $dbname);
+if ($conn->connect_error) {
+    die("Database connection failed.");
+}
+
+// --- Database schema (ensure tables exist) ---
+$conn->query("CREATE TABLE IF NOT EXISTS permissions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(80) NOT NULL,
+    display_label VARCHAR(120) NOT NULL,
+    UNIQUE KEY uk_name (name)
+)");
+$conn->query("CREATE TABLE IF NOT EXISTS user_permissions (
+    user_id INT NOT NULL,
+    permission_id INT NOT NULL,
+    PRIMARY KEY (user_id, permission_id),
+    KEY idx_user (user_id),
+    KEY idx_permission (permission_id)
+)");
+$conn->query("CREATE TABLE IF NOT EXISTS packages (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    display_name VARCHAR(150) NOT NULL,
+    price DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    duration_info VARCHAR(100) NULL,
+    category VARCHAR(50) NULL,
+    sort_order INT NOT NULL DEFAULT 0,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+)");
+foreach (['view_billing','manage_billing','manage_appointments','access_medical_notes','view_reports','manage_users','manage_packages','view_system_logs'] as $p) {
+    $label = ucwords(str_replace('_', ' ', $p));
+    $conn->query("INSERT IGNORE INTO permissions (name, display_label) VALUES ('" . $conn->real_escape_string($p) . "', '" . $conn->real_escape_string($label) . "')");
+}
+$cr = $conn->query("SHOW COLUMNS FROM users LIKE 'full_name'");
+if (!$cr || $cr->num_rows === 0) $conn->query("ALTER TABLE users ADD COLUMN full_name VARCHAR(120) NULL DEFAULT NULL");
+$cr2 = $conn->query("SHOW COLUMNS FROM users LIKE 'suspended'");
+if (!$cr2 || $cr2->num_rows === 0) $conn->query("ALTER TABLE users ADD COLUMN suspended TINYINT(1) NOT NULL DEFAULT 0");
+
+$success_msg = '';
+$error_msg = '';
+
+// --- Actions (Tab 1: User management) ---
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (isset($_POST['create_user'])) {
+        $name = trim($_POST['new_name'] ?? '');
+        $email = trim($_POST['new_email'] ?? '');
+        $role = trim($_POST['new_role'] ?? '');
+        $pass = $_POST['new_password'] ?? '';
+        if ($name !== '' && $email !== '' && $role !== '' && $pass !== '') {
+            $hash = password_hash($pass, PASSWORD_DEFAULT);
+            $stmt = $conn->prepare("INSERT INTO users (username, password_hash, role, full_name) VALUES (?, ?, ?, ?)");
+            if ($stmt) {
+                $stmt->bind_param("ssss", $email, $hash, $role, $name);
+                if ($stmt->execute()) {
+                    $uid = $conn->insert_id;
+                    $stmt->close();
+                    if (!empty($_POST['perm']) && is_array($_POST['perm'])) {
+                        $ins = $conn->prepare("INSERT INTO user_permissions (user_id, permission_id) VALUES (?, ?)");
+                        foreach ($_POST['perm'] as $pid) {
+                            $pid = (int)$pid;
+                            if ($pid > 0) {
+                                $ins->bind_param("ii", $uid, $pid);
+                                $ins->execute();
+                            }
+                        }
+                        if ($ins) $ins->close();
+                    }
+                    $success_msg = "User created: $name ($email) as $role.";
+                } else {
+                    $error_msg = "Username may already exist for this role.";
+                    $stmt->close();
+                }
+            } else {
+                $error_msg = "Could not create user.";
+            }
+        } else {
+            $error_msg = "Fill Name, Email, Role, and Password.";
+        }
+    } elseif (isset($_POST['reset_password_user_id'])) {
+        $uid = (int)$_POST['reset_password_user_id'];
+        $new_pass = $_POST['reset_password_value'] ?? '';
+        if ($uid > 0 && $new_pass !== '') {
+            $hash = password_hash($new_pass, PASSWORD_DEFAULT);
+            $stmt = $conn->prepare("UPDATE users SET password_hash = ? WHERE id = ?");
+            if ($stmt) {
+                $stmt->bind_param("si", $hash, $uid);
+                if ($stmt->execute()) $success_msg = "Password reset for user ID $uid.";
+                $stmt->close();
+            }
+        } else {
+            $error_msg = "Provide a new password.";
+        }
+    } elseif (isset($_POST['suspend_user_id'])) {
+        $uid = (int)$_POST['suspend_user_id'];
+        $suspend = (int)($_POST['suspend_value'] ?? 1);
+        if ($uid > 0) {
+            $stmt = $conn->prepare("UPDATE users SET suspended = ? WHERE id = ?");
+            if ($stmt) {
+                $stmt->bind_param("ii", $suspend, $uid);
+                $stmt->execute();
+                $stmt->close();
+                $success_msg = $suspend ? "User suspended." : "User activated.";
+            }
+        }
+    } elseif (isset($_POST['save_user_permissions'])) {
+        $uid = (int)$_POST['save_user_permissions'];
+        $conn->query("DELETE FROM user_permissions WHERE user_id = " . $uid);
+        if (!empty($_POST['perm']) && is_array($_POST['perm'])) {
+            $ins = $conn->prepare("INSERT INTO user_permissions (user_id, permission_id) VALUES (?, ?)");
+            foreach ($_POST['perm'] as $pid) {
+                $pid = (int)$pid;
+                if ($pid > 0) {
+                    $ins->bind_param("ii", $uid, $pid);
+                    $ins->execute();
+                }
+            }
+            if ($ins) $ins->close();
+        }
+        $success_msg = "Permissions saved for user ID $uid.";
+    } elseif (isset($_POST['save_package'])) {
+        $pkg_id = (int)($_POST['package_id'] ?? 0);
+        $pname = trim($_POST['pkg_name'] ?? '');
+        $pdisp = trim($_POST['pkg_display_name'] ?? '');
+        $pprice = (float)($_POST['pkg_price'] ?? 0);
+        $pdur = trim($_POST['pkg_duration_info'] ?? '');
+        $pcat = trim($_POST['pkg_category'] ?? '');
+        if ($pdisp !== '') {
+            if ($pkg_id > 0) {
+                $stmt = $conn->prepare("UPDATE packages SET name = ?, display_name = ?, price = ?, duration_info = ?, category = ? WHERE id = ?");
+                if ($stmt) {
+                    $stmt->bind_param("ssdssi", $pname, $pdisp, $pprice, $pdur, $pcat, $pkg_id);
+                    $stmt->execute();
+                    $stmt->close();
+                    $success_msg = "Package updated.";
+                }
+            } else {
+                $stmt = $conn->prepare("INSERT INTO packages (name, display_name, price, duration_info, category) VALUES (?, ?, ?, ?, ?)");
+                if ($stmt) {
+                    $stmt->bind_param("ssdss", $pname, $pdisp, $pprice, $pdur, $pcat);
+                    $stmt->execute();
+                    $stmt->close();
+                    $success_msg = "Package added.";
+                }
+            }
+        } else {
+            $error_msg = "Display name required.";
+        }
+    }
+}
+
+$permissions_list = [];
+$pr = $conn->query("SELECT id, name, display_label FROM permissions ORDER BY display_label");
+if ($pr && $pr->num_rows > 0) {
+    while ($row = $pr->fetch_assoc()) $permissions_list[] = $row;
+}
+
+$users_list = [];
+$ur = $conn->query("SELECT id, username, full_name, role, created_at, COALESCE(suspended,0) AS suspended FROM users WHERE role != 'Interns' ORDER BY role, username");
+if ($ur && $ur->num_rows > 0) {
+    while ($row = $ur->fetch_assoc()) $users_list[] = $row;
+}
+
+$user_permissions_map = [];
+$up_res = $conn->query("SELECT user_id, permission_id FROM user_permissions");
+if ($up_res && $up_res->num_rows > 0) {
+    while ($r = $up_res->fetch_assoc()) {
+        $user_permissions_map[$r['user_id']][] = (int)$r['permission_id'];
+    }
+}
+
+$packages_list = [];
+$pk = $conn->query("SELECT id, name, display_name, price, duration_info, category, is_active FROM packages ORDER BY sort_order, display_name");
+if ($pk && $pk->num_rows > 0) {
+    while ($row = $pk->fetch_assoc()) $packages_list[] = $row;
+}
+
+// Error log (last 50 lines)
+$error_log_path = ini_get('error_log');
+if ($error_log_path === '' || !is_readable($error_log_path)) {
+    $error_log_path = $_SERVER['DOCUMENT_ROOT'] . '/../logs/error_log';
+}
+if (!is_readable($error_log_path)) {
+    $error_log_path = '';
+}
+$error_log_lines = [];
+if ($error_log_path !== '') {
+    $lines = @file($error_log_path);
+    if ($lines !== false) {
+        $error_log_lines = array_slice(array_map('rtrim', $lines), -50);
+    }
+}
+
+$roles_for_select = ['Super Admin', 'Admin', 'Specialist', 'Frontdesk', 'Department Head', 'Athlete', 'Visitor', 'Coach'];
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IT Control Panel – Super Admin</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: #e2e8f0; font-family: ui-sans-serif, system-ui, sans-serif; }
+        ::-webkit-scrollbar { height: 8px; width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        .tab-panel { display: none; }
+        .tab-panel.active { display: block; }
+        .terminal-box { background: #0c1222; border: 1px solid #334155; font-family: ui-monospace, monospace; font-size: 12px; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+
+    <aside class="w-64 bg-slate-900 border-r border-slate-700 hidden md:flex flex-col flex-shrink-0">
+        <div class="p-6 border-b border-slate-700">
+            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
+                <span class="text-blue-400 text-2xl">⚙</span> IT Control
+            </div>
+            <p class="text-xs text-slate-400 mt-2">Super Admin only</p>
+        </div>
+        <nav class="p-4 space-y-2 flex-1">
+            <a href="super_admin_dashboard.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">🏠 Super Admin Home</a>
+            <button type="button" data-tab="users" class="it-tab w-full text-left px-4 py-3 rounded-lg font-medium transition bg-blue-600/20 border border-blue-500/50 text-blue-300">👥 User & Access</button>
+            <button type="button" data-tab="logs" class="it-tab w-full text-left px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📋 System Logs</button>
+            <button type="button" data-tab="packages" class="it-tab w-full text-left px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📦 Master Data</button>
+        </nav>
+        <div class="p-4 border-t border-slate-700">
+            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0">
+        <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex-shrink-0">
+            <h1 class="text-2xl font-bold text-white">IT Dashboard</h1>
+            <p class="text-slate-400 text-sm mt-1">User onboarding, permissions, system logs, and master data.</p>
+        </header>
+
+        <div class="flex-1 overflow-y-auto p-6">
+            <?php if ($success_msg): ?>
+                <div class="mb-4 p-4 bg-green-900/30 border border-green-500/50 text-green-300 rounded-xl"><?php echo htmlspecialchars($success_msg); ?></div>
+            <?php endif; ?>
+            <?php if ($error_msg): ?>
+                <div class="mb-4 p-4 bg-red-900/30 border border-red-500/50 text-red-300 rounded-xl"><?php echo htmlspecialchars($error_msg); ?></div>
+            <?php endif; ?>
+
+            <!-- Tab 1: User Onboarding & Access Control -->
+            <div id="panel-users" class="tab-panel active">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6">
+                        <h2 class="text-lg font-bold text-white border-b border-slate-600 pb-2 mb-4">Create new user</h2>
+                        <form method="post" class="space-y-4">
+                            <input type="hidden" name="create_user" value="1">
+                            <div>
+                                <label class="block text-slate-400 text-sm mb-1">Name</label>
+                                <input type="text" name="new_name" required class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Full name">
+                            </div>
+                            <div>
+                                <label class="block text-slate-400 text-sm mb-1">Email (username)</label>
+                                <input type="email" name="new_email" required class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="user@example.com">
+                            </div>
+                            <div>
+                                <label class="block text-slate-400 text-sm mb-1">Role</label>
+                                <select name="new_role" required class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <?php foreach ($roles_for_select as $r): ?>
+                                        <option value="<?php echo htmlspecialchars($r); ?>"><?php echo htmlspecialchars($r); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-slate-400 text-sm mb-1">Password</label>
+                                <input type="password" name="new_password" required class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="••••••••">
+                            </div>
+                            <div>
+                                <label class="block text-slate-400 text-sm mb-2">Permissions</label>
+                                <div class="flex flex-wrap gap-3">
+                                    <?php foreach ($permissions_list as $p): ?>
+                                        <label class="flex items-center gap-2 text-sm text-slate-300">
+                                            <input type="checkbox" name="perm[]" value="<?php echo (int)$p['id']; ?>" class="rounded text-blue-500">
+                                            <?php echo htmlspecialchars($p['display_label']); ?>
+                                        </label>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                            <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition">Create user</button>
+                        </form>
+                    </div>
+                    <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+                        <div class="p-4 border-b border-slate-700">
+                            <h2 class="text-lg font-bold text-white">All users</h2>
+                            <p class="text-slate-400 text-sm mt-1">Reset password, suspend, or edit permissions.</p>
+                        </div>
+                        <div class="overflow-x-auto max-h-[420px] overflow-y-auto">
+                            <table class="w-full text-left text-sm">
+                                <thead class="bg-slate-900/80 text-slate-400 uppercase tracking-wider sticky top-0">
+                                    <tr>
+                                        <th class="p-3 font-medium">User</th>
+                                        <th class="p-3 font-medium">Role</th>
+                                        <th class="p-3 font-medium text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-700">
+                                    <?php foreach ($users_list as $u): ?>
+                                    <tr class="hover:bg-slate-700/30">
+                                        <td class="p-3">
+                                            <span class="font-medium text-white"><?php echo htmlspecialchars($u['full_name'] ?: $u['username']); ?></span>
+                                            <?php if (!empty($u['suspended'])): ?>
+                                                <span class="ml-2 text-xs bg-red-900/50 text-red-300 px-2 py-0.5 rounded">Suspended</span>
+                                            <?php endif; ?>
+                                            <br><span class="text-slate-500 text-xs"><?php echo htmlspecialchars($u['username']); ?></span>
+                                        </td>
+                                        <td class="p-3 text-slate-300"><?php echo htmlspecialchars($u['role']); ?></td>
+                                        <td class="p-3 text-right space-x-2">
+                                            <button type="button" onclick="openResetPwd(<?php echo (int)$u['id']; ?>, '<?php echo htmlspecialchars(addslashes($u['username'])); ?>')" class="text-xs px-2 py-1 rounded bg-amber-600/80 hover:bg-amber-500 text-white">Reset password</button>
+                                            <form method="post" class="inline" onsubmit="return confirm('Suspend or activate this user?');">
+                                                <input type="hidden" name="suspend_user_id" value="<?php echo (int)$u['id']; ?>">
+                                                <input type="hidden" name="suspend_value" value="<?php echo !empty($u['suspended']) ? '0' : '1'; ?>">
+                                                <button type="submit" class="text-xs px-2 py-1 rounded <?php echo !empty($u['suspended']) ? 'bg-green-600/80 hover:bg-green-500' : 'bg-red-600/80 hover:bg-red-500'; ?> text-white"><?php echo !empty($u['suspended']) ? 'Activate' : 'Suspend'; ?></button>
+                                            </form>
+                                            <button type="button" onclick="openEditPerm(<?php echo (int)$u['id']; ?>, '<?php echo htmlspecialchars(addslashes($u['full_name'] ?: $u['username'])); ?>', <?php echo json_encode($user_permissions_map[$u['id']] ?? []); ?>)" class="text-xs px-2 py-1 rounded bg-blue-600/80 hover:bg-blue-500 text-white">Edit permissions</button>
+                                        </td>
+                                    </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 2: System Logs -->
+            <div id="panel-logs" class="tab-panel">
+                <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+                    <div class="p-4 border-b border-slate-700 flex items-center justify-between">
+                        <h2 class="text-lg font-bold text-white">System Logs & Troubleshooting</h2>
+                        <span class="text-slate-500 text-sm">Last 50 lines · <?php echo $error_log_path ? htmlspecialchars($error_log_path) : 'Log file not readable'; ?></span>
+                    </div>
+                    <div class="terminal-box rounded-b-2xl p-4 min-h-[400px] max-h-[70vh] overflow-auto">
+                        <pre class="text-slate-300 whitespace-pre-wrap break-all m-0"><?php
+                        if (empty($error_log_lines)) {
+                            echo $error_log_path === '' ? "Error log path not configured or file not readable. Set error_log in php.ini or ensure file exists." : "Could not read file or file is empty.";
+                        } else {
+                            echo htmlspecialchars(implode("\n", $error_log_lines));
+                        }
+                        ?></pre>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 3: Master Data (Packages) -->
+            <div id="panel-packages" class="tab-panel">
+                <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+                    <div class="p-4 border-b border-slate-700 flex flex-wrap items-center justify-between gap-4">
+                        <h2 class="text-lg font-bold text-white">Packages & Pricing</h2>
+                        <button type="button" onclick="openPackageModal(0)" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-medium transition">+ Add package</button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-slate-900/80 text-slate-400 uppercase tracking-wider">
+                                <tr>
+                                    <th class="p-3 font-medium">Display name</th>
+                                    <th class="p-3 font-medium">Name (slug)</th>
+                                    <th class="p-3 font-medium">Price</th>
+                                    <th class="p-3 font-medium">Duration</th>
+                                    <th class="p-3 font-medium">Category</th>
+                                    <th class="p-3 font-medium text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-700">
+                                <?php foreach ($packages_list as $pkg): ?>
+                                <tr class="hover:bg-slate-700/30">
+                                    <td class="p-3 font-medium text-white"><?php echo htmlspecialchars($pkg['display_name']); ?></td>
+                                    <td class="p-3 text-slate-400"><?php echo htmlspecialchars($pkg['name']); ?></td>
+                                    <td class="p-3 text-slate-300">₹<?php echo number_format($pkg['price'], 2); ?></td>
+                                    <td class="p-3 text-slate-400"><?php echo htmlspecialchars($pkg['duration_info'] ?? '—'); ?></td>
+                                    <td class="p-3 text-slate-400"><?php echo htmlspecialchars($pkg['category'] ?? '—'); ?></td>
+                                    <td class="p-3 text-right">
+                                        <button type="button" onclick="openPackageModal(<?php echo (int)$pkg['id']; ?>, '<?php echo htmlspecialchars(addslashes($pkg['name'])); ?>', '<?php echo htmlspecialchars(addslashes($pkg['display_name'])); ?>', '<?php echo htmlspecialchars($pkg['price']); ?>', '<?php echo htmlspecialchars(addslashes($pkg['duration_info'] ?? '')); ?>', '<?php echo htmlspecialchars(addslashes($pkg['category'] ?? '')); ?>')" class="text-xs px-2 py-1 rounded bg-slate-600 hover:bg-slate-500 text-white">Edit</button>
+                                    </td>
+                                </tr>
+                                <?php endforeach; ?>
+                                <?php if (empty($packages_list)): ?>
+                                <tr><td colspan="6" class="p-8 text-center text-slate-500">No packages yet. Add one above.</td></tr>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Reset password modal -->
+    <div id="resetPwdModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div class="fixed inset-0 bg-black/60" onclick="document.getElementById('resetPwdModal').classList.add('hidden')"></div>
+            <div class="relative bg-slate-800 border border-slate-600 rounded-2xl shadow-xl w-full max-w-md p-6">
+                <h3 class="text-lg font-bold text-white mb-2">Reset password</h3>
+                <p id="resetPwdUser" class="text-slate-400 text-sm mb-4"></p>
+                <form method="post" id="resetPwdForm">
+                    <input type="hidden" name="reset_password_user_id" id="resetPwdUserId" value="">
+                    <input type="password" name="reset_password_value" required placeholder="New password" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white mb-4 focus:ring-2 focus:ring-blue-500 outline-none">
+                    <div class="flex justify-end gap-2">
+                        <button type="button" onclick="document.getElementById('resetPwdModal').classList.add('hidden')" class="px-4 py-2 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700">Cancel</button>
+                        <button type="submit" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-lg">Reset</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit permissions modal -->
+    <div id="editPermModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div class="fixed inset-0 bg-black/60" onclick="document.getElementById('editPermModal').classList.add('hidden')"></div>
+            <div class="relative bg-slate-800 border border-slate-600 rounded-2xl shadow-xl w-full max-w-md p-6">
+                <h3 class="text-lg font-bold text-white mb-2">Edit permissions</h3>
+                <p id="editPermUser" class="text-slate-400 text-sm mb-4"></p>
+                <form method="post" id="editPermForm">
+                    <input type="hidden" name="save_user_permissions" id="editPermUserId" value="">
+                    <div class="flex flex-wrap gap-3 mb-4" id="editPermCheckboxes"></div>
+                    <div class="flex justify-end gap-2">
+                        <button type="button" onclick="document.getElementById('editPermModal').classList.add('hidden')" class="px-4 py-2 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700">Cancel</button>
+                        <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg">Save</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Package add/edit modal -->
+    <div id="packageModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div class="fixed inset-0 bg-black/60" onclick="document.getElementById('packageModal').classList.add('hidden')"></div>
+            <div class="relative bg-slate-800 border border-slate-600 rounded-2xl shadow-xl w-full max-w-md p-6">
+                <h3 class="text-lg font-bold text-white mb-4" id="packageModalTitle">Add package</h3>
+                <form method="post" id="packageForm">
+                    <input type="hidden" name="save_package" value="1">
+                    <input type="hidden" name="package_id" id="packageId" value="0">
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-slate-400 text-sm mb-1">Display name</label>
+                            <input type="text" name="pkg_display_name" id="pkgDisplayName" required class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-slate-400 text-sm mb-1">Name (slug)</label>
+                            <input type="text" name="pkg_name" id="pkgName" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. rehab_1week">
+                        </div>
+                        <div>
+                            <label class="block text-slate-400 text-sm mb-1">Price (₹)</label>
+                            <input type="number" name="pkg_price" id="pkgPrice" step="0.01" min="0" value="0" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-slate-400 text-sm mb-1">Duration info</label>
+                            <input type="text" name="pkg_duration_info" id="pkgDuration" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. 7 sessions">
+                        </div>
+                        <div>
+                            <label class="block text-slate-400 text-sm mb-1">Category</label>
+                            <input type="text" name="pkg_category" id="pkgCategory" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="physio, snc, psych">
+                        </div>
+                    </div>
+                    <div class="flex justify-end gap-2 mt-6">
+                        <button type="button" onclick="document.getElementById('packageModal').classList.add('hidden')" class="px-4 py-2 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700">Cancel</button>
+                        <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg">Save</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (function() {
+        var panels = document.querySelectorAll('.tab-panel');
+        var tabs = document.querySelectorAll('.it-tab');
+        function showTab(tabId) {
+            panels.forEach(function(p) {
+                p.classList.remove('active');
+                if (p.id === 'panel-' + tabId) p.classList.add('active');
+            });
+            tabs.forEach(function(t) {
+                t.classList.remove('bg-blue-600/20', 'border-blue-500/50', 'text-blue-300');
+                t.classList.add('text-slate-400');
+                if (t.dataset.tab === tabId) {
+                    t.classList.remove('text-slate-400');
+                    t.classList.add('bg-blue-600/20', 'border', 'border-blue-500/50', 'text-blue-300');
+                }
+            });
+        }
+        tabs.forEach(function(t) {
+            t.addEventListener('click', function() { showTab(this.dataset.tab); });
+        });
+
+        window.openResetPwd = function(uid, uname) {
+            document.getElementById('resetPwdUserId').value = uid;
+            document.getElementById('resetPwdUser').textContent = 'User: ' + uname;
+            document.getElementById('resetPwdModal').classList.remove('hidden');
+        };
+        window.openEditPerm = function(uid, label, selectedIds) {
+            document.getElementById('editPermUserId').value = uid;
+            document.getElementById('editPermUser').textContent = 'User: ' + label;
+            var container = document.getElementById('editPermCheckboxes');
+            container.innerHTML = '';
+            var perms = <?php echo json_encode($permissions_list); ?>;
+            perms.forEach(function(p) {
+                var lab = document.createElement('label');
+                lab.className = 'flex items-center gap-2 text-sm text-slate-300';
+                var cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.name = 'perm[]';
+                cb.value = p.id;
+                cb.className = 'rounded text-blue-500';
+                if (selectedIds.indexOf(parseInt(p.id, 10)) !== -1) cb.checked = true;
+                lab.appendChild(cb);
+                lab.appendChild(document.createTextNode(p.display_label));
+                container.appendChild(lab);
+            });
+            document.getElementById('editPermModal').classList.remove('hidden');
+        };
+        window.openPackageModal = function(id, name, displayName, price, duration, category) {
+            document.getElementById('packageId').value = id || 0;
+            document.getElementById('pkgName').value = name || '';
+            document.getElementById('pkgDisplayName').value = displayName || '';
+            document.getElementById('pkgPrice').value = price || '0';
+            document.getElementById('pkgDuration').value = duration || '';
+            document.getElementById('pkgCategory').value = category || '';
+            document.getElementById('packageModalTitle').textContent = id ? 'Edit package' : 'Add package';
+            document.getElementById('packageModal').classList.remove('hidden');
+        };
+    })();
+    </script>
+</body>
+</html>
+<?php $conn->close(); ?>

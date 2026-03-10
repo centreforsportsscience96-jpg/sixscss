@@ -47,22 +47,6 @@ $pre_sql = "SELECT r.id AS registration_id, r.full_name, r.batch_code, r.batch_n
 $pre_res = $conn->query($pre_sql);
 if ($pre_res && $pre_res->num_rows > 0) while ($row = $pre_res->fetch_assoc()) $pre_eval_list[] = $row;
 
-// Batch assessment statuses for Pre-Evaluation Start/End control (Mentor)
-$conn->query("CREATE TABLE IF NOT EXISTS batch_assessments (id INT AUTO_INCREMENT PRIMARY KEY, batch_code VARCHAR(50) NOT NULL, status ENUM('pending', 'active', 'completed') NOT NULL DEFAULT 'pending', updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, UNIQUE KEY unique_batch (batch_code))");
-$batch_numbers_in_use = [];
-foreach ($intern_list as $i) {
-    $bn = isset($i['batch_number']) && $i['batch_number'] !== null && $i['batch_number'] !== '' ? (int)$i['batch_number'] : null;
-    if ($bn !== null) $batch_numbers_in_use[$bn] = true;
-}
-if (empty($batch_numbers_in_use)) $batch_numbers_in_use = [1 => true, 2 => true];
-$assessment_status = [];
-foreach (array_keys($batch_numbers_in_use) as $bn) {
-    $bc = (string)$bn;
-    $conn->query("INSERT IGNORE INTO batch_assessments (batch_code, status) VALUES ('" . $conn->real_escape_string($bc) . "', 'pending')");
-    $r = $conn->query("SELECT status FROM batch_assessments WHERE batch_code = '" . $conn->real_escape_string($bc) . "'");
-    $assessment_status[$bn] = ($r && $row = $r->fetch_assoc()) ? $row['status'] : 'pending';
-}
-
 $conn->close();
 ?>
 <!DOCTYPE html>
@@ -77,8 +61,6 @@ $conn->close();
         ::-webkit-scrollbar { height: 8px; width: 8px; }
         ::-webkit-scrollbar-track { background: #1e293b; }
         ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
-        @keyframes pulse-red { 0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); } 50% { opacity: 0.9; box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); } }
-        .assessment-btn-active { animation: pulse-red 1.5s ease-in-out infinite; }
     </style>
 </head>
 <body class="flex h-screen overflow-hidden">
@@ -119,25 +101,6 @@ $conn->close();
         </div>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
-            <!-- Pre-Evaluation Assessment Control (Mentor): Start/End per batch -->
-            <section class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden mb-6">
-                <div class="p-4 border-b border-gray-700">
-                    <h2 class="text-lg font-bold">Pre-Evaluation Assessment Control</h2>
-                    <p class="text-gray-400 text-sm mt-1">Start or end the pre-evaluation for each batch. Interns see the form only when status is <strong>Active</strong>.</p>
-                </div>
-                <div class="p-4 flex flex-wrap items-center gap-4">
-                    <?php foreach (array_keys($assessment_status) as $bn): $st = $assessment_status[$bn]; ?>
-                    <div class="flex items-center gap-3 bg-gray-700/50 rounded-xl px-4 py-3 border border-gray-600">
-                        <span class="font-medium text-white">Batch <?php echo (int)$bn; ?></span>
-                        <span class="assessment-status-text text-xs text-gray-400 uppercase"><?php echo htmlspecialchars($st); ?></span>
-                        <button type="button" class="assessment-toggle-btn inline-flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition text-sm <?php echo $st === 'active' ? 'border border-red-500/50 bg-red-600 hover:bg-red-500 text-white assessment-btn-active' : 'border border-green-500/50 bg-green-600 hover:bg-green-500 text-white'; ?>" data-batch-code="<?php echo (int)$bn; ?>" data-status="<?php echo htmlspecialchars($st); ?>">
-                            <span class="btn-label"><?php echo $st === 'active' ? 'End Assessment' : 'Start Assessment'; ?></span>
-                        </button>
-                    </div>
-                    <?php endforeach; ?>
-                </div>
-            </section>
-
             <div id="tab-interns-list" class="tab-panel hidden">
             <section class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                 <div class="p-6 border-b border-gray-700">
@@ -399,37 +362,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     if (batchTab1) batchTab1.addEventListener('click', function() { showBatchTab(1); });
     if (batchTab2) batchTab2.addEventListener('click', function() { showBatchTab(2); });
-
-    // Pre-Evaluation Assessment Control: Start/End via AJAX
-    document.querySelectorAll('.assessment-toggle-btn').forEach(function(btn) {
-        btn.addEventListener('click', function() {
-            var batchCode = this.getAttribute('data-batch-code');
-            if (!batchCode) return;
-            var btnEl = this;
-            var statusSpan = this.closest('div').querySelector('.assessment-status-text');
-            btnEl.disabled = true;
-            var formData = new FormData();
-            formData.append('batch_code', batchCode);
-            fetch('toggle_assessment.php', { method: 'POST', body: formData })
-                .then(function(r) { return r.json(); })
-                .then(function(data) {
-                    btnEl.disabled = false;
-                    if (data.ok && data.status) {
-                        btnEl.setAttribute('data-status', data.status);
-                        if (statusSpan) statusSpan.textContent = data.status.toUpperCase();
-                        var label = btnEl.querySelector('.btn-label');
-                        if (label) label.textContent = data.status === 'active' ? 'End Assessment' : 'Start Assessment';
-                        btnEl.classList.remove('bg-green-600', 'hover:bg-green-500', 'border-green-500/50', 'bg-red-600', 'hover:bg-red-500', 'border-red-500/50', 'assessment-btn-active');
-                        if (data.status === 'active') {
-                            btnEl.classList.add('bg-red-600', 'hover:bg-red-500', 'border-red-500/50', 'assessment-btn-active');
-                        } else {
-                            btnEl.classList.add('bg-green-600', 'hover:bg-green-500', 'border-green-500/50');
-                        }
-                    }
-                })
-                .catch(function() { btnEl.disabled = false; });
-        });
-    });
 
     var dateEl = document.getElementById('date');
     function buildUrl() {

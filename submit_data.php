@@ -55,6 +55,7 @@ $payment_mode = $_POST['paymentMode'] ?? '';
 $utr_no = $_POST['utrNo'] ?? '';
 
 $level = trim($_POST['level'] ?? '');
+$current_role = trim($_POST['currentRole'] ?? '');
 $dominant_side = trim($_POST['dominantSide'] ?? '');
 $how_know_css = trim($_POST['howKnowCss'] ?? '');
 
@@ -92,8 +93,8 @@ $placeholders = "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 
 $params = [$full_name, $dob, $gender, $phone, $email, $address, $state, $postal_code, $category, $sport_type, $visit_purpose, $college, $course_type, $degree_year, $coord_name, $coord_phone, $coord_email, $strong_area_1, $strong_area_2, $strong_area_3, $referred_by, $coach_name, $coach_phone, $coach_email, $payment_mode, $utr_no];
 $types = "ssssssssssssssssssssssssss";
 
-$extra_cols = ['level', 'dominant_side', 'how_know_css'];
-$extra_vals = [$level, $dominant_side, $how_know_css];
+$extra_cols = ['level', 'current_role', 'dominant_side', 'how_know_css'];
+$extra_vals = [$level, $current_role, $dominant_side, $how_know_css];
 foreach ($extra_cols as $idx => $ec) {
     // THE BUG WAS FIXED ON THIS LINE BELOW
     $cr = $conn->query("SHOW COLUMNS FROM registrations LIKE '" . $conn->real_escape_string($ec) . "'");

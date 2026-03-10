@@ -32,31 +32,6 @@ $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 
-// Assessment lock: check batch_assessments for this intern's batch
-$assessment_locked = false;
-$assessment_message = 'Please wait for your Mentor to start the assessment.';
-$conn->query("CREATE TABLE IF NOT EXISTS batch_assessments (id INT AUTO_INCREMENT PRIMARY KEY, batch_code VARCHAR(50) NOT NULL, status ENUM('pending', 'active', 'completed') NOT NULL DEFAULT 'pending', updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, UNIQUE KEY unique_batch (batch_code))");
-$stmt_batch = $conn->prepare("SELECT batch_number FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");
-$stmt_batch->bind_param("i", $reg_id);
-$stmt_batch->execute();
-$res_batch = $stmt_batch->get_result();
-$row_batch = $res_batch ? $res_batch->fetch_assoc() : null;
-$stmt_batch->close();
-if ($row_batch && $row_batch['batch_number'] !== null && $row_batch['batch_number'] !== '') {
-    $batch_code = (string)(int)$row_batch['batch_number'];
-    $stmt_st = $conn->prepare("SELECT status FROM batch_assessments WHERE batch_code = ?");
-    $stmt_st->bind_param("s", $batch_code);
-    $stmt_st->execute();
-    $res_st = $stmt_st->get_result();
-    $row_st = $res_st ? $res_st->fetch_assoc() : null;
-    $stmt_st->close();
-    $exam_status = $row_st ? $row_st['status'] : 'pending';
-    if ($exam_status !== 'active') {
-        $assessment_locked = true;
-        $assessment_message = $exam_status === 'completed' ? 'This assessment has ended.' : 'Please wait for your Mentor to start the assessment.';
-    }
-}
-
 // Ensure table exists (single-line SQL for compatibility)
 $create_sql = "CREATE TABLE IF NOT EXISTS intern_pre_evaluation (id INT AUTO_INCREMENT PRIMARY KEY, registration_id INT NOT NULL, q1 CHAR(1) NULL, q2 CHAR(1) NULL, q3 CHAR(1) NULL, q4 CHAR(1) NULL, q5 CHAR(1) NULL, q6 CHAR(1) NULL, q7 CHAR(1) NULL, q8 CHAR(1) NULL, q9 CHAR(1) NULL, q10 CHAR(1) NULL, q11 CHAR(1) NULL, q12 CHAR(1) NULL, q13 CHAR(1) NULL, q14 CHAR(1) NULL, q15 CHAR(1) NULL, q16 CHAR(1) NULL, q17 CHAR(1) NULL, q18 CHAR(1) NULL, q19 CHAR(1) NULL, q20 CHAR(1) NULL, q21_text TEXT NULL, q22_text TEXT NULL, total_marks INT NOT NULL DEFAULT 0, submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY unique_registration (registration_id), KEY idx_registration (registration_id))";
 $conn->query($create_sql);
@@ -77,15 +52,25 @@ if ($stmt) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $submission === null) {
     $err = [];
     $q = [];
+    $auto_submit = !empty($_POST['auto_submit']);
     for ($i = 1; $i <= 20; $i++) {
         $v = strtoupper(trim($_POST['q' . $i] ?? ''));
-        if (!in_array($v, ['A','B','C','D'], true)) { $err[] = "Question $i: Please select an option."; $v = ''; }
+        if (!in_array($v, ['A','B','C','D'], true)) {
+            if (!$auto_submit) $err[] = "Question $i: Please select an option.";
+            $v = '';
+        }
         $q[$i] = $v;
     }
     $q21 = trim($_POST['q21_text'] ?? '');
     $q22 = trim($_POST['q22_text'] ?? '');
-    if ($q21 === '') $err[] = 'Question 21 is required.';
-    if ($q22 === '') $err[] = 'Question 22 is required.';
+    if (!$auto_submit) {
+        if ($q21 === '') $err[] = 'Question 21 is required.';
+        if ($q22 === '') $err[] = 'Question 22 is required.';
+    }
+    if ($auto_submit) {
+        if ($q21 === '') $q21 = '— (Time expired)';
+        if ($q22 === '') $q22 = '— (Time expired)';
+    }
 
     if (empty($err)) {
         $marks = 0;
@@ -124,7 +109,7 @@ if (!$submission) {
 }
 $conn->close();
 
-$show_form = ($submission === null) && !$assessment_locked;
+$show_form = ($submission === null);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -167,19 +152,20 @@ $show_form = ($submission === null) && !$assessment_locked;
                 <span class="text-blue-500 text-2xl">⚡</span>
                 <span class="font-bold">Centre for Sports Science</span>
             </div>
-            <a href="intern_dashboard.php" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition text-sm">← Dashboard</a>
+            <div class="flex items-center gap-4">
+                <div id="timer_display" class="hidden items-center gap-2 px-4 py-2 bg-gray-700/80 border border-gray-600 rounded-lg font-mono text-lg font-bold text-yellow-400">
+                    <span aria-hidden="true">⏱</span>
+                    <span id="timer_text">15:00</span>
+                </div>
+                <a href="intern_dashboard.php" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition text-sm">← Dashboard</a>
+            </div>
         </header>
 
         <div class="flex-1 overflow-y-auto overflow-x-hidden p-6 md:p-8 max-w-3xl min-w-0">
             <h1 class="text-2xl font-bold text-white mb-2">Pre-Evaluation</h1>
             <p class="text-gray-400 text-sm mb-6">Questions 1–20 carry 1 mark each. Questions 21–22 are mandatory (no marks). You can submit only once.</p>
 
-            <?php if ($assessment_locked && $submission === null): ?>
-            <div class="flex flex-col items-center justify-center min-h-[40vh] text-center px-4">
-                <p class="text-xl font-medium text-amber-400 mb-2"><?php echo htmlspecialchars($assessment_message); ?></p>
-                <p class="text-gray-500 text-sm">Refresh the page after your Mentor starts the assessment.</p>
-            </div>
-            <?php elseif (!empty($err)): ?>
+            <?php if (!empty($err)): ?>
             <div class="mb-6 p-4 bg-red-900/30 border border-red-500/50 text-red-300 rounded-xl text-sm">
                 <ul class="list-disc list-inside">
                     <?php foreach ($err as $e): echo '<li>' . htmlspecialchars($e) . '</li>'; endforeach; ?>
@@ -273,34 +259,80 @@ $show_form = ($submission === null) && !$assessment_locked;
     </main>
 
     <?php if ($show_form): ?>
+    <!-- Pre-evaluation start modal -->
+    <div id="pre_eval_modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70">
+        <div class="bg-gray-800 border border-gray-600 rounded-2xl shadow-2xl max-w-md w-full p-6">
+            <h2 class="text-xl font-bold text-white mb-3">Pre-Evaluation</h2>
+            <p class="text-gray-300 mb-6">You must complete this test within 15 minutes. If the time expires, the form will be automatically submitted.</p>
+            <div class="flex gap-3 justify-end">
+                <button type="button" id="modal_cancel" class="px-5 py-2.5 bg-gray-600 hover:bg-gray-500 text-white rounded-lg font-medium transition">Cancel</button>
+                <button type="button" id="modal_ok" class="px-5 py-2.5 bg-yellow-600 hover:bg-yellow-500 text-gray-900 rounded-lg font-medium transition">OK</button>
+            </div>
+        </div>
+    </div>
+
     <script>
     (function() {
         var form = document.getElementById('evaluation_form');
-        if (!form) return;
+        var modal = document.getElementById('pre_eval_modal');
+        var timerDisplay = document.getElementById('timer_display');
+        var timerText = document.getElementById('timer_text');
+        if (!form || !modal) return;
+
+        var totalSeconds = 15 * 60;
+        var remaining = totalSeconds;
+        var timerId = null;
         var submittedByTimer = false;
+
+        function pad(n) { return n < 10 ? '0' + n : '' + n; }
+        function formatTime(secs) {
+            var m = Math.floor(secs / 60);
+            var s = secs % 60;
+            return pad(m) + ':' + pad(s);
+        }
+
         function disableForm() {
             if (submittedByTimer) return;
             submittedByTimer = true;
-            form.querySelectorAll('input, textarea, button').forEach(function(el) {
-                el.disabled = true;
-            });
+            if (timerId) clearInterval(timerId);
+            timerId = null;
+            form.querySelectorAll('input, textarea, button').forEach(function(el) { el.disabled = true; });
         }
+
         function doAutoSubmit() {
             disableForm();
-            alert('Time is up! Submitting your assessment...');
+            var input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'auto_submit';
+            input.value = '1';
+            form.appendChild(input);
             form.submit();
         }
-        setInterval(function() {
-            if (submittedByTimer) return;
-            fetch('check_exam_status.php', { credentials: 'same-origin' })
-                .then(function(r) { return r.json(); })
-                .then(function(data) {
-                    if (data && data.status === 'completed') {
-                        doAutoSubmit();
-                    }
-                })
-                .catch(function() {});
-        }, 5000);
+
+        function startTimer() {
+            remaining = totalSeconds;
+            timerText.textContent = formatTime(remaining);
+            timerDisplay.classList.remove('hidden');
+            timerDisplay.classList.add('flex');
+            timerId = setInterval(function() {
+                remaining--;
+                timerText.textContent = formatTime(remaining);
+                if (remaining <= 0) {
+                    clearInterval(timerId);
+                    timerId = null;
+                    doAutoSubmit();
+                }
+            }, 1000);
+        }
+
+        document.getElementById('modal_ok').addEventListener('click', function() {
+            modal.classList.add('hidden');
+            startTimer();
+        });
+
+        document.getElementById('modal_cancel').addEventListener('click', function() {
+            window.location.href = 'intern_dashboard.php';
+        });
     })();
     </script>
     <?php endif; ?>
