@@ -39,6 +39,7 @@ $embed_label = isset($counselling_submit_label) ? $counselling_submit_label : 'S
                         <option value="biomechanics">Biomechanics</option>
                         <option value="snc">Strength & Conditioning</option>
                         <option value="psychology">Sports Psychology</option>
+                        <option value="massage">Massage</option>
                         <option value="integrated">Integrated Performance (Multi)</option>
                     </select>
                 </div>
@@ -80,6 +81,10 @@ $embed_label = isset($counselling_submit_label) ? $counselling_submit_label : 'S
                 <label class="flex items-center gap-2"><input type="checkbox" name="psych_params[]" value="Emotional Regulation" class="rounded text-orange-500"> Emotional Regulation</label>
             </div>
         </div>
+        <div id="dept_massage" class="dept-section hidden fade-in bg-gray-800 border border-teal-500/50 rounded-xl p-6">
+            <h3 class="text-lg font-bold text-teal-300 mb-4 border-b border-teal-500/50 pb-2">💆 Massage</h3>
+            <p class="text-sm text-gray-400">Select the package below.</p>
+        </div>
         <div id="dept_integrated" class="dept-section hidden fade-in bg-gray-800 border border-indigo-500/50 rounded-xl p-6">
             <h3 class="text-lg font-bold text-indigo-300 mb-4 border-b border-indigo-500/50 pb-2">⚡ Integrated Performance</h3>
             <div><label class="block text-sm text-gray-400 mb-1">Multidisciplinary Goals</label><textarea name="integrated_goals" rows="2" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white"></textarea></div>
@@ -112,10 +117,12 @@ $embed_label = isset($counselling_submit_label) ? $counselling_submit_label : 'S
                 <label class="pkg-card snc flex gap-3 p-3 border border-gray-600 rounded-lg hover:border-indigo-500 cursor-pointer has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-900/20"><input type="radio" name="selected_package" value="SNC_6Month" class="mt-1 w-4 h-4 text-indigo-500 shrink-0"><div class="min-w-0 flex-1"><span class="font-medium text-white">S&C Package (6 Month)</span><span class="text-xs text-gray-400 block">₹90,000 (20% OFF) · 96 sessions</span><span class="text-xs text-gray-500 block mt-1">Long-term S&amp;C: speed, strength, conditioning.</span></div></label>
                 <!-- 12. Integrated Performance Package -->
                 <label class="pkg-card integrated flex gap-3 p-3 border-2 border-indigo-500 rounded-lg cursor-pointer has-[:checked]:bg-indigo-900/30 col-span-full"><input type="radio" name="selected_package" value="Integrated_Performance" class="mt-1 w-4 h-4 text-indigo-500 shrink-0"><div class="min-w-0 flex-1"><span class="font-bold text-white">Integrated Performance Package</span><span class="text-xs text-indigo-300 block">₹20,000 · 16 S&amp;C + 4 Physio + 8–12 Psychology sessions</span><span class="text-xs text-gray-500 block mt-1">Physiotherapy, Strength &amp; Conditioning, and Sports Psychology combined.</span></div></label>
+                <!-- 13. Massage - 1000 per session -->
+                <label class="pkg-card massage flex gap-3 p-3 border border-gray-600 rounded-lg hover:border-indigo-500 cursor-pointer has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-900/20"><input type="radio" name="selected_package" value="Massage_1000_Per_Session" class="mt-1 w-4 h-4 text-indigo-500 shrink-0"><div class="min-w-0 flex-1"><span class="font-medium text-white">₹1,000 per session</span><span class="text-xs text-gray-400 block">Massage · Per session</span><span class="text-xs text-gray-500 block mt-1">Massage therapy session.</span></div></label>
             </div>
             <div class="mt-4 space-y-4">
                 <label class="flex items-start gap-3 text-sm text-gray-300"><input type="checkbox" name="financial_consent" value="1" class="mt-1 w-4 h-4 rounded text-indigo-500"> <span>Financial Discussion &amp; Consent Completed</span></label>
-                <div><label class="block text-sm text-gray-400 mb-1">Referred to</label><select name="referred_to" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white"><option value="">-- Select Department --</option><option value="Physiotherapy">Physiotherapy</option><option value="Strength and Conditioning">Strength and Conditioning</option><option value="Biomechanics (Testing)">Biomechanics (Testing)</option><option value="Nutrition">Nutrition</option><option value="Psychology">Psychology</option></select></div>
+                <div><label class="block text-sm text-gray-400 mb-1">Referred to</label><select name="referred_to" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white"><option value="">-- Select Department --</option><option value="Physiotherapy">Physiotherapy</option><option value="Strength and Conditioning">Strength and Conditioning</option><option value="Biomechanics (Testing)">Biomechanics (Testing)</option><option value="Nutrition">Nutrition</option><option value="Psychology">Psychology</option><option value="Massage">Massage</option></select></div>
 
                 <!-- VIP (optional): if selected, specialist enters referred by -->
                 <div class="bg-amber-900/20 border border-amber-500/50 rounded-xl p-4">
@@ -153,6 +160,7 @@ $embed_label = isset($counselling_submit_label) ? $counselling_submit_label : 'S
         else if (dept === 'biomechanics') { var e = document.getElementById('dept_biomechanics'); if (e) e.classList.remove('hidden'); }
         else if (dept === 'snc') { var e = document.getElementById('dept_snc'); if (e) e.classList.remove('hidden'); }
         else if (dept === 'psychology') { var e = document.getElementById('dept_psychology'); if (e) e.classList.remove('hidden'); }
+        else if (dept === 'massage') { var e = document.getElementById('dept_massage'); if (e) e.classList.remove('hidden'); }
         else if (dept === 'integrated') { var e = document.getElementById('dept_integrated'); if (e) e.classList.remove('hidden'); }
         var pkg = document.getElementById('packages_section');
         var cards = document.querySelectorAll('.counsel-embed .pkg-card');

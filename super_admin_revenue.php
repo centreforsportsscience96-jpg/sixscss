@@ -5,6 +5,25 @@ if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Super Ad
     header("Location: login.html");
     exit;
 }
+
+$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+if ($conn->connect_error) { die("Database connection failed."); }
+
+// Revenue from Interns (amount_paid in registrations, category = intern)
+$intern_revenue = 0;
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(TRIM(COALESCE(amount_paid,'')),'') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern'");
+if ($r && $row = $r->fetch_assoc()) $intern_revenue = (float)($row['total'] ?? 0);
+
+$intern_payments = [];
+$q = $conn->query("SELECT id, full_name, amount_paid, payment_mode, payment_bank, reg_date FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND TRIM(COALESCE(amount_paid,'')) != '' AND CAST(NULLIF(TRIM(amount_paid),'') AS DECIMAL(10,2)) > 0 ORDER BY reg_date DESC");
+if ($q && $q->num_rows > 0) {
+    while ($row = $q->fetch_assoc()) $intern_payments[] = $row;
+}
+$conn->close();
+
+function fmtMoney($n) {
+    return '₹' . number_format((float)$n, 2);
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -31,11 +50,14 @@ if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Super Ad
         </div>
         <nav class="p-4 space-y-2 flex-1">
             <a href="super_admin_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard</a>
+            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
+            <a href="central_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Live Calendar</a>
             <a href="super_admin_interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🎓 Interns</a>
             <a href="super_admin_departments.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📁 Departments</a>
             <a href="super_admin_coach_colleges.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏫 Coach/Colleges</a>
             <a href="super_admin_branches.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏢 Branches</a>
             <a href="super_admin_revenue.php" class="block px-4 py-3 bg-purple-600/20 border border-purple-500/50 text-purple-400 rounded-lg font-medium transition">💰 Revenue</a>
+            <a href="it_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">⚙ IT Control Panel</a>
         </nav>
         <div class="p-4 border-t border-gray-700">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
@@ -51,10 +73,64 @@ if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Super Ad
             <a href="super_admin_dashboard.php" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
         </header>
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
+            <div class="mb-8">
+                <h2 class="text-lg font-bold text-white border-b border-gray-700 pb-2 mb-4">Revenue from Interns</h2>
+                <div id="internRevenueCard" class="bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-lg flex items-center justify-between cursor-pointer hover:border-yellow-500/50 transition" role="button" tabindex="0" title="Click to show or hide recent payments list">
+                    <div>
+                        <p class="text-gray-400 text-sm font-medium uppercase tracking-wider">Total revenue (amount paid by Interns)</p>
+                        <p class="text-3xl font-bold text-yellow-400 mt-1"><?php echo fmtMoney($intern_revenue); ?></p>
+                        <p class="text-gray-500 text-xs mt-1">Click to view recent payments</p>
+                    </div>
+                    <div class="w-14 h-14 rounded-full bg-yellow-500/20 flex items-center justify-center text-yellow-400 text-2xl">🎓</div>
+                </div>
+                <?php if (!empty($intern_payments)): ?>
+                <div id="recentPaymentsList" class="mt-6 bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden hidden">
+                    <h3 class="p-4 border-b border-gray-700 text-sm font-medium text-gray-400">Recent payments from Interns</h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-gray-900/80 text-gray-400 uppercase tracking-wider">
+                                <tr>
+                                    <th class="p-3 font-medium">Name</th>
+                                    <th class="p-3 font-medium">Amount</th>
+                                    <th class="p-3 font-medium">Mode</th>
+                                    <th class="p-3 font-medium">Bank</th>
+                                    <th class="p-3 font-medium">Date</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-700">
+                                <?php foreach (array_slice($intern_payments, 0, 50) as $p): ?>
+                                <tr class="hover:bg-gray-700/30">
+                                    <td class="p-3 text-white font-medium"><?php echo htmlspecialchars($p['full_name']); ?></td>
+                                    <td class="p-3 text-yellow-400 font-medium"><?php echo fmtMoney($p['amount_paid']); ?></td>
+                                    <td class="p-3 text-gray-300"><?php echo htmlspecialchars($p['payment_mode'] ?? '—'); ?></td>
+                                    <td class="p-3 text-gray-300"><?php echo htmlspecialchars($p['payment_bank'] ?? '—'); ?></td>
+                                    <td class="p-3 text-gray-400"><?php echo $p['reg_date'] ? date('M j, Y', strtotime($p['reg_date'])) : '—'; ?></td>
+                                </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                    <?php if (count($intern_payments) > 50): ?>
+                    <p class="p-3 text-gray-500 text-xs border-t border-gray-700">Showing latest 50 of <?php echo count($intern_payments); ?> payments.</p>
+                    <?php endif; ?>
+                </div>
+                <?php endif; ?>
+            </div>
+
             <div class="bg-gray-800 border border-gray-700 rounded-2xl p-8 text-center text-gray-400">
-                <p class="text-lg">Revenue section — content coming soon.</p>
+                <p class="text-lg">Revenue from other sources — coming soon.</p>
             </div>
         </div>
     </main>
+    <script>
+    (function() {
+        var card = document.getElementById('internRevenueCard');
+        var list = document.getElementById('recentPaymentsList');
+        if (card && list) {
+            card.addEventListener('click', function() { list.classList.toggle('hidden'); });
+            card.addEventListener('keydown', function(e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); list.classList.toggle('hidden'); } });
+        }
+    })();
+    </script>
 </body>
 </html>

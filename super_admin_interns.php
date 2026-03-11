@@ -56,11 +56,14 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
         </div>
         <nav class="p-4 space-y-2 flex-1">
             <a href="super_admin_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard</a>
+            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
+            <a href="central_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Live Calendar</a>
             <a href="super_admin_interns.php" class="block px-4 py-3 bg-purple-600/20 border border-purple-500/50 text-purple-400 rounded-lg font-medium transition">🎓 Interns</a>
             <a href="super_admin_departments.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📁 Departments</a>
             <a href="super_admin_coach_colleges.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏫 Coach/Colleges</a>
             <a href="super_admin_branches.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏢 Branches</a>
             <a href="super_admin_revenue.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">💰 Revenue</a>
+            <a href="it_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">⚙ IT Control Panel</a>
         </nav>
         <div class="p-4 border-t border-gray-700">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
@@ -112,6 +115,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
+                                <th class="p-4 font-medium w-16">Sl.no</th>
                                 <th class="p-4 font-medium w-14">Photo</th>
                                 <th class="p-4 font-medium">Name</th>
                                 <th class="p-4 font-medium">Created</th>
@@ -121,7 +125,9 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                         <tbody class="divide-y divide-gray-700 text-sm">
                             <?php
                             if ($interns_list && $interns_list->num_rows > 0) {
+                                $sl = 0;
                                 while ($row = $interns_list->fetch_assoc()) {
+                                    $sl++;
                                     $display_name = trim($row['full_name'] ?? '') !== '' ? $row['full_name'] : $row['username'];
                                     $reg_id = (int)($row['registration_id'] ?? 0);
                                     $name_cell = $reg_id > 0
@@ -133,6 +139,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                                         ? "<div class='w-10 h-10 rounded-full bg-gray-700 border border-gray-600 overflow-hidden flex-shrink-0 relative'><img src='" . htmlspecialchars($sa_photo, ENT_QUOTES) . "' alt='' class='w-full h-full object-cover' onerror=\"this.style.display='none'; this.nextElementSibling.style.display='flex';\" /><span class='absolute inset-0 rounded-full bg-gray-700 flex items-center justify-center text-sm font-bold text-gray-400' style='display:none'>" . htmlspecialchars($sa_initial) . "</span></div>"
                                         : "<div class='w-10 h-10 rounded-full bg-gray-700 border border-gray-600 flex items-center justify-center text-sm font-bold text-gray-400'>" . htmlspecialchars($sa_initial) . "</div>";
                                     echo "<tr class='hover:bg-gray-700/50 transition'>";
+                                    echo "<td class='p-4 text-gray-400 font-medium'>" . $sl . "</td>";
                                     echo "<td class='p-4'>" . $sa_avatar . "</td>";
                                     echo "<td class='p-4 font-medium text-white'>" . $name_cell . "</td>";
                                     echo "<td class='p-4 text-gray-400'>" . date('M j, Y g:i A', strtotime($row['created_at'])) . "</td>";
@@ -145,7 +152,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                                     echo "</tr>";
                                 }
                             } else {
-                                echo "<tr><td colspan='4' class='p-8 text-center text-gray-500'>No Intern users yet. They appear here when created via registration or from the Dashboard.</td></tr>";
+                                echo "<tr><td colspan='5' class='p-8 text-center text-gray-500'>No Intern users yet. They appear here when created via registration or from the Dashboard.</td></tr>";
                             }
                             ?>
                         </tbody>
