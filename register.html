@@ -343,7 +343,7 @@
                             <label class="block text-sm font-medium text-gray-700">College / University</label>
                             <select name="college" id="collegeSelect" onchange="toggleOther('collegeSelect', 'collegeOther'); fillCoordinatorFromCollege();" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
                                 <option value="">Select College</option>
-                                <option value="Hosmat College of Physiotherapy">Hosmat College of Physiotherapy</option><option value="Sanjay Gandhi Institute">Sanjay Gandhi Institute</option><option value="R V College of Physiotherapy">R V College of Physiotherapy</option><option value="Hillside College of Physiotherapy">Hillside College of Physiotherapy</option><option value="Alvas College of Physiotherapy">Alvas College of Physiotherapy</option><option value="Krupanidha College of Physiotherapy">Krupanidha College of Physiotherapy</option><option value="Manjunatha College of Physiotherapy">Manjunatha College of Physiotherapy</option><option value="The Oxford College of Physiotherapy">The Oxford College of Physiotherapy</option><option value="Tripura Institute of Paramedical science">Tripura Institute of Paramedical science</option><option value="Acharya Institute">Acharya Institute</option><option value="Columbia College">Columbia College</option><option value="Other">Other</option>
+                                <option value="Other">Other</option>
                             </select>
                             <div id="collegeOther" class="hidden mt-2">
                                 <input type="text" name="otherCollege" placeholder="Enter college name" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
@@ -490,6 +490,36 @@
         });
     }
     document.addEventListener('DOMContentLoaded', function() {
+        // Load colleges from API (used in registration dropdown and coordinator auto-fill)
+        (function loadColleges() {
+            var collegeSelect = document.getElementById('collegeSelect');
+            if (!collegeSelect) return;
+            fetch('get_colleges.php').then(function(r) { return r.json(); }).then(function(data) {
+                var list = (data && data.colleges) ? data.colleges : [];
+                collegeCoordinatorMap = {};
+                var options = collegeSelect.querySelectorAll('option');
+                var otherOpt = null;
+                for (var i = 0; i < options.length; i++) {
+                    if (options[i].value === 'Other') { otherOpt = options[i]; break; }
+                }
+                if (otherOpt) {
+                    list.forEach(function(c) {
+                        var name = (c.name || '').trim();
+                        if (!name) return;
+                        var o = document.createElement('option');
+                        o.value = name;
+                        o.textContent = name;
+                        collegeSelect.insertBefore(o, otherOpt);
+                        collegeCoordinatorMap[name] = {
+                            name: (c.coordinator_name || '').trim(),
+                            phone: (c.coordinator_phone || '').replace(/\D/g, '').slice(0, 10),
+                            email: (c.coordinator_email || '').trim()
+                        };
+                    });
+                }
+            }).catch(function() {});
+        })();
+
         var phoneEl = document.getElementById('phone');
         var postalEl = document.getElementById('postalCode');
         var coordPhoneEl = document.getElementById('coordinatorPhone');
@@ -1151,12 +1181,8 @@
         });
     }
 
-    // College -> Internship coordinator details (auto-fill when user selects college as Intern)
-    var collegeCoordinatorMap = {
-        'Acharya Institute': { name: 'Dr. Meghana (PT)', phone: '8617449290', email: '' },
-        'The Oxford College of Physiotherapy': { name: 'Janani Radhakrishnan', phone: '8825934550', email: 'jananiradhakrishnan11@gmail.com' },
-        'Hosmat College of Physiotherapy': { name: 'Annie', phone: '8660781904', email: 'hhei.bng@gmail.com' }
-    };
+    // College -> Internship coordinator details (loaded from get_colleges.php; populated on DOMContentLoaded)
+    var collegeCoordinatorMap = {};
     function fillCoordinatorFromCollege() {
         var form = document.getElementById('registrationForm');
         if (!form) return;

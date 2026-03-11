@@ -1,0 +1,293 @@
+<?php
+session_start();
+
+if (!isset($_SESSION['is_logged_in'])) {
+    header("Location: login.html");
+    exit;
+}
+
+$user_id = (int)($_SESSION['user_id'] ?? 0);
+$role = $_SESSION['role'] ?? '';
+$is_super_admin = ($role === 'Super Admin');
+$has_coordinator_permission = false;
+if ($user_id > 0 && !$is_super_admin) {
+    $conn_check = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    if (!$conn_check->connect_error) {
+        $p = $conn_check->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . $user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
+        if ($p && $p->num_rows > 0) $has_coordinator_permission = true;
+        $conn_check->close();
+    }
+}
+if (!$is_super_admin && !$has_coordinator_permission) {
+    header("Location: " . ($role === 'Admin' ? 'admin_dashboard.php' : 'specialist_dashboard.php'));
+    exit;
+}
+
+$servername = "localhost";
+$username = "ilitmysport_admin";
+$password = "CSSsixs@123";
+$dbname = "ilitmysport_sportdb";
+$conn = new mysqli($servername, $username, $password, $dbname);
+if ($conn->connect_error) { die("Database connection failed."); }
+
+$conn->query("CREATE TABLE IF NOT EXISTS internship_colleges (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    college_name VARCHAR(255) NOT NULL,
+    coordinator_name VARCHAR(255) DEFAULT '',
+    coordinator_phone VARCHAR(20) DEFAULT '',
+    coordinator_email VARCHAR(255) DEFAULT '',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_college_name (college_name)
+)");
+
+// Seed from register.html data if table is empty
+$count = $conn->query("SELECT COUNT(*) AS n FROM internship_colleges")->fetch_assoc()['n'];
+if ($count == 0) {
+    $seed = [
+        ['Hosmat College of Physiotherapy', 'Annie', '8660781904', 'hhei.bng@gmail.com'],
+        ['Sanjay Gandhi Institute', '', '', ''],
+        ['R V College of Physiotherapy', '', '', ''],
+        ['Hillside College of Physiotherapy', '', '', ''],
+        ['Alvas College of Physiotherapy', '', '', ''],
+        ['Krupanidha College of Physiotherapy', '', '', ''],
+        ['Manjunatha College of Physiotherapy', '', '', ''],
+        ['The Oxford College of Physiotherapy', 'Janani Radhakrishnan', '8825934550', 'jananiradhakrishnan11@gmail.com'],
+        ['Tripura Institute of Paramedical science', '', '', ''],
+        ['Acharya Institute', 'Dr. Meghana (PT)', '8617449290', ''],
+        ['Columbia College', '', '', ''],
+    ];
+    $ins = $conn->prepare("INSERT INTO internship_colleges (college_name, coordinator_name, coordinator_phone, coordinator_email) VALUES (?, ?, ?, ?)");
+    foreach ($seed as $row) {
+        $ins->bind_param("ssss", $row[0], $row[1], $row[2], $row[3]);
+        $ins->execute();
+    }
+    $ins->close();
+}
+
+$saved_msg = '';
+if (isset($_GET['saved'])) $saved_msg = 'College added. It will appear in the registration page list.';
+if (isset($_GET['updated'])) $saved_msg = 'College details updated.';
+$saved_err = '';
+
+$edit_id = isset($_GET['edit']) ? (int)$_GET['edit'] : 0;
+$edit_college = null;
+if ($edit_id > 0) {
+    $st = $conn->prepare("SELECT id, college_name, coordinator_name, coordinator_phone, coordinator_email FROM internship_colleges WHERE id = ?");
+    $st->bind_param("i", $edit_id);
+    $st->execute();
+    $rr = $st->get_result();
+    if ($rr && $rr->num_rows > 0) $edit_college = $rr->fetch_assoc();
+    $st->close();
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_college'])) {
+    $upd_id = (int)($_POST['college_id'] ?? 0);
+    $college_name = trim($_POST['college_name'] ?? '');
+    $coord_name = trim($_POST['coordinator_name'] ?? '');
+    $coord_phone = preg_replace('/\D/', '', trim($_POST['coordinator_phone'] ?? ''));
+    $coord_phone = substr($coord_phone, -10);
+    $coord_email = trim($_POST['coordinator_email'] ?? '');
+    if ($upd_id <= 0 || $college_name === '') {
+        $saved_err = $college_name === '' ? 'Please enter college name.' : 'Invalid college.';
+    } else {
+        $stmt = $conn->prepare("UPDATE internship_colleges SET college_name = ?, coordinator_name = ?, coordinator_phone = ?, coordinator_email = ? WHERE id = ?");
+        $stmt->bind_param("ssssi", $college_name, $coord_name, $coord_phone, $coord_email, $upd_id);
+        if ($stmt->execute()) {
+            $stmt->close();
+            header('Location: manage_colleges.php?updated=1');
+            exit;
+        }
+        $stmt->close();
+        $saved_err = $conn->errno === 1062 ? 'A college with this name already exists.' : 'Could not update. Please try again.';
+    }
+    if ($upd_id > 0 && !$edit_college) {
+        $st = $conn->prepare("SELECT id, college_name, coordinator_name, coordinator_phone, coordinator_email FROM internship_colleges WHERE id = ?");
+        $st->bind_param("i", $upd_id);
+        $st->execute();
+        $rr = $st->get_result();
+        if ($rr && $rr->num_rows > 0) $edit_college = $rr->fetch_assoc();
+        $st->close();
+    }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_college'])) {
+    $college_name = trim($_POST['college_name'] ?? '');
+    $coord_name = trim($_POST['coordinator_name'] ?? '');
+    $coord_phone = preg_replace('/\D/', '', trim($_POST['coordinator_phone'] ?? ''));
+    $coord_phone = substr($coord_phone, -10);
+    $coord_email = trim($_POST['coordinator_email'] ?? '');
+    if ($college_name === '') {
+        $saved_err = 'Please enter college name.';
+    } else {
+        $stmt = $conn->prepare("INSERT INTO internship_colleges (college_name, coordinator_name, coordinator_phone, coordinator_email) VALUES (?, ?, ?, ?)");
+        $stmt->bind_param("ssss", $college_name, $coord_name, $coord_phone, $coord_email);
+        if ($stmt->execute()) {
+            $stmt->close();
+            header('Location: manage_colleges.php?saved=1');
+            exit;
+        }
+        $stmt->close();
+        $saved_err = $conn->errno === 1062 ? 'A college with this name already exists.' : 'Could not save. Please try again.';
+    }
+}
+
+$colleges = [];
+$res = $conn->query("SELECT id, college_name, coordinator_name, coordinator_phone, coordinator_email FROM internship_colleges ORDER BY college_name");
+if ($res && $res->num_rows > 0) {
+    while ($row = $res->fetch_assoc()) $colleges[] = $row;
+}
+
+$dashboard_url = ($role === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashboard.php';
+$conn->close();
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>College | Internship Coordinator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: white; font-family: sans-serif; }
+        ::-webkit-scrollbar { height: 8px; width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
+        <div class="p-6 border-b border-gray-700">
+            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
+                <span class="text-amber-500 text-2xl">⚡</span> CSS
+            </div>
+            <p class="text-xs text-gray-400 mt-2">Internship Coordinator</p>
+        </div>
+        <nav class="p-4 space-y-2 flex-1">
+            <a href="internship_coordinator.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🎓 Internship Coordinator</a>
+            <a href="manage_holidays.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Manage Holidays</a>
+            <a href="manage_colleges.php" class="block px-4 py-3 bg-amber-600/20 border border-amber-500/50 text-amber-400 rounded-lg font-medium transition">🏫 College</a>
+            <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">← Back to Dashboard</a>
+            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
+        </nav>
+        <div class="p-4 border-t border-gray-700">
+            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+        </div>
+    </aside>
+    <main class="flex-1 flex flex-col overflow-hidden">
+        <header class="bg-gray-800 border-b border-gray-700 p-6 flex justify-between items-center">
+            <div>
+                <h1 class="text-2xl font-bold">College</h1>
+                <p class="text-gray-400 text-sm mt-1">Manage colleges and their Internship Coordinator details. New entries appear in the registration page.</p>
+            </div>
+        </header>
+        <div class="flex-1 overflow-auto p-6">
+            <?php if ($saved_msg): ?>
+            <div class="mb-4 p-4 bg-green-900/30 border border-green-500/50 text-green-300 rounded-xl text-sm"><?php echo htmlspecialchars($saved_msg); ?></div>
+            <?php endif; ?>
+            <?php if ($saved_err): ?>
+            <div class="mb-4 p-4 bg-red-900/30 border border-red-500/50 text-red-300 rounded-xl text-sm"><?php echo htmlspecialchars($saved_err); ?></div>
+            <?php endif; ?>
+
+            <?php if ($edit_college): ?>
+            <div class="bg-gray-800 border border-amber-500/50 rounded-2xl overflow-hidden mb-6">
+                <div class="p-4 border-b border-gray-700 flex items-center justify-between flex-wrap gap-2">
+                    <div>
+                        <h2 class="text-lg font-bold text-white">Edit College</h2>
+                        <p class="text-gray-500 text-sm mt-1">Update college name and Internship Coordinator details.</p>
+                    </div>
+                    <a href="manage_colleges.php" class="text-gray-400 hover:text-white text-sm">Cancel</a>
+                </div>
+                <form method="post" class="p-6 space-y-4">
+                    <input type="hidden" name="update_college" value="1">
+                    <input type="hidden" name="college_id" value="<?php echo (int)$edit_college['id']; ?>">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-400 mb-1">College name</label>
+                        <input type="text" name="college_name" required maxlength="255" value="<?php echo htmlspecialchars($edit_college['college_name']); ?>" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-400 mb-1">Coordinator name</label>
+                            <input type="text" name="coordinator_name" maxlength="255" value="<?php echo htmlspecialchars($edit_college['coordinator_name'] ?? ''); ?>" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-400 mb-1">Coordinator phone (+91)</label>
+                            <input type="text" name="coordinator_phone" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" value="<?php echo htmlspecialchars($edit_college['coordinator_phone'] ?? ''); ?>" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-400 mb-1">Coordinator email</label>
+                            <input type="email" name="coordinator_email" maxlength="255" value="<?php echo htmlspecialchars($edit_college['coordinator_email'] ?? ''); ?>" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
+                        </div>
+                    </div>
+                    <button type="submit" class="px-6 py-3 bg-amber-600 hover:bg-amber-500 text-gray-900 font-bold rounded-xl transition">Update College</button>
+                </form>
+            </div>
+            <?php endif; ?>
+
+            <div class="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden mb-6">
+                <div class="p-4 border-b border-gray-700">
+                    <h2 class="text-lg font-bold text-white">Add College</h2>
+                    <p class="text-gray-500 text-sm mt-1">Enter college name and Internship Coordinator details. The college will appear in the registration form dropdown.</p>
+                </div>
+                <form method="post" class="p-6 space-y-4">
+                    <input type="hidden" name="add_college" value="1">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-400 mb-1">College name</label>
+                        <input type="text" name="college_name" required maxlength="255" placeholder="e.g. ABC College of Physiotherapy" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-400 mb-1">Coordinator name</label>
+                            <input type="text" name="coordinator_name" maxlength="255" placeholder="Name" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-400 mb-1">Coordinator phone (+91)</label>
+                            <input type="text" name="coordinator_phone" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" placeholder="10 digits" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-400 mb-1">Coordinator email</label>
+                            <input type="email" name="coordinator_email" maxlength="255" placeholder="email@example.com" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
+                        </div>
+                    </div>
+                    <button type="submit" class="px-6 py-3 bg-amber-600 hover:bg-amber-500 text-gray-900 font-bold rounded-xl transition">Add College</button>
+                </form>
+            </div>
+
+            <div class="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden">
+                <div class="p-4 border-b border-gray-700">
+                    <h2 class="text-lg font-bold text-white">Colleges list</h2>
+                    <p class="text-gray-500 text-sm mt-1">Pre-loaded from registration data; new entries added above appear here and on the registration page.</p>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead class="bg-gray-900/80 text-gray-400 uppercase tracking-wider">
+                            <tr>
+                                <th class="p-3 font-medium">College</th>
+                                <th class="p-3 font-medium">Coordinator name</th>
+                                <th class="p-3 font-medium">Phone (+91)</th>
+                                <th class="p-3 font-medium">Email</th>
+                                <th class="p-3 font-medium text-right w-24">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-700">
+                            <?php foreach ($colleges as $c): ?>
+                            <tr class="hover:bg-gray-700/30">
+                                <td class="p-3 text-white font-medium"><?php echo htmlspecialchars($c['college_name']); ?></td>
+                                <td class="p-3 text-gray-300"><?php echo htmlspecialchars($c['coordinator_name'] ?: '—'); ?></td>
+                                <td class="p-3 text-gray-300"><?php echo htmlspecialchars($c['coordinator_phone'] ?: '—'); ?></td>
+                                <td class="p-3 text-gray-300"><?php echo htmlspecialchars($c['coordinator_email'] ?: '—'); ?></td>
+                                <td class="p-3 text-right">
+                                    <a href="manage_colleges.php?edit=<?php echo (int)$c['id']; ?>" class="text-amber-400 hover:text-amber-300 text-sm font-medium">Edit</a>
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+                            <?php if (empty($colleges)): ?>
+                            <tr><td colspan="5" class="p-8 text-center text-gray-500">No colleges yet. Add one above.</td></tr>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

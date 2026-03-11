@@ -328,7 +328,7 @@ if ($is_super_admin && $profile_id > 0) {
                     <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4 flex items-center gap-2">
                         <span class="text-blue-400">📋</span> All registration data
                     </h2>
-                    <p class="text-gray-500 text-sm mb-4">Every field captured at registration (visible to Frontdesk, Counsellor, Specialist, Super Admin, and the registrant).</p>
+                    <p class="text-gray-500 text-sm mb-4">Fields captured at registration for this type (visible to Frontdesk, Counsellor, Specialist, Super Admin, and the registrant).</p>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
                         <?php
                         $reg_labels = [
@@ -343,8 +343,17 @@ if ($is_super_admin && $profile_id > 0) {
                             'aadhaar_number' => 'Aadhaar', 'reason_for_internship' => 'Reason for internship', 'batch_code' => 'Batch code', 'batch_number' => 'Batch number',
                             'photo_verified' => 'Photo verified', 'noc_verified' => 'NOC verified', 'noc_brought' => 'NOC brought', 'reg_date' => 'Registration date'
                         ];
-                        foreach ($reg_labels as $key => $label):
-                            if (!array_key_exists($key, $profile_data)) continue;
+                        $common = ['full_name', 'dob', 'gender', 'phone', 'email', 'address', 'state', 'postal_code', 'city', 'category', 'reg_date'];
+                        $by_cat = [
+                            'intern' => array_merge($common, ['how_know_css', 'college', 'course_type', 'degree_year', 'coord_name', 'coord_phone', 'coord_email', 'payment_mode', 'utr_no', 'amount_paid', 'payment_bank', 'pre_paid', 'aadhaar_number', 'reason_for_internship', 'batch_code', 'batch_number', 'photo_verified', 'noc_verified', 'noc_brought']),
+                            'athlete' => array_merge($common, ['sport_type', 'visit_purpose', 'level', 'current_role', 'dominant_side', 'referred_by', 'coach_name', 'coach_phone', 'coach_email', 'strong_area_1', 'strong_area_2', 'strong_area_3', 'how_know_css', 'payment_mode', 'utr_no', 'amount_paid', 'payment_bank', 'pre_paid', 'aadhaar_number']),
+                            'special_athlete' => array_merge($common, ['sport_type', 'visit_purpose', 'level', 'current_role', 'dominant_side', 'referred_by', 'coach_name', 'coach_phone', 'coach_email', 'strong_area_1', 'strong_area_2', 'strong_area_3', 'how_know_css', 'payment_mode', 'utr_no', 'amount_paid', 'payment_bank', 'pre_paid', 'aadhaar_number']),
+                            'visitor' => array_merge($common, ['visit_purpose', 'how_know_css', 'payment_mode', 'utr_no', 'amount_paid', 'payment_bank', 'pre_paid']),
+                        ];
+                        $keys_to_show = isset($by_cat[$cat]) ? $by_cat[$cat] : array_keys($reg_labels);
+                        foreach ($keys_to_show as $key):
+                            if (!isset($reg_labels[$key]) || !array_key_exists($key, $profile_data)) continue;
+                            $label = $reg_labels[$key];
                             $val = $profile_data[$key];
                             if ($key === 'aadhaar_number' && $val !== '' && $val !== null) $val = 'XXXX XXXX ' . substr($val, -4);
                             if ($key === 'photo_verified' || $key === 'noc_verified' || $key === 'pre_paid' || $key === 'noc_brought') $val = $val ? 'Yes' : 'No';
@@ -506,6 +515,8 @@ if ($is_super_admin && $profile_id > 0) {
                         .then(function(d) {
                             if (d.ok) {
                                 if (successEl) { successEl.classList.remove('hidden'); }
+                                window.location.href = 'interns.php';
+                                return;
                             } else {
                                 msg.classList.remove('hidden');
                                 msg.className = 'text-sm text-red-400';
