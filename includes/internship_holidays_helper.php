@@ -77,3 +77,32 @@ function get_working_days_elapsed($reg_date, $period_end, $holiday_dates) {
     }
     return $count;
 }
+
+/**
+ * Intern progress: total = 24 working days, excluding only Sundays.
+ * Coordinator-declared holidays are included in the 24 (not subtracted).
+ * @param string $reg_date Y-m-d
+ * @return array ['days_elapsed' => int, 'period_end' => 'Y-m-d', 'total_days' => 24]
+ */
+function get_intern_progress_excluding_sundays_only($reg_date) {
+    $today = date('Y-m-d');
+    $total = 24;
+    $count = 0;
+    $period_end = $reg_date;
+    $t = strtotime($reg_date);
+    while ($count < $total) {
+        $d = date('Y-m-d', $t);
+        if ((int)date('w', $t) !== 0) $count++;
+        $period_end = $d;
+        $t += 86400;
+    }
+    $end_ts = strtotime($period_end);
+    if ($today < $period_end) $end_ts = strtotime($today);
+    $elapsed = 0;
+    $t = strtotime($reg_date);
+    while ($t <= $end_ts) {
+        if ((int)date('w', $t) !== 0) $elapsed++;
+        $t += 86400;
+    }
+    return ['days_elapsed' => $elapsed, 'period_end' => $period_end, 'total_days' => $total];
+}

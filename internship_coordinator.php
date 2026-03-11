@@ -77,8 +77,6 @@ if ($has_batch_assessments) {
 }
 
 require_once __DIR__ . '/includes/internship_holidays_helper.php';
-$batch_holiday_info = get_batch_holiday_info($conn);
-
 $dashboard_url = ($role === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashboard.php';
 $conn->close();
 ?>
@@ -109,7 +107,6 @@ $conn->close();
             <a href="manage_holidays.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Manage Holidays</a>
             <a href="manage_colleges.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏫 College</a>
             <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">← Back to Dashboard</a>
-            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
         </nav>
         <div class="p-4 border-t border-gray-700">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
@@ -126,7 +123,7 @@ $conn->close();
             <div class="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden">
                 <div class="p-4 border-b border-gray-700">
                     <h2 class="text-lg font-bold text-white">All Interns</h2>
-                    <p class="text-gray-500 text-sm mt-1">Certificate can be issued after completing the required working days (excluding holidays). Certificate is sent by email.</p>
+                    <p class="text-gray-500 text-sm mt-1">Certificate can be issued after 24 working days (excluding Sundays). Coordinator-declared holidays are part of the 24 days. Certificate is sent by email.</p>
                 </div>
                 <div class="overflow-x-auto max-h-[calc(100vh-16rem)] overflow-y-auto">
                     <table class="w-full text-left text-sm border-collapse">
@@ -145,22 +142,15 @@ $conn->close();
                             <?php foreach ($interns as $idx => $i):
                                 $sl = $idx + 1;
                                 $rid = (int)$i['id'];
-                                $batch_num = isset($i['batch_number']) ? (int)$i['batch_number'] : 0;
-                                $binfo = $batch_holiday_info[$batch_num] ?? null;
-                                if ($binfo) {
-                                    $total_working_days = $binfo['total_working_days'];
-                                    $working_days_elapsed = get_working_days_elapsed($i['reg_date'], $binfo['period_end'], $binfo['holiday_dates']);
-                                } else {
-                                    $total_working_days = 24;
-                                    $working_days_elapsed = min((int)($i['days_since_reg'] ?? 0), 23);
-                                }
+                                $progress = get_intern_progress_excluding_sundays_only($i['reg_date']);
+                                $total_days = $progress['total_days'];
+                                $day_display = min($progress['days_elapsed'], $total_days);
                                 $cert_done = !empty($i['certificate_issued']);
-                                $can_issue = ($working_days_elapsed >= $total_working_days && !$cert_done);
+                                $can_issue = ($progress['days_elapsed'] >= $total_days && !$cert_done);
                                 $present_days = $attendance_counts[$rid] ?? 0;
                                 $batch_code = trim($i['batch_code'] ?? '');
                                 $weekly_status = $has_batch_assessments && $batch_code !== '' ? ($batch_status[$batch_code] ?? '—') : '—';
                                 $pre_marks = isset($i['pre_eval_marks']) && $i['pre_eval_marks'] !== null ? (int)$i['pre_eval_marks'] . ' / 20' : '—';
-                                $day_display = min($working_days_elapsed, $total_working_days);
                             ?>
                             <tr class="hover:bg-gray-700/30">
                                 <td class="p-3 text-gray-400 font-medium"><?php echo $sl; ?></td>
@@ -179,7 +169,7 @@ $conn->close();
                                     <?php elseif ($can_issue): ?>
                                     <button type="button" class="issue-cert-btn inline-block px-3 py-2 rounded-lg text-xs font-medium bg-amber-600 hover:bg-amber-500 text-gray-900 transition" data-reg-id="<?php echo $rid; ?>" data-name="<?php echo htmlspecialchars($i['full_name']); ?>">Issue Internship Certificate</button>
                                     <?php else: ?>
-                                    <span class="inline-block px-3 py-1 rounded-full text-xs font-medium bg-gray-700 text-gray-400 border border-gray-600">In Progress (Day <?php echo $day_display; ?> of <?php echo $total_working_days; ?>)</span>
+                                    <span class="inline-block px-3 py-1 rounded-full text-xs font-medium bg-gray-700 text-gray-400 border border-gray-600">In Progress (Day <?php echo $day_display; ?> of <?php echo $total_days; ?>)</span>
                                     <?php endif; ?>
                                 </td>
                             </tr>

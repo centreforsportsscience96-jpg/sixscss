@@ -57,20 +57,10 @@ if (!$intern) {
 }
 
 require_once __DIR__ . '/includes/internship_holidays_helper.php';
-$batch_holiday_info = get_batch_holiday_info($conn);
-$batch_num = isset($intern['batch_number']) ? (int)$intern['batch_number'] : 0;
-$binfo = $batch_holiday_info[$batch_num] ?? null;
-if ($binfo) {
-    $total_working_days = $binfo['total_working_days'];
-    $working_days_elapsed = get_working_days_elapsed($intern['reg_date'], $binfo['period_end'], $binfo['holiday_dates']);
-} else {
-    $total_working_days = 24;
-    $days_since = (int)((strtotime('today') - strtotime($intern['reg_date'])) / 86400);
-    $working_days_elapsed = min(max(0, $days_since), 23);
-}
-if ($working_days_elapsed < $total_working_days) {
+$progress = get_intern_progress_excluding_sundays_only($intern['reg_date']);
+if ($progress['days_elapsed'] < $progress['total_days']) {
     $conn->close();
-    json_response(['ok' => false, 'message' => 'Certificate can be issued only after ' . $total_working_days . ' working days (currently ' . $working_days_elapsed . ').']);
+    json_response(['ok' => false, 'message' => 'Certificate can be issued only after 24 working days, excluding Sundays (currently ' . $progress['days_elapsed'] . ' of 24).']);
 }
 
 $cr = $conn->query("SHOW COLUMNS FROM registrations LIKE 'certificate_issued'");
