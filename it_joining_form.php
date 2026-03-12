@@ -1,0 +1,243 @@
+<?php
+session_start();
+
+$allowed_role = ($_SESSION['role'] ?? '') === 'Super Admin' || ($_SESSION['role'] ?? '') === 'IT Support';
+if (!isset($_SESSION['is_logged_in']) || !$allowed_role) {
+    header('Location: login.html');
+    exit;
+}
+
+$servername = "localhost";
+$username = "ilitmysport_admin";
+$password = "CSSsixs@123";
+$dbname = "ilitmysport_sportdb";
+$conn = new mysqli($servername, $username, $password, $dbname);
+if ($conn->connect_error) {
+    die("Database connection failed.");
+}
+
+// Ensure joining form tables exist
+$conn->query("CREATE TABLE IF NOT EXISTS joining_form_settings (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  setting_key VARCHAR(64) NOT NULL UNIQUE,
+  setting_value VARCHAR(255) NOT NULL DEFAULT '1',
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+)");
+$conn->query("INSERT IGNORE INTO joining_form_settings (setting_key, setting_value) VALUES ('section_1_enabled', '1'), ('section_2_enabled', '1')");
+$conn->query("CREATE TABLE IF NOT EXISTS joining_form_submissions (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  joining_date DATE NULL,
+  full_name VARCHAR(255) NOT NULL,
+  dob DATE NULL,
+  gender VARCHAR(20) NULL,
+  contact_number VARCHAR(50) NULL,
+  email VARCHAR(255) NULL,
+  permanent_address_line1 VARCHAR(500) NULL,
+  permanent_address_line2 VARCHAR(500) NULL,
+  permanent_postal_code VARCHAR(20) NULL,
+  permanent_city VARCHAR(100) NULL,
+  permanent_state VARCHAR(100) NULL,
+  permanent_country VARCHAR(100) NULL,
+  present_address_line1 VARCHAR(500) NULL,
+  present_address_line2 VARCHAR(500) NULL,
+  present_postal_code VARCHAR(20) NULL,
+  present_city VARCHAR(100) NULL,
+  present_state VARCHAR(100) NULL,
+  present_country VARCHAR(100) NULL,
+  position_job_title VARCHAR(255) NULL,
+  employment_type VARCHAR(255) NULL,
+  department VARCHAR(100) NULL,
+  documents_submitted VARCHAR(500) NULL,
+  bank_name VARCHAR(255) NULL,
+  account_holder_name VARCHAR(255) NULL,
+  account_number VARCHAR(100) NULL,
+  ifsc_code VARCHAR(50) NULL,
+  employee_signature_date DATE NULL,
+  hr_representative_name VARCHAR(255) NULL,
+  hr_signature_date DATE NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+)");
+$cr_dept = $conn->query("SHOW COLUMNS FROM joining_form_submissions LIKE 'department'");
+if ($cr_dept && $cr_dept->num_rows === 0) {
+    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN department VARCHAR(100) NULL AFTER employment_type");
+}
+$cr_join = $conn->query("SHOW COLUMNS FROM joining_form_submissions LIKE 'joining_date'");
+if ($cr_join && $cr_join->num_rows === 0) {
+    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN joining_date DATE NULL AFTER id");
+}
+$cr_pin = $conn->query("SHOW COLUMNS FROM joining_form_submissions LIKE 'permanent_postal_code'");
+if ($cr_pin && $cr_pin->num_rows === 0) {
+    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN permanent_postal_code VARCHAR(20) NULL AFTER permanent_address_line2");
+    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN permanent_city VARCHAR(100) NULL AFTER permanent_postal_code");
+    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN permanent_state VARCHAR(100) NULL AFTER permanent_city");
+    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN permanent_country VARCHAR(100) NULL AFTER permanent_state");
+    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN present_postal_code VARCHAR(20) NULL AFTER present_address_line2");
+    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN present_city VARCHAR(100) NULL AFTER present_postal_code");
+    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN present_state VARCHAR(100) NULL AFTER present_city");
+    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN present_country VARCHAR(100) NULL AFTER present_state");
+}
+
+$success_msg = '';
+$error_msg = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_sections'])) {
+    $s1 = isset($_POST['section_1_enabled']) ? '1' : '0';
+    $s2 = isset($_POST['section_2_enabled']) ? '1' : '0';
+    $st1 = $conn->prepare("UPDATE joining_form_settings SET setting_value = ? WHERE setting_key = 'section_1_enabled'");
+    $st2 = $conn->prepare("UPDATE joining_form_settings SET setting_value = ? WHERE setting_key = 'section_2_enabled'");
+    if ($st1) { $st1->bind_param("s", $s1); $st1->execute(); $st1->close(); }
+    if ($st2) { $st2->bind_param("s", $s2); $st2->execute(); $st2->close(); }
+    $success_msg = 'Form section visibility saved.';
+}
+
+$section_1_enabled = true;
+$section_2_enabled = true;
+$sr = $conn->query("SELECT setting_key, setting_value FROM joining_form_settings WHERE setting_key IN ('section_1_enabled','section_2_enabled')");
+if ($sr && $sr->num_rows > 0) {
+    while ($r = $sr->fetch_assoc()) {
+        if ($r['setting_key'] === 'section_1_enabled') $section_1_enabled = (int)$r['setting_value'] === 1;
+        if ($r['setting_key'] === 'section_2_enabled') $section_2_enabled = (int)$r['setting_value'] === 1;
+    }
+}
+
+$submissions = [];
+$res = $conn->query("SELECT id, joining_date, full_name, dob, gender, contact_number, email, position_job_title, employment_type, department, created_at FROM joining_form_submissions ORDER BY created_at DESC");
+if ($res && $res->num_rows > 0) {
+    while ($row = $res->fetch_assoc()) $submissions[] = $row;
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Joining Form – IT Control</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: #e2e8f0; font-family: ui-sans-serif, system-ui, sans-serif; }
+        ::-webkit-scrollbar { height: 8px; width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+
+    <aside class="w-64 bg-slate-900 border-r border-slate-700 hidden md:flex flex-col flex-shrink-0">
+        <div class="p-6 border-b border-slate-700">
+            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
+                <span class="text-blue-400 text-2xl">⚙</span> IT Control
+            </div>
+            <p class="text-xs text-slate-400 mt-2">Logged in as: <?php echo htmlspecialchars($_SESSION['login_username'] ?? $_SESSION['role'] ?? 'User'); ?></p>
+        </div>
+        <nav class="p-4 space-y-2 flex-1">
+            <a href="it_dashboard.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">👥 User & Access</a>
+            <a href="it_joining_form.php" class="block px-4 py-3 bg-blue-600/20 border border-blue-500/50 text-blue-300 rounded-lg font-medium">📋 Joining Form</a>
+            <a href="it_dashboard.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📋 System Logs</a>
+            <a href="it_dashboard.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📦 Master Data</a>
+        </nav>
+        <div class="p-4 border-t border-slate-700">
+            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0">
+        <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex-shrink-0">
+            <h1 class="text-2xl font-bold text-white">Joining Form</h1>
+            <p class="text-slate-400 text-sm mt-1">Control which sections appear on the Joining Information Form and view all submissions.</p>
+        </header>
+
+        <div class="flex-1 overflow-y-auto p-6">
+            <?php if ($success_msg): ?>
+                <div class="mb-4 p-4 bg-green-900/30 border border-green-500/50 text-green-300 rounded-xl"><?php echo htmlspecialchars($success_msg); ?></div>
+            <?php endif; ?>
+            <?php if ($error_msg): ?>
+                <div class="mb-4 p-4 bg-red-900/30 border border-red-500/50 text-red-300 rounded-xl"><?php echo htmlspecialchars($error_msg); ?></div>
+            <?php endif; ?>
+
+            <div class="mb-8 bg-slate-800 border border-slate-700 rounded-2xl p-6">
+                <h2 class="text-lg font-bold text-white border-b border-slate-600 pb-2 mb-4">Form section visibility</h2>
+                <p class="text-slate-400 text-sm mb-4">When a section is unchecked and saved, it will be hidden on the Joining Information Form. Section 1 = Personal Details + Employment. Section 2 = Documents, Bank Details, Declaration.</p>
+                <form method="post">
+                    <input type="hidden" name="save_sections" value="1">
+                    <div class="flex flex-wrap gap-6 mb-4">
+                        <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+                            <input type="checkbox" name="section_1_enabled" value="1" class="w-4 h-4 rounded text-blue-500" <?php echo $section_1_enabled ? 'checked' : ''; ?>>
+                            <span>Show Section 1 (Personal Details & Employment)</span>
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+                            <input type="checkbox" name="section_2_enabled" value="1" class="w-4 h-4 rounded text-blue-500" <?php echo $section_2_enabled ? 'checked' : ''; ?>>
+                            <span>Show Section 2 (Documents, Bank, Declaration)</span>
+                        </label>
+                    </div>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition">Save visibility</button>
+                </form>
+                <p class="mt-4 text-slate-500 text-sm">
+                    <a href="joining_information_form.php" target="_blank" class="text-blue-400 hover:underline">Open Joining Information Form →</a>
+                </p>
+            </div>
+
+            <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+                <div class="p-4 border-b border-slate-700 flex items-center justify-between">
+                    <h2 class="text-lg font-bold text-white">Joining form registrations</h2>
+                    <span class="text-slate-500 text-sm"><?php echo count($submissions); ?> submission(s)</span>
+                </div>
+                <div class="overflow-x-auto max-h-[60vh] overflow-y-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead class="bg-slate-900/80 text-slate-400 uppercase tracking-wider sticky top-0">
+                            <tr>
+                                <th class="p-3 font-medium">Sl.no</th>
+                                <th class="p-3 font-medium">Name</th>
+                                <th class="p-3 font-medium">Email</th>
+                                <th class="p-3 font-medium">Contact</th>
+                                <th class="p-3 font-medium">Position</th>
+                                <th class="p-3 font-medium">Employment type</th>
+                                <th class="p-3 font-medium">Department</th>
+                                <th class="p-3 font-medium">Joining date</th>
+                                <th class="p-3 font-medium">Submitted at</th>
+                                <th class="p-3 font-medium text-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-700">
+                            <?php foreach ($submissions as $idx => $s): ?>
+                            <tr class="hover:bg-slate-700/30">
+                                <td class="p-3 text-slate-400"><?php echo (int)($idx + 1); ?></td>
+                                <td class="p-3 font-medium text-white"><?php echo htmlspecialchars($s['full_name']); ?></td>
+                                <td class="p-3 text-slate-300"><?php echo htmlspecialchars($s['email'] ?? '—'); ?></td>
+                                <td class="p-3 text-slate-300"><?php echo htmlspecialchars($s['contact_number'] ?? '—'); ?></td>
+                                <td class="p-3 text-slate-300"><?php echo htmlspecialchars($s['position_job_title'] ?? '—'); ?></td>
+                                <td class="p-3 text-slate-300"><?php echo htmlspecialchars($s['employment_type'] ?? '—'); ?></td>
+                                <td class="p-3 text-slate-300"><?php echo htmlspecialchars($s['department'] ?? '—'); ?></td>
+                                <td class="p-3 text-slate-300"><?php
+                                    $jd = $s['joining_date'] ?? '';
+                                    if ($jd !== '' && $jd !== null && $jd !== '0000-00-00') {
+                                        $ts = strtotime($jd);
+                                        echo $ts ? date('M j, Y', $ts) : htmlspecialchars($jd);
+                                    } else {
+                                        // Fallback: show submission date when joining date was not recorded (old submissions)
+                                        $created = $s['created_at'] ?? null;
+                                        if ($created) {
+                                            $t = strtotime($created);
+                                            echo $t ? date('M j, Y', $t) . ' <span class="text-slate-500 text-xs">(submitted)</span>' : '—';
+                                        } else {
+                                            echo '—';
+                                        }
+                                    }
+                                ?></td>
+                                <td class="p-3 text-slate-400"><?php echo date('M j, Y g:i A', strtotime($s['created_at'])); ?></td>
+                                <td class="p-3 text-right">
+                                    <a href="it_joining_form_view.php?id=<?php echo (int)$s['id']; ?>" class="text-blue-400 hover:underline">View</a>
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+                            <?php if (empty($submissions)): ?>
+                            <tr><td colspan="10" class="p-8 text-center text-slate-500">No joining form submissions yet.</td></tr>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+</body>
+</html>
+<?php $conn->close(); ?>

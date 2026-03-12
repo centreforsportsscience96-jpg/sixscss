@@ -87,6 +87,34 @@ if ($category === 'intern') {
     }
 }
 
+// --- Duplicate phone check: prevent multiple registrations with same number ---
+$phone_normalized = preg_replace('/\D/', '', trim($phone));
+if (strlen($phone_normalized) >= 10) {
+    $phone_normalized = substr($phone_normalized, -10);
+    $chk = $conn->prepare("SELECT id, phone FROM registrations WHERE phone IS NOT NULL AND TRIM(phone) != ''");
+    if ($chk) {
+        $chk->execute();
+        $res_chk = $chk->get_result();
+        $chk->close();
+        if ($res_chk) {
+            while ($row = $res_chk->fetch_assoc()) {
+                $db_phone = preg_replace('/\D/', '', $row['phone']);
+                if (strlen($db_phone) >= 10) $db_phone = substr($db_phone, -10);
+                if ($db_phone === $phone_normalized) {
+                    $is_ajax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+                    if ($is_ajax) {
+                        header('Content-Type: application/json; charset=utf-8');
+                        echo json_encode(['ok' => false, 'message' => 'This phone number is already registered. Please contact the front desk if you need assistance.']);
+                        exit;
+                    }
+                    header('Location: register.html?error=duplicate_phone');
+                    exit;
+                }
+            }
+        }
+    }
+}
+
 // --- 2. INSERT REGISTRATION (with optional athlete/visitor columns if present) ---
 $cols = "full_name, dob, gender, phone, email, address, state, postal_code, category, sport_type, visit_purpose, college, course_type, degree_year, coord_name, coord_phone, coord_email, strong_area_1, strong_area_2, strong_area_3, referred_by, coach_name, coach_phone, coach_email, payment_mode, utr_no";
 $placeholders = "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?";
@@ -119,6 +147,12 @@ if ($stmt) {
 
 if (!$ok) {
     $conn->close();
+    $is_ajax_err = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+    if ($is_ajax_err) {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => false, 'message' => 'Something went wrong. Please try again or contact support.']);
+        exit;
+    }
     header('Location: register.html?error=1');
     exit;
 }
@@ -277,6 +311,17 @@ if ($category === 'intern' && $reg_id) {
 }
 
 $conn->close();
+
+$is_ajax_success = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+if ($is_ajax_success) {
+    header('Content-Type: application/json; charset=utf-8');
+    if ($category === 'intern' && $reg_id) {
+        echo json_encode(['ok' => true, 'redirect' => 'registration_success_intern.php']);
+    } else {
+        echo json_encode(['ok' => true, 'redirect' => 'registration_success.html']);
+    }
+    exit;
+}
 
 if ($category === 'intern' && $reg_id) {
     header('Location: registration_success_intern.php');

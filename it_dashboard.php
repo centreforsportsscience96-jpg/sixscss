@@ -1,7 +1,8 @@
 <?php
 session_start();
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Super Admin') {
+$allowed_role = ($_SESSION['role'] ?? '') === 'Super Admin' || ($_SESSION['role'] ?? '') === 'IT Support';
+if (!isset($_SESSION['is_logged_in']) || !$allowed_role) {
     header("Location: login.html");
     exit;
 }
@@ -41,8 +42,22 @@ $conn->query("CREATE TABLE IF NOT EXISTS packages (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 )");
-foreach (['view_billing','manage_billing','manage_appointments','access_medical_notes','view_reports','manage_users','manage_packages','view_system_logs','internship_coordinator'] as $p) {
-    $label = ($p === 'internship_coordinator') ? 'Internship Co-ordinator Role' : ucwords(str_replace('_', ' ', $p));
+$permission_seed = [
+    'view_billing' => 'View Billing',
+    'manage_billing' => 'Manage Billing',
+    'manage_appointments' => 'Manage Appointments',
+    'access_medical_notes' => 'Access Medical Notes',
+    'view_reports' => 'View Reports',
+    'manage_users' => 'Manage Users',
+    'manage_packages' => 'Manage Packages',
+    'view_system_logs' => 'View System Logs',
+    'internship_coordinator' => 'Internship Co-ordinator Role',
+    'mentor' => 'Mentor',
+    'counsellor' => 'Counsellor',
+    'people_allocated_to_department' => 'People Allocated to the Department',
+    'appointment_requests' => 'Appointment Requests',
+];
+foreach ($permission_seed as $p => $label) {
     $conn->query("INSERT IGNORE INTO permissions (name, display_label) VALUES ('" . $conn->real_escape_string($p) . "', '" . $conn->real_escape_string($label) . "')");
 }
 $cr_cert = $conn->query("SHOW COLUMNS FROM registrations LIKE 'certificate_issued'");
@@ -56,6 +71,21 @@ if (!$cr2 || $cr2->num_rows === 0) $conn->query("ALTER TABLE users ADD COLUMN su
 
 $success_msg = '';
 $error_msg = '';
+
+// --- Redirect params from send_intern_pre_eval_reminder.php ---
+if (isset($_GET['email_error'])) {
+    $error_msg = 'Could not send emails. Database or mail configuration error.';
+} elseif (isset($_GET['emails_sent']) || isset($_GET['no_interns']) || isset($_GET['emails_failed'])) {
+    $sent = (int)($_GET['emails_sent'] ?? 0);
+    $failed = (int)($_GET['emails_failed'] ?? 0);
+    if (isset($_GET['no_interns']) && $_GET['no_interns']) {
+        $error_msg = 'No registered interns with valid email addresses found.';
+    } elseif ($sent > 0) {
+        $success_msg = 'Pre-evaluation reminder emails sent to ' . $sent . ' intern(s).' . ($failed > 0 ? ' ' . $failed . ' failed.' : '');
+    } elseif ($failed > 0) {
+        $error_msg = 'Failed to send some or all emails (' . $failed . ' failed). Check server mail config.';
+    }
+}
 
 // --- Actions (Tab 1: User management) ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -186,6 +216,39 @@ if ($up_res && $up_res->num_rows > 0) {
     }
 }
 
+// Seed packages from counselling form if not already present
+$counselling_packages = [
+    ['name' => 'Physio_Consultation', 'display_name' => 'Physiotherapy Consultation', 'price' => 1000, 'duration_info' => 'Single session (Typically 60 min)', 'category' => 'Physio', 'sort_order' => 1],
+    ['name' => 'Follow_up_Physio', 'display_name' => 'Follow-up Physio', 'price' => 800, 'duration_info' => 'Per session', 'category' => 'Physio', 'sort_order' => 2],
+    ['name' => 'Rehab_1Week', 'display_name' => 'Rehab Package (1 Week)', 'price' => 5500, 'duration_info' => '7 sessions (1 per day)', 'category' => 'Physio', 'sort_order' => 3],
+    ['name' => 'Rehab_15Day', 'display_name' => 'Rehab Package (15 Days)', 'price' => 11500, 'duration_info' => '14 sessions (1 per day)', 'category' => 'Physio', 'sort_order' => 4],
+    ['name' => 'Rehab_1Month', 'display_name' => 'Rehab Package (1 Month)', 'price' => 21000, 'duration_info' => '16 sessions (1 per day)', 'category' => 'Physio', 'sort_order' => 5],
+    ['name' => 'Biomechanics_Assessment', 'display_name' => 'Biomechanics Assessment', 'price' => 5000, 'duration_info' => 'Single assessment', 'category' => 'Biomechanics', 'sort_order' => 6],
+    ['name' => 'Psychology_Testing', 'display_name' => 'Sports Psychology Testing', 'price' => 2000, 'duration_info' => 'Single session', 'category' => 'Psychology', 'sort_order' => 7],
+    ['name' => 'SNC_1Day', 'display_name' => 'S&C Session (1 Day)', 'price' => 1000, 'duration_info' => '1 session', 'category' => 'S&C', 'sort_order' => 8],
+    ['name' => 'SNC_1Month', 'display_name' => 'S&C Package (1 Month)', 'price' => 15000, 'duration_info' => '16 sessions', 'category' => 'S&C', 'sort_order' => 9],
+    ['name' => 'SNC_3Month', 'display_name' => 'S&C Package (3 Month)', 'price' => 45000, 'duration_info' => '48 sessions (10% OFF)', 'category' => 'S&C', 'sort_order' => 10],
+    ['name' => 'SNC_6Month', 'display_name' => 'S&C Package (6 Month)', 'price' => 90000, 'duration_info' => '96 sessions (20% OFF)', 'category' => 'S&C', 'sort_order' => 11],
+    ['name' => 'Integrated_Performance', 'display_name' => 'Integrated Performance Package', 'price' => 20000, 'duration_info' => '16 S&C + 4 Physio + 8–12 Psychology sessions', 'category' => 'Integrated', 'sort_order' => 12],
+    ['name' => 'Massage_1000_Per_Session', 'display_name' => 'Massage (₹1,000 per session)', 'price' => 1000, 'duration_info' => 'Per session', 'category' => 'Massage', 'sort_order' => 13],
+];
+$existing_pkg_names = [];
+$chk_pk = $conn->query("SELECT name FROM packages");
+if ($chk_pk && $chk_pk->num_rows > 0) {
+    while ($row = $chk_pk->fetch_assoc()) $existing_pkg_names[$row['name']] = true;
+}
+$ins_pkg = $conn->prepare("INSERT INTO packages (name, display_name, price, duration_info, category, sort_order) VALUES (?, ?, ?, ?, ?, ?)");
+if ($ins_pkg) {
+    foreach ($counselling_packages as $p) {
+        if (!isset($existing_pkg_names[$p['name']])) {
+            $ins_pkg->bind_param("ssdssi", $p['name'], $p['display_name'], $p['price'], $p['duration_info'], $p['category'], $p['sort_order']);
+            $ins_pkg->execute();
+            $existing_pkg_names[$p['name']] = true;
+        }
+    }
+    $ins_pkg->close();
+}
+
 $packages_list = [];
 $pk = $conn->query("SELECT id, name, display_name, price, duration_info, category, is_active FROM packages ORDER BY sort_order, display_name");
 if ($pk && $pk->num_rows > 0) {
@@ -208,7 +271,7 @@ if ($error_log_path !== '') {
     }
 }
 
-$roles_for_select = ['Super Admin', 'Admin', 'Specialist', 'Frontdesk', 'Department Head', 'Athlete', 'Visitor', 'Coach'];
+$roles_for_select = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Frontdesk', 'Department Head', 'Athlete', 'Visitor', 'Coach'];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -234,10 +297,10 @@ $roles_for_select = ['Super Admin', 'Admin', 'Specialist', 'Frontdesk', 'Departm
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-blue-400 text-2xl">⚙</span> IT Control
             </div>
-            <p class="text-xs text-slate-400 mt-2">Super Admin only</p>
+            <p class="text-xs text-slate-400 mt-2">Logged in as: <?php echo htmlspecialchars($_SESSION['login_username'] ?? $_SESSION['role'] ?? 'User'); ?></p>
         </div>
         <nav class="p-4 space-y-2 flex-1">
-            <a href="super_admin_dashboard.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">🏠 Super Admin Home</a>
+            <a href="it_joining_form.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📋 Joining Form</a>
             <button type="button" data-tab="users" class="it-tab w-full text-left px-4 py-3 rounded-lg font-medium transition bg-blue-600/20 border border-blue-500/50 text-blue-300">👥 User & Access</button>
             <button type="button" data-tab="logs" class="it-tab w-full text-left px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📋 System Logs</button>
             <button type="button" data-tab="packages" class="it-tab w-full text-left px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📦 Master Data</button>
@@ -263,6 +326,14 @@ $roles_for_select = ['Super Admin', 'Admin', 'Specialist', 'Frontdesk', 'Departm
 
             <!-- Tab 1: User Onboarding & Access Control -->
             <div id="panel-users" class="tab-panel active">
+                <div class="mb-6 bg-slate-800 border border-slate-700 rounded-2xl p-6">
+                    <h2 class="text-lg font-bold text-white border-b border-slate-600 pb-2 mb-2">📧 Send email</h2>
+                    <p class="text-slate-400 text-sm mb-4">Send the Intern Pre-Evaluation Reminder email to all registered interns (to their registered email address).</p>
+                    <form method="post" action="send_intern_pre_eval_reminder.php" onsubmit="return confirm('Send pre-evaluation reminder to all registered interns?');">
+                        <input type="hidden" name="send_intern_pre_eval" value="1">
+                        <button type="submit" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded-lg transition">Send Pre-Evaluation Reminder to All Interns</button>
+                    </form>
+                </div>
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
                     <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6">
                         <h2 class="text-lg font-bold text-white border-b border-slate-600 pb-2 mb-4">Create new user</h2>

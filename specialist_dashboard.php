@@ -99,9 +99,22 @@ if ($user_id > 0) {
 }
 
 $has_internship_coordinator_permission = false;
+$can_mentor = false;
+$can_counsellor = false;
+$can_people_dept = false;
+$can_appt_requests = false;
 if ($user_id > 0) {
     $perm_coord = $conn->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . (int)$user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
     if ($perm_coord && $perm_coord->num_rows > 0) $has_internship_coordinator_permission = true;
+    $perm_names = [];
+    $pr = $conn->query("SELECT p.name FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . (int)$user_id);
+    if ($pr && $pr->num_rows > 0) {
+        while ($row = $pr->fetch_assoc()) $perm_names[$row['name']] = true;
+    }
+    $can_mentor = !empty($perm_names['mentor']);
+    $can_counsellor = !empty($perm_names['counsellor']);
+    $can_people_dept = !empty($perm_names['people_allocated_to_department']);
+    $can_appt_requests = !empty($perm_names['appointment_requests']);
 }
 $has_counsellor_col = false;
 $cr2 = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counsellor_staff_id'");
@@ -297,9 +310,8 @@ $conn->close();
                 <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
                 <a href="specialist_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
                 <a href="specialist_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 My Schedule</a>
-                <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 Patient Records</a>
-                <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🧪 Lab Data & Reports</a>
             </div>
+            <?php if ($can_mentor): ?>
             <!-- Mentor tab nav -->
             <div id="nav-mentor" class="sidebar-panel hidden space-y-2">
                 <a href="specialist_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 My Workspace</a>
@@ -307,18 +319,17 @@ $conn->close();
                 <a href="specialist_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
                 <a href="specialist_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 My Schedule</a>
                 <a href="specialist_interns.php" class="block px-4 py-3 bg-amber-600/20 border border-amber-500/50 text-amber-400 rounded-lg font-medium transition">👥 Interns (Attendance & Performance)</a>
-                <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 Patient Records</a>
-                <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🧪 Lab Data & Reports</a>
             </div>
+            <?php endif; ?>
+            <?php if ($can_counsellor): ?>
             <!-- Counsellor tab nav -->
             <div id="nav-counsellor" class="sidebar-panel hidden space-y-2">
                 <a href="specialist_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 My Workspace</a>
                 <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
                 <a href="specialist_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
                 <a href="specialist_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 My Schedule</a>
-                <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 Patient Records</a>
-                <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🧪 Lab Data & Reports</a>
             </div>
+            <?php endif; ?>
         </nav>
         <div class="p-4 border-t border-gray-700">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
@@ -329,7 +340,7 @@ $conn->close();
         <header class="bg-gray-800 border-b border-gray-700 p-4 md:p-6 flex flex-wrap justify-between items-center gap-4 flex-shrink-0">
             <div>
                 <h1 class="text-2xl font-bold">Clinical Workspace</h1>
-                <p class="text-gray-400 text-sm mt-1">Specialist<?php if ($is_hod): ?> <span class="text-amber-400 font-medium">(HOD)</span><?php endif; ?> · Mentor · Counsellor</p>
+                <p class="text-gray-400 text-sm mt-1">Specialist<?php if ($is_hod): ?> <span class="text-amber-400 font-medium">(HOD)</span><?php endif; ?><?php if ($can_mentor): ?> · Mentor<?php endif; ?><?php if ($can_counsellor): ?> · Counsellor<?php endif; ?></p>
             </div>
             <button type="button" class="bg-gray-700 hover:bg-gray-600 text-white px-5 py-2 rounded-lg font-bold shadow-lg transition border border-gray-600">
                 🔍 Search Athlete
@@ -339,8 +350,8 @@ $conn->close();
         <!-- Tab bar -->
         <div class="flex gap-1 px-6 pt-4 pb-0 border-b border-gray-700 bg-gray-800/50 flex-shrink-0">
             <button type="button" id="tabSpecialist" class="role-tab px-5 py-3 rounded-t-lg font-medium transition bg-green-600/20 border border-b-0 border-green-500/50 text-green-400" data-role="specialist">Specialist</button>
-            <button type="button" id="tabMentor" class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-gray-400 hover:text-white hover:bg-gray-700/50" data-role="mentor">Mentor</button>
-            <button type="button" id="tabCounsellor" class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-gray-400 hover:text-white hover:bg-gray-700/50" data-role="counsellor">Counsellor</button>
+            <?php if ($can_mentor): ?><button type="button" id="tabMentor" class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-gray-400 hover:text-white hover:bg-gray-700/50" data-role="mentor">Mentor</button><?php endif; ?>
+            <?php if ($can_counsellor): ?><button type="button" id="tabCounsellor" class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-gray-400 hover:text-white hover:bg-gray-700/50" data-role="counsellor">Counsellor</button><?php endif; ?>
         </div>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
@@ -430,7 +441,7 @@ $conn->close();
                     </div>
                 </div>
                 </div>
-                <?php if ($is_hod): ?>
+                <?php if ($is_hod && $can_people_dept): ?>
                 <div id="patientListDept" class="patient-list-panel hidden">
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                     <div class="p-6 border-b border-gray-700">
@@ -700,9 +711,9 @@ $conn->close();
             activeRole = role;
             [contentSpecialist, contentMentor, contentCounsellor].forEach(function(el) { if (el) el.classList.add('hidden'); });
             [navSpecialist, navMentor, navCounsellor].forEach(function(el) { if (el) el.classList.add('hidden'); });
-            tabSpecialist.className = 'role-tab px-5 py-3 rounded-t-lg font-medium transition ' + inactiveTabClass;
-            tabMentor.className = 'role-tab px-5 py-3 rounded-t-lg font-medium transition ' + inactiveTabClass;
-            tabCounsellor.className = 'role-tab px-5 py-3 rounded-t-lg font-medium transition ' + inactiveTabClass;
+            if (tabSpecialist) tabSpecialist.className = 'role-tab px-5 py-3 rounded-t-lg font-medium transition ' + inactiveTabClass;
+            if (tabMentor) tabMentor.className = 'role-tab px-5 py-3 rounded-t-lg font-medium transition ' + inactiveTabClass;
+            if (tabCounsellor) tabCounsellor.className = 'role-tab px-5 py-3 rounded-t-lg font-medium transition ' + inactiveTabClass;
 
             if (role === 'specialist') {
                 if (contentSpecialist) contentSpecialist.classList.remove('hidden');
@@ -725,8 +736,8 @@ $conn->close();
         if (tabCounsellor) tabCounsellor.addEventListener('click', function() { setActiveRole('counsellor'); });
 
         var hash = (window.location.hash || '').replace('#', '');
-        if (hash === 'mentor') { window.location.href = 'specialist_interns.php'; return; }
-        if (hash === 'counsellor') setActiveRole('counsellor');
+        if (hash === 'mentor' && tabMentor) { window.location.href = 'specialist_interns.php'; return; }
+        if (hash === 'counsellor' && tabCounsellor) setActiveRole('counsellor');
         else setActiveRole('specialist');
 
         // HOD: Patient list sub-tabs (Allotted / Allocated to Dept / Appointment Requests)

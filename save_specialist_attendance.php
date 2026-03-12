@@ -106,10 +106,44 @@ if (!$check || $check->num_rows === 0) {
     }
 }
 
+// Ensure staff_attendance exists for Super Admin view (sync on start/end)
+$check_staff = $conn->query("SHOW TABLES LIKE 'staff_attendance'");
+if (!$check_staff || $check_staff->num_rows === 0) {
+    $conn->query("CREATE TABLE staff_attendance (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        role VARCHAR(50) NOT NULL,
+        attendance_date DATE NOT NULL,
+        start_ts DATETIME NULL,
+        end_ts DATETIME NULL,
+        status ENUM('Present','Absent','On Leave') NOT NULL DEFAULT 'Present',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY unique_user_date (user_id, attendance_date),
+        KEY idx_date (attendance_date),
+        KEY idx_role (role)
+    )");
+}
+
 // All timestamps use server system time (not client); computed at request time
 $today = date('Y-m-d');
 
 if ($action === 'start') {
+    // Strict time window: 8:55 AM – 9:30 AM (Asia/Kolkata)
+    $hour = (int)date('G');
+    $min = (int)date('i');
+    $current_minutes = $hour * 60 + $min;
+    $open_minutes = 8 * 60 + 55;
+    $close_minutes = 9 * 60 + 30;
+    if ($current_minutes < $open_minutes) {
+        $conn->close();
+        sendJson(['ok' => false, 'message' => 'Attendance marking opens at 8:55 AM.']);
+    }
+    if ($current_minutes > $close_minutes) {
+        $conn->close();
+        sendJson(['ok' => false, 'message' => 'You failed to mark attendance before 9:30 AM. You have been marked Absent for today.']);
+    }
+
     $now = date('Y-m-d H:i:s');
     // One start per day: if row exists for today, reject
     $exists = $conn->prepare("SELECT id FROM specialist_attendance WHERE user_id = ? AND attendance_date = ?");
@@ -160,6 +194,13 @@ if ($action === 'start') {
     $log_ins->bind_param("isssss", $user_id, $today, $now, $log_action, $location, $reason);
     $log_ins->execute();
     $log_ins->close();
+    // Sync to staff_attendance for Super Admin view
+    $ins_staff = $conn->prepare("INSERT INTO staff_attendance (user_id, role, attendance_date, start_ts, end_ts, status) VALUES (?, 'Specialist', ?, ?, NULL, 'Present') ON DUPLICATE KEY UPDATE start_ts = VALUES(start_ts), end_ts = NULL, status = 'Present', updated_at = NOW()");
+    if ($ins_staff) {
+        $ins_staff->bind_param("iss", $user_id, $today, $now);
+        $ins_staff->execute();
+        $ins_staff->close();
+    }
     $conn->close();
     sendJson([
         'ok' => true,
@@ -254,5 +295,12 @@ $log_ins = $conn->prepare("INSERT INTO specialist_attendance_log (user_id, atten
 $log_ins->bind_param("iss", $user_id, $today, $now);
 $log_ins->execute();
 $log_ins->close();
+// Sync end_ts to staff_attendance
+$upd_staff = $conn->prepare("UPDATE staff_attendance SET end_ts = ?, updated_at = NOW() WHERE user_id = ? AND attendance_date = ? AND role = 'Specialist'");
+if ($upd_staff) {
+    $upd_staff->bind_param("sis", $now, $user_id, $today);
+    $upd_staff->execute();
+    $upd_staff->close();
+}
 $conn->close();
 sendJson(['ok' => true, 'message' => 'End of Day recorded.', 'end_ts' => $now]);

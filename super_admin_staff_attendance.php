@@ -1,0 +1,159 @@
+<?php
+session_start();
+date_default_timezone_set('Asia/Kolkata');
+
+if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Super Admin') {
+    header('Location: login.html');
+    exit;
+}
+
+$servername = "localhost";
+$username = "ilitmysport_admin";
+$password = "CSSsixs@123";
+$dbname = "ilitmysport_sportdb";
+$conn = new mysqli($servername, $username, $password, $dbname);
+if ($conn->connect_error) {
+    die("Database connection failed.");
+}
+$conn->query("SET time_zone = '+05:30'");
+
+// Ensure staff_attendance table exists (unified for Specialist + Admin)
+$tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance'");
+if (!$tbl || $tbl->num_rows === 0) {
+    $conn->query("CREATE TABLE staff_attendance (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        role VARCHAR(50) NOT NULL,
+        attendance_date DATE NOT NULL,
+        start_ts DATETIME NULL,
+        end_ts DATETIME NULL,
+        status ENUM('Present','Absent','On Leave') NOT NULL DEFAULT 'Present',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY unique_user_date (user_id, attendance_date),
+        KEY idx_date (attendance_date),
+        KEY idx_role (role)
+    )");
+}
+
+// Fetch all Admin + Specialist users and left join attendance for the selected date
+$date_filter = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date']) ? $_GET['date'] : date('Y-m-d');
+$list = [];
+$sql = "SELECT u.id AS user_id, u.role, COALESCE(u.full_name, u.username) AS staff_name,
+        sa.attendance_date, sa.start_ts, sa.end_ts, sa.status
+        FROM users u
+        LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
+        WHERE u.role IN ('Specialist', 'Admin')
+        ORDER BY u.role, staff_name";
+$stmt = $conn->prepare($sql);
+if ($stmt) {
+    $stmt->bind_param("s", $date_filter);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    while ($row = $res->fetch_assoc()) {
+        $row['attendance_date'] = $date_filter;
+        if ($row['status'] === null) $row['status'] = '—';
+        $list[] = $row;
+    }
+    $stmt->close();
+}
+$conn->close();
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Staff Attendance – Super Admin</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: #e2e8f0; font-family: sans-serif; }
+        ::-webkit-scrollbar { height: 8px; width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col flex-shrink-0">
+        <div class="p-6 border-b border-gray-700">
+            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
+                <span class="text-purple-500 text-2xl">⚡</span> Super Admin
+            </div>
+            <p class="text-xs text-gray-400 mt-2">Centre for Sports Science</p>
+        </div>
+        <nav class="p-4 space-y-2 flex-1">
+            <a href="super_admin_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard</a>
+            <a href="super_admin_staff_attendance.php" class="block px-4 py-3 bg-purple-600/20 border border-purple-500/50 text-purple-400 rounded-lg font-medium transition">📋 Staff Attendance</a>
+            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
+            <a href="central_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Live Calendar</a>
+            <a href="super_admin_interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🎓 Interns</a>
+            <a href="super_admin_departments.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📁 Departments</a>
+            <a href="super_admin_coach_colleges.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏫 Coach/Colleges</a>
+            <a href="super_admin_branches.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏢 Branches</a>
+            <a href="super_admin_revenue.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">💰 Revenue</a>
+        </nav>
+        <div class="p-4 border-t border-gray-700">
+            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0">
+        <header class="bg-gray-800 border-b border-gray-700 px-6 py-4 flex-shrink-0">
+            <h1 class="text-2xl font-bold text-white">📋 Staff Attendance</h1>
+            <p class="text-slate-400 text-sm mt-1">Attendance records for Specialists and Front Desk (Admin).</p>
+        </header>
+
+        <div class="flex-1 overflow-y-auto p-6">
+            <div class="mb-6 flex flex-wrap items-center gap-4">
+                <label class="text-slate-400 text-sm font-medium">Date</label>
+                <form method="get" class="flex items-center gap-2">
+                    <input type="date" name="date" value="<?php echo htmlspecialchars($date_filter); ?>" class="px-4 py-2 bg-slate-800 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-purple-500">
+                    <button type="submit" class="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-lg font-medium">View</button>
+                </form>
+                <a href="super_admin_staff_attendance.php" class="text-slate-500 hover:text-white text-sm">Reset to today</a>
+            </div>
+
+            <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead class="bg-slate-900/80 text-slate-400 uppercase tracking-wider">
+                            <tr>
+                                <th class="p-3 font-medium">Staff Name</th>
+                                <th class="p-3 font-medium">Role</th>
+                                <th class="p-3 font-medium">Date</th>
+                                <th class="p-3 font-medium">Start Time</th>
+                                <th class="p-3 font-medium">End Time</th>
+                                <th class="p-3 font-medium">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-700">
+                            <?php foreach ($list as $r): ?>
+                            <tr class="hover:bg-slate-700/30">
+                                <td class="p-3 font-medium text-white"><?php echo htmlspecialchars($r['staff_name'] ?? '—'); ?></td>
+                                <td class="p-3 text-slate-300"><?php echo htmlspecialchars($r['role']); ?></td>
+                                <td class="p-3 text-slate-400"><?php echo date('M j, Y', strtotime($r['attendance_date'])); ?></td>
+                                <td class="p-3 text-slate-400"><?php echo $r['start_ts'] ? date('g:i A', strtotime($r['start_ts'])) : '—'; ?></td>
+                                <td class="p-3 text-slate-400"><?php echo $r['end_ts'] ? date('g:i A', strtotime($r['end_ts'])) : '—'; ?></td>
+                                <td class="p-3">
+                                    <?php
+                                    $st = $r['status'];
+                                    if ($st === 'Present') echo '<span class="px-2 py-1 rounded text-xs font-medium bg-green-500/20 text-green-400">Present</span>';
+                                    elseif ($st === 'Absent') echo '<span class="px-2 py-1 rounded text-xs font-medium bg-red-500/20 text-red-400">Absent</span>';
+                                    elseif ($st === 'On Leave') echo '<span class="px-2 py-1 rounded text-xs font-medium bg-amber-500/20 text-amber-400">On Leave</span>';
+                                    else echo '<span class="text-slate-500">—</span>';
+                                    ?>
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+                            <?php if (empty($list)): ?>
+                            <tr><td colspan="6" class="p-8 text-center text-slate-500">No attendance records for this date. Records appear when staff mark attendance or after the 9:30 AM cron run.</td></tr>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

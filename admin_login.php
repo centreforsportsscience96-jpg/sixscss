@@ -36,6 +36,7 @@ if ($role === 'Super Admin') {
                     $_SESSION['role'] = 'Super Admin';
                     $_SESSION['is_admin'] = true;
                     $_SESSION['user_id'] = $user_sa['id'];
+                    $_SESSION['login_username'] = $login_username;
                     $logged_in = true;
                 }
             }
@@ -44,6 +45,7 @@ if ($role === 'Super Admin') {
             $_SESSION['is_logged_in'] = true;
             $_SESSION['role'] = 'Super Admin';
             $_SESSION['is_admin'] = true;
+            $_SESSION['login_username'] = $login_username !== '' ? $login_username : 'Super Admin';
             $logged_in = true;
         }
         $conn_sa->close();
@@ -157,11 +159,14 @@ if ($user && password_verify($password, $user['password_hash'])) {
     $_SESSION['role'] = $role;
     $_SESSION['is_admin'] = true;
     $_SESSION['user_id'] = $user['id'];
+    $_SESSION['login_username'] = $login_username;
     if ($has_reg_id && isset($user['registration_id']) && $user['registration_id']) {
         $_SESSION['registration_id'] = (int) $user['registration_id'];
     }
 
-    if ($role === 'Specialist') {
+    if ($role === 'IT Support') {
+        header("Location: it_dashboard.php");
+    } else if ($role === 'Specialist') {
         header("Location: specialist_dashboard.php");
     } else if ($role === 'Interns') {
         header("Location: intern_dashboard.php");

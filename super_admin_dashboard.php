@@ -86,6 +86,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
         </div>
         <nav class="p-4 space-y-2 flex-1">
             <a href="super_admin_dashboard.php" class="block px-4 py-3 bg-purple-600/20 border border-purple-500/50 text-purple-400 rounded-lg font-medium transition">🏠 Dashboard</a>
+            <a href="super_admin_staff_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 Staff Attendance</a>
             <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
             <a href="central_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Live Calendar</a>
             <a href="super_admin_interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🎓 Interns</a>
@@ -93,7 +94,6 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
             <a href="super_admin_coach_colleges.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏫 Coach/Colleges</a>
             <a href="super_admin_branches.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏢 Branches</a>
             <a href="super_admin_revenue.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">💰 Revenue</a>
-            <a href="it_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">⚙ IT Control Panel</a>
         </nav>
         <div class="p-4 border-t border-gray-700">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
@@ -103,7 +103,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
     <main class="flex-1 flex flex-col overflow-hidden">
         <header class="bg-gray-800 border-b border-gray-700 p-6">
             <h1 class="text-2xl font-bold">Super Admin Dashboard</h1>
-            <p class="text-gray-400 text-sm mt-1">Create and manage user accounts for Super Admin, Admin, Specialist, and Intern roles.</p>
+            <p class="text-gray-400 text-sm mt-1">Create and manage user accounts for Super Admin, IT Support, Admin, Specialist, Intern, and other roles.</p>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
@@ -142,6 +142,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                         <select required name="new_role" class="w-full bg-gray-900 border border-gray-600 rounded-lg p-3 text-white focus:border-purple-500 outline-none">
                             <option value="">Select Role</option>
                             <option value="Super Admin">Super Admin</option>
+                            <option value="IT Support">IT Support</option>
                             <option value="Admin">Admin</option>
                             <option value="Specialist">Specialist</option>
                             <option value="Interns">Intern</option>
@@ -175,6 +176,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                                 while ($row = $users_list->fetch_assoc()) {
                                     $role_badge = "bg-gray-500/20 text-gray-400";
                                     if ($row['role'] == 'Super Admin') $role_badge = "bg-purple-500/20 text-purple-400";
+                                    if ($row['role'] == 'IT Support') $role_badge = "bg-slate-500/20 text-slate-300";
                                     if ($row['role'] == 'Admin') $role_badge = "bg-blue-500/20 text-blue-400";
                                     if ($row['role'] == 'Specialist') $role_badge = "bg-green-500/20 text-green-400";
                                     if ($row['role'] == 'Interns') $role_badge = "bg-yellow-500/20 text-yellow-400";

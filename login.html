@@ -27,12 +27,20 @@
                 <p class="text-gray-400 text-sm mt-1">Choose your account type to continue.</p>
             </div>
             
-            <div class="grid grid-cols-1 gap-3 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
+            <div class="grid grid-cols-1 gap-3 max-h-[520px] overflow-y-auto pr-2 custom-scrollbar">
                 <div onclick="selectRole('Super Admin')" id="btn-Super Admin" class="role-card p-4 rounded-xl border border-gray-600 bg-gray-800 flex items-center gap-4">
                     <div class="w-12 h-12 rounded-full bg-purple-500/20 flex items-center justify-center text-purple-400 text-xl">⚡</div>
                     <div>
                         <div class="font-bold text-lg">Super Admin</div>
                         <div class="text-xs text-gray-400">Full System Control</div>
+                    </div>
+                </div>
+
+                <div onclick="selectRole('IT Support')" id="btn-IT Support" class="role-card p-4 rounded-xl border border-gray-600 bg-gray-800 flex items-center gap-4" title="Log in to IT Control Panel">
+                    <div class="w-12 h-12 rounded-full bg-slate-500/20 flex items-center justify-center text-slate-300 text-xl">⚙</div>
+                    <div>
+                        <div class="font-bold text-lg">IT Support</div>
+                        <div class="text-xs text-gray-400">IT Control Panel &amp; Joining Form</div>
                     </div>
                 </div>
 

@@ -23,7 +23,7 @@
             Registration submitted successfully. Please visit the Front Desk to get further instructions.
         </div>
         <div id="errorBanner" class="hidden mx-4 mt-4 p-4 bg-red-100 border border-red-400 text-red-800 rounded-xl text-center font-medium">
-            Something went wrong. Please try again or contact support.
+            <span id="errorBannerText">Something went wrong. Please try again or contact support.</span>
         </div>
         <div class="bg-blue-600 p-8 text-white">
             <h1 class="text-3xl font-bold tracking-tight">Registration Form - CSS</h1>
@@ -627,6 +627,12 @@
             document.getElementById('errorBanner').classList.remove('hidden');
             history.replaceState({}, '', window.location.pathname);
         }
+        if (params.get('error') === 'duplicate_phone') {
+            var bannerText = document.getElementById('errorBannerText');
+            if (bannerText) bannerText.textContent = 'This phone number is already registered. Please contact the front desk if you need assistance.';
+            document.getElementById('errorBanner').classList.remove('hidden');
+            history.replaceState({}, '', window.location.pathname);
+        }
     });
 
     function validateInternRequiredForPreview(form) {
@@ -1084,7 +1090,51 @@
             btn.disabled = true;
             btn.textContent = 'Submitting…';
         }
-        // Allow form to submit to submit_data.php (no preventDefault)
+
+        // Submit via AJAX so we can show duplicate-phone error without clearing the form
+        e.preventDefault();
+        var formData = new FormData(form);
+        var xhr = new XMLHttpRequest();
+        xhr.open('POST', form.getAttribute('action') || 'submit_data.php');
+        xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+        xhr.onload = function() {
+            var contentType = xhr.getResponseHeader('Content-Type') || '';
+            if (contentType.indexOf('application/json') !== -1) {
+                try {
+                    var data = JSON.parse(xhr.responseText);
+                    if (data && data.ok === true && data.redirect) {
+                        window.location.href = data.redirect;
+                        return;
+                    }
+                    if (data && data.ok === false && data.message) {
+                        errEl.textContent = data.message;
+                        errEl.classList.remove('hidden');
+                        var banner = document.getElementById('errorBanner');
+                        var bannerText = document.getElementById('errorBannerText');
+                        if (banner && bannerText) {
+                            bannerText.textContent = data.message;
+                            banner.classList.remove('hidden');
+                        }
+                        document.getElementById('formPreview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        if (btn) { btn.disabled = false; btn.textContent = 'Submit'; }
+                        return;
+                    }
+                } catch (err) {}
+            }
+            if (xhr.status >= 400) {
+                errEl.textContent = 'Something went wrong. Please try again or contact support.';
+                errEl.classList.remove('hidden');
+                if (btn) { btn.disabled = false; btn.textContent = 'Submit'; }
+                return;
+            }
+            window.location.href = xhr.responseURL || 'register.html';
+        };
+        xhr.onerror = function() {
+            errEl.textContent = 'Network error. Please check your connection and try again.';
+            errEl.classList.remove('hidden');
+            if (btn) { btn.disabled = false; btn.textContent = 'Submit'; }
+        };
+        xhr.send(formData);
     });
 
     // Updated function to handle logic for Special Athletes, Intern, Visitor

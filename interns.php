@@ -151,6 +151,7 @@ $cap_per_batch = 50;
                         if ($selected_batch !== null) $export_params['batch'] = $selected_batch;
                         $export_qs = $export_params ? '?' . http_build_query($export_params) : '';
                         ?>
+                        <input type="text" id="internNameSearch" placeholder="Search by name..." class="bg-gray-700 border border-gray-600 text-white px-4 py-2 rounded-lg min-w-[180px] focus:border-yellow-500 outline-none placeholder-gray-500" autocomplete="off">
                         <a href="export_interns_names.php<?php echo $export_qs; ?>" class="inline-flex items-center gap-2 bg-green-600 hover:bg-green-500 text-white px-4 py-2 rounded-lg font-medium transition text-sm">📥 Export Excel (Names)</a>
                         <label for="collegeFilter" class="text-gray-400 text-sm">College</label>
                         <select id="collegeFilter" class="bg-gray-700 border border-gray-600 text-white px-4 py-2 rounded-lg min-w-[200px] focus:border-yellow-500 outline-none">
@@ -201,7 +202,7 @@ $cap_per_batch = 50;
                                     $adm_avatar = $photo_path
                                         ? "<span class='inline-flex items-center gap-2'><span class='w-10 h-10 rounded-full bg-gray-700 border border-gray-600 overflow-hidden flex-shrink-0 relative inline-flex'><img src='" . htmlspecialchars($photo_path, ENT_QUOTES) . "' alt='' class='w-full h-full object-cover' onerror=\"this.style.display='none'; this.nextElementSibling.style.display='flex';\" /><span class='absolute inset-0 rounded-full bg-gray-700 flex items-center justify-center text-sm font-bold text-gray-400' style='display:none'>" . htmlspecialchars($adm_initial) . "</span></span>" . htmlspecialchars($row['full_name']) . "</span>"
                                         : "<span class='inline-flex items-center gap-2'><span class='w-10 h-10 rounded-full bg-gray-700 border border-gray-600 flex items-center justify-center text-sm font-bold text-gray-400 flex-shrink-0'>" . htmlspecialchars($adm_initial) . "</span>" . htmlspecialchars($row['full_name']) . "</span>";
-                                    echo "<tr class='hover:bg-gray-700/50 transition'>";
+                                    echo "<tr class='hover:bg-gray-700/50 transition intern-row' data-search-name='" . htmlspecialchars(strtolower($row['full_name'] ?? ''), ENT_QUOTES) . "'>";
                                     echo "<td class='p-4 font-medium text-white'>" . ($batch_num ? 'Batch ' . $batch_num : '—') . "</td>";
                                     echo "<td class='p-4 font-mono text-yellow-400'>" . htmlspecialchars($row['batch_code'] ?? '—') . "</td>";
                                     echo "<td class='p-4 font-bold'><a href='view_profile.php?id=" . (int)$row['id'] . "' class='block text-white hover:text-blue-400 transition'>" . $adm_avatar . "</a></td>";
@@ -230,6 +231,18 @@ document.getElementById('collegeFilter').addEventListener('change', function() {
     var val = this.value;
     window.location = val ? ('interns.php?college=' + encodeURIComponent(val)) : 'interns.php';
 });
+(function() {
+    var searchEl = document.getElementById('internNameSearch');
+    var rows = document.querySelectorAll('.intern-row');
+    if (!searchEl || !rows.length) return;
+    searchEl.addEventListener('input', function() {
+        var q = (this.value || '').trim().toLowerCase();
+        rows.forEach(function(tr) {
+            var name = (tr.getAttribute('data-search-name') || '');
+            tr.style.display = (q === '' || name.indexOf(q) !== -1) ? '' : 'none';
+        });
+    });
+})();
 </script>
 </body>
 </html>
