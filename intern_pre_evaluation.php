@@ -85,12 +85,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $submission === null) {
             $ins->bind_param("issssssssssssssssssssssi", $reg_id, $q[1],$q[2],$q[3],$q[4],$q[5],$q[6],$q[7],$q[8],$q[9],$q[10],$q[11],$q[12],$q[13],$q[14],$q[15],$q[16],$q[17],$q[18],$q[19],$q[20], $q21, $q22, $marks);
             if ($ins->execute()) {
                 $ins->close();
-                $conn->close();
-                header("Location: intern_pre_evaluation.php?submitted=1");
-                exit;
+                // Show results in the same request instead of redirecting, so session is not lost
+                // (redirect after timer auto-submit could hit expired session and log the user out)
+                $res = $conn->query("SELECT * FROM intern_pre_evaluation WHERE registration_id = " . (int)$reg_id . " LIMIT 1");
+                if ($res && $res->num_rows > 0) {
+                    $submission = $res->fetch_assoc();
+                }
+                // fall through to render results; do not redirect
+            } else {
+                $ins->close();
+                $err[] = 'Could not save. Please try again.';
             }
-            $ins->close();
-            $err[] = 'Could not save. Please try again.';
         } else {
             $err[] = 'Database error. Please ensure the pre-evaluation table exists.';
         }
@@ -291,16 +296,13 @@ $show_form = ($submission === null);
             return pad(m) + ':' + pad(s);
         }
 
-        function disableForm() {
+        function doAutoSubmit() {
             if (submittedByTimer) return;
             submittedByTimer = true;
             if (timerId) clearInterval(timerId);
             timerId = null;
-            form.querySelectorAll('input, textarea, button').forEach(function(el) { el.disabled = true; });
-        }
-
-        function doAutoSubmit() {
-            disableForm();
+            // Do NOT disable form fields before submit: disabled fields are not sent in POST,
+            // which would cause the server to receive no answers and save total_marks = 0.
             var input = document.createElement('input');
             input.type = 'hidden';
             input.name = 'auto_submit';

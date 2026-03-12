@@ -21,8 +21,50 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['delete_user_id'])) {
     $success_msg = "Intern user removed.";
 }
 
-$interns_list = $conn->query("SELECT u.id, u.username, u.created_at, u.registration_id, r.full_name, r.photo_path FROM users u LEFT JOIN registrations r ON r.id = u.registration_id AND LOWER(TRIM(COALESCE(r.category,''))) = 'intern' WHERE u.role = 'Interns' ORDER BY u.created_at DESC");
-$intern_count = $interns_list ? $interns_list->num_rows : 0;
+$interns_list = $conn->query("SELECT u.id, u.username, u.created_at, u.registration_id, r.full_name, r.photo_path, r.email FROM users u LEFT JOIN registrations r ON r.id = u.registration_id WHERE u.role = 'Interns' ORDER BY u.created_at DESC");
+
+// Build list and resolve names: when full_name is empty, try registration by id from username (INT00123 -> id 123)
+$intern_rows = [];
+if ($interns_list && $interns_list->num_rows > 0) {
+    $need_fallback_ids = [];
+    while ($row = $interns_list->fetch_assoc()) {
+        $intern_rows[] = $row;
+        $fn = trim($row['full_name'] ?? '');
+        if ($fn === '' && preg_match('/^INT(\d+)$/i', trim($row['username'] ?? ''), $m)) {
+            $need_fallback_ids[(int)$m[1]] = true;
+        }
+    }
+    if (!empty($need_fallback_ids)) {
+        $ids = array_keys($need_fallback_ids);
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $conn->prepare("SELECT id, full_name, photo_path, email FROM registrations WHERE id IN ($placeholders)");
+        if ($stmt) {
+            $types = str_repeat('i', count($ids));
+            $stmt->bind_param($types, ...$ids);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            $fallback_by_id = [];
+            while ($r = $res->fetch_assoc()) $fallback_by_id[(int)$r['id']] = $r;
+            $stmt->close();
+            foreach ($intern_rows as &$ir) {
+                $fn = trim($ir['full_name'] ?? '');
+                if ($fn === '' && preg_match('/^INT(\d+)$/i', trim($ir['username'] ?? ''), $m)) {
+                    $fid = (int)$m[1];
+                    if (isset($fallback_by_id[$fid])) {
+                        $ir['full_name'] = $fallback_by_id[$fid]['full_name'] ?? '';
+                        if (empty($ir['photo_path']) && !empty($fallback_by_id[$fid]['photo_path'])) {
+                            $ir['photo_path'] = $fallback_by_id[$fid]['photo_path'];
+                        }
+                        if (empty($ir['email']) && !empty($fallback_by_id[$fid]['email'])) {
+                            $ir['email'] = $fallback_by_id[$fid]['email'];
+                        }
+                    }
+                }
+            }
+            unset($ir);
+        }
+    }
+}
 
 $batch_counts = [];
 $cap_per_batch = 50;
@@ -85,10 +127,6 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
 
             <div class="mb-6 flex flex-wrap items-center gap-4">
                 <div class="bg-gray-800 border border-gray-700 px-6 py-3 rounded-xl">
-                    <span class="text-gray-400 text-sm">Total Intern users</span>
-                    <span class="text-2xl font-bold text-yellow-400 ml-2"><?php echo (int)$intern_count; ?></span>
-                </div>
-                <div class="bg-gray-800 border border-gray-700 px-6 py-3 rounded-xl">
                     <span class="text-gray-400 text-sm">Intern registrations</span>
                     <span class="text-2xl font-bold text-white ml-2"><?php echo (int)$intern_reg_count; ?></span>
                 </div>
@@ -109,6 +147,10 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
             <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                 <div class="p-6 border-b border-gray-700">
                     <h2 class="text-lg font-bold">Intern Users</h2>
+                    <div class="mt-3">
+                        <label class="sr-only" for="saInternSearch">Search intern users</label>
+                        <input type="text" id="saInternSearch" placeholder="Search by name or username..." class="bg-gray-700 border border-gray-600 text-white rounded-lg px-3 py-2 text-sm w-72 max-w-full focus:border-purple-500 outline-none placeholder-gray-500">
+                    </div>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
@@ -123,12 +165,18 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                         </thead>
                         <tbody class="divide-y divide-gray-700 text-sm">
                             <?php
-                            if ($interns_list && $interns_list->num_rows > 0) {
+                            if (!empty($intern_rows)) {
                                 $sl = 0;
-                                while ($row = $interns_list->fetch_assoc()) {
+                                foreach ($intern_rows as $row) {
                                     $sl++;
-                                    $display_name = trim($row['full_name'] ?? '') !== '' ? $row['full_name'] : $row['username'];
+                                    $fn = trim($row['full_name'] ?? '');
+                                    $display_name = $fn !== '' ? $row['full_name'] : (trim($row['email'] ?? '') !== '' ? $row['email'] : $row['username']);
+                                    $display_name = trim($display_name);
+                                    if ($display_name === '') $display_name = $row['username'];
                                     $reg_id = (int)($row['registration_id'] ?? 0);
+                                    if ($reg_id <= 0 && preg_match('/^INT(\d+)$/i', trim($row['username'] ?? ''), $m)) {
+                                        $reg_id = (int)$m[1];
+                                    }
                                     $name_cell = $reg_id > 0
                                         ? "<a href='specialist_intern_view.php?id=" . $reg_id . "' class='text-white hover:text-purple-400 underline underline-offset-2 transition'>" . htmlspecialchars($display_name) . "</a>"
                                         : htmlspecialchars($display_name);
@@ -137,7 +185,8 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                                     $sa_avatar = $sa_photo
                                         ? "<div class='w-10 h-10 rounded-full bg-gray-700 border border-gray-600 overflow-hidden flex-shrink-0 relative'><img src='" . htmlspecialchars($sa_photo, ENT_QUOTES) . "' alt='' class='w-full h-full object-cover' onerror=\"this.style.display='none'; this.nextElementSibling.style.display='flex';\" /><span class='absolute inset-0 rounded-full bg-gray-700 flex items-center justify-center text-sm font-bold text-gray-400' style='display:none'>" . htmlspecialchars($sa_initial) . "</span></div>"
                                         : "<div class='w-10 h-10 rounded-full bg-gray-700 border border-gray-600 flex items-center justify-center text-sm font-bold text-gray-400'>" . htmlspecialchars($sa_initial) . "</div>";
-                                    echo "<tr class='hover:bg-gray-700/50 transition'>";
+                                    $search_text = strtolower($display_name . ' ' . ($row['username'] ?? '') . ' ' . date('M j, Y g:i A', strtotime($row['created_at'])));
+                                    echo "<tr class='hover:bg-gray-700/50 transition sa-intern-row' data-search='" . htmlspecialchars($search_text, ENT_QUOTES) . "'>";
                                     echo "<td class='p-4 text-gray-400 font-medium'>" . $sl . "</td>";
                                     echo "<td class='p-4'>" . $sa_avatar . "</td>";
                                     echo "<td class='p-4 font-medium text-white'>" . $name_cell . "</td>";
@@ -150,8 +199,9 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                                     echo "</td>";
                                     echo "</tr>";
                                 }
+                                echo "<tr id='saNoMatchRow' class='hidden'><td colspan='5' class='p-8 text-center text-gray-500'>No matching intern users.</td></tr>";
                             } else {
-                                echo "<tr><td colspan='5' class='p-8 text-center text-gray-500'>No Intern users yet. They appear here when created via registration or from the Dashboard.</td></tr>";
+                                echo "<tr id='saNoInternsRow'><td colspan='5' class='p-8 text-center text-gray-500'>No Intern users yet. They appear here when created via registration or from the Dashboard.</td></tr>";
                             }
                             ?>
                         </tbody>
@@ -160,6 +210,26 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
             </div>
         </div>
     </main>
+    <script>
+    (function() {
+        var searchEl = document.getElementById('saInternSearch');
+        var rows = document.querySelectorAll('.sa-intern-row');
+        var noMatchRow = document.getElementById('saNoMatchRow');
+        if (searchEl && rows.length > 0) {
+            searchEl.addEventListener('input', function() {
+                var q = (this.value || '').trim().toLowerCase();
+                var visible = 0;
+                rows.forEach(function(tr) {
+                    var text = (tr.getAttribute('data-search') || '');
+                    var show = q === '' || text.indexOf(q) !== -1;
+                    tr.style.display = show ? '' : 'none';
+                    if (show) visible++;
+                });
+                if (noMatchRow) noMatchRow.classList.toggle('hidden', visible > 0 || q === '');
+            });
+        }
+    })();
+    </script>
 </body>
 </html>
 <?php if (isset($conn)) $conn->close(); ?>

@@ -1,6 +1,11 @@
 <?php
 session_start();
 
+header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+header("Cache-Control: post-check=0, pre-check=0", false);
+header("Pragma: no-cache");
+header("Expires: 0");
+
 if (!isset($_SESSION['is_logged_in'])) {
     header("Location: login.html");
     exit;
@@ -77,6 +82,12 @@ if ($has_batch_assessments) {
 }
 
 require_once __DIR__ . '/includes/internship_holidays_helper.php';
+// Resolve program start date for each intern (batch-link batches use batch_start_dates; else reg_date)
+foreach ($interns as &$i) {
+    $i['program_start_date'] = get_intern_program_start_date($conn, $i['batch_code'] ?? null, $i['reg_date'] ?? date('Y-m-d'));
+}
+unset($i);
+
 $dashboard_url = ($role === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashboard.php';
 $conn->close();
 ?>
@@ -104,6 +115,7 @@ $conn->close();
         </div>
         <nav class="p-4 space-y-2 flex-1">
             <a href="internship_coordinator.php" class="block px-4 py-3 bg-amber-600/20 border border-amber-500/50 text-amber-400 rounded-lg font-medium transition">🎓 Internship Coordinator</a>
+            <a href="batch_link.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🔗 Batch Link</a>
             <a href="manage_holidays.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Manage Holidays</a>
             <a href="manage_colleges.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏫 College</a>
             <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">← Back to Dashboard</a>
@@ -124,6 +136,10 @@ $conn->close();
                 <div class="p-4 border-b border-gray-700">
                     <h2 class="text-lg font-bold text-white">All Interns</h2>
                     <p class="text-gray-500 text-sm mt-1">Certificate can be issued after 24 working days (excluding Sundays). Coordinator-declared holidays are part of the 24 days. Certificate is sent by email.</p>
+                    <div class="mt-3">
+                        <label class="sr-only" for="coordInternSearch">Search interns</label>
+                        <input type="text" id="coordInternSearch" placeholder="Search by name, email, or phone..." class="bg-gray-700 border border-gray-600 text-white rounded-lg px-3 py-2 text-sm w-72 max-w-full focus:border-amber-500 outline-none placeholder-gray-500">
+                    </div>
                 </div>
                 <div class="overflow-x-auto max-h-[calc(100vh-16rem)] overflow-y-auto">
                     <table class="w-full text-left text-sm border-collapse">
@@ -142,7 +158,7 @@ $conn->close();
                             <?php foreach ($interns as $idx => $i):
                                 $sl = $idx + 1;
                                 $rid = (int)$i['id'];
-                                $progress = get_intern_progress_excluding_sundays_only($i['reg_date']);
+                                $progress = get_intern_progress_excluding_sundays_only($i['program_start_date']);
                                 $total_days = $progress['total_days'];
                                 $day_display = min($progress['days_elapsed'], $total_days);
                                 $cert_done = !empty($i['certificate_issued']);
@@ -152,7 +168,7 @@ $conn->close();
                                 $weekly_status = $has_batch_assessments && $batch_code !== '' ? ($batch_status[$batch_code] ?? '—') : '—';
                                 $pre_marks = isset($i['pre_eval_marks']) && $i['pre_eval_marks'] !== null ? (int)$i['pre_eval_marks'] . ' / 20' : '—';
                             ?>
-                            <tr class="hover:bg-gray-700/30">
+                            <tr class="hover:bg-gray-700/30 coord-intern-row" data-search="<?php echo htmlspecialchars(strtolower(($i['full_name'] ?? '') . ' ' . ($i['email'] ?? '') . ' ' . ($i['phone'] ?? '')), ENT_QUOTES); ?>">
                                 <td class="p-3 text-gray-400 font-medium"><?php echo $sl; ?></td>
                                 <td class="p-3">
                                     <span class="font-medium text-white"><?php echo htmlspecialchars($i['full_name']); ?></span>
@@ -175,7 +191,10 @@ $conn->close();
                             </tr>
                             <?php endforeach; ?>
                             <?php if (empty($interns)): ?>
-                            <tr><td colspan="7" class="p-8 text-center text-gray-500">No interns registered yet.</td></tr>
+                            <tr id="coordNoInternsRow"><td colspan="7" class="p-8 text-center text-gray-500">No interns registered yet.</td></tr>
+                            <?php endif; ?>
+                            <?php if (!empty($interns)): ?>
+                            <tr id="coordNoMatchRow" class="hidden"><td colspan="7" class="p-8 text-center text-gray-500">No matching interns.</td></tr>
                             <?php endif; ?>
                         </tbody>
                     </table>
@@ -185,6 +204,22 @@ $conn->close();
     </main>
     <script>
     (function() {
+        var searchEl = document.getElementById('coordInternSearch');
+        var rows = document.querySelectorAll('.coord-intern-row');
+        var noMatchRow = document.getElementById('coordNoMatchRow');
+        if (searchEl && rows.length > 0) {
+            searchEl.addEventListener('input', function() {
+                var q = (this.value || '').trim().toLowerCase();
+                var visible = 0;
+                rows.forEach(function(tr) {
+                    var text = (tr.getAttribute('data-search') || '');
+                    var show = q === '' || text.indexOf(q) !== -1;
+                    tr.style.display = show ? '' : 'none';
+                    if (show) visible++;
+                });
+                if (noMatchRow) noMatchRow.classList.toggle('hidden', visible > 0 || q === '');
+            });
+        }
         document.querySelectorAll('.issue-cert-btn').forEach(function(btn) {
             btn.addEventListener('click', function() {
                 var regId = this.getAttribute('data-reg-id');

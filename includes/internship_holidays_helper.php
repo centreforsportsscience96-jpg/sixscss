@@ -2,7 +2,33 @@
 /**
  * Helper for internship batch period and holiday-aware working days.
  * Uses 24-day period from batch MIN(reg_date); Sundays + internship_holidays = holidays.
+ * For batch-link batches (001/MM/YY), program start is from batch_start_dates when set.
  */
+
+/**
+ * Get the effective program start date for an intern (day 1 of 24).
+ * For batch-link batches (batch_code like 001/MM/YY), uses batch_start_dates if set; else reg_date.
+ * @param mysqli $conn
+ * @param string|null $batch_code e.g. 001/03/26 or 01/ABC/03/26
+ * @param string $reg_date Y-m-d
+ * @return string Y-m-d
+ */
+function get_intern_program_start_date($conn, $batch_code, $reg_date) {
+    if (empty($batch_code) || strlen($batch_code) !== 9 || substr_count($batch_code, '/') !== 2) {
+        return $reg_date;
+    }
+    $stmt = $conn->prepare("SELECT start_date FROM batch_start_dates WHERE batch_code = ? LIMIT 1");
+    if (!$stmt) return $reg_date;
+    $stmt->bind_param("s", $batch_code);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $row = $res ? $res->fetch_assoc() : null;
+    $stmt->close();
+    if ($row && !empty($row['start_date'])) {
+        return $row['start_date'];
+    }
+    return $reg_date;
+}
 
 /**
  * Returns per-batch: period_start, period_end, holiday_dates (array), total_working_days.

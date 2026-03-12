@@ -2,6 +2,11 @@
 session_start();
 date_default_timezone_set('Asia/Kolkata');
 
+header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+header("Cache-Control: post-check=0, pre-check=0", false);
+header("Pragma: no-cache");
+header("Expires: 0");
+
 if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Admin') {
     header('Location: login.html');
     exit;
@@ -106,7 +111,7 @@ $active_role = 'Admin';
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 max-w-2xl">
             <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 mb-6">
-                <p class="text-gray-400 text-sm uppercase tracking-wider">Today</p>
+                <p class="text-gray-400 text-sm uppercase tracking-wider font-semibold">TODAY</p>
                 <p class="text-xl font-bold text-white mt-1"><?php echo date('l, F j, Y', strtotime($today)); ?></p>
             </div>
 
@@ -123,7 +128,7 @@ $active_role = 'Admin';
                     <p class="text-amber-200/80 text-sm mt-2">Please return between 8:55 AM and 9:30 AM to mark your start of day.</p>
                 </div>
             <?php elseif ($show_start_ui && $can_mark_start): ?>
-                <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
+                <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 mb-6">
                     <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Mark Start of Day</h2>
                     <p class="text-gray-400 text-sm mb-4">Choose how you are starting today. You can only mark start once per day (between 8:55 AM and 9:30 AM).</p>
                     <div class="flex flex-wrap gap-3">
@@ -142,12 +147,21 @@ $active_role = 'Admin';
                     </div>
                     <div class="mt-4 pt-4 border-t border-gray-700">
                         <button type="button" id="btnSubmitStart" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-white font-medium rounded-xl transition">Save Start of Day</button>
+                        <p class="text-xs text-gray-500 mt-2">Saves to the database and displays in today's record below.</p>
+                    </div>
+                </div>
+                <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
+                    <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Today's record</h2>
+                    <p class="text-gray-400 text-sm mb-3">Save your start of day above. Your record for today will appear here.</p>
+                    <div class="space-y-2 text-sm text-gray-500">
+                        <p>Start: —</p>
+                        <p>End: —</p>
+                        <p>Status: —</p>
                     </div>
                 </div>
             <?php elseif ($today_record === null && !$can_mark_start && !$before_open && !$show_locked_absent): ?>
-                <!-- redundant guard -->
                 <div class="bg-amber-900/20 border border-amber-500/50 rounded-2xl p-6">
-                    <p class="text-amber-300 font-medium">Attendance marking opens at 8:55 AM.</p>
+                    <p class="text-amber-300 font-medium">Attendance marking opens at 8:55 AM and closes at 9:30 AM.</p>
                 </div>
             <?php elseif ($today_record !== null): ?>
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 mb-6">
@@ -160,6 +174,7 @@ $active_role = 'Admin';
                     <?php if (!$today_record['end_ts']): ?>
                     <div class="mt-6 pt-4 border-t border-gray-700">
                         <button type="button" id="btnEndOfDay" class="px-6 py-3 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded-xl transition">Mark End of Day</button>
+                        <p class="text-xs text-gray-500 mt-2">Saves and completes today's attendance.</p>
                     </div>
                     <?php else: ?>
                     <p class="text-gray-500 text-sm mt-4">You have completed today's attendance.</p>

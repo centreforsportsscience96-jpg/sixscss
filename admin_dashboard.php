@@ -3,6 +3,12 @@ ini_set('display_errors', 1);
 error_reporting(E_ALL);
 session_start();
 
+// Prevent browser caching so DB changes are always reflected on the dashboard
+header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+header("Cache-Control: post-check=0, pre-check=0", false);
+header("Pragma: no-cache");
+header("Expires: 0");
+
 // 1. SECURITY KICK-OUT: If they aren't logged in, send them to login.html
 if (!isset($_SESSION['is_logged_in'])) {
     header("Location: login.html");
@@ -187,6 +193,7 @@ $counsellor_staff_list = $conn->query("
                                 <th class="p-4 font-medium">Purpose/Sport</th>
                                 <th class="p-4 font-medium">Contact</th>
                                 <th class="p-4 font-medium">Date Registered</th>
+                                <th class="p-4 font-medium">Day & Slot</th>
                                 <th class="p-4 font-medium">Referred to</th>
                                 <th class="p-4 font-medium">Notes</th>
                                 <th class="p-4 font-medium text-right">Action</th>
@@ -220,6 +227,17 @@ $counsellor_staff_list = $conn->query("
                                     echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($row['phone']) . "</td>";
                                     echo "<td class='p-4 text-gray-400'>" . date('M j, Y g:i A', strtotime($row['reg_date'])) . "</td>";
 
+                                    $pref_date = $row['preferred_date'] ?? null;
+                                    $pref_slot = $row['preferred_time_slot'] ?? '';
+                                    $day_slot = '—';
+                                    if ($pref_date && $pref_date !== '0000-00-00') {
+                                        $day_name = date('l', strtotime($pref_date));
+                                        $day_slot = $day_name . ($pref_slot ? ' · ' . htmlspecialchars($pref_slot) : '');
+                                    } elseif ($pref_slot !== '') {
+                                        $day_slot = htmlspecialchars($pref_slot);
+                                    }
+                                    echo "<td class='p-4 text-gray-300'>" . $day_slot . "</td>";
+
                                     $referred_to = $row['referred_to_department'] ?? '';
                                     echo "<td class='p-4'><span class='text-cyan-300 font-medium'>" . htmlspecialchars($referred_to ?: '—') . "</span></td>";
                                     echo "<td class='p-4'><button type='button' onclick='openNotesModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-cyan-600 hover:bg-cyan-500 text-white px-3 py-2 rounded border border-cyan-600 text-xs transition'>Notes</button></td>";
@@ -250,7 +268,7 @@ $counsellor_staff_list = $conn->query("
                                     echo "</tr>";
                                 }
                             } else {
-                                echo "<tr><td colspan='8' class='p-8 text-center text-gray-500'>No walk-ins or registrations (excluding interns). View <a href='interns.php' class='text-yellow-400 hover:underline'>Interns</a> for intern listings.</td></tr>";
+                                echo "<tr><td colspan='9' class='p-8 text-center text-gray-500'>No walk-ins or registrations (excluding interns). View <a href='interns.php' class='text-yellow-400 hover:underline'>Interns</a> for intern listings.</td></tr>";
                             }
                             ?>
                         </tbody>
