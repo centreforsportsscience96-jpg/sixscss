@@ -67,8 +67,11 @@ foreach ($users as $u) {
 }
 if ($insert_absent) $insert_absent->close();
 
-// —— 7:00 PM rule: set end_ts = 19:00:00 for today's Present rows with end_ts NULL ——
-$end_time = $today . ' 19:00:00';
+// —— Default end time rule: set end_ts for today's Present rows with end_ts NULL (from attendance_rules when available) ——
+require_once __DIR__ . '/attendance_rules_config.php';
+$time_config = get_attendance_time_config($conn);
+$default_end_time = $time_config['default_end_time'];
+$end_time = $today . ' ' . $default_end_time;
 $upd = $conn->prepare("UPDATE staff_attendance SET end_ts = ?, updated_at = NOW() WHERE attendance_date = ? AND status = 'Present' AND end_ts IS NULL");
 if ($upd) {
     $upd->bind_param("ss", $end_time, $today);

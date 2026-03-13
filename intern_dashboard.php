@@ -6,6 +6,13 @@ if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Interns'
     exit;
 }
 
+// First time today: redirect to My Attendance; after they visit that page they can access the full dashboard
+$today = date('Y-m-d');
+if (($_SESSION['intern_attendance_visited_date'] ?? '') !== $today) {
+    header("Location: intern_attendance.php");
+    exit;
+}
+
 $reg_id = (int) ($_SESSION['registration_id'] ?? 0);
 $registration = null;
 
@@ -17,6 +24,10 @@ if ($reg_id) {
 
     $conn = new mysqli($servername, $username, $password, $dbname);
     if (!$conn->connect_error) {
+        $cr_idcard = $conn->query("SHOW COLUMNS FROM registrations LIKE 'id_card_path'");
+        if ($cr_idcard && $cr_idcard->num_rows === 0) {
+            $conn->query("ALTER TABLE registrations ADD COLUMN id_card_path VARCHAR(500) NULL DEFAULT NULL");
+        }
         $stmt = $conn->prepare("SELECT * FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");
         if ($stmt) {
             $stmt->bind_param("i", $reg_id);
@@ -56,7 +67,6 @@ if ($reg_id) {
         </div>
         <nav class="p-4 space-y-2 flex-1">
             <a href="intern_dashboard.php" class="block px-4 py-3 bg-yellow-600/20 border border-yellow-500/50 text-yellow-400 rounded-lg font-medium transition">🏠 Dashboard</a>
-            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
             <a href="intern_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
             <a href="intern_rules.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📜 Rules &amp; Regulations</a>
             <a href="intern_internship_program.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Internship Program</a>
@@ -89,6 +99,10 @@ if ($reg_id) {
             $batch_display = (isset($r['batch_number']) && $r['batch_number'] !== null && $r['batch_number'] !== '') ? 'Batch ' . (int)$r['batch_number'] : '—';
         ?>
                 <div class="max-w-4xl space-y-6">
+                    <?php
+                    $reg_date = isset($r['reg_date']) ? $r['reg_date'] : null;
+                    $valid_till = $reg_date ? date('M j, Y', strtotime($reg_date . ' +30 days')) : '—';
+                    ?>
                     <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 flex flex-col md:flex-row items-center gap-6">
                         <div class="w-20 h-20 rounded-full bg-yellow-600/20 border-2 border-yellow-500/50 flex items-center justify-center text-2xl font-bold text-yellow-400 overflow-hidden flex-shrink-0 relative">
                             <?php
@@ -105,7 +119,9 @@ if ($reg_id) {
                         <div class="flex-1 text-center md:text-left">
                             <h2 class="text-xl font-bold text-white"><?php echo htmlspecialchars($r['full_name'] ?? '—'); ?></h2>
                             <p class="text-yellow-400 font-medium mt-1"><?php echo htmlspecialchars($batch_display); ?></p>
-                            <p class="text-gray-500 text-sm mt-1"><?php echo htmlspecialchars($r['batch_code'] ?? '—'); ?> · Registered <?php echo isset($r['reg_date']) ? date('M j, Y', strtotime($r['reg_date'])) : '—'; ?></p>
+                            <p class="text-gray-500 text-sm mt-1"><?php echo htmlspecialchars($r['batch_code'] ?? '—'); ?> · Registered <?php echo $reg_date ? date('M j, Y', strtotime($reg_date)) : '—'; ?></p>
+                            <p class="text-gray-400 text-xs mt-1">Valid till <?php echo $valid_till; ?> (30 days from registration)</p>
+                            <a href="intern_edit_profile.php" class="inline-block mt-3 px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white text-sm font-medium rounded-lg transition">Edit profile</a>
                         </div>
                     </div>
 
@@ -138,6 +154,10 @@ if ($reg_id) {
                                 <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Degree Year</dt><dd class="text-white"><?php echo htmlspecialchars($r['degree_year'] ?? '—'); ?></dd></div>
                                 <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Batch</dt><dd class="text-yellow-400 font-medium"><?php echo htmlspecialchars($batch_display); ?></dd></div>
                                 <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Batch code</dt><dd class="text-white font-mono text-xs"><?php echo htmlspecialchars($r['batch_code'] ?? '&#8212;'); ?></dd></div>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Mode of Payment</dt><dd class="text-white"><?php echo htmlspecialchars($r['payment_mode'] ?? '—'); ?></dd></div>
+                                <?php if (!empty($r['utr_no']) && ($r['payment_mode'] ?? '') === 'Online payment'): ?>
+                                <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">UTR No.</dt><dd class="text-white font-mono"><?php echo htmlspecialchars($r['utr_no']); ?></dd></div>
+                                <?php endif; ?>
                                 <div class="pt-2 border-t border-gray-700">
                                     <dt class="text-gray-500 mb-2">Internship Coordinator</dt>
                                     <dd class="text-white"><?php echo htmlspecialchars($r['coord_name'] ?? '—'); ?></dd>
@@ -148,23 +168,6 @@ if ($reg_id) {
                             </dl>
                         </div>
                     </div>
-
-                    <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
-                        <h3 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Payment</h3>
-                        <dl class="space-y-2 text-sm">
-                            <div class="flex justify-between"><dt class="text-gray-500">Mode of Payment</dt><dd class="text-white"><?php echo htmlspecialchars($r['payment_mode'] ?? '—'); ?></dd></div>
-                            <?php if (!empty($r['utr_no']) && ($r['payment_mode'] ?? '') === 'Online payment'): ?>
-                            <div class="flex justify-between"><dt class="text-gray-500">UTR No.</dt><dd class="text-white font-mono"><?php echo htmlspecialchars($r['utr_no']); ?></dd></div>
-                            <?php endif; ?>
-                        </dl>
-                    </div>
-
-                    <?php if (!empty(trim($r['reason_for_internship'] ?? ''))): ?>
-                    <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
-                        <h3 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Reason for joining internship</h3>
-                        <p class="text-gray-300 whitespace-pre-wrap"><?php echo nl2br(htmlspecialchars($r['reason_for_internship'])); ?></p>
-                    </div>
-                    <?php endif; ?>
 
                     <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
                         <h3 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Documents</h3>
@@ -178,7 +181,15 @@ if ($reg_id) {
                                 echo '—';
                             }
                             ?></dd></div>
-                            <div class="flex justify-between"><dt class="text-gray-500">NOC</dt><dd class="text-white"><?php echo !empty($r['noc_path']) ? basename($r['noc_path']) : (!empty($r['noc_brought']) ? 'Brought along' : '—'); ?></dd></div>
+                            <?php
+                            $id_card_path = trim($r['id_card_path'] ?? '');
+                            if (!empty($id_card_path)):
+                            ?>
+                            <div class="flex justify-between items-center border-t border-gray-700/50 pt-2"><dt class="text-gray-500">ID Card</dt><dd class="text-white flex items-center gap-2">
+                                <a href="<?php echo htmlspecialchars($id_card_path); ?>" download class="inline-flex items-center gap-1 px-3 py-1.5 bg-yellow-600/30 hover:bg-yellow-600/50 text-yellow-400 rounded-lg text-sm font-medium transition">Download ID card</a>
+                            </dd></div>
+                            <?php endif; ?>
+                            <div class="flex justify-between border-t border-gray-700/50 pt-2"><dt class="text-gray-500">NOC</dt><dd class="text-white"><?php echo !empty($r['noc_path']) ? basename($r['noc_path']) : (!empty($r['noc_brought']) ? 'Brought along' : '—'); ?></dd></div>
                         </dl>
                     </div>
                 </div>

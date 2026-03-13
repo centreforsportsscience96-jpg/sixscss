@@ -23,25 +23,43 @@ $conn->query("CREATE TABLE IF NOT EXISTS users (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY unique_username_role (username, role)
 )");
+$cr = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'");
+if (!$cr || $cr->num_rows === 0) $conn->query("ALTER TABLE users ADD COLUMN department_id INT NULL");
 
 $success_msg = "";
 $error_msg = "";
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['create_user'])) {
     $new_username = trim($_POST['new_username'] ?? '');
     $new_password = $_POST['new_password'] ?? '';
-    $new_role = $_POST['new_role'] ?? '';
+    $new_role = trim($_POST['new_role'] ?? '');
     if (empty($new_username) || empty($new_password) || empty($new_role)) {
         $error_msg = "Please fill Username, Password, and Role.";
     } else {
         $hash = password_hash($new_password, PASSWORD_DEFAULT);
-        $stmt = $conn->prepare("INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)");
-        $stmt->bind_param("sss", $new_username, $hash, $new_role);
-        if ($stmt->execute()) {
-            $success_msg = "User '$new_username' created successfully as $new_role.";
+        $department_id = null;
+        if ($new_role === 'IT Support') {
+            $conn->query("CREATE TABLE IF NOT EXISTS departments (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
+            $dr = $conn->query("SELECT id FROM departments WHERE name = 'IT Support' LIMIT 1");
+            if ($dr && $dr->num_rows > 0) {
+                $department_id = (int)$dr->fetch_assoc()['id'];
+            } else {
+                $conn->query("INSERT INTO departments (name) VALUES ('IT Support')");
+                $department_id = (int)$conn->insert_id;
+            }
+        }
+        if ($department_id !== null) {
+            $stmt = $conn->prepare("INSERT INTO users (username, password_hash, role, department_id) VALUES (?, ?, ?, ?)");
+            $stmt->bind_param("sssi", $new_username, $hash, $new_role, $department_id);
+        } else {
+            $stmt = $conn->prepare("INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)");
+            $stmt->bind_param("sss", $new_username, $hash, $new_role);
+        }
+        if ($stmt && $stmt->execute()) {
+            $success_msg = "User '$new_username' created successfully as $new_role." . ($new_role === 'IT Support' ? ' They can log in and access the IT Control dashboard.' : '');
         } else {
             $error_msg = "Could not create user. Username may already exist for this role.";
         }
-        $stmt->close();
+        if ($stmt) $stmt->close();
     }
 }
 

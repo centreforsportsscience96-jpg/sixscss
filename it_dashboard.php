@@ -302,6 +302,7 @@ $roles_for_select = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Frontd
         <nav class="p-4 space-y-2 flex-1">
             <a href="it_joining_form.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📋 Joining Form</a>
             <a href="it_attendance.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📅 Attendance</a>
+            <a href="it_my_attendance.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📋 My Attendance</a>
             <button type="button" data-tab="users" class="it-tab w-full text-left px-4 py-3 rounded-lg font-medium transition bg-blue-600/20 border border-blue-500/50 text-blue-300">👥 User & Access</button>
             <button type="button" data-tab="logs" class="it-tab w-full text-left px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📋 System Logs</button>
             <button type="button" data-tab="packages" class="it-tab w-full text-left px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📦 Master Data</button>

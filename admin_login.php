@@ -169,7 +169,7 @@ if ($user && password_verify($password, $user['password_hash'])) {
     } else if ($role === 'Specialist') {
         header("Location: specialist_dashboard.php");
     } else if ($role === 'Interns') {
-        header("Location: intern_dashboard.php");
+        header("Location: intern_attendance.php");
     } else if ($role === 'Coach') {
         header("Location: coach_dashboard.php");
     } else if ($role === 'Athlete' || $role === 'Visitor') {

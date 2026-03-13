@@ -113,19 +113,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_specialist'])) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_department'])) {
     $dept_id = (int)($_POST['delete_department'] ?? 0);
     if ($dept_id > 0) {
-        $conn->query("UPDATE users SET department_id = NULL, is_hod = 0 WHERE department_id = $dept_id");
-        $conn->query("DELETE FROM departments WHERE id = $dept_id");
-        $success_msg = 'Department removed.';
+        $chk = $conn->query("SELECT name FROM departments WHERE id = $dept_id LIMIT 1");
+        if ($chk && $chk->num_rows > 0 && $chk->fetch_assoc()['name'] === 'IT Support') {
+            $error_msg = 'The IT Support department cannot be removed.';
+        } else {
+            $conn->query("UPDATE users SET department_id = NULL, is_hod = 0 WHERE department_id = $dept_id");
+            $conn->query("DELETE FROM departments WHERE id = $dept_id");
+            $success_msg = 'Department removed.';
+        }
     }
 }
 
-// Remove HOD or Specialist (delete user)
+// Remove HOD, Specialist, or IT Support user
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_dept_user_id'])) {
     $uid = (int)($_POST['delete_dept_user_id'] ?? 0);
     if ($uid > 0) {
-        $conn->query("DELETE FROM users WHERE id = $uid AND role = 'Specialist'");
+        $conn->query("DELETE FROM users WHERE id = $uid AND (role = 'Specialist' OR role = 'IT Support')");
         $success_msg = 'User removed.';
     }
+}
+
+// Ensure "IT Support" department exists (for IT Support role users; they are not Specialists)
+$it_dept_row = $conn->query("SELECT id FROM departments WHERE name = 'IT Support' LIMIT 1");
+if (!$it_dept_row || $it_dept_row->num_rows === 0) {
+    $conn->query("INSERT INTO departments (name) VALUES ('IT Support')");
+}
+$it_dept_row = $conn->query("SELECT id FROM departments WHERE name = 'IT Support' LIMIT 1");
+if ($it_dept_row && $it_dept_row->num_rows > 0) {
+    $it_dept_id = (int)$it_dept_row->fetch_assoc()['id'];
+    $conn->query("UPDATE users SET department_id = $it_dept_id WHERE role = 'IT Support' AND department_id IS NULL");
 }
 
 $departments = $conn->query("SELECT id, name, created_at FROM departments ORDER BY name");
@@ -139,10 +155,15 @@ if ($departments && $departments->num_rows > 0) {
 // For each department get HOD and Specialists (users with role=Specialist and this department_id)
 $hod_by_dept = [];
 $specialists_by_dept = [];
+$it_support_dept_id = null;
+$it_support_users = [];
 foreach ($dept_list as $d) {
     $did = (int)$d['id'];
     $hod_by_dept[$did] = null;
     $specialists_by_dept[$did] = [];
+    if ($d['name'] === 'IT Support') {
+        $it_support_dept_id = $did;
+    }
 }
 if (count($dept_list) > 0) {
     $ids = array_map(function ($x) { return $x['id']; }, $dept_list);
@@ -157,6 +178,13 @@ if (count($dept_list) > 0) {
                 $specialists_by_dept[$did][] = $u;
             }
         }
+    }
+}
+// IT Support users (role = IT Support; not Specialists) — show under IT Support department
+if ($it_support_dept_id !== null) {
+    $it_res = $conn->query("SELECT id, username, created_at FROM users WHERE role = 'IT Support' AND (department_id = $it_support_dept_id OR department_id IS NULL) ORDER BY username");
+    if ($it_res && $it_res->num_rows > 0) {
+        while ($row = $it_res->fetch_assoc()) $it_support_users[] = $row;
     }
 }
 
@@ -244,18 +272,46 @@ $conn->close();
             <div class="space-y-4">
                 <?php foreach ($dept_list as $dept):
                     $did = (int)$dept['id'];
+                    $is_it_support_dept = ($dept['name'] === 'IT Support');
                     $hod = $hod_by_dept[$did] ?? null;
                     $specialists = $specialists_by_dept[$did] ?? [];
                 ?>
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden">
                     <div class="p-4 flex justify-between items-center border-b border-gray-700/70">
                         <h3 class="text-lg font-bold text-white"><?php echo htmlspecialchars($dept['name']); ?></h3>
+                        <?php if (!$is_it_support_dept): ?>
                         <form method="post" class="inline" onsubmit="return confirm('Remove this department? HOD and Specialists will be unlinked.');">
                             <input type="hidden" name="delete_department" value="<?php echo $did; ?>">
                             <button type="submit" class="text-red-400 hover:text-red-300 text-sm">Remove department</button>
                         </form>
+                        <?php else: ?>
+                        <span class="text-slate-500 text-sm">IT Support users (not Specialists)</span>
+                        <?php endif; ?>
                     </div>
                     <div class="p-4 space-y-6">
+                    <?php if ($is_it_support_dept): ?>
+                        <!-- IT Support department: list IT Support users only; no HOD/Specialist -->
+                        <div>
+                            <h4 class="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-3">IT Support users</h4>
+                            <p class="text-gray-500 text-sm mb-3">Users with role <strong>IT Support</strong> created from the Super Admin Dashboard appear here. They log in and access the IT Control dashboard; they are not Specialists.</p>
+                            <?php if (empty($it_support_users)): ?>
+                            <p class="text-gray-500 text-sm p-3 bg-gray-900/30 rounded-lg border border-gray-700/50">No IT Support users yet. Create them from the Super Admin Dashboard (Create New User → Role: IT Support).</p>
+                            <?php else: ?>
+                            <ul class="space-y-2">
+                                <?php foreach ($it_support_users as $u): ?>
+                                <li class="flex items-center justify-between p-3 bg-gray-900/50 rounded-lg border border-gray-700/50 text-sm">
+                                    <span class="text-white font-medium"><?php echo htmlspecialchars($u['username']); ?></span>
+                                    <span class="text-gray-500 text-xs"><?php echo !empty($u['created_at']) ? date('M j, Y', strtotime($u['created_at'])) : ''; ?></span>
+                                    <form method="post" class="inline" onsubmit="return confirm('Remove this IT Support user?');">
+                                        <input type="hidden" name="delete_dept_user_id" value="<?php echo (int)$u['id']; ?>">
+                                        <button type="submit" class="text-red-400 hover:text-red-300 text-xs">Remove</button>
+                                    </form>
+                                </li>
+                                <?php endforeach; ?>
+                            </ul>
+                            <?php endif; ?>
+                        </div>
+                    <?php else: ?>
                         <!-- Step 2 (required): HOD / Consultant -->
                         <div>
                             <div class="flex items-center gap-2 mb-3">
@@ -325,6 +381,7 @@ $conn->close();
                             <p class="text-gray-500 text-sm p-3 bg-gray-900/30 rounded-lg border border-gray-700/50">Add an HOD/Consultant for this department first, then you can add Specialists.</p>
                             <?php endif; ?>
                         </div>
+                    <?php endif; ?>
                     </div>
                 </div>
                 <?php endforeach; ?>

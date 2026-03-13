@@ -54,22 +54,26 @@ if (!$tbl || $tbl->num_rows === 0) {
 $today = date('Y-m-d');
 $now = date('Y-m-d H:i:s');
 
-// Time window: only allow start between 8:55 and 9:30 (server time)
+require_once __DIR__ . '/attendance_rules_config.php';
+$time_config = get_attendance_time_config($conn);
+$open_minutes = $time_config['open_minutes'];
+$close_minutes = $time_config['close_minutes'];
+$open_display = $time_config['open_display'];
+$close_display = $time_config['close_display'];
+
 $hour = (int)date('G');
 $min = (int)date('i');
 $current_minutes = $hour * 60 + $min;
-$open_minutes = 8 * 60 + 55;   // 8:55 AM
-$close_minutes = 9 * 60 + 30;  // 9:30 AM
 
 if ($action === 'start') {
     if ($current_minutes < $open_minutes) {
         $conn->close();
-        echo json_encode(['ok' => false, 'message' => 'Attendance marking opens at 8:55 AM.']);
+        echo json_encode(['ok' => false, 'message' => 'Attendance marking opens at ' . $open_display . '.']);
         exit;
     }
     if ($current_minutes > $close_minutes) {
         $conn->close();
-        echo json_encode(['ok' => false, 'message' => 'You failed to mark attendance before 9:30 AM. You have been marked Absent for today.']);
+        echo json_encode(['ok' => false, 'message' => 'You failed to mark attendance before ' . $close_display . '. You have been marked Absent for today.']);
         exit;
     }
     $exists = $conn->prepare("SELECT id FROM staff_attendance WHERE user_id = ? AND attendance_date = ?");

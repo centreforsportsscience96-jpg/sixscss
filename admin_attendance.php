@@ -14,6 +14,7 @@ if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Admin') 
 
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $today = date('Y-m-d');
+$attendance_config = null;
 
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if ($conn->connect_error) {
@@ -47,15 +48,26 @@ if ($conn->connect_error) {
     } else {
         $today_record = null;
     }
+    require_once __DIR__ . '/attendance_rules_config.php';
+    $attendance_config = get_attendance_time_config($conn);
     $conn->close();
 }
 
-// Strict time rules (server time Asia/Kolkata)
+// Strict time rules (server time Asia/Kolkata) — from attendance rules when available
 $hour = (int)date('G');
 $min = (int)date('i');
 $current_minutes = $hour * 60 + $min;
-$open_minutes = 8 * 60 + 55;   // 8:55 AM
-$close_minutes = 9 * 60 + 30;  // 9:30 AM
+if (!empty($attendance_config)) {
+    $open_minutes = $attendance_config['open_minutes'];
+    $close_minutes = $attendance_config['close_minutes'];
+    $open_display = $attendance_config['open_display'];
+    $close_display = $attendance_config['close_display'];
+} else {
+    $open_minutes = 8 * 60 + 55;
+    $close_minutes = 9 * 60 + 30;
+    $open_display = '8:55 AM';
+    $close_display = '9:30 AM';
+}
 $before_open = $current_minutes < $open_minutes;
 $window_open = $current_minutes >= $open_minutes && $current_minutes <= $close_minutes;
 $after_close = $current_minutes > $close_minutes;
@@ -104,7 +116,7 @@ $active_role = 'Admin';
         <header class="bg-gray-800 border-b border-gray-700 p-6 flex justify-between items-center">
             <div>
                 <h1 class="text-2xl font-bold">My Attendance</h1>
-                <p class="text-gray-400 text-sm mt-1">Mark start and end of day. Attendance marking opens at 8:55 AM and closes at 9:30 AM.</p>
+                <p class="text-gray-400 text-sm mt-1">Mark start and end of day. Attendance marking opens at <?php echo htmlspecialchars($open_display); ?> and closes at <?php echo htmlspecialchars($close_display); ?>.</p>
             </div>
             <a href="admin_dashboard.php" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
         </header>
@@ -119,18 +131,18 @@ $active_role = 'Admin';
 
             <?php if ($show_locked_absent): ?>
                 <div class="bg-red-900/20 border border-red-500/50 rounded-2xl p-6">
-                    <p class="text-red-300 font-medium">You failed to mark attendance before 9:30 AM.</p>
+                    <p class="text-red-300 font-medium">You failed to mark attendance before <?php echo htmlspecialchars($close_display); ?>.</p>
                     <p class="text-red-200/80 text-sm mt-2">You have been marked Absent for today.</p>
                 </div>
             <?php elseif ($today_record === null && $before_open): ?>
                 <div class="bg-amber-900/20 border border-amber-500/50 rounded-2xl p-6">
-                    <p class="text-amber-300 font-medium">Attendance marking opens at 8:55 AM.</p>
-                    <p class="text-amber-200/80 text-sm mt-2">Please return between 8:55 AM and 9:30 AM to mark your start of day.</p>
+                    <p class="text-amber-300 font-medium">Attendance marking opens at <?php echo htmlspecialchars($open_display); ?>.</p>
+                    <p class="text-amber-200/80 text-sm mt-2">Please return between <?php echo htmlspecialchars($open_display); ?> and <?php echo htmlspecialchars($close_display); ?> to mark your start of day.</p>
                 </div>
             <?php elseif ($show_start_ui && $can_mark_start): ?>
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 mb-6">
                     <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Mark Start of Day</h2>
-                    <p class="text-gray-400 text-sm mb-4">Choose how you are starting today. You can only mark start once per day (between 8:55 AM and 9:30 AM).</p>
+                    <p class="text-gray-400 text-sm mb-4">Choose how you are starting today. You can only mark start once per day (between <?php echo htmlspecialchars($open_display); ?> and <?php echo htmlspecialchars($close_display); ?>).</p>
                     <div class="flex flex-wrap gap-3">
                         <button type="button" id="btnInOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-green-600/20 border-green-500 text-green-400 hover:bg-green-600/40">In Office</button>
                         <button type="button" id="btnOutOfOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-amber-600/20 border-amber-500 text-amber-400 hover:bg-amber-600/40">Out of Office</button>
@@ -162,7 +174,7 @@ $active_role = 'Admin';
                 </div>
             <?php elseif ($today_record === null && !$can_mark_start && !$before_open && !$show_locked_absent): ?>
                 <div class="bg-amber-900/20 border border-amber-500/50 rounded-2xl p-6">
-                    <p class="text-amber-300 font-medium">Attendance marking opens at 8:55 AM and closes at 9:30 AM.</p>
+                    <p class="text-amber-300 font-medium">Attendance marking opens at <?php echo htmlspecialchars($open_display); ?> and closes at <?php echo htmlspecialchars($close_display); ?>.</p>
                 </div>
             <?php elseif ($today_record !== null): ?>
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 mb-6">

@@ -21,7 +21,7 @@ if ($conn->connect_error) {
 }
 
 $intern = null;
-$stmt = $conn->prepare("SELECT id, full_name, batch_code FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");
+$stmt = $conn->prepare("SELECT id, full_name, batch_code, photo_path FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");
 if ($stmt) {
     $stmt->bind_param("i", $reg_id);
     $stmt->execute();
@@ -113,6 +113,21 @@ foreach ($weekly_tables as $wkey => $tname) {
 }
 
 $conn->close();
+
+$intern_photo_path = trim($intern['photo_path'] ?? '');
+$intern_photo_url = $intern_photo_path ? htmlspecialchars($intern_photo_path, ENT_QUOTES, 'UTF-8') : '';
+$intern_initial = strtoupper(substr($intern['full_name'] ?? '?', 0, 1));
+$intern_photo_html = '<div class="flex items-center gap-4 mb-4 p-3 rounded-xl bg-gray-700/50 border border-gray-600">';
+$intern_photo_html .= '<div class="relative w-16 h-16 rounded-full bg-gray-600 border-2 border-gray-500 flex items-center justify-center text-xl font-bold text-gray-400 overflow-hidden flex-shrink-0">';
+if ($intern_photo_url) {
+    $intern_photo_html .= '<img src="' . $intern_photo_url . '" alt="" class="w-full h-full object-cover" onerror="this.style.display=\'none\';var s=this.nextElementSibling;if(s)s.style.display=\'flex\';"><span class="absolute inset-0 rounded-full bg-gray-600 flex items-center justify-center text-xl font-bold text-gray-400" style="display:none">' . htmlspecialchars($intern_initial) . '</span>';
+} else {
+    $intern_photo_html .= '<span>' . htmlspecialchars($intern_initial) . '</span>';
+}
+$intern_photo_html .= '</div>';
+$intern_photo_html .= '<div><p class="font-semibold text-white">' . htmlspecialchars($intern['full_name'] ?? '') . '</p><p class="text-gray-400 text-sm">' . htmlspecialchars($intern['batch_code'] ?? '') . '</p></div>';
+$intern_photo_html .= '</div>';
+
 $active_role = 'Specialist';
 ?>
 <!DOCTYPE html>
@@ -179,6 +194,7 @@ $active_role = 'Specialist';
                 </a>
                 <?php endforeach; ?>
             </div>
+            
             <?php elseif ($type === 'weekly_1'): ?>
             <h2 class="text-lg font-bold text-yellow-400 mb-2">Sports Science – Weekly Intern Evaluation</h2>
             <?php
@@ -194,6 +210,7 @@ $active_role = 'Specialist';
                 <input type="hidden" name="registration_id" value="<?php echo $reg_id; ?>">
                 <div>
                     <h3 class="text-md font-semibold text-gray-200 mb-3">Intern Details</h3>
+                    <?php echo $intern_photo_html; ?>
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div>
                             <label class="block text-gray-400 text-sm mb-1">Intern Name</label>
@@ -289,6 +306,7 @@ $active_role = 'Specialist';
             </form>
             <div id="message" class="hidden mt-4 p-4 rounded-xl text-sm"></div>
             <?php endif; ?>
+            
             <?php elseif ($type === 'weekly_2'): ?>
             <h2 class="text-lg font-bold text-yellow-400 mb-2">Sports Physiotherapy – Weekly Intern Evaluation</h2>
             <?php
@@ -304,6 +322,7 @@ $active_role = 'Specialist';
                 <input type="hidden" name="registration_id" value="<?php echo $reg_id; ?>">
                 <div>
                     <h3 class="text-md font-semibold text-gray-200 mb-3">Intern Details</h3>
+                    <?php echo $intern_photo_html; ?>
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div>
                             <label class="block text-gray-400 text-sm mb-1">Intern Name</label>
@@ -399,15 +418,23 @@ $active_role = 'Specialist';
             </form>
             <div id="message" class="hidden mt-4 p-4 rounded-xl text-sm"></div>
             <?php endif; ?>
+            
             <?php elseif ($type === 'weekly_3'): ?>
             <h2 class="text-lg font-bold text-yellow-400 mb-2">Clinical Physiotherapy – Weekly Intern Evaluation</h2>
-            <?php if ($is_completed): ?>
-            <div class="mb-6 inline-flex items-center gap-2 px-4 py-2 bg-green-900/30 border border-green-500/50 text-green-400 rounded-xl">✓ Completed</div>
-            <?php endif; ?>
+            <?php
+            $cw = $completed_weeks['weekly_3'] ?? [];
+            if (!empty($cw)): ?>
+            <div class="mb-4 px-4 py-2 bg-amber-900/30 border border-amber-500/50 text-amber-200 rounded-xl text-sm">Completed for week(s): <?php echo implode(', ', $cw); ?> — these cannot be edited. Select only a week that is not yet completed below.</div>
+            <?php endif;
+            $available_weeks = array_diff([1, 2, 3, 4], $cw);
+            if (empty($available_weeks)): ?>
+            <div class="mb-6 p-4 bg-gray-800 border border-gray-700 rounded-2xl text-gray-300">All weeks (1–4) are completed for this assessment type. You cannot add or edit.</div>
+            <?php else: ?>
             <form id="clinicalPhysioForm" class="space-y-6 bg-gray-800 border border-gray-700 rounded-2xl p-6">
                 <input type="hidden" name="registration_id" value="<?php echo $reg_id; ?>">
                 <div>
                     <h3 class="text-md font-semibold text-gray-200 mb-3">Intern Details</h3>
+                    <?php echo $intern_photo_html; ?>
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div>
                             <label class="block text-gray-400 text-sm mb-1">Intern Name</label>
@@ -415,7 +442,10 @@ $active_role = 'Specialist';
                         </div>
                         <div>
                             <label class="block text-gray-400 text-sm mb-1">Week Number</label>
-                            <input type="text" name="week_number" placeholder="e.g. 1" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <select name="week_number" required class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                                <option value="">— Select week —</option>
+                                <?php foreach ($available_weeks as $w): ?><option value="<?php echo $w; ?>">Week <?php echo $w; ?></option><?php endforeach; ?>
+                            </select>
                         </div>
                         <div>
                             <label class="block text-gray-400 text-sm mb-1">Mentor Name</label>
@@ -500,6 +530,7 @@ $active_role = 'Specialist';
             </form>
             <div id="message" class="hidden mt-4 p-4 rounded-xl text-sm"></div>
             <?php endif; ?>
+            
             <?php elseif ($type === 'weekly_4'): ?>
             <h2 class="text-lg font-bold text-yellow-400 mb-2">Strength & Conditioning (SnC) – Weekly Intern Evaluation</h2>
             <?php
@@ -515,6 +546,7 @@ $active_role = 'Specialist';
                 <input type="hidden" name="registration_id" value="<?php echo $reg_id; ?>">
                 <div>
                     <h3 class="text-md font-semibold text-gray-200 mb-3">Intern Details</h3>
+                    <?php echo $intern_photo_html; ?>
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div>
                             <label class="block text-gray-400 text-sm mb-1">Intern Name</label>
@@ -610,6 +642,7 @@ $active_role = 'Specialist';
             </form>
             <div id="message" class="hidden mt-4 p-4 rounded-xl text-sm"></div>
             <?php endif; ?>
+            
             <?php else: ?>
             <h2 class="text-lg font-bold text-yellow-400 mb-4"><?php echo htmlspecialchars($assessment_types[$type]); ?></h2>
             <?php if ($is_completed): ?>

@@ -6,6 +6,12 @@ if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Interns'
     exit;
 }
 
+$today = date('Y-m-d');
+if (($_SESSION['intern_attendance_visited_date'] ?? '') !== $today) {
+    header("Location: intern_attendance.php");
+    exit;
+}
+
 $reg_id = (int)($_SESSION['registration_id'] ?? 0);
 $registration = null;
 $success_msg = '';
@@ -19,12 +25,56 @@ $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 
 if ($reg_id > 0) {
-    $stmt = $conn->prepare("SELECT noc_path, noc_brought FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");
+    $cr_idcard = $conn->query("SHOW COLUMNS FROM registrations LIKE 'id_card_path'");
+    if ($cr_idcard && $cr_idcard->num_rows === 0) {
+        $conn->query("ALTER TABLE registrations ADD COLUMN id_card_path VARCHAR(500) NULL DEFAULT NULL");
+    }
+    $stmt = $conn->prepare("SELECT noc_path, noc_brought, id_card_path FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");
     $stmt->bind_param("i", $reg_id);
     $stmt->execute();
     $res = $stmt->get_result();
     if ($res && $row = $res->fetch_assoc()) $registration = $row;
     $stmt->close();
+}
+
+// Handle ID card upload (2nd uploaded image)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['id_card_document']) && $reg_id > 0) {
+    $file = $_FILES['id_card_document'];
+    $max_size = 2 * 1024 * 1024; // 2 MB
+    $allowed_types = ['image/jpeg', 'image/jpg', 'image/png'];
+    $allowed_ext = ['jpg', 'jpeg', 'png'];
+
+    if ($file['error'] !== UPLOAD_ERR_OK) {
+        $error_msg = 'Please select an image for the ID card.';
+    } elseif (($file['size'] ?? 0) > $max_size) {
+        $error_msg = 'ID card image must be 2 MB or less.';
+    } else {
+        $mime = $file['type'] ?? '';
+        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+        if (!in_array($mime, $allowed_types, true) || !in_array($ext, $allowed_ext, true)) {
+            $error_msg = 'Only JPEG and PNG images are allowed for the ID card.';
+        } else {
+            $upload_dir = __DIR__ . '/uploads/interns/';
+            if (!is_dir($upload_dir)) mkdir($upload_dir, 0755, true);
+            $save_ext = ($mime === 'image/png') ? 'png' : 'jpg';
+            $filename = $reg_id . '_id_card.' . $save_ext;
+            $path = $upload_dir . $filename;
+            if (move_uploaded_file($file['tmp_name'], $path)) {
+                $id_card_path_rel = 'uploads/interns/' . $filename;
+                $upd = $conn->prepare("UPDATE registrations SET id_card_path = ? WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");
+                $upd->bind_param("si", $id_card_path_rel, $reg_id);
+                if ($upd->execute()) {
+                    $success_msg = 'ID card image uploaded successfully. You can download it from your Dashboard.';
+                    $registration = array_merge($registration ?? [], ['id_card_path' => $id_card_path_rel]);
+                } else {
+                    $error_msg = 'Upload saved but database update failed.';
+                }
+                $upd->close();
+            } else {
+                $error_msg = 'Could not save the ID card file. Please try again.';
+            }
+        }
+    }
 }
 
 // Handle NOC upload
@@ -55,7 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['noc_document']) && $
                 $upd->bind_param("si", $noc_path_rel, $reg_id);
                 if ($upd->execute()) {
                     $success_msg = 'NOC document uploaded successfully. It is visible to Front Desk and Specialists.';
-                    $registration = ['noc_path' => $noc_path_rel, 'noc_brought' => $registration['noc_brought'] ?? 0];
+                    $registration = array_merge($registration ?? [], ['noc_path' => $noc_path_rel, 'noc_brought' => $registration['noc_brought'] ?? 0]);
                 } else {
                     $error_msg = 'Upload saved but database update failed.';
                 }
@@ -68,8 +118,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['noc_document']) && $
 }
 
 // Read current state after possible update
-if ($reg_id > 0 && !$registration) {
-    $stmt = $conn->prepare("SELECT noc_path, noc_brought FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");
+if ($reg_id > 0) {
+    $stmt = $conn->prepare("SELECT noc_path, noc_brought, id_card_path FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");
     $stmt->bind_param("i", $reg_id);
     $stmt->execute();
     $res = $stmt->get_result();
@@ -81,6 +131,7 @@ $conn->close();
 
 $has_noc = !empty($registration['noc_path']);
 $noc_brought = !empty($registration['noc_brought']);
+$has_id_card = !empty($registration['id_card_path']);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -129,7 +180,7 @@ $noc_brought = !empty($registration['noc_brought']);
         <div class="flex-1 overflow-y-auto p-6 md:p-8 max-w-2xl">
             <div class="mb-6">
                 <h1 class="text-2xl font-bold text-white">Upload Documents</h1>
-                <p class="text-gray-400 text-sm mt-1">Upload your NOC document. It will be linked to your registration and visible to Front Desk and Specialists.</p>
+                <p class="text-gray-400 text-sm mt-1">Upload your NOC and ID card image. The ID card is the second upload and can be downloaded from your Dashboard.</p>
             </div>
 
             <?php if ($success_msg): ?>
@@ -160,6 +211,28 @@ $noc_brought = !empty($registration['noc_brought']);
                             <input type="file" name="noc_document" accept=".jpeg,.jpg,.pdf,image/jpeg,application/pdf" required class="w-full text-sm text-gray-400 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-yellow-600/30 file:text-yellow-400 file:font-medium">
                         </div>
                         <button type="submit" class="bg-yellow-600 hover:bg-yellow-500 text-gray-900 font-bold px-6 py-3 rounded-lg transition">Upload NOC</button>
+                    </form>
+                </div>
+
+                <div class="border-t border-gray-700 pt-6 mt-6">
+                    <h2 class="text-lg font-bold border-b border-gray-700 pb-2 mb-4">ID Card Image</h2>
+                    <p class="text-gray-400 text-sm mb-4">Upload your intern ID card image (JPEG or PNG, max 2 MB). This will appear on your Dashboard with a download option and is valid for 30 days from registration.</p>
+
+                    <?php if (!empty($has_id_card)): ?>
+                    <div class="mb-4 p-4 bg-gray-900/50 rounded-lg flex items-center justify-between">
+                        <span class="text-green-400">Current ID card: <?php echo htmlspecialchars(basename($registration['id_card_path'])); ?></span>
+                        <a href="<?php echo htmlspecialchars($registration['id_card_path']); ?>" download class="text-yellow-400 hover:underline text-sm font-medium">Download</a>
+                    </div>
+                    <p class="text-gray-500 text-xs mb-4">Upload a new image to replace the existing one.</p>
+                    <?php endif; ?>
+
+                    <form method="post" enctype="multipart/form-data" class="space-y-4">
+                        <input type="hidden" name="id_card_upload" value="1">
+                        <div>
+                            <label class="block text-sm text-gray-400 mb-2">Choose ID card image (JPEG or PNG, max 2 MB)</label>
+                            <input type="file" name="id_card_document" accept=".jpeg,.jpg,.png,image/jpeg,image/png" required class="w-full text-sm text-gray-400 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-yellow-600/30 file:text-yellow-400 file:font-medium">
+                        </div>
+                        <button type="submit" class="bg-yellow-600 hover:bg-yellow-500 text-gray-900 font-bold px-6 py-3 rounded-lg transition">Upload ID Card</button>
                     </form>
                 </div>
             </div>

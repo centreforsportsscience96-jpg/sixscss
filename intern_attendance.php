@@ -13,9 +13,13 @@ if ($registration_id <= 0) {
     exit;
 }
 
+// Mark that intern has visited My Attendance today (so they can access rest of dashboard even if they don't mark within time limit)
+$_SESSION['intern_attendance_visited_date'] = date('Y-m-d');
+
 $today = date('Y-m-d');
 $today_record = null;
 $today_log = [];
+$attendance_config = null;
 
 {
     $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
@@ -58,15 +62,36 @@ $today_log = [];
                 $log_stmt->close();
             }
         }
+        $intern_college = null;
+        $reg_stmt = $conn->prepare("SELECT college FROM registrations WHERE id = ? LIMIT 1");
+        if ($reg_stmt) {
+            $reg_stmt->bind_param("i", $registration_id);
+            $reg_stmt->execute();
+            $reg_res = $reg_stmt->get_result();
+            if ($reg_res && $row = $reg_res->fetch_assoc()) $intern_college = $row['college'] ?? null;
+            $reg_stmt->close();
+        }
+        require_once __DIR__ . '/attendance_rules_config.php';
+        $attendance_config = get_attendance_time_config($conn, 'Interns', $intern_college);
         $conn->close();
     }
 }
+if (empty($attendance_config)) {
+    $attendance_config = [
+        'open_minutes' => 8 * 60 + 55,
+        'close_minutes' => 9 * 60 + 30,
+        'open_display' => '8:55 AM',
+        'close_display' => '9:30 AM',
+    ];
+}
+$open_minutes = $attendance_config['open_minutes'];
+$close_minutes = $attendance_config['close_minutes'];
+$open_display = $attendance_config['open_display'];
+$close_display = $attendance_config['close_display'];
 
 $hour = (int)date('G');
 $min = (int)date('i');
 $current_minutes = $hour * 60 + $min;
-$open_minutes = 8 * 60 + 55;
-$close_minutes = 9 * 60 + 30;
 $before_open = $current_minutes < $open_minutes;
 $window_open = $current_minutes >= $open_minutes && $current_minutes <= $close_minutes;
 $after_close = $current_minutes > $close_minutes;
@@ -98,7 +123,6 @@ $can_mark_start = $today_record === null && $window_open;
         </div>
         <nav class="p-4 space-y-2 flex-1">
             <a href="intern_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard</a>
-            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
             <a href="intern_attendance.php" class="block px-4 py-3 bg-yellow-600/20 border border-yellow-500/50 text-yellow-400 rounded-lg font-medium transition">📋 My Attendance</a>
             <a href="intern_rules.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📜 Rules &amp; Regulations</a>
             <a href="intern_internship_program.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Internship Program</a>
@@ -128,13 +152,13 @@ $can_mark_start = $today_record === null && $window_open;
 
             <?php if ($show_locked_absent): ?>
                 <div class="bg-red-900/20 border border-red-500/50 rounded-2xl p-6">
-                    <p class="text-red-300 font-medium">You failed to mark attendance before 9:30 AM.</p>
+                    <p class="text-red-300 font-medium">You failed to mark attendance before <?php echo htmlspecialchars($close_display); ?>.</p>
                     <p class="text-red-200/80 text-sm mt-2">You have been marked Absent for today.</p>
                 </div>
             <?php elseif ($today_record === null && $before_open): ?>
                 <div class="bg-amber-900/20 border border-amber-500/50 rounded-2xl p-6">
-                    <p class="text-amber-300 font-medium">Attendance marking opens at 8:55 AM.</p>
-                    <p class="text-amber-200/80 text-sm mt-2">Please return between 8:55 AM and 9:30 AM to mark your start of day.</p>
+                    <p class="text-amber-300 font-medium">Attendance marking opens at <?php echo htmlspecialchars($open_display); ?>.</p>
+                    <p class="text-amber-200/80 text-sm mt-2">Please return between <?php echo htmlspecialchars($open_display); ?> and <?php echo htmlspecialchars($close_display); ?> to mark your start of day.</p>
                 </div>
             <?php elseif ($today_record === null && $can_mark_start): ?>
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
@@ -182,7 +206,7 @@ $can_mark_start = $today_record === null && $window_open;
                 </div>
             <?php elseif ($today_record === null): ?>
                 <div class="bg-amber-900/20 border border-amber-500/50 rounded-2xl p-6">
-                    <p class="text-amber-300 font-medium">Attendance marking opens at 8:55 AM and closes at 9:30 AM.</p>
+                    <p class="text-amber-300 font-medium">Attendance marking opens at <?php echo htmlspecialchars($open_display); ?> and closes at <?php echo htmlspecialchars($close_display); ?>.</p>
                 </div>
             <?php else:
                 $start_type = $today_record['start_type'];

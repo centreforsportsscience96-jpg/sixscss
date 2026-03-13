@@ -5,6 +5,12 @@ if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Interns'
     header("Location: login.html");
     exit;
 }
+
+$today = date('Y-m-d');
+if (($_SESSION['intern_attendance_visited_date'] ?? '') !== $today) {
+    header("Location: intern_attendance.php");
+    exit;
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">

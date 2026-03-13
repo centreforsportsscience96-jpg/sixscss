@@ -9,6 +9,11 @@ if (!isset($_SESSION['is_logged_in'])) {
 $role = $_SESSION['role'] ?? '';
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $reg_id = (int)($_SESSION['registration_id'] ?? 0);
+
+if ($role === 'Interns') {
+    header('Location: intern_dashboard.php');
+    exit;
+}
 $profile = [];
 $dashboard_url = 'login.html';
 $display_name = '';

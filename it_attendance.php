@@ -22,6 +22,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS attendance_rules (
     rule_name VARCHAR(120) NOT NULL,
     rule_description TEXT NULL,
     applicable_to VARCHAR(50) NOT NULL DEFAULT 'All',
+    applicable_college VARCHAR(255) NULL DEFAULT NULL,
     rule_value VARCHAR(255) NULL,
     is_active TINYINT(1) NOT NULL DEFAULT 1,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -29,6 +30,57 @@ $conn->query("CREATE TABLE IF NOT EXISTS attendance_rules (
     KEY idx_applicable (applicable_to),
     KEY idx_active (is_active)
 )");
+// Add applicable_college column for existing installations
+$col_check = $conn->query("SHOW COLUMNS FROM attendance_rules LIKE 'applicable_college'");
+if ($col_check && $col_check->num_rows === 0) {
+    $conn->query("ALTER TABLE attendance_rules ADD COLUMN applicable_college VARCHAR(255) NULL DEFAULT NULL AFTER applicable_to");
+}
+
+// Colleges list (from intern registrations) for "Interns from specific college" rules
+$colleges = [];
+$cr = $conn->query("SELECT DISTINCT college FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND college IS NOT NULL AND TRIM(college) != '' ORDER BY college");
+if ($cr && $cr->num_rows > 0) {
+    while ($row = $cr->fetch_assoc()) $colleges[] = $row['college'];
+}
+
+// Seed system rules (already enforced in attendance pages) if not present
+$seed_check = $conn->query("SELECT 1 FROM attendance_rules WHERE rule_name = 'Attendance page visible from' LIMIT 1");
+if (!$seed_check || $seed_check->num_rows === 0) {
+    $system_rules = [
+        [
+            'Attendance page visible from',
+            'My attendance page is visible only after 8:55 AM. Before that, users see a message that marking opens at 8:55 AM.',
+            'All',
+            '08:55',
+        ],
+        [
+            'Mark attendance window',
+            'Users can mark start of day only between 8:55 AM and 9:30 AM. After 9:30 AM they cannot mark start.',
+            'All',
+            '08:55 – 09:30',
+        ],
+        [
+            'Absent after deadline',
+            'If a user fails to mark attendance (start) before 9:30 AM, they are marked absent for that day.',
+            'All',
+            '09:30',
+        ],
+        [
+            'Default end time',
+            'Default end-of-day time is 7:00 PM. If a user does not mark end of day, the system uses 7:00 PM as their end time.',
+            'All',
+            '19:00',
+        ],
+    ];
+    $ins = $conn->prepare("INSERT INTO attendance_rules (rule_name, rule_description, applicable_to, applicable_college, rule_value) VALUES (?, ?, ?, NULL, ?)");
+    if ($ins) {
+        foreach ($system_rules as $r) {
+            $ins->bind_param("ssss", $r[0], $r[1], $r[2], $r[3]);
+            $ins->execute();
+        }
+        $ins->close();
+    }
+}
 
 $success_msg = '';
 $error_msg = '';
@@ -38,11 +90,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $rule_name = trim($_POST['rule_name'] ?? '');
         $rule_description = trim($_POST['rule_description'] ?? '');
         $applicable_to = trim($_POST['applicable_to'] ?? 'All');
+        $applicable_college = ($applicable_to === 'Interns' && !empty(trim($_POST['applicable_college'] ?? ''))) ? trim($_POST['applicable_college']) : null;
         $rule_value = trim($_POST['rule_value'] ?? '');
         if ($rule_name !== '') {
-            $stmt = $conn->prepare("INSERT INTO attendance_rules (rule_name, rule_description, applicable_to, rule_value) VALUES (?, ?, ?, ?)");
+            $stmt = $conn->prepare("INSERT INTO attendance_rules (rule_name, rule_description, applicable_to, applicable_college, rule_value) VALUES (?, ?, ?, ?, ?)");
             if ($stmt) {
-                $stmt->bind_param("ssss", $rule_name, $rule_description, $applicable_to, $rule_value);
+                $stmt->bind_param("sssss", $rule_name, $rule_description, $applicable_to, $applicable_college, $rule_value);
                 if ($stmt->execute()) {
                     $success_msg = 'Attendance rule added successfully.';
                 } else {
@@ -67,11 +120,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $conn->query("UPDATE attendance_rules SET is_active = NOT is_active WHERE id = " . $id);
             $success_msg = 'Rule updated.';
         }
+    } elseif (isset($_POST['update_rule']) && isset($_POST['edit_rule_id'])) {
+        $id = (int)$_POST['edit_rule_id'];
+        $rule_name = trim($_POST['rule_name'] ?? '');
+        $rule_description = trim($_POST['rule_description'] ?? '');
+        $applicable_to = trim($_POST['applicable_to'] ?? 'All');
+        $applicable_college = ($applicable_to === 'Interns' && !empty(trim($_POST['applicable_college'] ?? ''))) ? trim($_POST['applicable_college']) : null;
+        $rule_value = trim($_POST['rule_value'] ?? '');
+        if ($id > 0 && $rule_name !== '') {
+            $stmt = $conn->prepare("UPDATE attendance_rules SET rule_name = ?, rule_description = ?, applicable_to = ?, applicable_college = ?, rule_value = ?, is_active = 1, updated_at = NOW() WHERE id = ?");
+            if ($stmt) {
+                $stmt->bind_param("sssssi", $rule_name, $rule_description, $applicable_to, $applicable_college, $rule_value, $id);
+                if ($stmt->execute()) {
+                    $success_msg = 'Rule updated and set to active. It will now apply across the software.';
+                } else {
+                    $error_msg = 'Could not update rule.';
+                }
+                $stmt->close();
+            } else {
+                $error_msg = 'Database error.';
+            }
+        } else {
+            $error_msg = $id <= 0 ? 'Invalid rule.' : 'Rule name is required.';
+        }
     }
 }
 
 $rules = [];
-$res = $conn->query("SELECT id, rule_name, rule_description, applicable_to, rule_value, is_active, created_at FROM attendance_rules ORDER BY created_at DESC");
+$res = $conn->query("SELECT id, rule_name, rule_description, applicable_to, applicable_college, rule_value, is_active, created_at FROM attendance_rules ORDER BY created_at DESC");
 if ($res && $res->num_rows > 0) {
     while ($row = $res->fetch_assoc()) $rules[] = $row;
 }
@@ -104,6 +180,7 @@ $conn->close();
             <a href="it_dashboard.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">👥 User & Access</a>
             <a href="it_joining_form.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📋 Joining Form</a>
             <a href="it_attendance.php" class="block px-4 py-3 bg-blue-600/20 border border-blue-500/50 text-blue-300 rounded-lg font-medium">📅 Attendance</a>
+            <a href="it_my_attendance.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📋 My Attendance</a>
             <a href="it_dashboard.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📋 System Logs</a>
             <a href="it_dashboard.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📦 Master Data</a>
         </nav>
@@ -159,20 +236,89 @@ $conn->close();
                         </div>
                         <div>
                             <label class="block text-slate-400 text-sm mb-1">Applies to</label>
-                            <select name="applicable_to" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                            <select name="applicable_to" id="add_applicable_to" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
                                 <option value="All">All</option>
                                 <option value="Interns">Interns</option>
                                 <option value="Specialist">Specialist</option>
                                 <option value="Admin">Admin</option>
                             </select>
                         </div>
+                        <div id="add_college_wrap" class="hidden">
+                            <label class="block text-slate-400 text-sm mb-1">College (optional)</label>
+                            <select name="applicable_college" id="add_applicable_college" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="">All colleges</option>
+                                <?php foreach ($colleges as $c): ?>
+                                <option value="<?php echo htmlspecialchars($c); ?>"><?php echo htmlspecialchars($c); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <p class="text-slate-500 text-xs mt-1">Leave as "All colleges" to apply to all interns, or pick a college to apply only to interns from that college.</p>
+                        </div>
                         <div>
                             <label class="block text-slate-400 text-sm mb-1">Value (optional)</label>
-                            <input type="text" name="rule_value" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. 08:55">
+                            <div class="flex">
+                                <input type="text" name="rule_value" id="add_rule_value" class="flex-1 px-4 py-2 bg-slate-700 border border-slate-600 rounded-l-lg rounded-r-none text-white focus:ring-2 focus:ring-blue-500 outline-none border-r-0" placeholder="e.g. 08:55">
+                                <div class="relative flex-shrink-0">
+                                    <input type="time" id="add_value_time_picker" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" style="min-width: 44px; min-height: 42px;" title="Choose time" aria-label="Choose time">
+                                    <span class="value-time-icon flex items-center justify-center px-3 py-2 bg-slate-700 border border-slate-600 rounded-r-lg text-slate-400 pointer-events-none" aria-hidden="true">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                    </span>
+                                </div>
+                            </div>
                         </div>
                         <div class="flex gap-3">
                             <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition">Save rule</button>
                             <button type="button" id="btnCancelRule" class="px-4 py-2 bg-slate-600 hover:bg-slate-500 text-white font-medium rounded-lg transition">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div id="editRuleForm" class="hidden p-6 border-b border-slate-700 bg-slate-800/80">
+                    <h3 class="text-md font-semibold text-white mb-4">Edit attendance rule</h3>
+                    <form method="post" class="space-y-4 max-w-xl" id="formEditRule">
+                        <input type="hidden" name="update_rule" value="1">
+                        <input type="hidden" name="edit_rule_id" id="edit_rule_id" value="">
+                        <div>
+                            <label class="block text-slate-400 text-sm mb-1">Rule name</label>
+                            <input type="text" name="rule_name" id="edit_rule_name" required class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. Mark present window start">
+                        </div>
+                        <div>
+                            <label class="block text-slate-400 text-sm mb-1">Description (optional)</label>
+                            <textarea name="rule_description" id="edit_rule_description" rows="2" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none resize-none" placeholder="When staff can mark attendance start..."></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-slate-400 text-sm mb-1">Applies to</label>
+                            <select name="applicable_to" id="edit_applicable_to" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="All">All</option>
+                                <option value="Interns">Interns</option>
+                                <option value="Specialist">Specialist</option>
+                                <option value="Admin">Admin</option>
+                            </select>
+                        </div>
+                        <div id="edit_college_wrap" class="hidden">
+                            <label class="block text-slate-400 text-sm mb-1">College (optional)</label>
+                            <select name="applicable_college" id="edit_applicable_college" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="">All colleges</option>
+                                <?php foreach ($colleges as $c): ?>
+                                <option value="<?php echo htmlspecialchars($c); ?>"><?php echo htmlspecialchars($c); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <p class="text-slate-500 text-xs mt-1">Leave as "All colleges" to apply to all interns, or pick a college to apply only to interns from that college.</p>
+                        </div>
+                        <div>
+                            <label class="block text-slate-400 text-sm mb-1">Value (optional)</label>
+                            <div class="flex">
+                                <input type="text" name="rule_value" id="edit_rule_value" class="flex-1 px-4 py-2 bg-slate-700 border border-slate-600 rounded-l-lg rounded-r-none text-white focus:ring-2 focus:ring-blue-500 outline-none border-r-0" placeholder="e.g. 08:55">
+                                <div class="relative flex-shrink-0">
+                                    <input type="time" id="edit_value_time_picker" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" style="min-width: 44px; min-height: 42px;" title="Choose time" aria-label="Choose time">
+                                    <span class="value-time-icon flex items-center justify-center px-3 py-2 bg-slate-700 border border-slate-600 rounded-r-lg text-slate-400 pointer-events-none" aria-hidden="true">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex gap-3">
+                            <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition">Save changes (rule will be active)</button>
+                            <button type="button" id="btnCancelEditRule" class="px-4 py-2 bg-slate-600 hover:bg-slate-500 text-white font-medium rounded-lg transition">Cancel</button>
                         </div>
                     </form>
                 </div>
@@ -199,7 +345,13 @@ $conn->close();
                             <tr class="hover:bg-slate-700/30">
                                 <td class="p-4 font-medium text-white"><?php echo htmlspecialchars($r['rule_name']); ?></td>
                                 <td class="p-4 text-slate-400"><?php echo htmlspecialchars($r['rule_description'] ?? '—'); ?></td>
-                                <td class="p-4 text-slate-300"><?php echo htmlspecialchars($r['applicable_to']); ?></td>
+                                <td class="p-4 text-slate-300"><?php
+                                    $applies_display = $r['applicable_to'];
+                                    if ($r['applicable_to'] === 'Interns' && !empty(trim($r['applicable_college'] ?? ''))) {
+                                        $applies_display .= ' (' . htmlspecialchars($r['applicable_college']) . ')';
+                                    }
+                                    echo $applies_display;
+                                ?></td>
                                 <td class="p-4 text-slate-400"><?php echo htmlspecialchars($r['rule_value'] ?? '—'); ?></td>
                                 <td class="p-4">
                                     <span class="px-2 py-1 rounded text-xs font-medium <?php echo (int)$r['is_active'] ? 'bg-green-900/40 text-green-300' : 'bg-slate-600 text-slate-400'; ?>">
@@ -207,7 +359,8 @@ $conn->close();
                                     </span>
                                 </td>
                                 <td class="p-4 text-right">
-                                    <form method="post" class="inline-block" onsubmit="return confirm('Toggle active status?');">
+                                    <button type="button" class="text-amber-400 hover:text-amber-300 text-sm edit-rule-btn" data-id="<?php echo (int)$r['id']; ?>" data-name="<?php echo htmlspecialchars($r['rule_name']); ?>" data-desc="<?php echo htmlspecialchars($r['rule_description'] ?? ''); ?>" data-applies="<?php echo htmlspecialchars($r['applicable_to']); ?>" data-college="<?php echo htmlspecialchars($r['applicable_college'] ?? ''); ?>" data-value="<?php echo htmlspecialchars($r['rule_value'] ?? ''); ?>">Edit</button>
+                                    <form method="post" class="inline-block ml-2" onsubmit="return confirm('Toggle active status?');">
                                         <input type="hidden" name="toggle_rule_id" value="<?php echo (int)$r['id']; ?>">
                                         <button type="submit" class="text-blue-400 hover:text-blue-300 text-sm"><?php echo (int)$r['is_active'] ? 'Deactivate' : 'Activate'; ?></button>
                                     </form>
@@ -231,8 +384,10 @@ $conn->close();
         var btnAdd = document.getElementById('btnAddRule');
         var btnCancel = document.getElementById('btnCancelRule');
         var formBlock = document.getElementById('addRuleForm');
+        var editFormBlock = document.getElementById('editRuleForm');
         if (btnAdd && formBlock) {
             btnAdd.addEventListener('click', function() {
+                editFormBlock.classList.add('hidden');
                 formBlock.classList.remove('hidden');
             });
         }
@@ -241,6 +396,70 @@ $conn->close();
                 formBlock.classList.add('hidden');
             });
         }
+        document.getElementById('btnCancelEditRule').addEventListener('click', function() {
+            if (editFormBlock) editFormBlock.classList.add('hidden');
+        });
+        var addTimePicker = document.getElementById('add_value_time_picker');
+        var addValueInput = document.getElementById('add_rule_value');
+        var editTimePicker = document.getElementById('edit_value_time_picker');
+        var editValueInput = document.getElementById('edit_rule_value');
+
+        function syncTimePickerFromValue(timeInput, valueInput) {
+            if (!timeInput || !valueInput) return;
+            var val = (valueInput.value || '').trim();
+            if (/^\d{1,2}:\d{2}$/.test(val)) timeInput.value = val;
+        }
+
+        function toggleCollegeWrap(appliesToSelect, wrapId, collegeSelectId) {
+            var wrap = document.getElementById(wrapId);
+            var sel = document.getElementById(appliesToSelect);
+            if (wrap && sel) {
+                if (sel.value === 'Interns') wrap.classList.remove('hidden');
+                else wrap.classList.add('hidden');
+            }
+        }
+        document.getElementById('add_applicable_to').addEventListener('change', function() {
+            toggleCollegeWrap('add_applicable_to', 'add_college_wrap', 'add_applicable_college');
+        });
+        document.getElementById('edit_applicable_to').addEventListener('change', function() {
+            toggleCollegeWrap('edit_applicable_to', 'edit_college_wrap', 'edit_applicable_college');
+        });
+        if (document.getElementById('add_applicable_to').value === 'Interns') document.getElementById('add_college_wrap').classList.remove('hidden');
+
+        document.querySelectorAll('.edit-rule-btn').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var id = this.getAttribute('data-id');
+                var name = this.getAttribute('data-name');
+                var desc = this.getAttribute('data-desc');
+                var applies = this.getAttribute('data-applies');
+                var college = this.getAttribute('data-college') || '';
+                var value = this.getAttribute('data-value') || '';
+                document.getElementById('edit_rule_id').value = id;
+                document.getElementById('edit_rule_name').value = name || '';
+                document.getElementById('edit_rule_description').value = desc || '';
+                document.getElementById('edit_applicable_to').value = applies || 'All';
+                document.getElementById('edit_applicable_college').value = college;
+                document.getElementById('edit_rule_value').value = value;
+                formBlock.classList.add('hidden');
+                editFormBlock.classList.remove('hidden');
+                toggleCollegeWrap('edit_applicable_to', 'edit_college_wrap', 'edit_applicable_college');
+                syncTimePickerFromValue(editTimePicker, editValueInput);
+            });
+        });
+
+        // Time picker: input is overlaid on icon so user click opens native picker (programmatic click is blocked by browsers)
+        addTimePicker.addEventListener('change', function() {
+            var v = this.value;
+            if (v) addValueInput.value = v.substring(0, 5);
+        });
+        btnAdd && btnAdd.addEventListener('click', function() {
+            syncTimePickerFromValue(addTimePicker, addValueInput);
+        });
+
+        editTimePicker.addEventListener('change', function() {
+            var v = this.value;
+            if (v) editValueInput.value = v.substring(0, 5);
+        });
     });
     </script>
 </body>
