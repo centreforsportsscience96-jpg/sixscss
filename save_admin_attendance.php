@@ -83,8 +83,10 @@ if ($action === 'start') {
         exit;
     }
     $exists->close();
-    $ins = $conn->prepare("INSERT INTO staff_attendance (user_id, role, attendance_date, start_ts, end_ts, status) VALUES (?, 'Admin', ?, ?, NULL, 'Present')");
-    $ins->bind_param("iss", $user_id, $today, $now);
+    $start_type = strtolower(trim($_POST['start_type'] ?? 'in_office'));
+    $status = ($start_type === 'leave') ? 'On Leave' : 'Present';
+    $ins = $conn->prepare("INSERT INTO staff_attendance (user_id, role, attendance_date, start_ts, end_ts, status) VALUES (?, 'Admin', ?, ?, NULL, ?)");
+    $ins->bind_param("isss", $user_id, $today, $now, $status);
     if (!$ins->execute()) {
         $ins->close();
         $conn->close();

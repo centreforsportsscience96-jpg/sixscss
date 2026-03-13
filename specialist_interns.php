@@ -67,10 +67,7 @@ $conn->close();
 
     <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
         <div class="p-6 border-b border-gray-700">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-blue-500 text-2xl">⚡</span> CSS Clinical
-            </div>
-            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-green-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
+            <p class="text-xs text-gray-400">Logged in as: <span class="text-green-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
         </div>
         <nav class="p-4 space-y-2 flex-1">
             <a href="specialist_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 My Workspace</a>
@@ -103,7 +100,11 @@ $conn->close();
             <section class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                 <div class="p-6 border-b border-gray-700">
                     <h2 class="text-lg font-bold">Interns List</h2>
-                    <p class="text-gray-400 text-sm mt-1">Pre-evaluation marks and answers. Click <strong>View answers</strong> to see full submission.</p>
+                    <p class="text-gray-400 text-sm mt-1">Pre-evaluation marks. Click <strong>Assessments</strong> to view pre-evaluation answers and create weekly or final assessments.</p>
+                    <div class="mt-4">
+                        <label for="interns-search" class="sr-only">Search interns</label>
+                        <input type="text" id="interns-search" placeholder="Search by name, batch, or college…" class="w-full max-w-md px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-green-500 focus:border-green-500 transition">
+                    </div>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
@@ -118,7 +119,7 @@ $conn->close();
                                 <th class="p-4 font-medium text-right">Action</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-700 text-sm">
+                        <tbody id="interns-list-tbody" class="divide-y divide-gray-700 text-sm">
                             <?php
                             foreach ($pre_eval_list as $row):
                                 $has_submission = $row['submitted_at'] !== null;
@@ -127,7 +128,7 @@ $conn->close();
                                 $pe_photo_url = $pe_photo ? htmlspecialchars($pe_photo, ENT_QUOTES, 'UTF-8') : '';
                                 $pe_initial = strtoupper(substr($row['full_name'] ?? '?', 0, 1));
                             ?>
-                            <tr class="hover:bg-gray-700/50 transition">
+                            <tr class="hover:bg-gray-700/50 transition intern-row" data-name="<?php echo htmlspecialchars(strtolower($row['full_name'] ?? '')); ?>" data-batch="<?php echo htmlspecialchars(strtolower($row['batch_code'] ?? '')); ?>" data-college="<?php echo htmlspecialchars(strtolower($row['college'] ?? '')); ?>">
                                 <td class="p-4">
                                     <?php if ($pe_photo_url): ?>
                                     <span class="inline-flex w-10 h-10 rounded-full bg-gray-700 border border-gray-600 overflow-hidden flex-shrink-0">
@@ -144,14 +145,13 @@ $conn->close();
                                 <td class="p-4 font-medium"><?php echo $has_submission ? $marks . ' / 20' : '<span class="text-gray-500">Not submitted</span>'; ?></td>
                                 <td class="p-4 text-gray-400"><?php echo $has_submission ? date('M j, Y g:i A', strtotime($row['submitted_at'])) : '—'; ?></td>
                                 <td class="p-4 text-right">
-                                    <?php if ($has_submission): ?>
-                                    <a href="specialist_intern_pre_evaluation_view.php?registration_id=<?php echo (int)$row['registration_id']; ?>" class="inline-block bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded border border-blue-600 text-xs transition">View answers</a>
-                                    <?php else: ?>
-                                    <span class="text-gray-500">—</span>
-                                    <?php endif; ?>
+                                    <a href="specialist_intern_assessments.php?registration_id=<?php echo (int)$row['registration_id']; ?>" class="inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition">Assessments</a>
                                 </td>
                             </tr>
                             <?php endforeach; ?>
+                            <tr id="interns-no-results" class="hidden">
+                                <td colspan="7" class="p-8 text-center text-gray-500">No interns match your search.</td>
+                            </tr>
                         </tbody>
                     </table>
                 </div>
@@ -310,6 +310,26 @@ $conn->close();
 
     <script>
 document.addEventListener('DOMContentLoaded', function() {
+    // Interns list search
+    var searchInput = document.getElementById('interns-search');
+    var internRows = document.querySelectorAll('.intern-row');
+    var noResultsRow = document.getElementById('interns-no-results');
+    if (searchInput && (internRows.length || noResultsRow)) {
+        searchInput.addEventListener('input', function() {
+            var q = (this.value || '').trim().toLowerCase();
+            var visible = 0;
+            internRows.forEach(function(row) {
+                var name = (row.getAttribute('data-name') || '');
+                var batch = (row.getAttribute('data-batch') || '');
+                var college = (row.getAttribute('data-college') || '');
+                var match = !q || name.indexOf(q) !== -1 || batch.indexOf(q) !== -1 || college.indexOf(q) !== -1;
+                row.classList.toggle('hidden', !match);
+                if (match) visible++;
+            });
+            if (noResultsRow) noResultsRow.classList.toggle('hidden', visible > 0 || !q);
+        });
+    }
+
     var tabInternsList = document.getElementById('tab-interns-list');
     var tabAttendance = document.getElementById('tab-attendance');
     var btnInternsList = document.getElementById('tabBtnInternsList');

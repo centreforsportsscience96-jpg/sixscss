@@ -134,8 +134,9 @@ $active_role = 'Admin';
                     <div class="flex flex-wrap gap-3">
                         <button type="button" id="btnInOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-green-600/20 border-green-500 text-green-400 hover:bg-green-600/40">In Office</button>
                         <button type="button" id="btnOutOfOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-amber-600/20 border-amber-500 text-amber-400 hover:bg-amber-600/40">Out of Office</button>
+                        <button type="button" id="btnLeave" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-red-600/20 border-red-500 text-red-400 hover:bg-red-600/40">Leave</button>
                     </div>
-                    <div id="outOfOfficeFields" class="hidden mt-4 space-y-3 pt-4 border-t border-gray-700">
+                    <div id="outOfOfficeFields" class="mt-4 space-y-3 pt-4 border-t border-gray-700">
                         <div>
                             <label for="location" class="block text-sm font-medium text-gray-400 mb-1">Location <span class="text-red-400">*</span></label>
                             <input type="text" id="location" placeholder="e.g. Field visit, Home" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white" maxlength="255">
@@ -188,7 +189,7 @@ $active_role = 'Admin';
 (function() {
     var btnInOffice = document.getElementById('btnInOffice');
     var btnOutOfOffice = document.getElementById('btnOutOfOffice');
-    var outOfOfficeFields = document.getElementById('outOfOfficeFields');
+    var btnLeave = document.getElementById('btnLeave');
     var btnSubmitStart = document.getElementById('btnSubmitStart');
     var btnEndOfDay = document.getElementById('btnEndOfDay');
     var messageEl = document.getElementById('message');
@@ -203,15 +204,21 @@ $active_role = 'Admin';
 
     if (btnInOffice) btnInOffice.addEventListener('click', function() {
         startType = 'in_office';
-        if (outOfOfficeFields) outOfOfficeFields.classList.add('hidden');
         btnInOffice.classList.add('bg-green-600/40', 'border-green-400');
         if (btnOutOfOffice) btnOutOfOffice.classList.remove('bg-amber-600/40', 'border-amber-400');
+        if (btnLeave) btnLeave.classList.remove('bg-red-600/40', 'border-red-400');
     });
     if (btnOutOfOffice) btnOutOfOffice.addEventListener('click', function() {
         startType = 'out_of_office';
-        if (outOfOfficeFields) outOfOfficeFields.classList.remove('hidden');
         btnOutOfOffice.classList.add('bg-amber-600/40', 'border-amber-400');
         if (btnInOffice) btnInOffice.classList.remove('bg-green-600/40', 'border-green-400');
+        if (btnLeave) btnLeave.classList.remove('bg-red-600/40', 'border-red-400');
+    });
+    if (btnLeave) btnLeave.addEventListener('click', function() {
+        startType = 'leave';
+        btnLeave.classList.add('bg-red-600/40', 'border-red-400');
+        if (btnInOffice) btnInOffice.classList.remove('bg-green-600/40', 'border-green-400');
+        if (btnOutOfOffice) btnOutOfOffice.classList.remove('bg-amber-600/40', 'border-amber-400');
     });
 
     if (btnSubmitStart) btnSubmitStart.addEventListener('click', function() {
@@ -223,7 +230,7 @@ $active_role = 'Admin';
         var fd = new FormData();
         fd.append('action', 'start');
         fd.append('start_type', startType);
-        fd.append('location', location);
+        fd.append('location', startType === 'leave' ? '' : location);
         fd.append('reason', document.getElementById('reason') ? document.getElementById('reason').value.trim() : '');
         btnSubmitStart.disabled = true;
         fetch('save_admin_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })

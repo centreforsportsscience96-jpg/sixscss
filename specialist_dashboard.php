@@ -292,10 +292,7 @@ $conn->close();
 
     <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col flex-shrink-0" id="sidebar">
         <div class="p-6 border-b border-gray-700">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-blue-500 text-2xl">⚡</span> CSS Clinical
-            </div>
-            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-green-400 font-bold"><?php echo htmlspecialchars($active_role); ?><?php if ($is_hod): ?> <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-500/30 text-amber-300 border border-amber-500/50">HOD</span><?php endif; ?></span></p>
+            <p class="text-xs text-gray-400">Logged in as: <span class="text-green-400 font-bold"><?php echo htmlspecialchars($active_role); ?><?php if ($is_hod): ?> <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-500/30 text-amber-300 border border-amber-500/50">HOD</span><?php endif; ?></span></p>
             <?php if ($is_hod && $hod_department_name !== ''): ?>
             <p class="text-xs text-gray-500 mt-1"><?php echo htmlspecialchars($hod_department_name); ?></p>
             <?php endif; ?>

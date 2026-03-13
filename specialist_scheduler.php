@@ -34,10 +34,7 @@ $active_role = $_SESSION['role'] ?? 'Specialist';
 
     <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
         <div class="p-6 border-b border-gray-700">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-blue-500 text-2xl">⚡</span> CSS Clinical
-            </div>
-            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-green-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
+            <p class="text-xs text-gray-400">Logged in as: <span class="text-green-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
         </div>
 
         <nav class="p-4 space-y-2 flex-1">

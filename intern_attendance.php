@@ -1,43 +1,77 @@
 <?php
 session_start();
+date_default_timezone_set('Asia/Kolkata');
 
 if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Interns') {
     header("Location: login.html");
     exit;
 }
 
-$reg_id = (int) ($_SESSION['registration_id'] ?? 0);
-$attendance_list = [];
-$registration = null;
+$registration_id = (int) ($_SESSION['registration_id'] ?? 0);
+if ($registration_id <= 0) {
+    header("Location: intern_dashboard.php");
+    exit;
+}
 
-if ($reg_id) {
-    $servername = "localhost";
-    $username = "ilitmysport_admin";
-    $password = "CSSsixs@123";
-    $dbname = "ilitmysport_sportdb";
-    $conn = new mysqli($servername, $username, $password, $dbname);
+$today = date('Y-m-d');
+$today_record = null;
+$today_log = [];
+
+{
+    $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
     if (!$conn->connect_error) {
-        $stmt = $conn->prepare("SELECT full_name FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");
+        $conn->query("SET time_zone = '+05:30'");
+        $tbl = $conn->query("SHOW TABLES LIKE 'intern_self_attendance'");
+        if (!$tbl || $tbl->num_rows === 0) {
+            $conn->query("CREATE TABLE intern_self_attendance (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                registration_id INT NOT NULL,
+                attendance_date DATE NOT NULL,
+                start_type ENUM('in_office', 'out_of_office', 'leave') NOT NULL,
+                start_ts DATETIME NOT NULL,
+                location VARCHAR(255) NULL,
+                reason TEXT NULL,
+                end_ts DATETIME NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY unique_intern_date (registration_id, attendance_date),
+                KEY idx_date (attendance_date),
+                KEY idx_reg_date (registration_id, attendance_date)
+            )");
+        }
+        $stmt = $conn->prepare("SELECT attendance_date, start_type, start_ts, location, reason, end_ts FROM intern_self_attendance WHERE registration_id = ? AND attendance_date = ?");
         if ($stmt) {
-            $stmt->bind_param("i", $reg_id);
+            $stmt->bind_param("is", $registration_id, $today);
             $stmt->execute();
             $res = $stmt->get_result();
-            if ($res && $row = $res->fetch_assoc()) $registration = $row;
+            $today_record = $res && $res->num_rows > 0 ? $res->fetch_assoc() : null;
             $stmt->close();
         }
-        $tbl = $conn->query("SHOW TABLES LIKE 'intern_attendance'");
-        if ($tbl && $tbl->num_rows > 0) {
-            $st = $conn->prepare("SELECT attendance_date, status, marked_at FROM intern_attendance WHERE registration_id = ? ORDER BY attendance_date DESC");
-            if ($st) {
-                $st->bind_param("i", $reg_id);
-                $st->execute();
-                $rs = $st->get_result();
-                while ($r = $rs->fetch_assoc()) $attendance_list[] = $r;
-                $st->close();
+        $log_table = $conn->query("SHOW TABLES LIKE 'intern_self_attendance_log'");
+        if ($log_table && $log_table->num_rows > 0) {
+            $log_stmt = $conn->prepare("SELECT logged_at, action, location, reason FROM intern_self_attendance_log WHERE registration_id = ? AND attendance_date = ? ORDER BY logged_at ASC");
+            if ($log_stmt) {
+                $log_stmt->bind_param("is", $registration_id, $today);
+                $log_stmt->execute();
+                $log_res = $log_stmt->get_result();
+                while ($log_res && $row = $log_res->fetch_assoc()) $today_log[] = $row;
+                $log_stmt->close();
             }
         }
         $conn->close();
     }
+}
+
+$hour = (int)date('G');
+$min = (int)date('i');
+$current_minutes = $hour * 60 + $min;
+$open_minutes = 8 * 60 + 55;
+$close_minutes = 9 * 60 + 30;
+$before_open = $current_minutes < $open_minutes;
+$window_open = $current_minutes >= $open_minutes && $current_minutes <= $close_minutes;
+$after_close = $current_minutes > $close_minutes;
+$show_locked_absent = $today_record === null && $after_close;
+$can_mark_start = $today_record === null && $window_open;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -64,10 +98,11 @@ if ($reg_id) {
         </div>
         <nav class="p-4 space-y-2 flex-1">
             <a href="intern_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard</a>
-            <a href="intern_attendance.php" class="block px-4 py-3 bg-yellow-600/20 border border-yellow-500/50 text-yellow-400 rounded-lg font-medium transition">📋 Attendance</a>
+            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
+            <a href="intern_attendance.php" class="block px-4 py-3 bg-yellow-600/20 border border-yellow-500/50 text-yellow-400 rounded-lg font-medium transition">📋 My Attendance</a>
             <a href="intern_rules.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📜 Rules &amp; Regulations</a>
+            <a href="intern_internship_program.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Internship Program</a>
             <a href="intern_upload_documents.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📄 Upload Documents</a>
-            <a href="intern_pre_evaluation.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📝 Pre-Evaluation</a>
         </nav>
         <div class="p-4 border-t border-gray-700">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
@@ -75,54 +110,306 @@ if ($reg_id) {
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-gray-800 border-b border-gray-700 p-6">
-            <h1 class="text-2xl font-bold">My Attendance</h1>
-            <p class="text-gray-400 text-sm mt-1">Your daily attendance as marked by the Specialist.</p>
+        <header class="bg-gray-800 border-b border-gray-700 p-6 flex justify-between items-center">
+            <div>
+                <h1 class="text-2xl font-bold">My Attendance</h1>
+                <p class="text-gray-400 text-sm mt-1">Mark start and end of day. One entry per day. Timestamps are recorded server-side.</p>
+            </div>
+            <a href="intern_dashboard.php" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
         </header>
 
-        <div class="flex-1 overflow-y-auto p-6 md:p-8">
-            <section class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden max-w-2xl">
-                <div class="p-6 border-b border-gray-700">
-                    <h2 class="text-lg font-bold">Daily attendance</h2>
+        <div class="flex-1 overflow-y-auto p-6 md:p-8 max-w-2xl">
+            <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 mb-6">
+                <p class="text-gray-400 text-sm uppercase tracking-wider">Today</p>
+                <p class="text-xl font-bold text-white mt-1"><?php echo date('l, F j, Y', strtotime($today)); ?></p>
+            </div>
+
+            <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
+
+            <?php if ($show_locked_absent): ?>
+                <div class="bg-red-900/20 border border-red-500/50 rounded-2xl p-6">
+                    <p class="text-red-300 font-medium">You failed to mark attendance before 9:30 AM.</p>
+                    <p class="text-red-200/80 text-sm mt-2">You have been marked Absent for today.</p>
                 </div>
-                <div class="overflow-x-auto">
-                    <?php if (empty($attendance_list)): ?>
-                        <div class="p-8 text-center text-gray-500">No attendance records yet.</div>
+            <?php elseif ($today_record === null && $before_open): ?>
+                <div class="bg-amber-900/20 border border-amber-500/50 rounded-2xl p-6">
+                    <p class="text-amber-300 font-medium">Attendance marking opens at 8:55 AM.</p>
+                    <p class="text-amber-200/80 text-sm mt-2">Please return between 8:55 AM and 9:30 AM to mark your start of day.</p>
+                </div>
+            <?php elseif ($today_record === null && $can_mark_start): ?>
+                <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
+                    <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Mark Start of Day</h2>
+                    <p class="text-gray-400 text-sm mb-4">Choose how you are starting today. You can only mark start once per day (between 8:55 AM and 9:30 AM).</p>
+                    <div class="space-y-4">
+                        <div class="flex flex-wrap gap-3">
+                            <button type="button" id="btnInOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-green-600/20 border-green-500 text-green-400 hover:bg-green-600/40">In Office</button>
+                            <button type="button" id="btnOutOfOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-amber-600/20 border-amber-500 text-amber-400 hover:bg-amber-600/40">Out of Office</button>
+                            <button type="button" id="btnLeave" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-red-600/20 border-red-500 text-red-400 hover:bg-red-600/40">Leave</button>
+                        </div>
+                        <div id="inOfficeFields" class="hidden space-y-3 pt-2 border-t border-gray-700">
+                            <div>
+                                <label for="locationSelectInOffice" class="block text-sm font-medium text-gray-400 mb-1">Location <span class="text-red-400">*</span></label>
+                                <select id="locationSelectInOffice" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                                    <option value="">— Select location —</option>
+                                    <option value="CSS Kanteerva">CSS Kanteerva</option>
+                                    <option value="Other">Other</option>
+                                </select>
+                                <div id="locationOtherWrapInOffice" class="mt-3 hidden">
+                                    <label for="locationOtherInOffice" class="block text-sm font-medium text-gray-400 mb-1">Specify location</label>
+                                    <input type="text" id="locationOtherInOffice" placeholder="Enter specific location" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white" maxlength="255">
+                                </div>
+                            </div>
+                        </div>
+                        <div id="outOfOfficeFields" class="hidden space-y-3 pt-2 border-t border-gray-700">
+                            <div>
+                                <label for="location" class="block text-sm font-medium text-gray-400 mb-1">Location <span class="text-red-400">*</span></label>
+                                <input type="text" id="location" placeholder="e.g. Field visit, Home" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white" maxlength="255">
+                            </div>
+                            <div>
+                                <label for="reason" class="block text-sm font-medium text-gray-400 mb-1">Reason <span class="text-red-400">*</span></label>
+                                <textarea id="reason" rows="2" placeholder="e.g. External camp" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white resize-none"></textarea>
+                            </div>
+                        </div>
+                        <div id="submitStartWrap" class="pt-4 mt-4 border-t border-gray-700">
+                            <button type="button" id="btnSubmitStart" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-white font-medium rounded-xl transition">Save Start of Day</button>
+                        </div>
+                    </div>
+                    <input type="hidden" id="startType" name="start_type" value="">
+                </div>
+                <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 mt-6">
+                    <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Today's saved record</h2>
+                    <p class="text-gray-500 py-2">No record saved yet for today.</p>
+                </div>
+            <?php elseif ($today_record === null): ?>
+                <div class="bg-amber-900/20 border border-amber-500/50 rounded-2xl p-6">
+                    <p class="text-amber-300 font-medium">Attendance marking opens at 8:55 AM and closes at 9:30 AM.</p>
+                </div>
+            <?php else:
+                $start_type = $today_record['start_type'];
+                $start_ts = $today_record['start_ts'];
+                $location = $today_record['location'] ?? '';
+                $reason = $today_record['reason'] ?? '';
+                $end_ts = $today_record['end_ts'] ?? null;
+            ?>
+                <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 mb-6">
+                    <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Today's saved record</h2>
+                    <div class="space-y-3 text-sm">
+                        <?php
+                        $action_labels = ['start_in_office' => 'In Office', 'start_out_of_office' => 'Out of Office', 'start_leave' => 'Leave', 'switch_in_office' => 'In Office', 'switch_out_of_office' => 'Out of Office', 'end_of_day' => 'End of Day'];
+                        if (!empty($today_log)) {
+                            foreach ($today_log as $entry) {
+                                $ts = $entry['logged_at'];
+                                $act = $entry['action'] ?? '';
+                                $loc = trim($entry['location'] ?? '');
+                                $rea = trim($entry['reason'] ?? '');
+                                $label = $action_labels[$act] ?? $act;
+                                echo '<div class="flex flex-col gap-0.5 py-2 border-b border-gray-700/50 last:border-0">';
+                                echo '<div class="flex justify-between items-start"><span class="text-gray-400 font-medium">' . date('M j, Y g:i A', strtotime($ts)) . '</span><span class="text-white font-medium">' . htmlspecialchars($label) . '</span></div>';
+                                if ($loc !== '') echo '<div class="text-gray-400 text-xs mt-0.5">Location: <span class="text-gray-300">' . htmlspecialchars($loc) . '</span></div>';
+                                if ($rea !== '') echo '<div class="text-gray-400 text-xs mt-0.5">Reason: <span class="text-gray-300">' . nl2br(htmlspecialchars($rea)) . '</span></div>';
+                                echo '</div>';
+                            }
+                        } else {
+                            echo '<div class="flex flex-col gap-0.5 py-2 border-b border-gray-700/50">';
+                            echo '<div class="flex justify-between items-start"><span class="text-gray-400 font-medium">' . date('M j, Y g:i A', strtotime($start_ts)) . '</span><span class="text-white font-medium">' . ($start_type === 'in_office' ? 'In Office' : ($start_type === 'leave' ? 'Leave' : 'Out of Office')) . '</span></div>';
+                            if ($location !== '') echo '<div class="text-gray-400 text-xs mt-0.5">Location: <span class="text-gray-300">' . htmlspecialchars($location) . '</span></div>';
+                            if ($start_type === 'out_of_office' && $reason !== '') echo '<div class="text-gray-400 text-xs mt-0.5">Reason: <span class="text-gray-300">' . nl2br(htmlspecialchars($reason)) . '</span></div>';
+                            if ($end_ts) {
+                                echo '</div><div class="flex flex-col gap-0.5 py-2">';
+                                echo '<div class="flex justify-between items-start"><span class="text-gray-400 font-medium">' . date('M j, Y g:i A', strtotime($end_ts)) . '</span><span class="text-white font-medium">End of Day</span></div>';
+                            }
+                            echo '</div>';
+                        }
+                        ?>
+                    </div>
+                    <?php if (!$end_ts): ?>
+                        <?php if ($start_type === 'in_office'): ?>
+                        <div class="mt-6 pt-4 border-t border-gray-700">
+                            <h3 class="text-sm font-bold text-gray-300 mb-3">Going Out of Office?</h3>
+                            <div class="space-y-3">
+                                <div>
+                                    <label for="switchLocation" class="block text-sm font-medium text-gray-400 mb-1">Location <span class="text-red-400">*</span></label>
+                                    <input type="text" id="switchLocation" placeholder="e.g. Field visit" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white" maxlength="255">
+                                </div>
+                                <div>
+                                    <label for="switchReason" class="block text-sm font-medium text-gray-400 mb-1">Reason <span class="text-red-400">*</span></label>
+                                    <textarea id="switchReason" rows="2" placeholder="e.g. External camp" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white resize-none"></textarea>
+                                </div>
+                                <button type="button" id="btnSwitchOutOfOffice" class="px-6 py-3 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded-xl transition">Save — Mark Out of Office</button>
+                            </div>
+                        </div>
+                        <?php endif; ?>
+                        <?php if ($start_type === 'out_of_office'): ?>
+                        <div class="mt-6 pt-4 border-t border-gray-700">
+                            <h3 class="text-sm font-bold text-gray-300 mb-3">What would you like to do?</h3>
+                            <div class="flex flex-wrap gap-3 mb-4">
+                                <button type="button" id="btnBackToInOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-green-600/20 border-green-500 text-green-400 hover:bg-green-600/40">In Office</button>
+                                <button type="button" id="btnEndOfDay" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-amber-600/20 border-amber-500 text-amber-400 hover:bg-amber-600/40">Mark End of Day</button>
+                            </div>
+                            <div id="backToInOfficeFields" class="hidden space-y-3 pt-2 border-t border-gray-700 mt-4">
+                                <div>
+                                    <label for="backToInOfficeLocationSelect" class="block text-sm font-medium text-gray-400 mb-1">Location <span class="text-red-400">*</span></label>
+                                    <select id="backToInOfficeLocationSelect" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white">
+                                        <option value="">— Select location —</option>
+                                        <option value="CSS Kanteerva">CSS Kanteerva</option>
+                                        <option value="Other">Other</option>
+                                    </select>
+                                    <div id="backToInOfficeLocationOtherWrap" class="mt-3 hidden">
+                                        <input type="text" id="backToInOfficeLocationOther" placeholder="Enter specific location" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white" maxlength="255">
+                                    </div>
+                                </div>
+                                <button type="button" id="btnMarkInOffice" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-white font-medium rounded-xl transition">Save — Mark In Office</button>
+                            </div>
+                        </div>
+                        <?php else: ?>
+                        <div class="mt-6 pt-4 border-t border-gray-700">
+                            <button type="button" id="btnEndOfDay" class="px-6 py-3 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded-xl transition">Save — Mark End of Day</button>
+                        </div>
+                        <?php endif; ?>
                     <?php else: ?>
-                        <table class="w-full text-left border-collapse">
-                            <thead>
-                                <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
-                                    <th class="p-4 font-medium">Date</th>
-                                    <th class="p-4 font-medium">Status</th>
-                                    <th class="p-4 font-medium">Marked at</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-gray-700 text-sm">
-                                <?php foreach ($attendance_list as $a):
-                                    $status = strtolower($a['status'] ?? 'present');
-                                    $is_present = ($status === 'present');
-                                ?>
-                                <tr class="hover:bg-gray-700/50">
-                                    <td class="p-4 text-white"><?php echo date('d M Y', strtotime($a['attendance_date'])); ?></td>
-                                    <td class="p-4">
-                                        <span class="inline-block px-3 py-1 rounded-lg text-xs font-medium <?php echo $is_present ? 'bg-green-600/30 text-green-400' : 'bg-red-600/30 text-red-400'; ?>">
-                                            <?php echo $is_present ? 'Present' : 'Absent'; ?>
-                                        </span>
-                                    </td>
-                                    <td class="p-4 text-gray-400"><?php echo isset($a['marked_at']) ? date('d M Y, H:i', strtotime($a['marked_at'])) : '—'; ?></td>
-                                </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
+                        <p class="text-gray-500 text-sm mt-4">You have completed today's attendance.</p>
                     <?php endif; ?>
                 </div>
-            </section>
+            <?php endif; ?>
         </div>
     </main>
+
+    <script>
+(function() {
+    var startTypeInput = document.getElementById('startType');
+    var btnInOffice = document.getElementById('btnInOffice');
+    var btnOutOfOffice = document.getElementById('btnOutOfOffice');
+    var btnLeave = document.getElementById('btnLeave');
+    var inOfficeFields = document.getElementById('inOfficeFields');
+    var outOfOfficeFields = document.getElementById('outOfOfficeFields');
+    var submitStartWrap = document.getElementById('submitStartWrap');
+    var btnSubmitStart = document.getElementById('btnSubmitStart');
+    var btnEndOfDay = document.getElementById('btnEndOfDay');
+    var messageEl = document.getElementById('message');
+    var locationSelectInOffice = document.getElementById('locationSelectInOffice');
+    var locationOtherWrapInOffice = document.getElementById('locationOtherWrapInOffice');
+    var locationOtherInOffice = document.getElementById('locationOtherInOffice');
+
+    function showMessage(text, isError) {
+        if (!messageEl) return;
+        messageEl.textContent = text;
+        messageEl.className = 'mb-6 p-4 rounded-xl text-sm ' + (isError ? 'bg-red-900/30 border border-red-500 text-red-400' : 'bg-green-900/30 border border-green-500 text-green-400');
+        messageEl.classList.remove('hidden');
+    }
+    if (locationSelectInOffice && locationOtherWrapInOffice) {
+        locationSelectInOffice.addEventListener('change', function() {
+            if (this.value === 'Other') locationOtherWrapInOffice.classList.remove('hidden');
+            else { locationOtherWrapInOffice.classList.add('hidden'); if (locationOtherInOffice) locationOtherInOffice.value = ''; }
+        });
+    }
+    if (btnInOffice) btnInOffice.addEventListener('click', function() {
+        if (startTypeInput) startTypeInput.value = 'in_office';
+        if (inOfficeFields) inOfficeFields.classList.remove('hidden');
+        if (outOfOfficeFields) outOfOfficeFields.classList.add('hidden');
+        if (submitStartWrap) submitStartWrap.classList.remove('hidden');
+    });
+    if (btnOutOfOffice) btnOutOfOffice.addEventListener('click', function() {
+        if (startTypeInput) startTypeInput.value = 'out_of_office';
+        if (inOfficeFields) inOfficeFields.classList.add('hidden');
+        if (outOfOfficeFields) outOfOfficeFields.classList.remove('hidden');
+        if (submitStartWrap) submitStartWrap.classList.remove('hidden');
+    });
+    if (btnLeave) btnLeave.addEventListener('click', function() {
+        if (startTypeInput) startTypeInput.value = 'leave';
+        if (inOfficeFields) inOfficeFields.classList.add('hidden');
+        if (outOfOfficeFields) outOfOfficeFields.classList.add('hidden');
+        if (submitStartWrap) submitStartWrap.classList.remove('hidden');
+    });
+    if (btnSubmitStart) btnSubmitStart.addEventListener('click', function() {
+        var startType = startTypeInput ? startTypeInput.value : '';
+        if (startType !== 'in_office' && startType !== 'out_of_office' && startType !== 'leave') { showMessage('Please select In Office, Out of Office, or Leave.', true); return; }
+        var location = '';
+        if (startType === 'in_office') {
+            var locVal = locationSelectInOffice ? locationSelectInOffice.value : '';
+            if (!locVal) { showMessage('Please select a location.', true); return; }
+            location = (locVal === 'Other') ? (locationOtherInOffice ? locationOtherInOffice.value.trim() : '') : locVal;
+            if (locVal === 'Other' && !location) { showMessage('Please enter the specific location.', true); return; }
+        } else if (startType === 'out_of_office') {
+            location = document.getElementById('location') ? document.getElementById('location').value.trim() : '';
+            if (!location) { showMessage('Location is required when marking Out of Office.', true); return; }
+        }
+        var reason = document.getElementById('reason') ? document.getElementById('reason').value.trim() : '';
+        if (startType === 'out_of_office' && !reason) { showMessage('Reason is required when marking Out of Office.', true); return; }
+        var fd = new FormData();
+        fd.append('action', 'start');
+        fd.append('start_type', startType);
+        fd.append('location', location);
+        fd.append('reason', startType === 'out_of_office' ? reason : '');
+        btnSubmitStart.disabled = true;
+        fetch('save_intern_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+                if (d.ok) { showMessage(d.message || 'Saved.'); setTimeout(function() { window.location.reload(); }, 800); }
+                else { showMessage(d.message || 'Failed.', true); btnSubmitStart.disabled = false; }
+            })
+            .catch(function() { showMessage('Request failed.', true); btnSubmitStart.disabled = false; });
+    });
+    var btnSwitchOutOfOffice = document.getElementById('btnSwitchOutOfOffice');
+    if (btnSwitchOutOfOffice) btnSwitchOutOfOffice.addEventListener('click', function() {
+        var location = document.getElementById('switchLocation') ? document.getElementById('switchLocation').value.trim() : '';
+        var reason = document.getElementById('switchReason') ? document.getElementById('switchReason').value.trim() : '';
+        if (!location) { showMessage('Location is required.', true); return; }
+        if (!reason) { showMessage('Reason is required when marking Out of Office.', true); return; }
+        var fd = new FormData();
+        fd.append('action', 'switch_out_of_office');
+        fd.append('location', location);
+        fd.append('reason', reason);
+        btnSwitchOutOfOffice.disabled = true;
+        fetch('save_intern_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+                if (d.ok) { showMessage(d.message || 'Updated.'); setTimeout(function() { window.location.reload(); }, 800); }
+                else { showMessage(d.message || 'Failed.', true); btnSwitchOutOfOffice.disabled = false; }
+            })
+            .catch(function() { showMessage('Request failed.', true); btnSwitchOutOfOffice.disabled = false; });
+    });
+    var backToInOfficeLocationSelect = document.getElementById('backToInOfficeLocationSelect');
+    var backToInOfficeLocationOtherWrap = document.getElementById('backToInOfficeLocationOtherWrap');
+    var backToInOfficeLocationOther = document.getElementById('backToInOfficeLocationOther');
+    var btnBackToInOffice = document.getElementById('btnBackToInOffice');
+    var btnMarkInOffice = document.getElementById('btnMarkInOffice');
+    if (backToInOfficeLocationSelect && backToInOfficeLocationOtherWrap) {
+        backToInOfficeLocationSelect.addEventListener('change', function() {
+            if (this.value === 'Other') backToInOfficeLocationOtherWrap.classList.remove('hidden');
+            else { backToInOfficeLocationOtherWrap.classList.add('hidden'); if (backToInOfficeLocationOther) backToInOfficeLocationOther.value = ''; }
+        });
+    }
+    if (btnBackToInOffice && document.getElementById('backToInOfficeFields')) btnBackToInOffice.addEventListener('click', function() { document.getElementById('backToInOfficeFields').classList.toggle('hidden'); });
+    if (btnMarkInOffice) btnMarkInOffice.addEventListener('click', function() {
+        var locVal = backToInOfficeLocationSelect ? backToInOfficeLocationSelect.value : '';
+        if (!locVal) { showMessage('Please select a location.', true); return; }
+        var location = (locVal === 'Other') ? (backToInOfficeLocationOther ? backToInOfficeLocationOther.value.trim() : '') : locVal;
+        if (locVal === 'Other' && !location) { showMessage('Please enter the specific location.', true); return; }
+        var fd = new FormData();
+        fd.append('action', 'switch_in_office');
+        fd.append('location', location);
+        btnMarkInOffice.disabled = true;
+        fetch('save_intern_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+                if (d.ok) { showMessage(d.message || 'Updated.'); setTimeout(function() { window.location.reload(); }, 800); }
+                else { showMessage(d.message || 'Failed.', true); btnMarkInOffice.disabled = false; }
+            })
+            .catch(function() { showMessage('Request failed.', true); btnMarkInOffice.disabled = false; });
+    });
+    if (btnEndOfDay) btnEndOfDay.addEventListener('click', function() {
+        var fd = new FormData();
+        fd.append('action', 'end');
+        btnEndOfDay.disabled = true;
+        fetch('save_intern_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+                if (d.ok) { showMessage(d.message || 'End of day recorded.'); setTimeout(function() { window.location.reload(); }, 800); }
+                else { showMessage(d.message || 'Failed.', true); btnEndOfDay.disabled = false; }
+            })
+            .catch(function() { showMessage('Request failed.', true); btnEndOfDay.disabled = false; });
+    });
+})();
+    </script>
 </body>
 </html>
-<?php
-} else {
-    header("Location: intern_dashboard.php");
-    exit;
-}

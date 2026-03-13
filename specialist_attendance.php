@@ -98,10 +98,7 @@ $active_role = 'Specialist';
 
     <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
         <div class="p-6 border-b border-gray-700">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-blue-500 text-2xl">⚡</span> CSS Clinical
-            </div>
-            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-green-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
+            <p class="text-xs text-gray-400">Logged in as: <span class="text-green-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
         </div>
         <nav class="p-4 space-y-2 flex-1">
             <a href="specialist_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 My Workspace</a>
@@ -154,6 +151,9 @@ $active_role = 'Specialist';
                             </button>
                             <button type="button" id="btnOutOfOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-amber-600/20 border-amber-500 text-amber-400 hover:bg-amber-600/40">
                                 Out of Office
+                            </button>
+                            <button type="button" id="btnLeave" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-red-600/20 border-red-500 text-red-400 hover:bg-red-600/40">
+                                Leave
                             </button>
                         </div>
                         <div id="inOfficeFields" class="hidden space-y-3 pt-2 border-t border-gray-700">
@@ -217,6 +217,7 @@ $active_role = 'Specialist';
                         $action_labels = [
                             'start_in_office' => 'In Office',
                             'start_out_of_office' => 'Out of Office',
+                            'start_leave' => 'Leave',
                             'switch_in_office' => 'In Office',
                             'switch_out_of_office' => 'Out of Office',
                             'end_of_day' => 'End of Day'
@@ -237,7 +238,7 @@ $active_role = 'Specialist';
                         } else {
                             // No log yet (e.g. legacy record): show current state as one record
                             echo '<div class="flex flex-col gap-0.5 py-2 border-b border-gray-700/50">';
-                            echo '<div class="flex justify-between items-start"><span class="text-gray-400 font-medium">' . date('M j, Y g:i A', strtotime($start_ts)) . '</span><span class="text-white font-medium">' . ($start_type === 'in_office' ? 'In Office' : 'Out of Office') . '</span></div>';
+                            echo '<div class="flex justify-between items-start"><span class="text-gray-400 font-medium">' . date('M j, Y g:i A', strtotime($start_ts)) . '</span><span class="text-white font-medium">' . ($start_type === 'in_office' ? 'In Office' : ($start_type === 'leave' ? 'Leave' : 'Out of Office')) . '</span></div>';
                             if ($location !== '') echo '<div class="text-gray-400 text-xs mt-0.5">Location: <span class="text-gray-300">' . htmlspecialchars($location) . '</span></div>';
                             if ($start_type === 'out_of_office' && $reason !== '') echo '<div class="text-gray-400 text-xs mt-0.5">Reason: <span class="text-gray-300">' . nl2br(htmlspecialchars($reason)) . '</span></div>';
                             if ($end_ts) {
@@ -309,6 +310,7 @@ $active_role = 'Specialist';
     var startTypeInput = document.getElementById('startType');
     var btnInOffice = document.getElementById('btnInOffice');
     var btnOutOfOffice = document.getElementById('btnOutOfOffice');
+    var btnLeave = document.getElementById('btnLeave');
     var outOfOfficeFields = document.getElementById('outOfOfficeFields');
     var submitStartWrap = document.getElementById('submitStartWrap');
     var btnSubmitStart = document.getElementById('btnSubmitStart');
@@ -345,10 +347,11 @@ $active_role = 'Specialist';
             hideMessage();
             startTypeInput.value = 'in_office';
             if (inOfficeFields) inOfficeFields.classList.remove('hidden');
-            outOfOfficeFields.classList.add('hidden');
+            if (outOfOfficeFields) outOfOfficeFields.classList.add('hidden');
             if (submitStartWrap) submitStartWrap.classList.remove('hidden');
             btnInOffice.classList.add('bg-green-600/40', 'border-green-400');
-            btnOutOfOffice.classList.remove('bg-amber-600/40', 'border-amber-400');
+            if (btnOutOfOffice) btnOutOfOffice.classList.remove('bg-amber-600/40', 'border-amber-400');
+            if (btnLeave) btnLeave.classList.remove('bg-red-600/40', 'border-red-400');
         });
     }
     if (btnOutOfOffice) {
@@ -356,17 +359,30 @@ $active_role = 'Specialist';
             hideMessage();
             startTypeInput.value = 'out_of_office';
             if (inOfficeFields) inOfficeFields.classList.add('hidden');
-            outOfOfficeFields.classList.remove('hidden');
+            if (outOfOfficeFields) outOfOfficeFields.classList.remove('hidden');
             if (submitStartWrap) submitStartWrap.classList.remove('hidden');
             btnOutOfOffice.classList.add('bg-amber-600/40', 'border-amber-400');
-            btnInOffice.classList.remove('bg-green-600/40', 'border-green-400');
+            if (btnInOffice) btnInOffice.classList.remove('bg-green-600/40', 'border-green-400');
+            if (btnLeave) btnLeave.classList.remove('bg-red-600/40', 'border-red-400');
+        });
+    }
+    if (btnLeave) {
+        btnLeave.addEventListener('click', function() {
+            hideMessage();
+            startTypeInput.value = 'leave';
+            if (inOfficeFields) inOfficeFields.classList.add('hidden');
+            if (outOfOfficeFields) outOfOfficeFields.classList.add('hidden');
+            if (submitStartWrap) submitStartWrap.classList.remove('hidden');
+            btnLeave.classList.add('bg-red-600/40', 'border-red-400');
+            if (btnInOffice) btnInOffice.classList.remove('bg-green-600/40', 'border-green-400');
+            if (btnOutOfOffice) btnOutOfOffice.classList.remove('bg-amber-600/40', 'border-amber-400');
         });
     }
     if (btnSubmitStart) {
         btnSubmitStart.addEventListener('click', function() {
             var startType = startTypeInput ? startTypeInput.value : '';
-            if (startType !== 'in_office' && startType !== 'out_of_office') {
-                showMessage('Please select In Office or Out of Office.', true);
+            if (startType !== 'in_office' && startType !== 'out_of_office' && startType !== 'leave') {
+                showMessage('Please select In Office, Out of Office, or Leave.', true);
                 return;
             }
             var location = '';
@@ -386,7 +402,7 @@ $active_role = 'Specialist';
                 } else {
                     location = locVal;
                 }
-            } else {
+            } else if (startType === 'out_of_office') {
                 location = document.getElementById('location') ? document.getElementById('location').value.trim() : '';
                 if (!location) {
                     showMessage('Location is required when marking Out of Office.', true);
@@ -398,7 +414,7 @@ $active_role = 'Specialist';
                 showMessage('Reason is required when marking Out of Office.', true);
                 return;
             }
-            if (startType === 'in_office') reason = '';
+            if (startType === 'in_office' || startType === 'leave') reason = '';
             var fd = new FormData();
             fd.append('action', 'start');
             fd.append('start_type', startType);

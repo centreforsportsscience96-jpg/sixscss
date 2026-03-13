@@ -52,7 +52,7 @@ if ($stmt) {
     $res = $stmt->get_result();
     while ($row = $res->fetch_assoc()) {
         $row['attendance_date'] = $date_filter;
-        if ($row['status'] === null) $row['status'] = '—';
+        if ($row['status'] === null) $row['status'] = 'Absent';
         $list[] = $row;
     }
     $stmt->close();
@@ -134,7 +134,14 @@ $conn->close();
                                 <td class="p-3 text-slate-300"><?php echo htmlspecialchars($r['role']); ?></td>
                                 <td class="p-3 text-slate-400"><?php echo date('M j, Y', strtotime($r['attendance_date'])); ?></td>
                                 <td class="p-3 text-slate-400"><?php echo $r['start_ts'] ? date('g:i A', strtotime($r['start_ts'])) : '—'; ?></td>
-                                <td class="p-3 text-slate-400"><?php echo $r['end_ts'] ? date('g:i A', strtotime($r['end_ts'])) : '—'; ?></td>
+                                <td class="p-3 text-slate-400"><?php
+                                    $end_ts = isset($r['end_ts']) ? trim((string)$r['end_ts']) : '';
+                                    if ($end_ts !== '' && strtotime($end_ts) !== false) {
+                                        echo date('g:i A', strtotime($end_ts));
+                                    } else {
+                                        echo '—';
+                                    }
+                                ?></td>
                                 <td class="p-3">
                                     <?php
                                     $st = $r['status'];
