@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
 header('Content-Type: application/json');
 
 // Central Scheduler: Front desk & Super Admin see everything (schedule blocks + all allocations)

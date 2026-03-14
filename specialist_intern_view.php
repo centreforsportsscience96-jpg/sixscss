@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
 
 $role = $_SESSION['role'] ?? '';
 $allowed = ($role === 'Specialist' || $role === 'Super Admin');

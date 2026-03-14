@@ -1,7 +1,7 @@
 <?php
 ini_set('display_errors', 1);
 error_reporting(E_ALL);
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
 
 // Prevent browser caching so DB changes are always reflected on the dashboard
 header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");

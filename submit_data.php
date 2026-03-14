@@ -322,7 +322,7 @@ if ($category === 'intern' && $reg_id) {
         }
     }
 
-    session_start();
+    require_once __DIR__ . '/includes/session_init.php';
     $_SESSION['intern_show_credentials'] = true;
     $_SESSION['intern_unique_id'] = $unique_id;
     $_SESSION['intern_password'] = $plain_password;

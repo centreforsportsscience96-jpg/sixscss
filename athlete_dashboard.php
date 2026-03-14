@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
 
 $session_role = $_SESSION['role'] ?? '';
 if (!isset($_SESSION['is_logged_in']) || !in_array($session_role, ['Athlete', 'Visitor'], true)) {

@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
 
 $show = $_SESSION['intern_show_credentials'] ?? false;
 $unique_id = $_SESSION['intern_unique_id'] ?? '';

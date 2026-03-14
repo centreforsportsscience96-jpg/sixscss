@@ -3,7 +3,7 @@
  * Role-based calendar events API for Central Scheduler (FullCalendar).
  * GET params: view=mine|department|master, staff_id, department_id, resource_id (filters).
  */
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
 header('Content-Type: application/json; charset=utf-8');
 
 if (!isset($_SESSION['is_logged_in'])) {

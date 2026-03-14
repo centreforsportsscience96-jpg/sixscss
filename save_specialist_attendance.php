@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
 // ADD THIS: Set PHP to use Indian Standard Time
 date_default_timezone_set('Asia/Kolkata'); 
 

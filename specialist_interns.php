@@ -1,7 +1,7 @@
 <?php
 ini_set('display_errors', 1);
 error_reporting(E_ALL);
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
 
 $role = $_SESSION['role'] ?? '';
 $allowed_roles = ['Specialist', 'IT Support', 'Super Admin'];
