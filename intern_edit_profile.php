@@ -232,5 +232,6 @@ if (!empty($profile['dob'])) {
         });
     })();
     </script>
+<?php include __DIR__ . '/includes/intern_faq_modal.php'; ?>
 </body>
 </html>

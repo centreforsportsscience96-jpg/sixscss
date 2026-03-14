@@ -118,6 +118,16 @@ function get_attendance_time_config($conn, $role = null, $college = null) {
     }
     if ($close_minutes === null) $close_minutes = $defaults['close_minutes'];
 
+    // Interns (except Manjunatha College of Physiotherapy): Mark Attendance window 8:55 AM – 10:00 AM, active immediately
+    if ($role === 'Interns') {
+        $college_trim = $college !== null ? trim((string)$college) : '';
+        $is_manjunatha = (strcasecmp($college_trim, 'Manjunatha College of Physiotherapy') === 0);
+        if (!$is_manjunatha) {
+            $open_minutes = 8 * 60 + 55;   // 8:55 AM
+            $close_minutes = 10 * 60 + 0;  // 10:00 AM
+        }
+    }
+
     if (!empty($rules['Default end time'])) {
         $default_end_time = parse_time_to_string($rules['Default end time']);
     }

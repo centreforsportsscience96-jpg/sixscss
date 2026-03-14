@@ -159,5 +159,6 @@ foreach ($row as $col => $val) {
             </div>
         </div>
     </main>
+<?php include __DIR__ . '/includes/intern_faq_modal.php'; ?>
 </body>
 </html>

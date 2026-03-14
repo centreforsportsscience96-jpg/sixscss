@@ -238,5 +238,6 @@ $has_id_card = !empty($registration['id_card_path']);
             </div>
         </div>
     </main>
+<?php include __DIR__ . '/includes/intern_faq_modal.php'; ?>
 </body>
 </html>

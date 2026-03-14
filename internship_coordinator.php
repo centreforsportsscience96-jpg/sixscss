@@ -40,8 +40,10 @@ if (!$cr_cert || $cr_cert->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN certificate_issued TINYINT(1) NOT NULL DEFAULT 0");
 }
 
-$has_attendance = $conn->query("SHOW TABLES LIKE 'intern_attendance'")->num_rows > 0;
+$has_self_attendance = $conn->query("SHOW TABLES LIKE 'intern_self_attendance'")->num_rows > 0;
 $has_batch_assessments = $conn->query("SHOW TABLES LIKE 'batch_assessments'")->num_rows > 0;
+
+$total_attendance_days = 24; // Total working days required for certificate
 
 $interns = [];
 $sql = "SELECT r.id, r.full_name, r.email, r.phone, r.reg_date, r.batch_code, r.batch_number, r.college,
@@ -59,11 +61,12 @@ if ($res && $res->num_rows > 0) {
     }
 }
 
+// Attendance (Days Present) from Intern's My Attendance page (intern_self_attendance: one row per day)
 $attendance_counts = [];
-if ($has_attendance && !empty($interns)) {
+if ($has_self_attendance && !empty($interns)) {
     $ids = array_map(function ($i) { return (int)$i['id']; }, $interns);
     $placeholders = implode(',', array_fill(0, count($ids), '?'));
-    $stmt = $conn->prepare("SELECT registration_id, COUNT(*) AS cnt FROM intern_attendance WHERE registration_id IN ($placeholders) AND COALESCE(status,'present') IN ('present','Present') GROUP BY registration_id");
+    $stmt = $conn->prepare("SELECT registration_id, COUNT(DISTINCT attendance_date) AS cnt FROM intern_self_attendance WHERE registration_id IN ($placeholders) GROUP BY registration_id");
     if ($stmt) {
         $stmt->bind_param(str_repeat('i', count($ids)), ...$ids);
         $stmt->execute();
@@ -163,7 +166,7 @@ $conn->close();
                                 $day_display = min($progress['days_elapsed'], $total_days);
                                 $cert_done = !empty($i['certificate_issued']);
                                 $can_issue = ($progress['days_elapsed'] >= $total_days && !$cert_done);
-                                $present_days = $attendance_counts[$rid] ?? 0;
+                                $present_days = (int)($attendance_counts[$rid] ?? 0);
                                 $batch_code = trim($i['batch_code'] ?? '');
                                 $weekly_status = $has_batch_assessments && $batch_code !== '' ? ($batch_status[$batch_code] ?? '—') : '—';
                                 $pre_marks = isset($i['pre_eval_marks']) && $i['pre_eval_marks'] !== null ? (int)$i['pre_eval_marks'] . ' / 20' : '—';
@@ -176,7 +179,7 @@ $conn->close();
                                     <?php if (!empty($i['phone'])): ?><br><span class="text-gray-500 text-xs"><?php echo htmlspecialchars($i['phone']); ?></span><?php endif; ?>
                                 </td>
                                 <td class="p-3 text-gray-300"><?php echo $i['reg_date'] ? date('M j, Y', strtotime($i['reg_date'])) : '—'; ?></td>
-                                <td class="p-3 text-gray-300"><?php echo $has_attendance ? (int)$present_days : '—'; ?></td>
+                                <td class="p-3 text-gray-300"><?php echo $has_self_attendance ? $present_days . ' / ' . $total_attendance_days : '—'; ?></td>
                                 <td class="p-3 text-gray-300"><?php echo $pre_marks; ?></td>
                                 <td class="p-3 text-gray-300"><?php echo htmlspecialchars($weekly_status); ?></td>
                                 <td class="p-3 text-right">

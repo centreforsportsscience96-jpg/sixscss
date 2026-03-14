@@ -163,7 +163,7 @@ $can_mark_start = $today_record === null && $window_open;
             <?php elseif ($today_record === null && $can_mark_start): ?>
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
                     <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Mark Start of Day</h2>
-                    <p class="text-gray-400 text-sm mb-4">Choose how you are starting today. You can only mark start once per day (between 8:55 AM and 9:30 AM).</p>
+                    <p class="text-gray-400 text-sm mb-4">Choose how you are starting today. You can only mark start once per day (between <?php echo htmlspecialchars($open_display); ?> and <?php echo htmlspecialchars($close_display); ?>).</p>
                     <div class="space-y-4">
                         <div class="flex flex-wrap gap-3">
                             <button type="button" id="btnInOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-green-600/20 border-green-500 text-green-400 hover:bg-green-600/40">In Office</button>
@@ -435,5 +435,6 @@ $can_mark_start = $today_record === null && $window_open;
     });
 })();
     </script>
+<?php include __DIR__ . '/includes/intern_faq_modal.php'; ?>
 </body>
 </html>

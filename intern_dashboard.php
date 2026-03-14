@@ -200,5 +200,6 @@ if ($reg_id) {
         <?php endif; ?>
         </div>
     </main>
+<?php include __DIR__ . '/includes/intern_faq_modal.php'; ?>
 </body>
 </html>
