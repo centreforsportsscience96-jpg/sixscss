@@ -19,10 +19,47 @@ $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 
+require_once __DIR__ . '/includes/internship_holidays_helper.php';
+
+$specialist_user_id = (int)($_SESSION['user_id'] ?? 0);
+
 $intern_list = [];
-$sql = "SELECT id, full_name, batch_code, batch_number, college, photo_path FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' ORDER BY batch_number ASC, full_name";
+$sql = "SELECT id, full_name, batch_code, batch_number, college, photo_path, reg_date FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' ORDER BY batch_number ASC, full_name";
 $interns = $conn->query($sql);
 if ($interns && $interns->num_rows > 0) while ($r = $interns->fetch_assoc()) $intern_list[] = $r;
+
+$mentor_assignments = [];
+$t_mentor = $conn->query("SHOW TABLES LIKE 'intern_mentor_assignments'");
+$has_mentor_table = $t_mentor && $t_mentor->num_rows > 0;
+if ($has_mentor_table) {
+    $mar = $conn->query("SELECT registration_id, week_1_mentor_id, week_2_mentor_id, week_3_mentor_id, week_4_mentor_id FROM intern_mentor_assignments");
+    if ($mar && $mar->num_rows > 0) {
+        while ($row = $mar->fetch_assoc()) {
+            $mentor_assignments[(int)$row['registration_id']] = $row;
+        }
+    }
+}
+
+$current_phase_badge = [];
+if (!$is_it_access && $specialist_user_id > 0 && $has_mentor_table) {
+    $filtered_list = [];
+    foreach ($intern_list as $i) {
+        $rid = (int)$i['id'];
+        $ma = $mentor_assignments[$rid] ?? null;
+        if (!$ma) continue;
+        $program_start = get_intern_program_start_date($conn, $i['batch_code'] ?? null, $i['reg_date'] ?? date('Y-m-d'));
+        $batch_num = isset($i['batch_number']) && $i['batch_number'] !== null && $i['batch_number'] !== '' ? (int)$i['batch_number'] : null;
+        $week_info = getCurrentInternWeek($conn, $program_start, $batch_num);
+        $week = $week_info['week'];
+        $col = 'week_' . $week . '_mentor_id';
+        $assigned_mentor_id = isset($ma[$col]) ? (int)$ma[$col] : 0;
+        if ($assigned_mentor_id === $specialist_user_id) {
+            $filtered_list[] = $i;
+            $current_phase_badge[$rid] = 'Week ' . $week_info['week'] . ' (Days ' . $week_info['day_start'] . '-' . $week_info['day_end'] . ')';
+        }
+    }
+    $intern_list = $filtered_list;
+}
 
 $intern_list_batch1 = array_filter($intern_list, function ($i) { $n = isset($i['batch_number']) && $i['batch_number'] !== null && $i['batch_number'] !== '' ? (int)$i['batch_number'] : null; return $n === 1; });
 $intern_list_batch2 = array_filter($intern_list, function ($i) { $n = isset($i['batch_number']) && $i['batch_number'] !== null && $i['batch_number'] !== '' ? (int)$i['batch_number'] : null; return $n === 2; });
@@ -69,11 +106,88 @@ if ($has_self) {
 // 3) All interns in $intern_list without an entry are Absent (did not mark start of day and no override)
 // (We don't pre-fill absent here; we show absent when displaying if not set)
 
-// Pre-evaluation list (for Interns List section on this page)
+// Pre-evaluation list (for Interns List section); when Specialist, only interns assigned to them this week
 $pre_eval_list = [];
-$pre_sql = "SELECT r.id AS registration_id, r.full_name, r.batch_code, r.batch_number, r.college, r.photo_path, e.total_marks, e.submitted_at FROM registrations r LEFT JOIN intern_pre_evaluation e ON e.registration_id = r.id WHERE LOWER(TRIM(COALESCE(r.category,''))) = 'intern' ORDER BY r.batch_number ASC, r.full_name";
+$pre_sql = "SELECT r.id AS registration_id, r.full_name, r.batch_code, r.batch_number, r.college, r.photo_path, r.reg_date, e.total_marks, e.submitted_at FROM registrations r LEFT JOIN intern_pre_evaluation e ON e.registration_id = r.id WHERE LOWER(TRIM(COALESCE(r.category,''))) = 'intern' ORDER BY r.batch_number ASC, r.full_name";
 $pre_res = $conn->query($pre_sql);
-if ($pre_res && $pre_res->num_rows > 0) while ($row = $pre_res->fetch_assoc()) $pre_eval_list[] = $row;
+if ($pre_res && $pre_res->num_rows > 0) {
+    while ($row = $pre_res->fetch_assoc()) {
+        if ($is_it_access) {
+            $pre_eval_list[] = $row;
+        } else if ($has_mentor_table && $specialist_user_id > 0) {
+            $rid = (int)$row['registration_id'];
+            $ma = $mentor_assignments[$rid] ?? null;
+            if (!$ma) continue;
+            $program_start = get_intern_program_start_date($conn, $row['batch_code'] ?? null, $row['reg_date'] ?? date('Y-m-d'));
+            $batch_num = isset($row['batch_number']) && $row['batch_number'] !== null && $row['batch_number'] !== '' ? (int)$row['batch_number'] : null;
+            $week_info = getCurrentInternWeek($conn, $program_start, $batch_num);
+            $col = 'week_' . $week_info['week'] . '_mentor_id';
+            $assigned_mentor_id = isset($ma[$col]) ? (int)$ma[$col] : 0;
+            if ($assigned_mentor_id === $specialist_user_id) {
+                $pre_eval_list[] = $row;
+                if (!isset($current_phase_badge[$rid])) {
+                    $current_phase_badge[$rid] = 'Week ' . $week_info['week'] . ' (Days ' . $week_info['day_start'] . '-' . $week_info['day_end'] . ')';
+                }
+            }
+        } else {
+            $pre_eval_list[] = $row;
+        }
+    }
+}
+
+// Assessment status per intern: Pre-eval (intern), Weekly (specialist) — which types done, Final (intern/specialist)
+$assessment_pre = [];
+$assessment_weekly_done = []; // registration_id => ['Sports Science', 'Sports Physio', ...]
+$assessment_final = [];
+$weekly_type_labels = [
+    'specialist_sports_science_weekly_eval' => 'Sports Science',
+    'specialist_sports_physio_weekly_eval'  => 'Sports Physio',
+    'specialist_clinical_physio_weekly_eval' => 'Clinical Physio',
+    'specialist_snc_weekly_eval'             => 'Strength & Conditioning',
+];
+if (!empty($pre_eval_list)) {
+    $reg_ids = array_values(array_unique(array_map(function ($r) { return (int)$r['registration_id']; }, $pre_eval_list)));
+    foreach ($reg_ids as $rid) {
+        $assessment_pre[$rid] = false;
+        $assessment_weekly_done[$rid] = [];
+        $assessment_final[$rid] = false;
+    }
+    foreach ($pre_eval_list as $r) {
+        if (!empty($r['submitted_at'])) {
+            $assessment_pre[(int)$r['registration_id']] = true;
+        }
+    }
+    $placeholders = implode(',', array_fill(0, count($reg_ids), '?'));
+    $tbl_final = $conn->query("SHOW TABLES LIKE 'specialist_intern_assessments'");
+    if ($tbl_final && $tbl_final->num_rows > 0) {
+        $st = $conn->prepare("SELECT registration_id FROM specialist_intern_assessments WHERE assessment_type = 'final' AND completed_at IS NOT NULL AND registration_id IN ($placeholders)");
+        if ($st) {
+            $st->bind_param(str_repeat('i', count($reg_ids)), ...$reg_ids);
+            $st->execute();
+            $res = $st->get_result();
+            while ($res && $row = $res->fetch_assoc()) {
+                $assessment_final[(int)$row['registration_id']] = true;
+            }
+            $st->close();
+        }
+    }
+    foreach ($weekly_type_labels as $tname => $label) {
+        $t_exists = $conn->query("SHOW TABLES LIKE '" . $conn->real_escape_string($tname) . "'");
+        if (!$t_exists || $t_exists->num_rows === 0) continue;
+        $st = $conn->prepare("SELECT registration_id FROM `" . str_replace('`', '``', $tname) . "` WHERE registration_id IN ($placeholders) GROUP BY registration_id");
+        if (!$st) continue;
+        $st->bind_param(str_repeat('i', count($reg_ids)), ...$reg_ids);
+        $st->execute();
+        $res = $st->get_result();
+        while ($res && $row = $res->fetch_assoc()) {
+            $rid = (int)$row['registration_id'];
+            if (!in_array($label, $assessment_weekly_done[$rid], true)) {
+                $assessment_weekly_done[$rid][] = $label;
+            }
+        }
+        $st->close();
+    }
+}
 
 $conn->close();
 ?>
@@ -135,10 +249,6 @@ $conn->close();
                 <div class="p-6 border-b border-gray-700">
                     <h2 class="text-lg font-bold">Interns List</h2>
                     <p class="text-gray-400 text-sm mt-1">Pre-evaluation marks. Click <strong>Assessments</strong> to view pre-evaluation answers and create weekly or final assessments.</p>
-                    <div class="mt-4">
-                        <label for="interns-search" class="sr-only">Search interns</label>
-                        <input type="text" id="interns-search" placeholder="Search by name, batch, or college…" class="w-full max-w-md px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-green-500 focus:border-green-500 transition">
-                    </div>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
@@ -149,7 +259,7 @@ $conn->close();
                                 <th class="p-4 font-medium">Batch</th>
                                 <th class="p-4 font-medium">College</th>
                                 <th class="p-4 font-medium">Marks</th>
-                                <th class="p-4 font-medium">Submitted</th>
+                                <th class="p-4 font-medium">Assessments</th>
                                 <th class="p-4 font-medium text-right">Action</th>
                             </tr>
                         </thead>
@@ -173,11 +283,26 @@ $conn->close();
                                     <span class="inline-flex w-10 h-10 rounded-full bg-gray-700 border border-gray-600 items-center justify-center text-sm font-bold text-gray-500"><?php echo htmlspecialchars($pe_initial); ?></span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="p-4 font-medium"><a href="specialist_intern_view.php?id=<?php echo (int)$row['registration_id']; ?>" class="text-white hover:text-green-400 underline underline-offset-2 transition"><?php echo htmlspecialchars($row['full_name']); ?></a></td>
+                                <td class="p-4 font-medium">
+                                    <a href="specialist_intern_view.php?id=<?php echo (int)$row['registration_id']; ?>" class="text-white hover:text-green-400 underline underline-offset-2 transition"><?php echo htmlspecialchars($row['full_name']); ?></a>
+                                    <?php if (!$is_it_access && isset($current_phase_badge[$row['registration_id']])): ?>
+                                    <span class="ml-2 inline-block px-2 py-0.5 rounded text-xs font-medium bg-gray-600/80 text-gray-300 border border-gray-500/50">Current Phase: <?php echo htmlspecialchars($current_phase_badge[$row['registration_id']]); ?></span>
+                                    <?php endif; ?>
+                                </td>
                                 <td class="p-4 text-yellow-400"><?php echo $row['batch_code'] ? htmlspecialchars($row['batch_code']) : '—'; ?></td>
                                 <td class="p-4 text-gray-400"><?php echo htmlspecialchars($row['college'] ?? '—'); ?></td>
                                 <td class="p-4 font-medium"><?php echo $has_submission ? $marks . ' / 20' : '<span class="text-gray-500">Not submitted</span>'; ?></td>
-                                <td class="p-4 text-gray-400"><?php echo $has_submission ? date('M j, Y g:i A', strtotime($row['submitted_at'])) : '—'; ?></td>
+                                <td class="p-4 text-gray-400 text-xs">
+                                    <?php
+                                    $rid = (int)$row['registration_id'];
+                                    $pre_done = !empty($assessment_pre[$rid]);
+                                    $final_done = !empty($assessment_final[$rid]);
+                                    $weekly_done = $assessment_weekly_done[$rid] ?? [];
+                                    ?>
+                                    <span class="block">Pre-eval (Intern): <?php echo $pre_done ? '<span class="text-green-400">Done</span>' : '<span class="text-gray-500">Pending</span>'; ?></span>
+                                    <span class="block mt-1">Weekly (Specialist): <?php echo !empty($weekly_done) ? '<span class="text-green-400">' . htmlspecialchars(implode(', ', $weekly_done)) . '</span>' : '<span class="text-gray-500">Pending</span>'; ?></span>
+                                    <span class="block mt-1">Final (Intern): <?php echo $final_done ? '<span class="text-green-400">Done</span>' : '<span class="text-gray-500">Pending</span>'; ?></span>
+                                </td>
                                 <td class="p-4 text-right">
                                     <a href="specialist_intern_assessments.php?registration_id=<?php echo (int)$row['registration_id']; ?>" class="inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition">Assessments</a>
                                 </td>
@@ -344,26 +469,6 @@ $conn->close();
 
     <script>
 document.addEventListener('DOMContentLoaded', function() {
-    // Interns list search
-    var searchInput = document.getElementById('interns-search');
-    var internRows = document.querySelectorAll('.intern-row');
-    var noResultsRow = document.getElementById('interns-no-results');
-    if (searchInput && (internRows.length || noResultsRow)) {
-        searchInput.addEventListener('input', function() {
-            var q = (this.value || '').trim().toLowerCase();
-            var visible = 0;
-            internRows.forEach(function(row) {
-                var name = (row.getAttribute('data-name') || '');
-                var batch = (row.getAttribute('data-batch') || '');
-                var college = (row.getAttribute('data-college') || '');
-                var match = !q || name.indexOf(q) !== -1 || batch.indexOf(q) !== -1 || college.indexOf(q) !== -1;
-                row.classList.toggle('hidden', !match);
-                if (match) visible++;
-            });
-            if (noResultsRow) noResultsRow.classList.toggle('hidden', visible > 0 || !q);
-        });
-    }
-
     var tabInternsList = document.getElementById('tab-interns-list');
     var tabAttendance = document.getElementById('tab-attendance');
     var btnInternsList = document.getElementById('tabBtnInternsList');

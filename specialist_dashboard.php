@@ -98,6 +98,41 @@ if ($user_id > 0) {
     }
 }
 
+// Logged-in user display name and photo for header
+$current_user_name = trim($_SESSION['login_username'] ?? '');
+$current_user_photo = '';
+if ($user_id > 0) {
+    $prof = $conn->query("SHOW TABLES LIKE 'user_profiles'");
+    if ($prof && $prof->num_rows > 0) {
+        $st = $conn->prepare("SELECT full_name, photo_path FROM user_profiles WHERE user_id = ? LIMIT 1");
+        if ($st) {
+            $st->bind_param("i", $user_id);
+            $st->execute();
+            $r = $st->get_result();
+            if ($r && $row = $r->fetch_assoc()) {
+                if (!empty(trim($row['full_name'] ?? ''))) $current_user_name = trim($row['full_name']);
+                if (!empty(trim($row['photo_path'] ?? ''))) $current_user_photo = trim($row['photo_path']);
+            }
+            $st->close();
+        }
+    }
+    if ($current_user_name === '' || strpos($current_user_name, '@') !== false) {
+        $st = $conn->prepare("SELECT full_name, username FROM users WHERE id = ? AND role = 'Specialist' LIMIT 1");
+        if ($st) {
+            $st->bind_param("i", $user_id);
+            $st->execute();
+            $r = $st->get_result();
+            if ($r && $row = $r->fetch_assoc()) {
+                $fn = trim($row['full_name'] ?? '');
+                if ($fn !== '' && strpos($fn, '@') === false) $current_user_name = $fn;
+                elseif ($current_user_name === '' && !empty($row['username'])) $current_user_name = $row['username'];
+            }
+            $st->close();
+        }
+    }
+}
+if ($current_user_name === '') $current_user_name = 'Specialist';
+
 $has_internship_coordinator_permission = false;
 $can_mentor = false;
 $can_counsellor = false;
@@ -339,9 +374,22 @@ $conn->close();
                 <h1 class="text-2xl font-bold">Clinical Workspace</h1>
                 <p class="text-gray-400 text-sm mt-1">Specialist<?php if ($is_hod): ?> <span class="text-amber-400 font-medium">(HOD)</span><?php endif; ?><?php if ($can_mentor): ?> · Mentor<?php endif; ?><?php if ($can_counsellor): ?> · Counsellor<?php endif; ?></p>
             </div>
-            <button type="button" class="bg-gray-700 hover:bg-gray-600 text-white px-5 py-2 rounded-lg font-bold shadow-lg transition border border-gray-600">
-                🔍 Search Athlete
-            </button>
+            <div class="flex items-center gap-3">
+                <span class="text-right hidden sm:block">
+                    <span class="block font-medium text-white"><?php echo htmlspecialchars($current_user_name); ?></span>
+                    <?php if ($hod_department_name !== ''): ?>
+                    <span class="block text-xs text-gray-400"><?php echo htmlspecialchars($hod_department_name); ?></span>
+                    <?php endif; ?>
+                </span>
+                <?php if ($current_user_photo !== ''): ?>
+                <span class="w-10 h-10 rounded-full bg-gray-700 border border-gray-600 overflow-hidden flex-shrink-0 flex items-center justify-center">
+                    <img src="<?php echo htmlspecialchars($current_user_photo, ENT_QUOTES, 'UTF-8'); ?>" alt="" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                    <span class="w-full h-full rounded-full bg-gray-600 flex items-center justify-center text-sm font-bold text-white" style="display:none"><?php echo htmlspecialchars(strtoupper(substr($current_user_name, 0, 1))); ?></span>
+                </span>
+                <?php else: ?>
+                <span class="w-10 h-10 rounded-full bg-gray-600 border border-gray-500 flex items-center justify-center text-sm font-bold text-white flex-shrink-0"><?php echo htmlspecialchars(strtoupper(substr($current_user_name, 0, 1))); ?></span>
+                <?php endif; ?>
+            </div>
         </header>
 
         <!-- Tab bar -->

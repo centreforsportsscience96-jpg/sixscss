@@ -91,6 +91,42 @@ foreach ($interns as &$i) {
 }
 unset($i);
 
+// Mentor Management: specialists list and current assignments
+$conn->query("CREATE TABLE IF NOT EXISTS intern_mentor_assignments (
+    registration_id INT NOT NULL PRIMARY KEY,
+    week_1_mentor_id INT NULL,
+    week_2_mentor_id INT NULL,
+    week_3_mentor_id INT NULL,
+    week_4_mentor_id INT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_week1 (week_1_mentor_id),
+    KEY idx_week2 (week_2_mentor_id),
+    KEY idx_week3 (week_3_mentor_id),
+    KEY idx_week4 (week_4_mentor_id)
+)");
+$specialists = [];
+$sr = $conn->query("
+    SELECT u.id, COALESCE(NULLIF(TRIM(u.full_name),''), u.username) AS display_name
+    FROM users u
+    INNER JOIN user_permissions up ON up.user_id = u.id
+    INNER JOIN permissions p ON p.id = up.permission_id AND p.name = 'mentor'
+    WHERE u.role = 'Specialist'
+    ORDER BY display_name
+");
+if ($sr && $sr->num_rows > 0) {
+    while ($row = $sr->fetch_assoc()) {
+        $specialists[] = ['id' => (int)$row['id'], 'display_name' => $row['display_name']];
+    }
+}
+$mentor_assignments = [];
+$mar = $conn->query("SELECT registration_id, week_1_mentor_id, week_2_mentor_id, week_3_mentor_id, week_4_mentor_id FROM intern_mentor_assignments");
+if ($mar && $mar->num_rows > 0) {
+    while ($row = $mar->fetch_assoc()) {
+        $mentor_assignments[(int)$row['registration_id']] = $row;
+    }
+}
+
+$coord_view = isset($_GET['view']) && $_GET['view'] === 'mentor' ? 'mentor' : 'interns';
 $dashboard_url = ($role === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashboard.php';
 $conn->close();
 ?>
@@ -117,7 +153,8 @@ $conn->close();
             <p class="text-xs text-gray-400 mt-2">Internship Coordinator</p>
         </div>
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="internship_coordinator.php" class="block px-4 py-3 bg-amber-600/20 border border-amber-500/50 text-amber-400 rounded-lg font-medium transition">🎓 Internship Coordinator</a>
+            <a href="internship_coordinator.php" class="block px-4 py-3 rounded-lg transition <?php echo $coord_view === 'interns' ? 'bg-amber-600/20 border border-amber-500/50 text-amber-400 font-medium' : 'text-gray-400 hover:text-white hover:bg-gray-700'; ?>">🎓 Internship Coordinator</a>
+            <a href="internship_coordinator.php?view=mentor" class="block px-4 py-3 rounded-lg transition <?php echo $coord_view === 'mentor' ? 'bg-amber-600/20 border border-amber-500/50 text-amber-400 font-medium' : 'text-gray-400 hover:text-white hover:bg-gray-700'; ?>">👥 Mentor Management</a>
             <a href="batch_link.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🔗 Batch Link</a>
             <a href="manage_holidays.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Manage Holidays</a>
             <a href="manage_colleges.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏫 College</a>
@@ -134,7 +171,152 @@ $conn->close();
                 <p class="text-gray-400 text-sm mt-1">Manage interns, track progress, and issue completion certificates.</p>
             </div>
         </header>
+        <div class="px-6 pt-4 flex gap-2 border-b border-gray-700 bg-gray-800/50">
+            <a href="internship_coordinator.php" class="coord-tab px-5 py-3 rounded-t-lg font-medium transition <?php echo $coord_view === 'interns' ? 'bg-amber-600/20 border border-b-0 border-amber-500/50 text-amber-400' : 'text-gray-400 hover:text-white hover:bg-gray-700/50'; ?>">All Interns</a>
+            <a href="internship_coordinator.php?view=mentor" class="coord-tab px-5 py-3 rounded-t-lg font-medium transition <?php echo $coord_view === 'mentor' ? 'bg-amber-600/20 border border-b-0 border-amber-500/50 text-amber-400' : 'text-gray-400 hover:text-white hover:bg-gray-700/50'; ?>">Mentor Management</a>
+        </div>
         <div class="flex-1 overflow-auto p-6">
+            <?php if ($coord_view === 'mentor'): ?>
+            <div class="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden">
+                <div class="p-4 border-b border-gray-700">
+                    <h2 class="text-lg font-bold text-white">Mentor Management</h2>
+                    <p class="text-gray-500 text-sm mt-1">Assign a mentor (Specialist) for each 6-working-day block. Interns have 4 blocks (Days 1-6, 7-12, 13-18, 19-24). Use Auto-Rotate to fill 4 different specialists for an intern, then Save Schedule.</p>
+                    <div class="mt-3">
+                        <label class="sr-only" for="mentorSearch">Search interns</label>
+                        <input type="text" id="mentorSearch" placeholder="Search by name, email, or phone..." class="bg-gray-700 border border-gray-600 text-white rounded-lg px-3 py-2 text-sm w-72 max-w-full focus:border-amber-500 outline-none placeholder-gray-500">
+                    </div>
+                </div>
+                <div class="overflow-x-auto max-h-[calc(100vh-16rem)] overflow-y-auto">
+                    <table class="w-full text-left text-sm border-collapse">
+                        <thead class="bg-gray-900/80 text-gray-400 uppercase tracking-wider sticky top-0 z-10">
+                            <tr>
+                                <th class="p-3 font-medium">Sl.no</th>
+                                <th class="p-3 font-medium">Intern Name &amp; Contact</th>
+                                <th class="p-3 font-medium">Week 1 (Days 1-6)</th>
+                                <th class="p-3 font-medium">Week 2 (Days 7-12)</th>
+                                <th class="p-3 font-medium">Week 3 (Days 13-18)</th>
+                                <th class="p-3 font-medium">Week 4 (Days 19-24)</th>
+                                <th class="p-3 font-medium text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-700">
+                            <?php
+                            function mentor_options($specialists, $selected_id) {
+                                $out = '<option value="">— Select —</option>';
+                                foreach ($specialists as $s) {
+                                    $id = (int)$s['id'];
+                                    $sel = ($id > 0 && $id === (int)$selected_id) ? ' selected' : '';
+                                    $out .= '<option value="' . $id . '"' . $sel . '>' . htmlspecialchars($s['display_name']) . '</option>';
+                                }
+                                return $out;
+                            }
+                            foreach ($interns as $idx => $i):
+                                $rid = (int)$i['id'];
+                                $ma = $mentor_assignments[$rid] ?? null;
+                                $w1 = $ma ? (int)($ma['week_1_mentor_id'] ?? 0) : 0;
+                                $w2 = $ma ? (int)($ma['week_2_mentor_id'] ?? 0) : 0;
+                                $w3 = $ma ? (int)($ma['week_3_mentor_id'] ?? 0) : 0;
+                                $w4 = $ma ? (int)($ma['week_4_mentor_id'] ?? 0) : 0;
+                                $search_text = strtolower(($i['full_name'] ?? '') . ' ' . ($i['email'] ?? '') . ' ' . ($i['phone'] ?? ''));
+                            ?>
+                            <tr class="hover:bg-gray-700/30 mentor-intern-row" data-search="<?php echo htmlspecialchars($search_text, ENT_QUOTES); ?>" data-reg-id="<?php echo $rid; ?>">
+                                <td class="p-3 text-gray-400 font-medium"><?php echo $idx + 1; ?></td>
+                                <td class="p-3">
+                                    <span class="font-medium text-white"><?php echo htmlspecialchars($i['full_name']); ?></span>
+                                    <br><span class="text-gray-500 text-xs"><?php echo htmlspecialchars($i['email']); ?></span>
+                                    <?php if (!empty($i['phone'])): ?><br><span class="text-gray-500 text-xs"><?php echo htmlspecialchars($i['phone']); ?></span><?php endif; ?>
+                                </td>
+                                <td class="p-3">
+                                    <select class="mentor-select w-full max-w-[140px] bg-gray-700 border border-gray-600 text-white rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500" data-week="1"><?php echo mentor_options($specialists, $w1); ?></select>
+                                </td>
+                                <td class="p-3">
+                                    <select class="mentor-select w-full max-w-[140px] bg-gray-700 border border-gray-600 text-white rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500" data-week="2"><?php echo mentor_options($specialists, $w2); ?></select>
+                                </td>
+                                <td class="p-3">
+                                    <select class="mentor-select w-full max-w-[140px] bg-gray-700 border border-gray-600 text-white rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500" data-week="3"><?php echo mentor_options($specialists, $w3); ?></select>
+                                </td>
+                                <td class="p-3">
+                                    <select class="mentor-select w-full max-w-[140px] bg-gray-700 border border-gray-600 text-white rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500" data-week="4"><?php echo mentor_options($specialists, $w4); ?></select>
+                                </td>
+                                <td class="p-3 text-right">
+                                    <button type="button" class="auto-rotate-btn inline-block px-3 py-1.5 rounded-lg text-xs font-medium bg-gray-600 hover:bg-gray-500 text-white border border-gray-500 transition mr-2" data-reg-id="<?php echo $rid; ?>">Auto-Rotate</button>
+                                    <button type="button" class="save-schedule-btn inline-block px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-600 hover:bg-amber-500 text-gray-900 border border-amber-500 transition" data-reg-id="<?php echo $rid; ?>">Save Schedule</button>
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+                            <?php if (empty($interns)): ?>
+                            <tr><td colspan="7" class="p-8 text-center text-gray-500">No interns registered yet.</td></tr>
+                            <?php endif; ?>
+                            <tr id="mentorNoMatchRow" class="hidden"><td colspan="7" class="p-8 text-center text-gray-500">No matching interns.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <script>
+            (function() {
+                var specialists = <?php echo json_encode(array_column($specialists, 'id')); ?>;
+                document.getElementById('mentorSearch').addEventListener('input', function() {
+                    var q = (this.value || '').trim().toLowerCase();
+                    var visible = 0;
+                    document.querySelectorAll('.mentor-intern-row').forEach(function(tr) {
+                        var show = q === '' || (tr.getAttribute('data-search') || '').indexOf(q) !== -1;
+                        tr.style.display = show ? '' : 'none';
+                        if (show) visible++;
+                    });
+                    document.getElementById('mentorNoMatchRow').classList.toggle('hidden', visible > 0 || q === '');
+                });
+                document.querySelectorAll('.auto-rotate-btn').forEach(function(btn) {
+                    btn.addEventListener('click', function() {
+                        var tr = this.closest('tr');
+                        var selects = tr.querySelectorAll('.mentor-select');
+                        var used = [];
+                        var shuffled = specialists.slice().sort(function() { return Math.random() - 0.5; });
+                        var idx = 0;
+                        selects.forEach(function(sel) {
+                            while (idx < shuffled.length && used.indexOf(shuffled[idx]) !== -1) idx++;
+                            if (idx < shuffled.length) {
+                                sel.value = shuffled[idx];
+                                used.push(shuffled[idx]);
+                                idx++;
+                            }
+                        });
+                    });
+                });
+                document.querySelectorAll('.save-schedule-btn').forEach(function(btn) {
+                    btn.addEventListener('click', function() {
+                        var regId = this.getAttribute('data-reg-id');
+                        var tr = this.closest('tr');
+                        var w1 = tr.querySelector('.mentor-select[data-week="1"]').value;
+                        var w2 = tr.querySelector('.mentor-select[data-week="2"]').value;
+                        var w3 = tr.querySelector('.mentor-select[data-week="3"]').value;
+                        var w4 = tr.querySelector('.mentor-select[data-week="4"]').value;
+                        var fd = new FormData();
+                        fd.append('registration_id', regId);
+                        fd.append('week_1_mentor_id', w1);
+                        fd.append('week_2_mentor_id', w2);
+                        fd.append('week_3_mentor_id', w3);
+                        fd.append('week_4_mentor_id', w4);
+                        var el = this;
+                        el.disabled = true;
+                        el.textContent = 'Saving…';
+                        fetch('save_mentor_assignments.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                            .then(function(r) { return r.json(); })
+                            .then(function(d) {
+                                el.disabled = false;
+                                el.textContent = 'Save Schedule';
+                                if (d.ok) alert('Schedule saved.');
+                                else alert(d.message || 'Failed to save.');
+                            })
+                            .catch(function() {
+                                el.disabled = false;
+                                el.textContent = 'Save Schedule';
+                                alert('Request failed.');
+                            });
+                    });
+                });
+            })();
+            </script>
+            <?php else: ?>
             <div class="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden">
                 <div class="p-4 border-b border-gray-700">
                     <h2 class="text-lg font-bold text-white">All Interns</h2>
@@ -203,6 +385,7 @@ $conn->close();
                     </table>
                 </div>
             </div>
+            <?php endif; ?>
         </div>
     </main>
     <script>

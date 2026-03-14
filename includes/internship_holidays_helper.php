@@ -105,6 +105,61 @@ function get_working_days_elapsed($reg_date, $period_end, $holiday_dates) {
 }
 
 /**
+ * Current intern week (1–4) based on working days elapsed since program start.
+ * Working days = exclude Sundays and dates in internship_holidays for the intern's batch.
+ * Week 1 = days 1–6, Week 2 = 7–12, Week 3 = 13–18, Week 4 = 19–24.
+ *
+ * @param mysqli $conn
+ * @param string $program_start_date Y-m-d (use get_intern_program_start_date first)
+ * @param int|null $batch_number for internship_holidays lookup (use null if no batch)
+ * @return array ['week' => 1|2|3|4, 'day_start' => int, 'day_end' => int, 'working_days_elapsed' => int]
+ */
+function getCurrentInternWeek($conn, $program_start_date, $batch_number = null) {
+    $today = date('Y-m-d');
+    if ($program_start_date > $today) {
+        return ['week' => 1, 'day_start' => 1, 'day_end' => 6, 'working_days_elapsed' => 0];
+    }
+    $holiday_dates = [];
+    $start_ts = strtotime($program_start_date);
+    $end_ts = strtotime($program_start_date . ' +60 days');
+    for ($t = $start_ts; $t <= $end_ts; $t += 86400) {
+        if ((int)date('w', $t) === 0) {
+            $holiday_dates[] = date('Y-m-d', $t);
+        }
+    }
+    if ($batch_number !== null && $batch_number > 0) {
+        $table_exists = $conn->query("SHOW TABLES LIKE 'internship_holidays'");
+        if ($table_exists && $table_exists->num_rows > 0) {
+            $stmt = $conn->prepare("SELECT holiday_date FROM internship_holidays WHERE batch_number = ? ORDER BY holiday_date");
+            $stmt->bind_param("i", $batch_number);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $holiday_dates[] = $row['holiday_date'];
+            }
+            $stmt->close();
+        }
+    }
+    $holiday_set = array_flip(array_unique($holiday_dates));
+    $working_days_elapsed = 0;
+    $t = $start_ts;
+    while ($t <= strtotime($today)) {
+        $d = date('Y-m-d', $t);
+        if (!isset($holiday_set[$d])) {
+            $working_days_elapsed++;
+        }
+        $t += 86400;
+    }
+    if ($working_days_elapsed <= 0) {
+        return ['week' => 1, 'day_start' => 1, 'day_end' => 6, 'working_days_elapsed' => 0];
+    }
+    $week = (int)min(4, ceil($working_days_elapsed / 6));
+    $day_start = ($week - 1) * 6 + 1;
+    $day_end = min($week * 6, 24);
+    return ['week' => $week, 'day_start' => $day_start, 'day_end' => $day_end, 'working_days_elapsed' => $working_days_elapsed];
+}
+
+/**
  * Intern progress: total = 24 working days, excluding only Sundays.
  * Coordinator-declared holidays are included in the 24 (not subtracted).
  * @param string $reg_date Y-m-d
