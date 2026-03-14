@@ -77,14 +77,14 @@ function fmtMoney($n) {
 </head>
 <body class="flex h-screen overflow-hidden">
 
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-gray-700">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span> Centre for Sports Science
             </div>
             <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
         </div>
-        <nav class="p-4 space-y-2 flex-1">
+        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <?php if ($admin_has_internship_coordinator): ?>
             <a href="internship_coordinator.php" class="block px-4 py-3 text-amber-400 hover:text-amber-300 hover:bg-amber-600/10 rounded-lg border border-amber-500/40 transition">🎓 Internship Coordinator</a>
             <?php endif; ?>

@@ -62,14 +62,14 @@ if ($id > 0) {
 <body class="flex h-screen overflow-hidden">
 
     <?php if ($role === 'Super Admin'): ?>
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-gray-700">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-purple-500 text-2xl">⚡</span> Super Admin
             </div>
             <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-purple-400 font-bold">Super Admin</span></p>
         </div>
-        <nav class="p-4 space-y-2 flex-1">
+        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <a href="super_admin_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard</a>
             <a href="super_admin_interns.php" class="block px-4 py-3 bg-purple-600/20 border border-purple-500/50 text-purple-400 rounded-lg font-medium transition">🎓 Interns</a>
         </nav>
@@ -78,11 +78,11 @@ if ($id > 0) {
         </div>
     </aside>
     <?php else: ?>
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-gray-700">
             <p class="text-xs text-gray-400">Logged in as: <span class="text-green-400 font-bold">Specialist</span></p>
         </div>
-        <nav class="p-4 space-y-2 flex-1">
+        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <a href="specialist_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 My Workspace</a>
             <a href="specialist_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
             <a href="specialist_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 My Schedule</a>

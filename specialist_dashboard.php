@@ -290,14 +290,14 @@ $conn->close();
 </head>
 <body class="flex h-screen overflow-hidden">
 
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col flex-shrink-0" id="sidebar">
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col flex-shrink-0 min-h-0 overflow-hidden" id="sidebar">
         <div class="p-6 border-b border-gray-700">
             <p class="text-xs text-gray-400">Logged in as: <span class="text-green-400 font-bold"><?php echo htmlspecialchars($active_role); ?><?php if ($is_hod): ?> <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-500/30 text-amber-300 border border-amber-500/50">HOD</span><?php endif; ?></span></p>
             <?php if ($is_hod && $hod_department_name !== ''): ?>
             <p class="text-xs text-gray-500 mt-1"><?php echo htmlspecialchars($hod_department_name); ?></p>
             <?php endif; ?>
         </div>
-        <nav class="p-4 space-y-2 flex-1" id="sidebarNav">
+        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto" id="sidebarNav">
             <?php if ($has_internship_coordinator_permission): ?>
             <a href="internship_coordinator.php" class="block px-4 py-3 text-amber-400 hover:text-amber-300 hover:bg-amber-600/10 rounded-lg border border-amber-500/40 transition">🎓 Internship Coordinator</a>
             <?php endif; ?>

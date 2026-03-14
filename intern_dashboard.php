@@ -58,19 +58,18 @@ if ($reg_id) {
     </style>
 </head>
 <body class="flex h-screen overflow-hidden">
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-gray-700">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span> CSS
             </div>
             <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-yellow-400 font-bold">Intern</span></p>
         </div>
-        <nav class="p-4 space-y-2 flex-1">
+        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <a href="intern_dashboard.php" class="block px-4 py-3 bg-yellow-600/20 border border-yellow-500/50 text-yellow-400 rounded-lg font-medium transition">🏠 Dashboard</a>
             <a href="intern_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
             <a href="intern_rules.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📜 Rules &amp; Regulations</a>
             <a href="intern_internship_program.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Internship Program</a>
-            <a href="intern_upload_documents.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📄 Upload Documents</a>
         </nav>
         <div class="p-4 border-t border-gray-700">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
@@ -103,7 +102,7 @@ if ($reg_id) {
                     $reg_date = isset($r['reg_date']) ? $r['reg_date'] : null;
                     $valid_till = $reg_date ? date('M j, Y', strtotime($reg_date . ' +30 days')) : '—';
                     ?>
-                    <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 flex flex-col md:flex-row items-center gap-6">
+                    <div id="internProfileCard" class="bg-gray-800 border border-gray-700 rounded-2xl p-6 flex flex-col md:flex-row items-center gap-6">
                         <div class="w-20 h-20 rounded-full bg-yellow-600/20 border-2 border-yellow-500/50 flex items-center justify-center text-2xl font-bold text-yellow-400 overflow-hidden flex-shrink-0 relative">
                             <?php
                             $id_photo = trim($r['photo_path'] ?? '');
@@ -117,11 +116,15 @@ if ($reg_id) {
                             <?php endif; ?>
                         </div>
                         <div class="flex-1 text-center md:text-left">
+                            <p class="text-white font-bold text-sm uppercase tracking-wide mb-1">CENTRE FOR SPORTS SCIENCE</p>
                             <h2 class="text-xl font-bold text-white"><?php echo htmlspecialchars($r['full_name'] ?? '—'); ?></h2>
                             <p class="text-yellow-400 font-medium mt-1"><?php echo htmlspecialchars($batch_display); ?></p>
                             <p class="text-gray-500 text-sm mt-1"><?php echo htmlspecialchars($r['batch_code'] ?? '—'); ?> · Registered <?php echo $reg_date ? date('M j, Y', strtotime($reg_date)) : '—'; ?></p>
                             <p class="text-gray-400 text-xs mt-1">Valid till <?php echo $valid_till; ?> (30 days from registration)</p>
-                            <a href="intern_edit_profile.php" class="inline-block mt-3 px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white text-sm font-medium rounded-lg transition">Edit profile</a>
+                            <div id="profileCardButtons" class="flex flex-wrap gap-2 mt-3">
+                                <a href="intern_edit_profile.php" class="inline-block px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white text-sm font-medium rounded-lg transition">Edit profile</a>
+                                <button type="button" id="downloadProfileCardBtn" class="inline-block px-4 py-2 bg-yellow-600 hover:bg-yellow-500 text-gray-900 text-sm font-medium rounded-lg transition">Download card</button>
+                            </div>
                         </div>
                     </div>
 
@@ -191,6 +194,9 @@ if ($reg_id) {
                             <?php endif; ?>
                             <div class="flex justify-between border-t border-gray-700/50 pt-2"><dt class="text-gray-500">NOC</dt><dd class="text-white"><?php echo !empty($r['noc_path']) ? basename($r['noc_path']) : (!empty($r['noc_brought']) ? 'Brought along' : '—'); ?></dd></div>
                         </dl>
+                        <div class="mt-4 pt-4 border-t border-gray-700">
+                            <a href="intern_upload_documents.php" class="inline-flex items-center gap-2 px-4 py-2.5 bg-yellow-600 hover:bg-yellow-500 text-gray-900 font-medium rounded-lg transition text-sm">📄 Upload Documents</a>
+                        </div>
                     </div>
                 </div>
         <?php else: ?>
@@ -201,5 +207,34 @@ if ($reg_id) {
         </div>
     </main>
 <?php include __DIR__ . '/includes/intern_faq_modal.php'; ?>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var btn = document.getElementById('downloadProfileCardBtn');
+    var card = document.getElementById('internProfileCard');
+    var buttonsWrap = document.getElementById('profileCardButtons');
+    if (btn && card && buttonsWrap) {
+        btn.addEventListener('click', function() {
+            btn.disabled = true;
+            btn.textContent = 'Generating…';
+            var origDisplay = buttonsWrap.style.display;
+            buttonsWrap.style.display = 'none';
+            html2canvas(card, { scale: 2, useCORS: true, logging: false }).then(function(canvas) {
+                buttonsWrap.style.display = origDisplay || '';
+                var link = document.createElement('a');
+                link.download = 'intern-profile-card.png';
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+                btn.disabled = false;
+                btn.textContent = 'Download card';
+            }).catch(function() {
+                buttonsWrap.style.display = origDisplay || '';
+                btn.disabled = false;
+                btn.textContent = 'Download card';
+            });
+        });
+    }
+});
+</script>
 </body>
 </html>

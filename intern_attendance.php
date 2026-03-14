@@ -20,6 +20,8 @@ $today = date('Y-m-d');
 $today_record = null;
 $today_log = [];
 $attendance_config = null;
+$days_attended = 0;
+$total_attendance_days = 24;
 
 {
     $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
@@ -73,6 +75,14 @@ $attendance_config = null;
         }
         require_once __DIR__ . '/attendance_rules_config.php';
         $attendance_config = get_attendance_time_config($conn, 'Interns', $intern_college);
+        $count_stmt = $conn->prepare("SELECT COUNT(DISTINCT attendance_date) AS cnt FROM intern_self_attendance WHERE registration_id = ?");
+        if ($count_stmt) {
+            $count_stmt->bind_param("i", $registration_id);
+            $count_stmt->execute();
+            $count_res = $count_stmt->get_result();
+            if ($count_res && $row = $count_res->fetch_assoc()) $days_attended = (int)($row['cnt'] ?? 0);
+            $count_stmt->close();
+        }
         $conn->close();
     }
 }
@@ -114,19 +124,18 @@ $can_mark_start = $today_record === null && $window_open;
 </head>
 <body class="flex h-screen overflow-hidden">
 
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-gray-700">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span> CSS
             </div>
             <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-yellow-400 font-bold">Intern</span></p>
         </div>
-        <nav class="p-4 space-y-2 flex-1">
+        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <a href="intern_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard</a>
             <a href="intern_attendance.php" class="block px-4 py-3 bg-yellow-600/20 border border-yellow-500/50 text-yellow-400 rounded-lg font-medium transition">📋 My Attendance</a>
             <a href="intern_rules.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📜 Rules &amp; Regulations</a>
             <a href="intern_internship_program.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Internship Program</a>
-            <a href="intern_upload_documents.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📄 Upload Documents</a>
         </nav>
         <div class="p-4 border-t border-gray-700">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
@@ -143,9 +152,15 @@ $can_mark_start = $today_record === null && $window_open;
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 max-w-2xl">
-            <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 mb-6">
-                <p class="text-gray-400 text-sm uppercase tracking-wider">Today</p>
-                <p class="text-xl font-bold text-white mt-1"><?php echo date('l, F j, Y', strtotime($today)); ?></p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+                <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
+                    <p class="text-gray-400 text-sm uppercase tracking-wider">Today</p>
+                    <p class="text-xl font-bold text-white mt-1"><?php echo date('l, F j, Y', strtotime($today)); ?></p>
+                </div>
+                <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
+                    <p class="text-gray-400 text-sm uppercase tracking-wider">Attendance</p>
+                    <p class="text-xl font-bold text-yellow-400 mt-1"><?php echo (int)$days_attended; ?> / <?php echo (int)$total_attendance_days; ?> days</p>
+                </div>
             </div>
 
             <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
