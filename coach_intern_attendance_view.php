@@ -35,18 +35,40 @@ if (!$intern || $login_type !== 'coordinator' || strtolower(trim($intern['coord_
     exit;
 }
 
+// Resolved attendance: intern_attendance (specialist override) else Present if intern marked start of day (intern_self_attendance)
 $attendance_list = [];
+$by_date = [];
 $tbl = $conn->query("SHOW TABLES LIKE 'intern_attendance'");
 if ($tbl && $tbl->num_rows > 0) {
-    $st = $conn->prepare("SELECT attendance_date, status, marked_at FROM intern_attendance WHERE registration_id = ? ORDER BY attendance_date DESC");
+    $st = $conn->prepare("SELECT attendance_date, status, marked_at FROM intern_attendance WHERE registration_id = ?");
     if ($st) {
         $st->bind_param("i", $reg_id);
         $st->execute();
         $rs = $st->get_result();
-        while ($r = $rs->fetch_assoc()) $attendance_list[] = $r;
+        while ($r = $rs->fetch_assoc()) {
+            $by_date[$r['attendance_date']] = ['attendance_date' => $r['attendance_date'], 'status' => $r['status'], 'marked_at' => $r['marked_at']];
+        }
         $st->close();
     }
 }
+$tbl_self = $conn->query("SHOW TABLES LIKE 'intern_self_attendance'");
+if ($tbl_self && $tbl_self->num_rows > 0) {
+    $st_s = $conn->prepare("SELECT attendance_date, start_ts FROM intern_self_attendance WHERE registration_id = ?");
+    if ($st_s) {
+        $st_s->bind_param("i", $reg_id);
+        $st_s->execute();
+        $rs_s = $st_s->get_result();
+        while ($r = $rs_s->fetch_assoc()) {
+            $d = $r['attendance_date'];
+            if (!isset($by_date[$d])) {
+                $by_date[$d] = ['attendance_date' => $d, 'status' => 'present', 'marked_at' => $r['start_ts']];
+            }
+        }
+        $st_s->close();
+    }
+}
+krsort($by_date);
+$attendance_list = array_values($by_date);
 $conn->close();
 ?>
 <!DOCTYPE html>

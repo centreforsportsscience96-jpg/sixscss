@@ -29,13 +29,20 @@ $intern_list_batch2 = array_filter($intern_list, function ($i) { $n = isset($i['
 $intern_list_batch1 = array_values($intern_list_batch1);
 $intern_list_batch2 = array_values($intern_list_batch2);
 
-$attendance_table_exists = false;
+// Official attendance: intern_attendance (specialist overrides) else derived from intern_self_attendance (intern marked start of day = Present, else Absent)
+$has_intern_attendance = false;
 $cr = $conn->query("SHOW TABLES LIKE 'intern_attendance'");
-if ($cr && $cr->num_rows > 0) $attendance_table_exists = true;
+if ($cr && $cr->num_rows > 0) $has_intern_attendance = true;
+$has_self = false;
+$cr_self = $conn->query("SHOW TABLES LIKE 'intern_self_attendance'");
+if ($cr_self && $cr_self->num_rows > 0) $has_self = true;
+$attendance_table_exists = $has_intern_attendance; // UI message still uses this
 
 $selected_date = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date']) ? $_GET['date'] : date('Y-m-d');
 $attendance_by_reg = [];
-if ($attendance_table_exists) {
+
+// 1) Specialist overrides for this date (intern_attendance)
+if ($has_intern_attendance) {
     $stmt = $conn->prepare("SELECT registration_id, status FROM intern_attendance WHERE attendance_date = ?");
     $stmt->bind_param("s", $selected_date);
     $stmt->execute();
@@ -43,6 +50,24 @@ if ($attendance_table_exists) {
     while ($row = $res->fetch_assoc()) $attendance_by_reg[(int)$row['registration_id']] = $row['status'];
     $stmt->close();
 }
+
+// 2) For any intern not in intern_attendance: Present only if they saved start of day (intern_self_attendance)
+if ($has_self) {
+    $stmt_self = $conn->prepare("SELECT registration_id FROM intern_self_attendance WHERE attendance_date = ?");
+    $stmt_self->bind_param("s", $selected_date);
+    $stmt_self->execute();
+    $res_self = $stmt_self->get_result();
+    while ($row = $res_self->fetch_assoc()) {
+        $rid = (int)$row['registration_id'];
+        if (!isset($attendance_by_reg[$rid])) {
+            $attendance_by_reg[$rid] = 'present';
+        }
+    }
+    $stmt_self->close();
+}
+
+// 3) All interns in $intern_list without an entry are Absent (did not mark start of day and no override)
+// (We don't pre-fill absent here; we show absent when displaying if not set)
 
 // Pre-evaluation list (for Interns List section on this page)
 $pre_eval_list = [];
@@ -170,7 +195,7 @@ $conn->close();
             <div id="tab-attendance" class="tab-panel">
             <?php if (!$attendance_table_exists): ?>
                 <div class="mb-6 p-4 bg-amber-900/30 border border-amber-600/50 rounded-xl text-amber-200">
-                    Attendance table not found. Run <code class="bg-gray-800 px-1 rounded">create_intern_attendance_table.sql</code> in your database.
+                    The official attendance table will be created automatically when you save attendance. Status below is from interns who marked start of day; you can change any status and save.
                 </div>
             <?php endif; ?>
 
@@ -223,7 +248,7 @@ $conn->close();
                                 } else {
                                     foreach ($intern_list_batch1 as $i => $intern) {
                                         $reg_id = (int)$intern['id'];
-                                        $current = isset($attendance_by_reg[$reg_id]) ? $attendance_by_reg[$reg_id] : 'present';
+                                        $current = isset($attendance_by_reg[$reg_id]) ? $attendance_by_reg[$reg_id] : 'absent';
                                         $is_present = (strtolower($current) === 'present');
                                         $batch_code = trim($intern['batch_code'] ?? '') !== '' ? $intern['batch_code'] : '—';
                                         $batch_display = 'Batch 1';
@@ -278,7 +303,7 @@ $conn->close();
                                 } else {
                                     foreach ($intern_list_batch2 as $i => $intern) {
                                         $reg_id = (int)$intern['id'];
-                                        $current = isset($attendance_by_reg[$reg_id]) ? $attendance_by_reg[$reg_id] : 'present';
+                                        $current = isset($attendance_by_reg[$reg_id]) ? $attendance_by_reg[$reg_id] : 'absent';
                                         $is_present = (strtolower($current) === 'present');
                                         $batch_code = trim($intern['batch_code'] ?? '') !== '' ? $intern['batch_code'] : '—';
                                         $batch_display = 'Batch 2';
@@ -472,7 +497,7 @@ document.addEventListener('DOMContentLoaded', function() {
             saveBtn.disabled = true;
             saveBtn.textContent = 'Saving…';
             var btnEl = saveBtn;
-            fetch('save_intern_attendance.php', { method: 'POST', body: form })
+            fetch('save_specialist_intern_attendance.php', { method: 'POST', body: form })
                 .then(function(r) { return r.json(); })
                 .then(function(data) {
                     btnEl.disabled = false;

@@ -75,13 +75,31 @@ $total_attendance_days = 24;
         }
         require_once __DIR__ . '/attendance_rules_config.php';
         $attendance_config = get_attendance_time_config($conn, 'Interns', $intern_college);
-        $count_stmt = $conn->prepare("SELECT COUNT(DISTINCT attendance_date) AS cnt FROM intern_self_attendance WHERE registration_id = ?");
-        if ($count_stmt) {
-            $count_stmt->bind_param("i", $registration_id);
-            $count_stmt->execute();
-            $count_res = $count_stmt->get_result();
-            if ($count_res && $row = $count_res->fetch_assoc()) $days_attended = (int)($row['cnt'] ?? 0);
-            $count_stmt->close();
+        // Official days present: specialist override (intern_attendance present) OR intern marked start of day (intern_self_attendance, no override)
+        $t_ia = $conn->query("SHOW TABLES LIKE 'intern_attendance'");
+        $has_ia = $t_ia && $t_ia->num_rows > 0;
+        if ($has_ia) {
+            $count_stmt = $conn->prepare("SELECT COUNT(DISTINCT d) AS cnt FROM (
+                SELECT attendance_date AS d FROM intern_attendance WHERE registration_id = ? AND LOWER(TRIM(COALESCE(status,''))) = 'present'
+                UNION
+                SELECT s.attendance_date AS d FROM intern_self_attendance s WHERE s.registration_id = ? AND NOT EXISTS (SELECT 1 FROM intern_attendance a WHERE a.registration_id = s.registration_id AND a.attendance_date = s.attendance_date)
+            ) t");
+            if ($count_stmt) {
+                $count_stmt->bind_param("ii", $registration_id, $registration_id);
+                $count_stmt->execute();
+                $count_res = $count_stmt->get_result();
+                if ($count_res && $row = $count_res->fetch_assoc()) $days_attended = (int)($row['cnt'] ?? 0);
+                $count_stmt->close();
+            }
+        } else {
+            $count_stmt = $conn->prepare("SELECT COUNT(DISTINCT attendance_date) AS cnt FROM intern_self_attendance WHERE registration_id = ?");
+            if ($count_stmt) {
+                $count_stmt->bind_param("i", $registration_id);
+                $count_stmt->execute();
+                $count_res = $count_stmt->get_result();
+                if ($count_res && $row = $count_res->fetch_assoc()) $days_attended = (int)($row['cnt'] ?? 0);
+                $count_stmt->close();
+            }
         }
         $conn->close();
     }
