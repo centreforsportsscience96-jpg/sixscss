@@ -66,6 +66,8 @@ if ($category !== 'intern') {
     $preferred_time_slot = !empty($_POST['preferred_time_slot']) ? trim($_POST['preferred_time_slot']) : null;
 }
 
+$blood_group = trim($_POST['blood_group'] ?? '');
+
 $aadhaar_number = null;
 $photo_path = null;
 $noc_path = null;
@@ -103,6 +105,10 @@ $cr_pts = $conn->query("SHOW COLUMNS FROM registrations LIKE 'preferred_time_slo
 if (!$cr_pts || $cr_pts->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN preferred_time_slot VARCHAR(50) NULL DEFAULT NULL");
 }
+$cr_bg = $conn->query("SHOW COLUMNS FROM registrations LIKE 'blood_group'");
+if (!$cr_bg || $cr_bg->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN blood_group VARCHAR(10) NULL DEFAULT NULL");
+}
 
 // --- Duplicate phone check: prevent multiple registrations with same number ---
 $phone_normalized = preg_replace('/\D/', '', trim($phone));
@@ -138,8 +144,8 @@ $placeholders = "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 
 $params = [$full_name, $dob, $gender, $phone, $email, $address, $state, $postal_code, $category, $sport_type, $visit_purpose, $college, $course_type, $degree_year, $coord_name, $coord_phone, $coord_email, $strong_area_1, $strong_area_2, $strong_area_3, $referred_by, $coach_name, $coach_phone, $coach_email, $payment_mode, $utr_no];
 $types = "ssssssssssssssssssssssssss";
 
-$extra_cols = ['level', 'current_role', 'dominant_side', 'how_know_css', 'preferred_date', 'preferred_time_slot'];
-$extra_vals = [$level, $current_role, $dominant_side, $how_know_css, $preferred_date, $preferred_time_slot];
+$extra_cols = ['level', 'current_role', 'dominant_side', 'how_know_css', 'preferred_date', 'preferred_time_slot', 'blood_group'];
+$extra_vals = [$level, $current_role, $dominant_side, $how_know_css, $preferred_date, $preferred_time_slot, $blood_group];
 foreach ($extra_cols as $idx => $ec) {
     $cr = $conn->query("SHOW COLUMNS FROM registrations LIKE '" . $conn->real_escape_string($ec) . "'");
     if ($cr && $cr->num_rows > 0) {

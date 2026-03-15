@@ -68,7 +68,6 @@ if ($reg_id) {
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <a href="intern_dashboard.php" class="block px-4 py-3 bg-yellow-600/20 border border-yellow-500/50 text-yellow-400 rounded-lg font-medium transition">🏠 Dashboard</a>
             <a href="intern_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
-            <a href="intern_rules.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📜 Rules &amp; Regulations</a>
             <a href="intern_internship_program.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Internship Program</a>
         </nav>
         <div class="p-4 border-t border-gray-700">
@@ -151,18 +150,21 @@ if ($reg_id) {
                                 <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Date of Birth</dt><dd class="text-white"><?php echo !empty($r['dob']) ? date('M j, Y', strtotime($r['dob'])) : '&#8212;'; ?></dd></div>
                                 <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Gender</dt><dd class="text-white"><?php echo htmlspecialchars($r['gender'] ?? '—'); ?></dd></div>
                                 <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Phone</dt><dd class="text-white"><?php echo htmlspecialchars($r['phone'] ?? '&#8212;'); ?></dd></div>
-                                <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Email</dt><dd class="text-white"><?php echo htmlspecialchars($r['email'] ?? '—'); ?></dd></div>
-                                <div class="border-b border-gray-700/50 pb-2">
-                                    <dt class="text-gray-500 mb-1">Address</dt>
-                                    <dd class="text-white"><?php echo nl2br(htmlspecialchars($r['address'] ?? '—')); ?></dd>
-                                    <?php if (!empty($r['state']) || !empty($r['postal_code'])): ?>
-                                    <dd class="text-gray-400 text-xs mt-1"><?php echo htmlspecialchars(trim(($r['state'] ?? '') . ' ' . ($r['postal_code'] ?? ''))); ?></dd>
+                                <div id="personalDetailsMore" class="hidden space-y-3">
+                                    <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Email</dt><dd class="text-white"><?php echo htmlspecialchars($r['email'] ?? '—'); ?></dd></div>
+                                    <div class="border-b border-gray-700/50 pb-2">
+                                        <dt class="text-gray-500 mb-1">Address</dt>
+                                        <dd class="text-white"><?php echo nl2br(htmlspecialchars($r['address'] ?? '—')); ?></dd>
+                                        <?php if (!empty($r['state']) || !empty($r['postal_code'])): ?>
+                                        <dd class="text-gray-400 text-xs mt-1"><?php echo htmlspecialchars(trim(($r['state'] ?? '') . ' ' . ($r['postal_code'] ?? ''))); ?></dd>
+                                        <?php endif; ?>
+                                    </div>
+                                    <?php if (!empty($r['aadhaar_number'])): $aad = preg_replace('/\D/', '', $r['aadhaar_number']); ?>
+                                    <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Aadhaar</dt><dd class="text-white">XXXX XXXX <?php echo htmlspecialchars(substr($aad, -4)); ?></dd></div>
                                     <?php endif; ?>
                                 </div>
-                                <?php if (!empty($r['aadhaar_number'])): $aad = preg_replace('/\D/', '', $r['aadhaar_number']); ?>
-                                <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Aadhaar</dt><dd class="text-white">XXXX XXXX <?php echo htmlspecialchars(substr($aad, -4)); ?></dd></div>
-                                <?php endif; ?>
                             </dl>
+                            <button type="button" id="personalDetailsToggle" class="mt-2 text-yellow-400 hover:text-yellow-300 text-sm font-medium transition">Show more</button>
                         </div>
 
                         <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
@@ -171,20 +173,23 @@ if ($reg_id) {
                                 <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">College</dt><dd class="text-white text-right"><?php echo htmlspecialchars($r['college'] ?? '&#8212;'); ?></dd></div>
                                 <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Course</dt><dd class="text-white"><?php echo htmlspecialchars($r['course_type'] ?? '—'); ?></dd></div>
                                 <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Degree Year</dt><dd class="text-white"><?php echo htmlspecialchars($r['degree_year'] ?? '—'); ?></dd></div>
-                                <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Batch</dt><dd class="text-yellow-400 font-medium"><?php echo htmlspecialchars($batch_display); ?></dd></div>
-                                <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Batch code</dt><dd class="text-white font-mono text-xs"><?php echo htmlspecialchars($r['batch_code'] ?? '&#8212;'); ?></dd></div>
-                                <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Mode of Payment</dt><dd class="text-white"><?php echo htmlspecialchars($r['payment_mode'] ?? '—'); ?></dd></div>
-                                <?php if (!empty($r['utr_no']) && ($r['payment_mode'] ?? '') === 'Online payment'): ?>
-                                <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">UTR No.</dt><dd class="text-white font-mono"><?php echo htmlspecialchars($r['utr_no']); ?></dd></div>
-                                <?php endif; ?>
-                                <div class="pt-2 border-t border-gray-700">
-                                    <dt class="text-gray-500 mb-2">Internship Coordinator</dt>
-                                    <dd class="text-white"><?php echo htmlspecialchars($r['coord_name'] ?? '—'); ?></dd>
-                                    <?php if (!empty($r['coord_phone']) || !empty($r['coord_email'])): ?>
-                                    <dd class="text-gray-400 text-xs mt-1"><?php echo htmlspecialchars($r['coord_phone'] ?? ''); ?> <?php echo !empty($r['coord_phone']) && !empty($r['coord_email']) ? '&middot;' : ''; ?> <?php echo htmlspecialchars($r['coord_email'] ?? ''); ?></dd>
+                                <div id="academicDetailsMore" class="hidden space-y-3">
+                                    <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Batch</dt><dd class="text-yellow-400 font-medium"><?php echo htmlspecialchars($batch_display); ?></dd></div>
+                                    <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Batch code</dt><dd class="text-white font-mono text-xs"><?php echo htmlspecialchars($r['batch_code'] ?? '&#8212;'); ?></dd></div>
+                                    <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">Mode of Payment</dt><dd class="text-white"><?php echo htmlspecialchars($r['payment_mode'] ?? '—'); ?></dd></div>
+                                    <?php if (!empty($r['utr_no']) && ($r['payment_mode'] ?? '') === 'Online payment'): ?>
+                                    <div class="flex justify-between border-b border-gray-700/50 pb-2"><dt class="text-gray-500">UTR No.</dt><dd class="text-white font-mono"><?php echo htmlspecialchars($r['utr_no']); ?></dd></div>
                                     <?php endif; ?>
+                                    <div class="pt-2 border-t border-gray-700">
+                                        <dt class="text-gray-500 mb-2">Internship Coordinator</dt>
+                                        <dd class="text-white"><?php echo htmlspecialchars($r['coord_name'] ?? '—'); ?></dd>
+                                        <?php if (!empty($r['coord_phone']) || !empty($r['coord_email'])): ?>
+                                        <dd class="text-gray-400 text-xs mt-1"><?php echo htmlspecialchars($r['coord_phone'] ?? ''); ?> <?php echo !empty($r['coord_phone']) && !empty($r['coord_email']) ? '&middot;' : ''; ?> <?php echo htmlspecialchars($r['coord_email'] ?? ''); ?></dd>
+                                        <?php endif; ?>
+                                    </div>
                                 </div>
                             </dl>
+                            <button type="button" id="academicDetailsToggle" class="mt-2 text-yellow-400 hover:text-yellow-300 text-sm font-medium transition">Show more</button>
                         </div>
                     </div>
 
@@ -223,6 +228,7 @@ if ($reg_id) {
         </div>
     </main>
 <?php include __DIR__ . '/includes/intern_faq_modal.php'; ?>
+<?php include __DIR__ . '/includes/intern_rules_modal.php'; ?>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
@@ -251,6 +257,28 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 });
+
+// Show more / Show less for Personal Details and Academic & Internship
+(function() {
+    var personalMore = document.getElementById('personalDetailsMore');
+    var personalBtn = document.getElementById('personalDetailsToggle');
+    var academicMore = document.getElementById('academicDetailsMore');
+    var academicBtn = document.getElementById('academicDetailsToggle');
+    if (personalMore && personalBtn) {
+        personalBtn.addEventListener('click', function() {
+            var isHidden = personalMore.classList.contains('hidden');
+            personalMore.classList.toggle('hidden', !isHidden);
+            personalBtn.textContent = isHidden ? 'Show less' : 'Show more';
+        });
+    }
+    if (academicMore && academicBtn) {
+        academicBtn.addEventListener('click', function() {
+            var isHidden = academicMore.classList.contains('hidden');
+            academicMore.classList.toggle('hidden', !isHidden);
+            academicBtn.textContent = isHidden ? 'Show less' : 'Show more';
+        });
+    }
+})();
 
 // Notifications: poll every 30s, show badge, panel with list, mark read on click
 (function() {

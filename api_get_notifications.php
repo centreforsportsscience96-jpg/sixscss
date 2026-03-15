@@ -63,6 +63,46 @@ $conn->query("CREATE TABLE IF NOT EXISTS message_reads (
     KEY idx_user (user_id)
 )");
 
+// Sent tab: return messages where current user is the sender
+$type = isset($_GET['type']) ? trim($_GET['type']) : '';
+if ($type === 'sent' && $user_id > 0 && $role !== 'Interns') {
+    $sent_result = $conn->query("
+        SELECT m.id, m.recipient_type, m.recipient_id, m.subject, m.body, m.created_at
+        FROM system_messages m
+        WHERE m.sender_user_id = " . (int)$user_id . "
+        ORDER BY m.created_at DESC
+    ");
+    $sent_list = [];
+    if ($sent_result) {
+        while ($row = $sent_result->fetch_assoc()) {
+            $rid = trim($row['recipient_id'] ?? '');
+            $rtype = $row['recipient_type'] ?? '';
+            $to_label = $rid;
+            if ($rtype === 'department' && $rid !== '') {
+                $d = $conn->query("SELECT name FROM departments WHERE id = " . (int)$rid . " LIMIT 1");
+                $to_label = ($d && $d->num_rows > 0) ? $d->fetch_assoc()['name'] : ('Department ' . $rid);
+            } elseif ($rtype === 'role') {
+                $to_label = $rid;
+            } elseif ($rtype === 'all') {
+                $to_label = $rid ?: 'Everyone';
+            } elseif ($rtype === 'user') {
+                $to_label = 'User ' . $rid;
+            }
+            $sent_list[] = [
+                'id' => (int)$row['id'],
+                'subject' => $row['subject'],
+                'body' => $row['body'],
+                'created_at' => $row['created_at'],
+                'sender_name' => 'To: ' . $to_label,
+                'read_at' => null,
+            ];
+        }
+    }
+    $conn->close();
+    echo json_encode(['ok' => true, 'unread_count' => 0, 'messages' => $sent_list]);
+    exit;
+}
+
 // Fetch all messages; we filter in PHP so we can handle recipient_type/recipient_id logic cleanly
 $messages_result = $conn->query("
     SELECT m.id, m.sender_user_id, m.recipient_type, m.recipient_id, m.subject, m.body, m.created_at,

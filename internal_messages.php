@@ -79,6 +79,7 @@ elseif ($role === 'Admin' || $role === 'Super Admin') $back_url = 'admin_dashboa
 
         <div class="flex border-b border-slate-700 bg-slate-800/50">
             <button type="button" id="tabInbox" class="msg-tab px-6 py-3 font-medium transition bg-slate-700 text-white border-b-2 border-blue-500">Inbox</button>
+            <button type="button" id="tabSent" class="msg-tab px-6 py-3 font-medium transition text-slate-400 hover:text-white border-b-2 border-transparent">Sent</button>
             <button type="button" id="tabCompose" class="msg-tab px-6 py-3 font-medium transition text-slate-400 hover:text-white border-b-2 border-transparent">Compose</button>
         </div>
 
@@ -88,6 +89,13 @@ elseif ($role === 'Admin' || $role === 'Super Admin') $back_url = 'admin_dashboa
                 <p id="inboxLoading" class="text-slate-500">Loading inbox…</p>
                 <p id="inboxEmpty" class="text-slate-500 hidden">No messages.</p>
                 <div id="inboxList" class="space-y-2 hidden"></div>
+            </div>
+
+            <!-- Sent -->
+            <div id="viewSent" class="hidden space-y-4">
+                <p id="sentLoading" class="text-slate-500">Loading sent messages…</p>
+                <p id="sentEmpty" class="text-slate-500 hidden">No sent messages.</p>
+                <div id="sentList" class="space-y-2 hidden"></div>
             </div>
 
             <!-- Compose -->
@@ -142,12 +150,17 @@ elseif ($role === 'Admin' || $role === 'Super Admin') $back_url = 'admin_dashboa
     <script>
     (function() {
         var tabInbox = document.getElementById('tabInbox');
+        var tabSent = document.getElementById('tabSent');
         var tabCompose = document.getElementById('tabCompose');
         var viewInbox = document.getElementById('viewInbox');
+        var viewSent = document.getElementById('viewSent');
         var viewCompose = document.getElementById('viewCompose');
         var inboxLoading = document.getElementById('inboxLoading');
         var inboxEmpty = document.getElementById('inboxEmpty');
         var inboxList = document.getElementById('inboxList');
+        var sentLoading = document.getElementById('sentLoading');
+        var sentEmpty = document.getElementById('sentEmpty');
+        var sentList = document.getElementById('sentList');
         var composeForm = document.getElementById('composeForm');
         var composeStatus = document.getElementById('composeStatus');
         var readModal = document.getElementById('readModal');
@@ -156,25 +169,34 @@ elseif ($role === 'Admin' || $role === 'Super Admin') $back_url = 'admin_dashboa
         var readModalBody = document.getElementById('readModalBody');
         var readModalClose = document.getElementById('readModalClose');
 
+        function setActiveTab(active) {
+            [tabInbox, tabSent, tabCompose].forEach(function(t) {
+                if (!t) return;
+                var on = t === active;
+                t.classList.toggle('bg-slate-700', on);
+                t.classList.toggle('text-white', on);
+                t.classList.toggle('border-blue-500', on);
+                t.classList.toggle('border-transparent', !on);
+                t.classList.toggle('text-slate-400', !on);
+            });
+            viewInbox.classList.toggle('hidden', active !== tabInbox);
+            viewSent.classList.toggle('hidden', active !== tabSent);
+            viewCompose.classList.toggle('hidden', active !== tabCompose);
+        }
         function showInbox() {
-            tabInbox.classList.add('bg-slate-700', 'text-white', 'border-blue-500');
-            tabInbox.classList.remove('border-transparent');
-            tabCompose.classList.remove('bg-slate-700', 'text-white', 'border-blue-500');
-            tabCompose.classList.add('text-slate-400', 'border-transparent');
-            viewInbox.classList.remove('hidden');
-            viewCompose.classList.add('hidden');
+            setActiveTab(tabInbox);
             loadInbox();
         }
+        function showSent() {
+            setActiveTab(tabSent);
+            loadSent();
+        }
         function showCompose() {
-            tabCompose.classList.add('bg-slate-700', 'text-white', 'border-blue-500');
-            tabCompose.classList.remove('border-transparent');
-            tabInbox.classList.remove('bg-slate-700', 'text-white', 'border-blue-500');
-            tabInbox.classList.add('text-slate-400', 'border-transparent');
-            viewCompose.classList.remove('hidden');
-            viewInbox.classList.add('hidden');
+            setActiveTab(tabCompose);
         }
 
         tabInbox.addEventListener('click', showInbox);
+        if (tabSent) tabSent.addEventListener('click', showSent);
         tabCompose.addEventListener('click', showCompose);
 
         function loadInbox() {
@@ -220,6 +242,50 @@ elseif ($role === 'Admin' || $role === 'Super Admin') $back_url = 'admin_dashboa
                 } catch (e) {
                     inboxEmpty.textContent = 'Could not load messages.';
                     inboxEmpty.classList.remove('hidden');
+                }
+            };
+            xhr.send();
+        }
+
+        function loadSent() {
+            if (!sentLoading || !sentEmpty || !sentList) return;
+            sentLoading.classList.remove('hidden');
+            sentEmpty.classList.add('hidden');
+            sentList.classList.add('hidden');
+            sentList.innerHTML = '';
+            var xhr = new XMLHttpRequest();
+            xhr.open('GET', 'api_get_notifications.php?type=sent');
+            xhr.onload = function() {
+                sentLoading.classList.add('hidden');
+                if (xhr.status !== 200) {
+                    sentEmpty.textContent = 'Could not load sent messages.';
+                    sentEmpty.classList.remove('hidden');
+                    return;
+                }
+                try {
+                    var data = JSON.parse(xhr.responseText);
+                    if (!data.ok || !data.messages || data.messages.length === 0) {
+                        sentEmpty.classList.remove('hidden');
+                        return;
+                    }
+                    sentList.classList.remove('hidden');
+                    data.messages.forEach(function(msg) {
+                        var tr = document.createElement('div');
+                        tr.className = 'p-4 rounded-lg border cursor-pointer transition bg-slate-800 border-slate-600 hover:bg-slate-700/50';
+                        tr.setAttribute('data-id', msg.id);
+                        tr.innerHTML = '<p class="font-medium text-white">' + (msg.subject || 'No subject').replace(/</g, '&lt;') + '</p>' +
+                            '<p class="text-slate-400 text-sm mt-1">' + (msg.sender_name || '').replace(/</g, '&lt;') + ' · ' + (msg.created_at || '').replace(/</g, '&lt;') + '</p>';
+                        tr.addEventListener('click', function() {
+                            readModalSubject.textContent = msg.subject || 'No subject';
+                            readModalMeta.textContent = (msg.sender_name || '') + ' · ' + (msg.created_at || '');
+                            readModalBody.textContent = msg.body || '';
+                            readModal.classList.remove('hidden');
+                        });
+                        sentList.appendChild(tr);
+                    });
+                } catch (e) {
+                    sentEmpty.textContent = 'Could not load sent messages.';
+                    sentEmpty.classList.remove('hidden');
                 }
             };
             xhr.send();

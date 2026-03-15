@@ -91,7 +91,6 @@ $faq = [
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <a href="intern_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard</a>
             <a href="intern_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
-            <a href="intern_rules.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📜 Rules &amp; Regulations</a>
             <a href="intern_internship_program.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Internship Program</a>
         </nav>
         <div class="p-4 border-t border-gray-700">
@@ -124,5 +123,6 @@ $faq = [
         </div>
     </main>
 <?php $intern_faq_data = $faq; include __DIR__ . '/includes/intern_faq_modal.php'; ?>
+<?php include __DIR__ . '/includes/intern_rules_modal.php'; ?>
 </body>
 </html>
