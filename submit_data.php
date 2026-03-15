@@ -301,22 +301,28 @@ if ($category === 'intern' && $reg_id) {
     $plain_password = bin2hex(random_bytes(4));
     $password_hash = password_hash($plain_password, PASSWORD_DEFAULT);
 
+    // Ensure intern_password_display exists so new intern passwords are shown on IT Interns page
+    $col_disp = $conn->query("SHOW COLUMNS FROM users LIKE 'intern_password_display'");
+    if (!$col_disp || $col_disp->num_rows === 0) {
+        $conn->query("ALTER TABLE users ADD COLUMN intern_password_display VARCHAR(64) NULL DEFAULT NULL");
+    }
+
     $users_has_reg = false;
     $check = $conn->query("SHOW COLUMNS FROM users LIKE 'registration_id'");
     if ($check && $check->num_rows > 0) {
         $users_has_reg = true;
     }
     if ($users_has_reg) {
-        $ins = $conn->prepare("INSERT INTO users (username, password_hash, role, registration_id) VALUES (?, ?, 'Interns', ?)");
+        $ins = $conn->prepare("INSERT INTO users (username, password_hash, role, registration_id, intern_password_display) VALUES (?, ?, 'Interns', ?, ?)");
         if ($ins) {
-            $ins->bind_param("ssi", $unique_id, $password_hash, $reg_id);
+            $ins->bind_param("ssis", $unique_id, $password_hash, $reg_id, $plain_password);
             $ins->execute();
             $ins->close();
         }
     } else {
-        $ins = $conn->prepare("INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'Interns')");
+        $ins = $conn->prepare("INSERT INTO users (username, password_hash, role, intern_password_display) VALUES (?, ?, 'Interns', ?)");
         if ($ins) {
-            $ins->bind_param("ss", $unique_id, $password_hash);
+            $ins->bind_param("sss", $unique_id, $password_hash, $plain_password);
             $ins->execute();
             $ins->close();
         }

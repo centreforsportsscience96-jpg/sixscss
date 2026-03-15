@@ -115,6 +115,7 @@ $counsellor_staff_list = $conn->query("
             <a href="internship_coordinator.php" class="block px-4 py-3 text-amber-400 hover:text-amber-300 hover:bg-amber-600/10 rounded-lg border border-amber-500/40 transition">🎓 Internship Coordinator</a>
             <?php endif; ?>
             <a href="admin_dashboard.php" class="block px-4 py-3 bg-blue-600/20 border border-blue-500/50 text-blue-400 rounded-lg font-medium transition">🏠 Dashboard Hub</a>
+            <a href="internal_messages.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📨 Messages &amp; Notifications</a>
             <a href="admin_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
             <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
             <a href="central_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Live Calendar</a>

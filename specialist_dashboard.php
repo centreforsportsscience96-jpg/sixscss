@@ -14,28 +14,8 @@ $is_hod = false;
 $hod_department_id = 0;
 $hod_department_name = '';
 
-// Specialist: first login of the day — redirect to attendance if not marked
-if ($user_id > 0 && $active_role === 'Specialist') {
-    $conn_att = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
-    if (!$conn_att->connect_error) {
-        $tbl = $conn_att->query("SHOW TABLES LIKE 'specialist_attendance'");
-        if ($tbl && $tbl->num_rows > 0) {
-            $today = date('Y-m-d');
-            $st = $conn_att->prepare("SELECT id FROM specialist_attendance WHERE user_id = ? AND attendance_date = ?");
-            $st->bind_param("is", $user_id, $today);
-            $st->execute();
-            $res_att = $st->get_result();
-            $st->close();
-            $conn_att->close();
-            if (!$res_att || $res_att->num_rows === 0) {
-                header("Location: specialist_attendance.php");
-                exit;
-            }
-        } else {
-            $conn_att->close();
-        }
-    }
-}
+// Specialists can always access the dashboard; attendance is not required for access.
+// My Attendance page still shows status (including "marked absent" if they failed to mark in time).
 
 $servername = "localhost";
 $username = "ilitmysport_admin";
@@ -339,6 +319,7 @@ $conn->close();
             <!-- Specialist tab nav (default) -->
             <div id="nav-specialist" class="sidebar-panel space-y-2">
                 <a href="specialist_dashboard.php" class="block px-4 py-3 bg-green-600/20 border border-green-500/50 text-green-400 rounded-lg font-medium transition">🏠 My Workspace</a>
+                <a href="internal_messages.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📨 Messages &amp; Notifications</a>
                 <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
                 <a href="specialist_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
                 <a href="specialist_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 My Schedule</a>
@@ -347,6 +328,7 @@ $conn->close();
             <!-- Mentor tab nav -->
             <div id="nav-mentor" class="sidebar-panel hidden space-y-2">
                 <a href="specialist_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 My Workspace</a>
+                <a href="internal_messages.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📨 Messages &amp; Notifications</a>
                 <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
                 <a href="specialist_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
                 <a href="specialist_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 My Schedule</a>
@@ -357,6 +339,7 @@ $conn->close();
             <!-- Counsellor tab nav -->
             <div id="nav-counsellor" class="sidebar-panel hidden space-y-2">
                 <a href="specialist_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 My Workspace</a>
+                <a href="internal_messages.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📨 Messages &amp; Notifications</a>
                 <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
                 <a href="specialist_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
                 <a href="specialist_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 My Schedule</a>

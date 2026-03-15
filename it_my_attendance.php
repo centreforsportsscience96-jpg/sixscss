@@ -121,6 +121,7 @@ $start_type_labels = ['in_office' => 'In Office', 'out_of_office' => 'Out of Off
             <a href="it_joining_form.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📋 Joining Form</a>
             <a href="it_attendance.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📅 Attendance</a>
             <a href="it_my_attendance.php" class="block px-4 py-3 bg-blue-600/20 border border-blue-500/50 text-blue-300 rounded-lg font-medium">📋 My Attendance</a>
+            <a href="it_interns.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">🎓 Interns</a>
             <a href="it_dashboard.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📋 System Logs</a>
             <a href="it_dashboard.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📦 Master Data</a>
         </nav>
@@ -143,6 +144,8 @@ $start_type_labels = ['in_office' => 'In Office', 'out_of_office' => 'Out of Off
                 <p class="text-slate-400 text-sm uppercase tracking-wider">Today</p>
                 <p class="text-xl font-bold text-white mt-1"><?php echo date('l, F j, Y', strtotime($today)); ?></p>
             </div>
+
+            <?php $leave_apply_role = 'IT Support'; require_once __DIR__ . '/includes/leave_apply_ui.php'; ?>
 
             <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
 

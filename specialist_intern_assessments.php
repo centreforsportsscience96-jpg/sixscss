@@ -112,6 +112,64 @@ foreach ($weekly_tables as $wkey => $tname) {
     sort($completed_weeks[$wkey]);
 }
 
+// Current specialist (mentor) display name from My Profile only (never username/email)
+$mentor_display_name = '';
+$user_id = (int)($_SESSION['user_id'] ?? 0);
+if ($user_id > 0) {
+    // Prefer My Profile (user_profiles.full_name)
+    $prof = $conn->query("SHOW TABLES LIKE 'user_profiles'");
+    if ($prof && $prof->num_rows > 0) {
+        $st = $conn->prepare("SELECT full_name FROM user_profiles WHERE user_id = ? LIMIT 1");
+        if ($st) {
+            $st->bind_param("i", $user_id);
+            $st->execute();
+            $r = $st->get_result();
+            if ($r && $row = $r->fetch_assoc()) {
+                $fn = trim($row['full_name'] ?? '');
+                if ($fn !== '' && strpos($fn, '@') === false) $mentor_display_name = $fn;
+            }
+            $st->close();
+        }
+    }
+    // Fallback to users.full_name only (never username/email)
+    if ($mentor_display_name === '') {
+        $st = $conn->prepare("SELECT full_name FROM users WHERE id = ? AND role = 'Specialist' LIMIT 1");
+        if ($st) {
+            $st->bind_param("i", $user_id);
+            $st->execute();
+            $r = $st->get_result();
+            if ($r && $row = $r->fetch_assoc()) {
+                $fn = trim($row['full_name'] ?? '');
+                if ($fn !== '' && strpos($fn, '@') === false) $mentor_display_name = $fn;
+            }
+            $st->close();
+        }
+    }
+}
+if ($mentor_display_name === '') $mentor_display_name = 'Specialist';
+$eval_date_today = date('Y-m-d');
+
+// Specialist's department for Department field
+$specialist_department_name = '';
+$dept_col = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'");
+if ($user_id > 0 && $dept_col && $dept_col->num_rows > 0) {
+    $st = $conn->prepare("SELECT department_id FROM users WHERE id = ? LIMIT 1");
+    if ($st) {
+        $st->bind_param("i", $user_id);
+        $st->execute();
+        $r = $st->get_result();
+        if ($r && $row = $r->fetch_assoc() && isset($row['department_id']) && (int)$row['department_id'] > 0) {
+            $dept_id = (int)$row['department_id'];
+            $d = $conn->query("SELECT name FROM departments WHERE id = " . $dept_id . " LIMIT 1");
+            if ($d && $d->num_rows > 0) {
+                $drow = $d->fetch_assoc();
+                $specialist_department_name = trim($drow['name'] ?? '');
+            }
+        }
+        $st->close();
+    }
+}
+
 $conn->close();
 
 $intern_photo_path = trim($intern['photo_path'] ?? '');
@@ -225,11 +283,15 @@ $active_role = 'Specialist';
                         </div>
                         <div>
                             <label class="block text-gray-400 text-sm mb-1">Mentor Name</label>
-                            <input type="text" name="mentor_name" placeholder="Mentor name" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <input type="text" name="mentor_name" value="<?php echo htmlspecialchars($mentor_display_name); ?>" placeholder="Mentor name" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                        </div>
+                        <div>
+                            <label class="block text-gray-400 text-sm mb-1">Department</label>
+                            <input type="text" name="department" value="<?php echo htmlspecialchars($specialist_department_name); ?>" placeholder="Department" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
                         </div>
                         <div>
                             <label class="block text-gray-400 text-sm mb-1">Date</label>
-                            <input type="date" name="eval_date" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <input type="date" name="eval_date" value="<?php echo htmlspecialchars($eval_date_today); ?>" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
                         </div>
                     </div>
                 </div>
@@ -337,11 +399,15 @@ $active_role = 'Specialist';
                         </div>
                         <div>
                             <label class="block text-gray-400 text-sm mb-1">Mentor Name</label>
-                            <input type="text" name="mentor_name" placeholder="Mentor name" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <input type="text" name="mentor_name" value="<?php echo htmlspecialchars($mentor_display_name); ?>" placeholder="Mentor name" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                        </div>
+                        <div>
+                            <label class="block text-gray-400 text-sm mb-1">Department</label>
+                            <input type="text" name="department" value="<?php echo htmlspecialchars($specialist_department_name); ?>" placeholder="Department" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
                         </div>
                         <div>
                             <label class="block text-gray-400 text-sm mb-1">Date</label>
-                            <input type="date" name="eval_date" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <input type="date" name="eval_date" value="<?php echo htmlspecialchars($eval_date_today); ?>" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
                         </div>
                     </div>
                 </div>
@@ -449,11 +515,15 @@ $active_role = 'Specialist';
                         </div>
                         <div>
                             <label class="block text-gray-400 text-sm mb-1">Mentor Name</label>
-                            <input type="text" name="mentor_name" placeholder="Mentor name" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <input type="text" name="mentor_name" value="<?php echo htmlspecialchars($mentor_display_name); ?>" placeholder="Mentor name" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                        </div>
+                        <div>
+                            <label class="block text-gray-400 text-sm mb-1">Department</label>
+                            <input type="text" name="department" value="<?php echo htmlspecialchars($specialist_department_name); ?>" placeholder="Department" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
                         </div>
                         <div>
                             <label class="block text-gray-400 text-sm mb-1">Date</label>
-                            <input type="date" name="eval_date" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <input type="date" name="eval_date" value="<?php echo htmlspecialchars($eval_date_today); ?>" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
                         </div>
                     </div>
                 </div>
@@ -561,11 +631,15 @@ $active_role = 'Specialist';
                         </div>
                         <div>
                             <label class="block text-gray-400 text-sm mb-1">Mentor Name</label>
-                            <input type="text" name="mentor_name" placeholder="Mentor name" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <input type="text" name="mentor_name" value="<?php echo htmlspecialchars($mentor_display_name); ?>" placeholder="Mentor name" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                        </div>
+                        <div>
+                            <label class="block text-gray-400 text-sm mb-1">Department</label>
+                            <input type="text" name="department" value="<?php echo htmlspecialchars($specialist_department_name); ?>" placeholder="Department" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
                         </div>
                         <div>
                             <label class="block text-gray-400 text-sm mb-1">Date</label>
-                            <input type="date" name="eval_date" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <input type="date" name="eval_date" value="<?php echo htmlspecialchars($eval_date_today); ?>" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500">
                         </div>
                     </div>
                 </div>

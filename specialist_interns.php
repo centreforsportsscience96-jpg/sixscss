@@ -40,8 +40,16 @@ if ($has_mentor_table) {
     }
 }
 
+// Mentor Management: when enabled (default), specialists see only assigned interns; when disabled, all see all
+$mentor_management_enabled = 1;
+$conn->query("CREATE TABLE IF NOT EXISTS app_settings (id INT AUTO_INCREMENT PRIMARY KEY, setting_key VARCHAR(100) NOT NULL, setting_value TEXT, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, UNIQUE KEY uk_setting_key (setting_key))");
+$ar = $conn->query("SELECT setting_value FROM app_settings WHERE setting_key = 'mentor_management_enabled' LIMIT 1");
+if ($ar && $ar->num_rows > 0) {
+    $mentor_management_enabled = (int)($ar->fetch_assoc()['setting_value'] ?? 1);
+}
+
 $current_phase_badge = [];
-if (!$is_it_access && $specialist_user_id > 0 && $has_mentor_table) {
+if (!$is_it_access && $specialist_user_id > 0 && $has_mentor_table && $mentor_management_enabled) {
     $filtered_list = [];
     foreach ($intern_list as $i) {
         $rid = (int)$i['id'];
@@ -114,7 +122,7 @@ if ($pre_res && $pre_res->num_rows > 0) {
     while ($row = $pre_res->fetch_assoc()) {
         if ($is_it_access) {
             $pre_eval_list[] = $row;
-        } else if ($has_mentor_table && $specialist_user_id > 0) {
+        } else if ($has_mentor_table && $specialist_user_id > 0 && $mentor_management_enabled) {
             $rid = (int)$row['registration_id'];
             $ma = $mentor_assignments[$rid] ?? null;
             if (!$ma) continue;
@@ -247,8 +255,16 @@ $conn->close();
             <div id="tab-interns-list" class="tab-panel hidden">
             <section class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                 <div class="p-6 border-b border-gray-700">
-                    <h2 class="text-lg font-bold">Interns List</h2>
-                    <p class="text-gray-400 text-sm mt-1">Pre-evaluation marks. Click <strong>Assessments</strong> to view pre-evaluation answers and create weekly or final assessments.</p>
+                    <div class="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                            <h2 class="text-lg font-bold">Interns List</h2>
+                            <p class="text-gray-400 text-sm mt-1">Pre-evaluation marks. Use the weekly assessment buttons to open each assessment; green = completed, red = not completed.</p>
+                        </div>
+                        <div class="flex-shrink-0 w-full sm:w-72">
+                            <label for="internsSearch" class="sr-only">Search interns</label>
+                            <input type="text" id="internsSearch" placeholder="Search by name, batch, or college..." class="w-full bg-gray-700 border border-gray-600 text-white rounded-lg px-4 py-2 placeholder-gray-500 focus:ring-2 focus:ring-green-500 focus:border-transparent">
+                        </div>
+                    </div>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
@@ -259,7 +275,6 @@ $conn->close();
                                 <th class="p-4 font-medium">Batch</th>
                                 <th class="p-4 font-medium">College</th>
                                 <th class="p-4 font-medium">Marks</th>
-                                <th class="p-4 font-medium">Assessments</th>
                                 <th class="p-4 font-medium text-right">Action</th>
                             </tr>
                         </thead>
@@ -292,24 +307,30 @@ $conn->close();
                                 <td class="p-4 text-yellow-400"><?php echo $row['batch_code'] ? htmlspecialchars($row['batch_code']) : '—'; ?></td>
                                 <td class="p-4 text-gray-400"><?php echo htmlspecialchars($row['college'] ?? '—'); ?></td>
                                 <td class="p-4 font-medium"><?php echo $has_submission ? $marks . ' / 20' : '<span class="text-gray-500">Not submitted</span>'; ?></td>
-                                <td class="p-4 text-gray-400 text-xs">
+                                <td class="p-4 text-right">
                                     <?php
                                     $rid = (int)$row['registration_id'];
-                                    $pre_done = !empty($assessment_pre[$rid]);
-                                    $final_done = !empty($assessment_final[$rid]);
                                     $weekly_done = $assessment_weekly_done[$rid] ?? [];
+                                    $weekly_buttons = [
+                                        'weekly_1' => 'Sports Science',
+                                        'weekly_2' => 'Sports Physio',
+                                        'weekly_3' => 'Clinical Physio',
+                                        'weekly_4' => 'Strength & Cond.',
+                                    ];
                                     ?>
-                                    <span class="block">Pre-eval (Intern): <?php echo $pre_done ? '<span class="text-green-400">Done</span>' : '<span class="text-gray-500">Pending</span>'; ?></span>
-                                    <span class="block mt-1">Weekly (Specialist): <?php echo !empty($weekly_done) ? '<span class="text-green-400">' . htmlspecialchars(implode(', ', $weekly_done)) . '</span>' : '<span class="text-gray-500">Pending</span>'; ?></span>
-                                    <span class="block mt-1">Final (Intern): <?php echo $final_done ? '<span class="text-green-400">Done</span>' : '<span class="text-gray-500">Pending</span>'; ?></span>
-                                </td>
-                                <td class="p-4 text-right">
-                                    <a href="specialist_intern_assessments.php?registration_id=<?php echo (int)$row['registration_id']; ?>" class="inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition">Assessments</a>
+                                    <div class="flex flex-wrap gap-2 justify-end">
+                                        <?php foreach ($weekly_buttons as $wtype => $wlabel):
+                                            $done = in_array($wlabel, $weekly_done, true) || ($wlabel === 'Strength & Cond.' && in_array('Strength & Conditioning', $weekly_done, true));
+                                            $btnClass = $done ? 'bg-green-600 hover:bg-green-500 border-green-600' : 'bg-red-600 hover:bg-red-500 border-red-600';
+                                        ?>
+                                        <a href="specialist_intern_assessments.php?registration_id=<?php echo $rid; ?>&type=<?php echo htmlspecialchars($wtype); ?>" class="inline-block <?php echo $btnClass; ?> text-white px-3 py-1.5 rounded border text-xs font-medium transition" title="<?php echo $done ? 'Completed' : 'Not completed'; ?>"><?php echo htmlspecialchars($wlabel); ?></a>
+                                        <?php endforeach; ?>
+                                    </div>
                                 </td>
                             </tr>
                             <?php endforeach; ?>
                             <tr id="interns-no-results" class="hidden">
-                                <td colspan="7" class="p-8 text-center text-gray-500">No interns match your search.</td>
+                                <td colspan="6" class="p-8 text-center text-gray-500">No interns match your search.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -496,6 +517,32 @@ document.addEventListener('DOMContentLoaded', function() {
     var hash = (window.location.hash || '').replace('#', '');
     if (hash === 'interns-list' || hash === 'pre-evaluation') showTab('interns-list');
     else showTab('attendance');
+
+    // Interns list search
+    var internsSearch = document.getElementById('internsSearch');
+    var internRows = document.querySelectorAll('#interns-list-tbody tr.intern-row');
+    var noResultsRow = document.getElementById('interns-no-results');
+    function filterInternsList() {
+        var q = (internsSearch && internsSearch.value) ? internsSearch.value.trim().toLowerCase() : '';
+        var visible = 0;
+        if (internRows) {
+            internRows.forEach(function(tr) {
+                if (!q) {
+                    tr.classList.remove('hidden');
+                    visible++;
+                } else {
+                    var name = (tr.getAttribute('data-name') || '').toLowerCase();
+                    var batch = (tr.getAttribute('data-batch') || '').toLowerCase();
+                    var college = (tr.getAttribute('data-college') || '').toLowerCase();
+                    var match = name.indexOf(q) !== -1 || batch.indexOf(q) !== -1 || college.indexOf(q) !== -1;
+                    tr.classList.toggle('hidden', !match);
+                    if (match) visible++;
+                }
+            });
+        }
+        if (noResultsRow) noResultsRow.classList.toggle('hidden', visible > 0);
+    }
+    if (internsSearch) internsSearch.addEventListener('input', filterInternsList);
 
     var batchTab1 = document.getElementById('batchTab1');
     var batchTab2 = document.getElementById('batchTab2');

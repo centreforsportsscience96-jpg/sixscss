@@ -140,6 +140,8 @@ $active_role = 'Specialist';
                 <p class="text-xl font-bold text-white mt-1"><?php echo date('l, F j, Y', strtotime($today)); ?></p>
             </div>
 
+            <?php $leave_apply_role = 'Specialist'; require_once __DIR__ . '/includes/leave_apply_ui.php'; ?>
+
             <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
 
             <?php if ($show_locked_absent): ?>
