@@ -35,11 +35,21 @@ if ($dr && $dr->num_rows > 0) {
 }
 
 $roles_for_to = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Coach'];
+
+$admin_has_internship_coordinator = false;
+if ($user_id > 0 && ($role === 'Admin' || $role === 'Super Admin')) {
+    $ap = $conn->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . (int)$user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
+    if ($ap && $ap->num_rows > 0) $admin_has_internship_coordinator = true;
+}
 $conn->close();
 
 $back_url = 'it_dashboard.php';
 if ($role === 'Specialist') $back_url = 'specialist_dashboard.php';
 elseif ($role === 'Admin' || $role === 'Super Admin') $back_url = 'admin_dashboard.php';
+
+$nav_active = 'internal_messages.php';
+$nav_link_class = 'block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition';
+$nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 text-blue-300 rounded-lg font-medium';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -64,7 +74,39 @@ elseif ($role === 'Admin' || $role === 'Super Admin') $back_url = 'admin_dashboa
             <p class="text-xs text-slate-400 mt-2">Logged in as: <?php echo htmlspecialchars($role); ?></p>
         </div>
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="<?php echo htmlspecialchars($back_url); ?>" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">← Back to Dashboard</a>
+            <?php
+            $is_it = ($role === 'IT Support' || $role === 'Super Admin');
+            $is_admin = ($role === 'Admin' || $role === 'Super Admin');
+            $is_specialist = ($role === 'Specialist');
+            if ($is_it):
+            ?>
+                <a href="internal_messages.php" class="<?php echo $nav_active_class; ?>">📨 Messages &amp; Notifications</a>
+                <a href="it_joining_form.php" class="<?php echo $nav_link_class; ?>">📋 Joining Form</a>
+                <a href="it_attendance.php" class="<?php echo $nav_link_class; ?>">📅 Attendance</a>
+                <a href="it_my_attendance.php" class="<?php echo $nav_link_class; ?>">📋 My Attendance</a>
+                <a href="it_interns.php" class="<?php echo $nav_link_class; ?>">🎓 Interns</a>
+                <a href="it_dashboard.php" class="<?php echo $nav_link_class; ?>">👥 User &amp; Access</a>
+                <a href="it_dashboard.php" class="<?php echo $nav_link_class; ?>">📋 System Logs</a>
+                <a href="it_dashboard.php" class="<?php echo $nav_link_class; ?>">📦 Master Data</a>
+            <?php elseif ($is_admin): ?>
+                <?php if ($admin_has_internship_coordinator): ?><a href="internship_coordinator.php" class="<?php echo $nav_link_class; ?>">🎓 Internship Coordinator</a><?php endif; ?>
+                <a href="admin_dashboard.php" class="<?php echo $nav_link_class; ?>">🏠 Dashboard Hub</a>
+                <a href="internal_messages.php" class="<?php echo $nav_active_class; ?>">📨 Messages &amp; Notifications</a>
+                <a href="admin_attendance.php" class="<?php echo $nav_link_class; ?>">📋 My Attendance</a>
+                <a href="my_profile.php" class="<?php echo $nav_link_class; ?>">👤 My Profile</a>
+                <a href="central_scheduler.php" class="<?php echo $nav_link_class; ?>">📅 Live Calendar</a>
+                <a href="interns.php" class="<?php echo $nav_link_class; ?>">🎓 Interns</a>
+                <a href="billing.php" class="<?php echo $nav_link_class; ?>">💰 Billing</a>
+            <?php elseif ($is_specialist): ?>
+                <a href="specialist_dashboard.php" class="<?php echo $nav_link_class; ?>">🏠 My Workspace</a>
+                <a href="internal_messages.php" class="<?php echo $nav_active_class; ?>">📨 Messages &amp; Notifications</a>
+                <a href="my_profile.php" class="<?php echo $nav_link_class; ?>">👤 My Profile</a>
+                <a href="specialist_attendance.php" class="<?php echo $nav_link_class; ?>">📋 My Attendance</a>
+                <a href="specialist_scheduler.php" class="<?php echo $nav_link_class; ?>">📅 My Schedule</a>
+                <a href="specialist_interns.php" class="<?php echo $nav_link_class; ?>">👥 Interns</a>
+            <?php else: ?>
+                <a href="<?php echo htmlspecialchars($back_url); ?>" class="<?php echo $nav_link_class; ?>">← Back to Dashboard</a>
+            <?php endif; ?>
         </nav>
         <div class="p-4 border-t border-slate-700">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>

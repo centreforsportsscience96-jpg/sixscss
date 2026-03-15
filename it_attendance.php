@@ -211,8 +211,7 @@ $conn->close();
                 <h2 class="text-lg font-bold text-white border-b border-slate-600 pb-2 mb-4">Attendance control</h2>
                 <p class="text-slate-400 text-sm mb-4">View and manage attendance by role. Use the links below to open the relevant attendance pages.</p>
                 <div class="flex flex-wrap gap-4">
-                    <a href="admin_attendance.php" class="inline-flex items-center gap-2 px-4 py-2 bg-slate-600 hover:bg-slate-500 text-white rounded-lg transition text-sm">Admin / Staff Attendance</a>
-                    <a href="specialist_attendance.php" class="inline-flex items-center gap-2 px-4 py-2 bg-slate-600 hover:bg-slate-500 text-white rounded-lg transition text-sm">Specialist Attendance</a>
+                    <a href="it_staff_attendance.php" class="inline-flex items-center gap-2 px-4 py-2 bg-slate-600 hover:bg-slate-500 text-white rounded-lg transition text-sm">Admin / Staff Attendance</a>
                     <a href="it_interns_attendance.php" class="inline-flex items-center gap-2 px-4 py-2 bg-slate-600 hover:bg-slate-500 text-white rounded-lg transition text-sm">Interns List &amp; Attendance</a>
                 </div>
             </div>
