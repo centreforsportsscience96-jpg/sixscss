@@ -942,6 +942,7 @@ $counsellor_staff_list = $conn->query("
         return isNaN(d.getTime()) ? str : d.toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' });
     }
     </script>
+<?php require_once __DIR__ . '/includes/sop_button.php'; ?>
 </body>
 </html>
 <?php 

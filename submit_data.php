@@ -41,6 +41,8 @@ if ($college === 'Other') { $college = $_POST['otherCollege'] ?? 'Other'; }
 
 $course_type = $_POST['courseType'] ?? '';
 $degree_year = $_POST['degreeYear'] ?? '';
+$specialization = trim($_POST['specialization'] ?? '');
+$degree_completion_date = !empty($_POST['degreeCompletionDate']) ? trim($_POST['degreeCompletionDate']) : null;
 $coord_name = $_POST['coordinatorName'] ?? '';
 $coord_phone = $_POST['coordinatorPhone'] ?? '';
 $coord_email = $_POST['coordinatorEmail'] ?? '';
@@ -109,6 +111,14 @@ $cr_bg = $conn->query("SHOW COLUMNS FROM registrations LIKE 'blood_group'");
 if (!$cr_bg || $cr_bg->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN blood_group VARCHAR(10) NULL DEFAULT NULL");
 }
+$cr_spec = $conn->query("SHOW COLUMNS FROM registrations LIKE 'specialization'");
+if (!$cr_spec || $cr_spec->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN specialization VARCHAR(200) NULL DEFAULT NULL");
+}
+$cr_dcd = $conn->query("SHOW COLUMNS FROM registrations LIKE 'degree_completion_date'");
+if (!$cr_dcd || $cr_dcd->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN degree_completion_date DATE NULL DEFAULT NULL");
+}
 
 // --- Duplicate phone check: prevent multiple registrations with same number ---
 $phone_normalized = preg_replace('/\D/', '', trim($phone));
@@ -144,8 +154,8 @@ $placeholders = "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 
 $params = [$full_name, $dob, $gender, $phone, $email, $address, $state, $postal_code, $category, $sport_type, $visit_purpose, $college, $course_type, $degree_year, $coord_name, $coord_phone, $coord_email, $strong_area_1, $strong_area_2, $strong_area_3, $referred_by, $coach_name, $coach_phone, $coach_email, $payment_mode, $utr_no];
 $types = "ssssssssssssssssssssssssss";
 
-$extra_cols = ['level', 'current_role', 'dominant_side', 'how_know_css', 'preferred_date', 'preferred_time_slot', 'blood_group'];
-$extra_vals = [$level, $current_role, $dominant_side, $how_know_css, $preferred_date, $preferred_time_slot, $blood_group];
+$extra_cols = ['level', 'current_role', 'dominant_side', 'how_know_css', 'preferred_date', 'preferred_time_slot', 'blood_group', 'specialization', 'degree_completion_date'];
+$extra_vals = [$level, $current_role, $dominant_side, $how_know_css, $preferred_date, $preferred_time_slot, $blood_group, $specialization, $degree_completion_date];
 foreach ($extra_cols as $idx => $ec) {
     $cr = $conn->query("SHOW COLUMNS FROM registrations LIKE '" . $conn->real_escape_string($ec) . "'");
     if ($cr && $cr->num_rows > 0) {
@@ -356,7 +366,9 @@ if ($category === 'intern' && $reg_id) {
     if ($coord_email_trim !== '' && filter_var($coord_email_trim, FILTER_VALIDATE_EMAIL)) {
         $coord_subject = 'Internship Registration: ' . $full_name . ' - Centre for Sports Science';
         $course_display = $course_type ?: '—';
+        if ($course_type === 'Master of Science' && $specialization !== '') $course_display .= ' - ' . $specialization;
         if (trim($degree_year ?? '') !== '') $course_display .= ' (' . trim($degree_year) . ')';
+        if ($degree_year === 'Completed' && $degree_completion_date) $course_display .= ' ' . $degree_completion_date;
         $coord_body = build_coordinator_intern_notification_body($coord_name, $full_name, $college ?: '—', $course_display, $reg_date);
         send_ilitmysport_mail($coord_email_trim, $coord_subject, $coord_body, 'registrations');
     }

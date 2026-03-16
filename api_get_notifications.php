@@ -6,6 +6,8 @@
 require_once __DIR__ . '/includes/session_init.php';
 
 header('Content-Type: application/json');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
 
 if (!isset($_SESSION['is_logged_in']) || empty($_SESSION['is_logged_in'])) {
     echo json_encode(['ok' => false, 'error' => 'Not logged in']);
@@ -26,8 +28,30 @@ if ($conn->connect_error) {
     exit;
 }
 
-// Resolve department_id for staff
-if ($user_id > 0 && $role !== 'Interns') {
+// Resolve role and department_id from users table for staff (ensures inbox matches DB role, e.g. IT Support)
+if ($user_id > 0) {
+    $uc = $conn->query("SHOW COLUMNS FROM users LIKE 'role'");
+    if ($uc && $uc->num_rows > 0) {
+        $st = $conn->prepare("SELECT role, department_id FROM users WHERE id = ? LIMIT 1");
+        if ($st) {
+            $st->bind_param("i", $user_id);
+            $st->execute();
+            $r = $st->get_result();
+            if ($r && $row = $r->fetch_assoc()) {
+                $db_role = isset($row['role']) ? trim($row['role']) : '';
+                if ($db_role !== '' && $db_role !== 'Interns') {
+                    $role = $db_role;
+                }
+                if (isset($row['department_id']) && $row['department_id'] !== null && $row['department_id'] !== '') {
+                    $department_id = (int)$row['department_id'];
+                }
+            }
+            $st->close();
+        }
+    }
+}
+// Fallback: resolve department_id only if not already set
+if ($department_id === 0 && $user_id > 0 && $role !== 'Interns') {
     $dc = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'");
     if ($dc && $dc->num_rows > 0) {
         $st = $conn->prepare("SELECT department_id FROM users WHERE id = ? LIMIT 1");
@@ -122,6 +146,7 @@ if (!$messages_result) {
 $list = [];
 $unread_count = 0;
 $role_for_match = $role === 'Admin/Frontdesk' ? 'Admin' : $role;
+$role_for_match_normalized = strtolower(trim($role_for_match));
 $rid_lower = '';
 
 while ($row = $messages_result->fetch_assoc()) {
@@ -133,11 +158,12 @@ while ($row = $messages_result->fetch_assoc()) {
     // Only show messages that were explicitly sent to this user, their role, or their department
     if ($rtype === 'user' && (int)$rid === $user_id) {
         $applies = true;
-    } elseif ($rtype === 'role' && $rid === $role_for_match) {
+    } elseif ($rtype === 'role' && $rid_lower === $role_for_match_normalized) {
+        // Role match: show messages sent to this user's role (e.g. IT Support, Specialist, Admin)
         $applies = true;
     } elseif ($rtype === 'role' && $rid === 'Interns' && $role === 'Interns') {
         $applies = true;
-    } elseif ($rtype === 'role' && $rid === 'All Staff' && $role !== 'Interns') {
+    } elseif ($rtype === 'role' && $rid_lower === 'all staff' && $role !== 'Interns') {
         $applies = true;
     } elseif ($rtype === 'department' && (int)$rid === $department_id && $department_id > 0) {
         $applies = true;

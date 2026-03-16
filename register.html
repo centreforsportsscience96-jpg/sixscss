@@ -369,17 +369,26 @@
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700">Type of Course</label>
-                            <select name="courseType" id="courseTypeSelect" onchange="updateDegreeYearOptions()" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
+                            <select name="courseType" id="courseTypeSelect" onchange="updateDegreeYearOptions(); toggleSpecializationField();" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
                                 <option value="">Select Course</option>
                                 <option value="Bachelors degree (BPT)">Bachelors degree (BPT)</option>
                                 <option value="Masters degree (MPT)">Masters degree (MPT)</option>
+                                <option value="Master of Science">Master of Science</option>
                             </select>
+                            <div id="specializationWrap" class="hidden mt-2">
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Specialization</label>
+                                <input type="text" name="specialization" id="specializationInput" placeholder="Enter specialization" class="w-full px-4 py-2 border border-gray-300 rounded-lg" maxlength="200">
+                            </div>
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700">Degree Year</label>
-                            <select name="degreeYear" id="degreeYearSelect" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
+                            <select name="degreeYear" id="degreeYearSelect" onchange="toggleDegreeCompletionDateField();" class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg">
                                 <option value="">Select Year</option>
                             </select>
+                            <div id="degreeCompletionDateWrap" class="hidden mt-2">
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Completion Date</label>
+                                <input type="date" name="degreeCompletionDate" id="degreeCompletionDateInput" class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+                            </div>
                         </div>
                     </div>
                     <div class="mt-6 pt-6 border-t border-gray-200">
@@ -768,7 +777,9 @@
             if (!sel('college')) missing.push('College / University');
             else if (sel('college') === 'Other' && !val('otherCollege')) missing.push('College name (when Other is selected)');
             if (!sel('courseType')) missing.push('Type of Course');
+            if (sel('courseType') === 'Master of Science' && !(document.getElementById('specializationInput') && document.getElementById('specializationInput').value.trim())) missing.push('Specialization (required for Master of Science)');
             if (!sel('degreeYear')) missing.push('Degree Year');
+            if (sel('degreeYear') === 'Completed' && !(document.getElementById('degreeCompletionDateInput') && document.getElementById('degreeCompletionDateInput').value.trim())) missing.push('Completion Date (required when Degree Year is Completed)');
             var paymentMode = (form.querySelector('input[name="paymentMode"]:checked') || {}).value;
             if (!paymentMode) missing.push('Mode of Payment');
             else if (paymentMode === 'Online payment' && !val('utrNo')) missing.push('UTR No. (required for Online payment)');
@@ -967,7 +978,16 @@
             if (form.querySelector('#collegeOther') && !form.querySelector('#collegeOther').classList.contains('hidden')) college = val('otherCollege') || college;
             html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">College:</span><span>' + (college || '—') + '</span></div>';
             html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Course:</span><span>' + (sel('courseType') || '—') + '</span></div>';
-            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Degree Year:</span><span>' + (sel('degreeYear') || '—') + '</span></div>';
+            if (sel('courseType') === 'Master of Science') {
+                var spec = (document.getElementById('specializationInput') && document.getElementById('specializationInput').value) ? document.getElementById('specializationInput').value.trim() : '';
+                if (spec) html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Specialization:</span><span>' + spec.replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</span></div>';
+            }
+            var degYearDisplay = sel('degreeYear') || '—';
+            if (sel('degreeYear') === 'Completed') {
+                var compDate = (document.getElementById('degreeCompletionDateInput') && document.getElementById('degreeCompletionDateInput').value) ? document.getElementById('degreeCompletionDateInput').value : '';
+                if (compDate) degYearDisplay += ' (' + compDate + ')';
+            }
+            html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Degree Year:</span><span>' + degYearDisplay + '</span></div>';
             html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Coordinator Name:</span><span>' + (val('coordinatorName') || '—') + '</span></div>';
             html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Coordinator Phone:</span><span>' + (val('coordinatorPhone') || '—') + '</span></div>';
             html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1"><span class="text-gray-500">Coordinator Email:</span><span>' + (val('coordinatorEmail') || '—') + '</span></div>';
@@ -1297,7 +1317,7 @@
         } else {
             // For intern and visitor
             document.getElementById(type + '-section').classList.remove('hidden');
-            if (type === 'intern') { updateDegreeYearOptions(); toggleUtrField(); }
+            if (type === 'intern') { updateDegreeYearOptions(); toggleSpecializationField(); toggleDegreeCompletionDateField(); toggleUtrField(); }
         }
 
         // Preferred date & time slot: show for Athlete, Visitor, Special Athlete; hide for Intern
@@ -1335,9 +1355,11 @@
         var course = (courseSelect.value || '').trim();
         var options = [{ value: '', text: 'Select Year' }];
         if (course === 'Bachelors degree (BPT)') {
-            options.push({ value: '3rd Year', text: '3rd Year' }, { value: '4th Year', text: '4th Year' }, { value: 'Internship Phase', text: 'Internship Phase' });
+            options.push({ value: '3rd Year', text: '3rd Year' }, { value: '4th Year', text: '4th Year' }, { value: 'Internship Phase', text: 'Internship Phase' }, { value: 'Completed', text: 'Completed' });
         } else if (course === 'Masters degree (MPT)') {
-            options.push({ value: '1st Year', text: '1st Year' }, { value: '2nd Year', text: '2nd Year' }, { value: 'Internship Phase', text: 'Internship Phase' });
+            options.push({ value: '1st Year', text: '1st Year' }, { value: '2nd Year', text: '2nd Year' }, { value: 'Internship Phase', text: 'Internship Phase' }, { value: 'Completed', text: 'Completed' });
+        } else if (course === 'Master of Science') {
+            options.push({ value: '1st Year', text: '1st Year' }, { value: '2nd Year', text: '2nd Year' }, { value: 'Internship Phase', text: 'Internship Phase' }, { value: 'Completed', text: 'Completed' });
         }
         yearSelect.innerHTML = '';
         options.forEach(function (opt) {
@@ -1346,6 +1368,35 @@
             o.textContent = opt.text;
             yearSelect.appendChild(o);
         });
+        toggleDegreeCompletionDateField();
+    }
+
+    function toggleSpecializationField() {
+        var courseSelect = document.getElementById('courseTypeSelect');
+        var wrap = document.getElementById('specializationWrap');
+        var input = document.getElementById('specializationInput');
+        if (!wrap) return;
+        if (courseSelect && (courseSelect.value || '').trim() === 'Master of Science') {
+            wrap.classList.remove('hidden');
+            if (input) input.setAttribute('required', 'required');
+        } else {
+            wrap.classList.add('hidden');
+            if (input) { input.removeAttribute('required'); input.value = ''; }
+        }
+    }
+
+    function toggleDegreeCompletionDateField() {
+        var yearSelect = document.getElementById('degreeYearSelect');
+        var wrap = document.getElementById('degreeCompletionDateWrap');
+        var input = document.getElementById('degreeCompletionDateInput');
+        if (!wrap) return;
+        if (yearSelect && (yearSelect.value || '').trim() === 'Completed') {
+            wrap.classList.remove('hidden');
+            if (input) input.setAttribute('required', 'required');
+        } else {
+            wrap.classList.add('hidden');
+            if (input) { input.removeAttribute('required'); input.value = ''; }
+        }
     }
 
     // College -> Internship coordinator details (loaded from get_colleges.php; populated on DOMContentLoaded)
