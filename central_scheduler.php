@@ -27,12 +27,13 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Live Calendar – Central Scheduler</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js"></script>
     <style>
-        body { background: #0f172a; color: #e2e8f0; font-family: ui-sans-serif, system-ui, sans-serif; }
-        ::-webkit-scrollbar { height: 6px; width: 6px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #0F172A; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
         .fc-theme-standard td, .fc-theme-standard th, .fc-theme-standard .fc-scrollgrid { border-color: #334155; }
         .fc .fc-button-primary { background: #2563eb; border-color: #2563eb; }
         .fc .fc-button-primary:hover { background: #1d4ed8; }
@@ -40,63 +41,134 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
         .fc-day-today { background: rgba(37, 99, 235, 0.08) !important; }
         .fc-timegrid-slot-label { color: #64748b; }
         .fc-event { cursor: pointer; }
-        .tab-active { background: rgba(37, 99, 235, 0.2); border-color: #3b82f6; color: #93c5fd; }
+        .scheduler-tab.tab-active { background: #2563eb; color: white; }
+        .fc .fc-timegrid-col.fc-day-today { background: rgba(37, 99, 235, 0.06); }
+        .fc .fc-col-header-cell-cushion.fc-scrollgrid-sync-inner { padding: 10px 8px; font-weight: 500; font-size: 0.875rem; }
+        .fc-direction-ltr .fc-timegrid-slot-label-frame { text-align: center; padding: 2px 4px; font-size: 0.8125rem; color: #64748b; }
+        .fc .fc-timegrid-slot { height: 48px; }
+        .fc .fc-event .fc-event-main { padding: 6px 8px; }
+        .fc .fc-event-title { font-weight: 600; font-size: 0.8125rem; }
+        .fab-btn { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #1e293b; border: 1px solid #334155; color: #94a3b8; box-shadow: 0 4px 12px rgba(0,0,0,0.3); transition: all 0.2s; }
+        .fab-btn:hover { background: #334155; color: white; }
     </style>
 </head>
-<body class="flex h-screen overflow-hidden">
+<body class="flex h-screen w-full bg-[#0B1120] text-slate-300 font-sans overflow-hidden selection:bg-blue-500/30">
 
-    <aside class="w-56 bg-slate-900 border-r border-slate-700 flex flex-col flex-shrink-0 min-h-0 overflow-hidden hidden md:flex">
-        <div class="p-4 border-b border-slate-700">
-            <div class="font-bold text-slate-100 flex items-center gap-2"><span class="text-blue-400">📅</span> Live Calendar</div>
-            <p class="text-xs text-slate-500 mt-1"><?php echo htmlspecialchars($active_role); ?></p>
+    <!-- Sidebar -->
+    <aside class="w-64 bg-slate-900/50 border-r border-slate-800/60 flex flex-col flex-shrink-0 backdrop-blur-xl z-20 hidden md:flex">
+        <div class="p-6 border-b border-slate-800/60">
+            <h1 class="text-xl font-bold text-white flex items-center gap-2">
+                <i class="ph ph-calendar-blank text-blue-500 text-2xl"></i>
+                Live Calendar
+            </h1>
+            <p class="text-[10px] text-slate-500 mt-1 font-bold tracking-widest uppercase"><?php echo in_array($active_role, ['Admin', 'Frontdesk', 'Super Admin'], true) ? 'ADMIN PORTAL' : strtoupper(htmlspecialchars($active_role)); ?></p>
         </div>
-        <div class="p-3 space-y-3 flex-1 min-h-0 overflow-y-auto">
-            <div>
-                <label class="block text-xs font-medium text-slate-400 uppercase tracking-wider mb-2">Department</label>
-                <select id="filterDepartment" class="w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-slate-200 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
-                    <option value="">All</option>
-                </select>
-            </div>
-            <div>
-                <label class="block text-xs font-medium text-slate-400 uppercase tracking-wider mb-2">Specialist</label>
-                <select id="filterStaff" class="w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-slate-200 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
-                    <option value="">All</option>
-                </select>
-            </div>
-            <div>
-                <label class="block text-xs font-medium text-slate-400 uppercase tracking-wider mb-2">Equipment / Room</label>
-                <select id="filterResource" class="w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-slate-200 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
-                    <option value="">All</option>
-                </select>
-            </div>
+        <div class="p-6 space-y-8 flex-1 overflow-y-auto">
+            <form action="" method="GET" class="space-y-8" id="filterForm">
+                <div class="space-y-3">
+                    <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
+                        <i class="ph ph-buildings"></i> Department
+                    </label>
+                    <div class="relative">
+                        <select id="filterDepartment" name="department" class="w-full bg-slate-800/50 border border-slate-700/50 text-slate-200 text-sm rounded-lg p-2.5 appearance-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all cursor-pointer">
+                            <option value="">All Departments</option>
+                        </select>
+                        <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-400">
+                            <i class="ph ph-caret-down"></i>
+                        </div>
+                    </div>
+                </div>
+                <div class="space-y-3">
+                    <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
+                        <i class="ph ph-users"></i> Specialist
+                    </label>
+                    <div class="relative">
+                        <select id="filterStaff" name="specialist" class="w-full bg-slate-800/50 border border-slate-700/50 text-slate-200 text-sm rounded-lg p-2.5 appearance-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all cursor-pointer">
+                            <option value="">All Specialists</option>
+                        </select>
+                        <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-400">
+                            <i class="ph ph-caret-down"></i>
+                        </div>
+                    </div>
+                </div>
+                <div class="space-y-3">
+                    <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
+                        <i class="ph ph-barbell"></i> Equipment / Room
+                    </label>
+                    <div class="relative">
+                        <select id="filterResource" name="equipment" class="w-full bg-slate-800/50 border border-slate-700/50 text-slate-200 text-sm rounded-lg p-2.5 appearance-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all cursor-pointer">
+                            <option value="">All Facilities</option>
+                        </select>
+                        <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-400">
+                            <i class="ph ph-caret-down"></i>
+                        </div>
+                    </div>
+                </div>
+            </form>
         </div>
-        <div class="p-3 border-t border-slate-700">
-            <a href="<?php echo in_array($active_role, ['Super Admin'], true) ? 'super_admin_dashboard.php' : (in_array($active_role, ['Admin', 'Frontdesk'], true) ? 'admin_dashboard.php' : 'specialist_dashboard.php'); ?>" class="block text-center py-2 text-slate-400 hover:text-white text-sm">← Back</a>
-            <a href="login.html" class="block text-center py-2 text-red-400 hover:text-red-300 text-sm mt-1">Logout</a>
+        <div class="p-4 border-t border-slate-800/60 space-y-2">
+            <a href="<?php echo in_array($active_role, ['Super Admin'], true) ? 'super_admin_dashboard.php' : (in_array($active_role, ['Admin', 'Frontdesk'], true) ? 'admin_dashboard.php' : 'specialist_dashboard.php'); ?>" class="flex items-center gap-2 text-slate-400 hover:text-white transition-colors text-sm w-full p-2 rounded-lg hover:bg-slate-800/50">
+                <i class="ph ph-arrow-left"></i> Back to Dashboard
+            </a>
+            <a href="login.html" class="flex items-center gap-2 text-rose-400 hover:text-rose-300 transition-colors text-sm w-full p-2 rounded-lg hover:bg-rose-500/10">
+                <i class="ph ph-sign-out"></i> Logout
+            </a>
         </div>
     </aside>
 
-    <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-slate-800 border-b border-slate-700 px-4 py-3 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
-            <div class="flex items-center gap-3">
-                <h1 class="text-xl font-bold text-white">Central Scheduler</h1>
-                <div class="flex rounded-lg border border-slate-600 overflow-hidden">
-                    <button type="button" id="tabMine" class="scheduler-tab tab-active px-4 py-2 text-sm font-medium" data-view="mine">My Schedule</button>
-                    <button type="button" id="tabDept" class="scheduler-tab px-4 py-2 text-sm font-medium text-slate-400 hover:text-white" data-view="department">Department View</button>
-                    <button type="button" id="tabMaster" class="scheduler-tab px-4 py-2 text-sm font-medium text-slate-400 hover:text-white" data-view="master">Clinic Master View</button>
-                </div>
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col h-full relative min-w-0">
+        <!-- Top Header -->
+        <header class="h-20 border-b border-slate-800/60 flex items-center justify-between px-8 bg-[#0B1120] z-20 flex-shrink-0">
+            <div class="flex items-center gap-8">
+                <h2 class="text-2xl font-bold text-white tracking-tight">Central Scheduler</h2>
+                <nav class="flex bg-slate-800/40 rounded-lg p-1 border border-slate-700/50">
+                    <button type="button" id="tabMine" class="scheduler-tab tab-active px-4 py-1.5 text-sm font-medium rounded-md transition-all duration-200" data-view="mine">My Schedule</button>
+                    <button type="button" id="tabDept" class="scheduler-tab px-4 py-1.5 text-sm font-medium rounded-md transition-all duration-200 text-slate-400 hover:text-slate-200 hover:bg-slate-700/30" data-view="department">Department View</button>
+                    <button type="button" id="tabMaster" class="scheduler-tab px-4 py-1.5 text-sm font-medium rounded-md transition-all duration-200 text-slate-400 hover:text-slate-200 hover:bg-slate-700/30" data-view="master">Clinic Master View</button>
+                </nav>
             </div>
-            <button type="button" id="btnNewBooking" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium rounded-lg transition">+ New Booking</button>
+            <button type="button" id="btnNewBooking" class="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-lg text-sm font-semibold shadow-lg shadow-blue-600/20 transition-all flex items-center gap-2 group">
+                <i class="ph ph-plus font-bold transition-transform group-hover:rotate-90"></i>
+                New Booking
+            </button>
         </header>
 
-        <div class="flex-1 overflow-hidden p-4 space-y-3">
-            <div class="flex flex-wrap items-center gap-3 text-xs text-slate-400">
-                <span class="font-semibold mr-1">Legend:</span>
-                <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-[#2563eb]"></span>Scheduled</span>
-                <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-[#4b5563]"></span>Completed</span>
-                <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-[#dc2626]"></span>No-show</span>
+        <!-- Calendar Controls -->
+        <div class="flex items-center justify-between px-8 py-4 border-b border-slate-800/60 bg-[#0B1120]/80 backdrop-blur-md z-10 flex-shrink-0">
+            <div class="flex items-center gap-3">
+                <div class="flex bg-slate-800/50 rounded-lg border border-slate-700/50 overflow-hidden shadow-sm">
+                    <button type="button" id="calPrev" class="p-2 hover:bg-slate-700/50 text-slate-300 transition-colors"><i class="ph ph-caret-left"></i></button>
+                    <div class="w-px bg-slate-700/50"></div>
+                    <button type="button" id="calNext" class="p-2 hover:bg-slate-700/50 text-slate-300 transition-colors"><i class="ph ph-caret-right"></i></button>
+                </div>
+                <button type="button" id="calToday" class="px-4 py-1.5 bg-slate-800/50 border border-slate-700/50 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-700/50 transition-colors shadow-sm">Today</button>
             </div>
-            <div id="calendar" class="h-full min-h-[600px] bg-slate-800 rounded-xl border border-slate-700 p-2"></div>
+            <h3 id="calTitle" class="text-xl text-slate-100 font-semibold tracking-wide">Mar 15 – 21, 2026</h3>
+            <div class="flex bg-slate-800/50 rounded-lg border border-slate-700/50 overflow-hidden text-sm font-medium shadow-sm">
+                <button type="button" id="viewMonth" class="view-mode-btn px-4 py-1.5 transition-colors text-slate-400 hover:bg-slate-700/50">Month</button>
+                <button type="button" id="viewWeek" class="view-mode-btn px-4 py-1.5 transition-colors bg-blue-600/20 text-blue-400 border-x border-slate-700/50">Week</button>
+                <button type="button" id="viewDay" class="view-mode-btn px-4 py-1.5 transition-colors text-slate-400 hover:bg-slate-700/50">Day</button>
+            </div>
+        </div>
+
+        <!-- Calendar Grid (FullCalendar renders here) -->
+        <div class="flex-1 overflow-auto bg-[#0F172A] relative p-4">
+            <div class="flex flex-wrap items-center gap-4 text-xs text-slate-500 mb-3">
+                <span class="font-semibold text-slate-400">Legend</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#2563eb]"></span>Scheduled</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#7c3aed]"></span>Counselling</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#4b5563]"></span>Completed</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#dc2626]"></span>No-show</span>
+            </div>
+            <div id="calendar" class="h-[calc(100%-2.5rem)] min-h-[500px] bg-slate-800/20 rounded-xl border border-slate-700/50"></div>
+
+            <!-- Floating action buttons (bottom-right) -->
+            <div class="fixed bottom-8 right-8 z-10 flex flex-col gap-3">
+                <button type="button" class="fab-btn text-xl" title="More options" aria-label="More options"><i class="ph ph-dots-three"></i></button>
+                <button type="button" class="fab-btn text-xl" title="Quick action" aria-label="Quick action"><i class="ph ph-sparkle"></i></button>
+                <button type="button" class="fab-btn text-xl" title="Shortcuts" aria-label="Shortcuts"><i class="ph ph-key"></i></button>
+            </div>
         </div>
     </main>
 
@@ -202,7 +274,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                     if (data.ok) {
                         options = data;
                         var fd = document.getElementById('filterDepartment');
-                        fd.innerHTML = '<option value="">All</option>';
+                        fd.innerHTML = '<option value="">All Departments</option>';
                         data.departments.forEach(function(d) {
                             var o = document.createElement('option');
                             o.value = d.id;
@@ -210,7 +282,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                             fd.appendChild(o);
                         });
                         var fr = document.getElementById('filterResource');
-                        fr.innerHTML = '<option value="">All</option>';
+                        fr.innerHTML = '<option value="">All Facilities</option>';
                         (data.resources || []).forEach(function(r) {
                             var o = document.createElement('option');
                             o.value = r.id;
@@ -259,7 +331,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
             var did = document.getElementById('filterDepartment').value;
             var list = options.dept_staff[did] || options.specialists || [];
             var fs = document.getElementById('filterStaff');
-            fs.innerHTML = '<option value="">All</option>';
+            fs.innerHTML = '<option value="">All Specialists</option>';
             list.forEach(function(s) {
                 var o = document.createElement('option');
                 o.value = s.staff_id;
@@ -390,18 +462,69 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                 });
         };
 
+        function updateCalTitle(view) {
+            var titleEl = document.getElementById('calTitle');
+            if (!titleEl || !view || !calendar) return;
+            var start = view.start, end = view.end;
+            var fmt = { month: 'short', day: 'numeric', year: 'numeric', separator: ' – ' };
+            titleEl.textContent = calendar.formatRange(start, end, fmt);
+        }
+        function setViewBtnActive(viewName) {
+            var map = { viewMonth: 'dayGridMonth', viewWeek: 'timeGridWeek', viewDay: 'timeGridDay' };
+            ['viewMonth', 'viewWeek', 'viewDay'].forEach(function(id, idx) {
+                var btn = document.getElementById(id);
+                if (!btn) return;
+                var isActive = map[id] === viewName;
+                var base = 'px-4 py-1.5 transition-colors ';
+                var border = (idx === 1) ? ' border-x border-slate-700/50' : '';
+                btn.className = base + (isActive ? 'bg-blue-600/20 text-blue-400' : 'text-slate-400 hover:bg-slate-700/50') + border;
+            });
+        }
+
         document.addEventListener('DOMContentLoaded', function() {
             loadOptions();
             var calendarEl = document.getElementById('calendar');
             calendar = new FullCalendar.Calendar(calendarEl, {
                 initialView: 'timeGridWeek',
                 timeZone: 'local',
-                headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,timeGridDay' },
+                headerToolbar: false,
                 slotMinTime: '06:00:00',
                 slotMaxTime: '21:00:00',
                 allDaySlot: false,
                 nowIndicator: true,
                 editable: canDrag,
+                dayHeaderContent: function(arg) {
+                    var d = arg.date;
+                    var now = new Date();
+                    var isToday = d.getDate() === now.getDate() && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+                    var label = calendar.formatDate(d, { weekday: 'short', month: 'numeric', day: 'numeric' });
+                    var cls = isToday ? ' bg-blue-600/20 text-blue-400 rounded px-2 py-1 font-medium' : '';
+                    return { html: '<div class="font-medium text-slate-300' + cls + '">' + label + '</div>' };
+                },
+                datesSet: function(arg) {
+                    updateCalTitle(arg.view);
+                    setViewBtnActive(arg.view.type);
+                },
+                eventContent: function(arg) {
+                    var timeStr = '';
+                    if (arg.event.start && arg.event.end) {
+                        var s = arg.event.start, e = arg.event.end;
+                        timeStr = (s.getHours() % 12 || 12) + ':' + (s.getMinutes() < 10 ? '0' : '') + s.getMinutes() + (s.getHours() < 12 ? ' AM' : ' PM') + ' - ' + (e.getHours() % 12 || 12) + ':' + (e.getMinutes() < 10 ? '0' : '') + e.getMinutes() + (e.getHours() < 12 ? ' AM' : ' PM');
+                    }
+                    var wrap = document.createElement('div');
+                    wrap.className = 'flex flex-col gap-0.5 overflow-hidden';
+                    var t = document.createElement('span');
+                    t.className = 'fc-event-title font-semibold text-sm truncate';
+                    t.textContent = arg.event.title || '';
+                    wrap.appendChild(t);
+                    if (timeStr) {
+                        var sub = document.createElement('span');
+                        sub.className = 'text-xs opacity-90 truncate';
+                        sub.textContent = timeStr;
+                        wrap.appendChild(sub);
+                    }
+                    return { domNodes: [wrap] };
+                },
                 events: function(info, successCallback, failureCallback) {
                     fetch(buildEventsUrl())
                         .then(function(r) { return r.json(); })
@@ -456,6 +579,13 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                 },
             });
             calendar.render();
+
+            document.getElementById('calPrev').addEventListener('click', function() { calendar.prev(); });
+            document.getElementById('calNext').addEventListener('click', function() { calendar.next(); });
+            document.getElementById('calToday').addEventListener('click', function() { calendar.today(); });
+            document.getElementById('viewMonth').addEventListener('click', function() { calendar.changeView('dayGridMonth'); });
+            document.getElementById('viewWeek').addEventListener('click', function() { calendar.changeView('timeGridWeek'); });
+            document.getElementById('viewDay').addEventListener('click', function() { calendar.changeView('timeGridDay'); });
         });
     })();
     </script>
