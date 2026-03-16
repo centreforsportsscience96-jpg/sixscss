@@ -172,7 +172,8 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
     <script>
     (function() {
         var calendar;
-        var currentView = 'master';
+        var tabEl = document.querySelector('.scheduler-tab.tab-active');
+        var currentView = (tabEl && tabEl.dataset.view) ? tabEl.dataset.view : 'master';
         var options = { departments: [], dept_staff: {}, service_types: [], resources: [], athletes: [] };
         var canDrag = <?php echo $can_drag ? 'true' : 'false'; ?>;
 
@@ -381,6 +382,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
             var calendarEl = document.getElementById('calendar');
             calendar = new FullCalendar.Calendar(calendarEl, {
                 initialView: 'timeGridWeek',
+                timeZone: 'local',
                 headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,timeGridDay' },
                 slotMinTime: '06:00:00',
                 slotMaxTime: '21:00:00',

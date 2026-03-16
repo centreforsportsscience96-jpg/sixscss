@@ -44,17 +44,29 @@ if (!$chk || $chk->num_rows === 0) {
 // Use front desk's chosen date/time so the Live Calendar shows the counselling event at the correct timestamp
 $assignment_date = trim($_POST['assignment_date'] ?? $_POST['counselling_date'] ?? '');
 $assignment_time = trim($_POST['assignment_time'] ?? $_POST['counselling_time'] ?? '');
+// Accept full datetime (e.g. "2026-03-15 09:00" or "2026-03-15T09:00") and extract date + time
+if ($assignment_time !== '' && preg_match('/^\d{4}-\d{2}-\d{2}/', $assignment_time)) {
+    $parts = preg_split('/[\sT]/', $assignment_time, 2);
+    if (count($parts) >= 2) {
+        $assignment_date = preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($parts[0])) ? trim($parts[0]) : $assignment_date;
+        $assignment_time = trim($parts[1]);
+    }
+}
+// Use only the user-selected slot time (never server "now") so the calendar shows the correct time
+$default_time = '09:00:00'; // fallback when time missing/invalid – business hour, not server time
 if ($assignment_date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $assignment_date)
     && $assignment_time !== '' && preg_match('/^\d{1,2}:\d{2}(:\d{2})?$/', $assignment_time)) {
     $counselling_date = $assignment_date;
     if (preg_match('/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/', $assignment_time, $m)) {
         $counselling_time = sprintf('%02d:%02d:%02d', (int)$m[1], (int)$m[2], isset($m[3]) ? (int)$m[3] : 0);
     } else {
-        $counselling_time = date('H:i:s');
+        $counselling_time = $default_time;
     }
 } else {
-    $counselling_date = date('Y-m-d');
-    $counselling_time = date('H:i:s');
+    $counselling_date = $assignment_date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $assignment_date)
+        ? $assignment_date
+        : date('Y-m-d');
+    $counselling_time = $default_time;
 }
 foreach (['counselling_scheduled_date', 'counselling_scheduled_time'] as $col) {
     $cx = $conn->query("SHOW COLUMNS FROM registrations LIKE '" . $conn->real_escape_string($col) . "'");
@@ -104,4 +116,4 @@ if ($affected === 0) {
     echo json_encode(['ok' => false, 'message' => 'Registration not found or update failed']);
     exit;
 }
-echo json_encode(['ok' => true, 'message' => 'Athlete assigned. They will appear in that specialist\'s Counsellor tab (they may need to refresh that page).']);
+echo json_encode(['ok' => true, 'message' => 'Athlete assigned. They will appear in that specialist\'s Counsellor tab and on the Central Scheduler calendar (refresh the scheduler if it\'s open).']);

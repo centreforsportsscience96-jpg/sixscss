@@ -222,10 +222,18 @@ if ($has_counsellor && $has_cs_date && $has_cs_time) {
         $cstmt->execute();
         $cres = $cstmt->get_result();
         while ($row = $cres->fetch_assoc()) {
-            $date = trim(explode(' ', $row['counselling_scheduled_date'])[0]);
-            $time = $row['counselling_scheduled_time'];
-            if (strlen($time) === 5) $time .= ':00';
-            $time = substr(trim($time), 0, 8);
+            $dateRaw = $row['counselling_scheduled_date'];
+            $date = is_string($dateRaw) ? trim(explode(' ', $dateRaw)[0]) : date('Y-m-d', strtotime($dateRaw));
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) continue;
+            $timeRaw = $row['counselling_scheduled_time'];
+            $time = is_string($timeRaw) ? trim($timeRaw) : '';
+            if (preg_match('/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/', $time, $tm)) {
+                $time = sprintf('%02d:%02d:%02d', (int)$tm[1], (int)$tm[2], isset($tm[3]) ? (int)$tm[3] : 0);
+            } elseif (strlen($time) === 5 && preg_match('/^\d{1,2}:\d{2}$/', $time)) {
+                $time .= ':00';
+            } else {
+                $time = '09:00:00';
+            }
             $start = $date . 'T' . $time;
             $end = date('Y-m-d\TH:i:s', strtotime($start . ' +30 minutes'));
             $completed = !empty($row['counselling_completed']);
