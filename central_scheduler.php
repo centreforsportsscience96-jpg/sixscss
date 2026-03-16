@@ -97,11 +97,11 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
     <!-- Booking modal -->
     <div id="bookingModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
         <div class="flex min-h-full items-center justify-center p-4">
-            <div class="fixed inset-0 bg-black/60" onclick="closeBookingModal()"></div>
-            <div class="relative bg-slate-800 border border-slate-600 rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+            <div class="fixed inset-0 bg-black/60 z-0 js-close-booking" aria-label="Close"></div>
+            <div class="relative z-10 bg-slate-800 border border-slate-600 rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
                 <div class="p-4 border-b border-slate-700 flex justify-between items-center">
                     <h2 class="text-lg font-bold text-white">New appointment</h2>
-                    <button type="button" onclick="closeBookingModal()" class="text-slate-400 hover:text-white">✕</button>
+                    <button type="button" class="js-close-booking text-slate-400 hover:text-white p-1" aria-label="Close">✕</button>
                 </div>
                 <form id="bookingForm" class="p-4 space-y-4">
                     <input type="hidden" name="start_time" id="bookingStartTime" value="">
@@ -141,7 +141,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                         <input type="number" name="duration_mins" id="bookingDuration" min="15" step="15" value="30" class="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
                     </div>
                     <div class="flex justify-end gap-2 pt-2">
-                        <button type="button" onclick="closeBookingModal()" class="px-4 py-2 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700">Cancel</button>
+                        <button type="button" class="js-close-booking px-4 py-2 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700">Cancel</button>
                         <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-medium">Create appointment</button>
                     </div>
                 </form>
@@ -340,6 +340,10 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
         }
         window.closeBookingModal = closeBookingModal;
         window.closeEmrModal = closeEmrModal;
+
+        document.querySelectorAll('#bookingModal .js-close-booking').forEach(function(el) {
+            el.addEventListener('click', function(e) { e.preventDefault(); closeBookingModal(); });
+        });
 
         window.openEmrModal = function(regId, startStr) {
             document.getElementById('emrContent').innerHTML = '<p class="text-slate-500">Loading…</p>';
