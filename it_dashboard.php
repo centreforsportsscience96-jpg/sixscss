@@ -625,6 +625,7 @@ $roles_for_select = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Frontd
         };
     })();
     </script>
+<?php require_once __DIR__ . '/includes/sop_button.php'; ?>
 </body>
 </html>
 <?php $conn->close(); ?>

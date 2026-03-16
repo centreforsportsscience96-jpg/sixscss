@@ -242,6 +242,7 @@ if (!$conn->connect_error) {
                             <option value="Nutrition">Nutrition</option>
                             <option value="Admin / frontdesk">Admin / frontdesk</option>
                             <option value="IT">IT</option>
+                            <option value="Management">Management</option>
                         </select>
                     </div>
                 </div>
