@@ -87,6 +87,7 @@ $conn->close();
             <a href="it_interns_attendance.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">👥 Interns List &amp; Attendance</a>
             <a href="it_my_attendance.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📆 My Attendance</a>
             <a href="it_interns.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">🎓 Interns</a>
+            <a href="it_athlete_visitors.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">🏃 Athlete / Visitors</a>
             <a href="system_logs.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📜 System Logs</a>
             <a href="master_data.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📊 Master Data</a>
         </nav>

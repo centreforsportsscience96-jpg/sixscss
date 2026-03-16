@@ -137,24 +137,8 @@ if (!$check_staff || $check_staff->num_rows === 0) {
 $today = date('Y-m-d');
 
 if ($action === 'start') {
-    require_once __DIR__ . '/attendance_rules_config.php';
-    $time_config = get_attendance_time_config($conn);
-    $open_minutes = $time_config['open_minutes'];
-    $close_minutes = $time_config['close_minutes'];
-    $open_display = $time_config['open_display'];
-    $close_display = $time_config['close_display'];
-    $hour = (int)date('G');
-    $min = (int)date('i');
-    $current_minutes = $hour * 60 + $min;
-    if ($current_minutes < $open_minutes) {
-        $conn->close();
-        sendJson(['ok' => false, 'message' => 'Attendance marking opens at ' . $open_display . '.']);
-    }
-    if ($current_minutes > $close_minutes) {
-        $conn->close();
-        sendJson(['ok' => false, 'message' => 'You failed to mark attendance before ' . $close_display . '. You have been marked Absent for today.']);
-    }
-
+    // For specialists, do NOT enforce the generic attendance time window or 2:30 PM absent rule.
+    // They can mark start any time as long as they have not already created a record for today.
     $now = date('Y-m-d H:i:s');
     // One start per day: if row exists for today, reject
     $exists = $conn->prepare("SELECT id FROM specialist_attendance WHERE user_id = ? AND attendance_date = ?");

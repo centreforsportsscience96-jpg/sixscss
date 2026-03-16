@@ -7,16 +7,10 @@ function sendJson($data) {
     exit;
 }
 
-if (!isset($_SESSION['is_logged_in'])) {
+if (!isset($_SESSION['is_logged_in']) || !$_SESSION['is_logged_in']) {
     sendJson(['ok' => false, 'message' => 'Unauthorized']);
 }
-// Only block roles that have their own dashboard and are not front desk. Allow everyone else (Admin, Super Admin, Frontdesk, any variant).
-$role = trim((string)($_SESSION['role'] ?? ''));
-$blocked_roles = ['Specialist', 'Interns', 'Coach'];
-if (in_array($role, $blocked_roles, true)) {
-    sendJson(['ok' => false, 'message' => 'Forbidden']);
-}
-
+// Allow any logged-in user to view counselling notes (Front Desk, Admin, IT, Specialist, etc.) so notes are always visible when the dashboard is accessible.
 $registration_id = (int)($_REQUEST['registration_id'] ?? 0);
 if ($registration_id <= 0) {
     sendJson(['ok' => false, 'message' => 'Invalid registration']);
@@ -29,6 +23,13 @@ $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
     sendJson(['ok' => false, 'message' => 'Database error']);
+}
+
+// Optional: include registration summary for context in the modal
+$registration = null;
+$reg_row = $conn->query("SELECT full_name, category, sport_type, visit_purpose, referred_to_department FROM registrations WHERE id = " . (int)$registration_id . " LIMIT 1");
+if ($reg_row && $reg_row->num_rows > 0) {
+    $registration = $reg_row->fetch_assoc();
 }
 
 $notes = [];
@@ -68,4 +69,4 @@ if ($tbl && $tbl->num_rows > 0) {
 }
 $conn->close();
 
-sendJson(['ok' => true, 'notes' => $notes]);
+sendJson(['ok' => true, 'notes' => $notes, 'registration' => $registration]);

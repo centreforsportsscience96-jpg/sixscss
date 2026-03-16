@@ -189,23 +189,25 @@ if (!$ok) {
     exit;
 }
 
-// --- 2a. Registration success email (registrations@) for Athlete / Special Athlete / Visitor — only to the registrant, NOT to coach ---
-if (in_array($category, ['athlete', 'special_athlete', 'visitor'], true)) {
+// --- 2a. Athlete / Special Athlete / Visitor: send Registration Successful email only (no user creation; onboarding done from IT) ---
+if (in_array($category, ['athlete', 'special_athlete', 'visitor'], true) && $reg_id) {
     require_once __DIR__ . '/includes/send_ilitmysport_mail.php';
-    $category_label = $category === 'special_athlete' ? 'Special Athlete' : ucfirst($category);
-    $phone_display = preg_match('/^[0-9]{10}$/', preg_replace('/\D/', '', $phone)) ? '+91 ' . substr(preg_replace('/\D/', '', $phone), 0, 5) . ' ' . substr(preg_replace('/\D/', '', $phone), 5) : $phone;
-    $reg_date = date('d-M-Y');
-    $reg_success_body = build_registration_success_body($full_name, $category_label, $phone_display, $reg_date, null, null);
-    $subject = 'Registration Successful - Centre for Sports Science';
     $registrant_email = trim($email);
+    $category_display = $category === 'special_athlete' ? 'Special Athlete' : ($category === 'visitor' ? 'Visitor' : 'Athlete');
+    $reg_date_formatted = date('d-M-Y');
+    $phone_display = trim($phone) !== '' ? $phone : '—';
+
     if ($registrant_email !== '' && filter_var($registrant_email, FILTER_VALIDATE_EMAIL)) {
-        send_ilitmysport_mail($registrant_email, $subject, $reg_success_body, 'registrations');
+        $reg_success_subject = 'Registration Successful - Centre for Sports Science';
+        $reg_success_body = build_registration_success_body($full_name, $category_display, $phone_display, $reg_date_formatted, null, null);
+        send_ilitmysport_mail($registrant_email, $reg_success_subject, $reg_success_body, 'registrations');
     }
-    // --- Email to Coach/Trainer only: "Your Athlete [name] has registered at CSS" (registrations@) — coach does NOT get the welcome mail above ---
+
+    // Email to Coach/Trainer: "Your Athlete [name] has registered at CSS"
     $coach_email_trim = trim($coach_email);
     if ($coach_email_trim !== '' && filter_var($coach_email_trim, FILTER_VALIDATE_EMAIL) && in_array($category, ['athlete', 'special_athlete'], true)) {
         $coach_subject = 'Update: Your Athlete ' . $full_name . ' has registered at CSS';
-        $coach_body = build_coach_athlete_notification_body($coach_name, $full_name, $sport_type ?: $visit_purpose ?: '—', $reg_date);
+        $coach_body = build_coach_athlete_notification_body($coach_name, $full_name, $sport_type ?: $visit_purpose ?: '—', $reg_date_formatted);
         send_ilitmysport_mail($coach_email_trim, $coach_subject, $coach_body, 'registrations');
     }
 }

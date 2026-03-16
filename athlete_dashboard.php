@@ -216,6 +216,49 @@ if ($profile_data) {
                                 <?php endif; ?>
                             </div>
                         </div>
+                        <div class="mt-6 bg-gray-800 border border-gray-700 rounded-2xl shadow-xl overflow-hidden">
+                            <div class="p-8">
+                                <h3 class="text-lg font-bold border-b border-gray-700 pb-2 mb-4 text-orange-400">🔒 Change / Reset password</h3>
+                                <p class="text-gray-400 text-sm mb-4">You can change your login password here at any time. After resetting, use your new password on the next login.</p>
+                                <form id="changePasswordForm" class="space-y-4 max-w-md">
+                                    <div>
+                                        <label for="currentPassword" class="block text-gray-400 text-sm font-medium mb-1">Current password</label>
+                                        <input type="password" id="currentPassword" name="current_password" required class="w-full bg-gray-700 border border-gray-600 text-white px-4 py-2 rounded-lg focus:ring-2 focus:ring-orange-500" placeholder="Current password">
+                                    </div>
+                                    <div>
+                                        <label for="newPassword" class="block text-gray-400 text-sm font-medium mb-1">New password</label>
+                                        <input type="password" id="newPassword" name="new_password" required minlength="6" class="w-full bg-gray-700 border border-gray-600 text-white px-4 py-2 rounded-lg focus:ring-2 focus:ring-orange-500" placeholder="At least 6 characters">
+                                    </div>
+                                    <div>
+                                        <label for="confirmPassword" class="block text-gray-400 text-sm font-medium mb-1">Confirm new password</label>
+                                        <input type="password" id="confirmPassword" name="confirm_password" required minlength="6" class="w-full bg-gray-700 border border-gray-600 text-white px-4 py-2 rounded-lg focus:ring-2 focus:ring-orange-500" placeholder="Confirm new password">
+                                    </div>
+                                    <button type="submit" class="px-6 py-2 bg-orange-600 hover:bg-orange-500 text-white font-medium rounded-lg transition">Change password</button>
+                                    <span id="changePasswordMessage" class="ml-3 text-sm"></span>
+                                </form>
+                            </div>
+                        </div>
+                        <script>
+                        (function() {
+                            var form = document.getElementById('changePasswordForm');
+                            if (!form) return;
+                            form.addEventListener('submit', function(e) {
+                                e.preventDefault();
+                                var msgEl = document.getElementById('changePasswordMessage');
+                                var fd = new FormData(form);
+                                msgEl.textContent = 'Updating…';
+                                msgEl.className = 'ml-3 text-sm text-gray-400';
+                                fetch('api_athlete_change_password.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                                    .then(function(r) { return r.json(); })
+                                    .then(function(d) {
+                                        msgEl.textContent = d.message || '';
+                                        msgEl.className = 'ml-3 text-sm ' + (d.ok ? 'text-green-400' : 'text-red-400');
+                                        if (d.ok) { form.reset(); }
+                                    })
+                                    .catch(function() { msgEl.textContent = 'Request failed.'; msgEl.className = 'ml-3 text-sm text-red-400'; });
+                            });
+                        })();
+                        </script>
                     <?php else: ?>
                         <div class="bg-gray-800 border border-gray-700 rounded-2xl p-10 text-center text-gray-400">
                             <p>Unable to load profile. Please try again later.</p>

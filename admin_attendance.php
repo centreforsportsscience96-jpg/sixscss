@@ -84,12 +84,15 @@ $close_display = $attendance_config['close_display'];
 $hour = (int)date('G');
 $min = (int)date('i');
 $current_minutes = $hour * 60 + $min;
-$before_open = $current_minutes < $open_minutes;
-$window_open = $current_minutes >= $open_minutes && $current_minutes <= $close_minutes;
-$after_close = $current_minutes > $close_minutes;
-$show_start_ui = $today_record === null && ($window_open || $before_open);
-$show_locked_absent = $today_record === null && $after_close;
-$can_mark_start = $today_record === null && $window_open;
+
+// For frontdesk/Admin, do NOT enforce the closing-time absent rule.
+// They can mark start once per day at any time (no 2:30 PM message).
+$before_open = false;
+$window_open = true;
+$after_close = false;
+$show_start_ui = $today_record === null;
+$show_locked_absent = false;
+$can_mark_start = $today_record === null;
 
 $active_role = 'Admin';
 ?>
@@ -148,20 +151,10 @@ $active_role = 'Admin';
 
             <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
 
-            <?php if ($show_locked_absent): ?>
-                <div class="bg-red-900/20 border border-red-500/50 rounded-2xl p-6">
-                    <p class="text-red-300 font-medium">You failed to mark attendance before <?php echo htmlspecialchars($close_display); ?>.</p>
-                    <p class="text-red-200/80 text-sm mt-2">You have been marked Absent for today.</p>
-                </div>
-            <?php elseif ($today_record === null && $before_open): ?>
-                <div class="bg-amber-900/20 border border-amber-500/50 rounded-2xl p-6">
-                    <p class="text-amber-300 font-medium">Attendance marking opens at <?php echo htmlspecialchars($open_display); ?>.</p>
-                    <p class="text-amber-200/80 text-sm mt-2">Please return between <?php echo htmlspecialchars($open_display); ?> and <?php echo htmlspecialchars($close_display); ?> to mark your start of day.</p>
-                </div>
-            <?php elseif ($today_record === null && $can_mark_start): ?>
+            <?php if ($today_record === null && $show_start_ui && $can_mark_start): ?>
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
                     <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Start of Day</h2>
-                    <p class="text-gray-400 text-sm mb-4">Select your location. You can only mark start once per day (between <?php echo htmlspecialchars($open_display); ?> and <?php echo htmlspecialchars($close_display); ?>).</p>
+                    <p class="text-gray-400 text-sm mb-4">Select your location. You can only mark start once per day.</p>
                     <div class="space-y-4">
                         <div>
                             <label for="locationSelectStart" class="block text-sm font-medium text-gray-400 mb-1">Location <span class="text-red-400">*</span></label>
@@ -188,10 +181,6 @@ $active_role = 'Admin';
                     <div id="attendanceLogList" class="space-y-3 text-sm min-h-[48px] mt-4 text-gray-500">
                         <p class="text-gray-500 py-2">No record saved yet for today.</p>
                     </div>
-                </div>
-            <?php elseif ($today_record === null): ?>
-                <div class="bg-amber-900/20 border border-amber-500/50 rounded-2xl p-6">
-                    <p class="text-amber-300 font-medium">Attendance marking opens at <?php echo htmlspecialchars($open_display); ?> and closes at <?php echo htmlspecialchars($close_display); ?>.</p>
                 </div>
             <?php else:
                 $start_type = strtolower(trim((string)($today_record['start_type'] ?? '')));
