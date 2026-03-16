@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
 
 if (!isset($_SESSION['is_logged_in'])) {
     header("Location: login.html");
@@ -155,15 +155,16 @@ $conn->close();
     </style>
 </head>
 <body class="flex h-screen overflow-hidden">
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-gray-700">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-amber-500 text-2xl">⚡</span> CSS
             </div>
             <p class="text-xs text-gray-400 mt-2">Internship Coordinator</p>
         </div>
-        <nav class="p-4 space-y-2 flex-1">
+        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <a href="internship_coordinator.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🎓 Internship Coordinator</a>
+            <a href="batch_link.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🔗 Batch Link</a>
             <a href="manage_holidays.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Manage Holidays</a>
             <a href="manage_colleges.php" class="block px-4 py-3 bg-amber-600/20 border border-amber-500/50 text-amber-400 rounded-lg font-medium transition">🏫 College</a>
             <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">← Back to Dashboard</a>

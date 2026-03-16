@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
 
 if (!isset($_SESSION['is_logged_in'])) {
     header("Location: login.html");
@@ -9,6 +9,11 @@ if (!isset($_SESSION['is_logged_in'])) {
 $role = $_SESSION['role'] ?? '';
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $reg_id = (int)($_SESSION['registration_id'] ?? 0);
+
+if ($role === 'Interns') {
+    header('Location: intern_dashboard.php');
+    exit;
+}
 $profile = [];
 $dashboard_url = 'login.html';
 $display_name = '';
@@ -222,14 +227,6 @@ if (!empty($profile['date_of_joining'])) {
 
     <main class="flex-1 overflow-y-auto py-8 px-4 md:p-8">
         <div class="max-w-3xl mx-auto">
-            <?php if ($registration_id_for_view > 0): ?>
-            <div class="mb-6 p-4 bg-blue-900/30 border border-blue-500/50 rounded-xl">
-                <a href="view_profile.php?id=<?php echo (int)$registration_id_for_view; ?>" class="text-blue-400 hover:text-blue-300 font-medium flex items-center gap-2">
-                    <span>📋</span> View full registration record (all data you submitted)
-                </a>
-                <p class="text-gray-500 text-xs mt-1">Opens the complete registration form data visible to you, Frontdesk, Counsellor, Specialist, and Super Admin.</p>
-            </div>
-            <?php endif; ?>
             <p class="text-gray-400 text-xs uppercase tracking-wider font-semibold mb-1">Profile</p>
             <h1 class="text-3xl font-bold text-white mb-8">My Profile</h1>
 

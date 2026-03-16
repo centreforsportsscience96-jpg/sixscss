@@ -1,0 +1,389 @@
+<?php
+/**
+ * Staff Messages & Notifications hub: Inbox + Compose.
+ * Interns cannot access this page (they only receive via notification bell).
+ */
+require_once __DIR__ . '/includes/session_init.php';
+
+if (!isset($_SESSION['is_logged_in']) || empty($_SESSION['is_logged_in'])) {
+    header("Location: login.html");
+    exit;
+}
+
+$role = trim($_SESSION['role'] ?? '');
+if ($role === 'Interns') {
+    header("Location: intern_dashboard.php");
+    exit;
+}
+
+$user_id = (int)($_SESSION['user_id'] ?? 0);
+$page_title = 'Messages & Notifications';
+
+$servername = "localhost";
+$username = "ilitmysport_admin";
+$password = "CSSsixs@123";
+$dbname = "ilitmysport_sportdb";
+$conn = new mysqli($servername, $username, $password, $dbname);
+if ($conn->connect_error) {
+    die("Database connection failed.");
+}
+
+$departments = [];
+$dr = $conn->query("SELECT id, name FROM departments ORDER BY name");
+if ($dr && $dr->num_rows > 0) {
+    while ($row = $dr->fetch_assoc()) $departments[] = $row;
+}
+
+$roles_for_to = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Coach'];
+
+$admin_has_internship_coordinator = false;
+if ($user_id > 0 && ($role === 'Admin' || $role === 'Super Admin')) {
+    $ap = $conn->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . (int)$user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
+    if ($ap && $ap->num_rows > 0) $admin_has_internship_coordinator = true;
+}
+$conn->close();
+
+$back_url = 'it_dashboard.php';
+if ($role === 'Specialist') $back_url = 'specialist_dashboard.php';
+elseif ($role === 'Admin' || $role === 'Super Admin') $back_url = 'admin_dashboard.php';
+
+$nav_active = 'internal_messages.php';
+$nav_link_class = 'block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition';
+$nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 text-blue-300 rounded-lg font-medium';
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><?php echo htmlspecialchars($page_title); ?> - I Lit My Sport</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: white; font-family: sans-serif; }
+        ::-webkit-scrollbar { height: 8px; width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+    <aside class="w-64 bg-slate-900 border-r border-slate-700 hidden md:flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
+        <div class="p-6 border-b border-slate-700">
+            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
+                <span class="text-blue-400 text-2xl">📨</span> Messages
+            </div>
+            <p class="text-xs text-slate-400 mt-2">Logged in as: <?php echo htmlspecialchars($role); ?></p>
+        </div>
+        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
+            <?php
+            $is_it = ($role === 'IT Support' || $role === 'Super Admin');
+            $is_admin = ($role === 'Admin' || $role === 'Super Admin');
+            $is_specialist = ($role === 'Specialist');
+            if ($is_it):
+            ?>
+                <a href="internal_messages.php" class="<?php echo $nav_active_class; ?>">📨 Messages &amp; Notifications</a>
+                <a href="it_joining_form.php" class="<?php echo $nav_link_class; ?>">📋 Joining Form</a>
+                <a href="it_attendance.php" class="<?php echo $nav_link_class; ?>">📅 Attendance</a>
+                <a href="it_my_attendance.php" class="<?php echo $nav_link_class; ?>">📋 My Attendance</a>
+                <a href="it_interns.php" class="<?php echo $nav_link_class; ?>">🎓 Interns</a>
+                <a href="it_dashboard.php" class="<?php echo $nav_link_class; ?>">👥 User &amp; Access</a>
+                <a href="it_dashboard.php" class="<?php echo $nav_link_class; ?>">📋 System Logs</a>
+                <a href="it_dashboard.php" class="<?php echo $nav_link_class; ?>">📦 Master Data</a>
+            <?php elseif ($is_admin): ?>
+                <?php if ($admin_has_internship_coordinator): ?><a href="internship_coordinator.php" class="<?php echo $nav_link_class; ?>">🎓 Internship Coordinator</a><?php endif; ?>
+                <a href="admin_dashboard.php" class="<?php echo $nav_link_class; ?>">🏠 Dashboard Hub</a>
+                <a href="internal_messages.php" class="<?php echo $nav_active_class; ?>">📨 Messages &amp; Notifications</a>
+                <a href="admin_attendance.php" class="<?php echo $nav_link_class; ?>">📋 My Attendance</a>
+                <a href="my_profile.php" class="<?php echo $nav_link_class; ?>">👤 My Profile</a>
+                <a href="central_scheduler.php" class="<?php echo $nav_link_class; ?>">📅 Live Calendar</a>
+                <a href="interns.php" class="<?php echo $nav_link_class; ?>">🎓 Interns</a>
+                <a href="billing.php" class="<?php echo $nav_link_class; ?>">💰 Billing</a>
+            <?php elseif ($is_specialist): ?>
+                <a href="specialist_dashboard.php" class="<?php echo $nav_link_class; ?>">🏠 My Workspace</a>
+                <a href="internal_messages.php" class="<?php echo $nav_active_class; ?>">📨 Messages &amp; Notifications</a>
+                <a href="my_profile.php" class="<?php echo $nav_link_class; ?>">👤 My Profile</a>
+                <a href="specialist_attendance.php" class="<?php echo $nav_link_class; ?>">📋 My Attendance</a>
+                <a href="specialist_scheduler.php" class="<?php echo $nav_link_class; ?>">📅 My Schedule</a>
+                <a href="specialist_interns.php" class="<?php echo $nav_link_class; ?>">👥 Interns</a>
+            <?php else: ?>
+                <a href="<?php echo htmlspecialchars($back_url); ?>" class="<?php echo $nav_link_class; ?>">← Back to Dashboard</a>
+            <?php endif; ?>
+        </nav>
+        <div class="p-4 border-t border-slate-700">
+            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0">
+        <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex-shrink-0">
+            <h1 class="text-2xl font-bold text-white">Messages &amp; Notifications</h1>
+            <p class="text-slate-400 text-sm mt-1">Send and receive internal messages by role, department, or user.</p>
+        </header>
+
+        <div class="flex border-b border-slate-700 bg-slate-800/50">
+            <button type="button" id="tabInbox" class="msg-tab px-6 py-3 font-medium transition bg-slate-700 text-white border-b-2 border-blue-500">Inbox</button>
+            <button type="button" id="tabSent" class="msg-tab px-6 py-3 font-medium transition text-slate-400 hover:text-white border-b-2 border-transparent">Sent</button>
+            <button type="button" id="tabCompose" class="msg-tab px-6 py-3 font-medium transition text-slate-400 hover:text-white border-b-2 border-transparent">Compose</button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-6">
+            <!-- Inbox -->
+            <div id="viewInbox" class="space-y-4">
+                <p id="inboxLoading" class="text-slate-500">Loading inbox…</p>
+                <p id="inboxEmpty" class="text-slate-500 hidden">No messages.</p>
+                <div id="inboxList" class="space-y-2 hidden"></div>
+            </div>
+
+            <!-- Sent -->
+            <div id="viewSent" class="hidden space-y-4">
+                <p id="sentLoading" class="text-slate-500">Loading sent messages…</p>
+                <p id="sentEmpty" class="text-slate-500 hidden">No sent messages.</p>
+                <div id="sentList" class="space-y-2 hidden"></div>
+            </div>
+
+            <!-- Compose -->
+            <div id="viewCompose" class="hidden max-w-2xl">
+                <form id="composeForm" class="space-y-4">
+                    <div>
+                        <label class="block text-slate-400 text-sm mb-1">To</label>
+                        <select name="to" id="composeTo" required class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                            <option value="All Staff">All Staff</option>
+                            <option value="Interns">All Interns</option>
+                            <optgroup label="Department">
+                                <?php foreach ($departments as $d): ?>
+                                    <option value="dept_<?php echo (int)$d['id']; ?>"><?php echo htmlspecialchars($d['name']); ?></option>
+                                <?php endforeach; ?>
+                            </optgroup>
+                            <optgroup label="Role">
+                                <?php foreach ($roles_for_to as $r): ?>
+                                    <option value="role_<?php echo htmlspecialchars($r); ?>"><?php echo htmlspecialchars($r); ?></option>
+                                <?php endforeach; ?>
+                            </optgroup>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-slate-400 text-sm mb-1">Subject</label>
+                        <input type="text" name="subject" id="composeSubject" required maxlength="255" placeholder="Subject" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-slate-400 text-sm mb-1">Message</label>
+                        <textarea name="body" id="composeBody" rows="6" placeholder="Write your message…" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none resize-y"></textarea>
+                    </div>
+                    <button type="submit" class="px-6 py-2 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition">Send Message</button>
+                    <span id="composeStatus" class="ml-3 text-sm text-slate-400"></span>
+                </form>
+            </div>
+        </div>
+    </main>
+
+    <!-- Read message modal -->
+    <div id="readModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" aria-hidden="true">
+        <div class="bg-slate-800 border border-slate-600 rounded-xl shadow-xl max-w-lg w-full max-h-[80vh] flex flex-col overflow-hidden">
+            <div class="p-4 border-b border-slate-700 flex justify-between items-start">
+                <h3 id="readModalSubject" class="text-lg font-semibold text-white"></h3>
+                <button type="button" id="readModalClose" class="p-1 text-slate-400 hover:text-white">✕</button>
+            </div>
+            <div class="p-4 text-slate-300 text-sm overflow-y-auto flex-1">
+                <p id="readModalMeta" class="text-slate-500 text-xs mb-2"></p>
+                <div id="readModalBody" class="whitespace-pre-wrap"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (function() {
+        var tabInbox = document.getElementById('tabInbox');
+        var tabSent = document.getElementById('tabSent');
+        var tabCompose = document.getElementById('tabCompose');
+        var viewInbox = document.getElementById('viewInbox');
+        var viewSent = document.getElementById('viewSent');
+        var viewCompose = document.getElementById('viewCompose');
+        var inboxLoading = document.getElementById('inboxLoading');
+        var inboxEmpty = document.getElementById('inboxEmpty');
+        var inboxList = document.getElementById('inboxList');
+        var sentLoading = document.getElementById('sentLoading');
+        var sentEmpty = document.getElementById('sentEmpty');
+        var sentList = document.getElementById('sentList');
+        var composeForm = document.getElementById('composeForm');
+        var composeStatus = document.getElementById('composeStatus');
+        var readModal = document.getElementById('readModal');
+        var readModalSubject = document.getElementById('readModalSubject');
+        var readModalMeta = document.getElementById('readModalMeta');
+        var readModalBody = document.getElementById('readModalBody');
+        var readModalClose = document.getElementById('readModalClose');
+
+        function setActiveTab(active) {
+            [tabInbox, tabSent, tabCompose].forEach(function(t) {
+                if (!t) return;
+                var on = t === active;
+                t.classList.toggle('bg-slate-700', on);
+                t.classList.toggle('text-white', on);
+                t.classList.toggle('border-blue-500', on);
+                t.classList.toggle('border-transparent', !on);
+                t.classList.toggle('text-slate-400', !on);
+            });
+            viewInbox.classList.toggle('hidden', active !== tabInbox);
+            viewSent.classList.toggle('hidden', active !== tabSent);
+            viewCompose.classList.toggle('hidden', active !== tabCompose);
+        }
+        function showInbox() {
+            setActiveTab(tabInbox);
+            loadInbox();
+        }
+        function showSent() {
+            setActiveTab(tabSent);
+            loadSent();
+        }
+        function showCompose() {
+            setActiveTab(tabCompose);
+        }
+
+        tabInbox.addEventListener('click', showInbox);
+        if (tabSent) tabSent.addEventListener('click', showSent);
+        tabCompose.addEventListener('click', showCompose);
+
+        function loadInbox() {
+            inboxLoading.classList.remove('hidden');
+            inboxEmpty.classList.add('hidden');
+            inboxList.classList.add('hidden');
+            inboxList.innerHTML = '';
+            var xhr = new XMLHttpRequest();
+            xhr.open('GET', 'api_get_notifications.php');
+            xhr.onload = function() {
+                inboxLoading.classList.add('hidden');
+                if (xhr.status !== 200) {
+                    inboxEmpty.textContent = 'Could not load messages.';
+                    inboxEmpty.classList.remove('hidden');
+                    return;
+                }
+                try {
+                    var data = JSON.parse(xhr.responseText);
+                    if (!data.ok || !data.messages || data.messages.length === 0) {
+                        inboxEmpty.classList.remove('hidden');
+                        return;
+                    }
+                    inboxList.classList.remove('hidden');
+                    data.messages.forEach(function(msg) {
+                        var isUnread = !msg.read_at;
+                        var tr = document.createElement('div');
+                        tr.className = 'p-4 rounded-lg border cursor-pointer transition ' + (isUnread ? 'bg-blue-900/20 border-blue-500/40 hover:bg-blue-900/30' : 'bg-slate-800 border-slate-600 hover:bg-slate-700/50');
+                        tr.setAttribute('data-id', msg.id);
+                        tr.innerHTML = '<p class="font-medium text-white">' + (msg.subject || 'No subject').replace(/</g, '&lt;') + '</p>' +
+                            '<p class="text-slate-400 text-sm mt-1">' + (msg.sender_name || '').replace(/</g, '&lt;') + ' · ' + (msg.created_at || '').replace(/</g, '&lt;') + '</p>';
+                        tr.addEventListener('click', function() {
+                            readModalSubject.textContent = msg.subject || 'No subject';
+                            readModalMeta.textContent = (msg.sender_name || '') + ' · ' + (msg.created_at || '');
+                            readModalBody.textContent = msg.body || '';
+                            readModal.classList.remove('hidden');
+                            msg.read_at = true;
+                            markRead(msg.id);
+                            tr.classList.remove('bg-blue-900/20', 'border-blue-500/40');
+                            tr.classList.add('bg-slate-800', 'border-slate-600');
+                        });
+                        inboxList.appendChild(tr);
+                    });
+                } catch (e) {
+                    inboxEmpty.textContent = 'Could not load messages.';
+                    inboxEmpty.classList.remove('hidden');
+                }
+            };
+            xhr.send();
+        }
+
+        function loadSent() {
+            if (!sentLoading || !sentEmpty || !sentList) return;
+            sentLoading.classList.remove('hidden');
+            sentEmpty.classList.add('hidden');
+            sentList.classList.add('hidden');
+            sentList.innerHTML = '';
+            var xhr = new XMLHttpRequest();
+            xhr.open('GET', 'api_get_notifications.php?type=sent');
+            xhr.onload = function() {
+                sentLoading.classList.add('hidden');
+                if (xhr.status !== 200) {
+                    sentEmpty.textContent = 'Could not load sent messages.';
+                    sentEmpty.classList.remove('hidden');
+                    return;
+                }
+                try {
+                    var data = JSON.parse(xhr.responseText);
+                    if (!data.ok || !data.messages || data.messages.length === 0) {
+                        sentEmpty.classList.remove('hidden');
+                        return;
+                    }
+                    sentList.classList.remove('hidden');
+                    data.messages.forEach(function(msg) {
+                        var tr = document.createElement('div');
+                        tr.className = 'p-4 rounded-lg border cursor-pointer transition bg-slate-800 border-slate-600 hover:bg-slate-700/50';
+                        tr.setAttribute('data-id', msg.id);
+                        tr.innerHTML = '<p class="font-medium text-white">' + (msg.subject || 'No subject').replace(/</g, '&lt;') + '</p>' +
+                            '<p class="text-slate-400 text-sm mt-1">' + (msg.sender_name || '').replace(/</g, '&lt;') + ' · ' + (msg.created_at || '').replace(/</g, '&lt;') + '</p>';
+                        tr.addEventListener('click', function() {
+                            readModalSubject.textContent = msg.subject || 'No subject';
+                            readModalMeta.textContent = (msg.sender_name || '') + ' · ' + (msg.created_at || '');
+                            readModalBody.textContent = msg.body || '';
+                            readModal.classList.remove('hidden');
+                        });
+                        sentList.appendChild(tr);
+                    });
+                } catch (e) {
+                    sentEmpty.textContent = 'Could not load sent messages.';
+                    sentEmpty.classList.remove('hidden');
+                }
+            };
+            xhr.send();
+        }
+
+        function markRead(messageId) {
+            var form = new FormData();
+            form.append('message_id', messageId);
+            var xhr = new XMLHttpRequest();
+            xhr.open('POST', 'api_mark_message_read.php');
+            xhr.send(form);
+        }
+
+        readModalClose.addEventListener('click', function() { readModal.classList.add('hidden'); });
+        readModal.addEventListener('click', function(e) { if (e.target === readModal) readModal.classList.add('hidden'); });
+
+        composeForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            var to = document.getElementById('composeTo').value;
+            var subject = document.getElementById('composeSubject').value;
+            var body = document.getElementById('composeBody').value;
+            composeStatus.textContent = 'Sending…';
+            var form = new FormData();
+            form.append('to', to);
+            form.append('subject', subject);
+            form.append('body', body);
+            var xhr = new XMLHttpRequest();
+            xhr.open('POST', 'api_send_message.php');
+            xhr.onload = function() {
+                try {
+                    var data = JSON.parse(xhr.responseText);
+                    if (data.ok) {
+                        composeStatus.textContent = 'Message sent.';
+                        composeStatus.classList.remove('text-red-400');
+                        composeStatus.classList.add('text-green-400');
+                        document.getElementById('composeSubject').value = '';
+                        document.getElementById('composeBody').value = '';
+                    } else {
+                        composeStatus.textContent = data.error || 'Send failed.';
+                        composeStatus.classList.add('text-red-400');
+                        composeStatus.classList.remove('text-green-400');
+                    }
+                } catch (err) {
+                    composeStatus.textContent = 'Send failed.';
+                    composeStatus.classList.add('text-red-400');
+                }
+            };
+            xhr.onerror = function() {
+                composeStatus.textContent = 'Send failed.';
+                composeStatus.classList.add('text-red-400');
+            };
+            xhr.send(form);
+        });
+
+        showInbox();
+    })();
+    </script>
+</body>
+</html>

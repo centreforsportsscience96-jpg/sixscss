@@ -1,8 +1,14 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
 
 if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Interns') {
     header("Location: login.html");
+    exit;
+}
+
+$today = date('Y-m-d');
+if (($_SESSION['intern_attendance_visited_date'] ?? '') !== $today) {
+    header("Location: intern_attendance.php");
     exit;
 }
 
@@ -55,7 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['noc_document']) && $
                 $upd->bind_param("si", $noc_path_rel, $reg_id);
                 if ($upd->execute()) {
                     $success_msg = 'NOC document uploaded successfully. It is visible to Front Desk and Specialists.';
-                    $registration = ['noc_path' => $noc_path_rel, 'noc_brought' => $registration['noc_brought'] ?? 0];
+                    $registration = array_merge($registration ?? [], ['noc_path' => $noc_path_rel, 'noc_brought' => $registration['noc_brought'] ?? 0]);
                 } else {
                     $error_msg = 'Upload saved but database update failed.';
                 }
@@ -68,7 +74,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['noc_document']) && $
 }
 
 // Read current state after possible update
-if ($reg_id > 0 && !$registration) {
+if ($reg_id > 0) {
     $stmt = $conn->prepare("SELECT noc_path, noc_brought FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");
     $stmt->bind_param("i", $reg_id);
     $stmt->execute();
@@ -98,19 +104,17 @@ $noc_brought = !empty($registration['noc_brought']);
 </head>
 <body class="flex h-screen overflow-hidden">
 
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-gray-700">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span> CSS
             </div>
             <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-yellow-400 font-bold">Intern</span></p>
         </div>
-        <nav class="p-4 space-y-2 flex-1">
+        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <a href="intern_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard</a>
-            <a href="intern_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 Attendance</a>
-            <a href="intern_rules.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📜 Rules &amp; Regulations</a>
-            <a href="intern_upload_documents.php" class="block px-4 py-3 bg-yellow-600/20 border border-yellow-500/50 text-yellow-400 rounded-lg font-medium transition">📄 Upload Documents</a>
-            <a href="intern_pre_evaluation.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📝 Pre-Evaluation</a>
+            <a href="intern_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
+            <a href="intern_internship_program.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Internship Program</a>
         </nav>
         <div class="p-4 border-t border-gray-700">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
@@ -129,7 +133,7 @@ $noc_brought = !empty($registration['noc_brought']);
         <div class="flex-1 overflow-y-auto p-6 md:p-8 max-w-2xl">
             <div class="mb-6">
                 <h1 class="text-2xl font-bold text-white">Upload Documents</h1>
-                <p class="text-gray-400 text-sm mt-1">Upload your NOC document. It will be linked to your registration and visible to Front Desk and Specialists.</p>
+                <p class="text-gray-400 text-sm mt-1">Upload your NOC document. It is stored in your registration and visible to Front Desk and Specialists.</p>
             </div>
 
             <?php if ($success_msg): ?>
@@ -165,5 +169,7 @@ $noc_brought = !empty($registration['noc_brought']);
             </div>
         </div>
     </main>
+<?php include __DIR__ . '/includes/intern_faq_modal.php'; ?>
+<?php include __DIR__ . '/includes/intern_rules_modal.php'; ?>
 </body>
 </html>

@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
 header('Content-Type: application/json; charset=utf-8');
 
 function json_response($data) {
@@ -45,7 +45,7 @@ if ($conn->connect_error) {
     json_response(['ok' => false, 'message' => 'Database error']);
 }
 
-$stmt = $conn->prepare("SELECT id, full_name, email, college, reg_date, batch_number FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern' LIMIT 1");
+$stmt = $conn->prepare("SELECT id, full_name, email, college, reg_date, batch_code, batch_number FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern' LIMIT 1");
 $stmt->bind_param("i", $registration_id);
 $stmt->execute();
 $res = $stmt->get_result();
@@ -57,7 +57,8 @@ if (!$intern) {
 }
 
 require_once __DIR__ . '/includes/internship_holidays_helper.php';
-$progress = get_intern_progress_excluding_sundays_only($intern['reg_date']);
+$program_start = get_intern_program_start_date($conn, $intern['batch_code'] ?? null, $intern['reg_date'] ?? date('Y-m-d'));
+$progress = get_intern_progress_excluding_sundays_only($program_start);
 if ($progress['days_elapsed'] < $progress['total_days']) {
     $conn->close();
     json_response(['ok' => false, 'message' => 'Certificate can be issued only after 24 working days, excluding Sundays (currently ' . $progress['days_elapsed'] . ' of 24).']);

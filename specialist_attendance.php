@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
 // Set the PHP timezone to Indian Standard Time
 date_default_timezone_set('Asia/Kolkata'); 
 
@@ -20,6 +20,7 @@ $today_log = [];
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
     $today_record = null;
+    $attendance_config = null;
 } else {
     $conn->query("SET time_zone = '+05:30'");
     $tbl = $conn->query("SHOW TABLES LIKE 'specialist_attendance'");
@@ -62,8 +63,33 @@ if ($conn->connect_error) {
             $log_stmt->close();
         }
     }
+    require_once __DIR__ . '/attendance_rules_config.php';
+    $attendance_config = get_attendance_time_config($conn);
     $conn->close();
 }
+if (empty($attendance_config)) {
+    $attendance_config = [
+        'open_minutes' => 8 * 60 + 55,
+        'close_minutes' => 9 * 60 + 30,
+        'open_display' => '8:55 AM',
+        'close_display' => '9:30 AM',
+    ];
+}
+$open_minutes = $attendance_config['open_minutes'];
+$close_minutes = $attendance_config['close_minutes'];
+$open_display = $attendance_config['open_display'];
+$close_display = $attendance_config['close_display'];
+
+// Strict time rules (server time Asia/Kolkata)
+$hour = (int)date('G');
+$min = (int)date('i');
+$current_minutes = $hour * 60 + $min;
+$before_open = $current_minutes < $open_minutes;
+$window_open = $current_minutes >= $open_minutes && $current_minutes <= $close_minutes;
+$after_close = $current_minutes > $close_minutes;
+$show_start_ui = $today_record === null && ($window_open || $before_open);
+$show_locked_absent = $today_record === null && $after_close;
+$can_mark_start = $today_record === null && $window_open;
 
 $active_role = 'Specialist';
 ?>
@@ -83,21 +109,16 @@ $active_role = 'Specialist';
 </head>
 <body class="flex h-screen overflow-hidden">
 
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-gray-700">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-blue-500 text-2xl">⚡</span> CSS Clinical
-            </div>
-            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-green-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
+            <p class="text-xs text-gray-400">Logged in as: <span class="text-green-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
         </div>
-        <nav class="p-4 space-y-2 flex-1">
+        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <a href="specialist_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 My Workspace</a>
             <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
             <a href="specialist_attendance.php" class="block px-4 py-3 bg-green-600/20 border border-green-500/50 text-green-400 rounded-lg font-medium transition">📋 My Attendance</a>
             <a href="specialist_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 My Schedule</a>
             <a href="specialist_interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👥 Interns</a>
-            <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 Patient Records</a>
-            <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🧪 Lab Data & Reports</a>
         </nav>
         <div class="p-4 border-t border-gray-700">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
@@ -119,13 +140,25 @@ $active_role = 'Specialist';
                 <p class="text-xl font-bold text-white mt-1"><?php echo date('l, F j, Y', strtotime($today)); ?></p>
             </div>
 
+            <?php $leave_apply_role = 'Specialist'; require_once __DIR__ . '/includes/leave_apply_ui.php'; ?>
+
             <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
 
-            <?php if ($today_record === null): ?>
-                <!-- No start yet: show In Office / Out of Office -->
+            <?php if ($show_locked_absent): ?>
+                <div class="bg-red-900/20 border border-red-500/50 rounded-2xl p-6">
+                    <p class="text-red-300 font-medium">You failed to mark attendance before <?php echo htmlspecialchars($close_display); ?>.</p>
+                    <p class="text-red-200/80 text-sm mt-2">You have been marked Absent for today.</p>
+                </div>
+            <?php elseif ($today_record === null && $before_open): ?>
+                <div class="bg-amber-900/20 border border-amber-500/50 rounded-2xl p-6">
+                    <p class="text-amber-300 font-medium">Attendance marking opens at <?php echo htmlspecialchars($open_display); ?>.</p>
+                    <p class="text-amber-200/80 text-sm mt-2">Please return between <?php echo htmlspecialchars($open_display); ?> and <?php echo htmlspecialchars($close_display); ?> to mark your start of day.</p>
+                </div>
+            <?php elseif ($today_record === null && $can_mark_start): ?>
+                <!-- No start yet: show In Office / Out of Office (only in configured window) -->
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
                     <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Mark Start of Day</h2>
-                    <p class="text-gray-400 text-sm mb-4">Choose how you are starting today. You can only mark start once per day.</p>
+                    <p class="text-gray-400 text-sm mb-4">Choose how you are starting today. You can only mark start once per day (between <?php echo htmlspecialchars($open_display); ?> and <?php echo htmlspecialchars($close_display); ?>).</p>
                     <div class="space-y-4">
                         <div class="flex flex-wrap gap-3">
                             <button type="button" id="btnInOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-green-600/20 border-green-500 text-green-400 hover:bg-green-600/40">
@@ -175,6 +208,11 @@ $active_role = 'Specialist';
                         <p class="text-gray-500 py-2">No record saved yet for today.</p>
                     </div>
                 </div>
+            <?php elseif ($today_record === null): ?>
+                <!-- After deadline, no record: already shown as locked above; fallback message -->
+                <div class="bg-amber-900/20 border border-amber-500/50 rounded-2xl p-6">
+                    <p class="text-amber-300 font-medium">Attendance marking opens at <?php echo htmlspecialchars($open_display); ?> and closes at <?php echo htmlspecialchars($close_display); ?>.</p>
+                </div>
             <?php else:
                 $start_type = $today_record['start_type'];
                 $start_ts = $today_record['start_ts'];
@@ -191,6 +229,7 @@ $active_role = 'Specialist';
                         $action_labels = [
                             'start_in_office' => 'In Office',
                             'start_out_of_office' => 'Out of Office',
+                            'start_leave' => 'Leave',
                             'switch_in_office' => 'In Office',
                             'switch_out_of_office' => 'Out of Office',
                             'end_of_day' => 'End of Day'
@@ -211,7 +250,7 @@ $active_role = 'Specialist';
                         } else {
                             // No log yet (e.g. legacy record): show current state as one record
                             echo '<div class="flex flex-col gap-0.5 py-2 border-b border-gray-700/50">';
-                            echo '<div class="flex justify-between items-start"><span class="text-gray-400 font-medium">' . date('M j, Y g:i A', strtotime($start_ts)) . '</span><span class="text-white font-medium">' . ($start_type === 'in_office' ? 'In Office' : 'Out of Office') . '</span></div>';
+                            echo '<div class="flex justify-between items-start"><span class="text-gray-400 font-medium">' . date('M j, Y g:i A', strtotime($start_ts)) . '</span><span class="text-white font-medium">' . ($start_type === 'in_office' ? 'In Office' : ($start_type === 'leave' ? 'Leave' : 'Out of Office')) . '</span></div>';
                             if ($location !== '') echo '<div class="text-gray-400 text-xs mt-0.5">Location: <span class="text-gray-300">' . htmlspecialchars($location) . '</span></div>';
                             if ($start_type === 'out_of_office' && $reason !== '') echo '<div class="text-gray-400 text-xs mt-0.5">Reason: <span class="text-gray-300">' . nl2br(htmlspecialchars($reason)) . '</span></div>';
                             if ($end_ts) {
@@ -319,11 +358,10 @@ $active_role = 'Specialist';
             hideMessage();
             startTypeInput.value = 'in_office';
             if (inOfficeFields) inOfficeFields.classList.remove('hidden');
-            outOfOfficeFields.classList.add('hidden');
-            if (reasonFieldWrap) reasonFieldWrap.classList.remove('hidden');
-            submitStartWrap.classList.remove('hidden');
+            if (outOfOfficeFields) outOfOfficeFields.classList.add('hidden');
+            if (submitStartWrap) submitStartWrap.classList.remove('hidden');
             btnInOffice.classList.add('bg-green-600/40', 'border-green-400');
-            btnOutOfOffice.classList.remove('bg-amber-600/40', 'border-amber-400');
+            if (btnOutOfOffice) btnOutOfOffice.classList.remove('bg-amber-600/40', 'border-amber-400');
         });
     }
     if (btnOutOfOffice) {
@@ -331,11 +369,10 @@ $active_role = 'Specialist';
             hideMessage();
             startTypeInput.value = 'out_of_office';
             if (inOfficeFields) inOfficeFields.classList.add('hidden');
-            outOfOfficeFields.classList.remove('hidden');
-            if (reasonFieldWrap) reasonFieldWrap.classList.remove('hidden');
-            submitStartWrap.classList.remove('hidden');
+            if (outOfOfficeFields) outOfOfficeFields.classList.remove('hidden');
+            if (submitStartWrap) submitStartWrap.classList.remove('hidden');
             btnOutOfOffice.classList.add('bg-amber-600/40', 'border-amber-400');
-            btnInOffice.classList.remove('bg-green-600/40', 'border-green-400');
+            if (btnInOffice) btnInOffice.classList.remove('bg-green-600/40', 'border-green-400');
         });
     }
     if (btnSubmitStart) {
@@ -362,7 +399,7 @@ $active_role = 'Specialist';
                 } else {
                     location = locVal;
                 }
-            } else {
+            } else if (startType === 'out_of_office') {
                 location = document.getElementById('location') ? document.getElementById('location').value.trim() : '';
                 if (!location) {
                     showMessage('Location is required when marking Out of Office.', true);

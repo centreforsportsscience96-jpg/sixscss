@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
 
 if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Interns') {
     header("Location: login.html");
@@ -85,12 +85,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $submission === null) {
             $ins->bind_param("issssssssssssssssssssssi", $reg_id, $q[1],$q[2],$q[3],$q[4],$q[5],$q[6],$q[7],$q[8],$q[9],$q[10],$q[11],$q[12],$q[13],$q[14],$q[15],$q[16],$q[17],$q[18],$q[19],$q[20], $q21, $q22, $marks);
             if ($ins->execute()) {
                 $ins->close();
-                $conn->close();
-                header("Location: intern_pre_evaluation.php?submitted=1");
-                exit;
+                // Show results in the same request instead of redirecting, so session is not lost
+                // (redirect after timer auto-submit could hit expired session and log the user out)
+                $res = $conn->query("SELECT * FROM intern_pre_evaluation WHERE registration_id = " . (int)$reg_id . " LIMIT 1");
+                if ($res && $res->num_rows > 0) {
+                    $submission = $res->fetch_assoc();
+                }
+                // fall through to render results; do not redirect
+            } else {
+                $ins->close();
+                $err[] = 'Could not save. Please try again.';
             }
-            $ins->close();
-            $err[] = 'Could not save. Please try again.';
         } else {
             $err[] = 'Database error. Please ensure the pre-evaluation table exists.';
         }
@@ -127,19 +132,17 @@ $show_form = ($submission === null);
 </head>
 <body class="flex h-screen overflow-hidden">
 
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-gray-700">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span> CSS
             </div>
             <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-yellow-400 font-bold">Intern</span></p>
         </div>
-        <nav class="p-4 space-y-2 flex-1">
+        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <a href="intern_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard</a>
-            <a href="intern_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 Attendance</a>
-            <a href="intern_rules.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📜 Rules &amp; Regulations</a>
-            <a href="intern_upload_documents.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📄 Upload Documents</a>
-            <a href="intern_pre_evaluation.php" class="block px-4 py-3 bg-yellow-600/20 border border-yellow-500/50 text-yellow-400 rounded-lg font-medium transition">📝 Pre-Evaluation</a>
+            <a href="intern_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
+            <a href="intern_internship_program.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Internship Program</a>
         </nav>
         <div class="p-4 border-t border-gray-700">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
@@ -291,16 +294,13 @@ $show_form = ($submission === null);
             return pad(m) + ':' + pad(s);
         }
 
-        function disableForm() {
+        function doAutoSubmit() {
             if (submittedByTimer) return;
             submittedByTimer = true;
             if (timerId) clearInterval(timerId);
             timerId = null;
-            form.querySelectorAll('input, textarea, button').forEach(function(el) { el.disabled = true; });
-        }
-
-        function doAutoSubmit() {
-            disableForm();
+            // Do NOT disable form fields before submit: disabled fields are not sent in POST,
+            // which would cause the server to receive no answers and save total_marks = 0.
             var input = document.createElement('input');
             input.type = 'hidden';
             input.name = 'auto_submit';
@@ -336,5 +336,7 @@ $show_form = ($submission === null);
     })();
     </script>
     <?php endif; ?>
+<?php include __DIR__ . '/includes/intern_rules_modal.php'; ?>
+<?php include __DIR__ . '/includes/intern_faq_modal.php'; ?>
 </body>
 </html>

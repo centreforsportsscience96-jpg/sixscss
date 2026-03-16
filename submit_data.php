@@ -59,6 +59,15 @@ $current_role = trim($_POST['currentRole'] ?? '');
 $dominant_side = trim($_POST['dominantSide'] ?? '');
 $how_know_css = trim($_POST['howKnowCss'] ?? '');
 
+$preferred_date = null;
+$preferred_time_slot = null;
+if ($category !== 'intern') {
+    $preferred_date = !empty($_POST['preferred_date']) ? trim($_POST['preferred_date']) : null;
+    $preferred_time_slot = !empty($_POST['preferred_time_slot']) ? trim($_POST['preferred_time_slot']) : null;
+}
+
+$blood_group = trim($_POST['blood_group'] ?? '');
+
 $aadhaar_number = null;
 $photo_path = null;
 $noc_path = null;
@@ -87,16 +96,57 @@ if ($category === 'intern') {
     }
 }
 
+// Ensure preferred_date and preferred_time_slot columns exist (for non-intern registrations)
+$cr_pd = $conn->query("SHOW COLUMNS FROM registrations LIKE 'preferred_date'");
+if (!$cr_pd || $cr_pd->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN preferred_date DATE NULL DEFAULT NULL");
+}
+$cr_pts = $conn->query("SHOW COLUMNS FROM registrations LIKE 'preferred_time_slot'");
+if (!$cr_pts || $cr_pts->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN preferred_time_slot VARCHAR(50) NULL DEFAULT NULL");
+}
+$cr_bg = $conn->query("SHOW COLUMNS FROM registrations LIKE 'blood_group'");
+if (!$cr_bg || $cr_bg->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN blood_group VARCHAR(10) NULL DEFAULT NULL");
+}
+
+// --- Duplicate phone check: prevent multiple registrations with same number ---
+$phone_normalized = preg_replace('/\D/', '', trim($phone));
+if (strlen($phone_normalized) >= 10) {
+    $phone_normalized = substr($phone_normalized, -10);
+    $chk = $conn->prepare("SELECT id, phone FROM registrations WHERE phone IS NOT NULL AND TRIM(phone) != ''");
+    if ($chk) {
+        $chk->execute();
+        $res_chk = $chk->get_result();
+        $chk->close();
+        if ($res_chk) {
+            while ($row = $res_chk->fetch_assoc()) {
+                $db_phone = preg_replace('/\D/', '', $row['phone']);
+                if (strlen($db_phone) >= 10) $db_phone = substr($db_phone, -10);
+                if ($db_phone === $phone_normalized) {
+                    $is_ajax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+                    if ($is_ajax) {
+                        header('Content-Type: application/json; charset=utf-8');
+                        echo json_encode(['ok' => false, 'message' => 'This phone number is already registered. Please contact the front desk if you need assistance.']);
+                        exit;
+                    }
+                    header('Location: register.html?error=duplicate_phone');
+                    exit;
+                }
+            }
+        }
+    }
+}
+
 // --- 2. INSERT REGISTRATION (with optional athlete/visitor columns if present) ---
 $cols = "full_name, dob, gender, phone, email, address, state, postal_code, category, sport_type, visit_purpose, college, course_type, degree_year, coord_name, coord_phone, coord_email, strong_area_1, strong_area_2, strong_area_3, referred_by, coach_name, coach_phone, coach_email, payment_mode, utr_no";
 $placeholders = "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?";
 $params = [$full_name, $dob, $gender, $phone, $email, $address, $state, $postal_code, $category, $sport_type, $visit_purpose, $college, $course_type, $degree_year, $coord_name, $coord_phone, $coord_email, $strong_area_1, $strong_area_2, $strong_area_3, $referred_by, $coach_name, $coach_phone, $coach_email, $payment_mode, $utr_no];
 $types = "ssssssssssssssssssssssssss";
 
-$extra_cols = ['level', 'current_role', 'dominant_side', 'how_know_css'];
-$extra_vals = [$level, $current_role, $dominant_side, $how_know_css];
+$extra_cols = ['level', 'current_role', 'dominant_side', 'how_know_css', 'preferred_date', 'preferred_time_slot', 'blood_group'];
+$extra_vals = [$level, $current_role, $dominant_side, $how_know_css, $preferred_date, $preferred_time_slot, $blood_group];
 foreach ($extra_cols as $idx => $ec) {
-    // THE BUG WAS FIXED ON THIS LINE BELOW
     $cr = $conn->query("SHOW COLUMNS FROM registrations LIKE '" . $conn->real_escape_string($ec) . "'");
     if ($cr && $cr->num_rows > 0) {
         $cols .= ", " . $ec;
@@ -119,6 +169,12 @@ if ($stmt) {
 
 if (!$ok) {
     $conn->close();
+    $is_ajax_err = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+    if ($is_ajax_err) {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => false, 'message' => 'Something went wrong. Please try again or contact support.']);
+        exit;
+    }
     header('Location: register.html?error=1');
     exit;
 }
@@ -160,34 +216,58 @@ if ($category === 'intern' && $reg_id) {
     // NOC is acknowledged as brought physically; no file upload (noc_path remains null)
     $noc_brought_int = 1; // validated above for intern
 
-    $college_short = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $college));
-    $college_short = substr($college_short, 0, 3);
-    if (strlen($college_short) < 3) {
-        $college_short = str_pad($college_short, 3, 'X');
-    }
-    $month = date('m');
-    $year = date('y');
-    $key_esc = $conn->real_escape_string($college_short . '/' . $month . '/' . $year);
-    $count_result = $conn->query("SELECT COUNT(*) FROM registrations WHERE category = 'intern' AND batch_code LIKE '%/" . $key_esc . "'");
-    $seq = 1;
-    if ($count_result && $row = $count_result->fetch_row()) {
-        $seq = (int)$row[0] + 1;
-    }
-    $batch_code = sprintf('%02d/%s/%s/%s', $seq, $college_short, $month, $year);
-
-    // Batch number: cap 50 per batch. Batch 1, Batch 2, ...
+    $batch_code = '';
     $batch_number = 1;
     $has_batch_num = false;
     $crb = $conn->query("SHOW COLUMNS FROM registrations LIKE 'batch_number'");
-    if ($crb && $crb->num_rows > 0) {
-        $has_batch_num = true;
-        $max_r = $conn->query("SELECT COALESCE(MAX(batch_number), 0) AS mx FROM registrations WHERE category = 'intern'");
-        $max_batch = 0;
-        if ($max_r && $row = $max_r->fetch_assoc()) $max_batch = (int)$row['mx'];
-        $count_r = $conn->query("SELECT COUNT(*) AS c FROM registrations WHERE category = 'intern' AND batch_number = " . (int)$max_batch);
-        $count_in_max = 0;
-        if ($count_r && $row = $count_r->fetch_assoc()) $count_in_max = (int)$row['c'];
-        $batch_number = ($max_batch === 0 || $count_in_max >= 50) ? $max_batch + 1 : $max_batch;
+    if ($crb && $crb->num_rows > 0) $has_batch_num = true;
+
+    $batch_slug = trim($_POST['batch_slug'] ?? '');
+    $use_batch_link = (preg_match('/^[0-9]{2}\/[0-9]{2}$/', $batch_slug) === 1);
+    $batch_cap = 50;
+
+    if ($use_batch_link) {
+        // Batch link format: 001/MM/YY, 002/MM/YY, ... (cap 50 per batch)
+        $slug_esc = $conn->real_escape_string($batch_slug);
+        $latest = $conn->query("SELECT batch_code FROM registrations WHERE category = 'intern' AND batch_code LIKE '___/" . $slug_esc . "' AND LENGTH(batch_code) = 9 ORDER BY batch_code DESC LIMIT 1");
+        $next_batch_num = 1;
+        if ($latest && $latest->num_rows > 0) {
+            $row = $latest->fetch_assoc();
+            $last_code = $row['batch_code'];
+            $next_batch_num = (int)substr($last_code, 0, 3);
+            $count_r = $conn->query("SELECT COUNT(*) AS c FROM registrations WHERE category = 'intern' AND batch_code = '" . $conn->real_escape_string($last_code) . "'");
+            $count_in_batch = 0;
+            if ($count_r && $c = $count_r->fetch_row()) $count_in_batch = (int)$c[0];
+            if ($count_in_batch >= $batch_cap) $next_batch_num++;
+        }
+        $batch_code = sprintf('%03d/%s', $next_batch_num, $batch_slug);
+        $batch_number = $next_batch_num;
+    } else {
+        // Legacy: college-based batch code
+        $college_short = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $college));
+        $college_short = substr($college_short, 0, 3);
+        if (strlen($college_short) < 3) {
+            $college_short = str_pad($college_short, 3, 'X');
+        }
+        $month = date('m');
+        $year = date('y');
+        $key_esc = $conn->real_escape_string($college_short . '/' . $month . '/' . $year);
+        $count_result = $conn->query("SELECT COUNT(*) FROM registrations WHERE category = 'intern' AND batch_code LIKE '%/" . $key_esc . "'");
+        $seq = 1;
+        if ($count_result && $row = $count_result->fetch_row()) {
+            $seq = (int)$row[0] + 1;
+        }
+        $batch_code = sprintf('%02d/%s/%s/%s', $seq, $college_short, $month, $year);
+
+        if ($has_batch_num) {
+            $max_r = $conn->query("SELECT COALESCE(MAX(batch_number), 0) AS mx FROM registrations WHERE category = 'intern'");
+            $max_batch = 0;
+            if ($max_r && $row = $max_r->fetch_assoc()) $max_batch = (int)$row['mx'];
+            $count_r = $conn->query("SELECT COUNT(*) AS c FROM registrations WHERE category = 'intern' AND batch_number = " . (int)$max_batch);
+            $count_in_max = 0;
+            if ($count_r && $row = $count_r->fetch_assoc()) $count_in_max = (int)$row['c'];
+            $batch_number = ($max_batch === 0 || $count_in_max >= $batch_cap) ? $max_batch + 1 : $max_batch;
+        }
     }
 
     $has_reason_col = false;
@@ -227,28 +307,34 @@ if ($category === 'intern' && $reg_id) {
     $plain_password = bin2hex(random_bytes(4));
     $password_hash = password_hash($plain_password, PASSWORD_DEFAULT);
 
+    // Ensure intern_password_display exists so new intern passwords are shown on IT Interns page
+    $col_disp = $conn->query("SHOW COLUMNS FROM users LIKE 'intern_password_display'");
+    if (!$col_disp || $col_disp->num_rows === 0) {
+        $conn->query("ALTER TABLE users ADD COLUMN intern_password_display VARCHAR(64) NULL DEFAULT NULL");
+    }
+
     $users_has_reg = false;
     $check = $conn->query("SHOW COLUMNS FROM users LIKE 'registration_id'");
     if ($check && $check->num_rows > 0) {
         $users_has_reg = true;
     }
     if ($users_has_reg) {
-        $ins = $conn->prepare("INSERT INTO users (username, password_hash, role, registration_id) VALUES (?, ?, 'Interns', ?)");
+        $ins = $conn->prepare("INSERT INTO users (username, password_hash, role, registration_id, intern_password_display) VALUES (?, ?, 'Interns', ?, ?)");
         if ($ins) {
-            $ins->bind_param("ssi", $unique_id, $password_hash, $reg_id);
+            $ins->bind_param("ssis", $unique_id, $password_hash, $reg_id, $plain_password);
             $ins->execute();
             $ins->close();
         }
     } else {
-        $ins = $conn->prepare("INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'Interns')");
+        $ins = $conn->prepare("INSERT INTO users (username, password_hash, role, intern_password_display) VALUES (?, ?, 'Interns', ?)");
         if ($ins) {
-            $ins->bind_param("ss", $unique_id, $password_hash);
+            $ins->bind_param("sss", $unique_id, $password_hash, $plain_password);
             $ins->execute();
             $ins->close();
         }
     }
 
-    session_start();
+    require_once __DIR__ . '/includes/session_init.php';
     $_SESSION['intern_show_credentials'] = true;
     $_SESSION['intern_unique_id'] = $unique_id;
     $_SESSION['intern_password'] = $plain_password;
@@ -277,6 +363,17 @@ if ($category === 'intern' && $reg_id) {
 }
 
 $conn->close();
+
+$is_ajax_success = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+if ($is_ajax_success) {
+    header('Content-Type: application/json; charset=utf-8');
+    if ($category === 'intern' && $reg_id) {
+        echo json_encode(['ok' => true, 'redirect' => 'registration_success_intern.php']);
+    } else {
+        echo json_encode(['ok' => true, 'redirect' => 'registration_success.html']);
+    }
+    exit;
+}
 
 if ($category === 'intern' && $reg_id) {
     header('Location: registration_success_intern.php');

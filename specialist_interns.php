@@ -1,14 +1,17 @@
 <?php
 ini_set('display_errors', 1);
 error_reporting(E_ALL);
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
+$role = $_SESSION['role'] ?? '';
+$allowed_roles = ['Specialist', 'IT Support', 'Super Admin'];
+if (!isset($_SESSION['is_logged_in']) || !in_array($role, $allowed_roles, true)) {
     header("Location: login.html");
     exit;
 }
 
-$active_role = $_SESSION['role'] ?? 'Specialist';
+$active_role = $role;
+$is_it_access = in_array($role, ['IT Support', 'Super Admin'], true);
 $servername = "localhost";
 $username = "ilitmysport_admin";
 $password = "CSSsixs@123";
@@ -16,23 +19,75 @@ $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 
+require_once __DIR__ . '/includes/internship_holidays_helper.php';
+
+$specialist_user_id = (int)($_SESSION['user_id'] ?? 0);
+
 $intern_list = [];
-$sql = "SELECT id, full_name, batch_code, batch_number, college, photo_path FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' ORDER BY batch_number ASC, full_name";
+$sql = "SELECT id, full_name, batch_code, batch_number, college, photo_path, reg_date FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' ORDER BY batch_number ASC, full_name";
 $interns = $conn->query($sql);
 if ($interns && $interns->num_rows > 0) while ($r = $interns->fetch_assoc()) $intern_list[] = $r;
+
+$mentor_assignments = [];
+$t_mentor = $conn->query("SHOW TABLES LIKE 'intern_mentor_assignments'");
+$has_mentor_table = $t_mentor && $t_mentor->num_rows > 0;
+if ($has_mentor_table) {
+    $mar = $conn->query("SELECT registration_id, week_1_mentor_id, week_2_mentor_id, week_3_mentor_id, week_4_mentor_id FROM intern_mentor_assignments");
+    if ($mar && $mar->num_rows > 0) {
+        while ($row = $mar->fetch_assoc()) {
+            $mentor_assignments[(int)$row['registration_id']] = $row;
+        }
+    }
+}
+
+// Mentor Management: when enabled (default), specialists see only assigned interns; when disabled, all see all
+$mentor_management_enabled = 1;
+$conn->query("CREATE TABLE IF NOT EXISTS app_settings (id INT AUTO_INCREMENT PRIMARY KEY, setting_key VARCHAR(100) NOT NULL, setting_value TEXT, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, UNIQUE KEY uk_setting_key (setting_key))");
+$ar = $conn->query("SELECT setting_value FROM app_settings WHERE setting_key = 'mentor_management_enabled' LIMIT 1");
+if ($ar && $ar->num_rows > 0) {
+    $mentor_management_enabled = (int)($ar->fetch_assoc()['setting_value'] ?? 1);
+}
+
+$current_phase_badge = [];
+if (!$is_it_access && $specialist_user_id > 0 && $has_mentor_table && $mentor_management_enabled) {
+    $filtered_list = [];
+    foreach ($intern_list as $i) {
+        $rid = (int)$i['id'];
+        $ma = $mentor_assignments[$rid] ?? null;
+        if (!$ma) continue;
+        $program_start = get_intern_program_start_date($conn, $i['batch_code'] ?? null, $i['reg_date'] ?? date('Y-m-d'));
+        $batch_num = isset($i['batch_number']) && $i['batch_number'] !== null && $i['batch_number'] !== '' ? (int)$i['batch_number'] : null;
+        $week_info = getCurrentInternWeek($conn, $program_start, $batch_num);
+        $week = $week_info['week'];
+        $col = 'week_' . $week . '_mentor_id';
+        $assigned_mentor_id = isset($ma[$col]) ? (int)$ma[$col] : 0;
+        if ($assigned_mentor_id === $specialist_user_id) {
+            $filtered_list[] = $i;
+            $current_phase_badge[$rid] = 'Week ' . $week_info['week'] . ' (Days ' . $week_info['day_start'] . '-' . $week_info['day_end'] . ')';
+        }
+    }
+    $intern_list = $filtered_list;
+}
 
 $intern_list_batch1 = array_filter($intern_list, function ($i) { $n = isset($i['batch_number']) && $i['batch_number'] !== null && $i['batch_number'] !== '' ? (int)$i['batch_number'] : null; return $n === 1; });
 $intern_list_batch2 = array_filter($intern_list, function ($i) { $n = isset($i['batch_number']) && $i['batch_number'] !== null && $i['batch_number'] !== '' ? (int)$i['batch_number'] : null; return $n === 2; });
 $intern_list_batch1 = array_values($intern_list_batch1);
 $intern_list_batch2 = array_values($intern_list_batch2);
 
-$attendance_table_exists = false;
+// Official attendance: intern_attendance (specialist overrides) else derived from intern_self_attendance (intern marked start of day = Present, else Absent)
+$has_intern_attendance = false;
 $cr = $conn->query("SHOW TABLES LIKE 'intern_attendance'");
-if ($cr && $cr->num_rows > 0) $attendance_table_exists = true;
+if ($cr && $cr->num_rows > 0) $has_intern_attendance = true;
+$has_self = false;
+$cr_self = $conn->query("SHOW TABLES LIKE 'intern_self_attendance'");
+if ($cr_self && $cr_self->num_rows > 0) $has_self = true;
+$attendance_table_exists = $has_intern_attendance; // UI message still uses this
 
 $selected_date = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date']) ? $_GET['date'] : date('Y-m-d');
 $attendance_by_reg = [];
-if ($attendance_table_exists) {
+
+// 1) Specialist overrides for this date (intern_attendance)
+if ($has_intern_attendance) {
     $stmt = $conn->prepare("SELECT registration_id, status FROM intern_attendance WHERE attendance_date = ?");
     $stmt->bind_param("s", $selected_date);
     $stmt->execute();
@@ -41,11 +96,106 @@ if ($attendance_table_exists) {
     $stmt->close();
 }
 
-// Pre-evaluation list (for Interns List section on this page)
+// 2) For any intern not in intern_attendance: Present only if they saved start of day (intern_self_attendance)
+if ($has_self) {
+    $stmt_self = $conn->prepare("SELECT registration_id FROM intern_self_attendance WHERE attendance_date = ?");
+    $stmt_self->bind_param("s", $selected_date);
+    $stmt_self->execute();
+    $res_self = $stmt_self->get_result();
+    while ($row = $res_self->fetch_assoc()) {
+        $rid = (int)$row['registration_id'];
+        if (!isset($attendance_by_reg[$rid])) {
+            $attendance_by_reg[$rid] = 'present';
+        }
+    }
+    $stmt_self->close();
+}
+
+// 3) All interns in $intern_list without an entry are Absent (did not mark start of day and no override)
+// (We don't pre-fill absent here; we show absent when displaying if not set)
+
+// Pre-evaluation list (for Interns List section); when Specialist, only interns assigned to them this week
 $pre_eval_list = [];
-$pre_sql = "SELECT r.id AS registration_id, r.full_name, r.batch_code, r.batch_number, r.college, r.photo_path, e.total_marks, e.submitted_at FROM registrations r LEFT JOIN intern_pre_evaluation e ON e.registration_id = r.id WHERE LOWER(TRIM(COALESCE(r.category,''))) = 'intern' ORDER BY r.batch_number ASC, r.full_name";
+$pre_sql = "SELECT r.id AS registration_id, r.full_name, r.batch_code, r.batch_number, r.college, r.photo_path, r.reg_date, e.total_marks, e.submitted_at FROM registrations r LEFT JOIN intern_pre_evaluation e ON e.registration_id = r.id WHERE LOWER(TRIM(COALESCE(r.category,''))) = 'intern' ORDER BY r.batch_number ASC, r.full_name";
 $pre_res = $conn->query($pre_sql);
-if ($pre_res && $pre_res->num_rows > 0) while ($row = $pre_res->fetch_assoc()) $pre_eval_list[] = $row;
+if ($pre_res && $pre_res->num_rows > 0) {
+    while ($row = $pre_res->fetch_assoc()) {
+        if ($is_it_access) {
+            $pre_eval_list[] = $row;
+        } else if ($has_mentor_table && $specialist_user_id > 0 && $mentor_management_enabled) {
+            $rid = (int)$row['registration_id'];
+            $ma = $mentor_assignments[$rid] ?? null;
+            if (!$ma) continue;
+            $program_start = get_intern_program_start_date($conn, $row['batch_code'] ?? null, $row['reg_date'] ?? date('Y-m-d'));
+            $batch_num = isset($row['batch_number']) && $row['batch_number'] !== null && $row['batch_number'] !== '' ? (int)$row['batch_number'] : null;
+            $week_info = getCurrentInternWeek($conn, $program_start, $batch_num);
+            $col = 'week_' . $week_info['week'] . '_mentor_id';
+            $assigned_mentor_id = isset($ma[$col]) ? (int)$ma[$col] : 0;
+            if ($assigned_mentor_id === $specialist_user_id) {
+                $pre_eval_list[] = $row;
+                if (!isset($current_phase_badge[$rid])) {
+                    $current_phase_badge[$rid] = 'Week ' . $week_info['week'] . ' (Days ' . $week_info['day_start'] . '-' . $week_info['day_end'] . ')';
+                }
+            }
+        } else {
+            $pre_eval_list[] = $row;
+        }
+    }
+}
+
+// Assessment status per intern: Pre-eval (intern), Weekly (specialist) — which types done, Final (intern/specialist)
+$assessment_pre = [];
+$assessment_weekly_done = []; // registration_id => ['Sports Science', 'Sports Physio', ...]
+$assessment_final = [];
+$weekly_type_labels = [
+    'specialist_sports_science_weekly_eval' => 'Sports Science',
+    'specialist_sports_physio_weekly_eval'  => 'Sports Physio',
+    'specialist_clinical_physio_weekly_eval' => 'Clinical Physio',
+    'specialist_snc_weekly_eval'             => 'Strength & Conditioning',
+];
+if (!empty($pre_eval_list)) {
+    $reg_ids = array_values(array_unique(array_map(function ($r) { return (int)$r['registration_id']; }, $pre_eval_list)));
+    foreach ($reg_ids as $rid) {
+        $assessment_pre[$rid] = false;
+        $assessment_weekly_done[$rid] = [];
+        $assessment_final[$rid] = false;
+    }
+    foreach ($pre_eval_list as $r) {
+        if (!empty($r['submitted_at'])) {
+            $assessment_pre[(int)$r['registration_id']] = true;
+        }
+    }
+    $placeholders = implode(',', array_fill(0, count($reg_ids), '?'));
+    $tbl_final = $conn->query("SHOW TABLES LIKE 'specialist_intern_assessments'");
+    if ($tbl_final && $tbl_final->num_rows > 0) {
+        $st = $conn->prepare("SELECT registration_id FROM specialist_intern_assessments WHERE assessment_type = 'final' AND completed_at IS NOT NULL AND registration_id IN ($placeholders)");
+        if ($st) {
+            $st->bind_param(str_repeat('i', count($reg_ids)), ...$reg_ids);
+            $st->execute();
+            $res = $st->get_result();
+            while ($res && $row = $res->fetch_assoc()) {
+                $assessment_final[(int)$row['registration_id']] = true;
+            }
+            $st->close();
+        }
+    }
+    foreach ($weekly_type_labels as $tname => $label) {
+        $t_exists = $conn->query("SHOW TABLES LIKE '" . $conn->real_escape_string($tname) . "'");
+        if (!$t_exists || $t_exists->num_rows === 0) continue;
+        $st = $conn->prepare("SELECT registration_id FROM `" . str_replace('`', '``', $tname) . "` WHERE registration_id IN ($placeholders) GROUP BY registration_id");
+        if (!$st) continue;
+        $st->bind_param(str_repeat('i', count($reg_ids)), ...$reg_ids);
+        $st->execute();
+        $res = $st->get_result();
+        while ($res && $row = $res->fetch_assoc()) {
+            $rid = (int)$row['registration_id'];
+            if (!in_array($label, $assessment_weekly_done[$rid], true)) {
+                $assessment_weekly_done[$rid][] = $label;
+            }
+        }
+        $st->close();
+    }
+}
 
 $conn->close();
 ?>
@@ -54,7 +204,7 @@ $conn->close();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Interns – Attendance | Specialist</title>
+    <title>Interns – Attendance<?php echo $is_it_access ? ' | IT' : ' | Specialist'; ?></title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { background-color: #0f172a; color: white; font-family: sans-serif; }
@@ -65,21 +215,22 @@ $conn->close();
 </head>
 <body class="flex h-screen overflow-hidden">
 
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-gray-700">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-blue-500 text-2xl">⚡</span> CSS Clinical
-            </div>
-            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-green-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
+            <p class="text-xs text-gray-400">Logged in as: <span class="text-green-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
         </div>
-        <nav class="p-4 space-y-2 flex-1">
+        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
+            <?php if ($is_it_access): ?>
+            <a href="it_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 IT Dashboard</a>
+            <a href="it_attendance.php" class="block px-4 py-3 bg-green-600/20 border border-green-500/50 text-green-400 rounded-lg font-medium transition">📋 Attendance</a>
+            <a href="it_interns_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👥 Interns List &amp; Attendance</a>
+            <?php else: ?>
             <a href="specialist_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 My Workspace</a>
             <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
             <a href="specialist_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
             <a href="specialist_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 My Schedule</a>
             <a href="specialist_interns.php" class="block px-4 py-3 bg-green-600/20 border border-green-500/50 text-green-400 rounded-lg font-medium transition">👥 Interns</a>
-            <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 Patient Records</a>
-            <a href="#" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🧪 Lab Data & Reports</a>
+            <?php endif; ?>
         </nav>
         <div class="p-4 border-t border-gray-700">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
@@ -92,7 +243,7 @@ $conn->close();
                 <h1 class="text-2xl font-bold">Interns</h1>
                 <p class="text-gray-400 text-sm mt-1">Interns list (pre-evaluation) and daily attendance.</p>
             </div>
-            <a href="specialist_dashboard.php" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition">← Back</a>
+            <a href="<?php echo $is_it_access ? 'it_attendance.php' : 'specialist_dashboard.php'; ?>" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition"><?php echo $is_it_access ? '← Back to Attendance' : '← Back'; ?></a>
         </header>
 
         <div class="px-6 pt-4 flex gap-2 border-b border-gray-700 bg-gray-800/50">
@@ -104,8 +255,16 @@ $conn->close();
             <div id="tab-interns-list" class="tab-panel hidden">
             <section class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                 <div class="p-6 border-b border-gray-700">
-                    <h2 class="text-lg font-bold">Interns List</h2>
-                    <p class="text-gray-400 text-sm mt-1">Pre-evaluation marks and answers. Click <strong>View answers</strong> to see full submission.</p>
+                    <div class="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                            <h2 class="text-lg font-bold">Interns List</h2>
+                            <p class="text-gray-400 text-sm mt-1">Pre-evaluation marks. Use the weekly assessment buttons to open each assessment; green = completed, red = not completed.</p>
+                        </div>
+                        <div class="flex-shrink-0 w-full sm:w-72">
+                            <label for="internsSearch" class="sr-only">Search interns</label>
+                            <input type="text" id="internsSearch" placeholder="Search by name, batch, or college..." class="w-full bg-gray-700 border border-gray-600 text-white rounded-lg px-4 py-2 placeholder-gray-500 focus:ring-2 focus:ring-green-500 focus:border-transparent">
+                        </div>
+                    </div>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
@@ -116,11 +275,10 @@ $conn->close();
                                 <th class="p-4 font-medium">Batch</th>
                                 <th class="p-4 font-medium">College</th>
                                 <th class="p-4 font-medium">Marks</th>
-                                <th class="p-4 font-medium">Submitted</th>
                                 <th class="p-4 font-medium text-right">Action</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-700 text-sm">
+                        <tbody id="interns-list-tbody" class="divide-y divide-gray-700 text-sm">
                             <?php
                             foreach ($pre_eval_list as $row):
                                 $has_submission = $row['submitted_at'] !== null;
@@ -129,7 +287,7 @@ $conn->close();
                                 $pe_photo_url = $pe_photo ? htmlspecialchars($pe_photo, ENT_QUOTES, 'UTF-8') : '';
                                 $pe_initial = strtoupper(substr($row['full_name'] ?? '?', 0, 1));
                             ?>
-                            <tr class="hover:bg-gray-700/50 transition">
+                            <tr class="hover:bg-gray-700/50 transition intern-row" data-name="<?php echo htmlspecialchars(strtolower($row['full_name'] ?? '')); ?>" data-batch="<?php echo htmlspecialchars(strtolower($row['batch_code'] ?? '')); ?>" data-college="<?php echo htmlspecialchars(strtolower($row['college'] ?? '')); ?>">
                                 <td class="p-4">
                                     <?php if ($pe_photo_url): ?>
                                     <span class="inline-flex w-10 h-10 rounded-full bg-gray-700 border border-gray-600 overflow-hidden flex-shrink-0">
@@ -140,20 +298,40 @@ $conn->close();
                                     <span class="inline-flex w-10 h-10 rounded-full bg-gray-700 border border-gray-600 items-center justify-center text-sm font-bold text-gray-500"><?php echo htmlspecialchars($pe_initial); ?></span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="p-4 font-medium"><a href="specialist_intern_view.php?id=<?php echo (int)$row['registration_id']; ?>" class="text-white hover:text-green-400 underline underline-offset-2 transition"><?php echo htmlspecialchars($row['full_name']); ?></a></td>
+                                <td class="p-4 font-medium">
+                                    <a href="specialist_intern_view.php?id=<?php echo (int)$row['registration_id']; ?>" class="text-white hover:text-green-400 underline underline-offset-2 transition"><?php echo htmlspecialchars($row['full_name']); ?></a>
+                                    <?php if (!$is_it_access && isset($current_phase_badge[$row['registration_id']])): ?>
+                                    <span class="ml-2 inline-block px-2 py-0.5 rounded text-xs font-medium bg-gray-600/80 text-gray-300 border border-gray-500/50">Current Phase: <?php echo htmlspecialchars($current_phase_badge[$row['registration_id']]); ?></span>
+                                    <?php endif; ?>
+                                </td>
                                 <td class="p-4 text-yellow-400"><?php echo $row['batch_code'] ? htmlspecialchars($row['batch_code']) : '—'; ?></td>
                                 <td class="p-4 text-gray-400"><?php echo htmlspecialchars($row['college'] ?? '—'); ?></td>
                                 <td class="p-4 font-medium"><?php echo $has_submission ? $marks . ' / 20' : '<span class="text-gray-500">Not submitted</span>'; ?></td>
-                                <td class="p-4 text-gray-400"><?php echo $has_submission ? date('M j, Y g:i A', strtotime($row['submitted_at'])) : '—'; ?></td>
                                 <td class="p-4 text-right">
-                                    <?php if ($has_submission): ?>
-                                    <a href="specialist_intern_pre_evaluation_view.php?registration_id=<?php echo (int)$row['registration_id']; ?>" class="inline-block bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded border border-blue-600 text-xs transition">View answers</a>
-                                    <?php else: ?>
-                                    <span class="text-gray-500">—</span>
-                                    <?php endif; ?>
+                                    <?php
+                                    $rid = (int)$row['registration_id'];
+                                    $weekly_done = $assessment_weekly_done[$rid] ?? [];
+                                    $weekly_buttons = [
+                                        'weekly_1' => 'Sports Science',
+                                        'weekly_2' => 'Sports Physio',
+                                        'weekly_3' => 'Clinical Physio',
+                                        'weekly_4' => 'Strength & Cond.',
+                                    ];
+                                    ?>
+                                    <div class="flex flex-wrap gap-2 justify-end">
+                                        <?php foreach ($weekly_buttons as $wtype => $wlabel):
+                                            $done = in_array($wlabel, $weekly_done, true) || ($wlabel === 'Strength & Cond.' && in_array('Strength & Conditioning', $weekly_done, true));
+                                            $btnClass = $done ? 'bg-green-600 hover:bg-green-500 border-green-600' : 'bg-red-600 hover:bg-red-500 border-red-600';
+                                        ?>
+                                        <a href="specialist_intern_assessments.php?registration_id=<?php echo $rid; ?>&type=<?php echo htmlspecialchars($wtype); ?>" class="inline-block <?php echo $btnClass; ?> text-white px-3 py-1.5 rounded border text-xs font-medium transition" title="<?php echo $done ? 'Completed' : 'Not completed'; ?>"><?php echo htmlspecialchars($wlabel); ?></a>
+                                        <?php endforeach; ?>
+                                    </div>
                                 </td>
                             </tr>
                             <?php endforeach; ?>
+                            <tr id="interns-no-results" class="hidden">
+                                <td colspan="6" class="p-8 text-center text-gray-500">No interns match your search.</td>
+                            </tr>
                         </tbody>
                     </table>
                 </div>
@@ -163,7 +341,7 @@ $conn->close();
             <div id="tab-attendance" class="tab-panel">
             <?php if (!$attendance_table_exists): ?>
                 <div class="mb-6 p-4 bg-amber-900/30 border border-amber-600/50 rounded-xl text-amber-200">
-                    Attendance table not found. Run <code class="bg-gray-800 px-1 rounded">create_intern_attendance_table.sql</code> in your database.
+                    The official attendance table will be created automatically when you save attendance. Status below is from interns who marked start of day; you can change any status and save.
                 </div>
             <?php endif; ?>
 
@@ -216,7 +394,7 @@ $conn->close();
                                 } else {
                                     foreach ($intern_list_batch1 as $i => $intern) {
                                         $reg_id = (int)$intern['id'];
-                                        $current = isset($attendance_by_reg[$reg_id]) ? $attendance_by_reg[$reg_id] : 'present';
+                                        $current = isset($attendance_by_reg[$reg_id]) ? $attendance_by_reg[$reg_id] : 'absent';
                                         $is_present = (strtolower($current) === 'present');
                                         $batch_code = trim($intern['batch_code'] ?? '') !== '' ? $intern['batch_code'] : '—';
                                         $batch_display = 'Batch 1';
@@ -271,7 +449,7 @@ $conn->close();
                                 } else {
                                     foreach ($intern_list_batch2 as $i => $intern) {
                                         $reg_id = (int)$intern['id'];
-                                        $current = isset($attendance_by_reg[$reg_id]) ? $attendance_by_reg[$reg_id] : 'present';
+                                        $current = isset($attendance_by_reg[$reg_id]) ? $attendance_by_reg[$reg_id] : 'absent';
                                         $is_present = (strtolower($current) === 'present');
                                         $batch_code = trim($intern['batch_code'] ?? '') !== '' ? $intern['batch_code'] : '—';
                                         $batch_display = 'Batch 2';
@@ -339,6 +517,32 @@ document.addEventListener('DOMContentLoaded', function() {
     var hash = (window.location.hash || '').replace('#', '');
     if (hash === 'interns-list' || hash === 'pre-evaluation') showTab('interns-list');
     else showTab('attendance');
+
+    // Interns list search
+    var internsSearch = document.getElementById('internsSearch');
+    var internRows = document.querySelectorAll('#interns-list-tbody tr.intern-row');
+    var noResultsRow = document.getElementById('interns-no-results');
+    function filterInternsList() {
+        var q = (internsSearch && internsSearch.value) ? internsSearch.value.trim().toLowerCase() : '';
+        var visible = 0;
+        if (internRows) {
+            internRows.forEach(function(tr) {
+                if (!q) {
+                    tr.classList.remove('hidden');
+                    visible++;
+                } else {
+                    var name = (tr.getAttribute('data-name') || '').toLowerCase();
+                    var batch = (tr.getAttribute('data-batch') || '').toLowerCase();
+                    var college = (tr.getAttribute('data-college') || '').toLowerCase();
+                    var match = name.indexOf(q) !== -1 || batch.indexOf(q) !== -1 || college.indexOf(q) !== -1;
+                    tr.classList.toggle('hidden', !match);
+                    if (match) visible++;
+                }
+            });
+        }
+        if (noResultsRow) noResultsRow.classList.toggle('hidden', visible > 0);
+    }
+    if (internsSearch) internsSearch.addEventListener('input', filterInternsList);
 
     var batchTab1 = document.getElementById('batchTab1');
     var batchTab2 = document.getElementById('batchTab2');
@@ -445,7 +649,7 @@ document.addEventListener('DOMContentLoaded', function() {
             saveBtn.disabled = true;
             saveBtn.textContent = 'Saving…';
             var btnEl = saveBtn;
-            fetch('save_intern_attendance.php', { method: 'POST', body: form })
+            fetch('save_specialist_intern_attendance.php', { method: 'POST', body: form })
                 .then(function(r) { return r.json(); })
                 .then(function(data) {
                     btnEl.disabled = false;

@@ -1,5 +1,11 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
+
+// Prevent browser caching so DB changes are always reflected
+header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+header("Cache-Control: post-check=0, pre-check=0", false);
+header("Pragma: no-cache");
+header("Expires: 0");
 
 if (!isset($_SESSION['is_logged_in'])) {
     header("Location: login.html");
@@ -43,6 +49,12 @@ if ($q_pending) {
     while ($row = $q_pending->fetch_assoc()) $pending_bills[] = $row;
 }
 
+$admin_user_id = (int)($_SESSION['user_id'] ?? 0);
+$admin_has_internship_coordinator = false;
+if ($admin_user_id > 0) {
+    $ap = $conn->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . $admin_user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
+    if ($ap && $ap->num_rows > 0) $admin_has_internship_coordinator = true;
+}
 $conn->close();
 
 function fmtMoney($n) {
@@ -65,16 +77,21 @@ function fmtMoney($n) {
 </head>
 <body class="flex h-screen overflow-hidden">
 
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-gray-700">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span> Centre for Sports Science
             </div>
             <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
         </div>
-        <nav class="p-4 space-y-2 flex-1">
+        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
+            <?php if ($admin_has_internship_coordinator): ?>
+            <a href="internship_coordinator.php" class="block px-4 py-3 text-amber-400 hover:text-amber-300 hover:bg-amber-600/10 rounded-lg border border-amber-500/40 transition">🎓 Internship Coordinator</a>
+            <?php endif; ?>
             <a href="admin_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard Hub</a>
-            <a href="scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Central Scheduler</a>
+            <a href="admin_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
+            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
+            <a href="central_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Live Calendar</a>
             <a href="interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🎓 Interns</a>
             <a href="billing.php" class="block px-4 py-3 bg-green-600/20 border border-green-500/50 text-green-400 rounded-lg font-medium transition">💰 Billing</a>
         </nav>
@@ -128,19 +145,25 @@ function fmtMoney($n) {
             <div class="mt-8 bg-gray-800 border border-gray-700 p-6 rounded-2xl">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-700 pb-2 mb-3">
                     <h2 class="text-lg font-bold">Completed Bills</h2>
-                    <label class="flex items-center gap-2 text-sm text-gray-400">
-                        <span>Filter:</span>
-                        <select id="filterCompleted" class="bg-gray-700 border border-gray-600 text-white rounded-lg px-3 py-2 text-sm focus:border-green-500 outline-none">
-                            <option value="">All</option>
-                            <option value="intern">Interns</option>
-                            <option value="athlete">Athletes</option>
-                            <option value="visitor">Visitors</option>
-                        </select>
-                    </label>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <label class="flex items-center gap-2 text-sm text-gray-400">
+                            <span>Search:</span>
+                            <input type="text" id="searchCompleted" placeholder="Name, category, amount..." class="bg-gray-700 border border-gray-600 text-white rounded-lg px-3 py-2 text-sm w-48 focus:border-green-500 outline-none placeholder-gray-500">
+                        </label>
+                        <label class="flex items-center gap-2 text-sm text-gray-400">
+                            <span>Filter:</span>
+                            <select id="filterCompleted" class="bg-gray-700 border border-gray-600 text-white rounded-lg px-3 py-2 text-sm focus:border-green-500 outline-none">
+                                <option value="">All</option>
+                                <option value="intern">Interns</option>
+                                <option value="athlete">Athletes</option>
+                                <option value="visitor">Visitors</option>
+                            </select>
+                        </label>
+                    </div>
                 </div>
-                <div class="overflow-x-auto">
+                <div class="overflow-x-auto overflow-y-auto max-h-[320px] border border-gray-700/50 rounded-lg">
                     <table class="w-full text-left">
-                        <thead>
+                        <thead class="sticky top-0 bg-gray-800 z-10">
                             <tr class="text-gray-400 text-sm border-b border-gray-700">
                                 <th class="pb-3 pr-4">Name</th>
                                 <th class="pb-3 pr-4">Category</th>
@@ -181,19 +204,25 @@ function fmtMoney($n) {
             <div class="mt-8 bg-gray-800 border border-gray-700 p-6 rounded-2xl">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-700 pb-2 mb-3">
                     <h2 class="text-lg font-bold">Pending Bills</h2>
-                    <label class="flex items-center gap-2 text-sm text-gray-400">
-                        <span>Filter:</span>
-                        <select id="filterPending" class="bg-gray-700 border border-gray-600 text-white rounded-lg px-3 py-2 text-sm focus:border-green-500 outline-none">
-                            <option value="">All</option>
-                            <option value="intern">Interns</option>
-                            <option value="athlete">Athletes</option>
-                            <option value="visitor">Visitors</option>
-                        </select>
-                    </label>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <label class="flex items-center gap-2 text-sm text-gray-400">
+                            <span>Search:</span>
+                            <input type="text" id="searchPending" placeholder="Name, category, phone..." class="bg-gray-700 border border-gray-600 text-white rounded-lg px-3 py-2 text-sm w-48 focus:border-green-500 outline-none placeholder-gray-500">
+                        </label>
+                        <label class="flex items-center gap-2 text-sm text-gray-400">
+                            <span>Filter:</span>
+                            <select id="filterPending" class="bg-gray-700 border border-gray-600 text-white rounded-lg px-3 py-2 text-sm focus:border-green-500 outline-none">
+                                <option value="">All</option>
+                                <option value="intern">Interns</option>
+                                <option value="athlete">Athletes</option>
+                                <option value="visitor">Visitors</option>
+                            </select>
+                        </label>
+                    </div>
                 </div>
-                <div class="overflow-x-auto">
+                <div class="overflow-x-auto overflow-y-auto max-h-[320px] border border-gray-700/50 rounded-lg">
                     <table class="w-full text-left">
-                        <thead>
+                        <thead class="sticky top-0 bg-gray-800 z-10">
                             <tr class="text-gray-400 text-sm border-b border-gray-700">
                                 <th class="pb-3 pr-4">Name</th>
                                 <th class="pb-3 pr-4">Category</th>
@@ -439,17 +468,20 @@ function fmtMoney($n) {
 
     <script>
     (function() {
-        function filterTable(selectId, rowClass, emptyId, noMatchId) {
+        function filterTable(selectId, searchInputId, rowClass, emptyId, noMatchId) {
             var sel = document.getElementById(selectId);
-            if (!sel) return;
-            var value = (sel.value || '').toLowerCase();
+            var searchInput = searchInputId ? document.getElementById(searchInputId) : null;
+            var catValue = (sel && sel.value ? sel.value : '').toLowerCase();
+            var searchStr = (searchInput && searchInput.value ? searchInput.value : '').toLowerCase().trim();
             var rows = document.querySelectorAll('tr.' + rowClass);
-            var emptyRow = document.getElementById(emptyId);
             var noMatchRow = document.getElementById(noMatchId);
             var visible = 0;
             rows.forEach(function(tr) {
                 var cat = (tr.getAttribute('data-bill-category') || '').toLowerCase();
-                var show = !value || cat === value;
+                var catMatch = !catValue || cat === catValue;
+                var rowText = (tr.textContent || '').toLowerCase();
+                var searchMatch = !searchStr || rowText.indexOf(searchStr) !== -1;
+                var show = catMatch && searchMatch;
                 tr.style.display = show ? '' : 'none';
                 if (show) visible++;
             });
@@ -458,14 +490,16 @@ function fmtMoney($n) {
             }
         }
         function initFilters() {
+            function runCompleted() { filterTable('filterCompleted', 'searchCompleted', 'completed-row', 'completedEmpty', 'completedNoMatch'); }
+            function runPending() { filterTable('filterPending', 'searchPending', 'pending-row', 'pendingEmpty', 'pendingNoMatch'); }
             var completedSel = document.getElementById('filterCompleted');
             var pendingSel = document.getElementById('filterPending');
-            if (completedSel) {
-                completedSel.addEventListener('change', function() { filterTable('filterCompleted', 'completed-row', 'completedEmpty', 'completedNoMatch'); });
-            }
-            if (pendingSel) {
-                pendingSel.addEventListener('change', function() { filterTable('filterPending', 'pending-row', 'pendingEmpty', 'pendingNoMatch'); });
-            }
+            var searchCompleted = document.getElementById('searchCompleted');
+            var searchPending = document.getElementById('searchPending');
+            if (completedSel) completedSel.addEventListener('change', runCompleted);
+            if (searchCompleted) searchCompleted.addEventListener('input', runCompleted);
+            if (pendingSel) pendingSel.addEventListener('change', runPending);
+            if (searchPending) searchPending.addEventListener('input', runPending);
         }
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initFilters);
         else initFilters();

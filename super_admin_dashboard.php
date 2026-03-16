@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
 
 if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Super Admin') {
     header("Location: login.html");
@@ -23,25 +23,43 @@ $conn->query("CREATE TABLE IF NOT EXISTS users (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY unique_username_role (username, role)
 )");
+$cr = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'");
+if (!$cr || $cr->num_rows === 0) $conn->query("ALTER TABLE users ADD COLUMN department_id INT NULL");
 
 $success_msg = "";
 $error_msg = "";
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['create_user'])) {
     $new_username = trim($_POST['new_username'] ?? '');
     $new_password = $_POST['new_password'] ?? '';
-    $new_role = $_POST['new_role'] ?? '';
+    $new_role = trim($_POST['new_role'] ?? '');
     if (empty($new_username) || empty($new_password) || empty($new_role)) {
         $error_msg = "Please fill Username, Password, and Role.";
     } else {
         $hash = password_hash($new_password, PASSWORD_DEFAULT);
-        $stmt = $conn->prepare("INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)");
-        $stmt->bind_param("sss", $new_username, $hash, $new_role);
-        if ($stmt->execute()) {
-            $success_msg = "User '$new_username' created successfully as $new_role.";
+        $department_id = null;
+        if ($new_role === 'IT Support') {
+            $conn->query("CREATE TABLE IF NOT EXISTS departments (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
+            $dr = $conn->query("SELECT id FROM departments WHERE name = 'IT Support' LIMIT 1");
+            if ($dr && $dr->num_rows > 0) {
+                $department_id = (int)$dr->fetch_assoc()['id'];
+            } else {
+                $conn->query("INSERT INTO departments (name) VALUES ('IT Support')");
+                $department_id = (int)$conn->insert_id;
+            }
+        }
+        if ($department_id !== null) {
+            $stmt = $conn->prepare("INSERT INTO users (username, password_hash, role, department_id) VALUES (?, ?, ?, ?)");
+            $stmt->bind_param("sssi", $new_username, $hash, $new_role, $department_id);
+        } else {
+            $stmt = $conn->prepare("INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)");
+            $stmt->bind_param("sss", $new_username, $hash, $new_role);
+        }
+        if ($stmt && $stmt->execute()) {
+            $success_msg = "User '$new_username' created successfully as $new_role." . ($new_role === 'IT Support' ? ' They can log in and access the IT Control dashboard.' : '');
         } else {
             $error_msg = "Could not create user. Username may already exist for this role.";
         }
-        $stmt->close();
+        if ($stmt) $stmt->close();
     }
 }
 
@@ -77,15 +95,16 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
 </head>
 <body class="flex h-screen overflow-hidden">
 
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col">
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-gray-700">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-purple-500 text-2xl">⚡</span> Super Admin
             </div>
             <p class="text-xs text-gray-400 mt-2">Centre for Sports Science</p>
         </div>
-        <nav class="p-4 space-y-2 flex-1">
+        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <a href="super_admin_dashboard.php" class="block px-4 py-3 bg-purple-600/20 border border-purple-500/50 text-purple-400 rounded-lg font-medium transition">🏠 Dashboard</a>
+            <a href="super_admin_staff_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 Staff Attendance</a>
             <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
             <a href="central_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Live Calendar</a>
             <a href="super_admin_interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🎓 Interns</a>
@@ -93,7 +112,6 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
             <a href="super_admin_coach_colleges.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏫 Coach/Colleges</a>
             <a href="super_admin_branches.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏢 Branches</a>
             <a href="super_admin_revenue.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">💰 Revenue</a>
-            <a href="it_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">⚙ IT Control Panel</a>
         </nav>
         <div class="p-4 border-t border-gray-700">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
@@ -103,7 +121,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
     <main class="flex-1 flex flex-col overflow-hidden">
         <header class="bg-gray-800 border-b border-gray-700 p-6">
             <h1 class="text-2xl font-bold">Super Admin Dashboard</h1>
-            <p class="text-gray-400 text-sm mt-1">Create and manage user accounts for Super Admin, Admin, Specialist, and Intern roles.</p>
+            <p class="text-gray-400 text-sm mt-1">Create and manage user accounts for Super Admin, IT Support, Admin, Specialist, Intern, and other roles.</p>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
@@ -142,6 +160,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                         <select required name="new_role" class="w-full bg-gray-900 border border-gray-600 rounded-lg p-3 text-white focus:border-purple-500 outline-none">
                             <option value="">Select Role</option>
                             <option value="Super Admin">Super Admin</option>
+                            <option value="IT Support">IT Support</option>
                             <option value="Admin">Admin</option>
                             <option value="Specialist">Specialist</option>
                             <option value="Interns">Intern</option>
@@ -175,6 +194,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                                 while ($row = $users_list->fetch_assoc()) {
                                     $role_badge = "bg-gray-500/20 text-gray-400";
                                     if ($row['role'] == 'Super Admin') $role_badge = "bg-purple-500/20 text-purple-400";
+                                    if ($row['role'] == 'IT Support') $role_badge = "bg-slate-500/20 text-slate-300";
                                     if ($row['role'] == 'Admin') $role_badge = "bg-blue-500/20 text-blue-400";
                                     if ($row['role'] == 'Specialist') $role_badge = "bg-green-500/20 text-green-400";
                                     if ($row['role'] == 'Interns') $role_badge = "bg-yellow-500/20 text-yellow-400";

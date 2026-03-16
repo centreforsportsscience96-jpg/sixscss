@@ -2,7 +2,33 @@
 /**
  * Helper for internship batch period and holiday-aware working days.
  * Uses 24-day period from batch MIN(reg_date); Sundays + internship_holidays = holidays.
+ * For batch-link batches (001/MM/YY), program start is from batch_start_dates when set.
  */
+
+/**
+ * Get the effective program start date for an intern (day 1 of 24).
+ * For batch-link batches (batch_code like 001/MM/YY), uses batch_start_dates if set; else reg_date.
+ * @param mysqli $conn
+ * @param string|null $batch_code e.g. 001/03/26 or 01/ABC/03/26
+ * @param string $reg_date Y-m-d
+ * @return string Y-m-d
+ */
+function get_intern_program_start_date($conn, $batch_code, $reg_date) {
+    if (empty($batch_code) || strlen($batch_code) !== 9 || substr_count($batch_code, '/') !== 2) {
+        return $reg_date;
+    }
+    $stmt = $conn->prepare("SELECT start_date FROM batch_start_dates WHERE batch_code = ? LIMIT 1");
+    if (!$stmt) return $reg_date;
+    $stmt->bind_param("s", $batch_code);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $row = $res ? $res->fetch_assoc() : null;
+    $stmt->close();
+    if ($row && !empty($row['start_date'])) {
+        return $row['start_date'];
+    }
+    return $reg_date;
+}
 
 /**
  * Returns per-batch: period_start, period_end, holiday_dates (array), total_working_days.
@@ -76,6 +102,61 @@ function get_working_days_elapsed($reg_date, $period_end, $holiday_dates) {
         $t += 86400;
     }
     return $count;
+}
+
+/**
+ * Current intern week (1–4) based on working days elapsed since program start.
+ * Working days = exclude Sundays and dates in internship_holidays for the intern's batch.
+ * Week 1 = days 1–6, Week 2 = 7–12, Week 3 = 13–18, Week 4 = 19–24.
+ *
+ * @param mysqli $conn
+ * @param string $program_start_date Y-m-d (use get_intern_program_start_date first)
+ * @param int|null $batch_number for internship_holidays lookup (use null if no batch)
+ * @return array ['week' => 1|2|3|4, 'day_start' => int, 'day_end' => int, 'working_days_elapsed' => int]
+ */
+function getCurrentInternWeek($conn, $program_start_date, $batch_number = null) {
+    $today = date('Y-m-d');
+    if ($program_start_date > $today) {
+        return ['week' => 1, 'day_start' => 1, 'day_end' => 6, 'working_days_elapsed' => 0];
+    }
+    $holiday_dates = [];
+    $start_ts = strtotime($program_start_date);
+    $end_ts = strtotime($program_start_date . ' +60 days');
+    for ($t = $start_ts; $t <= $end_ts; $t += 86400) {
+        if ((int)date('w', $t) === 0) {
+            $holiday_dates[] = date('Y-m-d', $t);
+        }
+    }
+    if ($batch_number !== null && $batch_number > 0) {
+        $table_exists = $conn->query("SHOW TABLES LIKE 'internship_holidays'");
+        if ($table_exists && $table_exists->num_rows > 0) {
+            $stmt = $conn->prepare("SELECT holiday_date FROM internship_holidays WHERE batch_number = ? ORDER BY holiday_date");
+            $stmt->bind_param("i", $batch_number);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $holiday_dates[] = $row['holiday_date'];
+            }
+            $stmt->close();
+        }
+    }
+    $holiday_set = array_flip(array_unique($holiday_dates));
+    $working_days_elapsed = 0;
+    $t = $start_ts;
+    while ($t <= strtotime($today)) {
+        $d = date('Y-m-d', $t);
+        if (!isset($holiday_set[$d])) {
+            $working_days_elapsed++;
+        }
+        $t += 86400;
+    }
+    if ($working_days_elapsed <= 0) {
+        return ['week' => 1, 'day_start' => 1, 'day_end' => 6, 'working_days_elapsed' => 0];
+    }
+    $week = (int)min(4, ceil($working_days_elapsed / 6));
+    $day_start = ($week - 1) * 6 + 1;
+    $day_end = min($week * 6, 24);
+    return ['week' => $week, 'day_start' => $day_start, 'day_end' => $day_end, 'working_days_elapsed' => $working_days_elapsed];
 }
 
 /**

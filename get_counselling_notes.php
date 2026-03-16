@@ -1,9 +1,7 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
 header('Content-Type: application/json; charset=utf-8');
 
-<<<<<<< Updated upstream
-<<<<<<< Updated upstream
 function sendJson($data) {
     echo json_encode($data);
     exit;
@@ -16,22 +14,6 @@ if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Speciali
 $registration_id = (int)($_REQUEST['registration_id'] ?? 0);
 if ($registration_id <= 0) {
     sendJson(['ok' => false, 'message' => 'Invalid registration']);
-=======
-=======
->>>>>>> Stashed changes
-if (!isset($_SESSION['is_logged_in'])) {
-    echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
-    exit;
-}
-
-$registration_id = (int) ($_GET['registration_id'] ?? $_POST['registration_id'] ?? 0);
-if ($registration_id <= 0) {
-    echo json_encode(['ok' => false, 'message' => 'Invalid registration_id']);
-    exit;
-<<<<<<< Updated upstream
->>>>>>> Stashed changes
-=======
->>>>>>> Stashed changes
 }
 
 $servername = "localhost";
@@ -40,8 +22,6 @@ $password = "CSSsixs@123";
 $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
-<<<<<<< Updated upstream
-<<<<<<< Updated upstream
     sendJson(['ok' => false, 'message' => 'Database error']);
 }
 
@@ -110,77 +90,3 @@ $note_date = $latest ? $latest['note_date'] : '';
 $note_text = $latest ? ($latest['note_text'] ?? '') : '';
 $refer_to_department = $latest ? ($latest['refer_to_department'] ?? '') : '';
 sendJson(['ok' => true, 'note_date' => $note_date, 'note_text' => $note_text, 'refer_to_department' => $refer_to_department, 'notes' => $notes]);
-=======
-=======
->>>>>>> Stashed changes
-    echo json_encode(['ok' => false, 'message' => 'Database error']);
-    exit;
-}
-
-// Case details from registrations
-$stmt = $conn->prepare("SELECT id, full_name, category, phone, email, visit_purpose, sport_type, reg_date, counselling_status, counsellor_staff_id FROM registrations WHERE id = ?");
-$stmt->bind_param("i", $registration_id);
-$stmt->execute();
-$res = $stmt->get_result();
-$case_row = $res ? $res->fetch_assoc() : null;
-$stmt->close();
-
-if (!$case_row) {
-    $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'Registration not found']);
-    exit;
-}
-
-// Counsellor name if assigned
-$counsellor_name = null;
-if (!empty($case_row['counsellor_staff_id'])) {
-    $s = $conn->prepare("SELECT full_name FROM staff WHERE staff_id = ?");
-    $s->bind_param("i", $case_row['counsellor_staff_id']);
-    $s->execute();
-    $sr = $s->get_result();
-    if ($sr && $row = $sr->fetch_assoc()) {
-        $counsellor_name = $row['full_name'];
-    }
-    $s->close();
-}
-
-// Counselling notes
-$notes = [];
-$cn_check = $conn->query("SHOW TABLES LIKE 'counselling_notes'");
-if ($cn_check && $cn_check->num_rows > 0) {
-    $stmt = $conn->prepare("SELECT id, note_date, note_text, created_at FROM counselling_notes WHERE registration_id = ? ORDER BY note_date DESC, created_at DESC");
-    $stmt->bind_param("i", $registration_id);
-    $stmt->execute();
-    $notes_res = $stmt->get_result();
-    while ($row = $notes_res->fetch_assoc()) {
-        $notes[] = [
-            'note_date' => $row['note_date'],
-            'note_text' => $row['note_text'] ?? '',
-            'created_at' => $row['created_at'],
-        ];
-    }
-    $stmt->close();
-}
-
-$conn->close();
-
-echo json_encode([
-    'ok' => true,
-    'case' => [
-        'id' => (int) $case_row['id'],
-        'full_name' => $case_row['full_name'],
-        'category' => $case_row['category'],
-        'phone' => $case_row['phone'],
-        'email' => $case_row['email'],
-        'visit_purpose' => $case_row['visit_purpose'],
-        'sport_type' => $case_row['sport_type'],
-        'reg_date' => $case_row['reg_date'],
-        'counselling_status' => $case_row['counselling_status'],
-        'counsellor_name' => $counsellor_name,
-    ],
-    'notes' => $notes,
-]);
-<<<<<<< Updated upstream
->>>>>>> Stashed changes
-=======
->>>>>>> Stashed changes

@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
 // ADD THIS: Set PHP to use Indian Standard Time
 date_default_timezone_set('Asia/Kolkata'); 
 
@@ -82,14 +82,14 @@ if (!$check_log || $check_log->num_rows === 0) {
     )");
 }
 
-// Ensure specialist_attendance table exists
+// Ensure specialist_attendance table exists and start_type ENUM includes 'leave'
 $check = $conn->query("SHOW TABLES LIKE 'specialist_attendance'");
 if (!$check || $check->num_rows === 0) {
     $create = "CREATE TABLE specialist_attendance (
         id INT AUTO_INCREMENT PRIMARY KEY,
         user_id INT NOT NULL,
         attendance_date DATE NOT NULL,
-        start_type ENUM('in_office', 'out_of_office') NOT NULL,
+        start_type ENUM('in_office', 'out_of_office', 'leave') NOT NULL,
         start_ts DATETIME NOT NULL,
         location VARCHAR(255) NULL,
         reason TEXT NULL,
@@ -104,12 +104,57 @@ if (!$check || $check->num_rows === 0) {
         $conn->close();
         sendJson(['ok' => false, 'message' => 'Could not create specialist_attendance table']);
     }
+} else {
+    $col = $conn->query("SHOW COLUMNS FROM specialist_attendance WHERE Field = 'start_type'");
+    if ($col && $col->num_rows > 0) {
+        $row = $col->fetch_assoc();
+        if (stripos($row['Type'] ?? '', "'leave'") === false) {
+            $conn->query("ALTER TABLE specialist_attendance MODIFY start_type ENUM('in_office', 'out_of_office', 'leave') NOT NULL");
+        }
+    }
+}
+
+// Ensure staff_attendance exists for Super Admin view (sync on start/end)
+$check_staff = $conn->query("SHOW TABLES LIKE 'staff_attendance'");
+if (!$check_staff || $check_staff->num_rows === 0) {
+    $conn->query("CREATE TABLE staff_attendance (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        role VARCHAR(50) NOT NULL,
+        attendance_date DATE NOT NULL,
+        start_ts DATETIME NULL,
+        end_ts DATETIME NULL,
+        status ENUM('Present','Absent','On Leave') NOT NULL DEFAULT 'Present',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY unique_user_date (user_id, attendance_date),
+        KEY idx_date (attendance_date),
+        KEY idx_role (role)
+    )");
 }
 
 // All timestamps use server system time (not client); computed at request time
 $today = date('Y-m-d');
 
 if ($action === 'start') {
+    require_once __DIR__ . '/attendance_rules_config.php';
+    $time_config = get_attendance_time_config($conn);
+    $open_minutes = $time_config['open_minutes'];
+    $close_minutes = $time_config['close_minutes'];
+    $open_display = $time_config['open_display'];
+    $close_display = $time_config['close_display'];
+    $hour = (int)date('G');
+    $min = (int)date('i');
+    $current_minutes = $hour * 60 + $min;
+    if ($current_minutes < $open_minutes) {
+        $conn->close();
+        sendJson(['ok' => false, 'message' => 'Attendance marking opens at ' . $open_display . '.']);
+    }
+    if ($current_minutes > $close_minutes) {
+        $conn->close();
+        sendJson(['ok' => false, 'message' => 'You failed to mark attendance before ' . $close_display . '. You have been marked Absent for today.']);
+    }
+
     $now = date('Y-m-d H:i:s');
     // One start per day: if row exists for today, reject
     $exists = $conn->prepare("SELECT id FROM specialist_attendance WHERE user_id = ? AND attendance_date = ?");
@@ -124,15 +169,19 @@ if ($action === 'start') {
     $exists->close();
 
     $start_type = strtolower(trim($_POST['start_type'] ?? ''));
-    if (!in_array($start_type, ['in_office', 'out_of_office'], true)) {
+    if (!in_array($start_type, ['in_office', 'out_of_office', 'leave'], true)) {
         $conn->close();
-        sendJson(['ok' => false, 'message' => 'Please select In Office or Out of Office.']);
+        sendJson(['ok' => false, 'message' => 'Please select In Office, Out of Office, or Leave.']);
     }
 
     $location = trim($_POST['location'] ?? '');
     $reason = trim($_POST['reason'] ?? '');
     if ($start_type === 'in_office') {
         $reason = ''; // Reason does not apply to In Office
+    }
+    if ($start_type === 'leave') {
+        $location = '';
+        $reason = '';
     }
     if ($start_type === 'in_office' && $location === '') {
         $conn->close();
@@ -155,15 +204,24 @@ if ($action === 'start') {
         sendJson(['ok' => false, 'message' => 'Failed to save attendance.']);
     }
     $ins->close();
-    $log_action = $start_type === 'in_office' ? 'start_in_office' : 'start_out_of_office';
+    $log_action = $start_type === 'in_office' ? 'start_in_office' : ($start_type === 'leave' ? 'start_leave' : 'start_out_of_office');
     $log_ins = $conn->prepare("INSERT INTO specialist_attendance_log (user_id, attendance_date, logged_at, action, location, reason) VALUES (?, ?, ?, ?, ?, ?)");
     $log_ins->bind_param("isssss", $user_id, $today, $now, $log_action, $location, $reason);
     $log_ins->execute();
     $log_ins->close();
+    // Sync to staff_attendance for Super Admin view
+    $staff_status = ($start_type === 'leave') ? 'On Leave' : 'Present';
+    $ins_staff = $conn->prepare("INSERT INTO staff_attendance (user_id, role, attendance_date, start_ts, end_ts, status) VALUES (?, 'Specialist', ?, ?, NULL, ?) ON DUPLICATE KEY UPDATE start_ts = VALUES(start_ts), end_ts = NULL, status = VALUES(status), updated_at = NOW()");
+    if ($ins_staff) {
+        $ins_staff->bind_param("isss", $user_id, $today, $now, $staff_status);
+        $ins_staff->execute();
+        $ins_staff->close();
+    }
     $conn->close();
+    $msg = $start_type === 'in_office' ? 'You are marked In Office. You will appear as available for booking.' : ($start_type === 'leave' ? 'Leave recorded.' : 'Out of Office recorded.');
     sendJson([
         'ok' => true,
-        'message' => $start_type === 'in_office' ? 'You are marked In Office. You will appear as available for booking.' : 'Out of Office recorded.',
+        'message' => $msg,
         'start_ts' => $now,
         'start_type' => $start_type
     ]);
@@ -254,5 +312,12 @@ $log_ins = $conn->prepare("INSERT INTO specialist_attendance_log (user_id, atten
 $log_ins->bind_param("iss", $user_id, $today, $now);
 $log_ins->execute();
 $log_ins->close();
+// Sync end_ts to staff_attendance
+$upd_staff = $conn->prepare("UPDATE staff_attendance SET end_ts = ?, updated_at = NOW() WHERE user_id = ? AND attendance_date = ? AND role = 'Specialist'");
+if ($upd_staff) {
+    $upd_staff->bind_param("sis", $now, $user_id, $today);
+    $upd_staff->execute();
+    $upd_staff->close();
+}
 $conn->close();
 sendJson(['ok' => true, 'message' => 'End of Day recorded.', 'end_ts' => $now]);

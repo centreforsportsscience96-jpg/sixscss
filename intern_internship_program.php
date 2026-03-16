@@ -1,0 +1,225 @@
+<?php
+ini_set('display_errors', 1);
+error_reporting(E_ALL);
+require_once __DIR__ . '/includes/session_init.php';
+
+if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Interns') {
+    header("Location: login.html");
+    exit;
+}
+
+$today = date('Y-m-d');
+if (($_SESSION['intern_attendance_visited_date'] ?? '') !== $today) {
+    header("Location: intern_attendance.php");
+    exit;
+}
+
+$reg_id = (int)($_SESSION['registration_id'] ?? 0);
+if ($reg_id <= 0) {
+    header("Location: intern_dashboard.php");
+    exit;
+}
+
+$pre_eval_submitted = false;
+$weekly_scores = []; // [weekNum][type] => ['id' => int, 'final_score' => string|float]
+$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+if (!$conn->connect_error) {
+    $pre_eval_exists = $conn->query("SHOW TABLES LIKE 'intern_pre_evaluation'");
+    if ($pre_eval_exists && $pre_eval_exists->num_rows > 0) {
+        $chk = $conn->prepare("SELECT 1 FROM intern_pre_evaluation WHERE registration_id = ?");
+        if ($chk) {
+            $chk->bind_param("i", $reg_id);
+            $chk->execute();
+            $pre_eval_submitted = ($chk->get_result()->num_rows > 0);
+            $chk->close();
+        }
+    }
+    $tables = [
+        'sports_science' => 'specialist_sports_science_weekly_eval',
+        'sports_physio'   => 'specialist_sports_physio_weekly_eval',
+        'clinical_physio' => 'specialist_clinical_physio_weekly_eval',
+        'snc'             => 'specialist_snc_weekly_eval',
+    ];
+    for ($w = 1; $w <= 4; $w++) {
+        $weekly_scores[$w] = [];
+        $week_cond = " (week_number = ? OR week_number = ?) ";
+        foreach ($tables as $type => $tbl) {
+            $exists = $conn->query("SHOW TABLES LIKE '" . $conn->real_escape_string($tbl) . "'");
+            if (!$exists || $exists->num_rows === 0) {
+                continue;
+            }
+            $stmt = $conn->prepare("SELECT id, final_score FROM `{$tbl}` WHERE registration_id = ? AND " . $week_cond . " ORDER BY created_at DESC LIMIT 1");
+            if (!$stmt) {
+                continue;
+            }
+            $wn = (string)$w;
+            $week_label = "Week {$w}";
+            $stmt->bind_param("iss", $reg_id, $wn, $week_label);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            if ($res && $row = $res->fetch_assoc()) {
+                $weekly_scores[$w][$type] = ['id' => (int)$row['id'], 'final_score' => $row['final_score'] !== null ? $row['final_score'] : '—'];
+            }
+            $stmt->close();
+        }
+    }
+    $conn->close();
+}
+
+$schedule = [
+    'Week 1 - Foundations' => [
+        'Day 1' => 'Orientation to Staff, Physio, Sports Science, Rules and regulations',
+        'Day 2' => 'Intro to Sports PT, Sports Psychology, SnC',
+        'Day 3' => 'Intro to Sports Biomechanics, Physiotherapy Assessment',
+        'Day 4' => 'Physiotherapy Assessments with technology - Balance, flexibility, kinetisense',
+        'Day 5' => 'Psychology evaluation + physiotherapy cont',
+        'Day 6' => 'On field Assessment + Mentor Evaluation + Case demo/Presentation',
+    ],
+    'Week 2 - Assessments' => [
+        'Day 1' => 'Motion Capture, On field Assessmnet',
+        'Day 2' => 'FMS, Isometric Dynamometry, Fundamental SnC Movements',
+        'Day 3' => 'Special Tests, Anthropometry, Rep Max tetsing',
+        'Day 4' => 'Special tests 2, Isokinetic Dynamometry, on field injury management',
+        'Day 5' => 'Manual therapy, exercise programming',
+        'Day 6' => 'Playing a throwing sport, Discussion on the sport, mentor evaluation',
+    ],
+    'Week 3 - Management' => [
+        'Day 1' => 'Adjunct Management strategies, Management framework, Strength training',
+        'Day 2' => 'Adjunct Management strategies, Load monitoring',
+        'Day 3' => 'Testing and Reporting, Improving Mobility, Improving speed and agility',
+        'Day 4' => 'Improving power, Return to Sport, Psychology devices',
+        'Day 5' => 'Research, Bioenergetics, Manual Therapy',
+        'Day 6' => 'Playing a track sport, Discussion on the sport, mentor evaluation',
+    ],
+    'Week 4 - Integration' => [
+        'Day 1' => 'Coach and parent perspective of athlete, soft skills',
+        'Day 2' => 'Data Science, Psychology in physio',
+        'Day 3' => 'Case studies - Biomechanics, psychology, physio, SnC',
+        'Day 4' => 'Sports Nutrition, Sports Medicine',
+        'Day 5' => 'Testing fitness',
+        'Day 6' => 'Mentor evaluation, post internship evaluation, certificate distribution, feedback collection',
+    ],
+];
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Internship Program | Intern</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0f172a; color: white; font-family: sans-serif; }
+        ::-webkit-scrollbar { height: 8px; width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+
+    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
+        <div class="p-6 border-b border-gray-700">
+            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
+                <span class="text-blue-500 text-2xl">⚡</span> CSS
+            </div>
+            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-yellow-400 font-bold">Intern</span></p>
+        </div>
+        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
+            <a href="intern_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard</a>
+            <a href="intern_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
+            <a href="intern_internship_program.php" class="block px-4 py-3 bg-yellow-600/20 border border-yellow-500/50 text-yellow-400 rounded-lg font-medium transition">📅 Internship Program</a>
+        </nav>
+        <div class="p-4 border-t border-gray-700">
+            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col overflow-hidden">
+        <header class="bg-gray-800 border-b border-gray-700 p-4 flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <span class="text-blue-500 text-2xl">⚡</span>
+                <span class="font-bold">Centre for Sports Science</span>
+            </div>
+            <a href="intern_dashboard.php" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition text-sm">← Back to Dashboard</a>
+        </header>
+
+        <div class="flex-1 overflow-y-auto p-6 md:p-8 max-w-4xl">
+            <div class="mb-6">
+                <h1 class="text-2xl font-bold text-white">Internship Program</h1>
+                <p class="text-gray-400 text-sm mt-1">4-week schedule: Foundations, Assessments, Management, Integration</p>
+            </div>
+
+            <!-- Pre-evaluation (part of Internship Program) -->
+            <div class="mb-8 bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden">
+                <h2 class="text-lg font-bold text-yellow-400 bg-gray-900/80 border-b border-gray-700 px-6 py-4">Pre-Evaluation</h2>
+                <div class="p-6">
+                    <p class="text-gray-300 text-sm mb-4">Complete your pre-internship evaluation before or during the program. You can submit only once.</p>
+                    <?php if ($pre_eval_submitted): ?>
+                        <p class="text-green-400 font-medium mb-2">✓ Submitted</p>
+                        <a href="intern_pre_evaluation.php" class="inline-block text-yellow-400 hover:text-yellow-300 text-sm">View / Review pre-evaluation →</a>
+                    <?php else: ?>
+                        <a href="intern_pre_evaluation.php" class="inline-block px-4 py-2 bg-yellow-600 hover:bg-yellow-500 text-gray-900 font-medium rounded-lg transition">Go to Pre-Evaluation</a>
+                    <?php endif; ?>
+                </div>
+            </div>
+
+            <div class="space-y-8">
+                <?php $week_num = 1; foreach ($schedule as $weekTitle => $days): ?>
+                <div class="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden">
+                    <h2 class="text-lg font-bold text-yellow-400 bg-gray-900/80 border-b border-gray-700 px-6 py-4"><?php echo htmlspecialchars($weekTitle); ?></h2>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead>
+                                <tr class="bg-gray-900/50 text-gray-400 uppercase tracking-wider text-xs">
+                                    <th class="p-3 font-medium w-24">Day</th>
+                                    <th class="p-3 font-medium">Activity</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-700">
+                                <?php foreach ($days as $day => $activity): ?>
+                                <tr class="hover:bg-gray-700/30">
+                                    <td class="p-3 font-medium text-gray-300 whitespace-nowrap"><?php echo htmlspecialchars($day); ?></td>
+                                    <td class="p-3 text-gray-300"><?php echo htmlspecialchars($activity); ?></td>
+                                </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                    <!-- Weekly Evaluation score: show only when at least one assessment is completed for this week -->
+                    <?php
+                    $eval_type_labels = [
+                        'sports_science'   => 'Weekly Assessment – Sports Science',
+                        'sports_physio'    => 'Weekly Assessment – Sports Physiotherapy',
+                        'clinical_physio' => 'Weekly Assessment – Clinical Physiotherapy',
+                        'snc'             => 'Weekly Assessment – Strength and Conditioning',
+                    ];
+                    $w_scores = $weekly_scores[$week_num] ?? [];
+                    $completed_for_week = [];
+                    foreach ($w_scores as $type => $rec) {
+                        if (!empty($rec['id']) && isset($rec['final_score'])) {
+                            $completed_for_week[$type] = ['id' => (int)$rec['id'], 'final_score' => $rec['final_score'], 'label' => $eval_type_labels[$type] ?? $type];
+                        }
+                    }
+                    if (!empty($completed_for_week)):
+                    ?>
+                    <div class="border-t border-gray-700 bg-gray-900/50 px-6 py-4">
+                        <h3 class="text-sm font-bold text-gray-300 uppercase tracking-wider mb-3">Weekly Evaluation score</h3>
+                        <div class="grid gap-2 text-sm">
+                            <?php foreach ($completed_for_week as $type => $item): ?>
+                            <div class="flex items-center justify-between py-1.5 border-b border-gray-700/50 last:border-0">
+                                <span class="text-gray-400"><?php echo htmlspecialchars($item['label']); ?></span>
+                                <a href="intern_weekly_evaluation_view.php?type=<?php echo htmlspecialchars($type); ?>&id=<?php echo (int)$item['id']; ?>" class="text-yellow-400 hover:text-yellow-300 font-medium"><?php echo htmlspecialchars($item['final_score']); ?> →</a>
+                            </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                    <?php endif; ?>
+                </div>
+                <?php $week_num++; endforeach; ?>
+            </div>
+        </div>
+    </main>
+<?php include __DIR__ . '/includes/intern_faq_modal.php'; ?>
+<?php include __DIR__ . '/includes/intern_rules_modal.php'; ?>
+</body>
+</html>

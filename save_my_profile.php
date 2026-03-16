@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
 header('Content-Type: application/json; charset=utf-8');
 
 function sendJson($data) {
@@ -124,12 +124,19 @@ if (!$st->execute()) {
 }
 $st->close();
 
-if ($role === 'Interns' && $reg_id > 0 && ($full_name !== '' || $phone !== '' || $dob !== null || $gender !== '' || $address !== '')) {
-    $upd = $conn->prepare("UPDATE registrations SET full_name=?, phone=?, dob=?, gender=?, address=? WHERE id=? AND LOWER(TRIM(COALESCE(category,'')))='intern'");
+if ($role === 'Interns' && $reg_id > 0) {
+    $college = trim($_POST['college'] ?? '');
+    $course_type = trim($_POST['course_type'] ?? '');
+    $degree_year = trim($_POST['degree_year'] ?? '');
+    $state = trim($_POST['state'] ?? '');
+    $postal_code = trim($_POST['postal_code'] ?? '');
     $rdob = $dob !== null ? $dob : '';
-    $upd->bind_param("sssssi", $full_name, $phone, $rdob, $gender, $address, $reg_id);
-    $upd->execute();
-    $upd->close();
+    $upd = $conn->prepare("UPDATE registrations SET full_name=?, phone=?, dob=?, gender=?, address=?, college=?, course_type=?, degree_year=?, state=?, postal_code=? WHERE id=? AND LOWER(TRIM(COALESCE(category,'')))='intern'");
+    if ($upd) {
+        $upd->bind_param("ssssssssssi", $full_name, $phone, $rdob, $gender, $address, $college, $course_type, $degree_year, $state, $postal_code, $reg_id);
+        $upd->execute();
+        $upd->close();
+    }
 }
 
 $conn->close();

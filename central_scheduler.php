@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
 if (!isset($_SESSION['is_logged_in'])) {
     header("Location: login.html");
     exit;
@@ -45,12 +45,12 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
 </head>
 <body class="flex h-screen overflow-hidden">
 
-    <aside class="w-56 bg-slate-900 border-r border-slate-700 flex flex-col flex-shrink-0 hidden md:flex">
+    <aside class="w-56 bg-slate-900 border-r border-slate-700 flex flex-col flex-shrink-0 min-h-0 overflow-hidden hidden md:flex">
         <div class="p-4 border-b border-slate-700">
             <div class="font-bold text-slate-100 flex items-center gap-2"><span class="text-blue-400">📅</span> Live Calendar</div>
             <p class="text-xs text-slate-500 mt-1"><?php echo htmlspecialchars($active_role); ?></p>
         </div>
-        <div class="p-3 space-y-3 flex-1 overflow-y-auto">
+        <div class="p-3 space-y-3 flex-1 min-h-0 overflow-y-auto">
             <div>
                 <label class="block text-xs font-medium text-slate-400 uppercase tracking-wider mb-2">Department</label>
                 <select id="filterDepartment" class="w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-slate-200 text-sm focus:ring-2 focus:ring-blue-500 outline-none">

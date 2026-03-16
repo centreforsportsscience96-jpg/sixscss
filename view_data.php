@@ -1,5 +1,5 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/session_init.php';
 
 // 1. Security Check: Kick them out if they didn't log in
 if (!isset($_SESSION['is_admin'])) {
