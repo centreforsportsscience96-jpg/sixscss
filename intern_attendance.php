@@ -200,7 +200,6 @@ $can_mark_start = $today_record === null && $window_open;
                         <div class="flex flex-wrap gap-3">
                             <button type="button" id="btnInOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-green-600/20 border-green-500 text-green-400 hover:bg-green-600/40">In Office</button>
                             <button type="button" id="btnOutOfOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-amber-600/20 border-amber-500 text-amber-400 hover:bg-amber-600/40">Out of Office</button>
-                            <button type="button" id="btnLeave" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-red-600/20 border-red-500 text-red-400 hover:bg-red-600/40">Leave</button>
                         </div>
                         <div id="inOfficeFields" class="hidden space-y-3 pt-2 border-t border-gray-700">
                             <div>
@@ -335,7 +334,6 @@ $can_mark_start = $today_record === null && $window_open;
     var startTypeInput = document.getElementById('startType');
     var btnInOffice = document.getElementById('btnInOffice');
     var btnOutOfOffice = document.getElementById('btnOutOfOffice');
-    var btnLeave = document.getElementById('btnLeave');
     var inOfficeFields = document.getElementById('inOfficeFields');
     var outOfOfficeFields = document.getElementById('outOfOfficeFields');
     var submitStartWrap = document.getElementById('submitStartWrap');
@@ -370,15 +368,9 @@ $can_mark_start = $today_record === null && $window_open;
         if (outOfOfficeFields) outOfOfficeFields.classList.remove('hidden');
         if (submitStartWrap) submitStartWrap.classList.remove('hidden');
     });
-    if (btnLeave) btnLeave.addEventListener('click', function() {
-        if (startTypeInput) startTypeInput.value = 'leave';
-        if (inOfficeFields) inOfficeFields.classList.add('hidden');
-        if (outOfOfficeFields) outOfOfficeFields.classList.add('hidden');
-        if (submitStartWrap) submitStartWrap.classList.remove('hidden');
-    });
     if (btnSubmitStart) btnSubmitStart.addEventListener('click', function() {
         var startType = startTypeInput ? startTypeInput.value : '';
-        if (startType !== 'in_office' && startType !== 'out_of_office' && startType !== 'leave') { showMessage('Please select In Office, Out of Office, or Leave.', true); return; }
+        if (startType !== 'in_office' && startType !== 'out_of_office') { showMessage('Please select In Office or Out of Office.', true); return; }
         var location = '';
         if (startType === 'in_office') {
             var locVal = locationSelectInOffice ? locationSelectInOffice.value : '';

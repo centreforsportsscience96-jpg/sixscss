@@ -167,9 +167,6 @@ $active_role = 'Specialist';
                             <button type="button" id="btnOutOfOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-amber-600/20 border-amber-500 text-amber-400 hover:bg-amber-600/40">
                                 Out of Office
                             </button>
-                            <button type="button" id="btnLeave" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-red-600/20 border-red-500 text-red-400 hover:bg-red-600/40">
-                                Leave
-                            </button>
                         </div>
                         <div id="inOfficeFields" class="hidden space-y-3 pt-2 border-t border-gray-700">
                             <div>
@@ -325,7 +322,6 @@ $active_role = 'Specialist';
     var startTypeInput = document.getElementById('startType');
     var btnInOffice = document.getElementById('btnInOffice');
     var btnOutOfOffice = document.getElementById('btnOutOfOffice');
-    var btnLeave = document.getElementById('btnLeave');
     var outOfOfficeFields = document.getElementById('outOfOfficeFields');
     var submitStartWrap = document.getElementById('submitStartWrap');
     var btnSubmitStart = document.getElementById('btnSubmitStart');
@@ -366,7 +362,6 @@ $active_role = 'Specialist';
             if (submitStartWrap) submitStartWrap.classList.remove('hidden');
             btnInOffice.classList.add('bg-green-600/40', 'border-green-400');
             if (btnOutOfOffice) btnOutOfOffice.classList.remove('bg-amber-600/40', 'border-amber-400');
-            if (btnLeave) btnLeave.classList.remove('bg-red-600/40', 'border-red-400');
         });
     }
     if (btnOutOfOffice) {
@@ -378,26 +373,13 @@ $active_role = 'Specialist';
             if (submitStartWrap) submitStartWrap.classList.remove('hidden');
             btnOutOfOffice.classList.add('bg-amber-600/40', 'border-amber-400');
             if (btnInOffice) btnInOffice.classList.remove('bg-green-600/40', 'border-green-400');
-            if (btnLeave) btnLeave.classList.remove('bg-red-600/40', 'border-red-400');
-        });
-    }
-    if (btnLeave) {
-        btnLeave.addEventListener('click', function() {
-            hideMessage();
-            startTypeInput.value = 'leave';
-            if (inOfficeFields) inOfficeFields.classList.add('hidden');
-            if (outOfOfficeFields) outOfOfficeFields.classList.add('hidden');
-            if (submitStartWrap) submitStartWrap.classList.remove('hidden');
-            btnLeave.classList.add('bg-red-600/40', 'border-red-400');
-            if (btnInOffice) btnInOffice.classList.remove('bg-green-600/40', 'border-green-400');
-            if (btnOutOfOffice) btnOutOfOffice.classList.remove('bg-amber-600/40', 'border-amber-400');
         });
     }
     if (btnSubmitStart) {
         btnSubmitStart.addEventListener('click', function() {
             var startType = startTypeInput ? startTypeInput.value : '';
-            if (startType !== 'in_office' && startType !== 'out_of_office' && startType !== 'leave') {
-                showMessage('Please select In Office, Out of Office, or Leave.', true);
+            if (startType !== 'in_office' && startType !== 'out_of_office') {
+                showMessage('Please select In Office or Out of Office.', true);
                 return;
             }
             var location = '';
@@ -429,7 +411,7 @@ $active_role = 'Specialist';
                 showMessage('Reason is required when marking Out of Office.', true);
                 return;
             }
-            if (startType === 'in_office' || startType === 'leave') reason = '';
+            if (startType === 'in_office') reason = '';
             var fd = new FormData();
             fd.append('action', 'start');
             fd.append('start_type', startType);
