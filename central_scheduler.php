@@ -89,7 +89,13 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
             <button type="button" id="btnNewBooking" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium rounded-lg transition">+ New Booking</button>
         </header>
 
-        <div class="flex-1 overflow-hidden p-4">
+        <div class="flex-1 overflow-hidden p-4 space-y-3">
+            <div class="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                <span class="font-semibold mr-1">Legend:</span>
+                <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-[#2563eb]"></span>Scheduled</span>
+                <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-[#4b5563]"></span>Completed</span>
+                <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-[#dc2626]"></span>No-show</span>
+            </div>
             <div id="calendar" class="h-full min-h-[600px] bg-slate-800 rounded-xl border border-slate-700 p-2"></div>
         </div>
     </main>
@@ -346,10 +352,19 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
             el.addEventListener('click', function(e) { e.preventDefault(); closeBookingModal(); });
         });
 
-        window.openEmrModal = function(regId, startStr) {
+        window.openEmrModal = function(regId, startStr, serviceType, status, eventType) {
             document.getElementById('emrContent').innerHTML = '<p class="text-slate-500">Loading…</p>';
             document.getElementById('emrModal').classList.remove('hidden');
-            document.getElementById('emrOpenNotes').href = 'view_profile.php?id=' + regId;
+            var notesBtn = document.getElementById('emrOpenNotes');
+            var sType = (serviceType || '').toString().toLowerCase();
+            var isCounselling = sType.indexOf('counselling') !== -1 || (eventType || '').toString().toLowerCase() === 'counselling';
+            if (isCounselling) {
+                notesBtn.textContent = 'Open Counselling notes';
+                notesBtn.href = 'counselling_notes_view.php?registration_id=' + regId;
+            } else {
+                notesBtn.textContent = 'Open Medical Record / Notes';
+                notesBtn.href = 'view_profile.php?id=' + regId;
+            }
             fetch('get_athlete_info.php?registration_id=' + regId)
                 .then(function(r) { return r.json(); })
                 .then(function(data) {
@@ -364,8 +379,6 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                             if (data.package.snc_total > 0) html += '<p class="text-slate-400 text-xs">S&C: ' + data.package.snc_remaining + '/' + data.package.snc_total + ' left</p>';
                             if (data.package.psych_total > 0) html += '<p class="text-slate-400 text-xs">Psych: ' + data.package.psych_remaining + '/' + data.package.psych_total + ' left</p>';
                             html += '</div>';
-                        } else {
-                            html += '<p class="text-slate-500 text-sm mt-2">No active package</p>';
                         }
                     } else {
                         html = '<p class="text-slate-500">Could not load athlete info.</p>';
@@ -397,8 +410,9 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                 },
                 eventClick: function(arg) {
                     arg.jsEvent.preventDefault();
-                    var regId = arg.event.extendedProps && arg.event.extendedProps.registrationId;
-                    if (regId) openEmrModal(regId, arg.event.startStr);
+                    var ep = arg.event.extendedProps || {};
+                    var regId = ep.registrationId;
+                    if (regId) openEmrModal(regId, arg.event.startStr, ep.serviceType || '', ep.status || '', ep.type || '');
                 },
                 dateClick: function(arg) {
                     var s = arg.dateStr;

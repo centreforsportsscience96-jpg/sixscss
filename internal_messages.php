@@ -85,6 +85,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 te
                 <a href="it_attendance.php" class="<?php echo $nav_link_class; ?>">📅 Attendance</a>
                 <a href="it_my_attendance.php" class="<?php echo $nav_link_class; ?>">📋 My Attendance</a>
                 <a href="it_interns.php" class="<?php echo $nav_link_class; ?>">🎓 Interns</a>
+                <a href="it_athlete_visitors.php" class="<?php echo $nav_link_class; ?>">🏃 Athlete / Visitors</a>
                 <a href="it_dashboard.php" class="<?php echo $nav_link_class; ?>">👥 User &amp; Access</a>
                 <a href="it_dashboard.php" class="<?php echo $nav_link_class; ?>">📋 System Logs</a>
                 <a href="it_dashboard.php" class="<?php echo $nav_link_class; ?>">📦 Master Data</a>

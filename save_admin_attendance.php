@@ -96,15 +96,7 @@ $min = (int)date('i');
 $current_minutes = $hour * 60 + $min;
 
 if ($action === 'start') {
-    if ($current_minutes < $open_minutes) {
-        $conn->close();
-        sendJson(['ok' => false, 'message' => 'Attendance marking opens at ' . $open_display . '.']);
-    }
-    if ($current_minutes > $close_minutes) {
-        $conn->close();
-        sendJson(['ok' => false, 'message' => 'You failed to mark attendance before ' . $close_display . '. You have been marked Absent for today.']);
-    }
-
+    // For frontdesk/Admin, do NOT enforce the 2:30 PM absent rule; they can mark start any time
     $exists = $conn->prepare("SELECT id FROM staff_attendance WHERE user_id = ? AND attendance_date = ?");
     $exists->bind_param("is", $user_id, $today);
     $exists->execute();

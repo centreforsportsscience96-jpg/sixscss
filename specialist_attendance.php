@@ -80,16 +80,11 @@ $close_minutes = $attendance_config['close_minutes'];
 $open_display = $attendance_config['open_display'];
 $close_display = $attendance_config['close_display'];
 
-// Strict time rules (server time Asia/Kolkata)
-$hour = (int)date('G');
-$min = (int)date('i');
-$current_minutes = $hour * 60 + $min;
-$before_open = $current_minutes < $open_minutes;
-$window_open = $current_minutes >= $open_minutes && $current_minutes <= $close_minutes;
-$after_close = $current_minutes > $close_minutes;
-$show_start_ui = $today_record === null && ($window_open || $before_open);
-$show_locked_absent = $today_record === null && $after_close;
-$can_mark_start = $today_record === null && $window_open;
+// For specialists, do NOT enforce the 2:30 PM / closing-time absence rule.
+// They can mark attendance any time during the day as long as no record exists yet.
+$show_start_ui = $today_record === null;
+$show_locked_absent = false;
+$can_mark_start = $today_record === null;
 
 $active_role = 'Specialist';
 ?>
@@ -144,21 +139,11 @@ $active_role = 'Specialist';
 
             <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
 
-            <?php if ($show_locked_absent): ?>
-                <div class="bg-red-900/20 border border-red-500/50 rounded-2xl p-6">
-                    <p class="text-red-300 font-medium">You failed to mark attendance before <?php echo htmlspecialchars($close_display); ?>.</p>
-                    <p class="text-red-200/80 text-sm mt-2">You have been marked Absent for today.</p>
-                </div>
-            <?php elseif ($today_record === null && $before_open): ?>
-                <div class="bg-amber-900/20 border border-amber-500/50 rounded-2xl p-6">
-                    <p class="text-amber-300 font-medium">Attendance marking opens at <?php echo htmlspecialchars($open_display); ?>.</p>
-                    <p class="text-amber-200/80 text-sm mt-2">Please return between <?php echo htmlspecialchars($open_display); ?> and <?php echo htmlspecialchars($close_display); ?> to mark your start of day.</p>
-                </div>
-            <?php elseif ($today_record === null && $can_mark_start): ?>
-                <!-- No start yet: show In Office / Out of Office (only in configured window) -->
+            <?php if ($today_record === null && $show_start_ui && $can_mark_start): ?>
+                <!-- No start yet: specialists can mark start any time (no 2:30 PM absent rule) -->
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
                     <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Mark Start of Day</h2>
-                    <p class="text-gray-400 text-sm mb-4">Choose how you are starting today. You can only mark start once per day (between <?php echo htmlspecialchars($open_display); ?> and <?php echo htmlspecialchars($close_display); ?>).</p>
+                    <p class="text-gray-400 text-sm mb-4">Choose how you are starting today. You can only mark start once per day.</p>
                     <div class="space-y-4">
                         <div class="flex flex-wrap gap-3">
                             <button type="button" id="btnInOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-green-600/20 border-green-500 text-green-400 hover:bg-green-600/40">
@@ -207,11 +192,6 @@ $active_role = 'Specialist';
                     <div id="attendanceLogList" class="space-y-3 text-sm min-h-[48px] mt-4 text-gray-500">
                         <p class="text-gray-500 py-2">No record saved yet for today.</p>
                     </div>
-                </div>
-            <?php elseif ($today_record === null): ?>
-                <!-- After deadline, no record: already shown as locked above; fallback message -->
-                <div class="bg-amber-900/20 border border-amber-500/50 rounded-2xl p-6">
-                    <p class="text-amber-300 font-medium">Attendance marking opens at <?php echo htmlspecialchars($open_display); ?> and closes at <?php echo htmlspecialchars($close_display); ?>.</p>
                 </div>
             <?php else:
                 $start_type = $today_record['start_type'];

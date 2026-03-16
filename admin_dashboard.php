@@ -894,26 +894,52 @@ $counsellor_staff_list = $conn->query("
                     return;
                 }
                 var notes = data.notes || [];
+                var reg = data.registration || null;
+                function esc(s) { return String(s || '').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+                function nl(s) { return esc(s).replace(/\n/g, '<br>'); }
+                var html = '';
+                if (reg) {
+                    html += '<div class="mb-6 p-4 bg-gray-900/50 border border-gray-600 rounded-xl text-sm">';
+                    html += '<div class="font-medium text-gray-400 uppercase tracking-wider mb-2">Registration</div>';
+                    html += '<div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-gray-300">';
+                    if (reg.category) html += '<div><span class="text-gray-500">Category:</span> ' + esc(reg.category) + '</div>';
+                    if (reg.sport_type) html += '<div><span class="text-gray-500">Sport:</span> ' + esc(reg.sport_type) + '</div>';
+                    if (reg.visit_purpose) html += '<div><span class="text-gray-500">Visit purpose:</span> ' + esc(reg.visit_purpose) + '</div>';
+                    if (reg.referred_to_department) html += '<div><span class="text-cyan-400">Referred to:</span> ' + esc(reg.referred_to_department) + '</div>';
+                    html += '</div></div>';
+                }
                 if (notes.length === 0) {
-                    el.innerHTML = '<p class="text-gray-500">No counselling notes yet for this registration.</p>';
+                    el.innerHTML = html + '<p class="text-gray-500">No counselling notes yet for this registration.</p>';
                     return;
                 }
-                var html = '<div class="space-y-4">';
+                html += '<div class="space-y-4">';
                 notes.forEach(function(n) {
                     var dateStr = n.note_date ? new Date(n.note_date).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
-                    var specialist = (n.specialist_name || '—').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                    var referDept = (n.refer_to_department || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                    var text = (n.note_text || '').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
+                    var specialist = esc(n.specialist_name || '—');
+                    var referDept = esc(n.refer_to_department || '');
+                    var text = nl(n.note_text || '');
                     var referLine = referDept ? '<div class="text-cyan-400 text-sm mb-2 font-medium">Referred to: ' + referDept + '</div>' : '';
                     var formBlock = '';
                     if (n.form_data && typeof n.form_data === 'object') {
                         var fd = n.form_data;
-                        formBlock = '<div class="mt-3 pt-3 border-t border-gray-600 text-sm space-y-1">';
-                        if (fd.occupation) formBlock += '<div><span class="text-gray-500">Occupation:</span> ' + (fd.occupation + (fd.other_occupation ? ' (' + fd.other_occupation + ')' : '')).replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</div>';
-                        if (fd.department) formBlock += '<div><span class="text-gray-500">Target department:</span> ' + String(fd.department).replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</div>';
-                        if (fd.selected_package) formBlock += '<div><span class="text-gray-500">Package:</span> ' + String(fd.selected_package).replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</div>';
-                        if (fd.referred_to) formBlock += '<div><span class="text-cyan-400 font-medium">Referred to:</span> ' + String(fd.referred_to).replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</div>';
-                        if (fd.counsellor_remarks) formBlock += '<div class="text-gray-300 mt-1">' + String(fd.counsellor_remarks).replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>') + '</div>';
+                        var packageVal = fd.selected_package ? String(fd.selected_package).replace(/_/g, ' ') : '';
+                        formBlock = '<div class="mt-3 pt-3 border-t border-gray-600 text-sm space-y-2">';
+                        if (packageVal) {
+                            formBlock += '<div class="p-4 rounded-lg bg-amber-900/30 border-2 border-amber-500/60"><div class="text-amber-300 font-bold uppercase tracking-wider text-xs mb-1">Recommended package</div><div class="text-white font-semibold text-base">' + esc(packageVal) + '</div></div>';
+                        }
+                        var labels = { occupation: 'Occupation', other_occupation: 'Other occupation', department: 'Target department', physio_complaint: 'Chief complaint', problem_type: 'Type of problem', pain_area: 'Pain area', medical_history: 'Medical history', bio_assessment_category: 'Biomechanics category', snc_category: 'S&C category', snc_goals: 'S&C goals', integrated_goals: 'Integrated goals', referred_to: 'Referred to department', counsellor_remarks: 'Counsellor remarks', financial_consent: 'Financial consent', vip: 'VIP', vip_referred_by: 'VIP referred by' };
+                        ['occupation', 'other_occupation', 'department', 'physio_complaint', 'problem_type', 'pain_area', 'medical_history', 'bio_assessment_category', 'snc_category', 'snc_goals', 'integrated_goals', 'referred_to', 'counsellor_remarks'].forEach(function(k) {
+                            if (k === 'selected_package') return;
+                            var v = fd[k];
+                            if (v === undefined || v === null) return;
+                            if (Array.isArray(v)) v = v.join(', ');
+                            v = String(v).trim();
+                            if (v === '' || v === '0') return;
+                            var label = labels[k] || k;
+                            formBlock += '<div><span class="text-gray-500">' + esc(label) + ':</span> <span class="text-gray-300">' + nl(v) + '</span></div>';
+                        });
+                        if (fd.bio_tests && fd.bio_tests.length) formBlock += '<div><span class="text-gray-500">Bio tests:</span> <span class="text-gray-300">' + esc(fd.bio_tests.join(', ')) + '</span></div>';
+                        if (fd.psych_params && fd.psych_params.length) formBlock += '<div><span class="text-gray-500">Psychology params:</span> <span class="text-gray-300">' + esc(fd.psych_params.join(', ')) + '</span></div>';
                         formBlock += '</div>';
                     }
                     html += '<div class="border border-gray-600 rounded-lg p-4 bg-gray-900/50"><div class="flex justify-between text-sm text-gray-400 mb-2"><span>' + dateStr + '</span><span>' + specialist + '</span></div>' + referLine + '<div class="text-gray-300 text-sm">' + (text || '—') + '</div>' + formBlock + '</div>';

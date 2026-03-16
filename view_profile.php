@@ -329,63 +329,6 @@ if ($is_super_admin && $profile_id > 0) {
                 </div>
                 <?php endif; ?>
 
-                <div class="mt-6 bg-gray-800 border border-gray-700 rounded-2xl shadow-lg p-6">
-                    <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4 flex items-center gap-2">
-                        <span class="text-blue-400">📋</span> All registration data
-                    </h2>
-                    <p class="text-gray-500 text-sm mb-4">Fields captured at registration for this type (visible to Frontdesk, Counsellor, Specialist, Super Admin, and the registrant).</p>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
-                        <?php
-                        $reg_labels = [
-                            'full_name' => 'Full name', 'dob' => 'Date of birth', 'gender' => 'Gender', 'phone' => 'Phone', 'email' => 'Email',
-                            'address' => 'Address', 'state' => 'State', 'postal_code' => 'Postal code', 'city' => 'City', 'category' => 'Category',
-                            'sport_type' => 'Sport type', 'visit_purpose' => 'Visit purpose', 'level' => 'Level', 'current_role' => 'Current role / position', 'dominant_side' => 'Dominant side',
-                            'referred_by' => 'Referred by', 'coach_name' => 'Coach name', 'coach_phone' => 'Coach phone', 'coach_email' => 'Coach email',
-                            'strong_area_1' => 'Strong area 1', 'strong_area_2' => 'Strong area 2', 'strong_area_3' => 'Strong area 3', 'how_know_css' => 'How did you know CSS',
-                            'college' => 'College', 'course_type' => 'Course type', 'degree_year' => 'Degree year',
-                            'coord_name' => 'Coordinator name', 'coord_phone' => 'Coordinator phone', 'coord_email' => 'Coordinator email',
-                            'payment_mode' => 'Payment mode', 'utr_no' => 'UTR No.', 'amount_paid' => 'Amount paid', 'payment_bank' => 'Payment bank', 'pre_paid' => 'Pre-paid',
-                            'aadhaar_number' => 'Aadhaar', 'reason_for_internship' => 'Reason for internship', 'batch_code' => 'Batch code', 'batch_number' => 'Batch number',
-                            'photo_verified' => 'Photo verified', 'noc_verified' => 'NOC verified', 'noc_brought' => 'NOC brought', 'reg_date' => 'Registration date'
-                        ];
-                        $common = ['full_name', 'dob', 'gender', 'phone', 'email', 'address', 'state', 'postal_code', 'city', 'category', 'reg_date'];
-                        $by_cat = [
-                            'intern' => array_merge($common, ['how_know_css', 'college', 'course_type', 'degree_year', 'coord_name', 'coord_phone', 'coord_email', 'payment_mode', 'utr_no', 'amount_paid', 'payment_bank', 'pre_paid', 'aadhaar_number', 'reason_for_internship', 'batch_code', 'batch_number', 'photo_verified', 'noc_verified', 'noc_brought']),
-                            'athlete' => array_merge($common, ['sport_type', 'visit_purpose', 'level', 'current_role', 'dominant_side', 'referred_by', 'coach_name', 'coach_phone', 'coach_email', 'strong_area_1', 'strong_area_2', 'strong_area_3', 'how_know_css', 'payment_mode', 'utr_no', 'amount_paid', 'payment_bank', 'pre_paid', 'aadhaar_number']),
-                            'special_athlete' => array_merge($common, ['sport_type', 'visit_purpose', 'level', 'current_role', 'dominant_side', 'referred_by', 'coach_name', 'coach_phone', 'coach_email', 'strong_area_1', 'strong_area_2', 'strong_area_3', 'how_know_css', 'payment_mode', 'utr_no', 'amount_paid', 'payment_bank', 'pre_paid', 'aadhaar_number']),
-                            'visitor' => array_merge($common, ['visit_purpose', 'how_know_css', 'payment_mode', 'utr_no', 'amount_paid', 'payment_bank', 'pre_paid']),
-                        ];
-                        $keys_to_show = isset($by_cat[$cat]) ? $by_cat[$cat] : array_keys($reg_labels);
-                        foreach ($keys_to_show as $key):
-                            if (!isset($reg_labels[$key]) || !array_key_exists($key, $profile_data)) continue;
-                            $label = $reg_labels[$key];
-                            $val = $profile_data[$key];
-                            if ($key === 'aadhaar_number' && $val !== '' && $val !== null) $val = 'XXXX XXXX ' . substr($val, -4);
-                            if ($key === 'photo_verified' || $key === 'noc_verified' || $key === 'pre_paid' || $key === 'noc_brought') $val = $val ? 'Yes' : 'No';
-                            if ($key === 'reg_date' && $val) $val = date('M j, Y g:i A', strtotime($val));
-                            if ($key === 'dob' && $val) $val = date('F j, Y', strtotime($val));
-                            if ((string)$val === '') $val = '—';
-                        ?>
-                        <div class="flex justify-between border-b border-gray-700/50 pb-2 gap-2">
-                            <span class="text-gray-400 shrink-0"><?php echo htmlspecialchars($label); ?></span>
-                            <span class="text-white font-medium text-right break-words"><?php echo is_scalar($val) ? htmlspecialchars($val) : '—'; ?></span>
-                        </div>
-                        <?php endforeach; ?>
-                        <?php if (!empty($profile_data['photo_path'])): ?>
-                        <div class="flex justify-between border-b border-gray-700/50 pb-2 gap-2 md:col-span-2">
-                            <span class="text-gray-400">Photo</span>
-                            <a href="<?php echo htmlspecialchars($profile_data['photo_path']); ?>" target="_blank" rel="noopener" class="text-blue-400 hover:underline break-all">View</a>
-                        </div>
-                        <?php endif; ?>
-                        <?php if (!empty($profile_data['noc_path'])): ?>
-                        <div class="flex justify-between border-b border-gray-700/50 pb-2 gap-2 md:col-span-2">
-                            <span class="text-gray-400">NOC document</span>
-                            <a href="<?php echo htmlspecialchars($profile_data['noc_path']); ?>" target="_blank" rel="noopener" class="text-blue-400 hover:underline break-all">View</a>
-                        </div>
-                        <?php endif; ?>
-                    </div>
-                </div>
-
                 <?php if (($cat == 'athlete' || $cat == 'special_athlete' || $cat == 'visitor') && isset($_SESSION['role']) && $_SESSION['role'] === 'Specialist'): ?>
                 <?php
                 $counselling_reg_id = $profile_id;

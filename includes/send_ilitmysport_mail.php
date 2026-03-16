@@ -147,6 +147,66 @@ function build_registration_success_body($full_name, $category, $phone, $date, $
 }
 
 /**
+ * Build HTML for Athlete Registration Welcome Email (with credentials).
+ * Subject: Welcome to Centre for Sports Science! Your Account is Ready ⚡
+ * From: registrations@ilitmysport.com
+ */
+function build_athlete_welcome_email_body($full_name, $username, $password, $login_url = 'https://ilitmysport.com/login.html') {
+    $name = htmlspecialchars($full_name);
+    $user = htmlspecialchars($username);
+    $pass = htmlspecialchars($password);
+    $url = htmlspecialchars($login_url);
+    return '<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body { font-family: "Segoe UI", Arial, sans-serif; background-color: #f4f4f5; margin: 0; padding: 0; color: #374151; }
+        .email-wrapper { max-width: 600px; margin: 30px auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        .header { background-color: #1e40af; color: #ffffff; padding: 30px 20px; text-align: center; }
+        .header h1 { margin: 0; font-size: 24px; letter-spacing: 1px; }
+        .content { padding: 30px; }
+        .greeting { font-size: 18px; font-weight: bold; color: #111827; margin-bottom: 15px; }
+        .details-card { background-color: #fef3c7; border-left: 4px solid #f59e0b; padding: 20px; border-radius: 8px; margin: 25px 0; }
+        .details-card p { margin: 8px 0; font-size: 15px; }
+        .label { font-weight: bold; color: #4b5563; }
+        .action-box { background-color: #eff6ff; padding: 15px; border-radius: 8px; margin-top: 25px; font-size: 14px; border: 1px solid #3b82f6; }
+        .footer { background-color: #1f2937; color: #9ca3af; text-align: center; padding: 20px; font-size: 12px; line-height: 1.5; }
+    </style>
+</head>
+<body>
+    <div class="email-wrapper">
+        <div class="header">
+            <h1>⚡ Centre for Sports Science</h1>
+        </div>
+        <div class="content">
+            <div class="greeting">Dear ' . $name . ',</div>
+            <p>Welcome to the Centre for Sports Science (CSS)! Your athlete profile has been successfully created in our system.</p>
+            <p>You can now access your personal Athlete Dashboard to book sessions, view your packages, and track your performance and rehabilitation progress.</p>
+            <div class="details-card">
+                <p><strong>Your Login Credentials:</strong></p>
+                <p><span class="label">Username:</span> ' . $user . '</p>
+                <p><span class="label">Password:</span> ' . $pass . '</p>
+            </div>
+            <p>For your security, we highly recommend changing this temporary password immediately after your first login.</p>
+            <div class="action-box">
+                <strong>🟨 Action Required:</strong><br>
+                Dashboard Link: <a href="' . $url . '" style="color:#1d4ed8;">' . $url . '</a>
+            </div>
+            <p style="margin-top: 30px;">We look forward to helping you train smarter, recover stronger, and perform at your peak!</p>
+            <p>Best Regards,<br><strong>The CSS Team</strong></p>
+        </div>
+        <div class="footer">
+            <p>&copy; ' . date('Y') . ' Centre for Sports Science. All rights reserved.</p>
+            <p>This is an automated message, please do not reply directly to this email.</p>
+        </div>
+    </div>
+</body>
+</html>';
+}
+
+/**
  * Build HTML for Coach/Trainer notification: "Your Athlete [name] has registered at CSS"
  * From: registrations@ilitmysport.com
  */
