@@ -338,6 +338,8 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
         function closeEmrModal() {
             document.getElementById('emrModal').classList.add('hidden');
         }
+        window.closeBookingModal = closeBookingModal;
+        window.closeEmrModal = closeEmrModal;
 
         window.openEmrModal = function(regId, startStr) {
             document.getElementById('emrContent').innerHTML = '<p class="text-slate-500">Loading…</p>';
