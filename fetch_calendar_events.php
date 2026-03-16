@@ -171,5 +171,86 @@ if ($tbl && $tbl->num_rows > 0) {
     }
 }
 
+// Counselling assignments: show as events at counselling_scheduled_date + counselling_scheduled_time (30 min)
+$has_counsellor = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counsellor_staff_id'")->num_rows > 0;
+$has_cs_date = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_scheduled_date'")->num_rows > 0;
+$has_cs_time = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_scheduled_time'")->num_rows > 0;
+if (!$has_cs_date) { $conn->query("ALTER TABLE registrations ADD COLUMN counselling_scheduled_date DATE NULL DEFAULT NULL"); $has_cs_date = true; }
+if (!$has_cs_time) { $conn->query("ALTER TABLE registrations ADD COLUMN counselling_scheduled_time TIME NULL DEFAULT NULL"); $has_cs_time = true; }
+if ($has_counsellor && $has_cs_date && $has_cs_time) {
+    $couns_where = ["r.counsellor_staff_id IS NOT NULL", "LOWER(TRIM(COALESCE(r.category,''))) != 'intern'"];
+    $couns_params = [];
+    $couns_types = '';
+    if ($can_see_all) {
+        if ($view === 'mine' && $scope_staff_id) {
+            $couns_where[] = "r.counsellor_staff_id = ?";
+            $couns_params[] = $scope_staff_id;
+            $couns_types .= 'i';
+        } elseif ($view === 'department' && ($filter_department_id || $scope_department_id)) {
+            $dept_id = $filter_department_id ?: $scope_department_id;
+            $couns_where[] = "u.department_id = ?";
+            $couns_params[] = $dept_id;
+            $couns_types .= 'i';
+        }
+    } else {
+        if ($scope_staff_id !== null) {
+            $couns_where[] = "r.counsellor_staff_id = ?";
+            $couns_params[] = $scope_staff_id;
+            $couns_types .= 'i';
+        } elseif ($scope_department_id !== null) {
+            $couns_where[] = "u.department_id = ?";
+            $couns_params[] = $scope_department_id;
+            $couns_types .= 'i';
+        }
+    }
+    if ($filter_staff_id) {
+        $couns_where[] = "r.counsellor_staff_id = ?";
+        $couns_params[] = $filter_staff_id;
+        $couns_types .= 'i';
+    }
+    $couns_sql = "SELECT r.id AS registration_id, r.full_name AS patient_name, r.counselling_scheduled_date, r.counselling_scheduled_time, r.counselling_completed,
+                         s.staff_id, s.full_name AS counsellor_name
+                  FROM registrations r
+                  INNER JOIN staff s ON r.counsellor_staff_id = s.staff_id
+                  LEFT JOIN users u ON s.user_id = u.id
+                  WHERE " . implode(' AND ', $couns_where) . "
+                    AND r.counselling_scheduled_date IS NOT NULL AND r.counselling_scheduled_time IS NOT NULL
+                    AND TRIM(COALESCE(r.counselling_scheduled_date,'')) != '' AND TRIM(COALESCE(r.counselling_scheduled_time,'')) != ''";
+    $cstmt = $conn->prepare($couns_sql);
+    if ($cstmt && ($couns_types === '' || count($couns_params) > 0)) {
+        if ($couns_types !== '') $cstmt->bind_param($couns_types, ...$couns_params);
+        $cstmt->execute();
+        $cres = $cstmt->get_result();
+        while ($row = $cres->fetch_assoc()) {
+            $date = trim(explode(' ', $row['counselling_scheduled_date'])[0]);
+            $time = $row['counselling_scheduled_time'];
+            if (strlen($time) === 5) $time .= ':00';
+            $time = substr(trim($time), 0, 8);
+            $start = $date . 'T' . $time;
+            $end = date('Y-m-d\TH:i:s', strtotime($start . ' +30 minutes'));
+            $completed = !empty($row['counselling_completed']);
+            $title = ($row['patient_name'] ?: 'Athlete') . ' – Counselling (' . ($row['counsellor_name'] ?: '') . ')';
+            if ($completed) $title .= ' ✓';
+            $events[] = [
+                'id' => 'counselling-' . $row['registration_id'],
+                'title' => $title,
+                'start' => $start,
+                'end' => $end,
+                'backgroundColor' => $completed ? '#4b5563' : '#7c3aed',
+                'borderColor' => $completed ? '#374151' : '#6d28d9',
+                'extendedProps' => [
+                    'type' => 'counselling',
+                    'registrationId' => (int)$row['registration_id'],
+                    'staffId' => (int)$row['staff_id'],
+                    'patientName' => $row['patient_name'],
+                    'counsellorName' => $row['counsellor_name'],
+                    'completed' => $completed,
+                ],
+            ];
+        }
+        $cstmt->close();
+    }
+}
+
 echo json_encode($events);
 $conn->close();

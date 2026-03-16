@@ -41,9 +41,9 @@ if (!$chk || $chk->num_rows === 0) {
     exit;
 }
 
-// Use front desk's current time when provided (so scheduler shows assignment time); otherwise server time
-$assignment_date = trim($_POST['assignment_date'] ?? '');
-$assignment_time = trim($_POST['assignment_time'] ?? '');
+// Use front desk's chosen date/time so the Live Calendar shows the counselling event at the correct timestamp
+$assignment_date = trim($_POST['assignment_date'] ?? $_POST['counselling_date'] ?? '');
+$assignment_time = trim($_POST['assignment_time'] ?? $_POST['counselling_time'] ?? '');
 if ($assignment_date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $assignment_date)
     && $assignment_time !== '' && preg_match('/^\d{1,2}:\d{2}(:\d{2})?$/', $assignment_time)) {
     $counselling_date = $assignment_date;
