@@ -707,7 +707,11 @@ $counsellor_staff_list = $conn->query("
                     data.counsellors.forEach(function(c) {
                         var opt = document.createElement('option');
                         opt.value = c.staff_id;
-                        opt.textContent = (c.full_name || '') + ' — ' + (c.department || '');
+                        var label = c.full_name || 'Specialist';
+                        if (c.department && String(c.department).trim() !== '') {
+                            label += ' – ' + String(c.department).trim();
+                        }
+                        opt.textContent = label;
                         sel.appendChild(opt);
                     });
                 } else {
@@ -733,7 +737,10 @@ $counsellor_staff_list = $conn->query("
         grid.innerHTML = '<p class="text-gray-500 col-span-3 py-4">Loading slots…</p>';
         section.classList.remove('hidden');
         noneEl.classList.add('hidden');
-        fetch('get_counselling_available_slots.php?date=' + encodeURIComponent(date) + '&staff_id=' + encodeURIComponent(staffId))
+        var now = new Date();
+        var todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+        var nowParam = (date === todayStr) ? ('&now=' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0')) : '';
+        fetch('get_counselling_available_slots.php?date=' + encodeURIComponent(date) + '&staff_id=' + encodeURIComponent(staffId) + nowParam)
             .then(function(r) { return r.json(); })
             .then(function(data) {
                 grid.innerHTML = '';

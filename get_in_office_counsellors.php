@@ -92,14 +92,24 @@ while ($row = $result->fetch_assoc()) {
     }
     if ($display_name === '') $display_name = 'Staff (user #' . $user_id . ')';
 
-    // Get or create staff row for this user (so we have a staff_id for assign_counsellor)
+    // Get or create staff row for this user (so we have a staff_id for assign_counsellor).
+    // Resolve department from staff.department or, if empty, from users.department_id -> departments.name
     $staff_id = null;
     $department = '';
-    $staff_row = $conn->query("SELECT staff_id, full_name, department FROM staff WHERE user_id = $user_id LIMIT 1");
+    $staff_row = $conn->query("
+        SELECT s.staff_id, s.full_name, s.department AS staff_dept,
+               d.name AS dept_name
+        FROM staff s
+        LEFT JOIN users u ON u.id = s.user_id
+        LEFT JOIN departments d ON d.id = u.department_id
+        WHERE s.user_id = $user_id
+        LIMIT 1
+    ");
     if ($staff_row && $staff_row->num_rows > 0) {
         $s = $staff_row->fetch_assoc();
         $staff_id = (int)$s['staff_id'];
-        $department = $s['department'] ?? $department;
+        $staff_dept = trim($s['staff_dept'] ?? '');
+        $department = $staff_dept !== '' ? $staff_dept : trim($s['dept_name'] ?? '');
         if (trim($s['full_name'] ?? '') !== '' && strpos($s['full_name'], '@') === false) $display_name = $s['full_name'];
     } else {
         $role = 'Specialist';

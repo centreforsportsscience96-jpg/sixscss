@@ -49,7 +49,12 @@ $booked_starts = array_unique($booked_starts);
 
 $today = date('Y-m-d');
 $is_today = ($date === $today);
-$now_hm = $is_today ? date('H:i') : null;
+// Use client's current time when date is today so past slots are hidden in the user's timezone
+$client_now = trim($_GET['now'] ?? '');
+if ($client_now !== '' && preg_match('/^(\d{1,2}):(\d{2})$/', $client_now, $nm)) {
+    $client_now = sprintf('%02d:%02d', (int)$nm[1], (int)$nm[2]);
+}
+$now_hm = $is_today ? ($client_now !== '' ? $client_now : date('H:i')) : null;
 
 // 30-min counselling slot + 5-min break
 $session_mins = 30;
