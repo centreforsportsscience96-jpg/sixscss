@@ -70,6 +70,56 @@ if ($page === 'appointments') {
     }
 }
 
+// Reports page: derive counselling package + session progress
+$report_package = null;
+$report_total_sessions = 0;
+$report_completed_sessions = 0;
+if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
+    $regIdForReport = (int)$profile_data['id'];
+
+    // Latest counselling note with form_data -> package
+    $tblNotes = $conn->query("SHOW TABLES LIKE 'counselling_notes'");
+    if ($tblNotes && $tblNotes->num_rows > 0) {
+        $hasFormCol = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'form_data'")->num_rows > 0;
+        if ($hasFormCol) {
+            $stmtPkg = $conn->prepare("SELECT form_data FROM counselling_notes WHERE registration_id = ? ORDER BY note_date DESC, created_at DESC LIMIT 1");
+            if ($stmtPkg) {
+                $stmtPkg->bind_param("i", $regIdForReport);
+                $stmtPkg->execute();
+                $resPkg = $stmtPkg->get_result();
+                if ($resPkg && $resPkg->num_rows > 0) {
+                    $rowPkg = $resPkg->fetch_assoc();
+                    if (!empty($rowPkg['form_data'])) {
+                        $fd = is_string($rowPkg['form_data']) ? json_decode($rowPkg['form_data'], true) : $rowPkg['form_data'];
+                        if (is_array($fd) && !empty($fd['selected_package'])) {
+                            $report_package = (string)$fd['selected_package'];
+                        }
+                    }
+                }
+                $stmtPkg->close();
+            }
+        }
+    }
+
+    // Appointment-based sessions: count total vs completed
+    $tblAppt = $conn->query("SHOW TABLES LIKE 'appointments'");
+    if ($tblAppt && $tblAppt->num_rows > 0) {
+        $stmtSes = $conn->prepare("SELECT status FROM appointments WHERE registration_id = ? AND status != 'Cancelled'");
+        if ($stmtSes) {
+            $stmtSes->bind_param("i", $regIdForReport);
+            $stmtSes->execute();
+            $resSes = $stmtSes->get_result();
+            while ($rowS = $resSes->fetch_assoc()) {
+                $report_total_sessions++;
+                if (isset($rowS['status']) && $rowS['status'] === 'Completed') {
+                    $report_completed_sessions++;
+                }
+            }
+            $stmtSes->close();
+        }
+    }
+}
+
 $conn->close();
 
 $display_name = '';
@@ -394,12 +444,64 @@ if ($profile_data) {
                     <?php endif; ?>
                 </div>
             <?php else: ?>
-                <div class="max-w-2xl mx-auto">
-                    <div class="bg-gray-800 border border-gray-700 rounded-2xl p-12 text-center">
-                        <div class="w-20 h-20 rounded-full bg-orange-500/20 flex items-center justify-center text-4xl mx-auto mb-4">📋</div>
-                        <h2 class="text-xl font-bold text-white mb-2">Reports</h2>
-                        <p class="text-gray-400">Content coming soon.</p>
-                    </div>
+                <div class="max-w-3xl mx-auto">
+                    <?php if (!$profile_data || empty($profile_data['id'])): ?>
+                        <div class="bg-gray-800 border border-gray-700 rounded-2xl p-12 text-center">
+                            <div class="w-20 h-20 rounded-full bg-orange-500/20 flex items-center justify-center text-4xl mx-auto mb-4">📋</div>
+                            <h2 class="text-xl font-bold text-white mb-2">Reports</h2>
+                            <p class="text-gray-400">Your reports will appear here once your registration is linked to this login.</p>
+                        </div>
+                    <?php else: ?>
+                        <div class="bg-gray-800 border border-gray-700 rounded-2xl p-8 space-y-6">
+                            <div class="flex items-center justify-between gap-4 border-b border-gray-700 pb-4">
+                                <div>
+                                    <h2 class="text-xl font-bold text-white">Package & sessions</h2>
+                                    <p class="text-gray-400 text-sm">This summary is based on your counselling package and completed appointments.</p>
+                                </div>
+                                <div class="w-14 h-14 rounded-full bg-orange-500/20 flex items-center justify-center text-2xl">📋</div>
+                            </div>
+
+                            <div class="space-y-4">
+                                <div class="p-4 rounded-xl border border-amber-500/40 bg-amber-900/20">
+                                    <div class="text-amber-300 text-xs font-semibold tracking-wider uppercase mb 1">Recommended package</div>
+                                    <?php if ($report_package): ?>
+                                        <?php $pkgDisplay = str_replace('_', ' ', $report_package); ?>
+                                        <div class="text-white font-semibold text-lg"><?php echo htmlspecialchars($pkgDisplay); ?></div>
+                                    <?php else: ?>
+                                        <div class="text-gray-400 text-sm">Your counselling package will appear here after your counsellor submits the form.</div>
+                                    <?php endif; ?>
+                                </div>
+
+                                <div class="p-4 rounded-xl border border-gray-700 bg-gray-900/40">
+                                    <?php if ($report_total_sessions > 0): ?>
+                                        <div class="flex items-center justify-between mb-3 text-sm">
+                                            <span class="text-gray-300">Session progress</span>
+                                            <span class="text-orange-400 font-semibold">
+                                                <?php echo $report_completed_sessions; ?> / <?php echo $report_total_sessions; ?> completed
+                                            </span>
+                                        </div>
+                                        <?php
+                                        $pct = $report_total_sessions > 0 ? min(100, max(0, (int)round(($report_completed_sessions / $report_total_sessions) * 100))) : 0;
+                                        ?>
+                                        <div class="w-full h-2 rounded-full bg-gray-800 mb-4 overflow-hidden">
+                                            <div class="h-full bg-orange-500" style="width: <?php echo $pct; ?>%;"></div>
+                                        </div>
+                                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-sm">
+                                            <?php for ($i = 1; $i <= $report_total_sessions; $i++): ?>
+                                                <?php $done = $i <= $report_completed_sessions; ?>
+                                                <label class="flex items-center gap-2 text-xs cursor-default select-none <?php echo $done ? 'text-green-400' : 'text-gray-400'; ?>">
+                                                    <input type="checkbox" class="h-3 w-3 rounded border-gray-500 bg-gray-800" <?php echo $done ? 'checked' : ''; ?> disabled>
+                                                    <span>Session <?php echo $i; ?></span>
+                                                </label>
+                                            <?php endfor; ?>
+                                        </div>
+                                    <?php else: ?>
+                                        <p class="text-gray-400 text-sm">Once your appointments are booked, you will see the total number of sessions here along with how many you have completed.</p>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endif; ?>
                 </div>
             <?php endif; ?>
         </div>
