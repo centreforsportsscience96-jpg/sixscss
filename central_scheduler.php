@@ -56,7 +56,17 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
         .fab-btn:hover { background: #334155; color: white; }
     </style>
 </head>
-<body class="flex h-screen w-full bg-[#0B1120] text-slate-300 font-sans overflow-hidden selection:bg-blue-500/30">
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+ relative
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+
 
     <!-- Sidebar -->
     <aside class="w-64 bg-slate-900/50 border-r border-slate-800/60 flex flex-col flex-shrink-0 backdrop-blur-xl z-20 hidden md:flex">
@@ -605,3 +615,6 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
     </script>
 </body>
 </html>
+
+
+

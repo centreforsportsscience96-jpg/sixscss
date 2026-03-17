@@ -39,7 +39,12 @@ if (!$conn->connect_error) {
         .iti__input { width: 100% !important; }
     </style>
 </head>
-<body class="bg-gray-100 min-h-screen py-8 px-4 font-sans text-gray-800">
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased min-h-screen py-8 px-4 font-sans relative">
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+
 
     <?php
     $form_success = isset($_GET['success']) && $_GET['success'] === '1';
@@ -462,3 +467,4 @@ if (!$conn->connect_error) {
     </script>
 </body>
 </html>
+

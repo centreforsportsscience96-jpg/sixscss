@@ -48,7 +48,12 @@ function esc($v) { return $v !== null && $v !== '' ? htmlspecialchars($v) : '—
         body { background-color: #0f172a; color: #e2e8f0; font-family: ui-sans-serif, system-ui, sans-serif; }
     </style>
 </head>
-<body class="min-h-screen p-6">
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased min-h-screen p-6 relative">
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+
     <div class="max-w-4xl mx-auto">
         <div class="mb-6 flex items-center justify-between">
             <a href="it_joining_form.php" class="text-slate-400 hover:text-white">← Back to Joining Form</a>
@@ -106,3 +111,4 @@ function esc($v) { return $v !== null && $v !== '' ? htmlspecialchars($v) : '—
     </div>
 </body>
 </html>
+

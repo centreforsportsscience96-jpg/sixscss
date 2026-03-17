@@ -75,7 +75,17 @@ function fmtMoney($n) {
         ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
     </style>
 </head>
-<body class="flex h-screen overflow-hidden">
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+
 
     <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-gray-700">
@@ -106,7 +116,7 @@ function fmtMoney($n) {
                 <h1 class="text-2xl font-bold">Billing</h1>
                 <p class="text-gray-400 text-sm mt-1">Revenue from Interns, Athletes, and Visitors (amount paid).</p>
             </div>
-            <a href="admin_dashboard.php" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
+            <a href="admin_dashboard.php" class="bg-gray-600 hover:bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased0 text-white px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
@@ -270,7 +280,7 @@ function fmtMoney($n) {
                 <div class="p-4 border-b border-gray-700 flex justify-between items-center">
                     <h3 class="text-lg font-bold">Payment Receipt / Acknowledgement</h3>
                     <div class="flex items-center gap-2">
-                        <button type="button" id="receiptEditBtn" class="hidden px-3 py-1.5 text-sm bg-gray-600 hover:bg-gray-500 rounded-lg transition">Edit Receipt</button>
+                        <button type="button" id="receiptEditBtn" class="hidden px-3 py-1.5 text-sm bg-gray-600 hover:bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased0 rounded-lg transition">Edit Receipt</button>
                         <button type="button" id="receiptCloseBtn" class="text-gray-400 hover:text-white p-1 rounded">✕</button>
                     </div>
                 </div>
@@ -381,7 +391,7 @@ function fmtMoney($n) {
                         </div>
                         <table class="w-full border-collapse border border-gray-300 text-sm mb-4">
                             <thead>
-                                <tr class="bg-gray-100">
+                                <tr class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased">
                                     <th class="border border-gray-300 p-2">Sl No.</th>
                                     <th class="border border-gray-300 p-2">Description of Services</th>
                                     <th class="border border-gray-300 p-2">HSN/SAC</th>
@@ -401,12 +411,12 @@ function fmtMoney($n) {
                                     <td class="border border-gray-300 p-2">Session</td>
                                     <td class="border border-gray-300 p-2" id="invAmountCell">500.00</td>
                                 </tr>
-                                <tr class="bg-gray-50">
+                                <tr class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased">
                                     <td class="border border-gray-300 p-2" colspan="2">CGST @ 5%</td>
                                     <td class="border border-gray-300 p-2" colspan="3">5%</td>
                                     <td class="border border-gray-300 p-2" id="invCgstCell">25.00</td>
                                 </tr>
-                                <tr class="bg-gray-50">
+                                <tr class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased">
                                     <td class="border border-gray-300 p-2" colspan="2">SGST @ 5%</td>
                                     <td class="border border-gray-300 p-2" colspan="3">5%</td>
                                     <td class="border border-gray-300 p-2" id="invSgstCell">25.00</td>
@@ -420,7 +430,7 @@ function fmtMoney($n) {
                         <p class="text-sm mb-4">Amount Chargeable (in words): <strong id="invWords">FIVE HUNDRED FIFTY RUPEES ONLY</strong></p>
                         <table class="w-full border-collapse border border-gray-300 text-sm mb-4">
                             <thead>
-                                <tr class="bg-gray-100">
+                                <tr class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased">
                                     <th class="border border-gray-300 p-2">HSN/SAC</th>
                                     <th class="border border-gray-300 p-2">Taxable Value</th>
                                     <th class="border border-gray-300 p-2">CGST Rate</th>
@@ -602,7 +612,17 @@ function fmtMoney($n) {
         document.getElementById('receiptDownloadPrintBtn').addEventListener('click', function() {
             var content = document.getElementById('receiptContent');
             var win = window.open('', '_blank');
-            win.document.write('<html><head><title>Receipt</title><style>body{ margin:0; padding:16px; font-family:sans-serif; }</style></head><body>' + content.innerHTML + '</body></html>');
+            win.document.write('<html><head><title>Receipt</title><style>body{ margin:0; padding:16px; font-family:sans-serif; }</style></head><body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased relative">
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+' + content.innerHTML + '</body></html>');
             win.document.close();
             win.focus();
             setTimeout(function() { win.print(); win.close(); }, 300);
@@ -668,7 +688,17 @@ function fmtMoney($n) {
         document.getElementById('taxInvoicePrintBtn').addEventListener('click', function() {
             var content = document.getElementById('taxInvoiceContent');
             var win = window.open('', '_blank');
-            win.document.write('<html><head><title>Tax Invoice</title><style>body{ margin:0; padding:16px; font-family:sans-serif; } input{border:none; border-bottom:1px solid #ccc; background:transparent;}</style></head><body>' + content.innerHTML + '</body></html>');
+            win.document.write('<html><head><title>Tax Invoice</title><style>body{ margin:0; padding:16px; font-family:sans-serif; } input{border:none; border-bottom:1px solid #ccc; background:transparent;}</style></head><body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased relative">
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+' + content.innerHTML + '</body></html>');
             win.document.close();
             win.focus();
             setTimeout(function() { win.print(); win.close(); }, 300);
@@ -677,3 +707,5 @@ function fmtMoney($n) {
     </script>
 </body>
 </html>
+
+

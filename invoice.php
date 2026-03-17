@@ -120,7 +120,12 @@ $patient_id      = inv_esc($patient_id);
         .logo { max-height: 48px; max-width: 160px; margin-bottom: 4px; }
     </style>
 </head>
-<body>
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased relative">
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+
     <div class="invoice-wrap">
         <h1>TAX INVOICE</h1>
 
@@ -264,3 +269,4 @@ $patient_id      = inv_esc($patient_id);
     </div>
 </body>
 </html>
+
