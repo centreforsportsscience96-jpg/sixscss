@@ -165,7 +165,7 @@ if ($user && password_verify($password, $user['password_hash'])) {
     }
 
     if ($role === 'IT Support') {
-        header("Location: it_dashboard.php");
+        header("Location: it_my_attendance.php");
     } else if ($role === 'Specialist') {
         header("Location: specialist_dashboard.php");
     } else if ($role === 'Interns') {
