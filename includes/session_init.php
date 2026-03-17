@@ -2,6 +2,7 @@
 /**
  * Central session initialization so the session cookie is sent on all dashboard requests.
  * Fixes automatic logout when navigating between dashboard pages (cookie path, SameSite, lifetime).
+ * Every protected page must require this file (not raw session_start()) so cookie params stay consistent.
  */
 if (session_status() === PHP_SESSION_NONE) {
     $lifetime = 86400 * 2;  // 2 days

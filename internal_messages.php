@@ -81,14 +81,14 @@ $nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 te
             if ($is_it):
             ?>
                 <a href="internal_messages.php" class="<?php echo $nav_active_class; ?>">📨 Messages &amp; Notifications</a>
+                <a href="it_dashboard.php?tab=users" class="<?php echo $nav_link_class; ?>">👥 User &amp; Access</a>
+                <a href="it_athlete_visitors.php" class="<?php echo $nav_link_class; ?>">🏃 Athlete / Visitors</a>
+                <a href="it_interns.php" class="<?php echo $nav_link_class; ?>">🎓 Interns</a>
                 <a href="it_joining_form.php" class="<?php echo $nav_link_class; ?>">📋 Joining Form</a>
                 <a href="it_attendance.php" class="<?php echo $nav_link_class; ?>">📅 Attendance</a>
+                <a href="it_dashboard.php?tab=packages" class="<?php echo $nav_link_class; ?>">📦 Master Data</a>
+                <a href="it_dashboard.php?tab=logs" class="<?php echo $nav_link_class; ?>">📋 System Logs</a>
                 <a href="it_my_attendance.php" class="<?php echo $nav_link_class; ?>">📋 My Attendance</a>
-                <a href="it_interns.php" class="<?php echo $nav_link_class; ?>">🎓 Interns</a>
-                <a href="it_athlete_visitors.php" class="<?php echo $nav_link_class; ?>">🏃 Athlete / Visitors</a>
-                <a href="it_dashboard.php" class="<?php echo $nav_link_class; ?>">👥 User &amp; Access</a>
-                <a href="it_dashboard.php" class="<?php echo $nav_link_class; ?>">📋 System Logs</a>
-                <a href="it_dashboard.php" class="<?php echo $nav_link_class; ?>">📦 Master Data</a>
             <?php elseif ($is_admin): ?>
                 <?php if ($admin_has_internship_coordinator): ?><a href="internship_coordinator.php" class="<?php echo $nav_link_class; ?>">🎓 Internship Coordinator</a><?php endif; ?>
                 <a href="admin_dashboard.php" class="<?php echo $nav_link_class; ?>">🏠 Dashboard Hub</a>

@@ -16,6 +16,30 @@ if ($conn->connect_error) {
     die("Database connection failed.");
 }
 
+// Once-per-day attendance redirect for IT Support and Super Admin: first visit today without a punch-in sends them to My Attendance.
+$user_id = (int)($_SESSION['user_id'] ?? 0);
+if ($user_id > 0) {
+    $today = date('Y-m-d');
+    $tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance'");
+    if ($tbl && $tbl->num_rows > 0) {
+        $stmt = $conn->prepare("SELECT 1 FROM staff_attendance WHERE user_id = ? AND attendance_date = ? LIMIT 1");
+        if ($stmt) {
+            $stmt->bind_param("is", $user_id, $today);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            $has_record = $res && $res->num_rows > 0;
+            $stmt->close();
+            if (!$has_record) {
+                if (($_SESSION['attendance_redirected_today'] ?? '') !== $today) {
+                    $_SESSION['attendance_redirected_today'] = $today;
+                    header("Location: it_my_attendance.php");
+                    exit;
+                }
+            }
+        }
+    }
+}
+
 // --- Database schema (ensure tables exist) ---
 $conn->query("CREATE TABLE IF NOT EXISTS permissions (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -277,6 +301,11 @@ if ($error_log_path !== '') {
 }
 
 $roles_for_select = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Frontdesk', 'Department Head', 'Athlete', 'Visitor', 'Coach'];
+
+$tab_param = isset($_GET['tab']) ? trim($_GET['tab']) : 'users';
+if (!in_array($tab_param, ['users', 'logs', 'packages'], true)) $tab_param = 'users';
+$it_nav_active = $tab_param === 'users' ? 'user_access' : ($tab_param === 'logs' ? 'system_logs' : 'master_data');
+$it_on_dashboard = true;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -297,28 +326,7 @@ $roles_for_select = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Frontd
 </head>
 <body class="flex h-screen overflow-hidden">
 
-    <aside class="w-64 bg-slate-900 border-r border-slate-700 hidden md:flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
-        <div class="p-6 border-b border-slate-700">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-blue-400 text-2xl">⚙</span> IT Control
-            </div>
-            <p class="text-xs text-slate-400 mt-2">Logged in as: <?php echo htmlspecialchars($_SESSION['login_username'] ?? $_SESSION['role'] ?? 'User'); ?></p>
-        </div>
-        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="internal_messages.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📨 Messages &amp; Notifications</a>
-            <a href="it_joining_form.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📋 Joining Form</a>
-            <a href="it_attendance.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📅 Attendance</a>
-            <a href="it_my_attendance.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📋 My Attendance</a>
-            <a href="it_interns.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">🎓 Interns</a>
-            <a href="it_athlete_visitors.php" class="block px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">🏃 Athlete / Visitors</a>
-            <button type="button" data-tab="users" class="it-tab w-full text-left px-4 py-3 rounded-lg font-medium transition bg-blue-600/20 border border-blue-500/50 text-blue-300">👥 User & Access</button>
-            <button type="button" data-tab="logs" class="it-tab w-full text-left px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📋 System Logs</button>
-            <button type="button" data-tab="packages" class="it-tab w-full text-left px-4 py-3 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition">📦 Master Data</button>
-        </nav>
-        <div class="p-4 border-t border-slate-700">
-            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
-        </div>
-    </aside>
+    <?php require_once __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
         <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex-shrink-0">
@@ -335,7 +343,7 @@ $roles_for_select = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Frontd
             <?php endif; ?>
 
             <!-- Tab 1: User Onboarding & Access Control -->
-            <div id="panel-users" class="tab-panel active">
+            <div id="panel-users" class="tab-panel <?php echo $tab_param === 'users' ? 'active' : ''; ?>">
                 <div class="mb-6 bg-slate-800 border border-slate-700 rounded-2xl p-6">
                     <h2 class="text-lg font-bold text-white border-b border-slate-600 pb-2 mb-2">📧 Send email</h2>
                     <p class="text-slate-400 text-sm mb-4">Send the Intern Pre-Evaluation Reminder email to all registered interns (to their registered email address).</p>
@@ -344,8 +352,8 @@ $roles_for_select = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Frontd
                         <button type="submit" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded-lg transition">Send Pre-Evaluation Reminder to All Interns</button>
                     </form>
                 </div>
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                    <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6">
+                <div class="space-y-8">
+                    <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 max-w-2xl">
                         <h2 class="text-lg font-bold text-white border-b border-slate-600 pb-2 mb-4">Create new user</h2>
                         <form method="post" class="space-y-4">
                             <input type="hidden" name="create_user" value="1">
@@ -383,10 +391,26 @@ $roles_for_select = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Frontd
                             <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition">Create user</button>
                         </form>
                     </div>
+
                     <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
                         <div class="p-4 border-b border-slate-700">
                             <h2 class="text-lg font-bold text-white">All users</h2>
-                            <p class="text-slate-400 text-sm mt-1">Reset password, suspend, or edit permissions.</p>
+                            <p class="text-slate-400 text-sm mt-1 mb-4">Reset password, suspend, or edit permissions.</p>
+                            <div class="flex flex-wrap items-center gap-4">
+                                <div class="flex items-center gap-2">
+                                    <label for="user-role-filter" class="text-slate-400 text-sm whitespace-nowrap">Role</label>
+                                    <select id="user-role-filter" class="px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                                        <option value="">All roles</option>
+                                        <?php foreach ($roles_for_select as $r): ?>
+                                            <option value="<?php echo htmlspecialchars($r); ?>"><?php echo htmlspecialchars($r); ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div class="flex items-center gap-2 flex-1 min-w-[200px] max-w-md">
+                                    <label for="user-search" class="text-slate-400 text-sm whitespace-nowrap">Search</label>
+                                    <input type="text" id="user-search" placeholder="Search by name or email…" class="flex-1 px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                                </div>
+                            </div>
                         </div>
                         <div class="overflow-x-auto max-h-[420px] overflow-y-auto">
                             <table class="w-full text-left text-sm">
@@ -397,11 +421,14 @@ $roles_for_select = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Frontd
                                         <th class="p-3 font-medium text-right">Actions</th>
                                     </tr>
                                 </thead>
-                                <tbody class="divide-y divide-slate-700">
-                                    <?php foreach ($users_list as $u): ?>
-                                    <tr class="hover:bg-slate-700/30">
+                                <tbody id="all-users-tbody" class="divide-y divide-slate-700">
+                                    <?php foreach ($users_list as $u):
+                                        $display_name = $u['full_name'] ?: $u['username'];
+                                        $search_text = strtolower($display_name . ' ' . $u['username']);
+                                    ?>
+                                    <tr class="hover:bg-slate-700/30 user-row" data-role="<?php echo htmlspecialchars($u['role']); ?>" data-search="<?php echo htmlspecialchars($search_text); ?>">
                                         <td class="p-3">
-                                            <span class="font-medium text-white"><?php echo htmlspecialchars($u['full_name'] ?: $u['username']); ?></span>
+                                            <span class="font-medium text-white"><?php echo htmlspecialchars($display_name); ?></span>
                                             <?php if (!empty($u['suspended'])): ?>
                                                 <span class="ml-2 text-xs bg-red-900/50 text-red-300 px-2 py-0.5 rounded">Suspended</span>
                                             <?php endif; ?>
@@ -422,12 +449,13 @@ $roles_for_select = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Frontd
                                 </tbody>
                             </table>
                         </div>
+                        <p id="all-users-none" class="hidden p-4 text-slate-500 text-sm text-center">No users match the filter.</p>
                     </div>
                 </div>
             </div>
 
             <!-- Tab 2: System Logs -->
-            <div id="panel-logs" class="tab-panel">
+            <div id="panel-logs" class="tab-panel <?php echo $tab_param === 'logs' ? 'active' : ''; ?>">
                 <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
                     <div class="p-4 border-b border-slate-700 flex items-center justify-between">
                         <h2 class="text-lg font-bold text-white">System Logs & Troubleshooting</h2>
@@ -446,7 +474,7 @@ $roles_for_select = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Frontd
             </div>
 
             <!-- Tab 3: Master Data (Packages) -->
-            <div id="panel-packages" class="tab-panel">
+            <div id="panel-packages" class="tab-panel <?php echo $tab_param === 'packages' ? 'active' : ''; ?>">
                 <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
                     <div class="p-4 border-b border-slate-700 flex flex-wrap items-center justify-between gap-4">
                         <h2 class="text-lg font-bold text-white">Packages & Pricing</h2>
@@ -585,8 +613,43 @@ $roles_for_select = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Frontd
             });
         }
         tabs.forEach(function(t) {
-            t.addEventListener('click', function() { showTab(this.dataset.tab); });
+            t.addEventListener('click', function() {
+                var tabId = this.dataset.tab;
+                showTab(tabId);
+                if (window.history && window.history.replaceState) {
+                    var url = new URL(window.location.href);
+                    url.searchParams.set('tab', tabId);
+                    window.history.replaceState({}, '', url.toString());
+                }
+            });
         });
+        var initialTab = <?php echo json_encode($tab_param); ?>;
+        if (initialTab) showTab(initialTab);
+
+        function filterAllUsers() {
+            var roleFilter = document.getElementById('user-role-filter');
+            var searchInput = document.getElementById('user-search');
+            var rows = document.querySelectorAll('#all-users-tbody tr.user-row');
+            var noneEl = document.getElementById('all-users-none');
+            if (!roleFilter || !searchInput || !rows.length) return;
+            var role = (roleFilter.value || '').trim().toLowerCase();
+            var search = (searchInput.value || '').trim().toLowerCase();
+            var visible = 0;
+            rows.forEach(function(tr) {
+                var r = (tr.getAttribute('data-role') || '').toLowerCase();
+                var s = (tr.getAttribute('data-search') || '').toLowerCase();
+                var roleMatch = !role || r === role;
+                var searchMatch = !search || s.indexOf(search) !== -1;
+                var show = roleMatch && searchMatch;
+                tr.style.display = show ? '' : 'none';
+                if (show) visible++;
+            });
+            if (noneEl) noneEl.classList.toggle('hidden', visible > 0);
+        }
+        var roleFilterEl = document.getElementById('user-role-filter');
+        var searchEl = document.getElementById('user-search');
+        if (roleFilterEl) roleFilterEl.addEventListener('change', filterAllUsers);
+        if (searchEl) searchEl.addEventListener('input', filterAllUsers);
 
         window.openResetPwd = function(uid, uname) {
             document.getElementById('resetPwdUserId').value = uid;
