@@ -50,7 +50,13 @@ if ($slot_time !== '' && preg_match('/^(\d{1,2}):(\d{2})/', $slot_time, $m)) {
     $slot_time = '';
 }
 
-// 1) Get all Specialist / Department Head users who are in office today (from specialist_attendance)
+// Use selected date for "in office" when it's today or in the past; for future dates use today (no future attendance yet)
+$attendance_date = $today;
+if ($slot_date !== '' && $slot_date <= $today) {
+    $attendance_date = $slot_date;
+}
+
+// 1) Get all Specialist / Department Head users who are in office on attendance_date (from specialist_attendance)
 $sql = "SELECT u.id AS user_id, u.username, u.full_name, u.department_id, u.is_hod,
                COALESCE(d.name, 'General') AS department_name
         FROM specialist_attendance a
@@ -64,7 +70,7 @@ if (!$stmt) {
     echo json_encode(['ok' => false, 'specialists' => []]);
     exit;
 }
-$stmt->bind_param("s", $today);
+$stmt->bind_param("s", $attendance_date);
 $stmt->execute();
 $result = $stmt->get_result();
 $stmt->close();

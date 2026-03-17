@@ -469,8 +469,9 @@ $conn->close();
                     </div>
                 </div>
                 </div>
-                <?php if ($is_hod && $can_people_dept): ?>
+                <?php if ($is_hod): ?>
                 <div id="patientListDept" class="patient-list-panel hidden">
+                <?php if ($can_people_dept): ?>
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                     <div class="p-6 border-b border-gray-700">
                         <h2 class="text-lg font-bold">People Allocated to the Department</h2>
@@ -517,8 +518,12 @@ $conn->close();
                         </table>
                     </div>
                 </div>
+                <?php else: ?>
+                <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden"><div class="p-8 text-center text-gray-500">You do not have permission to view this section. Contact your administrator for access.</div></div>
+                <?php endif; ?>
                 </div>
                 <div id="patientListApptRequests" class="patient-list-panel hidden">
+                <?php if ($can_people_dept): ?>
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
                     <div class="p-6 border-b border-gray-700">
                         <h2 class="text-lg font-bold">Appointment Requests</h2>
@@ -570,6 +575,9 @@ $conn->close();
                         </table>
                     </div>
                 </div>
+                <?php else: ?>
+                <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden"><div class="p-8 text-center text-gray-500">You do not have permission to view this section. Contact your administrator for access.</div></div>
+                <?php endif; ?>
                 </div>
                 <?php endif; ?>
             </div>
@@ -593,9 +601,8 @@ $conn->close();
                             </div>
                             <div id="assignModalSlotWrap" class="hidden">
                                 <label class="block text-gray-400 text-sm mb-1">Time slot</label>
-                                <select id="assignModalSlot" class="w-full bg-gray-700 border border-gray-600 text-white px-3 py-2 rounded-lg">
-                                    <option value="">Select date first</option>
-                                </select>
+                                <div id="assignModalSlotGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto rounded-lg border border-gray-600 p-3 bg-gray-900/50"></div>
+                                <input type="hidden" id="assignModalSlotValue" value="">
                                 <p id="assignModalSlotHint" class="text-gray-500 text-xs mt-1"></p>
                             </div>
                             <div id="assignModalSpecialistWrap" class="hidden">
@@ -817,7 +824,6 @@ $conn->close();
         var assignModalSpecialistName = document.getElementById('assignModalSpecialistName');
         var assignModalDate = document.getElementById('assignModalDate');
         var assignModalSlotWrap = document.getElementById('assignModalSlotWrap');
-        var assignModalSlot = document.getElementById('assignModalSlot');
         var assignModalSlotHint = document.getElementById('assignModalSlotHint');
         var assignModalConfirm = document.getElementById('assignModalConfirm');
 
@@ -828,7 +834,10 @@ $conn->close();
             if (assignModalPatientName) assignModalPatientName.textContent = 'Patient: ' + patientName;
             if (assignModalSpecialistName) assignModalSpecialistName.textContent = 'Specialist: ' + specialistName;
             assignModalDate.value = '';
-            assignModalSlot.innerHTML = '<option value="">Select date first</option>';
+            var slotGrid = document.getElementById('assignModalSlotGrid');
+            if (slotGrid) slotGrid.innerHTML = '';
+            var slotValueEl = document.getElementById('assignModalSlotValue');
+            if (slotValueEl) slotValueEl.value = '';
             assignModalSlotWrap.classList.add('hidden');
             var specialistWrap = document.getElementById('assignModalSpecialistWrap');
             var specialistSelect = document.getElementById('assignModalSpecialistSelect');
@@ -842,48 +851,7 @@ $conn->close();
             if (assignModal) assignModal.classList.add('hidden');
         }
 
-        if (assignModalDate) {
-            assignModalDate.addEventListener('change', function() {
-                var date = this.value;
-                var staffId = assignModalStaffId ? assignModalStaffId.value : '';
-                var deptId = assignModalDeptId ? assignModalDeptId.value : '';
-                if (!date || !staffId || !deptId) {
-                    assignModalSlotWrap.classList.add('hidden');
-                    var sw = document.getElementById('assignModalSpecialistWrap');
-                    if (sw) sw.classList.add('hidden');
-                    return;
-                }
-                var sw = document.getElementById('assignModalSpecialistWrap');
-                if (sw) sw.classList.add('hidden');
-                assignModalSlot.innerHTML = '<option value="">Loading…</option>';
-                assignModalSlotWrap.classList.remove('hidden');
-                fetch('get_hod_assign_slots.php?date=' + encodeURIComponent(date) + '&staff_id=' + encodeURIComponent(staffId) + '&department_id=' + encodeURIComponent(deptId))
-                    .then(function(r) { return r.json(); })
-                    .then(function(data) {
-                        assignModalSlot.innerHTML = '<option value="">— Choose slot —</option>';
-                        if (data.ok && data.slots && data.slots.length > 0) {
-                            data.slots.forEach(function(s) {
-                                var opt = document.createElement('option');
-                                opt.value = s.start + '|' + s.end;
-                                opt.textContent = s.label;
-                                assignModalSlot.appendChild(opt);
-                            });
-                            if (data.department && data.department.toLowerCase().indexOf('strength') !== -1) assignModalSlotHint.textContent = '1-hour slots, 5-min break (S&C).';
-                            else assignModalSlotHint.textContent = '30-min slots, 5-min break.';
-                        } else {
-                            assignModalSlot.innerHTML = '<option value="">' + (data.message || 'No slots available') + '</option>';
-                            assignModalSlotHint.textContent = data.message || 'Specialist may be out of office or all slots booked.';
-                        }
-                        assignModalConfirm.disabled = true;
-                    })
-                    .catch(function() {
-                        assignModalSlot.innerHTML = '<option value="">Error loading slots</option>';
-                        assignModalConfirm.disabled = true;
-                    });
-            });
-        }
-        if (assignModalSlot) assignModalSlot.addEventListener('change', function() {
-            var slotVal = this.value;
+        function doAssignModalSlotSelected(slotVal) {
             var specialistWrap = document.getElementById('assignModalSpecialistWrap');
             var specialistSelect = document.getElementById('assignModalSpecialistSelect');
             var deptNameEl = document.getElementById('assignModalDeptName');
@@ -905,14 +873,26 @@ $conn->close();
                 .then(function(r) { return r.json(); })
                 .then(function(data) {
                     specialistSelect.innerHTML = '<option value="">— Choose specialist —</option>';
+                    var foundPreSelected = false;
                     if (data.ok && data.specialists && data.specialists.length > 0) {
                         data.specialists.forEach(function(s) {
                             var opt = document.createElement('option');
                             opt.value = s.staff_id;
                             opt.textContent = s.full_name;
-                            if (String(s.staff_id) === String(preStaffId)) opt.selected = true;
+                            if (String(s.staff_id) === String(preStaffId)) {
+                                foundPreSelected = true;
+                                opt.selected = true;
+                            }
                             specialistSelect.appendChild(opt);
                         });
+                    }
+                    if (preStaffId && !foundPreSelected && assignModalSpecialistName) {
+                        var label = (assignModalSpecialistName.textContent || '').replace(/^Specialist:\s*/i, '').trim() || 'Selected specialist';
+                        var opt = document.createElement('option');
+                        opt.value = preStaffId;
+                        opt.textContent = label;
+                        opt.selected = true;
+                        specialistSelect.insertBefore(opt, specialistSelect.firstChild.nextSibling);
                     }
                     assignModalConfirm.disabled = !specialistSelect.value;
                 })
@@ -920,7 +900,67 @@ $conn->close();
                     specialistSelect.innerHTML = '<option value="">Error loading specialists</option>';
                     assignModalConfirm.disabled = true;
                 });
-        });
+        }
+
+        if (assignModalDate) {
+            assignModalDate.addEventListener('change', function() {
+                var date = this.value;
+                var staffId = assignModalStaffId ? assignModalStaffId.value : '';
+                var deptId = assignModalDeptId ? assignModalDeptId.value : '';
+                if (!date || !staffId || !deptId) {
+                    assignModalSlotWrap.classList.add('hidden');
+                    var sw = document.getElementById('assignModalSpecialistWrap');
+                    if (sw) sw.classList.add('hidden');
+                    return;
+                }
+                var sw = document.getElementById('assignModalSpecialistWrap');
+                if (sw) sw.classList.add('hidden');
+                var slotValueEl = document.getElementById('assignModalSlotValue');
+                if (slotValueEl) slotValueEl.value = '';
+                var slotGrid = document.getElementById('assignModalSlotGrid');
+                if (slotGrid) slotGrid.innerHTML = '<p class="text-gray-500 col-span-full py-3">Loading slots…</p>';
+                assignModalSlotWrap.classList.remove('hidden');
+                var now = new Date();
+                var todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+                var nowParam = (date === todayStr) ? ('&now=' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0')) : '';
+                fetch('get_hod_assign_slots.php?date=' + encodeURIComponent(date) + '&staff_id=' + encodeURIComponent(staffId) + '&department_id=' + encodeURIComponent(deptId) + nowParam)
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        if (slotGrid) slotGrid.innerHTML = '';
+                        if (data.ok && data.slots && data.slots.length > 0) {
+                            data.slots.forEach(function(s) {
+                                var card = document.createElement('button');
+                                card.type = 'button';
+                                card.className = 'assign-slot-card text-left px-3 py-2.5 rounded-lg border border-gray-600 bg-gray-700/80 hover:border-amber-500 hover:bg-amber-900/20 text-gray-300 hover:text-white transition text-sm';
+                                card.dataset.start = s.start;
+                                card.dataset.end = s.end;
+                                card.innerHTML = '<span class="font-medium">' + (s.label || s.start + ' – ' + s.end) + '</span>';
+                                card.onclick = function() {
+                                    document.querySelectorAll('.assign-slot-card').forEach(function(c) {
+                                        c.classList.remove('border-amber-500', 'bg-amber-900/30', 'text-white', 'ring-2', 'ring-amber-500');
+                                        c.classList.add('border-gray-600', 'text-gray-300');
+                                    });
+                                    this.classList.remove('border-gray-600', 'text-gray-300');
+                                    this.classList.add('border-amber-500', 'bg-amber-900/30', 'text-white', 'ring-2', 'ring-amber-500');
+                                    var val = this.dataset.start + '|' + this.dataset.end;
+                                    if (slotValueEl) slotValueEl.value = val;
+                                    doAssignModalSlotSelected(val);
+                                };
+                                slotGrid.appendChild(card);
+                            });
+                            if (data.department && data.department.toLowerCase().indexOf('strength') !== -1) assignModalSlotHint.textContent = '1-hour slots, 5-min break (S&C). Past times hidden for today.';
+                            else assignModalSlotHint.textContent = '30-min slots, 5-min break. Past times hidden for today.';
+                        } else {
+                            assignModalSlotHint.textContent = data.message || 'Specialist may be out of office or all slots booked.';
+                        }
+                        assignModalConfirm.disabled = true;
+                    })
+                    .catch(function() {
+                        if (slotGrid) slotGrid.innerHTML = '<p class="text-gray-500 col-span-full py-3">Error loading slots.</p>';
+                        assignModalConfirm.disabled = true;
+                    });
+            });
+        }
         if (document.getElementById('assignModalSpecialistSelect')) document.getElementById('assignModalSpecialistSelect').addEventListener('change', function() { assignModalConfirm.disabled = !this.value; });
         if (document.getElementById('assignModalCancel')) document.getElementById('assignModalCancel').addEventListener('click', closeAssignModal);
         if (document.getElementById('assignModalBackdrop')) document.getElementById('assignModalBackdrop').addEventListener('click', closeAssignModal);
@@ -930,7 +970,8 @@ $conn->close();
                 var specialistSelect = document.getElementById('assignModalSpecialistSelect');
                 var staffId = specialistSelect ? specialistSelect.value : (assignModalStaffId ? assignModalStaffId.value : '');
                 var date = assignModalDate ? assignModalDate.value : '';
-                var slotVal = assignModalSlot ? assignModalSlot.value : '';
+                var slotValueEl = document.getElementById('assignModalSlotValue');
+                var slotVal = slotValueEl ? slotValueEl.value : '';
                 if (!regId || !staffId || !date || !slotVal || slotVal.indexOf('|') === -1) return;
                 var parts = slotVal.split('|');
                 var fd = new FormData();

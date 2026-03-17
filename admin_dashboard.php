@@ -358,7 +358,7 @@ $counsellor_staff_list = $conn->query("
                             <label class="block text-sm font-medium text-gray-400 mb-2">Time slot <span class="text-red-400">*</span></label>
                             <div id="counsellorSlotGrid" class="grid grid-cols-3 gap-3 max-h-56 overflow-y-auto rounded-lg border border-gray-600 p-3 bg-gray-900/50"></div>
                             <p id="counsellorSlotNone" class="text-gray-500 text-sm mt-2 hidden">No available slots for this date. Past and already booked slots are hidden.</p>
-                            <p class="text-gray-500 text-xs mt-2">30-minute slots with 5-minute break between. Select one slot.</p>
+                            <p class="text-gray-500 text-xs mt-2">30-minute slots, 5-min break. For today, only slots after the current time are shown.</p>
                         </div>
                     </div>
                     <div class="p-6 border-t border-gray-700 flex justify-end gap-2">
@@ -720,11 +720,9 @@ $counsellor_staff_list = $conn->query("
             })
             .catch(function() { none.classList.remove('hidden'); });
     }
-    document.getElementById('counsellorDate').addEventListener('change', loadCounsellorList);
-
-    document.getElementById('counsellorStaffId').addEventListener('change', function() {
+    function loadCounsellorSlots() {
         var date = document.getElementById('counsellorDate').value;
-        var staffId = this.value;
+        var staffId = document.getElementById('counsellorStaffId').value;
         var section = document.getElementById('counsellorSlotSection');
         var grid = document.getElementById('counsellorSlotGrid');
         var noneEl = document.getElementById('counsellorSlotNone');
@@ -769,6 +767,19 @@ $counsellor_staff_list = $conn->query("
                 }
             })
             .catch(function() { noneEl.classList.remove('hidden'); grid.innerHTML = ''; });
+    }
+
+    document.getElementById('counsellorDate').addEventListener('change', function() {
+        loadCounsellorList();
+        if (document.getElementById('counsellorStaffId').value) loadCounsellorSlots();
+    });
+
+    document.getElementById('counsellorStaffId').addEventListener('change', function() {
+        if (!document.getElementById('counsellorDate').value || !this.value) {
+            document.getElementById('counsellorSlotSection').classList.add('hidden');
+            return;
+        }
+        loadCounsellorSlots();
     });
 
     function closeCounsellorModal() {

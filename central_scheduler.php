@@ -252,7 +252,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
         var options = { departments: [], dept_staff: {}, service_types: [], resources: [], athletes: [] };
         var canDrag = <?php echo $can_drag ? 'true' : 'false'; ?>;
 
-        function buildEventsUrl() {
+        function buildEventsUrl(info) {
             var params = new URLSearchParams();
             params.set('view', currentView);
             var sid = (document.getElementById('filterStaff') || {}).value || '';
@@ -261,6 +261,8 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
             if (sid) params.set('staff_id', sid);
             if (did) params.set('department_id', did);
             if (rid) params.set('resource_id', rid);
+            if (info && info.startStr) params.set('start', info.startStr);
+            if (info && info.endStr) params.set('end', info.endStr);
             return 'fetch_calendar_events.php?' + params.toString();
         }
 
@@ -514,11 +516,28 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                     return { domNodes: [wrap] };
                 },
                 events: function(info, successCallback, failureCallback) {
-                    var url = buildEventsUrl() + '&_=' + Date.now();
+                    var url = buildEventsUrl(info) + '&_=' + Date.now();
                     fetch(url)
-                        .then(function(r) { if (!r.ok) throw new Error('Fetch failed'); return r.json(); })
-                        .then(function(data) { successCallback(Array.isArray(data) ? data : []); })
-                        .catch(function(err) { failureCallback(err); });
+                        .then(function(r) {
+                            if (!r.ok) throw new Error('Fetch failed ' + r.status);
+                            return r.text();
+                        })
+                        .then(function(text) {
+                            var data;
+                            try {
+                                data = JSON.parse(text);
+                            } catch (e) {
+                                console.warn('Calendar events: invalid JSON', e);
+                                successCallback([]);
+                                return;
+                            }
+                            var list = Array.isArray(data) ? data : (data && Array.isArray(data.events) ? data.events : []);
+                            successCallback(list);
+                        })
+                        .catch(function(err) {
+                            console.warn('Calendar events fetch error', err);
+                            failureCallback(err);
+                        });
                 },
                 eventClick: function(arg) {
                     arg.jsEvent.preventDefault();

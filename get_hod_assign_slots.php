@@ -77,10 +77,14 @@ if (($att_row['start_type'] ?? '') !== 'in_office') {
     exit;
 }
 
-// When date is today, only show slots that start after current time
+// When date is today, only show slots that start after current time (use client time if provided)
 $today = date('Y-m-d');
 $is_today = ($date === $today);
-$now_hm = $is_today ? date('H:i') : null;
+$client_now = trim($_GET['now'] ?? '');
+if ($client_now !== '' && preg_match('/^(\d{1,2}):(\d{2})$/', $client_now, $nm)) {
+    $client_now = sprintf('%02d:%02d', (int)$nm[1], (int)$nm[2]);
+}
+$now_hm = $is_today ? ($client_now !== '' ? $client_now : date('H:i')) : null;
 
 // Department slot rules: Strength & Conditioning = 1hr + 5min; others = 30min + 5min. 9:00–19:00
 $dept = $conn->query("SELECT name FROM departments WHERE id = " . $department_id . " LIMIT 1");
