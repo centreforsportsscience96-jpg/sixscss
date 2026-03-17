@@ -116,4 +116,4 @@ if ($affected === 0) {
     echo json_encode(['ok' => false, 'message' => 'Registration not found or update failed']);
     exit;
 }
-echo json_encode(['ok' => true, 'message' => 'Athlete assigned. They will appear in that specialist\'s Counsellor tab and on the Central Scheduler calendar (refresh the scheduler if it\'s open).']);
+echo json_encode(['ok' => true, 'message' => 'Athlete assigned. Open the Live Calendar tab—it will refresh automatically when you switch to it, or click Refresh to see the counselling session.']);

@@ -42,6 +42,10 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
         .fc-timegrid-slot-label { color: #64748b; }
         .fc-event { cursor: pointer; }
         .scheduler-tab.tab-active { background: #2563eb; color: white; }
+        .fc .fc-toolbar-title { font-size: 1.25rem; color: #f1f5f9; }
+        .fc .fc-button { background: #334155; border-color: #475569; color: #e2e8f0; }
+        .fc .fc-button:hover { background: #475569; color: #fff; }
+        .fc .fc-button-primary:not(:disabled).fc-button-active { background: #2563eb; border-color: #2563eb; }
         .fc .fc-timegrid-col.fc-day-today { background: rgba(37, 99, 235, 0.06); }
         .fc .fc-col-header-cell-cushion.fc-scrollgrid-sync-inner { padding: 10px 8px; font-weight: 500; font-size: 0.875rem; }
         .fc-direction-ltr .fc-timegrid-slot-label-frame { text-align: center; padding: 2px 4px; font-size: 0.8125rem; color: #64748b; }
@@ -134,17 +138,9 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
             </button>
         </header>
 
-        <!-- Calendar Controls -->
-        <div class="flex items-center justify-between px-8 py-4 border-b border-slate-800/60 bg-[#0B1120]/80 backdrop-blur-md z-10 flex-shrink-0">
-            <div class="flex items-center gap-3">
-                <div class="flex bg-slate-800/50 rounded-lg border border-slate-700/50 overflow-hidden shadow-sm">
-                    <button type="button" id="calPrev" class="p-2 hover:bg-slate-700/50 text-slate-300 transition-colors"><i class="ph ph-caret-left"></i></button>
-                    <div class="w-px bg-slate-700/50"></div>
-                    <button type="button" id="calNext" class="p-2 hover:bg-slate-700/50 text-slate-300 transition-colors"><i class="ph ph-caret-right"></i></button>
-                </div>
-                <button type="button" id="calToday" class="px-4 py-1.5 bg-slate-800/50 border border-slate-700/50 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-700/50 transition-colors shadow-sm">Today</button>
-            </div>
-            <h3 id="calTitle" class="text-xl text-slate-100 font-semibold tracking-wide">Mar 15 – 21, 2026</h3>
+        <!-- Calendar Controls: Refresh + View mode. Prev/Next/Title come from FullCalendar toolbar below. -->
+        <div class="flex items-center justify-between px-8 py-3 border-b border-slate-800/60 bg-[#0B1120]/80 flex-shrink-0">
+            <button type="button" id="calRefresh" class="px-4 py-2 bg-slate-700/80 border border-slate-600 rounded-lg text-sm font-medium text-slate-200 hover:bg-slate-600 transition-colors">↻ Refresh events</button>
             <div class="flex bg-slate-800/50 rounded-lg border border-slate-700/50 overflow-hidden text-sm font-medium shadow-sm">
                 <button type="button" id="viewMonth" class="view-mode-btn px-4 py-1.5 transition-colors text-slate-400 hover:bg-slate-700/50">Month</button>
                 <button type="button" id="viewWeek" class="view-mode-btn px-4 py-1.5 transition-colors bg-blue-600/20 text-blue-400 border-x border-slate-700/50">Week</button>
@@ -156,7 +152,8 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
         <div class="flex-1 overflow-auto bg-[#0F172A] relative p-4">
             <div class="flex flex-wrap items-center gap-4 text-xs text-slate-500 mb-3">
                 <span class="font-semibold text-slate-400">Legend</span>
-                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#2563eb]"></span>Scheduled</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#2563eb]"></span>Appointment</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#059669]"></span>Allotted</span>
                 <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#7c3aed]"></span>Counselling</span>
                 <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#4b5563]"></span>Completed</span>
                 <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#dc2626]"></span>No-show</span>
@@ -258,9 +255,9 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
         function buildEventsUrl() {
             var params = new URLSearchParams();
             params.set('view', currentView);
-            var sid = document.getElementById('filterStaff').value;
-            var did = document.getElementById('filterDepartment').value;
-            var rid = document.getElementById('filterResource').value;
+            var sid = (document.getElementById('filterStaff') || {}).value || '';
+            var did = (document.getElementById('filterDepartment') || {}).value || '';
+            var rid = (document.getElementById('filterResource') || {}).value || '';
             if (sid) params.set('staff_id', sid);
             if (did) params.set('department_id', did);
             if (rid) params.set('resource_id', rid);
@@ -462,13 +459,6 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                 });
         };
 
-        function updateCalTitle(view) {
-            var titleEl = document.getElementById('calTitle');
-            if (!titleEl || !view || !calendar) return;
-            var start = view.start, end = view.end;
-            var fmt = { month: 'short', day: 'numeric', year: 'numeric', separator: ' – ' };
-            titleEl.textContent = calendar.formatRange(start, end, fmt);
-        }
         function setViewBtnActive(viewName) {
             var map = { viewMonth: 'dayGridMonth', viewWeek: 'timeGridWeek', viewDay: 'timeGridDay' };
             ['viewMonth', 'viewWeek', 'viewDay'].forEach(function(id, idx) {
@@ -487,7 +477,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
             calendar = new FullCalendar.Calendar(calendarEl, {
                 initialView: 'timeGridWeek',
                 timeZone: 'local',
-                headerToolbar: false,
+                headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,timeGridDay' },
                 slotMinTime: '06:00:00',
                 slotMaxTime: '21:00:00',
                 allDaySlot: false,
@@ -502,7 +492,6 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                     return { html: '<div class="font-medium text-slate-300' + cls + '">' + label + '</div>' };
                 },
                 datesSet: function(arg) {
-                    updateCalTitle(arg.view);
                     setViewBtnActive(arg.view.type);
                 },
                 eventContent: function(arg) {
@@ -526,10 +515,11 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                     return { domNodes: [wrap] };
                 },
                 events: function(info, successCallback, failureCallback) {
-                    fetch(buildEventsUrl())
-                        .then(function(r) { return r.json(); })
-                        .then(successCallback)
-                        .catch(failureCallback);
+                    var url = buildEventsUrl() + '&_=' + Date.now();
+                    fetch(url)
+                        .then(function(r) { if (!r.ok) throw new Error('Fetch failed'); return r.json(); })
+                        .then(function(data) { successCallback(Array.isArray(data) ? data : []); })
+                        .catch(function(err) { failureCallback(err); });
                 },
                 eventClick: function(arg) {
                     arg.jsEvent.preventDefault();
@@ -579,10 +569,11 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                 },
             });
             calendar.render();
+            calendar.refetchEvents();
 
-            document.getElementById('calPrev').addEventListener('click', function() { calendar.prev(); });
-            document.getElementById('calNext').addEventListener('click', function() { calendar.next(); });
-            document.getElementById('calToday').addEventListener('click', function() { calendar.today(); });
+            var refreshBtn = document.getElementById('calRefresh');
+            if (refreshBtn) refreshBtn.addEventListener('click', function() { calendar.refetchEvents(); });
+            window.addEventListener('focus', function() { if (calendar) calendar.refetchEvents(); });
             document.getElementById('viewMonth').addEventListener('click', function() { calendar.changeView('dayGridMonth'); });
             document.getElementById('viewWeek').addEventListener('click', function() { calendar.changeView('timeGridWeek'); });
             document.getElementById('viewDay').addEventListener('click', function() { calendar.changeView('timeGridDay'); });

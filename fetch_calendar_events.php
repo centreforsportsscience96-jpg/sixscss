@@ -171,6 +171,98 @@ if ($tbl && $tbl->num_rows > 0) {
     }
 }
 
+// Allotted sessions: registrations with allotted_staff_id + appointment_date + appointment_time (patient assigned to specialist)
+$has_allotted = $conn->query("SHOW COLUMNS FROM registrations LIKE 'allotted_staff_id'")->num_rows > 0;
+$has_app_date = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_date'")->num_rows > 0;
+$has_app_time = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_time'")->num_rows > 0;
+if ($has_allotted && $has_app_date && $has_app_time) {
+    $allot_where = ["r.allotted_staff_id IS NOT NULL", "r.appointment_date IS NOT NULL", "r.appointment_time IS NOT NULL", "LOWER(TRIM(COALESCE(r.category,''))) != 'intern'"];
+    $allot_params = [];
+    $allot_types = '';
+    if ($can_see_all) {
+        if ($view === 'mine' && $scope_staff_id !== null && $scope_staff_id > 0) {
+            $allot_where[] = "r.allotted_staff_id = ?";
+            $allot_params[] = $scope_staff_id;
+            $allot_types .= 'i';
+        } elseif ($view === 'department' && ($filter_department_id || $scope_department_id)) {
+            $dept_id = $filter_department_id ?: $scope_department_id;
+            $allot_where[] = "u.department_id = ?";
+            $allot_params[] = $dept_id;
+            $allot_types .= 'i';
+        }
+    } else {
+        if ($scope_staff_id !== null) {
+            $allot_where[] = "r.allotted_staff_id = ?";
+            $allot_params[] = $scope_staff_id;
+            $allot_types .= 'i';
+        } elseif ($scope_department_id !== null) {
+            $allot_where[] = "u.department_id = ?";
+            $allot_params[] = $scope_department_id;
+            $allot_types .= 'i';
+        }
+    }
+    if ($filter_staff_id) {
+        $allot_where[] = "r.allotted_staff_id = ?";
+        $allot_params[] = $filter_staff_id;
+        $allot_types .= 'i';
+    }
+    if ($filter_department_id && $can_see_all) {
+        $idx = array_search('u.department_id = ?', $allot_where);
+        if ($idx === false) {
+            $allot_where[] = "u.department_id = ?";
+            $allot_params[] = $filter_department_id;
+            $allot_types .= 'i';
+        }
+    }
+    $allot_sql = "SELECT r.id AS registration_id, r.full_name AS patient_name, r.appointment_date, r.appointment_time,
+                         s.staff_id, s.full_name AS specialist_name
+                  FROM registrations r
+                  INNER JOIN staff s ON r.allotted_staff_id = s.staff_id
+                  LEFT JOIN users u ON s.user_id = u.id
+                  WHERE " . implode(' AND ', $allot_where);
+    $allot_stmt = $conn->prepare($allot_sql);
+    if ($allot_stmt && ($allot_types === '' || count($allot_params) > 0)) {
+        if ($allot_types !== '') $allot_stmt->bind_param($allot_types, ...$allot_params);
+        $allot_stmt->execute();
+        $allot_res = $allot_stmt->get_result();
+        while ($row = $allot_res->fetch_assoc()) {
+            $date = is_string($row['appointment_date']) ? trim(explode(' ', $row['appointment_date'])[0]) : date('Y-m-d', strtotime($row['appointment_date']));
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) continue;
+            $timeRaw = $row['appointment_time'];
+            $time = is_string($timeRaw) ? trim($timeRaw) : '';
+            if (preg_match('/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/', $time, $tm)) {
+                $time = sprintf('%02d:%02d:%02d', (int)$tm[1], (int)$tm[2], isset($tm[3]) ? (int)$tm[3] : 0);
+            } elseif (strlen($time) === 5 && preg_match('/^\d{1,2}:\d{2}$/', $time)) {
+                $time .= ':00';
+            } elseif (is_numeric($timeRaw) && (int)$timeRaw >= 0 && (int)$timeRaw < 86400) {
+                $secs = (int)$timeRaw;
+                $time = sprintf('%02d:%02d:%02d', (int)floor($secs / 3600), (int)floor(($secs % 3600) / 60), $secs % 60);
+            } else {
+                $time = '09:00:00';
+            }
+            $start = $date . 'T' . $time;
+            $end = date('Y-m-d\TH:i:s', strtotime($start . ' +45 minutes'));
+            $title = ($row['patient_name'] ?: 'Athlete') . ' – Allotted (' . ($row['specialist_name'] ?: '') . ')';
+            $events[] = [
+                'id' => 'allotted-' . $row['registration_id'],
+                'title' => $title,
+                'start' => $start,
+                'end' => $end,
+                'backgroundColor' => '#059669',
+                'borderColor' => '#047857',
+                'extendedProps' => [
+                    'type' => 'allotted',
+                    'registrationId' => (int)$row['registration_id'],
+                    'staffId' => (int)$row['staff_id'],
+                    'patientName' => $row['patient_name'],
+                    'specialistName' => $row['specialist_name'],
+                ],
+            ];
+        }
+        $allot_stmt->close();
+    }
+}
+
 // Counselling assignments: show as events at counselling_scheduled_date + counselling_scheduled_time (30 min)
 $has_counsellor = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counsellor_staff_id'")->num_rows > 0;
 $has_cs_date = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_scheduled_date'")->num_rows > 0;
@@ -178,15 +270,17 @@ $has_cs_time = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_s
 if (!$has_cs_date) { $conn->query("ALTER TABLE registrations ADD COLUMN counselling_scheduled_date DATE NULL DEFAULT NULL"); $has_cs_date = true; }
 if (!$has_cs_time) { $conn->query("ALTER TABLE registrations ADD COLUMN counselling_scheduled_time TIME NULL DEFAULT NULL"); $has_cs_time = true; }
 if ($has_counsellor && $has_cs_date && $has_cs_time) {
-    $couns_where = ["r.counsellor_staff_id IS NOT NULL", "LOWER(TRIM(COALESCE(r.category,''))) != 'intern'"];
+    $need_dept_join = false;
+    $couns_where = ["r.counsellor_staff_id IS NOT NULL", "(r.category IS NULL OR LOWER(TRIM(r.category)) != 'intern')"];
     $couns_params = [];
     $couns_types = '';
     if ($can_see_all) {
-        if ($view === 'mine' && $scope_staff_id) {
+        if ($view === 'mine' && $scope_staff_id !== null && $scope_staff_id > 0) {
             $couns_where[] = "r.counsellor_staff_id = ?";
             $couns_params[] = $scope_staff_id;
             $couns_types .= 'i';
         } elseif ($view === 'department' && ($filter_department_id || $scope_department_id)) {
+            $need_dept_join = true;
             $dept_id = $filter_department_id ?: $scope_department_id;
             $couns_where[] = "u.department_id = ?";
             $couns_params[] = $dept_id;
@@ -198,6 +292,7 @@ if ($has_counsellor && $has_cs_date && $has_cs_time) {
             $couns_params[] = $scope_staff_id;
             $couns_types .= 'i';
         } elseif ($scope_department_id !== null) {
+            $need_dept_join = true;
             $couns_where[] = "u.department_id = ?";
             $couns_params[] = $scope_department_id;
             $couns_types .= 'i';
@@ -208,22 +303,31 @@ if ($has_counsellor && $has_cs_date && $has_cs_time) {
         $couns_params[] = $filter_staff_id;
         $couns_types .= 'i';
     }
+    if ($filter_department_id && $can_see_all && !$need_dept_join) {
+        $need_dept_join = true;
+        $couns_where[] = "u.department_id = ?";
+        $couns_params[] = $filter_department_id;
+        $couns_types .= 'i';
+    }
+    $join_clause = $need_dept_join ? " INNER JOIN staff s ON r.counsellor_staff_id = s.staff_id LEFT JOIN users u ON s.user_id = u.id" : " INNER JOIN staff s ON r.counsellor_staff_id = s.staff_id";
     $couns_sql = "SELECT r.id AS registration_id, r.full_name AS patient_name, r.counselling_scheduled_date, r.counselling_scheduled_time, r.counselling_completed,
                          s.staff_id, s.full_name AS counsellor_name
-                  FROM registrations r
-                  INNER JOIN staff s ON r.counsellor_staff_id = s.staff_id
-                  LEFT JOIN users u ON s.user_id = u.id
+                  FROM registrations r" . $join_clause . "
                   WHERE " . implode(' AND ', $couns_where) . "
-                    AND r.counselling_scheduled_date IS NOT NULL AND r.counselling_scheduled_time IS NOT NULL
-                    AND TRIM(COALESCE(r.counselling_scheduled_date,'')) != '' AND TRIM(COALESCE(r.counselling_scheduled_time,'')) != ''";
+                    AND r.counselling_scheduled_date IS NOT NULL AND r.counselling_scheduled_time IS NOT NULL";
     $cstmt = $conn->prepare($couns_sql);
-    if ($cstmt && ($couns_types === '' || count($couns_params) > 0)) {
-        if ($couns_types !== '') $cstmt->bind_param($couns_types, ...$couns_params);
+    if (!$cstmt) {
+        $cstmt = null;
+    }
+    if ($cstmt) {
+        $do_bind = $couns_types !== '' && count($couns_params) > 0;
+        if ($do_bind) $cstmt->bind_param($couns_types, ...$couns_params);
         $cstmt->execute();
         $cres = $cstmt->get_result();
         while ($row = $cres->fetch_assoc()) {
             $dateRaw = $row['counselling_scheduled_date'];
-            $date = is_string($dateRaw) ? trim(explode(' ', $dateRaw)[0]) : date('Y-m-d', strtotime($dateRaw));
+            if ($dateRaw === null || $dateRaw === '') continue;
+            $date = is_string($dateRaw) ? trim(explode(' ', $dateRaw)[0]) : date('Y-m-d', strtotime((string)$dateRaw));
             if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) continue;
             $timeRaw = $row['counselling_scheduled_time'];
             $time = is_string($timeRaw) ? trim($timeRaw) : '';
@@ -231,6 +335,10 @@ if ($has_counsellor && $has_cs_date && $has_cs_time) {
                 $time = sprintf('%02d:%02d:%02d', (int)$tm[1], (int)$tm[2], isset($tm[3]) ? (int)$tm[3] : 0);
             } elseif (strlen($time) === 5 && preg_match('/^\d{1,2}:\d{2}$/', $time)) {
                 $time .= ':00';
+            } elseif (is_numeric($timeRaw) && (int)$timeRaw >= 0 && (int)$timeRaw < 86400) {
+                $secs = (int)$timeRaw;
+                $h = floor($secs / 3600); $m = floor(($secs % 3600) / 60); $s = $secs % 60;
+                $time = sprintf('%02d:%02d:%02d', $h, $m, $s);
             } else {
                 $time = '09:00:00';
             }
@@ -257,6 +365,55 @@ if ($has_counsellor && $has_cs_date && $has_cs_time) {
             ];
         }
         $cstmt->close();
+    }
+    // Fallback: if no counselling events and no staff/dept filter, try without staff join (in case staff row missing)
+    $counselling_count = count(array_filter($events, function($e) { return isset($e['extendedProps']['type']) && $e['extendedProps']['type'] === 'counselling'; }));
+    if ($counselling_count === 0 && empty($couns_params)) {
+        $fallback = $conn->query("SELECT r.id AS registration_id, r.full_name AS patient_name, r.counselling_scheduled_date, r.counselling_scheduled_time, r.counselling_completed, r.counsellor_staff_id AS staff_id
+            FROM registrations r
+            WHERE r.counsellor_staff_id IS NOT NULL AND r.counselling_scheduled_date IS NOT NULL AND r.counselling_scheduled_time IS NOT NULL
+            AND (r.category IS NULL OR LOWER(TRIM(r.category)) != 'intern')");
+        if ($fallback && $fallback->num_rows > 0) {
+            while ($row = $fallback->fetch_assoc()) {
+                $dateRaw = $row['counselling_scheduled_date'];
+                if ($dateRaw === null || $dateRaw === '') continue;
+                $date = is_string($dateRaw) ? trim(explode(' ', $dateRaw)[0]) : date('Y-m-d', strtotime((string)$dateRaw));
+                if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) continue;
+                $timeRaw = $row['counselling_scheduled_time'];
+                $time = is_string($timeRaw) ? trim($timeRaw) : '';
+                if (preg_match('/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/', $time, $tm)) {
+                    $time = sprintf('%02d:%02d:%02d', (int)$tm[1], (int)$tm[2], isset($tm[3]) ? (int)$tm[3] : 0);
+                } elseif (strlen($time) === 5 && preg_match('/^\d{1,2}:\d{2}$/', $time)) {
+                    $time .= ':00';
+                } elseif (is_numeric($timeRaw) && (int)$timeRaw >= 0 && (int)$timeRaw < 86400) {
+                    $secs = (int)$timeRaw;
+                    $time = sprintf('%02d:%02d:%02d', (int)floor($secs / 3600), (int)floor(($secs % 3600) / 60), $secs % 60);
+                } else {
+                    $time = '09:00:00';
+                }
+                $start = $date . 'T' . $time;
+                $end = date('Y-m-d\TH:i:s', strtotime($start . ' +30 minutes'));
+                $completed = !empty($row['counselling_completed']);
+                $title = ($row['patient_name'] ?: 'Athlete') . ' – Counselling';
+                if ($completed) $title .= ' ✓';
+                $events[] = [
+                    'id' => 'counselling-' . $row['registration_id'],
+                    'title' => $title,
+                    'start' => $start,
+                    'end' => $end,
+                    'backgroundColor' => $completed ? '#4b5563' : '#7c3aed',
+                    'borderColor' => $completed ? '#374151' : '#6d28d9',
+                    'extendedProps' => [
+                        'type' => 'counselling',
+                        'registrationId' => (int)$row['registration_id'],
+                        'staffId' => (int)($row['staff_id'] ?? 0),
+                        'patientName' => $row['patient_name'],
+                        'counsellorName' => '',
+                        'completed' => $completed,
+                    ],
+                ];
+            }
+        }
     }
 }
 
