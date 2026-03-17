@@ -141,10 +141,10 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
         <!-- Calendar Controls: Refresh + View mode. Prev/Next/Title come from FullCalendar toolbar below. -->
         <div class="flex items-center justify-between px-8 py-3 border-b border-slate-800/60 bg-[#0B1120]/80 flex-shrink-0">
             <button type="button" id="calRefresh" class="px-4 py-2 bg-slate-700/80 border border-slate-600 rounded-lg text-sm font-medium text-slate-200 hover:bg-slate-600 transition-colors">↻ Refresh events</button>
-            <div class="flex bg-slate-800/50 rounded-lg border border-slate-700/50 overflow-hidden text-sm font-medium shadow-sm">
-                <button type="button" id="viewMonth" class="view-mode-btn px-4 py-1.5 transition-colors text-slate-400 hover:bg-slate-700/50">Month</button>
-                <button type="button" id="viewWeek" class="view-mode-btn px-4 py-1.5 transition-colors bg-blue-600/20 text-blue-400 border-x border-slate-700/50">Week</button>
-                <button type="button" id="viewDay" class="view-mode-btn px-4 py-1.5 transition-colors text-slate-400 hover:bg-slate-700/50">Day</button>
+            <div id="viewModeBar" class="flex bg-slate-800/50 rounded-lg border border-slate-700/50 overflow-hidden text-sm font-medium shadow-sm">
+                <button type="button" id="viewMonth" class="view-mode-btn px-4 py-1.5 transition-colors text-slate-400 hover:bg-slate-700/50 border-r border-slate-700/50" data-fc-view="dayGridMonth">Month</button>
+                <button type="button" id="viewWeek" class="view-mode-btn px-4 py-1.5 transition-colors bg-blue-600/20 text-blue-400 border-r border-slate-700/50" data-fc-view="timeGridWeek">Week</button>
+                <button type="button" id="viewDay" class="view-mode-btn px-4 py-1.5 transition-colors text-slate-400 hover:bg-slate-700/50" data-fc-view="timeGridDay">Day</button>
             </div>
         </div>
 
@@ -465,9 +465,8 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                 var btn = document.getElementById(id);
                 if (!btn) return;
                 var isActive = map[id] === viewName;
-                var base = 'px-4 py-1.5 transition-colors ';
-                var border = (idx === 1) ? ' border-x border-slate-700/50' : '';
-                btn.className = base + (isActive ? 'bg-blue-600/20 text-blue-400' : 'text-slate-400 hover:bg-slate-700/50') + border;
+                var borderClass = idx < 2 ? ' border-r border-slate-700/50' : '';
+                btn.className = 'view-mode-btn px-4 py-1.5 transition-colors' + borderClass + ' ' + (isActive ? 'bg-blue-600/20 text-blue-400' : 'text-slate-400 hover:bg-slate-700/50');
             });
         }
 
@@ -574,9 +573,14 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
             var refreshBtn = document.getElementById('calRefresh');
             if (refreshBtn) refreshBtn.addEventListener('click', function() { calendar.refetchEvents(); });
             window.addEventListener('focus', function() { if (calendar) calendar.refetchEvents(); });
-            document.getElementById('viewMonth').addEventListener('click', function() { calendar.changeView('dayGridMonth'); });
-            document.getElementById('viewWeek').addEventListener('click', function() { calendar.changeView('timeGridWeek'); });
-            document.getElementById('viewDay').addEventListener('click', function() { calendar.changeView('timeGridDay'); });
+
+            document.getElementById('viewModeBar').addEventListener('click', function(e) {
+                var btn = e.target.closest('button[data-fc-view]');
+                if (!btn || !calendar) return;
+                e.preventDefault();
+                var view = btn.getAttribute('data-fc-view');
+                if (view) calendar.changeView(view);
+            });
         });
     })();
     </script>
