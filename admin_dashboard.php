@@ -100,7 +100,17 @@ $counsellor_staff_list = $conn->query("
         ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
     </style>
 </head>
-<body class="flex h-screen overflow-hidden">
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+
 
     <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-gray-700">
@@ -206,7 +216,7 @@ $counsellor_staff_list = $conn->query("
                                 while($row = $recent_regs->fetch_assoc()) {
                                     
                                     // Set badge colors based on category
-                                    $badge = "bg-gray-500/20 text-gray-300 border-gray-500/50";
+                                    $badge = "bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased0/20 text-gray-300 border-gray-500/50";
                                     if ($row['category'] == 'athlete') $badge = "bg-blue-500/20 text-blue-400 border-blue-500/50";
                                     if ($row['category'] == 'special_athlete') $badge = "bg-purple-500/20 text-purple-400 border-purple-500/50";
                                     if ($row['category'] == 'intern') $badge = "bg-yellow-500/20 text-yellow-400 border-yellow-500/50";
@@ -263,7 +273,7 @@ $counsellor_staff_list = $conn->query("
                                         } else {
                                             echo "<button type='button' onclick='openCounsellorModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded border border-indigo-600 text-xs transition shadow mr-2'>Assign for counselling</button>";
                                         }
-                                        echo "<button type='button' onclick='openScheduleModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-gray-600 hover:bg-gray-500 text-white px-3 py-2 rounded border border-gray-600 text-xs transition shadow' title='Use after counselling is complete'>Scheduler</button>";
+                                        echo "<button type='button' onclick='openScheduleModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-gray-600 hover:bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased0 text-white px-3 py-2 rounded border border-gray-600 text-xs transition shadow' title='Use after counselling is complete'>Scheduler</button>";
                                     }
                                     echo "</td>";
                                     echo "</tr>";
@@ -992,3 +1002,4 @@ $counsellor_staff_list = $conn->query("
 <?php 
 if (isset($conn)) $conn->close(); 
 ?>
+

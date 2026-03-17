@@ -104,7 +104,12 @@ function build_registration_success_body($full_name, $category, $phone, $date, $
             .footer { background-color: #1f2937; color: #9ca3af; text-align: center; padding: 20px; font-size: 12px; line-height: 1.5; }
         </style>
     </head>
-    <body>
+    <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased relative"> relative
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+
         <div class="email-wrapper">
             <div class="header">
                 <h1>⚡ Centre for Sports Science</h1>
@@ -175,7 +180,12 @@ function build_athlete_welcome_email_body($full_name, $username, $password, $log
         .footer { background-color: #1f2937; color: #9ca3af; text-align: center; padding: 20px; font-size: 12px; line-height: 1.5; }
     </style>
 </head>
-<body>
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased relative"> relative
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+
     <div class="email-wrapper">
         <div class="header">
             <h1>⚡ Centre for Sports Science</h1>
@@ -215,7 +225,12 @@ function build_coach_athlete_notification_body($coach_name, $athlete_name, $spor
     $aname = htmlspecialchars($athlete_name);
     $sport = htmlspecialchars($sport);
     $date = htmlspecialchars($reg_date);
-    return '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#1f2937;line-height:1.6;">'
+    return '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#1f2937;line-height:1.6;"> relative
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+'
         . '<p style="font-size:1.1em;font-weight:bold;color:#1e40af;">&#9889; Centre for Sports Science</p>'
         . '<p>Dear ' . $cname . ' (Coach),</p>'
         . '<p>We are pleased to inform you that your athlete, ' . $aname . ', has successfully registered at the Centre for Sports Science (CSS) for sports science support and assessment.</p>'
@@ -239,7 +254,12 @@ function build_coordinator_intern_notification_body($coord_name, $intern_name, $
     $col = htmlspecialchars($college);
     $course = htmlspecialchars($course_type);
     $date = htmlspecialchars($reg_date);
-    return '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#1f2937;line-height:1.6;">'
+    return '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#1f2937;line-height:1.6;"> relative
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+'
         . '<p style="font-size:1.1em;font-weight:bold;color:#1e40af;">&#9889; Centre for Sports Science</p>'
         . '<p>Dear ' . $coord . ',</p>'
         . '<p>This is an automated notification to inform you that your student, ' . $intern . ', has successfully registered for the practical Internship Program at the Centre for Sports Science (CSS).</p>'
@@ -272,7 +292,12 @@ function build_portal_credentials_body($full_name, $role_label, $login_url = 'ht
     }
     $intro = htmlspecialchars($dashboard_intro);
 
-    return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#1f2937;line-height:1.6;background:#f9fafb;">'
+    return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#1f2937;line-height:1.6;background:#f9fafb;"> relative
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+'
         . '<div style="background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.06);">'
         . '<div style="background:#1e40af;color:#fff;padding:24px;text-align:center;"><span style="font-size:1.2em;">&#9889;</span> <strong style="font-size:1.1em;">Centre for Sports Science</strong></div>'
         . '<div style="padding:24px;">'
@@ -344,7 +369,12 @@ function build_internship_certificate_email_body($full_name, $college) {
         .signature { margin-top: 28px; font-weight: 600; color: #fcd34d; }
     </style>
 </head>
-<body>
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased relative"> relative
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+
     <div class="wrapper">
         <div class="card">
             <div class="header">

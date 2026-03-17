@@ -93,7 +93,17 @@ if ($admin_user_id > 0) {
         ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
     </style>
 </head>
-<body class="flex h-screen overflow-hidden">
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+
 
     <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-gray-700">
@@ -124,7 +134,7 @@ if ($admin_user_id > 0) {
                 <h1 class="text-2xl font-bold">Interns</h1>
                 <p class="text-gray-400 text-sm mt-1">All registrations with category <strong>Intern</strong>.</p>
             </div>
-            <a href="admin_dashboard.php" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
+            <a href="admin_dashboard.php" class="bg-gray-600 hover:bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased0 text-white px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
@@ -145,7 +155,7 @@ if ($admin_user_id > 0) {
                         $url_all = 'interns.php';
                         if ($selected_college !== '') $url_all .= '?college=' . urlencode($selected_college);
                         ?>
-                        <a href="<?php echo htmlspecialchars($url_all); ?>" class="px-3 py-1.5 bg-gray-600 hover:bg-gray-500 rounded-lg text-xs font-medium transition border border-gray-500">All batches</a>
+                        <a href="<?php echo htmlspecialchars($url_all); ?>" class="px-3 py-1.5 bg-gray-600 hover:bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased0 rounded-lg text-xs font-medium transition border border-gray-500">All batches</a>
                     <?php endif; ?>
                     <?php foreach ($batch_counts as $bn => $cnt): ?>
                         <?php
@@ -268,3 +278,5 @@ document.getElementById('collegeFilter').addEventListener('change', function() {
 </body>
 </html>
 <?php if (isset($conn)) $conn->close(); ?>
+
+

@@ -1,21 +1,46 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Registration Successful - Centre for Sports Science</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+        rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+    </style>
 </head>
-<body class="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-    <div class="max-w-md w-full bg-white rounded-2xl shadow-lg p-8 text-center">
-        <div class="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
-            <span class="text-4xl">✓</span>
+
+<body
+    class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased min-h-screen flex items-center justify-center p-4 relative overflow-hidden">
+    <!-- Decorative background blobs -->
+    <div
+        class="absolute top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0">
+    </div>
+    <div
+        class="absolute bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0">
+    </div>
+
+    <div
+        class="relative max-w-md w-full bg-white/60 backdrop-blur-3xl shadow-[0_30px_60px_-15px_rgba(0,0,0,0.05)] border border-white rounded-[2.5rem] p-10 text-center z-10 transition-all duration-300 hover:shadow-[0_40px_80px_-20px_rgba(0,90,245,0.1)] hover:-translate-y-1">
+        <div
+            class="w-20 h-20 bg-gradient-to-br from-green-100 to-green-50 rounded-2xl border border-green-200 shadow-sm flex items-center justify-center mx-auto mb-8 relative">
+            <span class="text-4xl text-green-600 drop-shadow-sm">✓</span>
         </div>
-        <h1 class="text-2xl font-bold text-gray-800 mb-2">Registration Successful</h1>
-        <p class="text-gray-600 mb-6">Thank you for registering. Your details have been submitted and will be visible at the Front Desk. Please visit the Front Desk to get further instructions.</p>
+        <h1 class="text-[1.45rem] font-extrabold text-[#0a192f] tracking-tight mb-3">Registration Successful</h1>
+        <p class="text-[#475569] text-sm leading-relaxed mb-8">Thank you for registering. Your details have been
+            submitted and will be visible at the Front Desk. Please visit the Front Desk to get further instructions.
+        </p>
         <div class="space-y-3">
-            <a href="index.html" class="block w-full py-3 px-4 border border-gray-300 text-gray-700 font-medium rounded-xl hover:bg-gray-50 transition">Back to Home</a>
+            <a href="index.html"
+                class="block w-full py-4 px-6 bg-white/80 backdrop-blur-sm border border-white text-[#0a192f] font-bold rounded-xl hover:bg-white hover:shadow-[0_10px_20px_-10px_rgba(0,0,0,0.05)] transition-all transform hover:-translate-y-1 text-center shadow-sm relative z-20">Back
+                to Home</a>
         </div>
     </div>
 </body>
+
 </html>
