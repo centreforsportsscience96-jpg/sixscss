@@ -43,8 +43,8 @@ $sql = "SELECT u.id AS user_id, u.role, COALESCE(u.full_name, u.username) AS sta
         sa.attendance_date, sa.start_ts, sa.end_ts, sa.status
         FROM users u
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
-        WHERE u.role IN ('Specialist', 'Admin')
-        ORDER BY u.role, staff_name";
+        WHERE u.role IN ('Specialist', 'Admin', 'IT Support')
+        ORDER BY FIELD(u.role, 'Admin', 'Specialist', 'IT Support'), staff_name";
 $stmt = $conn->prepare($sql);
 if ($stmt) {
     $stmt->bind_param("s", $date_filter);
@@ -101,7 +101,7 @@ $conn->close();
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
         <header class="bg-gray-800 border-b border-gray-700 px-6 py-4 flex-shrink-0">
             <h1 class="text-2xl font-bold text-white">📋 Staff Attendance</h1>
-            <p class="text-slate-400 text-sm mt-1">Attendance records for Specialists and Front Desk (Admin).</p>
+            <p class="text-slate-400 text-sm mt-1">Attendance records for Specialists, Front Desk (Admin), and IT Control.</p>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6">
@@ -131,7 +131,7 @@ $conn->close();
                             <?php foreach ($list as $r): ?>
                             <tr class="hover:bg-slate-700/30">
                                 <td class="p-3 font-medium text-white"><?php echo htmlspecialchars($r['staff_name'] ?? '—'); ?></td>
-                                <td class="p-3 text-slate-300"><?php echo htmlspecialchars($r['role']); ?></td>
+                                <td class="p-3 text-slate-300"><?php echo $r['role'] === 'IT Support' ? 'IT Control' : htmlspecialchars($r['role']); ?></td>
                                 <td class="p-3 text-slate-400"><?php echo date('M j, Y', strtotime($r['attendance_date'])); ?></td>
                                 <td class="p-3 text-slate-400"><?php echo $r['start_ts'] ? date('g:i A', strtotime($r['start_ts'])) : '—'; ?></td>
                                 <td class="p-3 text-slate-400"><?php

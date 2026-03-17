@@ -163,23 +163,38 @@ $start_type_labels = ['in_office' => 'In Office', 'out_of_office' => 'Out of Off
             <?php elseif ($today_record === null && $can_mark_start): ?>
                 <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6">
                     <h2 class="text-lg font-bold text-white border-b border-slate-600 pb-3 mb-4">Start of Day</h2>
-                    <p class="text-slate-400 text-sm mb-4">Select your location. You can only mark start once per day (between <?php echo htmlspecialchars($open_display); ?> and <?php echo htmlspecialchars($close_display); ?>).</p>
+                    <p class="text-slate-400 text-sm mb-4">Choose how you are starting today. You can only mark start once per day (between <?php echo htmlspecialchars($open_display); ?> and <?php echo htmlspecialchars($close_display); ?>).</p>
                     <div class="space-y-4">
-                        <div>
-                            <label for="locationSelectStart" class="block text-sm font-medium text-slate-400 mb-1">Location <span class="text-red-400">*</span></label>
-                            <select id="locationSelectStart" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
-                                <option value="">— Select location —</option>
-                                <option value="CSS">CSS</option>
-                                <option value="Kanteerva">Kanteerva</option>
+                        <div class="flex flex-wrap gap-3">
+                            <button type="button" id="btnStartInOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-green-600/20 border-green-500 text-green-400 hover:bg-green-600/40">In Office</button>
+                            <button type="button" id="btnStartOutOfOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-amber-600/20 border-amber-500 text-amber-400 hover:bg-amber-600/40">Out of Office</button>
+                        </div>
+                        <div id="inOfficeFieldsStart" class="hidden space-y-3 pt-2 border-t border-slate-600">
+                            <div>
+                                <label for="locationSelectStart" class="block text-sm font-medium text-slate-400 mb-1">Location <span class="text-red-400">*</span></label>
+                                <select id="locationSelectStart" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+<option value="">— Select location —</option>
+                                <option value="CSS Kanteerva">CSS Kanteerva</option>
                                 <option value="Others">Others</option>
-                            </select>
-                            <div id="locationOthersWrapStart" class="mt-3 hidden">
-                                <label for="locationOthersTextStart" class="block text-sm font-medium text-slate-400 mb-1">Specify location <span class="text-red-400">*</span></label>
-                                <input type="text" id="locationOthersTextStart" placeholder="Enter location" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:ring-2 focus:ring-blue-500 outline-none" maxlength="255">
+                                </select>
+                                <div id="locationOthersWrapStart" class="mt-3 hidden">
+                                    <label for="locationOthersTextStart" class="block text-sm font-medium text-slate-400 mb-1">Specify location <span class="text-red-400">*</span></label>
+                                    <input type="text" id="locationOthersTextStart" placeholder="Enter location" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:ring-2 focus:ring-blue-500 outline-none" maxlength="255">
+                                </div>
                             </div>
                         </div>
-                        <div class="pt-2">
-                            <button type="button" id="btnSubmitStart" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-white font-medium rounded-xl transition">Save Day</button>
+                        <div id="outOfOfficeFieldsStart" class="hidden space-y-3 pt-2 border-t border-slate-600">
+                            <div>
+                                <label for="startOutOfOfficeLocation" class="block text-sm font-medium text-slate-400 mb-1">Location <span class="text-red-400">*</span></label>
+                                <input type="text" id="startOutOfOfficeLocation" placeholder="e.g. Field visit, Home" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:ring-2 focus:ring-blue-500 outline-none" maxlength="255">
+                            </div>
+                            <div>
+                                <label for="startOutOfOfficeReason" class="block text-sm font-medium text-slate-400 mb-1">Reason <span class="text-red-400">*</span></label>
+                                <textarea id="startOutOfOfficeReason" rows="2" placeholder="e.g. External camp" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:ring-2 focus:ring-blue-500 outline-none resize-none" maxlength="2000"></textarea>
+                            </div>
+                        </div>
+                        <div id="saveStartWrap" class="hidden pt-2">
+                            <button type="button" id="btnSubmitStart" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-white font-medium rounded-xl transition">Save Start of Day</button>
                             <p class="text-xs text-slate-500 mt-2">After saving, you can mark Out of Office or Mark End of Day.</p>
                         </div>
                     </div>
@@ -274,10 +289,9 @@ $start_type_labels = ['in_office' => 'In Office', 'out_of_office' => 'Out of Off
                                 <div>
                                     <label for="backToInOfficeLocationSelect" class="block text-sm font-medium text-slate-400 mb-1">Location <span class="text-red-400">*</span></label>
                                     <select id="backToInOfficeLocationSelect" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white">
-                                        <option value="">— Select location —</option>
-                                        <option value="CSS">CSS</option>
-                                        <option value="Kanteerva">Kanteerva</option>
-                                        <option value="Others">Others</option>
+<option value="">— Select location —</option>
+                                <option value="CSS Kanteerva">CSS Kanteerva</option>
+                                <option value="Others">Others</option>
                                     </select>
                                     <div id="backToInOfficeLocationOtherWrap" class="mt-3 hidden">
                                         <label for="backToInOfficeLocationOther" class="block text-sm font-medium text-slate-400 mb-1">Specify location <span class="text-red-400">*</span></label>
@@ -308,8 +322,14 @@ $start_type_labels = ['in_office' => 'In Office', 'out_of_office' => 'Out of Off
     var locationOthersWrapStart = document.getElementById('locationOthersWrapStart');
     var locationOthersTextStart = document.getElementById('locationOthersTextStart');
     var btnSubmitStart = document.getElementById('btnSubmitStart');
+    var btnStartInOffice = document.getElementById('btnStartInOffice');
+    var btnStartOutOfOffice = document.getElementById('btnStartOutOfOffice');
+    var inOfficeFieldsStart = document.getElementById('inOfficeFieldsStart');
+    var outOfOfficeFieldsStart = document.getElementById('outOfOfficeFieldsStart');
+    var saveStartWrap = document.getElementById('saveStartWrap');
     var messageEl = document.getElementById('message');
     var outOfOfficeFields = document.getElementById('outOfOfficeFields');
+    var startType = '';
 
     function showMessage(text, isError) {
         if (!messageEl) return;
@@ -317,6 +337,25 @@ $start_type_labels = ['in_office' => 'In Office', 'out_of_office' => 'Out of Off
         messageEl.className = 'mb-6 p-4 rounded-xl text-sm ' + (isError ? 'bg-red-900/30 border border-red-500 text-red-400' : 'bg-green-900/30 border border-green-500 text-green-400');
         messageEl.classList.remove('hidden');
     }
+
+    function showStartInOffice() {
+        startType = 'in_office';
+        if (btnStartInOffice) { btnStartInOffice.classList.add('bg-green-600/40', 'border-green-400'); }
+        if (btnStartOutOfOffice) btnStartOutOfOffice.classList.remove('bg-amber-600/40', 'border-amber-400');
+        if (inOfficeFieldsStart) inOfficeFieldsStart.classList.remove('hidden');
+        if (outOfOfficeFieldsStart) outOfOfficeFieldsStart.classList.add('hidden');
+        if (saveStartWrap) saveStartWrap.classList.remove('hidden');
+    }
+    function showStartOutOfOffice() {
+        startType = 'out_of_office';
+        if (btnStartOutOfOffice) { btnStartOutOfOffice.classList.add('bg-amber-600/40', 'border-amber-400'); }
+        if (btnStartInOffice) btnStartInOffice.classList.remove('bg-green-600/40', 'border-green-400');
+        if (outOfOfficeFieldsStart) outOfOfficeFieldsStart.classList.remove('hidden');
+        if (inOfficeFieldsStart) inOfficeFieldsStart.classList.add('hidden');
+        if (saveStartWrap) saveStartWrap.classList.remove('hidden');
+    }
+    if (btnStartInOffice) btnStartInOffice.addEventListener('click', showStartInOffice);
+    if (btnStartOutOfOffice) btnStartOutOfOffice.addEventListener('click', showStartOutOfOffice);
 
     if (locationSelectStart && locationOthersWrapStart) {
         locationSelectStart.addEventListener('change', function() {
@@ -326,15 +365,26 @@ $start_type_labels = ['in_office' => 'In Office', 'out_of_office' => 'Out of Off
     }
     if (btnSubmitStart) {
         btnSubmitStart.addEventListener('click', function() {
-            var locVal = locationSelectStart ? locationSelectStart.value : '';
-            if (!locVal) { showMessage('Please select a location.', true); return; }
-            var location = (locVal === 'Others') ? (locationOthersTextStart ? locationOthersTextStart.value.trim() : '') : locVal;
-            if (locVal === 'Others' && !location) { showMessage('Please enter the location (mandatory for Others).', true); return; }
+            var location = '', reason = '';
+            if (startType === 'in_office') {
+                var locVal = locationSelectStart ? locationSelectStart.value : '';
+                if (!locVal) { showMessage('Please select a location.', true); return; }
+                location = (locVal === 'Others') ? (locationOthersTextStart ? locationOthersTextStart.value.trim() : '') : locVal;
+                if (locVal === 'Others' && !location) { showMessage('Please enter the location (mandatory for Others).', true); return; }
+            } else if (startType === 'out_of_office') {
+                location = document.getElementById('startOutOfOfficeLocation') ? document.getElementById('startOutOfOfficeLocation').value.trim() : '';
+                reason = document.getElementById('startOutOfOfficeReason') ? document.getElementById('startOutOfOfficeReason').value.trim() : '';
+                if (!location) { showMessage('Location is required when marking Out of Office.', true); return; }
+                if (!reason) { showMessage('Reason is required when marking Out of Office.', true); return; }
+            } else {
+                showMessage('Please select In Office or Out of Office first.', true);
+                return;
+            }
             var fd = new FormData();
             fd.append('action', 'start');
-            fd.append('start_type', 'in_office');
+            fd.append('start_type', startType);
             fd.append('location', location);
-            fd.append('reason', '');
+            fd.append('reason', reason);
             btnSubmitStart.disabled = true;
             fetch('save_it_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                 .then(function(r) { return r.json(); })

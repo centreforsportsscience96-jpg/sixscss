@@ -108,13 +108,29 @@ if ($action === 'start') {
     }
     $exists->close();
 
-    $start_type = 'in_office';
-    $location = trim($_POST['location'] ?? '');
-    if ($location === '') {
+    $start_type = strtolower(trim($_POST['start_type'] ?? 'in_office'));
+    if (!in_array($start_type, ['in_office', 'out_of_office'], true)) {
         $conn->close();
-        sendJson(['ok' => false, 'message' => 'Please select a location.']);
+        sendJson(['ok' => false, 'message' => 'Please select In Office or Out of Office.']);
     }
-    $reason = '';
+    $location = trim($_POST['location'] ?? '');
+    $reason = trim($_POST['reason'] ?? '');
+    if ($start_type === 'in_office') {
+        if ($location === '') {
+            $conn->close();
+            sendJson(['ok' => false, 'message' => 'Please select a location.']);
+        }
+        $reason = '';
+    } else {
+        if ($location === '') {
+            $conn->close();
+            sendJson(['ok' => false, 'message' => 'Location is required when marking Out of Office.']);
+        }
+        if ($reason === '') {
+            $conn->close();
+            sendJson(['ok' => false, 'message' => 'Reason is required when marking Out of Office.']);
+        }
+    }
     $status = 'Present';
     $ins = $conn->prepare("INSERT INTO staff_attendance (user_id, role, attendance_date, start_ts, end_ts, status, start_type, location, reason) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?)");
     $ins->bind_param("isssssss", $user_id, $role, $today, $now, $status, $start_type, $location, $reason);
@@ -125,8 +141,9 @@ if ($action === 'start') {
     }
     $ins->close();
 
-    $log_ins = $conn->prepare("INSERT INTO staff_attendance_log (user_id, role, attendance_date, logged_at, action, location, reason) VALUES (?, ?, ?, ?, 'start_in_office', ?, '')");
-    $log_ins->bind_param("issss", $user_id, $role, $today, $now, $location);
+    $log_action = $start_type === 'in_office' ? 'start_in_office' : 'start_out_of_office';
+    $log_ins = $conn->prepare("INSERT INTO staff_attendance_log (user_id, role, attendance_date, logged_at, action, location, reason) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    $log_ins->bind_param("issssss", $user_id, $role, $today, $now, $log_action, $location, $reason);
     $log_ins->execute();
     $log_ins->close();
 
