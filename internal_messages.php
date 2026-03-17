@@ -126,6 +126,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 te
             <button type="button" id="tabCompose" class="msg-tab px-6 py-3 font-medium transition text-slate-400 hover:text-white border-b-2 border-transparent">Compose</button>
             <?php if ($is_it): ?>
             <button type="button" id="tabSendEmail" class="msg-tab px-6 py-3 font-medium transition text-slate-400 hover:text-white border-b-2 border-transparent">Send Email</button>
+            <button type="button" id="tabMailTemplates" class="msg-tab px-6 py-3 font-medium transition text-slate-400 hover:text-white border-b-2 border-transparent">Mail Templates</button>
             <?php endif; ?>
         </div>
 
@@ -178,6 +179,16 @@ $nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 te
             </div>
 
             <?php if ($is_it): ?>
+            <!-- Mail Templates -->
+            <div id="viewMailTemplates" class="hidden max-w-4xl">
+                <div class="flex items-center justify-between mb-6">
+                    <p class="text-slate-400 text-sm">Create and edit email templates. Set when each template is triggered (e.g. on registration, on athlete onboard, or scheduled).</p>
+                    <button type="button" id="btnNewTemplate" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition">+ New template</button>
+                </div>
+                <p id="templatesLoading" class="text-slate-500">Loading templates…</p>
+                <p id="templatesEmpty" class="text-slate-500 hidden">No templates yet. Create one to get started.</p>
+                <div id="templatesList" class="space-y-3 hidden"></div>
+            </div>
             <!-- Send Email (external) -->
             <div id="viewSendEmail" class="hidden max-w-2xl">
                 <p class="text-slate-400 text-sm mb-4">Send an actual email to any external address using one of the organisation email accounts.</p>
@@ -210,6 +221,67 @@ $nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 te
         </div>
     </main>
 
+    <!-- Mail template edit/create modal -->
+    <div id="templateModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 overflow-y-auto" aria-hidden="true">
+        <div class="bg-slate-800 border border-slate-600 rounded-xl shadow-xl max-w-2xl w-full my-8 max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="p-4 border-b border-slate-700 flex justify-between items-center">
+                <h3 id="templateModalTitle" class="text-lg font-semibold text-white">Edit template</h3>
+                <button type="button" id="templateModalClose" class="p-1 text-slate-400 hover:text-white">✕</button>
+            </div>
+            <div class="p-4 overflow-y-auto flex-1">
+                <form id="templateForm" class="space-y-4">
+                    <input type="hidden" name="id" id="templateId" value="">
+                    <div>
+                        <label class="block text-slate-400 text-sm mb-1">Name</label>
+                        <input type="text" name="name" id="templateName" required maxlength="120" placeholder="e.g. Registration confirmation" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-slate-400 text-sm mb-1">Description (optional)</label>
+                        <input type="text" name="description" id="templateDescription" maxlength="255" placeholder="Short description" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-slate-400 text-sm mb-1">Subject</label>
+                        <input type="text" name="subject" id="templateSubject" required maxlength="255" placeholder="Email subject" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-slate-400 text-sm mb-1">Body (HTML supported)</label>
+                        <textarea name="body_html" id="templateBody" rows="8" required placeholder="Email body. You can use HTML." class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none resize-y font-mono text-sm"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-slate-400 text-sm mb-1">Trigger / When to send</label>
+                        <select name="trigger_event" id="templateTriggerEvent" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                            <option value="manual">Manual only (send from Send Email tab or other manual action)</option>
+                            <option value="registration_success">On registration success</option>
+                            <option value="athlete_onboard_welcome">On athlete/visitor onboard (welcome with credentials)</option>
+                            <option value="intern_pre_eval_reminder">Intern pre-evaluation reminder</option>
+                            <option value="scheduled">Scheduled (daily at set time)</option>
+                        </select>
+                    </div>
+                    <div id="templateScheduledTimeWrap" class="hidden">
+                        <label class="block text-slate-400 text-sm mb-1">Scheduled time (e.g. 09:00)</label>
+                        <input type="text" name="scheduled_time" id="templateScheduledTime" maxlength="10" placeholder="09:00" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-slate-400 text-sm mb-1">Send from</label>
+                        <select name="from_type" id="templateFromType" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                            <option value="registrations">registrations@ilitmysport.com</option>
+                            <option value="info">info@ilitmysport.com</option>
+                            <option value="reports">reports@ilitmysport.com</option>
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <input type="checkbox" name="is_active" id="templateIsActive" value="1" checked class="rounded text-blue-500">
+                        <label for="templateIsActive" class="text-slate-300 text-sm">Active (inactive templates are not used by triggers)</label>
+                    </div>
+                </form>
+            </div>
+            <div class="p-4 border-t border-slate-700 flex justify-end gap-2">
+                <button type="button" id="templateModalCancel" class="px-4 py-2 text-slate-400 hover:text-white">Cancel</button>
+                <button type="button" id="templateSaveBtn" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition">Save template</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Read message modal -->
     <div id="readModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" aria-hidden="true">
         <div class="bg-slate-800 border border-slate-600 rounded-xl shadow-xl max-w-lg w-full max-h-[80vh] flex flex-col overflow-hidden">
@@ -230,10 +302,12 @@ $nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 te
         var tabSent = document.getElementById('tabSent');
         var tabCompose = document.getElementById('tabCompose');
         var tabSendEmail = document.getElementById('tabSendEmail');
+        var tabMailTemplates = document.getElementById('tabMailTemplates');
         var viewInbox = document.getElementById('viewInbox');
         var viewSent = document.getElementById('viewSent');
         var viewCompose = document.getElementById('viewCompose');
         var viewSendEmail = document.getElementById('viewSendEmail');
+        var viewMailTemplates = document.getElementById('viewMailTemplates');
         var inboxLoading = document.getElementById('inboxLoading');
         var inboxEmpty = document.getElementById('inboxEmpty');
         var inboxList = document.getElementById('inboxList');
@@ -249,7 +323,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 te
         var readModalClose = document.getElementById('readModalClose');
 
         function setActiveTab(active) {
-            [tabInbox, tabSent, tabCompose, tabSendEmail].forEach(function(t) {
+            [tabInbox, tabSent, tabCompose, tabSendEmail, tabMailTemplates].forEach(function(t) {
                 if (!t) return;
                 var on = t === active;
                 t.classList.toggle('bg-slate-700', on);
@@ -262,6 +336,10 @@ $nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 te
             viewSent.classList.toggle('hidden', active !== tabSent);
             viewCompose.classList.toggle('hidden', active !== tabCompose);
             if (viewSendEmail) viewSendEmail.classList.toggle('hidden', active !== tabSendEmail);
+            if (viewMailTemplates) {
+                viewMailTemplates.classList.toggle('hidden', active !== tabMailTemplates);
+                if (active === tabMailTemplates) loadTemplates();
+            }
         }
         function showInbox() {
             setActiveTab(tabInbox);
@@ -277,11 +355,154 @@ $nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 te
         function showSendEmail() {
             if (tabSendEmail) setActiveTab(tabSendEmail);
         }
+        function showMailTemplates() {
+            if (tabMailTemplates) setActiveTab(tabMailTemplates);
+        }
 
         tabInbox.addEventListener('click', showInbox);
         if (tabSent) tabSent.addEventListener('click', showSent);
         tabCompose.addEventListener('click', showCompose);
         if (tabSendEmail) tabSendEmail.addEventListener('click', showSendEmail);
+        if (tabMailTemplates) tabMailTemplates.addEventListener('click', showMailTemplates);
+
+        var triggerLabels = {
+            manual: 'Manual only',
+            registration_success: 'On registration success',
+            athlete_onboard_welcome: 'On athlete/visitor onboard',
+            intern_pre_eval_reminder: 'Intern pre-eval reminder',
+            scheduled: 'Scheduled daily'
+        };
+        function loadTemplates() {
+            var loading = document.getElementById('templatesLoading');
+            var empty = document.getElementById('templatesEmpty');
+            var list = document.getElementById('templatesList');
+            if (!loading || !empty || !list) return;
+            loading.classList.remove('hidden');
+            empty.classList.add('hidden');
+            list.classList.add('hidden');
+            list.innerHTML = '';
+            var xhr = new XMLHttpRequest();
+            xhr.open('GET', 'api_mail_templates.php');
+            xhr.onload = function() {
+                loading.classList.add('hidden');
+                if (xhr.status !== 200) {
+                    empty.textContent = 'Could not load templates.';
+                    empty.classList.remove('hidden');
+                    return;
+                }
+                try {
+                    var data = JSON.parse(xhr.responseText);
+                    if (!data.ok || !data.templates || data.templates.length === 0) {
+                        empty.classList.remove('hidden');
+                        return;
+                    }
+                    list.classList.remove('hidden');
+                    data.templates.forEach(function(t) {
+                        var tr = document.createElement('div');
+                        tr.className = 'p-4 rounded-lg border bg-slate-800 border-slate-600 hover:bg-slate-700/50 flex flex-wrap items-center justify-between gap-3';
+                        var triggerText = triggerLabels[t.trigger_event] || t.trigger_event;
+                        var extra = t.trigger_event === 'scheduled' && t.trigger_config && t.trigger_config.scheduled_time ? ' at ' + t.trigger_config.scheduled_time : '';
+                        tr.innerHTML = '<div><p class="font-medium text-white">' + (t.name || 'Untitled').replace(/</g, '&lt;') + '</p>' +
+                            '<p class="text-slate-400 text-sm mt-1">' + (t.subject || '').replace(/</g, '&lt;').substring(0, 60) + (t.subject && t.subject.length > 60 ? '…' : '') + '</p>' +
+                            '<p class="text-slate-500 text-xs mt-1">' + triggerText + extra + ' · From: ' + (t.from_type || 'info') + (t.is_active ? '' : ' · Inactive') + '</p></div>' +
+                            '<button type="button" class="edit-template px-3 py-1.5 bg-blue-600/80 hover:bg-blue-500 text-white text-sm rounded-lg transition" data-id="' + t.id + '">Edit</button>';
+                        tr.querySelector('.edit-template').addEventListener('click', function() { openTemplateForm(t.id); });
+                        list.appendChild(tr);
+                    });
+                } catch (e) {
+                    empty.textContent = 'Could not load templates.';
+                    empty.classList.remove('hidden');
+                }
+            };
+            xhr.send();
+        }
+        function openTemplateForm(id) {
+            var modal = document.getElementById('templateModal');
+            var title = document.getElementById('templateModalTitle');
+            document.getElementById('templateId').value = id || '';
+            document.getElementById('templateForm').reset();
+            document.getElementById('templateId').value = id || '';
+            document.getElementById('templateIsActive').checked = true;
+            var wrap = document.getElementById('templateScheduledTimeWrap');
+            if (document.getElementById('templateTriggerEvent').value === 'scheduled') wrap.classList.remove('hidden'); else wrap.classList.add('hidden');
+            if (id) {
+                title.textContent = 'Edit template';
+                var xhr = new XMLHttpRequest();
+                xhr.open('GET', 'api_mail_templates.php?id=' + id);
+                xhr.onload = function() {
+                    if (xhr.status !== 200) return;
+                    try {
+                        var data = JSON.parse(xhr.responseText);
+                        if (data.ok && data.template) {
+                            var t = data.template;
+                            document.getElementById('templateName').value = t.name || '';
+                            document.getElementById('templateDescription').value = t.description || '';
+                            document.getElementById('templateSubject').value = t.subject || '';
+                            document.getElementById('templateBody').value = t.body_html || '';
+                            document.getElementById('templateTriggerEvent').value = t.trigger_event || 'manual';
+                            document.getElementById('templateFromType').value = t.from_type || 'info';
+                            document.getElementById('templateIsActive').checked = t.is_active !== 0;
+                            document.getElementById('templateScheduledTime').value = (t.trigger_config && t.trigger_config.scheduled_time) || '';
+                            if (t.trigger_event === 'scheduled') wrap.classList.remove('hidden'); else wrap.classList.add('hidden');
+                        }
+                    } catch (e) {}
+                };
+                xhr.send();
+            } else {
+                title.textContent = 'New template';
+            }
+            modal.classList.remove('hidden');
+        }
+        function closeTemplateModal() {
+            document.getElementById('templateModal').classList.add('hidden');
+        }
+        document.getElementById('templateTriggerEvent').addEventListener('change', function() {
+            document.getElementById('templateScheduledTimeWrap').classList.toggle('hidden', this.value !== 'scheduled');
+        });
+        if (document.getElementById('btnNewTemplate')) document.getElementById('btnNewTemplate').addEventListener('click', function() { openTemplateForm(null); });
+        document.getElementById('templateModalClose').addEventListener('click', closeTemplateModal);
+        document.getElementById('templateModalCancel').addEventListener('click', closeTemplateModal);
+        document.getElementById('templateModal').addEventListener('click', function(e) { if (e.target === document.getElementById('templateModal')) closeTemplateModal(); });
+        document.getElementById('templateSaveBtn').addEventListener('click', function() {
+            var form = document.getElementById('templateForm');
+            var id = document.getElementById('templateId').value;
+            var name = document.getElementById('templateName').value.trim();
+            var subject = document.getElementById('templateSubject').value.trim();
+            var body = document.getElementById('templateBody').value;
+            if (!name || !subject || !body) return;
+            var fd = new FormData();
+            if (id) fd.append('id', id);
+            fd.append('name', name);
+            fd.append('description', document.getElementById('templateDescription').value.trim());
+            fd.append('subject', subject);
+            fd.append('body_html', body);
+            fd.append('trigger_event', document.getElementById('templateTriggerEvent').value);
+            fd.append('from_type', document.getElementById('templateFromType').value);
+            fd.append('is_active', document.getElementById('templateIsActive').checked ? '1' : '0');
+            fd.append('scheduled_time', document.getElementById('templateScheduledTime').value.trim());
+            var btn = document.getElementById('templateSaveBtn');
+            btn.disabled = true;
+            btn.textContent = 'Saving…';
+            var xhr = new XMLHttpRequest();
+            xhr.open('POST', 'api_mail_templates.php');
+            xhr.onload = function() {
+                btn.disabled = false;
+                btn.textContent = 'Save template';
+                try {
+                    var data = JSON.parse(xhr.responseText);
+                    if (data.ok) {
+                        closeTemplateModal();
+                        loadTemplates();
+                    } else {
+                        alert(data.error || 'Save failed.');
+                    }
+                } catch (e) {
+                    alert('Save failed.');
+                }
+            };
+            xhr.onerror = function() { btn.disabled = false; btn.textContent = 'Save template'; alert('Save failed.'); };
+            xhr.send(fd);
+        });
 
         function loadInbox() {
             inboxLoading.classList.remove('hidden');
