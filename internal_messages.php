@@ -124,6 +124,9 @@ $nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 te
             <button type="button" id="tabInbox" class="msg-tab px-6 py-3 font-medium transition bg-slate-700 text-white border-b-2 border-blue-500">Inbox</button>
             <button type="button" id="tabSent" class="msg-tab px-6 py-3 font-medium transition text-slate-400 hover:text-white border-b-2 border-transparent">Sent</button>
             <button type="button" id="tabCompose" class="msg-tab px-6 py-3 font-medium transition text-slate-400 hover:text-white border-b-2 border-transparent">Compose</button>
+            <?php if ($is_it): ?>
+            <button type="button" id="tabSendEmail" class="msg-tab px-6 py-3 font-medium transition text-slate-400 hover:text-white border-b-2 border-transparent">Send Email</button>
+            <?php endif; ?>
         </div>
 
         <div class="flex-1 overflow-y-auto p-6">
@@ -173,6 +176,37 @@ $nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 te
                     <span id="composeStatus" class="ml-3 text-sm text-slate-400"></span>
                 </form>
             </div>
+
+            <?php if ($is_it): ?>
+            <!-- Send Email (external) -->
+            <div id="viewSendEmail" class="hidden max-w-2xl">
+                <p class="text-slate-400 text-sm mb-4">Send an actual email to any external address using one of the organisation email accounts.</p>
+                <form id="sendEmailForm" class="space-y-4">
+                    <div>
+                        <label class="block text-slate-400 text-sm mb-1">From</label>
+                        <select name="from_type" id="sendEmailFrom" required class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                            <option value="registrations">registrations@ilitmysport.com</option>
+                            <option value="info">info@ilitmysport.com</option>
+                            <option value="reports">reports@ilitmysport.com</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-slate-400 text-sm mb-1">To (email address)</label>
+                        <input type="email" name="to" id="sendEmailTo" required placeholder="recipient@example.com" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-slate-400 text-sm mb-1">Subject</label>
+                        <input type="text" name="subject" id="sendEmailSubject" required maxlength="255" placeholder="Subject" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-slate-400 text-sm mb-1">Message</label>
+                        <textarea name="body" id="sendEmailBody" rows="6" required placeholder="Write your message…" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none resize-y"></textarea>
+                    </div>
+                    <button type="submit" class="px-6 py-2 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition">Send Email</button>
+                    <span id="sendEmailStatus" class="ml-3 text-sm text-slate-400"></span>
+                </form>
+            </div>
+            <?php endif; ?>
         </div>
     </main>
 
@@ -195,9 +229,11 @@ $nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 te
         var tabInbox = document.getElementById('tabInbox');
         var tabSent = document.getElementById('tabSent');
         var tabCompose = document.getElementById('tabCompose');
+        var tabSendEmail = document.getElementById('tabSendEmail');
         var viewInbox = document.getElementById('viewInbox');
         var viewSent = document.getElementById('viewSent');
         var viewCompose = document.getElementById('viewCompose');
+        var viewSendEmail = document.getElementById('viewSendEmail');
         var inboxLoading = document.getElementById('inboxLoading');
         var inboxEmpty = document.getElementById('inboxEmpty');
         var inboxList = document.getElementById('inboxList');
@@ -213,7 +249,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 te
         var readModalClose = document.getElementById('readModalClose');
 
         function setActiveTab(active) {
-            [tabInbox, tabSent, tabCompose].forEach(function(t) {
+            [tabInbox, tabSent, tabCompose, tabSendEmail].forEach(function(t) {
                 if (!t) return;
                 var on = t === active;
                 t.classList.toggle('bg-slate-700', on);
@@ -225,6 +261,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 te
             viewInbox.classList.toggle('hidden', active !== tabInbox);
             viewSent.classList.toggle('hidden', active !== tabSent);
             viewCompose.classList.toggle('hidden', active !== tabCompose);
+            if (viewSendEmail) viewSendEmail.classList.toggle('hidden', active !== tabSendEmail);
         }
         function showInbox() {
             setActiveTab(tabInbox);
@@ -237,10 +274,14 @@ $nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 te
         function showCompose() {
             setActiveTab(tabCompose);
         }
+        function showSendEmail() {
+            if (tabSendEmail) setActiveTab(tabSendEmail);
+        }
 
         tabInbox.addEventListener('click', showInbox);
         if (tabSent) tabSent.addEventListener('click', showSent);
         tabCompose.addEventListener('click', showCompose);
+        if (tabSendEmail) tabSendEmail.addEventListener('click', showSendEmail);
 
         function loadInbox() {
             inboxLoading.classList.remove('hidden');
@@ -382,6 +423,53 @@ $nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 te
             };
             xhr.send(form);
         });
+
+        var sendEmailForm = document.getElementById('sendEmailForm');
+        if (sendEmailForm) {
+            sendEmailForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                var statusEl = document.getElementById('sendEmailStatus');
+                var fromType = document.getElementById('sendEmailFrom').value;
+                var to = document.getElementById('sendEmailTo').value.trim();
+                var subject = document.getElementById('sendEmailSubject').value.trim();
+                var body = document.getElementById('sendEmailBody').value.trim();
+                statusEl.textContent = 'Sending…';
+                statusEl.classList.remove('text-green-400', 'text-red-400');
+                statusEl.classList.add('text-slate-400');
+                var fd = new FormData();
+                fd.append('from_type', fromType);
+                fd.append('to', to);
+                fd.append('subject', subject);
+                fd.append('body', body);
+                var xhr = new XMLHttpRequest();
+                xhr.open('POST', 'api_send_external_email.php');
+                xhr.onload = function() {
+                    try {
+                        var data = JSON.parse(xhr.responseText);
+                        if (data.ok) {
+                            statusEl.textContent = data.message || 'Email sent.';
+                            statusEl.classList.remove('text-slate-400', 'text-red-400');
+                            statusEl.classList.add('text-green-400');
+                            document.getElementById('sendEmailTo').value = '';
+                            document.getElementById('sendEmailSubject').value = '';
+                            document.getElementById('sendEmailBody').value = '';
+                        } else {
+                            statusEl.textContent = data.error || 'Send failed.';
+                            statusEl.classList.remove('text-slate-400', 'text-green-400');
+                            statusEl.classList.add('text-red-400');
+                        }
+                    } catch (err) {
+                        statusEl.textContent = 'Send failed.';
+                        statusEl.classList.add('text-red-400');
+                    }
+                };
+                xhr.onerror = function() {
+                    statusEl.textContent = 'Send failed.';
+                    statusEl.classList.add('text-red-400');
+                };
+                xhr.send(fd);
+            });
+        }
 
         showInbox();
     })();
