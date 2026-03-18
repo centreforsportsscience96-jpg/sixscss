@@ -91,10 +91,35 @@ $upd = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointme
 $upd->bind_param("issi", $staff_id, $appointment_date, $appointment_time, $registration_id);
 $done = $upd->execute() && $upd->affected_rows > 0;
 $upd->close();
+
+if ($done) {
+    // Record in session_allocations so the event appears permanently in Central Scheduler (fetched from Session allocation table)
+    $conn->query("CREATE TABLE IF NOT EXISTS session_allocations (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        registration_id INT NOT NULL,
+        staff_id INT NOT NULL,
+        session_type VARCHAR(20) NOT NULL DEFAULT 'counselling',
+        scheduled_date DATE NOT NULL,
+        scheduled_time TIME NULL,
+        status VARCHAR(30) NOT NULL DEFAULT 'scheduled',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_registration (registration_id),
+        INDEX idx_staff (staff_id),
+        INDEX idx_scheduled (scheduled_date, scheduled_time)
+    )");
+    $ins = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, session_type, scheduled_date, scheduled_time, status) VALUES (?, ?, 'regular', ?, ?, 'scheduled')");
+    if ($ins) {
+        $ins->bind_param("iiss", $registration_id, $staff_id, $appointment_date, $appointment_time);
+        $ins->execute();
+        $ins->close();
+    }
+}
+
 $conn->close();
 
 if (!$done) {
     echo json_encode(['ok' => false, 'message' => 'Update failed']);
     exit;
 }
-echo json_encode(['ok' => true, 'message' => 'Patient assigned to specialist.']);
+echo json_encode(['ok' => true, 'message' => 'Patient assigned to specialist. The session will appear in the Central Scheduler calendar.']);

@@ -264,6 +264,69 @@ if ($use_session_allocations) {
         $sa_stmt->close();
     }
 
+    // Legacy: add allotted events from registrations that are not yet in session_allocations (so existing assignments like "People Allocated to You" still show)
+    $has_allotted_cols = $conn->query("SHOW COLUMNS FROM registrations LIKE 'allotted_staff_id'")->num_rows > 0
+        && $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_date'")->num_rows > 0
+        && $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_time'")->num_rows > 0;
+    if ($has_allotted_cols) {
+        $legacy_where = ["r.allotted_staff_id IS NOT NULL", "r.appointment_date IS NOT NULL", "r.appointment_time IS NOT NULL", "LOWER(TRIM(COALESCE(r.category,''))) != 'intern'",
+            "NOT EXISTS (SELECT 1 FROM session_allocations sa WHERE sa.registration_id = r.id AND sa.staff_id = r.allotted_staff_id AND sa.session_type = 'regular' AND sa.scheduled_date = r.appointment_date)"];
+        $legacy_params = [];
+        $legacy_types = '';
+        if ($can_see_all) {
+            if ($view === 'mine' && $scope_staff_id !== null && $scope_staff_id > 0) {
+                $legacy_where[] = "r.allotted_staff_id = ?"; $legacy_params[] = $scope_staff_id; $legacy_types .= 'i';
+            } elseif ($view === 'department' && ($filter_department_id || $scope_department_id)) {
+                $dept_id = $filter_department_id ?: $scope_department_id;
+                $legacy_where[] = "u.department_id = ?"; $legacy_params[] = $dept_id; $legacy_types .= 'i';
+            }
+        } else {
+            if ($scope_staff_id !== null) {
+                $legacy_where[] = "r.allotted_staff_id = ?"; $legacy_params[] = $scope_staff_id; $legacy_types .= 'i';
+            } elseif ($scope_department_id !== null) {
+                $legacy_where[] = "u.department_id = ?"; $legacy_params[] = $scope_department_id; $legacy_types .= 'i';
+            }
+        }
+        if ($filter_staff_id) {
+            $legacy_where[] = "r.allotted_staff_id = ?"; $legacy_params[] = $filter_staff_id; $legacy_types .= 'i';
+        }
+        if ($filter_department_id && $can_see_all && array_search('u.department_id = ?', $legacy_where) === false) {
+            $legacy_where[] = "u.department_id = ?"; $legacy_params[] = $filter_department_id; $legacy_types .= 'i';
+        }
+        $legacy_sql = "SELECT r.id AS registration_id, r.full_name AS patient_name, r.appointment_date, r.appointment_time, s.staff_id, s.full_name AS specialist_name
+                  FROM registrations r INNER JOIN staff s ON r.allotted_staff_id = s.staff_id LEFT JOIN users u ON s.user_id = u.id
+                  WHERE " . implode(' AND ', $legacy_where);
+        $legacy_stmt = $conn->prepare($legacy_sql);
+        if ($legacy_stmt && ($legacy_types === '' || count($legacy_params) > 0)) {
+            if ($legacy_types !== '') $legacy_stmt->bind_param($legacy_types, ...$legacy_params);
+            $legacy_stmt->execute();
+            $legacy_res = $legacy_stmt->get_result();
+            while ($row = $legacy_res->fetch_assoc()) {
+                $date = is_string($row['appointment_date']) ? trim(explode(' ', $row['appointment_date'])[0]) : date('Y-m-d', strtotime($row['appointment_date']));
+                if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) continue;
+                $timeRaw = $row['appointment_time'];
+                $time = is_string($timeRaw) ? trim($timeRaw) : '';
+                if (preg_match('/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/', $time, $tm)) {
+                    $time = sprintf('%02d:%02d:%02d', (int)$tm[1], (int)$tm[2], isset($tm[3]) ? (int)$tm[3] : 0);
+                } elseif (strlen($time) === 5 && preg_match('/^\d{1,2}:\d{2}$/', $time)) { $time .= ':00';
+                } elseif (is_numeric($timeRaw) && (int)$timeRaw >= 0 && (int)$timeRaw < 86400) {
+                    $secs = (int)$timeRaw;
+                    $time = sprintf('%02d:%02d:%02d', (int)floor($secs / 3600), (int)floor(($secs % 3600) / 60), $secs % 60);
+                } else { $time = '09:00:00'; }
+                $start = $date . 'T' . $time;
+                $end = date('Y-m-d\TH:i:s', strtotime($start . ' +45 minutes'));
+                $events[] = [
+                    'id' => 'allotted-reg-' . $row['registration_id'],
+                    'title' => ($row['patient_name'] ?: 'Athlete') . ' – Allotted (' . ($row['specialist_name'] ?: '') . ')',
+                    'start' => $start, 'end' => $end,
+                    'backgroundColor' => '#059669', 'borderColor' => '#047857',
+                    'extendedProps' => ['type' => 'allotted', 'registrationId' => (int)$row['registration_id'], 'staffId' => (int)$row['staff_id'], 'patientName' => $row['patient_name'], 'specialistName' => $row['specialist_name']],
+                ];
+            }
+            $legacy_stmt->close();
+        }
+    }
+
     // ---- Counselling events from session_allocations ----
     $csa_where = ["sa.session_type = 'counselling'", "(r.category IS NULL OR LOWER(TRIM(r.category)) != 'intern')"];
     $csa_params = [];

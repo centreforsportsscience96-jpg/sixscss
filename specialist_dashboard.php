@@ -293,7 +293,10 @@ $conn->close();
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Multi-Role Workspace | Specialist</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -302,6 +305,15 @@ $conn->close();
         ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    
+    @supports (padding-top: env(safe-area-inset-top)) {
+            body {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+    * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -309,7 +321,7 @@ $conn->close();
         <div class="p-6 border-b border-white/50">
             <p class="text-xs text-slate-500">Logged in as: <span class="text-[#005af5] font-bold"><?php echo htmlspecialchars($active_role); ?><?php if ($is_hod): ?> <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-500/30 text-amber-300 border border-[#005af5]/50">HOD</span><?php endif; ?></span></p>
             <?php if ($is_hod && $hod_department_name !== ''): ?>
-            <p class="text-xs text-slate-400 mt-1"><?php echo htmlspecialchars($hod_department_name); ?></p>
+            <p class="text-xs text-slate-500 mt-1"><?php echo htmlspecialchars($hod_department_name); ?></p>
             <?php endif; ?>
         </div>
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto" id="sidebarNav">
@@ -352,7 +364,13 @@ $conn->close();
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-transparent z-10 relative p-4 md:p-6 flex flex-wrap justify-between items-center gap-4 flex-shrink-0">
+<header class="bg-transparent z-10 relative p-4 md:p-6 flex flex-wrap justify-between items-center gap-4 flex-shrink-0">
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
+            <div class="flex items-center flex-1">
             <div>
                 <h1 class="text-2xl font-bold text-[#0a192f]">Clinical Workspace</h1>
                 <p class="text-slate-500 text-sm mt-1">Specialist<?php if ($is_hod): ?> <span class="text-[#005af5] font-medium">(HOD)</span><?php endif; ?><?php if ($can_mentor): ?> · Mentor<?php endif; ?><?php if ($can_counsellor): ?> · Counsellor<?php endif; ?></p>
@@ -373,7 +391,8 @@ $conn->close();
                 <span class="w-10 h-10 rounded-full bg-gray-600 border border-slate-200 flex items-center justify-center text-sm font-bold text-white flex-shrink-0"><?php echo htmlspecialchars(strtoupper(substr($current_user_name, 0, 1))); ?></span>
                 <?php endif; ?>
             </div>
-        </header>
+        </div>
+</header>
 
         <!-- Tab bar -->
         <div class="flex gap-1 px-6 pt-4 pb-0 border-b border-white/50 bg-white/90 backdrop-blur-2xl shadow-sm/50 flex-shrink-0">
@@ -461,7 +480,7 @@ $conn->close();
                                         echo "</tr>";
                                     }
                                 } else {
-                                    echo "<tr><td colspan='5' class='p-8 text-center text-slate-400'>No athletes currently allotted to you. " . ($staff_id === null ? "Link your account to a staff record (users.staff_id) to see your list." : "") . "</td></tr>";
+                                    echo "<tr><td colspan='5' class='p-8 text-center text-slate-500'>No athletes currently allotted to you. " . ($staff_id === null ? "Link your account to a staff record (users.staff_id) to see your list." : "") . "</td></tr>";
                                 }
                                 ?>
                             </tbody>
@@ -511,7 +530,7 @@ $conn->close();
                                         echo "</tr>";
                                     }
                                 } else {
-                                    echo "<tr><td colspan='5' class='p-8 text-center text-slate-400'>No patients allocated to the department. Front desk sends athletes here after payment using &quot;Send to Department&quot; on the dashboard.</td></tr>";
+                                    echo "<tr><td colspan='5' class='p-8 text-center text-slate-500'>No patients allocated to the department. Front desk sends athletes here after payment using &quot;Send to Department&quot; on the dashboard.</td></tr>";
                                 }
                                 ?>
                             </tbody>
@@ -519,7 +538,7 @@ $conn->close();
                     </div>
                 </div>
                 <?php else: ?>
-                <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden"><div class="p-8 text-center text-slate-400">You do not have permission to view this section. Contact your administrator for access.</div></div>
+                <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden"><div class="p-8 text-center text-slate-500">You do not have permission to view this section. Contact your administrator for access.</div></div>
                 <?php endif; ?>
                 </div>
                 <div id="patientListApptRequests" class="patient-list-panel hidden">
@@ -568,7 +587,7 @@ $conn->close();
                                         echo "</tr>";
                                     }
                                 } else {
-                                    echo "<tr><td colspan='6' class='p-8 text-center text-slate-400'>No pending appointment requests. Athletes will appear here when they book from their dashboard.</td></tr>";
+                                    echo "<tr><td colspan='6' class='p-8 text-center text-slate-500'>No pending appointment requests. Athletes will appear here when they book from their dashboard.</td></tr>";
                                 }
                                 ?>
                             </tbody>
@@ -576,7 +595,7 @@ $conn->close();
                     </div>
                 </div>
                 <?php else: ?>
-                <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden"><div class="p-8 text-center text-slate-400">You do not have permission to view this section. Contact your administrator for access.</div></div>
+                <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden"><div class="p-8 text-center text-slate-500">You do not have permission to view this section. Contact your administrator for access.</div></div>
                 <?php endif; ?>
                 </div>
                 <?php endif; ?>
@@ -603,7 +622,7 @@ $conn->close();
                                 <label class="block text-slate-500 text-sm mb-1">Time slot</label>
                                 <div id="assignModalSlotGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto rounded-lg border border-slate-300 p-3 bg-slate-50/50 backdrop-blur-sm shadow-inner"></div>
                                 <input type="hidden" id="assignModalSlotValue" value="">
-                                <p id="assignModalSlotHint" class="text-slate-400 text-xs mt-1"></p>
+                                <p id="assignModalSlotHint" class="text-slate-500 text-xs mt-1"></p>
                             </div>
                             <div id="assignModalSpecialistWrap" class="hidden">
                                 <label class="block text-slate-500 text-sm mb-1">Specialist (in office &amp; free for this slot)</label>
@@ -672,7 +691,7 @@ $conn->close();
                                     } elseif ($staff_id === null) {
                                         $msg .= ' Your login is not linked to a staff profile. Ask an admin to link your account in <strong>Manage Staff</strong> (Link to login) so assigned athletes appear here.';
                                     }
-                                    echo "<tr><td colspan='5' class='p-8 text-center text-slate-400'>" . $msg . "</td></tr>";
+                                    echo "<tr><td colspan='5' class='p-8 text-center text-slate-500'>" . $msg . "</td></tr>";
                                 }
                                 ?>
                             </tbody>
@@ -918,7 +937,7 @@ $conn->close();
                 var slotValueEl = document.getElementById('assignModalSlotValue');
                 if (slotValueEl) slotValueEl.value = '';
                 var slotGrid = document.getElementById('assignModalSlotGrid');
-                if (slotGrid) slotGrid.innerHTML = '<p class="text-slate-400 col-span-full py-3">Loading slots…</p>';
+                if (slotGrid) slotGrid.innerHTML = '<p class="text-slate-500 col-span-full py-3">Loading slots…</p>';
                 assignModalSlotWrap.classList.remove('hidden');
                 var now = new Date();
                 var todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
@@ -956,7 +975,7 @@ $conn->close();
                         assignModalConfirm.disabled = true;
                     })
                     .catch(function() {
-                        if (slotGrid) slotGrid.innerHTML = '<p class="text-slate-400 col-span-full py-3">Error loading slots.</p>';
+                        if (slotGrid) slotGrid.innerHTML = '<p class="text-slate-500 col-span-full py-3">Error loading slots.</p>';
                         assignModalConfirm.disabled = true;
                     });
             });
@@ -1123,6 +1142,31 @@ $conn->close();
     });
     </script>
 <?php require_once __DIR__ . '/includes/sop_button.php'; ?>
+
+    <!-- Mobile Sidebar Toggle Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            var mobileSidebar = document.getElementById('mobile-sidebar');
+            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+            
+            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop) {
+                function toggleSidebar() {
+                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                    if (isClosed) {
+                        mobileSidebar.classList.remove('-translate-x-full');
+                        sidebarBackdrop.classList.remove('hidden');
+                    } else {
+                        mobileSidebar.classList.add('-translate-x-full');
+                        sidebarBackdrop.classList.add('hidden');
+                    }
+                }
+                
+                mobileMenuBtn.addEventListener('click', toggleSidebar);
+                sidebarBackdrop.addEventListener('click', toggleSidebar);
+            }
+        });
+    </script>
 </body>
 </html>
 

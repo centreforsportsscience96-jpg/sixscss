@@ -110,7 +110,10 @@ if ($res && $res->num_rows > 0) {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Joining Form – IT Control</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -125,9 +128,9 @@ if ($res && $res->num_rows > 0) {
     <?php $it_nav_active = 'joining_form'; $it_on_dashboard = false; require_once __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-[#f4f7fb] border-b border-slate-700 px-6 py-4 flex-shrink-0">
-            <h1 class="text-2xl font-bold text-white">Joining Form</h1>
-            <p class="text-slate-400 text-sm mt-1">Control which sections appear on the Joining Information Form and view all submissions.</p>
+        <header class="bg-[#f4f7fb] border-b border-white/50 px-6 py-4 flex-shrink-0">
+            <h1 class="text-2xl font-bold text-[#0a192f]">Joining Form</h1>
+            <p class="text-slate-500 text-sm mt-1">Control which sections appear on the Joining Information Form and view all submissions.</p>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6">
@@ -138,36 +141,36 @@ if ($res && $res->num_rows > 0) {
                 <div class="mb-4 p-4 bg-red-900/30 border border-red-500/50 text-red-300 rounded-xl"><?php echo htmlspecialchars($error_msg); ?></div>
             <?php endif; ?>
 
-            <div class="mb-8 bg-[#f4f7fb] border border-slate-700 rounded-2xl p-6">
-                <h2 class="text-lg font-bold text-white border-b border-slate-600 pb-2 mb-4">Form section visibility</h2>
-                <p class="text-slate-400 text-sm mb-4">When a section is unchecked and saved, it will be hidden on the Joining Information Form. Section 1 = Personal Details + Employment. Section 2 = Documents, Bank Details, Declaration.</p>
+            <div class="mb-8 bg-[#f4f7fb] border border-white/50 rounded-2xl p-6">
+                <h2 class="text-lg font-bold text-[#0a192f] border-b border-white/50 pb-2 mb-4">Form section visibility</h2>
+                <p class="text-slate-500 text-sm mb-4">When a section is unchecked and saved, it will be hidden on the Joining Information Form. Section 1 = Personal Details + Employment. Section 2 = Documents, Bank Details, Declaration.</p>
                 <form method="post">
                     <input type="hidden" name="save_sections" value="1">
                     <div class="flex flex-wrap gap-6 mb-4">
-                        <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+                        <label class="flex items-center gap-2 cursor-pointer text-slate-500">
                             <input type="checkbox" name="section_1_enabled" value="1" class="w-4 h-4 rounded text-blue-500" <?php echo $section_1_enabled ? 'checked' : ''; ?>>
                             <span>Show Section 1 (Personal Details & Employment)</span>
                         </label>
-                        <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+                        <label class="flex items-center gap-2 cursor-pointer text-slate-500">
                             <input type="checkbox" name="section_2_enabled" value="1" class="w-4 h-4 rounded text-blue-500" <?php echo $section_2_enabled ? 'checked' : ''; ?>>
                             <span>Show Section 2 (Documents, Bank, Declaration)</span>
                         </label>
                     </div>
-                    <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition">Save visibility</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-[#0a192f] font-medium rounded-lg transition">Save visibility</button>
                 </form>
                 <p class="mt-4 text-slate-500 text-sm">
                     <a href="joining_information_form.php" target="_blank" class="text-blue-400 hover:underline">Open Joining Information Form →</a>
                 </p>
             </div>
 
-            <div class="bg-[#f4f7fb] border border-slate-700 rounded-2xl overflow-hidden">
-                <div class="p-4 border-b border-slate-700 flex items-center justify-between">
+            <div class="bg-[#f4f7fb] border border-white/50 rounded-2xl overflow-hidden">
+                <div class="p-4 border-b border-white/50 flex items-center justify-between">
                     <h2 class="text-lg font-bold text-white">Joining form registrations</h2>
                     <span class="text-slate-500 text-sm"><?php echo count($submissions); ?> submission(s)</span>
                 </div>
                 <div class="overflow-x-auto max-h-[60vh] overflow-y-auto">
                     <table class="w-full text-left text-sm">
-                        <thead class="bg-slate-900/80 text-slate-400 uppercase tracking-wider sticky top-0">
+                        <thead class="bg-slate-900/80 text-slate-500 uppercase tracking-wider sticky top-0">
                             <tr>
                                 <th class="p-3 font-medium">Sl.no</th>
                                 <th class="p-3 font-medium">Name</th>
@@ -183,15 +186,15 @@ if ($res && $res->num_rows > 0) {
                         </thead>
                         <tbody class="divide-y divide-slate-700">
                             <?php foreach ($submissions as $idx => $s): ?>
-                            <tr class="hover:bg-slate-700/30">
-                                <td class="p-3 text-slate-400"><?php echo (int)($idx + 1); ?></td>
+                            <tr class="hover:bg-white/60/30">
+                                <td class="p-3 text-slate-500"><?php echo (int)($idx + 1); ?></td>
                                 <td class="p-3 font-medium text-white"><?php echo htmlspecialchars($s['full_name']); ?></td>
-                                <td class="p-3 text-slate-300"><?php echo htmlspecialchars($s['email'] ?? '—'); ?></td>
-                                <td class="p-3 text-slate-300"><?php echo htmlspecialchars($s['contact_number'] ?? '—'); ?></td>
-                                <td class="p-3 text-slate-300"><?php echo htmlspecialchars($s['position_job_title'] ?? '—'); ?></td>
-                                <td class="p-3 text-slate-300"><?php echo htmlspecialchars($s['employment_type'] ?? '—'); ?></td>
-                                <td class="p-3 text-slate-300"><?php echo htmlspecialchars($s['department'] ?? '—'); ?></td>
-                                <td class="p-3 text-slate-300"><?php
+                                <td class="p-3 text-slate-500"><?php echo htmlspecialchars($s['email'] ?? '—'); ?></td>
+                                <td class="p-3 text-slate-500"><?php echo htmlspecialchars($s['contact_number'] ?? '—'); ?></td>
+                                <td class="p-3 text-slate-500"><?php echo htmlspecialchars($s['position_job_title'] ?? '—'); ?></td>
+                                <td class="p-3 text-slate-500"><?php echo htmlspecialchars($s['employment_type'] ?? '—'); ?></td>
+                                <td class="p-3 text-slate-500"><?php echo htmlspecialchars($s['department'] ?? '—'); ?></td>
+                                <td class="p-3 text-slate-500"><?php
                                     $jd = $s['joining_date'] ?? '';
                                     if ($jd !== '' && $jd !== null && $jd !== '0000-00-00') {
                                         $ts = strtotime($jd);
@@ -207,9 +210,13 @@ if ($res && $res->num_rows > 0) {
                                         }
                                     }
                                 ?></td>
-                                <td class="p-3 text-slate-400"><?php echo date('M j, Y g:i A', strtotime($s['created_at'])); ?></td>
+                                <td class="p-3 text-slate-500"><?php echo date('M j, Y g:i A', strtotime($s['created_at'])); ?></td>
                                 <td class="p-3 text-right">
                                     <a href="it_joining_form_view.php?id=<?php echo (int)$s['id']; ?>" class="text-blue-400 hover:underline">View</a>
+                                    <?php if (!empty(trim($s['email'] ?? ''))): ?>
+                                    <span class="inline-block mx-1 text-slate-500">|</span>
+                                    <button type="button" class="btn-send-credentials text-green-400 hover:text-green-300 hover:underline" data-id="<?php echo (int)$s['id']; ?>" data-name="<?php echo htmlspecialchars($s['full_name'] ?? ''); ?>" data-email="<?php echo htmlspecialchars($s['email'] ?? ''); ?>">Send email</button>
+                                    <?php endif; ?>
                                 </td>
                             </tr>
                             <?php endforeach; ?>
@@ -222,6 +229,130 @@ if ($res && $res->num_rows > 0) {
             </div>
         </div>
     </main>
+
+    <!-- Modal: Send credentials email -->
+    <div id="credentialsModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-600 rounded-xl shadow-xl max-w-md w-full p-6">
+            <h3 class="text-lg font-bold text-white mb-4">Send staff account credentials</h3>
+            <p id="modalTo" class="text-slate-500 text-sm mb-4"></p>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-slate-500 text-sm mb-1">Employee Name</label>
+                    <input type="text" id="modalEmployeeName" readonly class="w-full px-4 py-2 bg-white/60 border border-slate-600 rounded-lg text-white cursor-not-allowed">
+                </div>
+                <div>
+                    <label class="block text-slate-500 text-sm mb-1">Username <span class="text-red-400">*</span></label>
+                    <input type="text" id="modalUsername" required placeholder="e.g. john@css.com" class="w-full px-4 py-2 bg-white/60 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-slate-500 text-sm mb-1">Password <span class="text-red-400">*</span></label>
+                    <input type="text" id="modalPassword" required placeholder="Temporary password" class="w-full px-4 py-2 bg-white/60 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-slate-500 text-sm mb-1">Role</label>
+                    <select id="modalRole" class="w-full px-4 py-2 bg-white/60 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                        <option value="IT Support">IT Support</option>
+                        <option value="Specialist">Specialist</option>
+                        <option value="Admin">Admin</option>
+                        <option value="Super Admin">Super Admin</option>
+                        <option value="Coach">Coach</option>
+                        <option value="Interns">Interns</option>
+                        <option value="Staff">Staff</option>
+                    </select>
+                </div>
+            </div>
+            <div id="modalStatus" class="mt-4 text-sm hidden"></div>
+            <div class="mt-6 flex justify-end gap-2">
+                <button type="button" id="modalCancel" class="px-4 py-2 text-slate-500 hover:text-white">Cancel</button>
+                <button type="button" id="modalSend" class="px-4 py-2 bg-green-600 hover:bg-green-500 text-[#0a192f] font-medium rounded-lg transition">Send email</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (function() {
+        var modal = document.getElementById('credentialsModal');
+        var modalTo = document.getElementById('modalTo');
+        var modalEmployeeName = document.getElementById('modalEmployeeName');
+        var modalUsername = document.getElementById('modalUsername');
+        var modalPassword = document.getElementById('modalPassword');
+        var modalRole = document.getElementById('modalRole');
+        var modalStatus = document.getElementById('modalStatus');
+        var modalCancel = document.getElementById('modalCancel');
+        var modalSend = document.getElementById('modalSend');
+        var currentId = null;
+
+        function openModal(id, name, email) {
+            currentId = id;
+            modalTo.textContent = 'To: ' + email;
+            modalEmployeeName.value = name || '';
+            modalUsername.value = '';
+            modalPassword.value = '';
+            modalRole.value = 'Staff';
+            modalStatus.classList.add('hidden');
+            modalStatus.textContent = '';
+            modal.classList.remove('hidden');
+            modalUsername.focus();
+        }
+        function closeModal() {
+            modal.classList.add('hidden');
+            currentId = null;
+        }
+
+        document.querySelectorAll('.btn-send-credentials').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                openModal(
+                    this.getAttribute('data-id'),
+                    this.getAttribute('data-name'),
+                    this.getAttribute('data-email')
+                );
+            });
+        });
+        modalCancel.addEventListener('click', closeModal);
+        modal.addEventListener('click', function(e) {
+            if (e.target === modal) closeModal();
+        });
+
+        modalSend.addEventListener('click', function() {
+            var username = modalUsername.value.trim();
+            var password = modalPassword.value.trim();
+            if (!username || !password) {
+                modalStatus.classList.remove('hidden');
+                modalStatus.className = 'mt-4 text-sm text-red-400';
+                modalStatus.textContent = 'Please enter Username and Password.';
+                return;
+            }
+            if (!currentId) return;
+            modalSend.disabled = true;
+            modalStatus.classList.add('hidden');
+            var fd = new FormData();
+            fd.append('id', currentId);
+            fd.append('username', username);
+            fd.append('password', password);
+            fd.append('role', modalRole.value);
+            fetch('api_send_staff_credentials_email.php', { method: 'POST', body: fd })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data.ok) {
+                        modalStatus.classList.remove('hidden');
+                        modalStatus.className = 'mt-4 text-sm text-green-400';
+                        modalStatus.textContent = data.message || 'Email sent.';
+                        setTimeout(closeModal, 1500);
+                    } else {
+                        modalStatus.classList.remove('hidden');
+                        modalStatus.className = 'mt-4 text-sm text-red-400';
+                        modalStatus.textContent = data.error || 'Failed to send email.';
+                    }
+                })
+                .catch(function() {
+                    modalStatus.classList.remove('hidden');
+                    modalStatus.className = 'mt-4 text-sm text-red-400';
+                    modalStatus.textContent = 'Request failed. Please try again.';
+                })
+                .finally(function() { modalSend.disabled = false; });
+        });
+    })();
+    </script>
 </body>
 </html>
 <?php $conn->close(); ?>

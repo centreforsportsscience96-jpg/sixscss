@@ -192,7 +192,10 @@ $active_role = 'Specialist';
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Assessments – <?php echo htmlspecialchars($intern['full_name']); ?> | Specialist</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -201,6 +204,15 @@ $active_role = 'Specialist';
         ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    
+    @supports (padding-top: env(safe-area-inset-top)) {
+            body {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+    * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -233,7 +245,7 @@ $active_role = 'Specialist';
             <?php if (!$valid_type): ?>
             <p class="text-slate-500 text-sm mb-6">Select an assessment type below.</p>
             <div class="space-y-3">
-                <a href="<?php echo $has_pre_eval ? 'specialist_intern_pre_evaluation_view.php?registration_id=' . $reg_id : '#'; ?>" class="block p-4 rounded-xl border border-white/50 bg-gray-800 hover:bg-gray-700/80 transition <?php echo !$has_pre_eval ? 'opacity-60 cursor-not-allowed' : ''; ?>">
+                <a href="<?php echo $has_pre_eval ? 'specialist_intern_pre_evaluation_view.php?registration_id=' . $reg_id : '#'; ?>" class="block p-4 rounded-xl border border-white/50 bg-white/90 hover:bg-gray-700/80 transition <?php echo !$has_pre_eval ? 'opacity-60 cursor-not-allowed' : ''; ?>">
                     <span class="font-medium text-white">Pre-evaluation</span>
                     <?php if ($has_pre_eval): ?>
                     <span class="text-slate-500 text-sm block mt-1">View result and answers</span>
@@ -242,7 +254,7 @@ $active_role = 'Specialist';
                     <?php endif; ?>
                 </a>
                 <?php foreach ($assessment_types as $key => $label): ?>
-                <a href="specialist_intern_assessments.php?registration_id=<?php echo $reg_id; ?>&type=<?php echo urlencode($key); ?>" class="block p-4 rounded-xl border border-white/50 bg-gray-800 hover:bg-gray-700/80 transition">
+                <a href="specialist_intern_assessments.php?registration_id=<?php echo $reg_id; ?>&type=<?php echo urlencode($key); ?>" class="block p-4 rounded-xl border border-white/50 bg-white/90 hover:bg-gray-700/80 transition">
                     <span class="font-medium text-white"><?php echo htmlspecialchars($label); ?></span>
                     <?php if (isset($completed_weeks[$key]) && !empty($completed_weeks[$key])): ?>
                     <span class="text-green-400 text-sm block mt-1">Completed weeks: <?php echo implode(', ', $completed_weeks[$key]); ?> (locked – cannot edit)</span>
@@ -363,7 +375,7 @@ $active_role = 'Specialist';
                     <p id="finalScoreDisplay1" class="text-xl font-bold text-yellow-400">—</p>
                 </div>
                 <div class="pt-4 border-t border-white/50">
-                    <button type="submit" id="btnCompleteEval" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-white font-medium rounded-xl transition">Complete Evaluation</button>
+                    <button type="submit" id="btnCompleteEval" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-[#0a192f] font-medium rounded-xl transition">Complete Evaluation</button>
                 </div>
             </form>
             <div id="message" class="hidden mt-4 p-4 rounded-xl text-sm"></div>
@@ -479,7 +491,7 @@ $active_role = 'Specialist';
                     <p id="finalScoreDisplay2" class="text-xl font-bold text-yellow-400">—</p>
                 </div>
                 <div class="pt-4 border-t border-white/50">
-                    <button type="submit" id="btnCompleteEvalPhysio" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-white font-medium rounded-xl transition">Complete Evaluation</button>
+                    <button type="submit" id="btnCompleteEvalPhysio" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-[#0a192f] font-medium rounded-xl transition">Complete Evaluation</button>
                 </div>
             </form>
             <div id="message" class="hidden mt-4 p-4 rounded-xl text-sm"></div>
@@ -595,7 +607,7 @@ $active_role = 'Specialist';
                     <p id="finalScoreDisplay3" class="text-xl font-bold text-yellow-400">—</p>
                 </div>
                 <div class="pt-4 border-t border-white/50">
-                    <button type="submit" id="btnCompleteEvalClinical" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-white font-medium rounded-xl transition">Complete Evaluation</button>
+                    <button type="submit" id="btnCompleteEvalClinical" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-[#0a192f] font-medium rounded-xl transition">Complete Evaluation</button>
                 </div>
             </form>
             <div id="message" class="hidden mt-4 p-4 rounded-xl text-sm"></div>
@@ -711,7 +723,7 @@ $active_role = 'Specialist';
                     <p id="finalScoreDisplay4" class="text-xl font-bold text-yellow-400">—</p>
                 </div>
                 <div class="pt-4 border-t border-white/50">
-                    <button type="submit" id="btnCompleteEvalSnC" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-white font-medium rounded-xl transition">Complete Evaluation</button>
+                    <button type="submit" id="btnCompleteEvalSnC" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-[#0a192f] font-medium rounded-xl transition">Complete Evaluation</button>
                 </div>
             </form>
             <div id="message" class="hidden mt-4 p-4 rounded-xl text-sm"></div>
@@ -723,7 +735,7 @@ $active_role = 'Specialist';
             <div class="mb-6 inline-flex items-center gap-2 px-4 py-2 bg-green-900/30 border border-green-500/50 text-green-400 rounded-xl">✓ Completed</div>
             <?php endif; ?>
             <div id="createBlock" class="mb-6">
-                <button type="button" id="btnCreateAssessment" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-white font-medium rounded-xl transition">Create Assessment</button>
+                <button type="button" id="btnCreateAssessment" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-[#0a192f] font-medium rounded-xl transition">Create Assessment</button>
             </div>
             <div id="basisFormBlock" class="hidden bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6">
                 <p class="text-[#0a192f] font-medium mb-2">On what basis are you assessing?</p>
@@ -745,12 +757,12 @@ $active_role = 'Specialist';
                         <textarea name="basis" id="basisText" rows="6" placeholder="Enter the basis/notes for this assessment..." class="w-full px-4 py-3 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-green-500 resize-none" required><?php echo htmlspecialchars($existing_basis); ?></textarea>
                     </div>
                     <div class="flex gap-3 mt-4">
-                        <button type="submit" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-white font-medium rounded-xl transition">Save Assessment</button>
-                        <button type="button" id="btnCancelBasis" class="px-6 py-3 bg-gray-600 hover:bg-gray-500 text-white font-medium rounded-xl transition">Cancel</button>
+                        <button type="submit" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-[#0a192f] font-medium rounded-xl transition">Save Assessment</button>
+                        <button type="button" id="btnCancelBasis" class="px-6 py-3 bg-gray-600 hover:bg-gray-500 text-[#0a192f] font-medium rounded-xl transition">Cancel</button>
                     </div>
                 </form>
                 <div id="completeAssessmentBlock" class="mt-4 pt-4 border-t border-white/50 <?php echo ($existing_basis !== '' && !$is_completed) ? '' : 'hidden'; ?>">
-                    <button type="button" id="btnCompleteAssessment" class="px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-xl transition disabled:opacity-50 disabled:cursor-not-allowed" <?php echo $is_completed ? ' disabled' : ''; ?>>Complete assessment</button>
+                    <button type="button" id="btnCompleteAssessment" class="px-6 py-3 bg-blue-600 hover:bg-blue-500 text-[#0a192f] font-medium rounded-xl transition disabled:opacity-50 disabled:cursor-not-allowed" <?php echo $is_completed ? ' disabled' : ''; ?>>Complete assessment</button>
                 </div>
             </div>
             <div id="message" class="hidden mt-4 p-4 rounded-xl text-sm"></div>

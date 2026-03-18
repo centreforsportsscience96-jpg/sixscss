@@ -194,7 +194,10 @@ $conn->close();
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Departments - Super Admin | I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -203,6 +206,15 @@ $conn->close();
         ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    
+    @supports (padding-top: env(safe-area-inset-top)) {
+            body {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+    * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -229,7 +241,13 @@ $conn->close();
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
+<header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
+            <div class="flex items-center flex-1">
             <div>
                 <h1 class="text-2xl font-bold text-[#0a192f]">Departments</h1>
                 <p class="text-slate-500 text-sm mt-1">Create a department, then assign an HOD/Consultant (required). You can then add Specialists. They log in as <strong>Specialist</strong>.</p>
@@ -258,12 +276,12 @@ $conn->close();
                         <label class="block text-sm text-slate-500 mb-1">Department name</label>
                         <input type="text" name="department_name" required maxlength="100" placeholder="e.g. Physiotherapy" class="w-full bg-gray-900 border border-slate-200 rounded-lg px-4 py-2 text-white focus:border-purple-500 outline-none">
                     </div>
-                    <button type="submit" class="bg-purple-600 hover:bg-purple-500 text-white font-medium px-5 py-2 rounded-lg transition">Create Department</button>
+                    <button type="submit" class="bg-purple-600 hover:bg-purple-500 text-[#0a192f] font-medium px-5 py-2 rounded-lg transition">Create Department</button>
                 </form>
             </div>
 
             <?php if (empty($dept_list)): ?>
-            <div class="bg-gray-800/50 border border-white/50 rounded-2xl p-10 text-center text-slate-500">
+            <div class="bg-white/90/50 border border-white/50 rounded-2xl p-10 text-center text-slate-500">
                 <p class="text-lg">No departments yet.</p>
                 <p class="text-sm mt-2">Create a department above. For each department you must add an HOD/Consultant, then you can add Specialists.</p>
             </div>
@@ -300,7 +318,7 @@ $conn->close();
                             <ul class="space-y-2">
                                 <?php foreach ($it_support_users as $u): ?>
                                 <li class="flex items-center justify-between p-3 bg-gray-900/50 rounded-lg border border-white/50 text-sm">
-                                    <span class="text-white font-medium"><?php echo htmlspecialchars($u['username']); ?></span>
+                                    <span class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($u['username']); ?></span>
                                     <span class="text-slate-500 text-xs"><?php echo !empty($u['created_at']) ? date('M j, Y', strtotime($u['created_at'])) : ''; ?></span>
                                     <form method="post" class="inline" onsubmit="return confirm('Remove this IT Support user?');">
                                         <input type="hidden" name="delete_dept_user_id" value="<?php echo (int)$u['id']; ?>">
@@ -389,6 +407,31 @@ $conn->close();
             <?php endif; ?>
         </div>
     </main>
+
+    <!-- Mobile Sidebar Toggle Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            var mobileSidebar = document.getElementById('mobile-sidebar');
+            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+            
+            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop) {
+                function toggleSidebar() {
+                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                    if (isClosed) {
+                        mobileSidebar.classList.remove('-translate-x-full');
+                        sidebarBackdrop.classList.remove('hidden');
+                    } else {
+                        mobileSidebar.classList.add('-translate-x-full');
+                        sidebarBackdrop.classList.add('hidden');
+                    }
+                }
+                
+                mobileMenuBtn.addEventListener('click', toggleSidebar);
+                sidebarBackdrop.addEventListener('click', toggleSidebar);
+            }
+        });
+    </script>
 </body>
 </html>
 

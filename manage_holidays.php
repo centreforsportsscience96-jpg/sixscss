@@ -150,7 +150,10 @@ if ($period_start) {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Manage Holidays | Internship Coordinator</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -159,6 +162,15 @@ if ($period_start) {
         ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    
+    @supports (padding-top: env(safe-area-inset-top)) {
+            body {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+    * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -181,12 +193,19 @@ if ($period_start) {
         </div>
     </aside>
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
+<header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
+            <div class="flex items-center flex-1">
             <div>
                 <h1 class="text-2xl font-bold text-[#0a192f]">Manage Holidays</h1>
                 <p class="text-slate-500 text-sm mt-1">Configure holidays for the 24-day internship period by batch. Sundays are holidays by default.</p>
             </div>
-        </header>
+        </div>
+</header>
         <div class="flex-1 overflow-auto p-6">
             <?php if ($saved_msg): ?>
             <div class="mb-4 p-4 bg-green-900/30 border border-green-500/50 text-green-300 rounded-xl text-sm"><?php echo htmlspecialchars($saved_msg); ?></div>
@@ -218,7 +237,7 @@ if ($period_start) {
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
                 <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-xl p-4">
                     <p class="text-slate-500 text-sm">Period (24 working days)</p>
-                    <p class="text-white font-medium mt-1"><?php echo date('M j, Y', strtotime($period_start)); ?> – <?php echo date('M j, Y', strtotime($period_end_display)); ?></p>
+                    <p class="text-[#0a192f] font-medium mt-1"><?php echo date('M j, Y', strtotime($period_start)); ?> – <?php echo date('M j, Y', strtotime($period_end_display)); ?></p>
                 </div>
                 <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-xl p-4">
                     <p class="text-slate-500 text-sm">Working days</p>
@@ -258,7 +277,7 @@ if ($period_start) {
                                 $day_name = date('l', strtotime($d));
                             ?>
                             <tr class="hover:bg-gray-700/30" data-date="<?php echo $d; ?>" data-type="<?php echo $is_sunday ? 'sunday' : 'custom'; ?>">
-                                <td class="p-3 text-white font-medium"><?php echo date('M j, Y', strtotime($d)); ?></td>
+                                <td class="p-3 text-[#0a192f] font-medium"><?php echo date('M j, Y', strtotime($d)); ?></td>
                                 <td class="p-3 text-[#0a192f]"><?php echo $day_name; ?></td>
                                 <td class="p-3"><?php if ($is_sunday): ?><span class="text-amber-400 text-xs font-medium">Sunday (default)</span><?php else: ?><span class="text-slate-500 text-xs">Custom</span><?php endif; ?></td>
                                 <td class="p-3 text-right"><?php if (!$is_sunday): ?><button type="button" class="remove-holiday text-red-400 hover:text-red-300 text-xs" data-date="<?php echo $d; ?>">Remove</button><?php else: ?><span class="text-gray-600 text-xs">—</span><?php endif; ?></td>
@@ -319,7 +338,7 @@ if ($period_start) {
             tr.className = 'hover:bg-gray-700/30';
             tr.setAttribute('data-date', date);
             tr.setAttribute('data-type', type);
-            tr.innerHTML = '<td class="p-3 text-white font-medium">' + displayDate + '</td><td class="p-3 text-[#0a192f]">' + dayName + '</td><td class="p-3">' + typeLabel + '</td><td class="p-3 text-right">' + action + '</td>';
+            tr.innerHTML = '<td class="p-3 text-[#0a192f] font-medium">' + displayDate + '</td><td class="p-3 text-[#0a192f]">' + dayName + '</td><td class="p-3">' + typeLabel + '</td><td class="p-3 text-right">' + action + '</td>';
             tbody.appendChild(tr);
             if (isNewCustom && type === 'custom') customDates.push(date);
             customDates.sort();
@@ -355,6 +374,31 @@ if ($period_start) {
             });
         }
     })();
+    </script>
+
+    <!-- Mobile Sidebar Toggle Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            var mobileSidebar = document.getElementById('mobile-sidebar');
+            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+            
+            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop) {
+                function toggleSidebar() {
+                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                    if (isClosed) {
+                        mobileSidebar.classList.remove('-translate-x-full');
+                        sidebarBackdrop.classList.remove('hidden');
+                    } else {
+                        mobileSidebar.classList.add('-translate-x-full');
+                        sidebarBackdrop.classList.add('hidden');
+                    }
+                }
+                
+                mobileMenuBtn.addEventListener('click', toggleSidebar);
+                sidebarBackdrop.addEventListener('click', toggleSidebar);
+            }
+        });
     </script>
 </body>
 </html>

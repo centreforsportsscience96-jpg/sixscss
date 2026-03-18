@@ -44,12 +44,17 @@ if ($id > 0) {
         $conn->close();
     }
 }
+$active_role = $role === 'Super Admin' ? 'Super Admin' : 'Specialist';
+$nav_active = ($role === 'Specialist') ? 'interns' : '';
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Intern Details<?php echo $role === 'Super Admin' ? ' | Super Admin' : ' | Specialist'; ?></title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -78,24 +83,13 @@ if ($id > 0) {
         </div>
     </aside>
     <?php else: ?>
-    <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 hidden md:flex flex-col min-h-0 overflow-hidden">
-        <div class="p-6 border-b border-white/50">
-            <p class="text-xs text-slate-500">Logged in as: <span class="text-green-400 font-bold">Specialist</span></p>
-        </div>
-        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="specialist_dashboard.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏠 My Workspace</a>
-            <a href="specialist_attendance.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📋 My Attendance</a>
-            <a href="specialist_scheduler.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📅 My Schedule</a>
-            <a href="specialist_interns.php" class="block px-4 py-3 bg-green-600/20 border border-green-500/50 text-green-400 rounded-lg font-medium transition">👥 Interns</a>
-        </nav>
-        <div class="p-4 border-t border-white/50">
-            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
-        </div>
-    </aside>
-    <?php endif; ?>
-
-    <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border-b border-white/50 p-6 flex flex-wrap justify-between items-center gap-4">
+<header class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border-b border-white/50 p-6 flex flex-wrap justify-between items-center gap-4">
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
+            <div class="flex items-center flex-1">
             <div>
                 <h1 class="text-2xl font-bold text-[#0a192f]">Intern Details</h1>
                 <p class="text-slate-500 text-sm mt-1">View full registration and academic information.</p>
@@ -110,7 +104,8 @@ if ($id > 0) {
                 <?php endif; ?>
                 <a href="<?php echo $role === 'Super Admin' ? 'super_admin_interns.php' : 'specialist_interns.php'; ?>" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition">← Back to Interns</a>
             </div>
-        </header>
+        </div>
+</header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
             <?php if (!$intern): ?>
@@ -137,7 +132,7 @@ if ($id > 0) {
                             <?php endif; ?>
                         </div>
                         <div class="flex-1 text-center md:text-left">
-                            <h2 class="text-2xl font-bold text-white"><?php echo htmlspecialchars($d['full_name'] ?? '—'); ?></h2>
+                            <h2 class="text-2xl font-bold text-[#0a192f]"><?php echo htmlspecialchars($d['full_name'] ?? '—'); ?></h2>
                             <p class="text-slate-500 mt-1"><?php echo htmlspecialchars($batch); ?></p>
                             <p class="text-slate-500 text-sm mt-2">Registered on <?php echo isset($d['reg_date']) ? date('M j, Y', strtotime($d['reg_date'])) : '—'; ?></p>
                         </div>
@@ -243,6 +238,31 @@ if ($id > 0) {
     })();
     </script>
     <?php endif; ?>
+
+    <!-- Mobile Sidebar Toggle Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            var mobileSidebar = document.getElementById('mobile-sidebar');
+            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+            
+            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop) {
+                function toggleSidebar() {
+                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                    if (isClosed) {
+                        mobileSidebar.classList.remove('-translate-x-full');
+                        sidebarBackdrop.classList.remove('hidden');
+                    } else {
+                        mobileSidebar.classList.add('-translate-x-full');
+                        sidebarBackdrop.classList.add('hidden');
+                    }
+                }
+                
+                mobileMenuBtn.addEventListener('click', toggleSidebar);
+                sidebarBackdrop.addEventListener('click', toggleSidebar);
+            }
+        });
+    </script>
 </body>
 </html>
 

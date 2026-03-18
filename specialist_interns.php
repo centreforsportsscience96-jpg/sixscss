@@ -12,6 +12,8 @@ if (!isset($_SESSION['is_logged_in']) || !in_array($role, $allowed_roles, true))
 
 $active_role = $role;
 $is_it_access = in_array($role, ['IT Support', 'Super Admin'], true);
+$nav_active = 'interns';
+$has_internship_coordinator_permission = false;
 $servername = "localhost";
 $username = "ilitmysport_admin";
 $password = "CSSsixs@123";
@@ -203,7 +205,10 @@ $conn->close();
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Interns – Attendance<?php echo $is_it_access ? ' | IT' : ' | Specialist'; ?></title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -212,6 +217,15 @@ $conn->close();
         ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    
+    @supports (padding-top: env(safe-area-inset-top)) {
+            body {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+    * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -246,12 +260,12 @@ $conn->close();
             <a href="<?php echo $is_it_access ? 'it_attendance.php' : 'specialist_dashboard.php'; ?>" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition"><?php echo $is_it_access ? '← Back to Attendance' : '← Back'; ?></a>
         </header>
 
-        <div class="px-6 pt-4 flex gap-2 border-b border-white/50 bg-gray-800/50">
+        <div class="px-6 pt-4 flex gap-2 border-b border-white/50 bg-white/90/50">
             <button type="button" id="tabBtnInternsList" class="tab-btn px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-white hover:bg-gray-700/50" data-tab="interns-list">Interns List</button>
             <button type="button" id="tabBtnAttendance" class="tab-btn px-5 py-3 rounded-t-lg font-medium transition bg-green-600/20 border border-b-0 border-green-500/50 text-green-400" data-tab="attendance">Attendance</button>
         </div>
 
-        <div class="flex-1 overflow-y-auto p-6 md:p-8">
+        <div class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-6 md:p-8">
             <div id="tab-interns-list" class="tab-panel hidden">
             <section class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl shadow-lg overflow-hidden">
                 <div class="p-6 border-b border-white/50">
@@ -366,7 +380,7 @@ $conn->close();
                 </div>
 
                 <!-- Batch 1 / Batch 2 sub-tabs: separate attendance per batch -->
-                <div class="border-b border-white/50 bg-gray-800/30">
+                <div class="border-b border-white/50 bg-white/90/30">
                     <p class="px-6 pt-3 text-xs text-slate-500 uppercase tracking-wider">Attendance by batch</p>
                     <div class="px-6 pt-1 flex gap-2">
                         <button type="button" id="batchTab1" class="batch-tab-btn px-5 py-3 rounded-t-lg font-medium transition bg-green-600/20 border border-b-0 border-green-500/50 text-green-400" data-batch="1">Batch 1</button>

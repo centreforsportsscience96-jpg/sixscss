@@ -51,7 +51,10 @@ $conn->close();
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Interns – Login credentials | IT Control</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -66,28 +69,28 @@ $conn->close();
     <?php $it_nav_active = 'interns'; $it_on_dashboard = false; require_once __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-[#f4f7fb] border-b border-slate-700 px-6 py-4 flex-shrink-0 flex justify-between items-center">
+        <header class="bg-transparent px-6 py-4 flex-shrink-0 flex justify-between items-center">
             <div>
-                <h1 class="text-2xl font-bold text-white">Interns</h1>
-                <p class="text-slate-400 text-sm mt-1">All interns and their login credentials (username and password). Use Reset/Create login to set or reset password.</p>
+                <h1 class="text-2xl font-bold text-[#0a192f]">Interns</h1>
+                <p class="text-slate-500 text-sm mt-1">All interns and their login credentials (username and password). Use Reset/Create login to set or reset password.</p>
             </div>
             <a href="it_dashboard.php" class="px-4 py-2 bg-slate-600 hover:bg-slate-500 text-[#0a192f] rounded-lg font-medium transition">← Back to IT Dashboard</a>
         </header>
 
-        <div class="flex-shrink-0 border-b border-slate-700 bg-[#f4f7fb]/80 px-6 flex gap-1">
-            <button type="button" id="tab-interns" class="it-interns-tab px-4 py-3 font-medium transition rounded-t-lg bg-slate-700 text-white border-b-2 border-blue-400 -mb-px" data-tab="interns">Interns</button>
-            <button type="button" id="tab-management" class="it-interns-tab px-4 py-3 font-medium transition rounded-t-lg text-slate-400 hover:text-white hover:bg-slate-700/50" data-tab="management">Management</button>
+        <div class="flex-shrink-0 border-b border-white/50 bg-[#f4f7fb]/80 px-6 flex gap-1">
+            <button type="button" id="tab-interns" class="it-interns-tab px-4 py-3 font-medium transition rounded-t-lg bg-white/60 text-white border-b-2 border-blue-400 -mb-px" data-tab="interns">Interns</button>
+            <button type="button" id="tab-management" class="it-interns-tab px-4 py-3 font-medium transition rounded-t-lg text-slate-500 hover:text-white hover:bg-white/30" data-tab="management">Management</button>
         </div>
 
         <div id="panel-interns" class="flex-1 overflow-y-auto p-6">
             <div class="mb-4 flex items-center gap-3">
-                <label for="intern-search" class="text-slate-400 text-sm whitespace-nowrap">Search</label>
-                <input type="text" id="intern-search" placeholder="Search by name, email, batch, college, username…" class="flex-1 max-w-md px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                <label for="intern-search" class="text-slate-500 text-sm whitespace-nowrap">Search</label>
+                <input type="text" id="intern-search" placeholder="Search by name, email, batch, college, username…" class="flex-1 max-w-md px-4 py-2 bg-white/60 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
             </div>
-            <div class="rounded-xl border border-slate-700 bg-[#f4f7fb]/50 overflow-hidden">
+            <div class="rounded-xl border border-white/50 bg-[#f4f7fb]/50 overflow-hidden">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-sm">
-                        <thead class="bg-[#f4f7fb] text-slate-300 border-b border-slate-700">
+                        <thead class="bg-[#f4f7fb] text-slate-500 border-b border-white/50">
                             <tr>
                                 <th class="p-3 font-medium">#</th>
                                 <th class="p-3 font-medium">Name</th>
@@ -105,12 +108,12 @@ $conn->close();
                                 $username = trim($row['username'] ?? '');
                                 $has_login = $username !== '';
                             ?>
-                            <tr class="border-b border-slate-700/50 hover:bg-slate-700/20" data-reg-id="<?php echo $rid; ?>">
-                                <td class="p-3 text-slate-400"><?php echo $i + 1; ?></td>
-                                <td class="p-3 text-white font-medium"><?php echo htmlspecialchars($row['full_name'] ?? '—'); ?></td>
-                                <td class="p-3 text-slate-300"><?php echo htmlspecialchars($row['email'] ?? '—'); ?></td>
-                                <td class="p-3 text-slate-300"><?php echo htmlspecialchars($row['batch_code'] ?? $row['batch_number'] ?? '—'); ?></td>
-                                <td class="p-3 text-slate-300"><?php echo htmlspecialchars($row['college'] ?? '—'); ?></td>
+                            <tr class="border-b border-white/50/50 hover:bg-white/60/20" data-reg-id="<?php echo $rid; ?>">
+                                <td class="p-3 text-slate-500"><?php echo $i + 1; ?></td>
+                                <td class="p-3 text-[#0a192f] font-medium"><?php echo htmlspecialchars($row['full_name'] ?? '—'); ?></td>
+                                <td class="p-3 text-slate-500"><?php echo htmlspecialchars($row['email'] ?? '—'); ?></td>
+                                <td class="p-3 text-slate-500"><?php echo htmlspecialchars($row['batch_code'] ?? $row['batch_number'] ?? '—'); ?></td>
+                                <td class="p-3 text-slate-500"><?php echo htmlspecialchars($row['college'] ?? '—'); ?></td>
                                 <td class="p-3 font-mono text-amber-300" data-username-cell><?php echo $has_login ? htmlspecialchars($username) : '—'; ?></td>
                                 <td class="p-3 font-mono text-green-300" data-password-cell>
                                     <span data-password-display><?php 
@@ -135,11 +138,11 @@ $conn->close();
         </div>
 
         <div id="panel-management" class="flex-1 overflow-y-auto p-6 hidden">
-            <div class="rounded-xl border border-slate-700 bg-[#f4f7fb]/50 p-6 max-w-xl">
-                <h2 class="text-lg font-bold text-white border-b border-slate-600 pb-3 mb-4">Mentor Management</h2>
+            <div class="rounded-xl border border-white/50 bg-[#f4f7fb]/50 p-6 max-w-xl">
+                <h2 class="text-lg font-bold text-[#0a192f] border-b border-white/50 pb-3 mb-4">Mentor Management</h2>
                 <div class="flex items-center justify-between gap-4">
                     <div>
-                        <p class="text-slate-300 font-medium">Mentor Management</p>
+                        <p class="text-slate-500 font-medium">Mentor Management</p>
                         <p class="text-slate-500 text-sm mt-1">When <strong>activated</strong>, specialists (mentors) see only interns assigned to them for the current week. When <strong>deactivated</strong>, all interns are visible to all specialists.</p>
                     </div>
                     <button type="button" id="mentorManagementToggle" role="switch" aria-checked="<?php echo $mentor_management_enabled ? 'true' : 'false'; ?>" class="relative inline-flex h-7 w-12 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-slate-900 <?php echo $mentor_management_enabled ? 'bg-blue-600' : 'bg-slate-600'; ?>">
@@ -185,20 +188,20 @@ $conn->close();
             if (panelInterns) panelInterns.classList.toggle('hidden', !isInterns);
             if (panelManagement) panelManagement.classList.toggle('hidden', isInterns);
             if (tabInterns) {
-                tabInterns.classList.toggle('bg-slate-700', isInterns);
+                tabInterns.classList.toggle('bg-white/60', isInterns);
                 tabInterns.classList.toggle('text-white', isInterns);
                 tabInterns.classList.toggle('border-b-2', isInterns);
                 tabInterns.classList.toggle('border-blue-400', isInterns);
                 tabInterns.classList.toggle('-mb-px', isInterns);
-                tabInterns.classList.toggle('text-slate-400', !isInterns);
+                tabInterns.classList.toggle('text-slate-500', !isInterns);
             }
             if (tabManagement) {
-                tabManagement.classList.toggle('bg-slate-700', !isInterns);
+                tabManagement.classList.toggle('bg-white/60', !isInterns);
                 tabManagement.classList.toggle('text-white', !isInterns);
                 tabManagement.classList.toggle('border-b-2', !isInterns);
                 tabManagement.classList.toggle('border-blue-400', !isInterns);
                 tabManagement.classList.toggle('-mb-px', !isInterns);
-                tabManagement.classList.toggle('text-slate-400', isInterns);
+                tabManagement.classList.toggle('text-slate-500', isInterns);
             }
         }
         if (tabInterns) tabInterns.addEventListener('click', function() { showTab('interns'); });

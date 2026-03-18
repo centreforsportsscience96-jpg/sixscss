@@ -19,7 +19,7 @@ if ($conn->connect_error) {
     exit;
 }
 
-$stmt = $conn->prepare("SELECT id, full_name, email, phone, category, visit_purpose, sport_type, reg_date FROM registrations WHERE id = ? LIMIT 1");
+$stmt = $conn->prepare("SELECT r.id, r.full_name, r.email, r.phone, r.category, r.visit_purpose, r.sport_type, r.reg_date, r.appointment_date, r.appointment_time, r.appointment_status, s.full_name AS specialist_name FROM registrations r LEFT JOIN staff s ON s.staff_id = r.allotted_staff_id WHERE r.id = ? LIMIT 1");
 $stmt->bind_param("i", $registration_id);
 $stmt->execute();
 $res = $stmt->get_result();
@@ -30,6 +30,19 @@ if (!$athlete) {
     echo json_encode(['ok' => false, 'message' => 'Athlete not found']);
     exit;
 }
+$patient_id = 'REG-' . $athlete['id'];
+$cr = $conn->query("SHOW COLUMNS FROM registrations LIKE 'patient_id'");
+if ($cr && $cr->num_rows > 0) {
+    $g = $conn->query("SELECT patient_id FROM registrations WHERE id = " . (int)$registration_id . " LIMIT 1");
+    if ($g && $g->num_rows > 0 && ($row = $g->fetch_assoc()) && !empty(trim($row['patient_id'] ?? ''))) {
+        $patient_id = trim($row['patient_id']);
+    }
+}
+$athlete['patient_id'] = $patient_id;
+$athlete['specialist_name'] = isset($athlete['specialist_name']) ? trim($athlete['specialist_name']) : '';
+$athlete['appointment_date'] = isset($athlete['appointment_date']) ? $athlete['appointment_date'] : null;
+$athlete['appointment_time'] = isset($athlete['appointment_time']) ? $athlete['appointment_time'] : null;
+$athlete['appointment_status'] = isset($athlete['appointment_status']) ? $athlete['appointment_status'] : null;
 
 $package = null;
 $tbl = $conn->query("SHOW TABLES LIKE 'patient_packages'");

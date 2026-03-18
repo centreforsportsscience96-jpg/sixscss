@@ -133,7 +133,10 @@ if ($profile_data) {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Athlete Dashboard - I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -142,6 +145,15 @@ if ($profile_data) {
         ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    
+    @supports (padding-top: env(safe-area-inset-top)) {
+            body {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+    * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -163,12 +175,19 @@ if ($profile_data) {
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
+<header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
+            <div class="flex items-center flex-1">
             <div>
                 <h1 class="text-2xl font-bold text-[#0a192f]"><?php echo $page === 'profile' ? 'My Profile' : ($page === 'appointments' ? 'Appointments' : 'Reports'); ?></h1>
                 <p class="text-slate-500 text-sm mt-1"><?php echo htmlspecialchars($display_name); ?></p>
             </div>
-        </header>
+        </div>
+</header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
             <?php if ($page === 'profile'): ?>
@@ -192,7 +211,7 @@ if ($profile_data) {
                                     <h2 class="text-2xl font-bold text-[#0a192f]"><?php echo htmlspecialchars($display_name); ?></h2>
                                     <p class="text-[#005af5] font-medium mt-1">Athlete</p>
                                     <p class="text-slate-500 text-sm mt-2">✉️ <?php echo htmlspecialchars($user_row['username']); ?></p>
-                                    <p class="text-slate-400 text-xs mt-1">Account created: <?php echo date('M j, Y', strtotime($user_row['created_at'])); ?></p>
+                                    <p class="text-slate-500 text-xs mt-1">Account created: <?php echo date('M j, Y', strtotime($user_row['created_at'])); ?></p>
                                 </div>
                             </div>
                             <div class="p-8 grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -261,7 +280,7 @@ if ($profile_data) {
                                 <?php else: ?>
                                     <div class="md:col-span-2">
                                         <p class="text-slate-500">Profile details will appear here when your registration (athlete/special athlete) is linked to this account email.</p>
-                                        <p class="text-slate-400 text-sm mt-2">Login ID: <strong class="text-white"><?php echo htmlspecialchars($user_row['username']); ?></strong></p>
+                                        <p class="text-slate-500 text-sm mt-2">Login ID: <strong class="text-white"><?php echo htmlspecialchars($user_row['username']); ?></strong></p>
                                     </div>
                                 <?php endif; ?>
                             </div>
@@ -283,7 +302,7 @@ if ($profile_data) {
                                         <label for="confirmPassword" class="block text-slate-500 text-sm font-semibold mb-1">Confirm new password</label>
                                         <input type="password" id="confirmPassword" name="confirm_password" required minlength="6" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-4 py-2 rounded-lg focus:ring-2 focus:ring-[#005af5]" placeholder="Confirm new password">
                                     </div>
-                                    <button type="submit" class="px-6 py-2 bg-[#005af5] hover:bg-blue-700 text-white font-medium rounded-lg transition">Change password</button>
+                                    <button type="submit" class="px-6 py-2 bg-[#005af5] hover:bg-blue-700 text-[#0a192f] font-medium rounded-lg transition">Change password</button>
                                     <span id="changePasswordMessage" class="ml-3 text-sm"></span>
                                 </form>
                             </div>
@@ -331,7 +350,7 @@ if ($profile_data) {
                             <div class="p-6 space-y-6">
                                 <div>
                                     <label class="block text-slate-500 text-sm font-semibold mb-1">Referred department</label>
-                                    <p class="text-white font-medium"><?php echo htmlspecialchars($referred_dept_name); ?></p>
+                                    <p class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($referred_dept_name); ?></p>
                                 </div>
                                 <form id="appointmentRequestForm">
                                     <input type="hidden" name="registration_id" value="<?php echo $reg_id; ?>">
@@ -346,7 +365,7 @@ if ($profile_data) {
                                             <select id="apptSlot" name="slot" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-4 py-2.5 rounded-lg focus:ring-2 focus:ring-[#005af5]">
                                                 <option value="">— Choose time —</option>
                                             </select>
-                                            <p id="slotHint" class="text-slate-400 text-xs mt-1"></p>
+                                            <p id="slotHint" class="text-slate-500 text-xs mt-1"></p>
                                         </div>
                                         <div class="pt-2">
                                             <button type="submit" id="apptSubmitBtn" class="w-full bg-[#005af5] hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg transition disabled:opacity-50" disabled>Submit request</button>
@@ -506,6 +525,31 @@ if ($profile_data) {
             <?php endif; ?>
         </div>
     </main>
+
+    <!-- Mobile Sidebar Toggle Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            var mobileSidebar = document.getElementById('mobile-sidebar');
+            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+            
+            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop) {
+                function toggleSidebar() {
+                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                    if (isClosed) {
+                        mobileSidebar.classList.remove('-translate-x-full');
+                        sidebarBackdrop.classList.remove('hidden');
+                    } else {
+                        mobileSidebar.classList.add('-translate-x-full');
+                        sidebarBackdrop.classList.add('hidden');
+                    }
+                }
+                
+                mobileMenuBtn.addEventListener('click', toggleSidebar);
+                sidebarBackdrop.addEventListener('click', toggleSidebar);
+            }
+        });
+    </script>
 </body>
 </html>
 

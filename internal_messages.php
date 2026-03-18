@@ -55,7 +55,10 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title><?php echo htmlspecialchars($page_title); ?> - I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -64,6 +67,15 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
         ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    
+    @supports (padding-top: env(safe-area-inset-top)) {
+            body {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+    * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -116,10 +128,13 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-transparent z-10 relative px-6 py-4 flex-shrink-0">
-            <h1 class="text-2xl font-bold text-[#0a192f]">Messages &amp; Notifications</h1>
-            <p class="text-slate-500 text-sm mt-1">Send and receive internal messages by role, department, or user.</p>
-        </header>
+<header class="bg-transparent z-10 relative px-6 py-4 flex-shrink-0">
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
+            <div class="flex items-center flex-1">
 
         <div class="flex border-b border-white/50 bg-white/40">
             <button type="button" id="tabInbox" class="msg-tab px-6 py-3 font-medium transition bg-white text-[#005af5] border-b-2 border-blue-500">Inbox</button>
@@ -174,8 +189,8 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
                         <label class="block text-slate-500 text-sm mb-1">Message</label>
                         <textarea name="body" id="composeBody" rows="6" placeholder="Write your message…" class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none resize-y"></textarea>
                     </div>
-                    <button type="submit" class="px-6 py-2 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition">Send Message</button>
-                    <span id="composeStatus" class="ml-3 text-sm text-slate-400"></span>
+                    <button type="submit" class="px-6 py-2 bg-blue-600 hover:bg-blue-500 text-[#0a192f] font-medium rounded-lg transition">Send Message</button>
+                    <span id="composeStatus" class="ml-3 text-sm text-slate-500"></span>
                 </form>
             </div>
 
@@ -183,8 +198,8 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
             <!-- Mail Templates -->
             <div id="viewMailTemplates" class="hidden max-w-4xl">
                 <div class="flex items-center justify-between mb-6">
-                    <p class="text-slate-400 text-sm">Create and edit email templates. Set when each template is triggered (e.g. on registration, on athlete onboard, or scheduled).</p>
-                    <button type="button" id="btnNewTemplate" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition">+ New template</button>
+                    <p class="text-slate-500 text-sm">Create and edit email templates. Set when each template is triggered (e.g. on registration, on athlete onboard, or scheduled).</p>
+                    <button type="button" id="btnNewTemplate" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-[#0a192f] font-medium rounded-lg transition">+ New template</button>
                 </div>
                 <p id="templatesLoading" class="text-slate-500">Loading templates…</p>
                 <p id="templatesEmpty" class="text-slate-500 hidden">No templates yet. Create one to get started.</p>
@@ -192,7 +207,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
             </div>
             <!-- Send Email (external) -->
             <div id="viewSendEmail" class="hidden max-w-2xl">
-                <p class="text-slate-400 text-sm mb-4">Send an actual email to any external address using one of the organisation email accounts.</p>
+                <p class="text-slate-500 text-sm mb-4">Send an actual email to any external address using one of the organisation email accounts.</p>
                 <form id="sendEmailForm" class="space-y-4">
                     <div>
                         <label class="block text-slate-500 text-sm mb-1">From</label>
@@ -214,8 +229,8 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
                         <label class="block text-slate-500 text-sm mb-1">Message</label>
                         <textarea name="body" id="sendEmailBody" rows="6" required placeholder="Write your message…" class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none resize-y"></textarea>
                     </div>
-                    <button type="submit" class="px-6 py-2 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition">Send Email</button>
-                    <span id="sendEmailStatus" class="ml-3 text-sm text-slate-400"></span>
+                    <button type="submit" class="px-6 py-2 bg-blue-600 hover:bg-blue-500 text-[#0a192f] font-medium rounded-lg transition">Send Email</button>
+                    <span id="sendEmailStatus" class="ml-3 text-sm text-slate-500"></span>
                 </form>
             </div>
             <?php endif; ?>
@@ -225,31 +240,31 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
     <!-- Mail template edit/create modal -->
     <div id="templateModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 overflow-y-auto" aria-hidden="true">
         <div class="bg-[#f4f7fb] border border-slate-600 rounded-xl shadow-xl max-w-2xl w-full my-8 max-h-[90vh] flex flex-col overflow-hidden">
-            <div class="p-4 border-b border-slate-700 flex justify-between items-center">
+            <div class="p-4 border-b border-white/50 flex justify-between items-center">
                 <h3 id="templateModalTitle" class="text-lg font-semibold text-white">Edit template</h3>
-                <button type="button" id="templateModalClose" class="p-1 text-slate-400 hover:text-white">✕</button>
+                <button type="button" id="templateModalClose" class="p-1 text-slate-500 hover:text-white">✕</button>
             </div>
             <div class="p-4 overflow-y-auto flex-1">
                 <form id="templateForm" class="space-y-4">
                     <input type="hidden" name="id" id="templateId" value="">
                     <div>
-                        <label class="block text-slate-400 text-sm mb-1">Name</label>
+                        <label class="block text-slate-500 text-sm mb-1">Name</label>
                         <input type="text" name="name" id="templateName" required maxlength="120" placeholder="e.g. Registration confirmation" class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none">
                     </div>
                     <div>
-                        <label class="block text-slate-400 text-sm mb-1">Description (optional)</label>
+                        <label class="block text-slate-500 text-sm mb-1">Description (optional)</label>
                         <input type="text" name="description" id="templateDescription" maxlength="255" placeholder="Short description" class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none">
                     </div>
                     <div>
-                        <label class="block text-slate-400 text-sm mb-1">Subject</label>
+                        <label class="block text-slate-500 text-sm mb-1">Subject</label>
                         <input type="text" name="subject" id="templateSubject" required maxlength="255" placeholder="Email subject" class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none">
                     </div>
                     <div>
-                        <label class="block text-slate-400 text-sm mb-1">Body (HTML supported)</label>
+                        <label class="block text-slate-500 text-sm mb-1">Body (HTML supported)</label>
                         <textarea name="body_html" id="templateBody" rows="8" required placeholder="Email body. You can use HTML." class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none resize-y font-mono text-sm"></textarea>
                     </div>
                     <div>
-                        <label class="block text-slate-400 text-sm mb-1">Trigger / When to send</label>
+                        <label class="block text-slate-500 text-sm mb-1">Trigger / When to send</label>
                         <select name="trigger_event" id="templateTriggerEvent" class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none">
                             <option value="manual">Manual only (send from Send Email tab or other manual action)</option>
                             <option value="registration_success">On registration success</option>
@@ -259,11 +274,11 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
                         </select>
                     </div>
                     <div id="templateScheduledTimeWrap" class="hidden">
-                        <label class="block text-slate-400 text-sm mb-1">Scheduled time (e.g. 09:00)</label>
+                        <label class="block text-slate-500 text-sm mb-1">Scheduled time (e.g. 09:00)</label>
                         <input type="text" name="scheduled_time" id="templateScheduledTime" maxlength="10" placeholder="09:00" class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none">
                     </div>
                     <div>
-                        <label class="block text-slate-400 text-sm mb-1">Send from</label>
+                        <label class="block text-slate-500 text-sm mb-1">Send from</label>
                         <select name="from_type" id="templateFromType" class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none">
                             <option value="registrations">registrations@ilitmysport.com</option>
                             <option value="info">info@ilitmysport.com</option>
@@ -272,13 +287,13 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
                     </div>
                     <div class="flex items-center gap-2">
                         <input type="checkbox" name="is_active" id="templateIsActive" value="1" checked class="rounded text-blue-500">
-                        <label for="templateIsActive" class="text-slate-300 text-sm">Active (inactive templates are not used by triggers)</label>
+                        <label for="templateIsActive" class="text-slate-500 text-sm">Active (inactive templates are not used by triggers)</label>
                     </div>
                 </form>
             </div>
-            <div class="p-4 border-t border-slate-700 flex justify-end gap-2">
-                <button type="button" id="templateModalCancel" class="px-4 py-2 text-slate-400 hover:text-white">Cancel</button>
-                <button type="button" id="templateSaveBtn" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition">Save template</button>
+            <div class="p-4 border-t border-white/50 flex justify-end gap-2">
+                <button type="button" id="templateModalCancel" class="px-4 py-2 text-slate-500 hover:text-white">Cancel</button>
+                <button type="button" id="templateSaveBtn" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-[#0a192f] font-medium rounded-lg transition">Save template</button>
             </div>
         </div>
     </div>
@@ -286,11 +301,11 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
     <!-- Read message modal -->
     <div id="readModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4" aria-hidden="true">
         <div class="bg-[#f4f7fb] border border-slate-600 rounded-xl shadow-xl max-w-lg w-full max-h-[80vh] flex flex-col overflow-hidden">
-            <div class="p-4 border-b border-slate-700 flex justify-between items-start">
+            <div class="p-4 border-b border-white/50 flex justify-between items-start">
                 <h3 id="readModalSubject" class="text-lg font-semibold text-white"></h3>
-                <button type="button" id="readModalClose" class="p-1 text-slate-400 hover:text-white">✕</button>
+                <button type="button" id="readModalClose" class="p-1 text-slate-500 hover:text-white">✕</button>
             </div>
-            <div class="p-4 text-slate-300 text-sm overflow-y-auto flex-1">
+            <div class="p-4 text-slate-500 text-sm overflow-y-auto flex-1">
                 <p id="readModalMeta" class="text-slate-500 text-xs mb-2"></p>
                 <div id="readModalBody" class="whitespace-pre-wrap"></div>
             </div>
@@ -404,7 +419,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
                         var triggerText = triggerLabels[t.trigger_event] || t.trigger_event;
                         var extra = t.trigger_event === 'scheduled' && t.trigger_config && t.trigger_config.scheduled_time ? ' at ' + t.trigger_config.scheduled_time : '';
                         tr.innerHTML = '<div><p class="font-medium text-white">' + (t.name || 'Untitled').replace(/</g, '&lt;') + '</p>' +
-                            '<p class="text-slate-400 text-sm mt-1">' + (t.subject || '').replace(/</g, '&lt;').substring(0, 60) + (t.subject && t.subject.length > 60 ? '…' : '') + '</p>' +
+                            '<p class="text-slate-500 text-sm mt-1">' + (t.subject || '').replace(/</g, '&lt;').substring(0, 60) + (t.subject && t.subject.length > 60 ? '…' : '') + '</p>' +
                             '<p class="text-slate-500 text-xs mt-1">' + triggerText + extra + ' · From: ' + (t.from_type || 'info') + (t.is_active ? '' : ' · Inactive') + '</p></div>' +
                             '<button type="button" class="edit-template px-3 py-1.5 bg-blue-600/80 hover:bg-blue-500 text-white text-sm rounded-lg transition" data-id="' + t.id + '">Edit</button>';
                         tr.querySelector('.edit-template').addEventListener('click', function() { openTemplateForm(t.id); });
@@ -657,7 +672,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
                 var body = document.getElementById('sendEmailBody').value.trim();
                 statusEl.textContent = 'Sending…';
                 statusEl.classList.remove('text-green-400', 'text-red-400');
-                statusEl.classList.add('text-slate-400');
+                statusEl.classList.add('text-slate-500');
                 var fd = new FormData();
                 fd.append('from_type', fromType);
                 fd.append('to', to);
@@ -670,14 +685,14 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
                         var data = JSON.parse(xhr.responseText);
                         if (data.ok) {
                             statusEl.textContent = data.message || 'Email sent.';
-                            statusEl.classList.remove('text-slate-400', 'text-red-400');
+                            statusEl.classList.remove('text-slate-500', 'text-red-400');
                             statusEl.classList.add('text-green-400');
                             document.getElementById('sendEmailTo').value = '';
                             document.getElementById('sendEmailSubject').value = '';
                             document.getElementById('sendEmailBody').value = '';
                         } else {
                             statusEl.textContent = data.error || 'Send failed.';
-                            statusEl.classList.remove('text-slate-400', 'text-green-400');
+                            statusEl.classList.remove('text-slate-500', 'text-green-400');
                             statusEl.classList.add('text-red-400');
                         }
                     } catch (err) {
@@ -695,6 +710,31 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
 
         showInbox();
     })();
+    </script>
+
+    <!-- Mobile Sidebar Toggle Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            var mobileSidebar = document.getElementById('mobile-sidebar');
+            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+            
+            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop) {
+                function toggleSidebar() {
+                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                    if (isClosed) {
+                        mobileSidebar.classList.remove('-translate-x-full');
+                        sidebarBackdrop.classList.remove('hidden');
+                    } else {
+                        mobileSidebar.classList.add('-translate-x-full');
+                        sidebarBackdrop.classList.add('hidden');
+                    }
+                }
+                
+                mobileMenuBtn.addEventListener('click', toggleSidebar);
+                sidebarBackdrop.addEventListener('click', toggleSidebar);
+            }
+        });
     </script>
 </body>
 </html>

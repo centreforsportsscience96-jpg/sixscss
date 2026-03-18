@@ -101,6 +101,32 @@ try {
     $upd2->execute();
     $upd2->close();
 
+    $conn->query("CREATE TABLE IF NOT EXISTS session_allocations (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        registration_id INT NOT NULL,
+        staff_id INT NOT NULL,
+        session_type VARCHAR(20) NOT NULL DEFAULT 'counselling',
+        scheduled_date DATE NOT NULL,
+        scheduled_time TIME NULL,
+        status VARCHAR(30) NOT NULL DEFAULT 'scheduled',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_registration (registration_id),
+        INDEX idx_staff (staff_id),
+        INDEX idx_scheduled (scheduled_date, scheduled_time)
+    )");
+    $ins = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, session_type, scheduled_date, scheduled_time, status) VALUES (?, ?, 'regular', ?, ?, 'scheduled')");
+    if ($ins) {
+        $norm_date = date('Y-m-d', strtotime($appointment_date));
+        $norm_time = $appointment_time;
+        if (preg_match('/^(\d{1,2}):(\d{2})/', $norm_time, $m)) {
+            $norm_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
+        }
+        $ins->bind_param("iiss", $registration_id, $staff_id, $norm_date, $norm_time);
+        $ins->execute();
+        $ins->close();
+    }
+
     $conn->commit();
 } catch (Exception $e) {
     $conn->rollback();

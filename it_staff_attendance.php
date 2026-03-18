@@ -60,7 +60,10 @@ $conn->close();
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Admin / Staff Attendance | IT Control</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -75,28 +78,28 @@ $conn->close();
     <?php $it_nav_active = 'attendance'; $it_on_dashboard = false; require_once __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-[#f4f7fb] border-b border-slate-700 px-6 py-4 flex-shrink-0 flex flex-wrap justify-between items-center gap-4">
+        <header class="bg-[#f4f7fb] border-b border-white/50 px-6 py-4 flex-shrink-0 flex flex-wrap justify-between items-center gap-4">
             <div>
-                <h1 class="text-2xl font-bold text-white">Admin / Staff Attendance</h1>
-                <p class="text-slate-400 text-sm mt-1">View attendance for Frontdesk (Admin) and Specialists for the selected date.</p>
+                <h1 class="text-2xl font-bold text-[#0a192f]">Admin / Staff Attendance</h1>
+                <p class="text-slate-500 text-sm mt-1">View attendance for Frontdesk (Admin) and Specialists for the selected date.</p>
             </div>
             <a href="it_attendance.php" class="bg-slate-600 hover:bg-slate-500 text-[#0a192f] px-5 py-2 rounded-lg font-medium transition">← Back to Attendance</a>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6">
             <div class="mb-6 flex flex-wrap items-center gap-4">
-                <label class="text-slate-400 text-sm font-medium">Date</label>
+                <label class="text-slate-500 text-sm font-medium">Date</label>
                 <form method="get" class="flex items-center gap-2">
-                    <input type="date" name="date" value="<?php echo htmlspecialchars($date_filter); ?>" class="px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                    <input type="date" name="date" value="<?php echo htmlspecialchars($date_filter); ?>" class="px-4 py-2 bg-white/60 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
                     <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-medium transition">View</button>
                 </form>
                 <a href="it_staff_attendance.php" class="text-slate-500 hover:text-white text-sm">Reset to today</a>
             </div>
 
-            <div class="bg-[#f4f7fb] border border-slate-700 rounded-2xl overflow-hidden">
+            <div class="bg-[#f4f7fb] border border-white/50 rounded-2xl overflow-hidden">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-sm border-collapse">
-                        <thead class="bg-slate-900/80 text-slate-400 uppercase tracking-wider">
+                        <thead class="bg-slate-900/80 text-slate-500 uppercase tracking-wider">
                             <tr>
                                 <th class="p-3 font-medium">Staff Name</th>
                                 <th class="p-3 font-medium">Role</th>
@@ -111,12 +114,12 @@ $conn->close();
                                 $st = $r['status'];
                                 $uid = (int)$r['user_id'];
                             ?>
-                            <tr class="hover:bg-slate-700/30 transition it-staff-row" data-user-id="<?php echo $uid; ?>">
+                            <tr class="hover:bg-white/60/30 transition it-staff-row" data-user-id="<?php echo $uid; ?>">
                                 <td class="p-3 font-medium text-white"><?php echo htmlspecialchars($r['staff_name'] ?? '—'); ?></td>
-                                <td class="p-3 text-slate-300"><?php echo htmlspecialchars($r['role']); ?></td>
-                                <td class="p-3 text-slate-400"><?php echo date('M j, Y', strtotime($r['attendance_date'])); ?></td>
-                                <td class="p-3 text-slate-400 it-start-ts"><?php echo $r['start_ts'] ? date('g:i A', strtotime($r['start_ts'])) : '—'; ?></td>
-                                <td class="p-3 text-slate-400 it-end-ts"><?php
+                                <td class="p-3 text-slate-500"><?php echo htmlspecialchars($r['role']); ?></td>
+                                <td class="p-3 text-slate-500"><?php echo date('M j, Y', strtotime($r['attendance_date'])); ?></td>
+                                <td class="p-3 text-slate-500 it-start-ts"><?php echo $r['start_ts'] ? date('g:i A', strtotime($r['start_ts'])) : '—'; ?></td>
+                                <td class="p-3 text-slate-500 it-end-ts"><?php
                                     $end_ts = isset($r['end_ts']) ? trim((string)$r['end_ts']) : '';
                                     if ($end_ts !== '' && strtotime($end_ts) !== false) {
                                         echo date('g:i A', strtotime($end_ts));
@@ -125,7 +128,7 @@ $conn->close();
                                     }
                                 ?></td>
                                 <td class="p-3">
-                                    <select class="it-staff-status-select w-full max-w-[140px] px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer" data-user-id="<?php echo $uid; ?>">
+                                    <select class="it-staff-status-select w-full max-w-[140px] px-3 py-2 bg-white/60 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer" data-user-id="<?php echo $uid; ?>">
                                         <option value="Present" <?php echo $st === 'Present' ? 'selected' : ''; ?>>Present</option>
                                         <option value="Absent" <?php echo $st === 'Absent' ? 'selected' : ''; ?>>Absent</option>
                                         <option value="On Leave" <?php echo $st === 'On Leave' ? 'selected' : ''; ?>>On Leave</option>

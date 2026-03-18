@@ -24,7 +24,10 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Live Calendar – Central Scheduler</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/@phosphor-icons/web"></script>
@@ -77,7 +80,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                         <select id="filterDepartment" name="department" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] text-sm rounded-lg p-2.5 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
                             <option value="">All Departments</option>
                         </select>
-                        <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-400">
+                        <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-500">
                             <i class="ph ph-caret-down"></i>
                         </div>
                     </div>
@@ -90,7 +93,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                         <select id="filterStaff" name="specialist" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] text-sm rounded-lg p-2.5 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
                             <option value="">All Specialists</option>
                         </select>
-                        <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-400">
+                        <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-500">
                             <i class="ph ph-caret-down"></i>
                         </div>
                     </div>
@@ -103,7 +106,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                         <select id="filterResource" name="equipment" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] text-sm rounded-lg p-2.5 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
                             <option value="">All Facilities</option>
                         </select>
-                        <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-400">
+                        <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-500">
                             <i class="ph ph-caret-down"></i>
                         </div>
                     </div>
@@ -174,49 +177,49 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
         <div class="flex min-h-full items-center justify-center p-4">
             <div class="fixed inset-0 bg-black/60 z-0 js-close-booking" aria-label="Close"></div>
             <div class="relative z-10 bg-[#f4f7fb] border border-slate-600 rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-                <div class="p-4 border-b border-slate-700 flex justify-between items-center">
+                <div class="p-4 border-b border-white/50 flex justify-between items-center">
                     <h2 class="text-lg font-bold text-white">New appointment</h2>
-                    <button type="button" class="js-close-booking text-slate-400 hover:text-white p-1" aria-label="Close">✕</button>
+                    <button type="button" class="js-close-booking text-slate-500 hover:text-white p-1" aria-label="Close">✕</button>
                 </div>
                 <form id="bookingForm" class="p-4 space-y-4">
                     <input type="hidden" name="start_time" id="bookingStartTime" value="">
                     <div>
-                        <label class="block text-slate-400 text-sm mb-1">Athlete</label>
+                        <label class="block text-slate-500 text-sm mb-1">Athlete</label>
                         <select name="registration_id" id="bookingAthlete" required class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none">
                             <option value="">— Search / Select —</option>
                         </select>
                     </div>
                     <div>
-                        <label class="block text-slate-400 text-sm mb-1">Department</label>
+                        <label class="block text-slate-500 text-sm mb-1">Department</label>
                         <select id="bookingDepartment" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none">
                             <option value="">— Select —</option>
                         </select>
                     </div>
                     <div>
-                        <label class="block text-slate-400 text-sm mb-1">Specialist</label>
+                        <label class="block text-slate-500 text-sm mb-1">Specialist</label>
                         <select name="staff_id" id="bookingStaff" required class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none">
                             <option value="">— Select department first —</option>
                         </select>
                     </div>
                     <div>
-                        <label class="block text-slate-400 text-sm mb-1">Service / Package</label>
+                        <label class="block text-slate-500 text-sm mb-1">Service / Package</label>
                         <select name="service_type" id="bookingService" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none">
                             <option value="">— Select —</option>
                         </select>
                         <p class="text-xs text-slate-500 mt-1">Duration auto-filled from service</p>
                     </div>
                     <div>
-                        <label class="block text-slate-400 text-sm mb-1">Equipment / Room (optional)</label>
+                        <label class="block text-slate-500 text-sm mb-1">Equipment / Room (optional)</label>
                         <select name="resource_id" id="bookingResource" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none">
                             <option value="0">None</option>
                         </select>
                     </div>
                     <div>
-                        <label class="block text-slate-400 text-sm mb-1">Duration (minutes)</label>
+                        <label class="block text-slate-500 text-sm mb-1">Duration (minutes)</label>
                         <input type="number" name="duration_mins" id="bookingDuration" min="15" step="15" value="30" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none">
                     </div>
                     <div class="flex justify-end gap-2 pt-2">
-                        <button type="button" class="js-close-booking px-4 py-2 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700">Cancel</button>
+                        <button type="button" class="js-close-booking px-4 py-2 rounded-lg border border-slate-600 text-slate-500 hover:bg-white/60">Cancel</button>
                         <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-medium">Create appointment</button>
                     </div>
                 </form>
@@ -229,16 +232,16 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
         <div class="flex min-h-full items-center justify-center p-4">
             <div class="fixed inset-0 bg-black/60" onclick="closeEmrModal()"></div>
             <div class="relative bg-[#f4f7fb] border border-slate-600 rounded-2xl shadow-xl w-full max-w-md">
-                <div class="p-4 border-b border-slate-700 flex justify-between items-center">
-                    <h2 class="text-lg font-bold text-white">Appointment details</h2>
-                    <button type="button" onclick="closeEmrModal()" class="text-slate-400 hover:text-white">✕</button>
+                <div class="p-4 border-b border-white/50 flex justify-between items-center">
+                    <h2 class="text-lg font-bold text-white flex items-center gap-2"><span class="w-8 h-8 rounded-full bg-blue-600/30 flex items-center justify-center text-blue-400 text-sm">ℹ</span> Appointment Details</h2>
+                    <button type="button" onclick="closeEmrModal()" class="text-slate-500 hover:text-white p-1">✕</button>
                 </div>
-                <div id="emrContent" class="p-4 space-y-3 text-sm">
+                <div id="emrContent" class="p-4">
                     <p class="text-slate-500">Loading…</p>
                 </div>
-                <div class="p-4 border-t border-slate-700 flex justify-end gap-2">
+                <div class="p-4 border-t border-white/50 flex justify-end gap-2">
                     <a id="emrOpenNotes" href="#" target="_blank" class="px-4 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg font-medium inline-block">Open Medical Record / Notes</a>
-                    <button type="button" onclick="closeEmrModal()" class="px-4 py-2 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700">Close</button>
+                    <button type="button" onclick="closeEmrModal()" class="px-4 py-2 rounded-lg border border-slate-600 text-slate-500 hover:bg-white/60 flex items-center gap-2">✕ Close</button>
                 </div>
             </div>
         </div>
@@ -264,6 +267,280 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
             if (info && info.startStr) params.set('start', info.startStr);
             if (info && info.endStr) params.set('end', info.endStr);
             return 'fetch_calendar_events.php?' + params.toString();
+        }
+
+        function buildEventsUrlForRange(startStr, endStr) {
+            var params = new URLSearchParams();
+            params.set('view', currentView);
+            var sid = (document.getElementById('filterStaff') || {}).value || '';
+            var did = (document.getElementById('filterDepartment') || {}).value || '';
+            var rid = (document.getElementById('filterResource') || {}).value || '';
+            if (sid) params.set('staff_id', sid);
+            if (did) params.set('department_id', did);
+            if (rid) params.set('resource_id', rid);
+            if (startStr) params.set('start', startStr);
+            if (endStr) params.set('end', endStr);
+            return 'fetch_calendar_events.php?' + params.toString();
+        }
+
+        var PIXELS_PER_MINUTE = 2;
+        var GRID_START_HOUR = 6;
+        var GRID_END_HOUR = 21;
+        var GRID_TOTAL_MINUTES = (GRID_END_HOUR - GRID_START_HOUR) * 60;
+        var currentWeekStart = null;
+        var modalGroup = [];
+
+        function processOverlappingEvents(dayEvents, gridStartMins, ppm) {
+            if (!dayEvents || dayEvents.length === 0) return [];
+            var clusters = [];
+            dayEvents.forEach(function(ev) {
+                var startM = ev.startMins;
+                var endM = ev.endMins;
+                var placed = false;
+                for (var c = 0; c < clusters.length; c++) {
+                    if (endM > clusters[c].startMins && startM < clusters[c].endMins) {
+                        clusters[c].events.push(ev);
+                        clusters[c].startMins = Math.min(clusters[c].startMins, startM);
+                        clusters[c].endMins = Math.max(clusters[c].endMins, endM);
+                        placed = true;
+                        break;
+                    }
+                }
+                if (!placed) clusters.push({ events: [ev], startMins: startM, endMins: endM });
+            });
+            var result = [];
+            var MAX_COLUMNS = 3;
+            clusters.forEach(function(cluster) {
+                var n = cluster.events.length;
+                var totalCols = n <= MAX_COLUMNS ? n : MAX_COLUMNS;
+                var w = 100 / totalCols;
+                var clusterTop = (cluster.startMins - gridStartMins) * ppm;
+                var clusterH = (cluster.endMins - cluster.startMins) * ppm;
+                if (n <= MAX_COLUMNS) {
+                    cluster.events.forEach(function(ev, idx) {
+                        result.push({
+                            event: ev,
+                            leftPct: idx * w,
+                            widthPct: w,
+                            topPx: (ev.startMins - gridStartMins) * ppm,
+                            heightPx: (ev.endMins - ev.startMins) * ppm,
+                            isMoreBlock: false
+                        });
+                    });
+                } else {
+                    cluster.events.slice(0, 2).forEach(function(ev, idx) {
+                        result.push({
+                            event: ev,
+                            leftPct: idx * w,
+                            widthPct: w,
+                            topPx: (ev.startMins - gridStartMins) * ppm,
+                            heightPx: (ev.endMins - ev.startMins) * ppm,
+                            isMoreBlock: false
+                        });
+                    });
+                    result.push({
+                        isMoreBlock: true,
+                        events: cluster.events,
+                        leftPct: 2 * w,
+                        widthPct: w,
+                        topPx: clusterTop,
+                        heightPx: clusterH
+                    });
+                }
+            });
+            return result;
+        }
+
+        function getEventTypeClass(ev) {
+            var type = (ev.extendedProps && ev.extendedProps.type) ? ev.extendedProps.type : '';
+            var status = (ev.extendedProps && ev.extendedProps.status) ? String(ev.extendedProps.status) : '';
+            if (status === 'No-Show') return 'type-noshow';
+            if (type === 'counselling') return (ev.extendedProps && ev.extendedProps.completed) ? 'type-completed' : 'type-counselling';
+            if (type === 'allotted') return 'type-allotted';
+            if (type === 'appointment') return (status === 'Completed') ? 'type-completed' : 'type-appointment';
+            return 'type-appointment';
+        }
+
+        function getEventColorHex(ev) {
+            var c = getEventTypeClass(ev);
+            if (c === 'type-allotted') return '#059669';
+            if (c === 'type-counselling') return '#7c3aed';
+            if (c === 'type-completed' || c === 'type-noshow') return c === 'type-noshow' ? '#dc2626' : '#4b5563';
+            return '#2563eb';
+        }
+
+        function formatEventTime(ev) {
+            if (!ev.start || !ev.end) return '';
+            var s = ev.start, e = ev.end;
+            if (typeof s === 'string') s = new Date(s);
+            if (typeof e === 'string') e = new Date(e);
+            var sh = s.getHours(), sm = s.getMinutes(), eh = e.getHours(), em = e.getMinutes();
+            var am = function(h) { return h < 12 ? ' AM' : ' PM'; };
+            return (sh % 12 || 12) + ':' + (sm < 10 ? '0' : '') + sm + am(sh) + ' - ' + (eh % 12 || 12) + ':' + (em < 10 ? '0' : '') + em + am(eh);
+        }
+
+        function openMoreModal(events) {
+            modalGroup = events || [];
+            var body = document.getElementById('moreModalBody');
+            if (!body) return;
+            body.innerHTML = '';
+            modalGroup.forEach(function(ev) {
+                var div = document.createElement('div');
+                div.className = 'modal-event-item';
+                var dot = document.createElement('span');
+                dot.className = 'modal-event-dot';
+                dot.style.background = getEventColorHex(ev);
+                var title = document.createElement('span');
+                title.textContent = (ev.title || 'Event') + ' — ' + formatEventTime(ev);
+                title.style.flex = '1';
+                div.appendChild(dot);
+                div.appendChild(title);
+                div.style.cursor = 'pointer';
+                div.onclick = function() {
+                    closeMoreModal();
+                    var ep = ev.extendedProps || {};
+                    var startStr = ev.startStr || (ev.start && ev.start.toISOString ? ev.start.toISOString() : '');
+                    if (ep.registrationId) openEmrModal(ep.registrationId, startStr, ep.serviceType || '', ep.status || '', ep.type || '', { patientName: ep.patientName, specialistName: ep.specialistName || ep.counsellorName });
+                };
+                body.appendChild(div);
+            });
+            document.getElementById('moreModal').classList.remove('hidden');
+            document.getElementById('moreModal').style.display = 'flex';
+        }
+
+        function closeMoreModal() {
+            modalGroup = [];
+            document.getElementById('moreModal').classList.add('hidden');
+            document.getElementById('moreModal').style.display = 'none';
+        }
+
+        function renderCustomWeekGrid(events) {
+            var gutter = document.getElementById('customWeekTimeGutter');
+            var dayCols = document.getElementById('customWeekDayCols');
+            if (!gutter || !dayCols) return;
+            var ppm = PIXELS_PER_MINUTE;
+            var gridStartMins = GRID_START_HOUR * 60;
+            var totalH = GRID_TOTAL_MINUTES * ppm;
+
+            gutter.innerHTML = '';
+            for (var h = GRID_START_HOUR; h < GRID_END_HOUR; h++) {
+                var slot = document.createElement('div');
+                slot.className = 'custom-week-time-slot';
+                slot.style.height = (60 * ppm) + 'px';
+                slot.textContent = (h === 12 ? 12 : h % 12) + (h < 12 ? 'am' : 'pm');
+                gutter.appendChild(slot);
+            }
+
+            var weekStart = new Date(currentWeekStart);
+            weekStart.setHours(0, 0, 0, 0);
+            var dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+            dayCols.innerHTML = '';
+            var today = new Date();
+            today.setHours(0, 0, 0, 0);
+
+            for (var d = 0; d < 7; d++) {
+                var dayDate = new Date(weekStart);
+                dayDate.setDate(weekStart.getDate() + d);
+                var dayStr = dayDate.toISOString().slice(0, 10);
+                var col = document.createElement('div');
+                col.className = 'custom-week-day-col';
+                col.style.minHeight = totalH + 'px';
+                if (dayDate.getTime() === today.getTime()) col.classList.add('today');
+                var dayEvents = (events || []).filter(function(ev) {
+                    var s = ev.start;
+                    if (typeof s === 'string') s = s.slice(0, 10);
+                    else if (s && s.toISOString) s = s.toISOString().slice(0, 10);
+                    return s === dayStr;
+                }).map(function(ev) {
+                    var start = ev.start ? (typeof ev.start === 'string' ? new Date(ev.start) : ev.start) : null;
+                    var end = ev.end ? (typeof ev.end === 'string' ? new Date(ev.end) : ev.end) : null;
+                    if (!start || !end) return null;
+                    var startMins = start.getHours() * 60 + start.getMinutes();
+                    var endMins = end.getHours() * 60 + end.getMinutes();
+                    return { startMins: startMins, endMins: endMins, start: start, end: end, title: ev.title, extendedProps: ev.extendedProps || {}, startStr: ev.startStr || (start.toISOString && start.toISOString()) };
+                }).filter(Boolean);
+                dayEvents.sort(function(a, b) { return a.startMins - b.startMins; });
+                var placements = processOverlappingEvents(dayEvents, gridStartMins, ppm);
+                placements.forEach(function(pl) {
+                    if (pl.isMoreBlock) {
+                        var more = document.createElement('div');
+                        more.className = 'custom-week-more-block';
+                        more.style.top = pl.topPx + 'px';
+                        more.style.height = pl.heightPx + 'px';
+                        more.style.left = pl.leftPct + '%';
+                        more.style.width = pl.widthPct + '%';
+                        more.textContent = '+' + pl.events.length + ' More';
+                        more.onclick = function(e) { e.stopPropagation(); openMoreModal(pl.events); };
+                        col.appendChild(more);
+                    } else {
+                        var card = document.createElement('div');
+                        card.className = 'custom-week-event ' + getEventTypeClass(pl.event);
+                        card.style.top = pl.topPx + 'px';
+                        card.style.height = pl.heightPx + 'px';
+                        card.style.left = pl.leftPct + '%';
+                        card.style.width = pl.widthPct + '%';
+                        card.innerHTML = '<span class="event-title truncate block">' + (pl.event.title || '').replace(/</g, '&lt;') + '</span><span class="event-time">' + formatEventTime(pl.event).replace(/</g, '&lt;') + '</span>';
+                        var regId = (pl.event.extendedProps && pl.event.extendedProps.registrationId) || 0;
+                        var startStr = pl.event.startStr || (pl.event.start && pl.event.start.toISOString ? pl.event.start.toISOString() : '');
+                        var serviceType = (pl.event.extendedProps && pl.event.extendedProps.serviceType) || '';
+                        var status = (pl.event.extendedProps && pl.event.extendedProps.status) || '';
+                        var evType = (pl.event.extendedProps && pl.event.extendedProps.type) || '';
+                        var pName = (pl.event.extendedProps && pl.event.extendedProps.patientName) || '';
+                        var sName = (pl.event.extendedProps && (pl.event.extendedProps.specialistName || pl.event.extendedProps.counsellorName)) || '';
+                        card.onclick = function(e) {
+                            e.stopPropagation();
+                            if (regId) openEmrModal(regId, startStr, serviceType, status, evType, { patientName: pName, specialistName: sName });
+                        };
+                        col.appendChild(card);
+                    }
+                });
+                dayCols.appendChild(col);
+            }
+        }
+
+        function getWeekRange(d) {
+            var start = new Date(d);
+            var day = start.getDay();
+            start.setDate(start.getDate() - day);
+            start.setHours(0, 0, 0, 0);
+            var end = new Date(start);
+            end.setDate(end.getDate() + 7);
+            return { start: start, end: end };
+        }
+
+        function fetchAndRenderCustomWeek() {
+            if (!currentWeekStart) return;
+            var range = getWeekRange(currentWeekStart);
+            var startStr = range.start.toISOString().slice(0, 10);
+            var endStr = range.end.toISOString().slice(0, 10);
+            var url = buildEventsUrlForRange(startStr, endStr) + '&_=' + Date.now();
+            fetch(url)
+                .then(function(r) { if (!r.ok) throw new Error('Fetch failed'); return r.text(); })
+                .then(function(text) {
+                    var data;
+                    try { data = JSON.parse(text); } catch (e) { data = []; }
+                    var list = Array.isArray(data) ? data : (data && Array.isArray(data.events) ? data.events : []);
+                    renderCustomWeekGrid(list);
+                })
+                .catch(function() { renderCustomWeekGrid([]); });
+        }
+
+        function showCustomWeekView() {
+            var wrap = document.getElementById('customWeekWrap');
+            var cal = document.getElementById('calendar');
+            if (wrap) wrap.classList.remove('hidden');
+            if (cal) cal.style.display = 'none';
+            if (calendar) currentWeekStart = new Date(calendar.getDate());
+            var range = getWeekRange(currentWeekStart);
+            document.getElementById('customWeekTitle').textContent = range.start.toLocaleDateString('en-US', { month: 'short' }) + ' ' + range.start.getDate() + ' – ' + range.end.getDate() + ', ' + range.start.getFullYear();
+            fetchAndRenderCustomWeek();
+        }
+
+        function hideCustomWeekView() {
+            var wrap = document.getElementById('customWeekWrap');
+            var cal = document.getElementById('calendar');
+            if (wrap) wrap.classList.add('hidden');
+            if (cal) cal.style.display = '';
         }
 
         function loadOptions() {
@@ -342,20 +619,28 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
         document.getElementById('filterDepartment').addEventListener('change', function() {
             updateStaffFilters();
             if (calendar) calendar.refetchEvents();
+            if (document.getElementById('customWeekWrap') && !document.getElementById('customWeekWrap').classList.contains('hidden')) fetchAndRenderCustomWeek();
         });
-        document.getElementById('filterStaff').addEventListener('change', function() { if (calendar) calendar.refetchEvents(); });
-        document.getElementById('filterResource').addEventListener('change', function() { if (calendar) calendar.refetchEvents(); });
+        document.getElementById('filterStaff').addEventListener('change', function() {
+            if (calendar) calendar.refetchEvents();
+            if (document.getElementById('customWeekWrap') && !document.getElementById('customWeekWrap').classList.contains('hidden')) fetchAndRenderCustomWeek();
+        });
+        document.getElementById('filterResource').addEventListener('change', function() {
+            if (calendar) calendar.refetchEvents();
+            if (document.getElementById('customWeekWrap') && !document.getElementById('customWeekWrap').classList.contains('hidden')) fetchAndRenderCustomWeek();
+        });
 
         document.querySelectorAll('.scheduler-tab').forEach(function(btn) {
             btn.addEventListener('click', function() {
                 currentView = this.dataset.view;
                 document.querySelectorAll('.scheduler-tab').forEach(function(b) {
                     b.classList.remove('tab-active');
-                    b.classList.add('text-slate-400');
+                    b.classList.add('text-slate-500');
                 });
                 this.classList.add('tab-active');
-                this.classList.remove('text-slate-400');
+                this.classList.remove('text-slate-500');
                 if (calendar) calendar.refetchEvents();
+                if (document.getElementById('customWeekWrap') && !document.getElementById('customWeekWrap').classList.contains('hidden')) fetchAndRenderCustomWeek();
             });
         });
 
@@ -423,7 +708,44 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
             el.addEventListener('click', function(e) { e.preventDefault(); closeBookingModal(); });
         });
 
-        window.openEmrModal = function(regId, startStr, serviceType, status, eventType) {
+        function formatAppointmentDate(isoStr) {
+            if (!isoStr) return '—';
+            var d = new Date(isoStr);
+            if (isNaN(d.getTime())) return isoStr;
+            return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        }
+        function formatAppointmentTime(isoStr) {
+            if (!isoStr) return '—';
+            var d = new Date(isoStr);
+            if (isNaN(d.getTime())) return isoStr;
+            var h = d.getHours(), m = d.getMinutes();
+            return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
+        }
+        function buildAppointmentDetailsCards(athlete, startStr, specialistName, status, patientNameFromEvent) {
+            var patientName = (patientNameFromEvent && patientNameFromEvent.trim()) ? patientNameFromEvent.trim() : (athlete && athlete.full_name ? athlete.full_name : '—');
+            var therapist = (specialistName && specialistName.trim()) ? specialistName.trim() : (athlete && athlete.specialist_name ? athlete.specialist_name : '—');
+            var dateStr = formatAppointmentDate(startStr);
+            var timeStr = formatAppointmentTime(startStr);
+            if (!dateStr || dateStr === '—') dateStr = athlete && athlete.appointment_date ? formatAppointmentDate(athlete.appointment_date) : '—';
+            if (!timeStr || timeStr === '—') timeStr = athlete && athlete.appointment_time ? (String(athlete.appointment_time).substring(0, 5)) : '—';
+            var statusVal = (status && String(status).trim()) ? String(status).trim() : (athlete && athlete.appointment_status ? athlete.appointment_status : 'Scheduled');
+            var patientId = (athlete && athlete.patient_id) ? athlete.patient_id : ('REG-' + (athlete && athlete.id ? athlete.id : ''));
+            var statusClass = statusVal.toLowerCase() === 'completed' ? 'bg-emerald-600 text-white' : (statusVal.toLowerCase() === 'no-show' ? 'bg-red-600 text-white' : 'bg-slate-600 text-white');
+            var html = '<div class="grid grid-cols-2 gap-3 text-sm">';
+            html += '<div class="rounded-xl border border-slate-600 bg-white/30 p-3"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Patient</p><p class="text-white font-semibold">' + (patientName || '—').replace(/</g, '&lt;') + '</p></div>';
+            html += '<div class="rounded-xl border border-slate-600 bg-white/30 p-3"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Patient ID</p><p class="text-white font-semibold">' + (patientId || '—').replace(/</g, '&lt;') + '</p></div>';
+            html += '<div class="rounded-xl border border-slate-600 bg-white/30 p-3"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Therapist</p><p class="text-white font-semibold">' + (therapist || '—').replace(/</g, '&lt;') + '</p></div>';
+            html += '<div class="rounded-xl border border-slate-600 bg-white/30 p-3"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Date</p><p class="text-white font-semibold">' + (dateStr || '—').replace(/</g, '&lt;') + '</p></div>';
+            html += '<div class="rounded-xl border border-slate-600 bg-white/30 p-3"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Time</p><p class="text-white font-semibold">' + (timeStr || '—').replace(/</g, '&lt;') + '</p></div>';
+            html += '<div class="rounded-xl border border-slate-600 bg-white/30 p-3"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Status</p><p><span class="inline-block px-3 py-1 rounded-full text-xs font-semibold ' + statusClass + '">' + (statusVal || 'Scheduled').replace(/</g, '&lt;') + '</span></p></div>';
+            html += '</div>';
+            return html;
+        }
+
+        window.openEmrModal = function(regId, startStr, serviceType, status, eventType, eventProps) {
+            eventProps = eventProps || {};
+            var patientNameFromEvent = eventProps.patientName || '';
+            var specialistNameFromEvent = eventProps.specialistName || '';
             document.getElementById('emrContent').innerHTML = '<p class="text-slate-500">Loading…</p>';
             document.getElementById('emrModal').classList.remove('hidden');
             var notesBtn = document.getElementById('emrOpenNotes');
@@ -441,23 +763,21 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                 .then(function(data) {
                     var html = '';
                     if (data.ok && data.athlete) {
-                        html += '<p class="text-white font-medium">' + (data.athlete.full_name || '—') + '</p>';
-                        html += '<p class="text-slate-400">Email: ' + (data.athlete.email || '—') + '</p>';
-                        html += '<p class="text-slate-400">Phone: ' + (data.athlete.phone || '—') + '</p>';
+                        html = buildAppointmentDetailsCards(data.athlete, startStr, specialistNameFromEvent, status, patientNameFromEvent);
                         if (data.package) {
-                            html += '<div class="mt-3 p-3 bg-slate-700/50 rounded-lg"><p class="text-slate-300 font-medium">Package: ' + (data.package.package_name || '—') + '</p>';
-                            if (data.package.physio_total > 0) html += '<p class="text-slate-400 text-xs">Physio: ' + data.package.physio_remaining + '/' + data.package.physio_total + ' left</p>';
-                            if (data.package.snc_total > 0) html += '<p class="text-slate-400 text-xs">S&C: ' + data.package.snc_remaining + '/' + data.package.snc_total + ' left</p>';
-                            if (data.package.psych_total > 0) html += '<p class="text-slate-400 text-xs">Psych: ' + data.package.psych_remaining + '/' + data.package.psych_total + ' left</p>';
+                            html += '<div class="mt-4 p-3 rounded-xl border border-slate-600 bg-white/30"><p class="text-slate-500 text-xs font-medium mb-1">Package</p><p class="text-slate-500">' + (data.package.package_name || '—') + '</p>';
+                            if (data.package.physio_total > 0) html += '<p class="text-slate-500 text-xs mt-1">Physio: ' + data.package.physio_remaining + '/' + data.package.physio_total + ' left</p>';
+                            if (data.package.snc_total > 0) html += '<p class="text-slate-500 text-xs">S&C: ' + data.package.snc_remaining + '/' + data.package.snc_total + ' left</p>';
+                            if (data.package.psych_total > 0) html += '<p class="text-slate-500 text-xs">Psych: ' + data.package.psych_remaining + '/' + data.package.psych_total + ' left</p>';
                             html += '</div>';
                         }
                     } else {
-                        html = '<p class="text-slate-500">Could not load athlete info.</p>';
+                        html = buildAppointmentDetailsCards(null, startStr, specialistNameFromEvent, status, patientNameFromEvent);
                     }
                     document.getElementById('emrContent').innerHTML = html;
                 })
                 .catch(function() {
-                    document.getElementById('emrContent').innerHTML = '<p class="text-red-400">Error loading info.</p>';
+                    document.getElementById('emrContent').innerHTML = buildAppointmentDetailsCards(null, startStr, specialistNameFromEvent, status, patientNameFromEvent) || '<p class="text-red-400">Error loading info.</p>';
                 });
         };
 
@@ -467,8 +787,8 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                 var btn = document.getElementById(id);
                 if (!btn) return;
                 var isActive = map[id] === viewName;
-                var borderClass = idx < 2 ? ' border-r border-slate-700/50' : '';
-                btn.className = 'view-mode-btn px-4 py-1.5 transition-colors' + borderClass + ' ' + (isActive ? 'bg-blue-600/20 text-blue-400' : 'text-slate-400 hover:bg-slate-700/50');
+                var borderClass = idx < 2 ? ' border-r border-white/50/50' : '';
+                btn.className = 'view-mode-btn px-4 py-1.5 transition-colors' + borderClass + ' ' + (isActive ? 'bg-blue-600/20 text-blue-400' : 'text-slate-500 hover:bg-white/30');
             });
         }
 
@@ -490,7 +810,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                     var isToday = d.getDate() === now.getDate() && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
                     var label = calendar.formatDate(d, { weekday: 'short', month: 'numeric', day: 'numeric' });
                     var cls = isToday ? ' bg-blue-600/20 text-blue-400 rounded px-2 py-1 font-medium' : '';
-                    return { html: '<div class="font-medium text-slate-300' + cls + '">' + label + '</div>' };
+                    return { html: '<div class="font-medium text-slate-500' + cls + '">' + label + '</div>' };
                 },
                 datesSet: function(arg) {
                     setViewBtnActive(arg.view.type);
@@ -543,7 +863,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                     arg.jsEvent.preventDefault();
                     var ep = arg.event.extendedProps || {};
                     var regId = ep.registrationId;
-                    if (regId) openEmrModal(regId, arg.event.startStr, ep.serviceType || '', ep.status || '', ep.type || '');
+                    if (regId) openEmrModal(regId, arg.event.startStr, ep.serviceType || '', ep.status || '', ep.type || '', { patientName: ep.patientName, specialistName: ep.specialistName || ep.counsellorName });
                 },
                 dateClick: function(arg) {
                     var s = arg.dateStr;
@@ -589,19 +909,97 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
             calendar.render();
             calendar.refetchEvents();
 
+            currentWeekStart = new Date(calendar.getDate());
+            showCustomWeekView();
+
             var refreshBtn = document.getElementById('calRefresh');
-            if (refreshBtn) refreshBtn.addEventListener('click', function() { calendar.refetchEvents(); });
-            window.addEventListener('focus', function() { if (calendar) calendar.refetchEvents(); });
+            if (refreshBtn) refreshBtn.addEventListener('click', function() {
+                if (calendar) calendar.refetchEvents();
+                if (document.getElementById('customWeekWrap') && !document.getElementById('customWeekWrap').classList.contains('hidden')) {
+                    fetchAndRenderCustomWeek();
+                }
+            });
+            window.addEventListener('focus', function() {
+                if (calendar) calendar.refetchEvents();
+                if (document.getElementById('customWeekWrap') && !document.getElementById('customWeekWrap').classList.contains('hidden')) {
+                    fetchAndRenderCustomWeek();
+                }
+            });
 
             document.getElementById('viewModeBar').addEventListener('click', function(e) {
                 var btn = e.target.closest('button[data-fc-view]');
                 if (!btn || !calendar) return;
                 e.preventDefault();
                 var view = btn.getAttribute('data-fc-view');
-                if (view) calendar.changeView(view);
+                if (view === 'timeGridWeek') {
+                    setViewBtnActive('timeGridWeek');
+                    currentWeekStart = new Date(calendar.getDate());
+                    showCustomWeekView();
+                } else {
+                    hideCustomWeekView();
+                    if (view) {
+                        calendar.changeView(view);
+                        setViewBtnActive(view);
+                    }
+                }
             });
+
+            document.getElementById('customWeekPrev').addEventListener('click', function() {
+                if (!currentWeekStart) return;
+                currentWeekStart.setDate(currentWeekStart.getDate() - 7);
+                currentWeekStart = new Date(currentWeekStart);
+                if (calendar) calendar.gotoDate(currentWeekStart);
+                var range = getWeekRange(currentWeekStart);
+                document.getElementById('customWeekTitle').textContent = range.start.toLocaleDateString('en-US', { month: 'short' }) + ' ' + range.start.getDate() + ' – ' + range.end.getDate() + ', ' + range.start.getFullYear();
+                fetchAndRenderCustomWeek();
+            });
+            document.getElementById('customWeekNext').addEventListener('click', function() {
+                if (!currentWeekStart) return;
+                currentWeekStart.setDate(currentWeekStart.getDate() + 7);
+                currentWeekStart = new Date(currentWeekStart);
+                if (calendar) calendar.gotoDate(currentWeekStart);
+                var range = getWeekRange(currentWeekStart);
+                document.getElementById('customWeekTitle').textContent = range.start.toLocaleDateString('en-US', { month: 'short' }) + ' ' + range.start.getDate() + ' – ' + range.end.getDate() + ', ' + range.start.getFullYear();
+                fetchAndRenderCustomWeek();
+            });
+            document.getElementById('customWeekToday').addEventListener('click', function() {
+                currentWeekStart = new Date();
+                if (calendar) calendar.today();
+                var range = getWeekRange(currentWeekStart);
+                document.getElementById('customWeekTitle').textContent = range.start.toLocaleDateString('en-US', { month: 'short' }) + ' ' + range.start.getDate() + ' – ' + range.end.getDate() + ', ' + range.start.getFullYear();
+                fetchAndRenderCustomWeek();
+            });
+
+            document.getElementById('moreModalClose').addEventListener('click', closeMoreModal);
+            document.getElementById('moreModalBackdrop').addEventListener('click', closeMoreModal);
         });
+
     })();
+    </script>
+
+    <!-- Mobile Sidebar Toggle Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            var mobileSidebar = document.getElementById('mobile-sidebar');
+            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+            
+            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop) {
+                function toggleSidebar() {
+                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                    if (isClosed) {
+                        mobileSidebar.classList.remove('-translate-x-full');
+                        sidebarBackdrop.classList.remove('hidden');
+                    } else {
+                        mobileSidebar.classList.add('-translate-x-full');
+                        sidebarBackdrop.classList.add('hidden');
+                    }
+                }
+                
+                mobileMenuBtn.addEventListener('click', toggleSidebar);
+                sidebarBackdrop.addEventListener('click', toggleSidebar);
+            }
+        });
     </script>
 </body>
 </html>

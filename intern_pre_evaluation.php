@@ -120,7 +120,10 @@ $show_form = ($submission === null);
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Pre-Evaluation | Intern</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -129,6 +132,15 @@ $show_form = ($submission === null);
         ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    
+    @supports (padding-top: env(safe-area-inset-top)) {
+            body {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+    * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -150,7 +162,13 @@ $show_form = ($submission === null);
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border-b border-white/50 p-4 flex justify-between items-center">
+<header class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border-b border-white/50 p-4 flex justify-between items-center">
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
+            <div class="flex items-center flex-1">
             <div class="flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span>
                 <span class="font-bold">Centre for Sports Science</span>
@@ -162,10 +180,11 @@ $show_form = ($submission === null);
                 </div>
                 <a href="intern_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition text-sm">← Dashboard</a>
             </div>
-        </header>
+        </div>
+</header>
 
         <div class="flex-1 overflow-y-auto overflow-x-hidden p-6 md:p-8 max-w-3xl min-w-0">
-            <h1 class="text-2xl font-bold text-white mb-2">Pre-Evaluation</h1>
+            <h1 class="text-2xl font-bold text-[#0a192f] mb-2">Pre-Evaluation</h1>
             <p class="text-slate-500 text-sm mb-6">Questions 1–20 carry 1 mark each. Questions 21–22 are mandatory (no marks). You can submit only once.</p>
 
             <?php if (!empty($err)): ?>
@@ -184,7 +203,7 @@ $show_form = ($submission === null);
                     <div class="space-y-4">
                         <?php foreach ($sec['questions'] as $num => $q): ?>
                         <div>
-                            <p class="text-white font-medium mb-2"><?php echo (int)$num; ?>. <?php echo htmlspecialchars($q['text']); ?> <span class="text-slate-500 text-sm">(1 mark)</span></p>
+                            <p class="text-[#0a192f] font-medium mb-2"><?php echo (int)$num; ?>. <?php echo htmlspecialchars($q['text']); ?> <span class="text-slate-500 text-sm">(1 mark)</span></p>
                             <div class="space-y-2 pl-2">
                                 <?php foreach ($q['options'] as $opt => $label): ?>
                                 <label class="flex items-center gap-2 cursor-pointer">
@@ -203,11 +222,11 @@ $show_form = ($submission === null);
                     <h2 class="text-lg font-bold border-b border-white/50 pb-2 mb-4">SECTION 6: Subjective Type</h2>
                     <div class="space-y-4">
                         <div>
-                            <label for="q21_text" class="block text-white font-medium mb-2">21. <?php echo htmlspecialchars($subjective[21]); ?> <span class="text-slate-500 text-sm">(Mandatory)</span></label>
+                            <label for="q21_text" class="block text-[#0a192f] font-medium mb-2">21. <?php echo htmlspecialchars($subjective[21]); ?> <span class="text-slate-500 text-sm">(Mandatory)</span></label>
                             <textarea id="q21_text" name="q21_text" rows="4" required class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-yellow-500 resize-none" placeholder="Enter your answer"><?php echo htmlspecialchars($_POST['q21_text'] ?? ''); ?></textarea>
                         </div>
                         <div>
-                            <label for="q22_text" class="block text-white font-medium mb-2">22. <?php echo htmlspecialchars($subjective[22]); ?> <span class="text-slate-500 text-sm">(Mandatory)</span></label>
+                            <label for="q22_text" class="block text-[#0a192f] font-medium mb-2">22. <?php echo htmlspecialchars($subjective[22]); ?> <span class="text-slate-500 text-sm">(Mandatory)</span></label>
                             <textarea id="q22_text" name="q22_text" rows="4" required class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-yellow-500 resize-none" placeholder="Enter your answer"><?php echo htmlspecialchars($_POST['q22_text'] ?? ''); ?></textarea>
                         </div>
                     </div>
@@ -338,5 +357,30 @@ $show_form = ($submission === null);
     <?php endif; ?>
 <?php include __DIR__ . '/includes/intern_rules_modal.php'; ?>
 <?php include __DIR__ . '/includes/intern_faq_modal.php'; ?>
+
+    <!-- Mobile Sidebar Toggle Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            var mobileSidebar = document.getElementById('mobile-sidebar');
+            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+            
+            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop) {
+                function toggleSidebar() {
+                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                    if (isClosed) {
+                        mobileSidebar.classList.remove('-translate-x-full');
+                        sidebarBackdrop.classList.remove('hidden');
+                    } else {
+                        mobileSidebar.classList.add('-translate-x-full');
+                        sidebarBackdrop.classList.add('hidden');
+                    }
+                }
+                
+                mobileMenuBtn.addEventListener('click', toggleSidebar);
+                sidebarBackdrop.addEventListener('click', toggleSidebar);
+            }
+        });
+    </script>
 </body>
 </html>

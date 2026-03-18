@@ -87,12 +87,17 @@ $show_locked_absent = false;
 $can_mark_start = $today_record === null;
 
 $active_role = 'Specialist';
+$nav_active = 'attendance';
+$has_internship_coordinator_permission = false;
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>My Attendance | Specialist</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -101,6 +106,15 @@ $active_role = 'Specialist';
         ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    
+    @supports (padding-top: env(safe-area-inset-top)) {
+            body {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+    * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -180,7 +194,7 @@ $active_role = 'Specialist';
                             </div>
                         </div>
                         <div id="submitStartWrap" class="pt-4 mt-4 border-t border-white/50">
-                            <button type="button" id="btnSubmitStart" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-white font-medium rounded-xl transition shadow-lg">Save Start of Day</button>
+                            <button type="button" id="btnSubmitStart" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-[#0a192f] font-medium rounded-xl transition shadow-lg">Save Start of Day</button>
                             <p class="text-xs text-slate-500 mt-2">Saves to the database and displays in today's record below.</p>
                         </div>
                     </div>
@@ -222,7 +236,7 @@ $active_role = 'Specialist';
                                 $rea = trim($entry['reason'] ?? '');
                                 $label = $action_labels[$act] ?? $act;
                                 echo '<div class="flex flex-col gap-0.5 py-2 border-b border-white/50 last:border-0">';
-                                echo '<div class="flex justify-between items-start"><span class="text-slate-500 font-medium">' . date('M j, Y g:i A', strtotime($ts)) . '</span><span class="text-white font-medium">' . htmlspecialchars($label) . '</span></div>';
+                                echo '<div class="flex justify-between items-start"><span class="text-slate-500 font-medium">' . date('M j, Y g:i A', strtotime($ts)) . '</span><span class="text-[#0a192f] font-medium">' . htmlspecialchars($label) . '</span></div>';
                                 if ($loc !== '') echo '<div class="text-slate-500 text-xs mt-0.5">Location: <span class="text-[#0a192f]">' . htmlspecialchars($loc) . '</span></div>';
                                 if ($rea !== '') echo '<div class="text-slate-500 text-xs mt-0.5">Reason: <span class="text-[#0a192f]">' . nl2br(htmlspecialchars($rea)) . '</span></div>';
                                 echo '</div>';
@@ -230,12 +244,12 @@ $active_role = 'Specialist';
                         } else {
                             // No log yet (e.g. legacy record): show current state as one record
                             echo '<div class="flex flex-col gap-0.5 py-2 border-b border-white/50">';
-                            echo '<div class="flex justify-between items-start"><span class="text-slate-500 font-medium">' . date('M j, Y g:i A', strtotime($start_ts)) . '</span><span class="text-white font-medium">' . ($start_type === 'in_office' ? 'In Office' : ($start_type === 'leave' ? 'Leave' : 'Out of Office')) . '</span></div>';
+                            echo '<div class="flex justify-between items-start"><span class="text-slate-500 font-medium">' . date('M j, Y g:i A', strtotime($start_ts)) . '</span><span class="text-[#0a192f] font-medium">' . ($start_type === 'in_office' ? 'In Office' : ($start_type === 'leave' ? 'Leave' : 'Out of Office')) . '</span></div>';
                             if ($location !== '') echo '<div class="text-slate-500 text-xs mt-0.5">Location: <span class="text-[#0a192f]">' . htmlspecialchars($location) . '</span></div>';
                             if ($start_type === 'out_of_office' && $reason !== '') echo '<div class="text-slate-500 text-xs mt-0.5">Reason: <span class="text-[#0a192f]">' . nl2br(htmlspecialchars($reason)) . '</span></div>';
                             if ($end_ts) {
                                 echo '</div><div class="flex flex-col gap-0.5 py-2">';
-                                echo '<div class="flex justify-between items-start"><span class="text-slate-500 font-medium">' . date('M j, Y g:i A', strtotime($end_ts)) . '</span><span class="text-white font-medium">End of Day</span></div>';
+                                echo '<div class="flex justify-between items-start"><span class="text-slate-500 font-medium">' . date('M j, Y g:i A', strtotime($end_ts)) . '</span><span class="text-[#0a192f] font-medium">End of Day</span></div>';
                             }
                             echo '</div>';
                         }
@@ -254,7 +268,7 @@ $active_role = 'Specialist';
                                     <label for="switchReason" class="block text-sm font-medium text-slate-500 mb-1">Reason <span class="text-red-400">*</span></label>
                                     <textarea id="switchReason" rows="2" placeholder="e.g. External camp" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] resize-none"></textarea>
                                 </div>
-                                <button type="button" id="btnSwitchOutOfOffice" class="px-6 py-3 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded-xl transition">Save — Mark Out of Office</button>
+                                <button type="button" id="btnSwitchOutOfOffice" class="px-6 py-3 bg-amber-600 hover:bg-amber-500 text-[#0a192f] font-medium rounded-xl transition">Save — Mark Out of Office</button>
                                 <p class="text-xs text-slate-500 mt-2">Saves and adds an entry to today's record.</p>
                             </div>
                         </div>
@@ -279,13 +293,13 @@ $active_role = 'Specialist';
                                         <input type="text" id="backToInOfficeLocationOther" placeholder="Enter specific location" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5]" maxlength="255">
                                     </div>
                                 </div>
-                                <button type="button" id="btnMarkInOffice" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-white font-medium rounded-xl transition">Save — Mark In Office</button>
+                                <button type="button" id="btnMarkInOffice" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-[#0a192f] font-medium rounded-xl transition">Save — Mark In Office</button>
                                 <p class="text-xs text-slate-500 mt-2">Saves and adds an entry to today's record.</p>
                             </div>
                         </div>
                         <?php else: ?>
                         <div class="mt-6 pt-4 border-t border-white/50">
-                            <button type="button" id="btnEndOfDay" class="px-6 py-3 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded-xl transition">Save — Mark End of Day</button>
+                            <button type="button" id="btnEndOfDay" class="px-6 py-3 bg-amber-600 hover:bg-amber-500 text-[#0a192f] font-medium rounded-xl transition">Save — Mark End of Day</button>
                             <p class="text-xs text-slate-500 mt-2">Saves and displays in today's record. You can mark end of day only once per day.</p>
                         </div>
                         <?php endif; ?>

@@ -199,7 +199,10 @@ if (!empty($profile['date_of_joining'])) {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>My Profile - Centre for Sports Science</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -232,7 +235,7 @@ if (!empty($profile['date_of_joining'])) {
 
             <?php if ($role === 'Coach'): ?>
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl border border-white/50 p-6 mb-6">
-                    <p class="text-white font-medium"><?php echo htmlspecialchars($display_name); ?></p>
+                    <p class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($display_name); ?></p>
                     <p class="text-slate-500 text-sm mt-1"><?php echo htmlspecialchars($role_label); ?> — <?php echo $profile['login_type'] === 'coordinator' ? 'Internship Coordinator' : 'Coach / Trainer'; ?></p>
                     <p class="text-slate-500 text-sm mt-2">Email: <?php echo htmlspecialchars($profile['email'] ?? ''); ?></p>
                     <p class="text-slate-500 text-xs mt-4">Profile editing is not available for this account type.</p>
@@ -343,7 +346,7 @@ if (!empty($profile['date_of_joining'])) {
                         <?php if ($role === 'Specialist'): ?>
                         <div class="flex flex-wrap items-center gap-2 pb-3 border-b border-white/50">
                             <span class="text-sm font-medium text-slate-500">Role:</span>
-                            <span class="text-white font-medium">Specialist</span>
+                            <span class="text-[#0a192f] font-medium">Specialist</span>
                             <?php if (!empty($profile['is_hod'])): ?>
                             <span class="inline-block px-2 py-1 rounded text-xs font-bold uppercase tracking-wider bg-amber-500/30 text-amber-300 border border-amber-500/50">Head of Department</span>
                             <?php if (!empty($profile['department_name'])): ?>
@@ -384,7 +387,7 @@ if (!empty($profile['date_of_joining'])) {
                 </div>
 
                 <div class="flex justify-end">
-                    <button type="submit" id="btnSave" class="w-full sm:w-auto px-8 py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl flex items-center justify-center gap-2 transition">
+                    <button type="submit" id="btnSave" class="w-full sm:w-auto px-8 py-3 bg-blue-600 hover:bg-blue-500 text-[#0a192f] font-bold rounded-xl flex items-center justify-center gap-2 transition">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path></svg>
                         Save Profile
                     </button>

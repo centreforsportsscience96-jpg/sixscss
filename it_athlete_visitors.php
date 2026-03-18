@@ -192,7 +192,10 @@ function formatCategory($cat) {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Athlete / Visitors – IT Control</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -207,10 +210,10 @@ function formatCategory($cat) {
     <?php $it_nav_active = 'athlete_visitors'; $it_on_dashboard = false; require_once __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-[#f4f7fb] border-b border-slate-700 px-6 py-4 flex-shrink-0 flex justify-between items-center">
+        <header class="bg-transparent px-6 py-4 flex-shrink-0 flex justify-between items-center">
             <div>
-                <h1 class="text-2xl font-bold text-white">Athlete / Visitors</h1>
-                <p class="text-slate-400 text-sm mt-1">Registered Athletes, Special Athletes and Visitors with login credentials (Name, Username, Password).</p>
+                <h1 class="text-2xl font-bold text-[#0a192f]">Athlete / Visitors</h1>
+                <p class="text-slate-500 text-sm mt-1">Registered Athletes, Special Athletes and Visitors with login credentials (Name, Username, Password).</p>
             </div>
             <a href="it_dashboard.php" class="px-4 py-2 bg-slate-600 hover:bg-slate-500 text-[#0a192f] rounded-lg font-medium transition">← Back to IT Dashboard</a>
         </header>
@@ -230,10 +233,10 @@ function formatCategory($cat) {
             <?php elseif ($resend_msg === 'error'): ?>
                 <div class="mb-4 p-4 bg-red-900/30 border border-red-500/50 text-red-300 rounded-xl">Failed to resend welcome email. Check server mail config.</div>
             <?php endif; ?>
-            <div class="bg-[#f4f7fb] border border-slate-700 rounded-2xl overflow-hidden">
+            <div class="bg-[#f4f7fb] border border-white/50 rounded-2xl overflow-hidden">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left">
-                        <thead class="bg-slate-700/50 text-slate-300 text-sm uppercase tracking-wider">
+                        <thead class="bg-white/30 text-slate-500 text-sm uppercase tracking-wider">
                             <tr>
                                 <th class="p-4 font-semibold">Name</th>
                                 <th class="p-4 font-semibold">Category</th>
@@ -250,11 +253,11 @@ function formatCategory($cat) {
                             <?php else: ?>
                                 <?php foreach ($rows as $r): ?>
                                     <?php $is_onboarded = !empty($r['user_id']); ?>
-                                    <tr class="hover:bg-slate-700/30">
-                                        <td class="p-4 text-white font-medium"><?php echo htmlspecialchars($r['full_name'] ?? '—'); ?></td>
-                                        <td class="p-4 text-slate-300"><?php echo htmlspecialchars(formatCategory($r['cat'] ?? '')); ?></td>
-                                        <td class="p-4 text-slate-300"><?php echo htmlspecialchars($r['username'] ?? $r['email'] ?? '—'); ?></td>
-                                        <td class="p-4 text-slate-300 font-mono">
+                                    <tr class="hover:bg-white/60/30">
+                                        <td class="p-4 text-[#0a192f] font-medium"><?php echo htmlspecialchars($r['full_name'] ?? '—'); ?></td>
+                                        <td class="p-4 text-slate-500"><?php echo htmlspecialchars(formatCategory($r['cat'] ?? '')); ?></td>
+                                        <td class="p-4 text-slate-500"><?php echo htmlspecialchars($r['username'] ?? $r['email'] ?? '—'); ?></td>
+                                        <td class="p-4 text-slate-500 font-mono">
                                             <?php
                                             $pwd = $r['password_display'] ?? null;
                                             echo ($pwd !== null && $pwd !== '') ? htmlspecialchars($pwd) : '—';

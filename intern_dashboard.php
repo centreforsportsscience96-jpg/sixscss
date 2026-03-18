@@ -47,7 +47,10 @@ if ($reg_id) {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Intern Dashboard - I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -56,6 +59,15 @@ if ($reg_id) {
         ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    
+    @supports (padding-top: env(safe-area-inset-top)) {
+            body {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+    * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -77,7 +89,13 @@ if ($reg_id) {
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-transparent z-10 relative p-4 flex justify-between items-center">
+<header class="bg-transparent z-10 relative p-4 flex justify-between items-center">
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
+            <div class="flex items-center flex-1">
             <div class="flex items-center gap-2">
                 <span class="text-[#005af5] text-2xl">⚡</span>
                 <span class="font-bold">Centre for Sports Science</span>
@@ -93,12 +111,13 @@ if ($reg_id) {
                         <button type="button" id="notificationPanelClose" class="p-1 text-slate-500 hover:text-white">✕</button>
                     </div>
                     <div id="notificationList" class="flex-1 overflow-y-auto p-2 space-y-2 min-h-[120px]">
-                        <p id="notificationLoading" class="text-slate-400 text-sm py-4 text-center">Loading…</p>
-                        <p id="notificationEmpty" class="text-slate-400 text-sm py-4 text-center hidden">No notifications</p>
+                        <p id="notificationLoading" class="text-slate-500 text-sm py-4 text-center">Loading…</p>
+                        <p id="notificationEmpty" class="text-slate-500 text-sm py-4 text-center hidden">No notifications</p>
                     </div>
                 </div>
             </div>
-        </header>
+        </div>
+</header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 max-w-4xl">
         <div class="flex items-center gap-3 mb-6">
@@ -135,7 +154,7 @@ if ($reg_id) {
                             <p class="text-slate-500 font-bold text-sm uppercase tracking-wide mb-1">CENTRE FOR SPORTS SCIENCE</p>
                             <h2 class="text-xl font-bold text-[#0a192f]"><?php echo htmlspecialchars($r['full_name'] ?? '—'); ?></h2>
                             <p class="text-[#005af5] font-medium mt-1"><?php echo htmlspecialchars($batch_display); ?></p>
-                            <p class="text-slate-400 text-sm mt-1"><?php echo htmlspecialchars($r['batch_code'] ?? '—'); ?> · Registered <?php echo $reg_date ? date('M j, Y', strtotime($reg_date)) : '—'; ?></p>
+                            <p class="text-slate-500 text-sm mt-1"><?php echo htmlspecialchars($r['batch_code'] ?? '—'); ?> · Registered <?php echo $reg_date ? date('M j, Y', strtotime($reg_date)) : '—'; ?></p>
                             <p class="text-slate-500 text-xs mt-1">Valid till <?php echo $valid_till; ?> (30 days from registration)</p>
                             <div id="profileCardButtons" class="flex flex-wrap gap-2 mt-3">
                                 <a href="intern_edit_profile.php" class="inline-block px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white text-sm font-medium rounded-lg transition">Edit profile</a>
@@ -148,20 +167,20 @@ if ($reg_id) {
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6">
                             <h3 class="text-lg font-bold border-b border-white/50 pb-3 mb-4">Personal Details</h3>
                             <dl class="space-y-3 text-sm">
-                                <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-400">Date of Birth</dt><dd class="text-[#0a192f]"><?php echo !empty($r['dob']) ? date('M j, Y', strtotime($r['dob'])) : '&#8212;'; ?></dd></div>
-                                <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-400">Gender</dt><dd class="text-[#0a192f]"><?php echo htmlspecialchars($r['gender'] ?? '—'); ?></dd></div>
-                                <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-400">Phone</dt><dd class="text-[#0a192f]"><?php echo htmlspecialchars($r['phone'] ?? '&#8212;'); ?></dd></div>
+                                <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-500">Date of Birth</dt><dd class="text-[#0a192f]"><?php echo !empty($r['dob']) ? date('M j, Y', strtotime($r['dob'])) : '&#8212;'; ?></dd></div>
+                                <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-500">Gender</dt><dd class="text-[#0a192f]"><?php echo htmlspecialchars($r['gender'] ?? '—'); ?></dd></div>
+                                <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-500">Phone</dt><dd class="text-[#0a192f]"><?php echo htmlspecialchars($r['phone'] ?? '&#8212;'); ?></dd></div>
                                 <div id="personalDetailsMore" class="hidden space-y-3">
-                                    <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-400">Email</dt><dd class="text-[#0a192f]"><?php echo htmlspecialchars($r['email'] ?? '—'); ?></dd></div>
+                                    <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-500">Email</dt><dd class="text-[#0a192f]"><?php echo htmlspecialchars($r['email'] ?? '—'); ?></dd></div>
                                     <div class="border-b border-white/50 pb-2">
-                                        <dt class="text-slate-400 mb-1">Address</dt>
+                                        <dt class="text-slate-500 mb-1">Address</dt>
                                         <dd class="text-[#0a192f]"><?php echo nl2br(htmlspecialchars($r['address'] ?? '—')); ?></dd>
                                         <?php if (!empty($r['state']) || !empty($r['postal_code'])): ?>
                                         <dd class="text-slate-500 text-xs mt-1"><?php echo htmlspecialchars(trim(($r['state'] ?? '') . ' ' . ($r['postal_code'] ?? ''))); ?></dd>
                                         <?php endif; ?>
                                     </div>
                                     <?php if (!empty($r['aadhaar_number'])): $aad = preg_replace('/\D/', '', $r['aadhaar_number']); ?>
-                                    <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-400">Aadhaar</dt><dd class="text-[#0a192f]">XXXX XXXX <?php echo htmlspecialchars(substr($aad, -4)); ?></dd></div>
+                                    <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-500">Aadhaar</dt><dd class="text-[#0a192f]">XXXX XXXX <?php echo htmlspecialchars(substr($aad, -4)); ?></dd></div>
                                     <?php endif; ?>
                                 </div>
                             </dl>
@@ -171,18 +190,18 @@ if ($reg_id) {
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6">
                             <h3 class="text-lg font-bold border-b border-white/50 pb-3 mb-4">Academic &amp; Internship</h3>
                             <dl class="space-y-3 text-sm">
-                                <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-400">College</dt><dd class="text-[#0a192f] text-right"><?php echo htmlspecialchars($r['college'] ?? '&#8212;'); ?></dd></div>
-                                <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-400">Course</dt><dd class="text-[#0a192f]"><?php echo htmlspecialchars($r['course_type'] ?? '—'); ?></dd></div>
-                                <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-400">Degree Year</dt><dd class="text-[#0a192f]"><?php echo htmlspecialchars($r['degree_year'] ?? '—'); ?></dd></div>
+                                <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-500">College</dt><dd class="text-[#0a192f] text-right"><?php echo htmlspecialchars($r['college'] ?? '&#8212;'); ?></dd></div>
+                                <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-500">Course</dt><dd class="text-[#0a192f]"><?php echo htmlspecialchars($r['course_type'] ?? '—'); ?></dd></div>
+                                <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-500">Degree Year</dt><dd class="text-[#0a192f]"><?php echo htmlspecialchars($r['degree_year'] ?? '—'); ?></dd></div>
                                 <div id="academicDetailsMore" class="hidden space-y-3">
-                                    <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-400">Batch</dt><dd class="text-[#005af5] font-medium"><?php echo htmlspecialchars($batch_display); ?></dd></div>
-                                    <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-400">Batch code</dt><dd class="text-[#0a192f] font-mono text-xs"><?php echo htmlspecialchars($r['batch_code'] ?? '&#8212;'); ?></dd></div>
-                                    <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-400">Mode of Payment</dt><dd class="text-[#0a192f]"><?php echo htmlspecialchars($r['payment_mode'] ?? '—'); ?></dd></div>
+                                    <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-500">Batch</dt><dd class="text-[#005af5] font-medium"><?php echo htmlspecialchars($batch_display); ?></dd></div>
+                                    <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-500">Batch code</dt><dd class="text-[#0a192f] font-mono text-xs"><?php echo htmlspecialchars($r['batch_code'] ?? '&#8212;'); ?></dd></div>
+                                    <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-500">Mode of Payment</dt><dd class="text-[#0a192f]"><?php echo htmlspecialchars($r['payment_mode'] ?? '—'); ?></dd></div>
                                     <?php if (!empty($r['utr_no']) && ($r['payment_mode'] ?? '') === 'Online payment'): ?>
-                                    <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-400">UTR No.</dt><dd class="text-[#0a192f] font-mono"><?php echo htmlspecialchars($r['utr_no']); ?></dd></div>
+                                    <div class="flex justify-between border-b border-white/50 pb-2"><dt class="text-slate-500">UTR No.</dt><dd class="text-[#0a192f] font-mono"><?php echo htmlspecialchars($r['utr_no']); ?></dd></div>
                                     <?php endif; ?>
                                     <div class="pt-2 border-t border-white/50">
-                                        <dt class="text-slate-400 mb-2">Internship Coordinator</dt>
+                                        <dt class="text-slate-500 mb-2">Internship Coordinator</dt>
                                         <dd class="text-[#0a192f]"><?php echo htmlspecialchars($r['coord_name'] ?? '—'); ?></dd>
                                         <?php if (!empty($r['coord_phone']) || !empty($r['coord_email'])): ?>
                                         <dd class="text-slate-500 text-xs mt-1"><?php echo htmlspecialchars($r['coord_phone'] ?? ''); ?> <?php echo !empty($r['coord_phone']) && !empty($r['coord_email']) ? '&middot;' : ''; ?> <?php echo htmlspecialchars($r['coord_email'] ?? ''); ?></dd>
@@ -197,7 +216,7 @@ if ($reg_id) {
                     <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6">
                         <h3 class="text-lg font-bold border-b border-white/50 pb-3 mb-4">Documents</h3>
                         <dl class="space-y-2 text-sm">
-                            <div class="flex justify-between items-center"><dt class="text-slate-400">Photo</dt><dd class="text-[#0a192f] flex items-center gap-2"><?php
+                            <div class="flex justify-between items-center"><dt class="text-slate-500">Photo</dt><dd class="text-[#0a192f] flex items-center gap-2"><?php
                             if (!empty($r['photo_path'])) {
                                 $id_pv = htmlspecialchars($r['photo_path'], ENT_QUOTES);
                                 $id_pv_initial = htmlspecialchars(strtoupper(substr($r['full_name'] ?? '?', 0, 1)));
@@ -210,11 +229,11 @@ if ($reg_id) {
                             $id_card_path = trim($r['id_card_path'] ?? '');
                             if (!empty($id_card_path)):
                             ?>
-                            <div class="flex justify-between items-center border-t border-white/50 pt-2"><dt class="text-slate-400">ID Card</dt><dd class="text-[#0a192f] flex items-center gap-2">
+                            <div class="flex justify-between items-center border-t border-white/50 pt-2"><dt class="text-slate-500">ID Card</dt><dd class="text-[#0a192f] flex items-center gap-2">
                                 <a href="<?php echo htmlspecialchars($id_card_path); ?>" download class="inline-flex items-center gap-1 px-3 py-1.5 bg-[#005af5]/30 hover:bg-[#005af5]/50 text-[#005af5] rounded-lg text-sm font-medium transition">Download ID card</a>
                             </dd></div>
                             <?php endif; ?>
-                            <div class="flex justify-between border-t border-white/50 pt-2"><dt class="text-slate-400">NOC</dt><dd class="text-[#0a192f]"><?php echo !empty($r['noc_path']) ? basename($r['noc_path']) : (!empty($r['noc_brought']) ? 'Brought along' : '—'); ?></dd></div>
+                            <div class="flex justify-between border-t border-white/50 pt-2"><dt class="text-slate-500">NOC</dt><dd class="text-[#0a192f]"><?php echo !empty($r['noc_path']) ? basename($r['noc_path']) : (!empty($r['noc_brought']) ? 'Brought along' : '—'); ?></dd></div>
                         </dl>
                         <div class="mt-4 pt-4 border-t border-white/50">
                             <a href="intern_upload_documents.php" class="inline-flex items-center gap-2 px-4 py-2.5 bg-[#005af5] hover:bg-blue-700 text-gray-900 font-medium rounded-lg transition text-sm">📄 Upload Documents</a>
@@ -336,7 +355,7 @@ document.addEventListener('DOMContentLoaded', function() {
             div.innerHTML = '<p class="font-medium text-[#0a192f] text-sm">' + (msg.subject || 'No subject').replace(/</g, '&lt;') + '</p>' +
                 '<p class="notif-body-short text-slate-500 text-xs mt-1">' + bodyShort + '</p>' +
                 '<p class="notif-body-full text-slate-500 text-xs mt-1 hidden whitespace-pre-wrap">' + bodyFull + '</p>' +
-                '<p class="text-slate-400 text-xs mt-1">' + (msg.sender_name || '').replace(/</g, '&lt;') + ' · ' + (msg.created_at || '').replace(/</g, '&lt;') + '</p>';
+                '<p class="text-slate-500 text-xs mt-1">' + (msg.sender_name || '').replace(/</g, '&lt;') + ' · ' + (msg.created_at || '').replace(/</g, '&lt;') + '</p>';
             div.style.cursor = 'pointer';
             div.addEventListener('click', function() {
                 markRead(msg.id);
@@ -376,6 +395,31 @@ document.addEventListener('DOMContentLoaded', function() {
     fetchNotifications();
 })();
 </script>
+
+    <!-- Mobile Sidebar Toggle Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            var mobileSidebar = document.getElementById('mobile-sidebar');
+            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+            
+            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop) {
+                function toggleSidebar() {
+                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                    if (isClosed) {
+                        mobileSidebar.classList.remove('-translate-x-full');
+                        sidebarBackdrop.classList.remove('hidden');
+                    } else {
+                        mobileSidebar.classList.add('-translate-x-full');
+                        sidebarBackdrop.classList.add('hidden');
+                    }
+                }
+                
+                mobileMenuBtn.addEventListener('click', toggleSidebar);
+                sidebarBackdrop.addEventListener('click', toggleSidebar);
+            }
+        });
+    </script>
 </body>
 </html>
 

@@ -63,7 +63,10 @@ $conn->close();
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Staff Attendance – Super Admin</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -72,10 +75,19 @@ $conn->close();
         ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    
+    @supports (padding-top: env(safe-area-inset-top)) {
+            body {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+    * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-    <aside class="w-64 bg-gray-800 border-r border-white/50 hidden md:flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
+    <aside class="w-64 bg-white/90 border-r border-white/50 hidden md:flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
         <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-purple-500 text-2xl">⚡</span> Super Admin
@@ -99,14 +111,21 @@ $conn->close();
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border-b border-white/50 px-6 py-4 flex-shrink-0">
-            <h1 class="text-2xl font-bold text-white">📋 Staff Attendance</h1>
-            <p class="text-slate-400 text-sm mt-1">Attendance records for Specialists, Front Desk (Admin), and IT Control.</p>
-        </header>
+<header class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border-b border-white/50 px-6 py-4 flex-shrink-0">
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
+            <div class="flex items-center flex-1">
+            <h1 class="text-2xl font-bold text-[#0a192f]">📋 Staff Attendance</h1>
+            <p class="text-slate-500 text-sm mt-1">Attendance records for Specialists, Front Desk (Admin), and IT Control.</p>
+        </div>
+</header>
 
         <div class="flex-1 overflow-y-auto p-6">
             <div class="mb-6 flex flex-wrap items-center gap-4">
-                <label class="text-slate-400 text-sm font-medium">Date</label>
+                <label class="text-slate-500 text-sm font-medium">Date</label>
                 <form method="get" class="flex items-center gap-2">
                     <input type="date" name="date" value="<?php echo htmlspecialchars($date_filter); ?>" class="px-4 py-2 bg-[#f4f7fb] border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-purple-500">
                     <button type="submit" class="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-lg font-medium">View</button>
@@ -114,10 +133,10 @@ $conn->close();
                 <a href="super_admin_staff_attendance.php" class="text-slate-500 hover:text-white text-sm">Reset to today</a>
             </div>
 
-            <div class="bg-[#f4f7fb] border border-slate-700 rounded-2xl overflow-hidden">
+            <div class="bg-[#f4f7fb] border border-white/50 rounded-2xl overflow-hidden">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-sm">
-                        <thead class="bg-slate-900/80 text-slate-400 uppercase tracking-wider">
+                        <thead class="bg-slate-900/80 text-slate-500 uppercase tracking-wider">
                             <tr>
                                 <th class="p-3 font-medium">Staff Name</th>
                                 <th class="p-3 font-medium">Role</th>
@@ -129,12 +148,12 @@ $conn->close();
                         </thead>
                         <tbody class="divide-y divide-slate-700">
                             <?php foreach ($list as $r): ?>
-                            <tr class="hover:bg-slate-700/30">
+                            <tr class="hover:bg-white/60/30">
                                 <td class="p-3 font-medium text-white"><?php echo htmlspecialchars($r['staff_name'] ?? '—'); ?></td>
-                                <td class="p-3 text-slate-300"><?php echo $r['role'] === 'IT Support' ? 'IT Control' : htmlspecialchars($r['role']); ?></td>
-                                <td class="p-3 text-slate-400"><?php echo date('M j, Y', strtotime($r['attendance_date'])); ?></td>
-                                <td class="p-3 text-slate-400"><?php echo $r['start_ts'] ? date('g:i A', strtotime($r['start_ts'])) : '—'; ?></td>
-                                <td class="p-3 text-slate-400"><?php
+                                <td class="p-3 text-slate-500"><?php echo $r['role'] === 'IT Support' ? 'IT Control' : htmlspecialchars($r['role']); ?></td>
+                                <td class="p-3 text-slate-500"><?php echo date('M j, Y', strtotime($r['attendance_date'])); ?></td>
+                                <td class="p-3 text-slate-500"><?php echo $r['start_ts'] ? date('g:i A', strtotime($r['start_ts'])) : '—'; ?></td>
+                                <td class="p-3 text-slate-500"><?php
                                     $end_ts = isset($r['end_ts']) ? trim((string)$r['end_ts']) : '';
                                     if ($end_ts !== '' && strtotime($end_ts) !== false) {
                                         echo date('g:i A', strtotime($end_ts));
@@ -162,6 +181,31 @@ $conn->close();
             </div>
         </div>
     </main>
+
+    <!-- Mobile Sidebar Toggle Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            var mobileSidebar = document.getElementById('mobile-sidebar');
+            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+            
+            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop) {
+                function toggleSidebar() {
+                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                    if (isClosed) {
+                        mobileSidebar.classList.remove('-translate-x-full');
+                        sidebarBackdrop.classList.remove('hidden');
+                    } else {
+                        mobileSidebar.classList.add('-translate-x-full');
+                        sidebarBackdrop.classList.add('hidden');
+                    }
+                }
+                
+                mobileMenuBtn.addEventListener('click', toggleSidebar);
+                sidebarBackdrop.addEventListener('click', toggleSidebar);
+            }
+        });
+    </script>
 </body>
 </html>
 
