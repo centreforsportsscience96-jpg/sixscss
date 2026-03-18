@@ -212,6 +212,7 @@ $nav_active = ($role === 'Specialist') ? 'interns' : '';
             <?php endif; ?>
         </div>
     </main>
+    <?php endif; ?>
     <?php if ($intern && $intern_user !== null): ?>
     <script>
     (function() {

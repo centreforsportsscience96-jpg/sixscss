@@ -39,7 +39,7 @@ if (!$conn->connect_error) {
         $pr->bind_param("i", $user_id);
         $pr->execute();
         $pres = $pr->get_result();
-        if ($pres && $prow = $pres->fetch_assoc() && !empty($prow['blood_group'])) $profile['blood_group'] = $prow['blood_group'];
+        if ($pres && ($prow = $pres->fetch_assoc()) && !empty($prow['blood_group'])) $profile['blood_group'] = $prow['blood_group'];
         $pr->close();
     }
     $conn->close();

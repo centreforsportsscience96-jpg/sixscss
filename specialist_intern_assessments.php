@@ -158,7 +158,7 @@ if ($user_id > 0 && $dept_col && $dept_col->num_rows > 0) {
         $st->bind_param("i", $user_id);
         $st->execute();
         $r = $st->get_result();
-        if ($r && $row = $r->fetch_assoc() && isset($row['department_id']) && (int)$row['department_id'] > 0) {
+        if ($r && ($row = $r->fetch_assoc()) && isset($row['department_id']) && (int)$row['department_id'] > 0) {
             $dept_id = (int)$row['department_id'];
             $d = $conn->query("SELECT name FROM departments WHERE id = " . $dept_id . " LIMIT 1");
             if ($d && $d->num_rows > 0) {

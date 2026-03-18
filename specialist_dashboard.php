@@ -33,7 +33,7 @@ if ($user_id > 0) {
         $stmt->bind_param("i", $user_id);
         $stmt->execute();
         $r = $stmt->get_result();
-        if ($r && $row = $r->fetch_assoc() && isset($row['staff_id']) && $row['staff_id'] !== null && $row['staff_id'] !== '') {
+        if ($r && ($row = $r->fetch_assoc()) && isset($row['staff_id']) && $row['staff_id'] !== null && $row['staff_id'] !== '') {
             $staff_id = (int)$row['staff_id'];
         }
         $stmt->close();
