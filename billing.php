@@ -628,7 +628,7 @@ function fmtMoney($n) {
         document.getElementById('receiptDownloadPrintBtn').addEventListener('click', function() {
             var content = document.getElementById('receiptContent');
             var win = window.open('', '_blank');
-            win.document.write('<html><head><title>Receipt</title><style>body{ margin:0; padding:16px; font-family:sans-serif; }
+            win.document.write(`<html><head><title>Receipt</title><style>body{ margin:0; padding:16px; font-family:sans-serif; }
     @supports (padding-top: env(safe-area-inset-top)) {
             body {
                 padding-top: env(safe-area-inset-top);
@@ -647,7 +647,7 @@ function fmtMoney($n) {
     <!-- Mobile Sidebar Backdrop -->
     <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
     <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" >
-' + content.innerHTML + '</body></html>');
+` + content.innerHTML + `</body></html>`);
             win.document.close();
             win.focus();
             setTimeout(function() { win.print(); win.close(); }, 300);
@@ -713,7 +713,7 @@ function fmtMoney($n) {
         document.getElementById('taxInvoicePrintBtn').addEventListener('click', function() {
             var content = document.getElementById('taxInvoiceContent');
             var win = window.open('', '_blank');
-            win.document.write('<html><head><title>Tax Invoice</title><style>body{ margin:0; padding:16px; font-family:sans-serif; } input{border:none; border-bottom:1px solid #ccc; background:transparent;}
+            win.document.write(`<html><head><title>Tax Invoice</title><style>body{ margin:0; padding:16px; font-family:sans-serif; } input{border:none; border-bottom:1px solid #ccc; background:transparent;}
     @supports (padding-top: env(safe-area-inset-top)) {
             body {
                 padding-top: env(safe-area-inset-top);
@@ -732,7 +732,7 @@ function fmtMoney($n) {
     <!-- Mobile Sidebar Backdrop -->
     <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
     <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" >
-' + content.innerHTML + '</body></html>');
+` + content.innerHTML + `</body></html>`);
             win.document.close();
             win.focus();
             setTimeout(function() { win.print(); win.close(); }, 300);
