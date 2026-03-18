@@ -77,31 +77,31 @@ $specialist_users = $conn->query("SELECT id, username FROM users WHERE role IN (
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
 
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
-        <div class="p-6 border-b border-gray-700">
+    <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 hidden md:flex flex-col min-h-0 overflow-hidden">
+        <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span> Centre for Sports
             </div>
-            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php echo $active_role; ?></span></p>
+            <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php echo $active_role; ?></span></p>
         </div>
         
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="admin_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard Hub</a>
-            <a href="scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Central Scheduler</a>
-            <a href="interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🎓 Interns</a>
+            <a href="admin_dashboard.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏠 Dashboard Hub</a>
+            <a href="scheduler.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📅 Central Scheduler</a>
+            <a href="interns.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🎓 Interns</a>
         </nav>
 
-        <div class="p-4 border-t border-gray-700">
+        <div class="p-4 border-t border-white/50">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
         </div>
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden">
         
-        <header class="bg-gray-800 border-b border-gray-700 p-6 flex justify-between items-center">
+        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
             <div>
-                <h1 class="text-2xl font-bold">Staff & Intern Directory</h1>
-                <p class="text-gray-400 text-sm">Add and manage your clinic's personnel.</p>
+                <h1 class="text-2xl font-bold text-[#0a192f]">Staff & Intern Directory</h1>
+                <p class="text-slate-500 text-sm">Add and manage your clinic's personnel.</p>
             </div>
         </header>
 
@@ -118,18 +118,18 @@ $specialist_users = $conn->query("SELECT id, username FROM users WHERE role IN (
                 </div>
             <?php endif; ?>
 
-            <div class="bg-gray-800 border border-gray-700 p-6 rounded-2xl shadow-lg mb-8">
-                <h2 class="text-lg font-bold mb-4 border-b border-gray-700 pb-2">➕ Add New Personnel</h2>
+            <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl mb-8">
+                <h2 class="text-lg font-bold mb-4 border-b border-white/50 pb-2">➕ Add New Personnel</h2>
                 
                 <form method="POST" action="manage_staff.php" class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
                     <div class="md:col-span-1">
-                        <label class="block text-sm font-medium text-gray-400 mb-1">Full Name</label>
-                        <input required type="text" name="full_name" class="w-full bg-gray-900 border border-gray-600 rounded-lg p-3 text-white focus:border-blue-500 outline-none" placeholder="e.g. Dr. Rajesh">
+                        <label class="block text-sm font-medium text-slate-500 mb-1">Full Name</label>
+                        <input required type="text" name="full_name" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" placeholder="e.g. Dr. Rajesh">
                     </div>
 
                     <div class="md:col-span-1">
-                        <label class="block text-sm font-medium text-gray-400 mb-1">Role</label>
-                        <select required name="role" class="w-full bg-gray-900 border border-gray-600 rounded-lg p-3 text-white focus:border-blue-500 outline-none">
+                        <label class="block text-sm font-medium text-slate-500 mb-1">Role</label>
+                        <select required name="role" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none">
                             <option value="">Select Role</option>
                             <option value="Department Head">Department Head</option>
                             <option value="Specialist">Specialist</option>
@@ -138,8 +138,8 @@ $specialist_users = $conn->query("SELECT id, username FROM users WHERE role IN (
                     </div>
 
                     <div class="md:col-span-1">
-                        <label class="block text-sm font-medium text-gray-400 mb-1">Department</label>
-                        <select required name="department" class="w-full bg-gray-900 border border-gray-600 rounded-lg p-3 text-white focus:border-blue-500 outline-none">
+                        <label class="block text-sm font-medium text-slate-500 mb-1">Department</label>
+                        <select required name="department" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none">
                             <option value="">Select Department</option>
                             <option value="Specialists">Specialists</option>
                             <option value="Physiotherapy">Physiotherapy</option>
@@ -160,16 +160,16 @@ $specialist_users = $conn->query("SELECT id, username FROM users WHERE role IN (
                 </form>
             </div>
 
-            <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
-                <div class="p-6 border-b border-gray-700">
-                    <h2 class="text-lg font-bold">CSS Staff List</h2>
-                    <p class="text-gray-400 text-sm mt-1">Link staff to a login account so they appear as &quot;In office&quot; in the scheduler when they mark attendance.</p>
+            <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                <div class="p-6 border-b border-white/50">
+                    <h2 class="text-lg font-bold text-[#0a192f]">CSS Staff List</h2>
+                    <p class="text-slate-500 text-sm mt-1">Link staff to a login account so they appear as &quot;In office&quot; in the scheduler when they mark attendance.</p>
                 </div>
                 
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <thead>
-                            <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
+                            <tr class="bg-slate-50/50 text-slate-500 text-xs backdrop-blur-sm border-b border-white/50 uppercase tracking-wider">
                                 <th class="p-4 font-medium">ID</th>
                                 <th class="p-4 font-medium">Full Name</th>
                                 <th class="p-4 font-medium">Department</th>
@@ -177,7 +177,7 @@ $specialist_users = $conn->query("SELECT id, username FROM users WHERE role IN (
                                 <th class="p-4 font-medium">Link to login</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-700 text-sm">
+                        <tbody class="divide-y divide-white/50 text-sm">
                             <?php
                             if ($staff_list && $staff_list->num_rows > 0) {
                                 while($row = $staff_list->fetch_assoc()) {
@@ -191,15 +191,15 @@ $specialist_users = $conn->query("SELECT id, username FROM users WHERE role IN (
                                     $linked = !empty($row['linked_username']) ? htmlspecialchars($row['linked_username']) : '—';
                                     $current_uid = isset($row['user_id']) && $row['user_id'] !== null ? (int)$row['user_id'] : '';
 
-                                    echo "<tr class='hover:bg-gray-700/50 transition'>";
-                                    echo "<td class='p-4 text-gray-500'>#" . $row['staff_id'] . "</td>";
-                                    echo "<td class='p-4 font-bold text-white'>" . htmlspecialchars($row['full_name']) . "</td>";
-                                    echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($row['department']) . "</td>";
+                                    echo "<tr class='hover:bg-white/80 transition'>";
+                                    echo "<td class='p-4 text-slate-500'>#" . $row['staff_id'] . "</td>";
+                                    echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</td>";
+                                    echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($row['department']) . "</td>";
                                     echo "<td class='p-4'><span class='px-3 py-1 rounded-full text-xs font-medium border " . $role_badge . "'>" . $row['role'] . "</span></td>";
                                     echo "<td class='p-4'>";
                                     echo "<form method='post' action='link_staff_user.php' class='flex flex-wrap items-center gap-2'>";
                                     echo "<input type='hidden' name='staff_id' value='" . (int)$row['staff_id'] . "'>";
-                                    echo "<select name='user_id' class='bg-gray-900 border border-gray-600 rounded-lg px-2 py-1.5 text-white text-sm focus:border-blue-500 outline-none min-w-[140px]'>";
+                                    echo "<select name='user_id' class='bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-[#0a192f] text-sm focus:border-blue-500 outline-none min-w-[140px]'>";
                                     echo "<option value=''>— None —</option>";
                                     if ($specialist_users && $specialist_users->num_rows > 0) {
                                         $specialist_users->data_seek(0);
@@ -215,7 +215,7 @@ $specialist_users = $conn->query("SELECT id, username FROM users WHERE role IN (
                                     echo "</tr>";
                                 }
                             } else {
-                                echo "<tr><td colspan='5' class='p-8 text-center text-gray-500'>No staff members have been added yet. Use the form above to add your first member.</td></tr>";
+                                echo "<tr><td colspan='5' class='p-8 text-center text-slate-500'>No staff members have been added yet. Use the form above to add your first member.</td></tr>";
                             }
                             ?>
                         </tbody>

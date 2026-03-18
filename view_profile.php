@@ -392,7 +392,7 @@ if ($is_super_admin && $profile_id > 0) {
                                         <th class="p-3 font-medium">Recorded at</th>
                                     </tr>
                                 </thead>
-                                <tbody class="divide-y divide-gray-700">
+                                <tbody class="divide-y divide-white/50">
                                     <?php foreach ($counselling_notes_list as $cn): ?>
                                     <tr class="hover:bg-gray-700/50">
                                         <td class="p-3 text-white font-medium"><?php echo date('M j, Y', strtotime($cn['note_date'])); ?></td>

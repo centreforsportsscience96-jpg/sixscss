@@ -238,7 +238,7 @@ if (!empty($profile['date_of_joining'])) {
             <?php if ($role === 'Coach'): ?>
                 <div class="bg-gray-800 rounded-2xl border border-gray-700 p-6 mb-6">
                     <p class="text-white font-medium"><?php echo htmlspecialchars($display_name); ?></p>
-                    <p class="text-gray-400 text-sm mt-1"><?php echo htmlspecialchars($role_label); ?> — <?php echo $profile['login_type'] === 'coordinator' ? 'Internship Coordinator' : 'Coach / Trainer'; ?></p>
+                    <p class="text-slate-500 text-sm mt-1"><?php echo htmlspecialchars($role_label); ?> — <?php echo $profile['login_type'] === 'coordinator' ? 'Internship Coordinator' : 'Coach / Trainer'; ?></p>
                     <p class="text-gray-400 text-sm mt-2">Email: <?php echo htmlspecialchars($profile['email'] ?? ''); ?></p>
                     <p class="text-gray-500 text-xs mt-4">Profile editing is not available for this account type.</p>
                 </div>

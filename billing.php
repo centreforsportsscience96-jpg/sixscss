@@ -87,34 +87,34 @@ function fmtMoney($n) {
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
 
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
-        <div class="p-6 border-b border-gray-700">
+    <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 hidden md:flex flex-col min-h-0 overflow-hidden">
+        <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span> Centre for Sports Science
             </div>
-            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
+            <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
         </div>
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <?php if ($admin_has_internship_coordinator): ?>
             <a href="internship_coordinator.php" class="block px-4 py-3 text-amber-400 hover:text-amber-300 hover:bg-amber-600/10 rounded-lg border border-amber-500/40 transition">🎓 Internship Coordinator</a>
             <?php endif; ?>
-            <a href="admin_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard Hub</a>
-            <a href="admin_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
-            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
-            <a href="central_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Live Calendar</a>
-            <a href="interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🎓 Interns</a>
+            <a href="admin_dashboard.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏠 Dashboard Hub</a>
+            <a href="admin_attendance.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📋 My Attendance</a>
+            <a href="my_profile.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">👤 My Profile</a>
+            <a href="central_scheduler.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📅 Live Calendar</a>
+            <a href="interns.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🎓 Interns</a>
             <a href="billing.php" class="block px-4 py-3 bg-green-600/20 border border-green-500/50 text-green-400 rounded-lg font-medium transition">💰 Billing</a>
         </nav>
-        <div class="p-4 border-t border-gray-700">
+        <div class="p-4 border-t border-white/50">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
         </div>
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-gray-800 border-b border-gray-700 p-6 flex justify-between items-center">
+        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
             <div>
-                <h1 class="text-2xl font-bold">Billing</h1>
-                <p class="text-gray-400 text-sm mt-1">Revenue from Interns, Athletes, and Visitors (amount paid).</p>
+                <h1 class="text-2xl font-bold text-[#0a192f]">Billing</h1>
+                <p class="text-slate-500 text-sm mt-1">Revenue from Interns, Athletes, and Visitors (amount paid).</p>
             </div>
             <a href="admin_dashboard.php" class="bg-gray-600 hover:bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased0 text-white px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
         </header>
@@ -147,14 +147,14 @@ function fmtMoney($n) {
                 </div>
             </div>
             <div class="mt-8 bg-gray-800 border border-gray-700 p-6 rounded-2xl">
-                <h2 class="text-lg font-bold border-b border-gray-700 pb-2 mb-3">Total Revenue</h2>
+                <h2 class="text-lg font-bold border-b border-white/50 pb-2 mb-3">Total Revenue</h2>
                 <p class="text-2xl font-bold text-white"><?php echo fmtMoney($intern_revenue + $athlete_revenue + $visitor_revenue); ?></p>
             </div>
 
             <!-- Completed Bills -->
             <div class="mt-8 bg-gray-800 border border-gray-700 p-6 rounded-2xl">
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-700 pb-2 mb-3">
-                    <h2 class="text-lg font-bold">Completed Bills</h2>
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/50 pb-2 mb-3">
+                    <h2 class="text-lg font-bold text-[#0a192f]">Completed Bills</h2>
                     <div class="flex flex-wrap items-center gap-3">
                         <label class="flex items-center gap-2 text-sm text-gray-400">
                             <span>Search:</span>
@@ -212,8 +212,8 @@ function fmtMoney($n) {
 
             <!-- Pending Bills -->
             <div class="mt-8 bg-gray-800 border border-gray-700 p-6 rounded-2xl">
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-700 pb-2 mb-3">
-                    <h2 class="text-lg font-bold">Pending Bills</h2>
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/50 pb-2 mb-3">
+                    <h2 class="text-lg font-bold text-[#0a192f]">Pending Bills</h2>
                     <div class="flex flex-wrap items-center gap-3">
                         <label class="flex items-center gap-2 text-sm text-gray-400">
                             <span>Search:</span>
@@ -289,11 +289,11 @@ function fmtMoney($n) {
                     <p id="receiptRegName" class="text-gray-400 text-sm mb-4"></p>
                     <div class="space-y-4">
                         <div>
-                            <label class="block text-sm font-medium text-gray-400 mb-1">Amount (Rs.)</label>
+                            <label class="block text-sm font-medium text-slate-500 mb-1">Amount (Rs.)</label>
                             <input type="text" id="receiptAmount" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white" placeholder="e.g. 500" required>
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-400 mb-1">Payment mode</label>
+                            <label class="block text-sm font-medium text-slate-500 mb-1">Payment mode</label>
                             <select id="receiptPaymentMode" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
                                 <option value="Cash">Cash</option>
                                 <option value="Online payment">Online payment</option>
@@ -304,7 +304,7 @@ function fmtMoney($n) {
                             </select>
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-400 mb-1">UTR / Reference (optional)</label>
+                            <label class="block text-sm font-medium text-slate-500 mb-1">UTR / Reference (optional)</label>
                             <input type="text" id="receiptUtr" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white" placeholder="">
                         </div>
                     </div>

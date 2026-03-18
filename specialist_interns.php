@@ -220,24 +220,24 @@ $conn->close();
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
 
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
-        <div class="p-6 border-b border-gray-700">
+    <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 hidden md:flex flex-col min-h-0 overflow-hidden">
+        <div class="p-6 border-b border-white/50">
             <p class="text-xs text-gray-400">Logged in as: <span class="text-green-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
         </div>
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <?php if ($is_it_access): ?>
-            <a href="it_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 IT Dashboard</a>
+            <a href="it_dashboard.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏠 IT Dashboard</a>
             <a href="it_attendance.php" class="block px-4 py-3 bg-green-600/20 border border-green-500/50 text-green-400 rounded-lg font-medium transition">📋 Attendance</a>
-            <a href="it_interns_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👥 Interns List &amp; Attendance</a>
+            <a href="it_interns_attendance.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">👥 Interns List &amp; Attendance</a>
             <?php else: ?>
-            <a href="specialist_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 My Workspace</a>
-            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
-            <a href="specialist_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
-            <a href="specialist_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 My Schedule</a>
+            <a href="specialist_dashboard.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏠 My Workspace</a>
+            <a href="my_profile.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">👤 My Profile</a>
+            <a href="specialist_attendance.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📋 My Attendance</a>
+            <a href="specialist_scheduler.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📅 My Schedule</a>
             <a href="specialist_interns.php" class="block px-4 py-3 bg-green-600/20 border border-green-500/50 text-green-400 rounded-lg font-medium transition">👥 Interns</a>
             <?php endif; ?>
         </nav>
-        <div class="p-4 border-t border-gray-700">
+        <div class="p-4 border-t border-white/50">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
         </div>
     </aside>
@@ -245,8 +245,8 @@ $conn->close();
     <main class="flex-1 flex flex-col overflow-hidden">
         <header class="bg-gray-800 border-b border-gray-700 p-6 flex flex-wrap justify-between items-center gap-4">
             <div>
-                <h1 class="text-2xl font-bold">Interns</h1>
-                <p class="text-gray-400 text-sm mt-1">Interns list (pre-evaluation) and daily attendance.</p>
+                <h1 class="text-2xl font-bold text-[#0a192f]">Interns</h1>
+                <p class="text-slate-500 text-sm mt-1">Interns list (pre-evaluation) and daily attendance.</p>
             </div>
             <a href="<?php echo $is_it_access ? 'it_attendance.php' : 'specialist_dashboard.php'; ?>" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition"><?php echo $is_it_access ? '← Back to Attendance' : '← Back'; ?></a>
         </header>
@@ -259,11 +259,11 @@ $conn->close();
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
             <div id="tab-interns-list" class="tab-panel hidden">
             <section class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
-                <div class="p-6 border-b border-gray-700">
+                <div class="p-6 border-b border-white/50">
                     <div class="flex flex-wrap items-start justify-between gap-4">
                         <div>
-                            <h2 class="text-lg font-bold">Interns List</h2>
-                            <p class="text-gray-400 text-sm mt-1">Pre-evaluation marks. Use the weekly assessment buttons to open each assessment; green = completed, red = not completed.</p>
+                            <h2 class="text-lg font-bold text-[#0a192f]">Interns List</h2>
+                            <p class="text-slate-500 text-sm mt-1">Pre-evaluation marks. Use the weekly assessment buttons to open each assessment; green = completed, red = not completed.</p>
                         </div>
                         <div class="flex-shrink-0 w-full sm:w-72">
                             <label for="internsSearch" class="sr-only">Search interns</label>
@@ -274,7 +274,7 @@ $conn->close();
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <thead>
-                            <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
+                            <tr class="bg-slate-50/50 text-slate-500 text-xs backdrop-blur-sm border-b border-white/50 uppercase tracking-wider">
                                 <th class="p-4 font-medium w-16">Photo</th>
                                 <th class="p-4 font-medium">Name</th>
                                 <th class="p-4 font-medium">Batch</th>
@@ -283,7 +283,7 @@ $conn->close();
                                 <th class="p-4 font-medium text-right">Action</th>
                             </tr>
                         </thead>
-                        <tbody id="interns-list-tbody" class="divide-y divide-gray-700 text-sm">
+                        <tbody id="interns-list-tbody" class="divide-y divide-white/50 text-sm">
                             <?php
                             foreach ($pre_eval_list as $row):
                                 $has_submission = $row['submitted_at'] !== null;
@@ -352,7 +352,7 @@ $conn->close();
 
             <section class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden mb-6">
                 <div class="p-6 border-b border-gray-700 flex flex-wrap items-center justify-between gap-4">
-                    <h2 class="text-lg font-bold">Attendance</h2>
+                    <h2 class="text-lg font-bold text-[#0a192f]">Attendance</h2>
                     <div class="flex flex-wrap items-center gap-3">
                         <div class="flex items-center gap-2">
                             <label for="date" class="text-gray-400 text-sm">Date</label>
@@ -383,7 +383,7 @@ $conn->close();
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
                             <thead>
-                                <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
+                                <tr class="bg-slate-50/50 text-slate-500 text-xs backdrop-blur-sm border-b border-white/50 uppercase tracking-wider">
                                     <th class="p-4 font-medium">#</th>
                                     <th class="p-4 font-medium w-14">Photo</th>
                                     <th class="p-4 font-medium">Intern Name</th>
@@ -392,7 +392,7 @@ $conn->close();
                                     <th class="p-4 font-medium text-right">Status</th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-gray-700 text-sm">
+                            <tbody class="divide-y divide-white/50 text-sm">
                                 <?php
                                 if (empty($intern_list_batch1)) {
                                     echo "<tr><td colspan='6' class='p-8 text-center text-gray-500'>No interns in Batch 1.</td></tr>";
@@ -412,8 +412,8 @@ $conn->close();
                                         echo "<td class='p-4 text-gray-400'>" . ($i + 1) . "</td>";
                                         echo "<td class='p-4'>" . $si_avatar . "</td>";
                                         echo "<td class='p-4 font-medium text-white'>" . htmlspecialchars($intern['full_name']) . "</td>";
-                                        echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($batch_display) . "</td>";
-                                        echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($batch_code) . "</td>";
+                                        echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($batch_display) . "</td>";
+                                        echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($batch_code) . "</td>";
                                         echo "<td class='p-4 text-right'>";
                                         echo "<button type='button' class='attendance-btn cursor-pointer inline-block min-w-[100px] px-4 py-2 rounded-lg font-medium border transition " . ($is_present ? "bg-green-600/30 border-green-500/50 text-green-400 hover:bg-green-600/50" : "bg-red-600/30 border-red-500/50 text-red-400 hover:bg-red-600/50") . "' data-status='" . ($is_present ? 'present' : 'absent') . "' title='Click to toggle Present / Absent (save with Save Attendance)'>";
                                         echo $is_present ? 'Present' : 'Absent';
@@ -438,7 +438,7 @@ $conn->close();
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
                             <thead>
-                                <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
+                                <tr class="bg-slate-50/50 text-slate-500 text-xs backdrop-blur-sm border-b border-white/50 uppercase tracking-wider">
                                     <th class="p-4 font-medium">#</th>
                                     <th class="p-4 font-medium w-14">Photo</th>
                                     <th class="p-4 font-medium">Intern Name</th>
@@ -447,7 +447,7 @@ $conn->close();
                                     <th class="p-4 font-medium text-right">Status</th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-gray-700 text-sm">
+                            <tbody class="divide-y divide-white/50 text-sm">
                                 <?php
                                 if (empty($intern_list_batch2)) {
                                     echo "<tr><td colspan='6' class='p-8 text-center text-gray-500'>No interns in Batch 2.</td></tr>";
@@ -467,8 +467,8 @@ $conn->close();
                                         echo "<td class='p-4 text-gray-400'>" . ($i + 1) . "</td>";
                                         echo "<td class='p-4'>" . $si_avatar . "</td>";
                                         echo "<td class='p-4 font-medium text-white'>" . htmlspecialchars($intern['full_name']) . "</td>";
-                                        echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($batch_display) . "</td>";
-                                        echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($batch_code) . "</td>";
+                                        echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($batch_display) . "</td>";
+                                        echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($batch_code) . "</td>";
                                         echo "<td class='p-4 text-right'>";
                                         echo "<button type='button' class='attendance-btn cursor-pointer inline-block min-w-[100px] px-4 py-2 rounded-lg font-medium border transition " . ($is_present ? "bg-green-600/30 border-green-500/50 text-green-400 hover:bg-green-600/50" : "bg-red-600/30 border-red-500/50 text-red-400 hover:bg-red-600/50") . "' data-status='" . ($is_present ? 'present' : 'absent') . "' title='Click to toggle Present / Absent (save with Save Attendance)'>";
                                         echo $is_present ? 'Present' : 'Absent';

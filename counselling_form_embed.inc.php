@@ -15,10 +15,10 @@ $embed_label = isset($counselling_submit_label) ? $counselling_submit_label : 'S
         <?php if ($embed_mark_complete): ?><input type="hidden" name="mark_counselling_complete" value="1"><?php endif; ?>
 
         <div class="bg-gray-800 border border-gray-700 rounded-xl p-6">
-            <h3 class="text-lg font-bold border-b border-gray-700 pb-2 mb-4 text-gray-200">Profile &amp; Routing</h3>
+            <h3 class="text-lg font-bold border-b border-white/50 pb-2 mb-4 text-gray-200">Profile &amp; Routing</h3>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                    <label class="block text-sm font-medium text-gray-400 mb-1">Occupation</label>
+                    <label class="block text-sm font-medium text-slate-500 mb-1">Occupation</label>
                     <select id="occupationSelect" name="occupation" onchange="toggleOccupationOther()" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-indigo-500 outline-none">
                         <option value="">Select Occupation</option>
                         <option value="Student">Student</option>
@@ -91,7 +91,7 @@ $embed_label = isset($counselling_submit_label) ? $counselling_submit_label : 'S
         </div>
 
         <div id="packages_section" class="hidden fade-in bg-gray-800 border border-gray-700 rounded-xl p-6">
-            <h3 class="text-lg font-bold border-b border-gray-700 pb-2 mb-4 text-yellow-400">💳 Recommended Package</h3>
+            <h3 class="text-lg font-bold border-b border-white/50 pb-2 mb-4 text-yellow-400">💳 Recommended Package</h3>
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-3" id="packageList">
                 <!-- 1. Physiotherapy Consultation -->
                 <label class="pkg-card physio flex gap-3 p-3 border border-gray-600 rounded-lg hover:border-indigo-500 cursor-pointer has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-900/20"><input type="radio" name="selected_package" value="Physio_Consultation" class="mt-1 w-4 h-4 text-indigo-500 shrink-0"><div class="min-w-0 flex-1"><span class="font-medium text-white">Physiotherapy Consultation</span><span class="text-xs text-gray-400 block">₹1,000 + GST · Single session (Typically 60 min)</span><span class="text-xs text-gray-500 block mt-1">Initial assessment &amp; treatment: Physiotherapy Assessment, Manual Therapy, Electrotherapy, Rehabilitation Exercises, Sports Conditioning / Functional Training, Patient Education &amp; Home Exercise Program.</span></div></label>

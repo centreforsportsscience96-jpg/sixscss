@@ -105,34 +105,34 @@ if ($admin_user_id > 0) {
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
 
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
-        <div class="p-6 border-b border-gray-700">
+    <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 hidden md:flex flex-col min-h-0 overflow-hidden">
+        <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span> Centre for Sports Science
             </div>
-            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
+            <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
         </div>
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <?php if ($admin_has_internship_coordinator): ?>
             <a href="internship_coordinator.php" class="block px-4 py-3 text-amber-400 hover:text-amber-300 hover:bg-amber-600/10 rounded-lg border border-amber-500/40 transition">🎓 Internship Coordinator</a>
             <?php endif; ?>
-            <a href="admin_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard Hub</a>
-            <a href="admin_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
-            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
-            <a href="central_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Live Calendar</a>
+            <a href="admin_dashboard.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏠 Dashboard Hub</a>
+            <a href="admin_attendance.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📋 My Attendance</a>
+            <a href="my_profile.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">👤 My Profile</a>
+            <a href="central_scheduler.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📅 Live Calendar</a>
             <a href="interns.php" class="block px-4 py-3 bg-yellow-600/20 border border-yellow-500/50 text-yellow-400 rounded-lg font-medium transition">🎓 Interns</a>
-            <a href="billing.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">💰 Billing</a>
+            <a href="billing.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">💰 Billing</a>
         </nav>
-        <div class="p-4 border-t border-gray-700">
+        <div class="p-4 border-t border-white/50">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
         </div>
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-gray-800 border-b border-gray-700 p-6 flex justify-between items-center">
+        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
             <div>
-                <h1 class="text-2xl font-bold">Interns</h1>
-                <p class="text-gray-400 text-sm mt-1">All registrations with category <strong>Intern</strong>.</p>
+                <h1 class="text-2xl font-bold text-[#0a192f]">Interns</h1>
+                <p class="text-slate-500 text-sm mt-1">All registrations with category <strong>Intern</strong>.</p>
             </div>
             <a href="admin_dashboard.php" class="bg-gray-600 hover:bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased0 text-white px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
         </header>
@@ -169,9 +169,9 @@ if ($admin_user_id > 0) {
                 <?php endif; ?>
             </div>
 
-            <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
+            <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                 <div class="p-6 border-b border-gray-700 flex flex-wrap items-center justify-between gap-4">
-                    <h2 class="text-lg font-bold">Intern Registrations<?php if ($selected_batch !== null): ?> <span class="text-yellow-400 font-normal">(Batch <?php echo $selected_batch; ?>)</span><?php endif; ?></h2>
+                    <h2 class="text-lg font-bold text-[#0a192f]">Intern Registrations<?php if ($selected_batch !== null): ?> <span class="text-yellow-400 font-normal">(Batch <?php echo $selected_batch; ?>)</span><?php endif; ?></h2>
                     <div class="flex items-center gap-3 flex-wrap">
                         <?php
                         $export_params = [];
@@ -193,7 +193,7 @@ if ($admin_user_id > 0) {
                 <div class="overflow-auto max-h-[calc(100vh-20rem)] border border-gray-700 rounded-xl">
                     <table class="w-full text-left border-collapse min-w-[900px]">
                         <thead class="sticky top-0 bg-gray-800 z-10 shadow-sm">
-                            <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
+                            <tr class="bg-slate-50/50 text-slate-500 text-xs backdrop-blur-sm border-b border-white/50 uppercase tracking-wider">
                                 <th class="p-4 font-medium whitespace-nowrap">Batch</th>
                                 <th class="p-4 font-medium whitespace-nowrap">Batch code</th>
                                 <th class="p-4 font-medium whitespace-nowrap">Name</th>
@@ -207,7 +207,7 @@ if ($admin_user_id > 0) {
                                 <th class="p-4 font-medium whitespace-nowrap">Date Registered</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-700 text-sm">
+                        <tbody class="divide-y divide-white/50 text-sm">
                             <?php
                             if ($interns && $interns->num_rows > 0) {
                                 while ($row = $interns->fetch_assoc()) {
@@ -238,7 +238,7 @@ if ($admin_user_id > 0) {
                                     echo "<td class='p-4 font-mono text-yellow-400'>" . htmlspecialchars($row['batch_code'] ?? '—') . "</td>";
                                     echo "<td class='p-4 font-bold'><a href='view_profile.php?id=" . (int)$row['id'] . "' class='block text-white hover:text-blue-400 transition'>" . $adm_avatar . "</a></td>";
                                     echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($aadhaar_display) . "</td>";
-                                    echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($college) . "<br><span class='text-gray-500 text-xs'>" . htmlspecialchars($course) . "</span></td>";
+                                    echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($college) . "<br><span class='text-gray-500 text-xs'>" . htmlspecialchars($course) . "</span></td>";
                                     echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($row['phone']) . "<br><span class='text-xs'>" . htmlspecialchars($row['email']) . "</span></td>";
                                     echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($amount_paid ?: '—') . "</td>";
                                     echo "<td class='p-4 text-gray-400'>" . $payment . "</td>";

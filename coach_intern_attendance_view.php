@@ -97,17 +97,17 @@ $conn->close();
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
 
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
-        <div class="p-6 border-b border-gray-700">
+    <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 hidden md:flex flex-col min-h-0 overflow-hidden">
+        <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-cyan-500 text-2xl">🏫</span> CSS
             </div>
-            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-cyan-400 font-bold">Coach/College/Company</span></p>
+            <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-cyan-400 font-bold">Coach/College/Company</span></p>
         </div>
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <a href="coach_dashboard.php" class="block px-4 py-3 bg-cyan-600/20 border border-cyan-500/50 text-cyan-400 rounded-lg font-medium transition">🏠 Dashboard</a>
         </nav>
-        <div class="p-4 border-t border-gray-700">
+        <div class="p-4 border-t border-white/50">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
         </div>
     </aside>
@@ -116,15 +116,15 @@ $conn->close();
         <header class="bg-gray-800 border-b border-gray-700 p-4 flex justify-between items-center">
             <div>
                 <h1 class="text-xl font-bold">Attendance – <?php echo htmlspecialchars($intern['full_name']); ?></h1>
-                <p class="text-gray-400 text-sm"><?php echo htmlspecialchars($intern['batch_code'] ?? ''); ?></p>
+                <p class="text-slate-500 text-sm"><?php echo htmlspecialchars($intern['batch_code'] ?? ''); ?></p>
             </div>
             <a href="coach_dashboard.php" class="bg-gray-600 hover:bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased0 text-white px-5 py-2 rounded-lg font-medium transition text-sm">← Dashboard</a>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
-            <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
-                <div class="p-6 border-b border-gray-700">
-                    <h2 class="text-lg font-bold">Attendance records</h2>
+            <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                <div class="p-6 border-b border-white/50">
+                    <h2 class="text-lg font-bold text-[#0a192f]">Attendance records</h2>
                 </div>
                 <div class="overflow-x-auto">
                     <?php if (empty($attendance_list)): ?>
@@ -132,13 +132,13 @@ $conn->close();
                     <?php else: ?>
                     <table class="w-full text-left border-collapse">
                         <thead>
-                            <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
+                            <tr class="bg-slate-50/50 text-slate-500 text-xs backdrop-blur-sm border-b border-white/50 uppercase tracking-wider">
                                 <th class="p-4 font-medium">Date</th>
                                 <th class="p-4 font-medium">Status</th>
                                 <th class="p-4 font-medium">Marked at</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-700 text-sm">
+                        <tbody class="divide-y divide-white/50 text-sm">
                             <?php foreach ($attendance_list as $a): ?>
                             <tr class="hover:bg-gray-700/50 transition">
                                 <td class="p-4 font-medium text-white"><?php echo date('M j, Y', strtotime($a['attendance_date'])); ?></td>

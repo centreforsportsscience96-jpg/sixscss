@@ -82,7 +82,7 @@ if (!$conn->connect_error) {
                 </div>
                 <div class="flex items-center gap-2 mb-6">
                     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-gray-500"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                    <h2 class="text-lg font-bold">Personal Details</h2>
+                    <h2 class="text-lg font-bold text-[#0a192f]">Personal Details</h2>
                 </div>
 
                 <div class="grid grid-cols-1 gap-6">
@@ -205,7 +205,7 @@ if (!$conn->connect_error) {
             <section>
                 <div class="flex items-center gap-2 mb-6">
                     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-gray-500"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
-                    <h2 class="text-lg font-bold">Employment Details</h2>
+                    <h2 class="text-lg font-bold text-[#0a192f]">Employment Details</h2>
                 </div>
 
                 <div class="space-y-6">
@@ -264,7 +264,7 @@ if (!$conn->connect_error) {
                 </div>
                 <div class="flex items-center gap-2 mb-6">
                     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-gray-500"><path d="M15.5 2H8.6c-.4 0-.8.2-1.1.5-.3.3-.5.7-.5 1.1v12.8c0 .4.2.8.5 1.1.3.3.7.5 1.1.5h9.8c.4 0 .8-.2 1.1-.5.3-.3.5-.7.5-1.1V6.5L15.5 2z"/><path d="M3 7.6v12.8c0 .4.2.8.5 1.1.3.3.7.5 1.1.5h9.8"/><path d="M15 2v5h5"/></svg>
-                    <h2 class="text-lg font-bold">Documents Submitted <span class="text-sm font-normal text-gray-500">(Check all that apply)</span></h2>
+                    <h2 class="text-lg font-bold text-[#0a192f]">Documents Submitted <span class="text-sm font-normal text-gray-500">(Check all that apply)</span></h2>
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -303,7 +303,7 @@ if (!$conn->connect_error) {
             <section>
                 <div class="flex items-center gap-2 mb-6">
                     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-gray-500"><path d="M3 22h18"/><path d="M6 18v-7"/><path d="M10 18v-7"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="m2 11 10-9 10 9"/><path d="M6 11h12"/></svg>
-                    <h2 class="text-lg font-bold">Bank Details</h2>
+                    <h2 class="text-lg font-bold text-[#0a192f]">Bank Details</h2>
                 </div>
 
                 <div class="grid grid-cols-1 gap-6">

@@ -137,19 +137,19 @@ $show_form = ($submission === null);
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
 
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
-        <div class="p-6 border-b border-gray-700">
+    <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 hidden md:flex flex-col min-h-0 overflow-hidden">
+        <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span> CSS
             </div>
-            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-yellow-400 font-bold">Intern</span></p>
+            <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-yellow-400 font-bold">Intern</span></p>
         </div>
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="intern_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard</a>
-            <a href="intern_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
-            <a href="intern_internship_program.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Internship Program</a>
+            <a href="intern_dashboard.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏠 Dashboard</a>
+            <a href="intern_attendance.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📋 My Attendance</a>
+            <a href="intern_internship_program.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📅 Internship Program</a>
         </nav>
-        <div class="p-4 border-t border-gray-700">
+        <div class="p-4 border-t border-white/50">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
         </div>
     </aside>
@@ -185,7 +185,7 @@ $show_form = ($submission === null);
             <form id="evaluation_form" method="post" action="intern_pre_evaluation.php" class="space-y-8">
                 <?php foreach ($sections as $sec): ?>
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
-                    <h2 class="text-lg font-bold border-b border-gray-700 pb-2 mb-4"><?php echo htmlspecialchars($sec['title']); ?></h2>
+                    <h2 class="text-lg font-bold border-b border-white/50 pb-2 mb-4"><?php echo htmlspecialchars($sec['title']); ?></h2>
                     <div class="space-y-4">
                         <?php foreach ($sec['questions'] as $num => $q): ?>
                         <div>
@@ -205,7 +205,7 @@ $show_form = ($submission === null);
                 <?php endforeach; ?>
 
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
-                    <h2 class="text-lg font-bold border-b border-gray-700 pb-2 mb-4">SECTION 6: Subjective Type</h2>
+                    <h2 class="text-lg font-bold border-b border-white/50 pb-2 mb-4">SECTION 6: Subjective Type</h2>
                     <div class="space-y-4">
                         <div>
                             <label for="q21_text" class="block text-white font-medium mb-2">21. <?php echo htmlspecialchars($subjective[21]); ?> <span class="text-gray-500 text-sm">(Mandatory)</span></label>
@@ -225,12 +225,12 @@ $show_form = ($submission === null);
             <?php elseif ($submission !== null): ?>
             <div class="mb-6 p-4 bg-green-900/30 border border-green-500/50 rounded-xl">
                 <p class="text-xl font-bold text-green-400">Your score: <?php echo (int)$submission['total_marks']; ?> / 20</p>
-                <p class="text-gray-400 text-sm mt-1">Submitted on <?php echo date('M j, Y g:i A', strtotime($submission['submitted_at'])); ?>. This form cannot be edited.</p>
+                <p class="text-slate-500 text-sm mt-1">Submitted on <?php echo date('M j, Y g:i A', strtotime($submission['submitted_at'])); ?>. This form cannot be edited.</p>
             </div>
             <div class="space-y-6">
                 <?php foreach ($sections as $sec): ?>
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
-                    <h2 class="text-lg font-bold border-b border-gray-700 pb-2 mb-4"><?php echo htmlspecialchars($sec['title']); ?></h2>
+                    <h2 class="text-lg font-bold border-b border-white/50 pb-2 mb-4"><?php echo htmlspecialchars($sec['title']); ?></h2>
                     <dl class="space-y-3">
                         <?php foreach ($sec['questions'] as $num => $q): 
                             $ans = $submission['q' . $num] ?? '';
@@ -249,7 +249,7 @@ $show_form = ($submission === null);
                 </div>
                 <?php endforeach; ?>
                 <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
-                    <h2 class="text-lg font-bold border-b border-gray-700 pb-2 mb-4">SECTION 6: Subjective</h2>
+                    <h2 class="text-lg font-bold border-b border-white/50 pb-2 mb-4">SECTION 6: Subjective</h2>
                     <div class="space-y-4">
                         <div>
                             <p class="text-gray-400 text-sm mb-1">21. <?php echo htmlspecialchars($subjective[21]); ?></p>

@@ -150,30 +150,30 @@ $conn->close();
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
-        <div class="p-6 border-b border-gray-700">
+    <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 hidden md:flex flex-col min-h-0 overflow-hidden">
+        <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-amber-500 text-2xl">⚡</span> CSS
             </div>
-            <p class="text-xs text-gray-400 mt-2">Internship Coordinator</p>
+            <p class="text-xs text-slate-500 mt-2">Internship Coordinator</p>
         </div>
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <a href="internship_coordinator.php" class="block px-4 py-3 rounded-lg transition <?php echo $coord_view === 'interns' ? 'bg-amber-600/20 border border-amber-500/50 text-amber-400 font-medium' : 'text-gray-400 hover:text-white hover:bg-gray-700'; ?>">🎓 Internship Coordinator</a>
             <a href="internship_coordinator.php?view=mentor" class="block px-4 py-3 rounded-lg transition <?php echo $coord_view === 'mentor' ? 'bg-amber-600/20 border border-amber-500/50 text-amber-400 font-medium' : 'text-gray-400 hover:text-white hover:bg-gray-700'; ?>">👥 Mentor Management</a>
-            <a href="batch_link.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🔗 Batch Link</a>
-            <a href="manage_holidays.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Manage Holidays</a>
-            <a href="manage_colleges.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏫 College</a>
-            <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">← Back to Dashboard</a>
+            <a href="batch_link.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🔗 Batch Link</a>
+            <a href="manage_holidays.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📅 Manage Holidays</a>
+            <a href="manage_colleges.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏫 College</a>
+            <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">← Back to Dashboard</a>
         </nav>
-        <div class="p-4 border-t border-gray-700">
+        <div class="p-4 border-t border-white/50">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
         </div>
     </aside>
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-gray-800 border-b border-gray-700 p-6 flex justify-between items-center">
+        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
             <div>
-                <h1 class="text-2xl font-bold">Internship Coordinator</h1>
-                <p class="text-gray-400 text-sm mt-1">Manage interns, track progress, and issue completion certificates.</p>
+                <h1 class="text-2xl font-bold text-[#0a192f]">Internship Coordinator</h1>
+                <p class="text-slate-500 text-sm mt-1">Manage interns, track progress, and issue completion certificates.</p>
             </div>
         </header>
         <div class="px-6 pt-4 flex gap-2 border-b border-gray-700 bg-gray-800/50">
@@ -204,7 +204,7 @@ $conn->close();
                                 <th class="p-3 font-medium text-right">Actions</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-700">
+                        <tbody class="divide-y divide-white/50">
                             <?php
                             function mentor_options($specialists, $selected_id) {
                                 $out = '<option value="">— Select —</option>';
@@ -344,7 +344,7 @@ $conn->close();
                                 <th class="p-3 font-medium text-right">Action</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-700">
+                        <tbody class="divide-y divide-white/50">
                             <?php foreach ($interns as $idx => $i):
                                 $sl = $idx + 1;
                                 $rid = (int)$i['id'];

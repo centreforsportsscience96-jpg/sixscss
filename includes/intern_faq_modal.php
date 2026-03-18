@@ -71,7 +71,7 @@ if (!isset($intern_faq_data)) {
                 <div class="bg-gray-700/50 border border-gray-600 rounded-xl p-4">
                     <p class="text-amber-400 font-semibold text-sm mb-1">Q<?php echo $n; ?></p>
                     <p class="text-white font-medium mb-2"><?php echo htmlspecialchars($q); ?></p>
-                    <p class="text-gray-400 text-sm"><span class="text-gray-500">Ans:</span> <?php echo nl2br(htmlspecialchars($a)); ?></p>
+                    <p class="text-slate-500 text-sm"><span class="text-gray-500">Ans:</span> <?php echo nl2br(htmlspecialchars($a)); ?></p>
                 </div>
                 <?php $n++; endforeach; ?>
             </div>

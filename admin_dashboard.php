@@ -112,37 +112,37 @@ $counsellor_staff_list = $conn->query("
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
 
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
-        <div class="p-6 border-b border-gray-700">
+    <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 hidden md:flex flex-col min-h-0 overflow-hidden">
+        <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span> Centre for Sports Science
             </div>
-            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
+            <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
         </div>
         
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <?php if ($admin_has_internship_coordinator): ?>
             <a href="internship_coordinator.php" class="block px-4 py-3 text-amber-400 hover:text-amber-300 hover:bg-amber-600/10 rounded-lg border border-amber-500/40 transition">🎓 Internship Coordinator</a>
             <?php endif; ?>
-            <a href="admin_dashboard.php" class="block px-4 py-3 bg-blue-600/20 border border-blue-500/50 text-blue-400 rounded-lg font-medium transition">🏠 Dashboard Hub</a>
-            <a href="internal_messages.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📨 Messages &amp; Notifications</a>
-            <a href="admin_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
-            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
-            <a href="central_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Live Calendar</a>
-            <a href="interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🎓 Interns</a>
-            <a href="billing.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">💰 Billing</a>
+            <a href="admin_dashboard.php" class="block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold rounded-lg font-medium transition">🏠 Dashboard Hub</a>
+            <a href="internal_messages.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📨 Messages &amp; Notifications</a>
+            <a href="admin_attendance.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📋 My Attendance</a>
+            <a href="my_profile.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">👤 My Profile</a>
+            <a href="central_scheduler.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📅 Live Calendar</a>
+            <a href="interns.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🎓 Interns</a>
+            <a href="billing.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">💰 Billing</a>
         </nav>
 
-        <div class="p-4 border-t border-gray-700">
+        <div class="p-4 border-t border-white/50">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
         </div>
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden">
         
-        <header class="bg-gray-800 border-b border-gray-700 p-6 flex justify-between items-center">
+        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
             <div>
-                <h1 class="text-2xl font-bold">Front Desk </h1>
+                <h1 class="text-2xl font-bold text-[#0a192f]">Front Desk </h1>
             </div>
             <a href="register.html" target="_blank" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg font-bold shadow-lg transition flex items-center gap-2">
                 <span>+ New Registration</span>
@@ -152,53 +152,53 @@ $counsellor_staff_list = $conn->query("
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
             
             <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-                <div class="bg-gray-800 border border-gray-700 p-6 rounded-2xl shadow-lg flex items-center justify-between">
+                <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
                     <div>
-                        <p class="text-gray-400 text-sm font-medium uppercase tracking-wider">Total Athletes</p>
-                        <p class="text-3xl font-bold text-white mt-1"><?php echo $athlete_count; ?></p>
+                        <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Total Athletes</p>
+                        <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo $athlete_count; ?></p>
                     </div>
                     <div class="w-12 h-12 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-400 text-2xl">🏃</div>
                 </div>
                 
-                <div class="bg-gray-800 border border-gray-700 p-6 rounded-2xl shadow-lg flex items-center justify-between">
+                <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
                     <div>
-                        <p class="text-gray-400 text-sm font-medium uppercase tracking-wider">Total Interns</p>
-                        <p class="text-3xl font-bold text-white mt-1"><?php echo $intern_count; ?></p>
+                        <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Total Interns</p>
+                        <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo $intern_count; ?></p>
                     </div>
                     <div class="w-12 h-12 rounded-full bg-yellow-500/20 flex items-center justify-center text-yellow-400 text-2xl">🎓</div>
                 </div>
 
-                <div class="bg-gray-800 border border-gray-700 p-6 rounded-2xl shadow-lg flex items-center justify-between">
+                <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
                     <div>
-                        <p class="text-gray-400 text-sm font-medium uppercase tracking-wider">Total Visitors</p>
-                        <p class="text-3xl font-bold text-white mt-1"><?php echo $visitor_count; ?></p>
+                        <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Total Visitors</p>
+                        <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo $visitor_count; ?></p>
                     </div>
                     <div class="w-12 h-12 rounded-full bg-green-500/20 flex items-center justify-center text-green-400 text-2xl">👁️</div>
                 </div>
             </div>
 
             <?php if ($intern_count > 0): ?>
-            <div class="bg-gray-800 border border-gray-700 p-6 rounded-2xl shadow-lg mb-8">
-                <h2 class="text-lg font-bold border-b border-gray-700 pb-2 mb-3">🎓 Intern Batches (cap <?php echo $cap_per_batch; ?> per batch)</h2>
-                <p class="text-gray-400 text-sm mb-3">Current batch: <span class="font-bold text-yellow-400"><?php echo $current_batch ? 'Batch ' . $current_batch : '—'; ?></span></p>
+            <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl mb-8">
+                <h2 class="text-lg font-bold border-b border-white/50 pb-2 mb-3">🎓 Intern Batches (cap <?php echo $cap_per_batch; ?> per batch)</h2>
+                <p class="text-slate-500 text-sm mb-3">Current batch: <span class="font-bold text-yellow-400"><?php echo $current_batch ? 'Batch ' . $current_batch : '—'; ?></span></p>
                 <div class="flex flex-wrap gap-3">
                     <?php foreach ($batch_counts as $bn => $cnt): ?>
-                        <span class="px-4 py-2 bg-gray-700 rounded-lg text-sm">Batch <?php echo (int)$bn; ?>: <strong><?php echo (int)$cnt; ?></strong>/<?php echo $cap_per_batch; ?></span>
+                        <span class="px-4 py-2 bg-white/60 border border-white/50 text-[#0a192f] rounded-lg text-sm shadow-sm">Batch <?php echo (int)$bn; ?>: <strong><?php echo (int)$cnt; ?></strong>/<?php echo $cap_per_batch; ?></span>
                     <?php endforeach; ?>
                 </div>
             </div>
             <?php endif; ?>
 
-            <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
-                <div class="p-6 border-b border-gray-700 flex flex-wrap items-center justify-between gap-2">
-                    <h2 class="text-lg font-bold">Recent Walk-ins & Registrations</h2>
-                    <p class="text-xs text-gray-500">1) Use <strong class="text-indigo-400">Assign for counselling</strong> first. 2) After counselling complete, use <strong class="text-green-400">Proceed to pay</strong>. 3) After payment, <strong class="text-amber-400">Send to Department</strong>.</p>
+            <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                <div class="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="text-lg font-bold text-[#0a192f]">Recent Walk-ins & Registrations</h2>
+                    <p class="text-xs text-slate-500">1) Use <strong class="text-indigo-400">Assign for counselling</strong> first. 2) After counselling complete, use <strong class="text-green-400">Proceed to pay</strong>. 3) After payment, <strong class="text-amber-400">Send to Department</strong>.</p>
                 </div>
                 
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <thead>
-                            <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
+                            <tr class="bg-slate-50/50 text-slate-500 text-xs backdrop-blur-sm border-b border-white/50 uppercase tracking-wider">
                                 <th class="p-4 font-medium">Name</th>
                                 <th class="p-4 font-medium">Category</th>
                                 <th class="p-4 font-medium">Purpose/Sport</th>
@@ -210,13 +210,13 @@ $counsellor_staff_list = $conn->query("
                                 <th class="p-4 font-medium text-right">Action</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-700 text-sm">
+                        <tbody class="divide-y divide-white/50 text-sm">
                             <?php
                             if ($recent_regs && $recent_regs->num_rows > 0) {
                                 while($row = $recent_regs->fetch_assoc()) {
                                     
                                     // Set badge colors based on category
-                                    $badge = "bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased0/20 text-gray-300 border-gray-500/50";
+                                    $badge = "bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased0/20 text-slate-600 border-gray-500/50";
                                     if ($row['category'] == 'athlete') $badge = "bg-blue-500/20 text-blue-400 border-blue-500/50";
                                     if ($row['category'] == 'special_athlete') $badge = "bg-purple-500/20 text-purple-400 border-purple-500/50";
                                     if ($row['category'] == 'intern') $badge = "bg-yellow-500/20 text-yellow-400 border-yellow-500/50";
@@ -231,12 +231,12 @@ $counsellor_staff_list = $conn->query("
                                     // Format Category text
                                     $display_category = ucwords(str_replace('_', ' ', $row['category']));
 
-                                    echo "<tr class='hover:bg-gray-700/50 transition' id='row-" . (int)$row['id'] . "'>";
-                                    echo "<td class='p-4 font-bold text-white'>" . htmlspecialchars($row['full_name']) . "</td>";
+                                    echo "<tr class='hover:bg-white/80 transition' id='row-" . (int)$row['id'] . "'>";
+                                    echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</td>";
                                     echo "<td class='p-4'><span class='px-3 py-1 rounded-full text-xs font-medium border " . $badge . "'>" . $display_category . "</span></td>";
-                                    echo "<td class='p-4 text-gray-300'>" . htmlspecialchars($purpose) . "</td>";
-                                    echo "<td class='p-4 text-gray-400'>" . htmlspecialchars($row['phone']) . "</td>";
-                                    echo "<td class='p-4 text-gray-400'>" . date('M j, Y g:i A', strtotime($row['reg_date'])) . "</td>";
+                                    echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($purpose) . "</td>";
+                                    echo "<td class='p-4 text-slate-500'>" . htmlspecialchars($row['phone']) . "</td>";
+                                    echo "<td class='p-4 text-slate-500'>" . date('M j, Y g:i A', strtotime($row['reg_date'])) . "</td>";
 
                                     $pref_date = $row['preferred_date'] ?? null;
                                     $pref_slot = $row['preferred_time_slot'] ?? '';
@@ -247,7 +247,7 @@ $counsellor_staff_list = $conn->query("
                                     } elseif ($pref_slot !== '') {
                                         $day_slot = htmlspecialchars($pref_slot);
                                     }
-                                    echo "<td class='p-4 text-gray-300'>" . $day_slot . "</td>";
+                                    echo "<td class='p-4 text-slate-600'>" . $day_slot . "</td>";
 
                                     $referred_to = $row['referred_to_department'] ?? '';
                                     echo "<td class='p-4'><span class='text-cyan-300 font-medium'>" . htmlspecialchars($referred_to ?: '—') . "</span></td>";
@@ -260,7 +260,7 @@ $counsellor_staff_list = $conn->query("
                                         if (!$has_payment) {
                                             echo "<button type='button' onclick='openPaymentModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition shadow font-medium mr-2'>Proceed to pay</button>";
                                         } else {
-                                            echo "<span class='inline-block bg-gray-600 text-gray-300 px-3 py-2 rounded border border-gray-500 text-xs font-medium mr-2'>Payment completed</span>";
+                                            echo "<span class='inline-block bg-slate-100 text-slate-500 focus:outline-none px-3 py-2 rounded border border-slate-200 text-xs shadow-sm font-medium mr-2'>Payment completed</span>";
                                         }
                                         $allotted_dept = (int)($row['allotted_department_id'] ?? 0);
                                         if ($allotted_dept === 0) {
@@ -273,13 +273,13 @@ $counsellor_staff_list = $conn->query("
                                         } else {
                                             echo "<button type='button' onclick='openCounsellorModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded border border-indigo-600 text-xs transition shadow mr-2'>Assign for counselling</button>";
                                         }
-                                        echo "<button type='button' onclick='openScheduleModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-gray-600 hover:bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased0 text-white px-3 py-2 rounded border border-gray-600 text-xs transition shadow' title='Use after counselling is complete'>Scheduler</button>";
+                                        echo "<button type='button' onclick='openScheduleModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-gray-600 hover:bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased0 text-white px-3 py-2 rounded border border-slate-300 text-xs transition shadow' title='Use after counselling is complete'>Scheduler</button>";
                                     }
                                     echo "</td>";
                                     echo "</tr>";
                                 }
                             } else {
-                                echo "<tr><td colspan='9' class='p-8 text-center text-gray-500'>No walk-ins or registrations (excluding interns). View <a href='interns.php' class='text-yellow-400 hover:underline'>Interns</a> for intern listings.</td></tr>";
+                                echo "<tr><td colspan='9' class='p-8 text-center text-slate-500'>No walk-ins or registrations (excluding interns). View <a href='interns.php' class='text-yellow-400 hover:underline'>Interns</a> for intern listings.</td></tr>";
                             }
                             ?>
                         </tbody>
@@ -291,17 +291,17 @@ $counsellor_staff_list = $conn->query("
 
         <div id="scheduleModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
             <div class="flex min-h-full items-center justify-center p-4">
-                <div class="fixed inset-0 bg-black/60" onclick="closeScheduleModal()"></div>
-                <div class="relative bg-gray-800 border border-gray-600 rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-                    <div class="p-6 border-b border-gray-700">
+                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeScheduleModal()"></div>
+                <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+                    <div class="p-6 border-b border-white/50">
                         <h3 class="text-xl font-bold">Schedule appointment</h3>
-                        <p id="scheduleRegName" class="text-gray-400 text-sm mt-1"></p>
+                        <p id="scheduleRegName" class="text-slate-500 text-sm mt-1"></p>
                         <div id="schedulePackageBadge" class="mt-2 hidden text-xs text-cyan-300 bg-cyan-900/30 border border-cyan-500/50 rounded-lg px-3 py-2"></div>
                     </div>
                     <div class="p-6 space-y-4">
                         <div>
-                            <label class="block text-sm font-medium text-gray-400 mb-2">Select Department</label>
-                            <select id="scheduleDepartment" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:border-blue-500 outline-none">
+                            <label class="block text-sm font-medium text-slate-500 mb-2">Select Department</label>
+                            <select id="scheduleDepartment" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none">
                                 <option value="">— Choose department —</option>
                                 <option value="Specialists">Specialists</option>
                                 <option value="Physiotherapy">Physiotherapy</option>
@@ -312,31 +312,31 @@ $counsellor_staff_list = $conn->query("
                                 <option value="Nutrition">Nutrition</option>
                             </select>
                         </div>
-                        <div id="allocateToDeptSection" class="hidden border-t border-gray-700 pt-4 mt-4">
-                            <p class="text-gray-400 text-sm mb-2">Or send to department queue for HOD to assign to a specialist:</p>
+                        <div id="allocateToDeptSection" class="hidden border-t border-white/50 pt-4 mt-4">
+                            <p class="text-slate-500 text-sm mb-2">Or send to department queue for HOD to assign to a specialist:</p>
                             <button type="button" id="allocateToDeptBtn" class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white transition">Allocate to department only</button>
                         </div>
                         <div id="scheduleDateTimeSection" class="hidden space-y-3">
-                            <label class="block text-sm font-medium text-gray-400 mb-1">Appointment date</label>
-                            <input type="date" id="schedulePreferredDate" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:border-blue-500 outline-none">
-                            <label class="block text-sm font-medium text-gray-400 mb-1">Appointment time</label>
-                            <input type="time" id="schedulePreferredTime" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:border-blue-500 outline-none" step="300">
+                            <label class="block text-sm font-medium text-slate-500 mb-1">Appointment date</label>
+                            <input type="date" id="schedulePreferredDate" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none">
+                            <label class="block text-sm font-medium text-slate-500 mb-1">Appointment time</label>
+                            <input type="time" id="schedulePreferredTime" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" step="300">
                         </div>
                         <div id="inOfficeSection" class="hidden">
-                            <label class="block text-sm font-medium text-gray-400 mb-2">Specialists in office and available for chosen slot (click to select)</label>
-                            <div id="inOfficeList" class="space-y-2 max-h-40 overflow-y-auto rounded-lg border border-gray-600 p-2 bg-gray-900/50"></div>
-                            <p id="inOfficeNone" class="text-gray-500 text-sm mt-2 hidden">No one in office in this department for the chosen date/time, or pick date & time above.</p>
+                            <label class="block text-sm font-medium text-slate-500 mb-2">Specialists in office and available for chosen slot (click to select)</label>
+                            <div id="inOfficeList" class="space-y-2 max-h-40 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 border border-slate-200 shadow-inner"></div>
+                            <p id="inOfficeNone" class="text-slate-500 text-sm mt-2 hidden">No one in office in this department for the chosen date/time, or pick date & time above.</p>
                         </div>
                         <div id="dateTimeSection" class="hidden">
-                            <label class="block text-sm font-medium text-gray-400 mb-2">Date</label>
-                            <input type="date" id="scheduleDate" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:border-blue-500 outline-none mb-3" />
-                            <label class="block text-sm font-medium text-gray-400 mb-2">Time slot</label>
+                            <label class="block text-sm font-medium text-slate-500 mb-2">Date</label>
+                            <input type="date" id="scheduleDate" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none mb-3" />
+                            <label class="block text-sm font-medium text-slate-500 mb-2">Time slot</label>
                             <div id="scheduleSlots" class="flex flex-wrap gap-2"></div>
-                            <p id="slotsNone" class="text-gray-500 text-sm hidden">No slots available. Pick another date.</p>
+                            <p id="slotsNone" class="text-slate-500 text-sm hidden">No slots available. Pick another date.</p>
                         </div>
                     </div>
-                    <div class="p-6 border-t border-gray-700 flex justify-end gap-2">
-                        <button type="button" onclick="closeScheduleModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Cancel</button>
+                    <div class="p-6 border-t border-white/50 flex justify-end gap-2">
+                        <button type="button" onclick="closeScheduleModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
                         <button type="button" id="bookBtn" onclick="bookAppointment()" disabled class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition disabled:opacity-50 disabled:cursor-not-allowed">Book</button>
                     </div>
                 </div>
@@ -345,34 +345,34 @@ $counsellor_staff_list = $conn->query("
 
         <div id="counsellorModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
             <div class="flex min-h-full items-center justify-center p-4">
-                <div class="fixed inset-0 bg-black/60" onclick="closeCounsellorModal()"></div>
-                <div class="relative bg-gray-800 border border-gray-600 rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
-                    <div class="p-6 border-b border-gray-700">
+                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeCounsellorModal()"></div>
+                <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+                    <div class="p-6 border-b border-white/50">
                         <h3 class="text-xl font-bold">Assign for counselling</h3>
-                        <p id="counsellorRegName" class="text-gray-400 text-sm mt-1"></p>
+                        <p id="counsellorRegName" class="text-slate-500 text-sm mt-1"></p>
                     </div>
                     <div class="p-6 space-y-4 overflow-y-auto flex-1">
                         <div>
-                            <label class="block text-sm font-medium text-gray-400 mb-1">Counselling date</label>
-                            <input type="date" id="counsellorDate" class="w-full max-w-xs bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:border-indigo-500 outline-none">
+                            <label class="block text-sm font-medium text-slate-500 mb-1">Counselling date</label>
+                            <input type="date" id="counsellorDate" class="w-full max-w-xs bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-indigo-500 outline-none">
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-400 mb-2">Select specialist (counsellor)</label>
-                            <select id="counsellorStaffId" class="w-full max-w-md bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:border-indigo-500 outline-none">
+                            <label class="block text-sm font-medium text-slate-500 mb-2">Select specialist (counsellor)</label>
+                            <select id="counsellorStaffId" class="w-full max-w-md bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-indigo-500 outline-none">
                                 <option value="">— Choose specialist —</option>
                             </select>
-                            <p id="counsellorListHint" class="text-gray-500 text-xs mt-2">Only specialists marked <strong>In Office</strong> today are listed.</p>
+                            <p id="counsellorListHint" class="text-slate-500 text-xs mt-2">Only specialists marked <strong>In Office</strong> today are listed.</p>
                             <p id="counsellorListNone" class="text-amber-400/90 text-xs mt-2 hidden">No specialists in office today.</p>
                         </div>
                         <div id="counsellorSlotSection" class="hidden">
-                            <label class="block text-sm font-medium text-gray-400 mb-2">Time slot <span class="text-red-400">*</span></label>
-                            <div id="counsellorSlotGrid" class="grid grid-cols-3 gap-3 max-h-56 overflow-y-auto rounded-lg border border-gray-600 p-3 bg-gray-900/50"></div>
-                            <p id="counsellorSlotNone" class="text-gray-500 text-sm mt-2 hidden">No available slots for this date. Past and already booked slots are hidden.</p>
-                            <p class="text-gray-500 text-xs mt-2">30-minute slots, 5-min break. For today, only slots after the current time are shown.</p>
+                            <label class="block text-sm font-medium text-slate-500 mb-2">Time slot <span class="text-red-400">*</span></label>
+                            <div id="counsellorSlotGrid" class="grid grid-cols-3 gap-3 max-h-56 overflow-y-auto rounded-lg border border-slate-300 p-3 bg-slate-50 border border-slate-200 shadow-inner"></div>
+                            <p id="counsellorSlotNone" class="text-slate-500 text-sm mt-2 hidden">No available slots for this date. Past and already booked slots are hidden.</p>
+                            <p class="text-slate-500 text-xs mt-2">30-minute slots, 5-min break. For today, only slots after the current time are shown.</p>
                         </div>
                     </div>
-                    <div class="p-6 border-t border-gray-700 flex justify-end gap-2">
-                        <button type="button" onclick="closeCounsellorModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Cancel</button>
+                    <div class="p-6 border-t border-white/50 flex justify-end gap-2">
+                        <button type="button" onclick="closeCounsellorModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
                         <button type="button" id="assignCounsellorBtn" onclick="assignCounsellor()" class="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 transition disabled:opacity-50 disabled:cursor-not-allowed" disabled>Assign</button>
                     </div>
                 </div>
@@ -381,19 +381,19 @@ $counsellor_staff_list = $conn->query("
 
         <div id="paymentModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
             <div class="flex min-h-full items-center justify-center p-4">
-                <div class="fixed inset-0 bg-black/60" onclick="closePaymentModal()"></div>
-                <div class="relative bg-gray-800 border border-gray-600 rounded-2xl shadow-xl w-full max-w-md">
-                    <div class="p-6 border-b border-gray-700">
+                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closePaymentModal()"></div>
+                <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-md">
+                    <div class="p-6 border-b border-white/50">
                         <h3 class="text-xl font-bold">Complete payment</h3>
-                        <p id="paymentModalRegName" class="text-gray-400 text-sm mt-1"></p>
+                        <p id="paymentModalRegName" class="text-slate-500 text-sm mt-1"></p>
                     </div>
                     <div class="p-6">
-                        <label class="block text-sm font-medium text-gray-400 mb-2">Amount</label>
-                        <input type="text" id="paymentAmount" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:border-green-500 outline-none" placeholder="e.g. 500" inputmode="decimal">
-                        <p class="text-gray-500 text-xs mt-2">Enter amount and click Complete.</p>
+                        <label class="block text-sm font-medium text-slate-500 mb-2">Amount</label>
+                        <input type="text" id="paymentAmount" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm placeholder-gray-500 focus:border-green-500 outline-none" placeholder="e.g. 500" inputmode="decimal">
+                        <p class="text-slate-500 text-xs mt-2">Enter amount and click Complete.</p>
                     </div>
-                    <div class="p-6 border-t border-gray-700 flex justify-end gap-2">
-                        <button type="button" onclick="closePaymentModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Cancel</button>
+                    <div class="p-6 border-t border-white/50 flex justify-end gap-2">
+                        <button type="button" onclick="closePaymentModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
                         <button type="button" id="completePaymentBtn" onclick="submitPayment()" class="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-500 transition">Complete</button>
                     </div>
                 </div>
@@ -402,24 +402,24 @@ $counsellor_staff_list = $conn->query("
 
         <div id="sendToDeptModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
             <div class="flex min-h-full items-center justify-center p-4">
-                <div class="fixed inset-0 bg-black/60" onclick="closeSendToDeptModal()"></div>
-                <div class="relative bg-gray-800 border border-gray-600 rounded-2xl shadow-xl w-full max-w-md">
-                    <div class="p-6 border-b border-gray-700">
+                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeSendToDeptModal()"></div>
+                <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-md">
+                    <div class="p-6 border-b border-white/50">
                         <h3 class="text-xl font-bold">Send to Department</h3>
-                        <p id="sendToDeptRegName" class="text-gray-400 text-sm mt-1"></p>
+                        <p id="sendToDeptRegName" class="text-slate-500 text-sm mt-1"></p>
                     </div>
                     <div class="p-6">
-                        <label class="block text-sm font-medium text-gray-400 mb-2">Select department</label>
-                        <select id="sendToDeptDepartment" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:border-amber-500 outline-none">
+                        <label class="block text-sm font-medium text-slate-500 mb-2">Select department</label>
+                        <select id="sendToDeptDepartment" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-amber-500 outline-none">
                             <option value="">— Choose department —</option>
                             <?php foreach ($dept_options as $d): ?>
                             <option value="<?php echo htmlspecialchars($d['name'], ENT_QUOTES); ?>"><?php echo htmlspecialchars($d['name']); ?></option>
                             <?php endforeach; ?>
                         </select>
-                        <p class="text-gray-500 text-xs mt-2">Athlete will appear in that department's HOD "Allocated to the Department" list.</p>
+                        <p class="text-slate-500 text-xs mt-2">Athlete will appear in that department's HOD "Allocated to the Department" list.</p>
                     </div>
-                    <div class="p-6 border-t border-gray-700 flex justify-end gap-2">
-                        <button type="button" onclick="closeSendToDeptModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Cancel</button>
+                    <div class="p-6 border-t border-white/50 flex justify-end gap-2">
+                        <button type="button" onclick="closeSendToDeptModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
                         <button type="button" id="sendToDeptBtn" onclick="submitSendToDept()" class="px-4 py-2 rounded-lg bg-amber-600 text-white hover:bg-amber-500 transition">Send</button>
                     </div>
                 </div>
@@ -428,20 +428,20 @@ $counsellor_staff_list = $conn->query("
 
         <div id="notesModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
             <div class="flex min-h-full items-center justify-center p-4">
-                <div class="fixed inset-0 bg-black/60" onclick="closeNotesModal()"></div>
-                <div class="relative bg-gray-800 border border-gray-600 rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
-                    <div class="p-6 border-b border-gray-700 flex justify-between items-center">
+                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeNotesModal()"></div>
+                <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+                    <div class="p-6 border-b border-white/50 flex justify-between items-center">
                         <div>
                             <h3 class="text-xl font-bold">Counselling notes</h3>
-                            <p id="notesModalRegName" class="text-gray-400 text-sm mt-1"></p>
+                            <p id="notesModalRegName" class="text-slate-500 text-sm mt-1"></p>
                         </div>
-                        <button type="button" onclick="closeNotesModal()" class="text-gray-400 hover:text-white p-1 rounded">✕</button>
+                        <button type="button" onclick="closeNotesModal()" class="text-slate-500 hover:text-white p-1 rounded">✕</button>
                     </div>
                     <div id="notesModalContent" class="p-6 overflow-y-auto flex-1">
-                        <p class="text-gray-500">Loading…</p>
+                        <p class="text-slate-500">Loading…</p>
                     </div>
-                    <div class="p-4 border-t border-gray-700">
-                        <button type="button" onclick="closeNotesModal()" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Close</button>
+                    <div class="p-4 border-t border-white/50">
+                        <button type="button" onclick="closeNotesModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Close</button>
                     </div>
                 </div>
             </div>
@@ -599,13 +599,13 @@ $counsellor_staff_list = $conn->query("
                     data.specialists.forEach(function(s) {
                         var btn = document.createElement('button');
                         btn.type = 'button';
-                        btn.className = 'block w-full text-left px-3 py-2 rounded-lg border border-gray-600 hover:border-green-500 hover:bg-green-900/20 text-gray-300 hover:text-green-300 transition';
+                        btn.className = 'block w-full text-left px-3 py-2 rounded-lg border border-slate-300 hover:border-green-500 hover:bg-green-900/20 text-slate-600 hover:text-green-300 transition';
                         btn.textContent = s.full_name;
                         btn.dataset.staffId = s.staff_id;
                         btn.dataset.fullName = s.full_name;
                         btn.onclick = function() {
-                            document.querySelectorAll('#inOfficeList button').forEach(function(b) { b.classList.remove('border-green-500', 'bg-green-900/20', 'text-green-300'); b.classList.add('border-gray-600', 'text-gray-300'); });
-                            this.classList.remove('border-gray-600', 'text-gray-300'); this.classList.add('border-green-500', 'bg-green-900/20', 'text-green-300');
+                            document.querySelectorAll('#inOfficeList button').forEach(function(b) { b.classList.remove('border-green-500', 'bg-green-100', 'text-green-800'); b.classList.add('border-slate-300', 'text-slate-600'); });
+                            this.classList.remove('border-slate-300', 'text-slate-600'); this.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
                             scheduleStaffId = parseInt(this.dataset.staffId, 10);
                             scheduleStaffName = this.dataset.fullName;
                             scheduleTime = document.getElementById('schedulePreferredTime').value;
@@ -645,12 +645,12 @@ $counsellor_staff_list = $conn->query("
                     data.slots.forEach(function(slot) {
                         var btn = document.createElement('button');
                         btn.type = 'button';
-                        btn.className = 'px-3 py-2 rounded-lg border border-gray-600 hover:border-blue-500 hover:bg-blue-900/20 text-gray-300 hover:text-blue-300 transition';
+                        btn.className = 'px-3 py-2 rounded-lg border border-slate-300 hover:border-blue-500 hover:bg-blue-900/20 text-slate-600 hover:text-blue-300 transition';
                         btn.textContent = slot.label;
                         btn.dataset.time = slot.time;
                         btn.onclick = function() {
-                            document.querySelectorAll('#scheduleSlots button').forEach(function(b) { b.classList.remove('border-blue-500', 'bg-blue-900/20', 'text-blue-300'); b.classList.add('border-gray-600', 'text-gray-300'); });
-                            this.classList.remove('border-gray-600', 'text-gray-300'); this.classList.add('border-blue-500', 'bg-blue-900/20', 'text-blue-300');
+                            document.querySelectorAll('#scheduleSlots button').forEach(function(b) { b.classList.remove('border-blue-500', 'bg-blue-100', 'text-blue-800'); b.classList.add('border-slate-300', 'text-slate-600'); });
+                            this.classList.remove('border-slate-300', 'text-slate-600'); this.classList.add('border-blue-500', 'bg-blue-100', 'text-blue-800');
                             scheduleTime = this.dataset.time;
                             document.getElementById('bookBtn').disabled = false;
                         };
@@ -742,7 +742,7 @@ $counsellor_staff_list = $conn->query("
             section.classList.add('hidden');
             return;
         }
-        grid.innerHTML = '<p class="text-gray-500 col-span-3 py-4">Loading slots…</p>';
+        grid.innerHTML = '<p class="text-slate-500 col-span-3 py-4">Loading slots…</p>';
         section.classList.remove('hidden');
         noneEl.classList.add('hidden');
         var now = new Date();
@@ -756,17 +756,17 @@ $counsellor_staff_list = $conn->query("
                     data.slots.forEach(function(slot) {
                         var card = document.createElement('button');
                         card.type = 'button';
-                        card.className = 'counsellor-slot-card text-left px-4 py-3 rounded-xl border border-gray-600 bg-gray-800 hover:border-indigo-500 hover:bg-indigo-900/20 text-gray-300 hover:text-white transition flex flex-col gap-1';
+                        card.className = 'counsellor-slot-card text-left px-4 py-3 rounded-xl border border-white/50 bg-white/50 hover:border-indigo-500 hover:bg-indigo-900/20 text-slate-600 hover:text-[#0a192f] transition flex flex-col gap-1';
                         card.dataset.start = slot.start;
                         card.dataset.end = slot.end;
-                        card.innerHTML = '<span class="font-bold text-sm flex items-center justify-between"><span>' + (slot.label || slot.start + ' – ' + slot.end) + '</span><span class="text-gray-500">🕐</span></span><span class="text-xs text-gray-500">30 minutes</span>';
+                        card.innerHTML = '<span class="font-bold text-sm flex items-center justify-between"><span>' + (slot.label || slot.start + ' – ' + slot.end) + '</span><span class="text-slate-500">🕐</span></span><span class="text-xs text-slate-500">30 minutes</span>';
                         card.onclick = function() {
                             document.querySelectorAll('.counsellor-slot-card').forEach(function(c) {
-                                c.classList.remove('border-indigo-500', 'bg-indigo-900/30', 'text-white', 'ring-2', 'ring-indigo-500');
-                                c.classList.add('border-gray-600', 'text-gray-300');
+                                c.classList.remove('border-indigo-500', 'bg-indigo-100', 'text-indigo-800', 'ring-2', 'ring-indigo-500');
+                                c.classList.add('border-slate-300', 'text-slate-600');
                             });
-                            this.classList.remove('border-gray-600', 'text-gray-300');
-                            this.classList.add('border-indigo-500', 'bg-indigo-900/30', 'text-white', 'ring-2', 'ring-indigo-500');
+                            this.classList.remove('border-slate-300', 'text-slate-600');
+                            this.classList.add('border-indigo-500', 'bg-indigo-100', 'text-indigo-800', 'ring-2', 'ring-indigo-500');
                             counsellorSelectedTime = this.dataset.start;
                             document.getElementById('assignCounsellorBtn').disabled = false;
                         };
@@ -904,7 +904,7 @@ $counsellor_staff_list = $conn->query("
     // Notes Modal Functions
     function openNotesModal(regId, regName) {
         document.getElementById('notesModalRegName').textContent = regName || ('Registration #' + regId);
-        document.getElementById('notesModalContent').innerHTML = '<p class="text-gray-500">Loading…</p>';
+        document.getElementById('notesModalContent').innerHTML = '<p class="text-slate-500">Loading…</p>';
         document.getElementById('notesModal').classList.remove('hidden');
         fetch('get_registration_notes.php?registration_id=' + encodeURIComponent(regId))
             .then(function(r) { return r.json(); })
@@ -920,17 +920,17 @@ $counsellor_staff_list = $conn->query("
                 function nl(s) { return esc(s).replace(/\n/g, '<br>'); }
                 var html = '';
                 if (reg) {
-                    html += '<div class="mb-6 p-4 bg-gray-900/50 border border-gray-600 rounded-xl text-sm">';
-                    html += '<div class="font-medium text-gray-400 uppercase tracking-wider mb-2">Registration</div>';
-                    html += '<div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-gray-300">';
-                    if (reg.category) html += '<div><span class="text-gray-500">Category:</span> ' + esc(reg.category) + '</div>';
-                    if (reg.sport_type) html += '<div><span class="text-gray-500">Sport:</span> ' + esc(reg.sport_type) + '</div>';
-                    if (reg.visit_purpose) html += '<div><span class="text-gray-500">Visit purpose:</span> ' + esc(reg.visit_purpose) + '</div>';
+                    html += '<div class="mb-6 p-4 bg-slate-50 border border-slate-200 shadow-inner border border-slate-300 rounded-xl text-sm">';
+                    html += '<div class="font-medium text-slate-500 uppercase tracking-wider mb-2">Registration</div>';
+                    html += '<div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-slate-600">';
+                    if (reg.category) html += '<div><span class="text-slate-500">Category:</span> ' + esc(reg.category) + '</div>';
+                    if (reg.sport_type) html += '<div><span class="text-slate-500">Sport:</span> ' + esc(reg.sport_type) + '</div>';
+                    if (reg.visit_purpose) html += '<div><span class="text-slate-500">Visit purpose:</span> ' + esc(reg.visit_purpose) + '</div>';
                     if (reg.referred_to_department) html += '<div><span class="text-cyan-400">Referred to:</span> ' + esc(reg.referred_to_department) + '</div>';
                     html += '</div></div>';
                 }
                 if (notes.length === 0) {
-                    el.innerHTML = html + '<p class="text-gray-500">No counselling notes yet for this registration.</p>';
+                    el.innerHTML = html + '<p class="text-slate-500">No counselling notes yet for this registration.</p>';
                     return;
                 }
                 html += '<div class="space-y-4">';
@@ -957,13 +957,13 @@ $counsellor_staff_list = $conn->query("
                             v = String(v).trim();
                             if (v === '' || v === '0') return;
                             var label = labels[k] || k;
-                            formBlock += '<div><span class="text-gray-500">' + esc(label) + ':</span> <span class="text-gray-300">' + nl(v) + '</span></div>';
+                            formBlock += '<div><span class="text-slate-500">' + esc(label) + ':</span> <span class="text-slate-600">' + nl(v) + '</span></div>';
                         });
-                        if (fd.bio_tests && fd.bio_tests.length) formBlock += '<div><span class="text-gray-500">Bio tests:</span> <span class="text-gray-300">' + esc(fd.bio_tests.join(', ')) + '</span></div>';
-                        if (fd.psych_params && fd.psych_params.length) formBlock += '<div><span class="text-gray-500">Psychology params:</span> <span class="text-gray-300">' + esc(fd.psych_params.join(', ')) + '</span></div>';
+                        if (fd.bio_tests && fd.bio_tests.length) formBlock += '<div><span class="text-slate-500">Bio tests:</span> <span class="text-slate-600">' + esc(fd.bio_tests.join(', ')) + '</span></div>';
+                        if (fd.psych_params && fd.psych_params.length) formBlock += '<div><span class="text-slate-500">Psychology params:</span> <span class="text-slate-600">' + esc(fd.psych_params.join(', ')) + '</span></div>';
                         formBlock += '</div>';
                     }
-                    html += '<div class="border border-gray-600 rounded-lg p-4 bg-gray-900/50"><div class="flex justify-between text-sm text-gray-400 mb-2"><span>' + dateStr + '</span><span>' + specialist + '</span></div>' + referLine + '<div class="text-gray-300 text-sm">' + (text || '—') + '</div>' + formBlock + '</div>';
+                    html += '<div class="border border-slate-300 rounded-lg p-4 bg-slate-50 border border-slate-200 shadow-inner"><div class="flex justify-between text-sm text-slate-500 mb-2"><span>' + dateStr + '</span><span>' + specialist + '</span></div>' + referLine + '<div class="text-slate-600 text-sm">' + (text || '—') + '</div>' + formBlock + '</div>';
                 });
                 html += '</div>';
                 el.innerHTML = html;
@@ -1002,4 +1002,7 @@ $counsellor_staff_list = $conn->query("
 <?php 
 if (isset($conn)) $conn->close(); 
 ?>
+
+
+
 
