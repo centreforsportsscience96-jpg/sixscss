@@ -55,7 +55,10 @@ $nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 te
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title><?php echo htmlspecialchars($page_title); ?> - I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -63,6 +66,16 @@ $nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 te
         ::-webkit-scrollbar { height: 8px; width: 8px; }
         ::-webkit-scrollbar-track { background: #1e293b; }
         ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    
+        @supports (padding-top: env(safe-area-inset-top)) {
+            body {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+        }
+        * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -76,7 +89,10 @@ $nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 te
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
-    <aside class="w-64 bg-slate-900 border-r border-slate-700 hidden md:flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
+    
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-black/60 z-40 hidden md:hidden"></div>
+<aside id="mobile-sidebar" class="w-64 bg-slate-900 border-r border-slate-700 fixed inset-y-0 left-0 z-50 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out md:flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
         <div class="p-6 border-b border-slate-700">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-blue-400 text-2xl">📨</span> Messages
@@ -126,9 +142,20 @@ $nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 te
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
         <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex-shrink-0">
+
+            <!-- Mobile Menu Button -->
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-gray-400 hover:text-white focus:outline-none">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
+            <div class="flex items-center flex-1">
+
+
             <h1 class="text-2xl font-bold text-white">Messages &amp; Notifications</h1>
             <p class="text-slate-400 text-sm mt-1">Send and receive internal messages by role, department, or user.</p>
-        </header>
+        </div>
+</header>
 
         <div class="flex border-b border-slate-700 bg-slate-800/50">
             <button type="button" id="tabInbox" class="msg-tab px-6 py-3 font-medium transition bg-slate-700 text-white border-b-2 border-blue-500">Inbox</button>
@@ -704,6 +731,31 @@ $nav_active_class = 'block px-4 py-3 bg-blue-600/20 border border-blue-500/50 te
 
         showInbox();
     })();
+    </script>
+
+    <!-- Mobile Sidebar Toggle Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            var mobileSidebar = document.getElementById('mobile-sidebar');
+            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+            
+            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop) {
+                function toggleSidebar() {
+                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                    if (isClosed) {
+                        mobileSidebar.classList.remove('-translate-x-full');
+                        sidebarBackdrop.classList.remove('hidden');
+                    } else {
+                        mobileSidebar.classList.add('-translate-x-full');
+                        sidebarBackdrop.classList.add('hidden');
+                    }
+                }
+                
+                mobileMenuBtn.addEventListener('click', toggleSidebar);
+                sidebarBackdrop.addEventListener('click', toggleSidebar);
+            }
+        });
     </script>
 </body>
 </html>
