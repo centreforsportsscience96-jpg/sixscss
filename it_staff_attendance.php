@@ -94,10 +94,11 @@ $conn->close();
         <div class="flex-1 overflow-y-auto p-6">
             <div class="mb-6 flex flex-wrap items-center gap-4">
                 <label class="text-slate-500 text-sm font-medium">Date</label>
-                <form method="get" class="flex items-center gap-2">
-                    <input type="date" name="date" value="<?php echo htmlspecialchars($date_filter); ?>" class="px-4 py-2 bg-white/60 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                <form method="get" id="itStaffDateForm" class="flex items-center gap-2">
+                    <input type="date" name="date" id="itStaffDateInput" value="<?php echo htmlspecialchars($date_filter); ?>" class="px-4 py-2 bg-white/60 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
                     <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-medium transition">View</button>
                 </form>
+                <a href="export_it_staff_attendance.php?date=<?php echo urlencode($date_filter); ?>" id="itStaffExportExcel" class="inline-flex items-center px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-medium transition shadow-sm">Export Excel</a>
                 <a href="it_staff_attendance.php" class="text-slate-500 hover:text-white text-sm">Reset to today</a>
             </div>
 
@@ -154,7 +155,18 @@ $conn->close();
 
     <script>
 (function() {
-    var dateEl = document.querySelector('form[method="get"] input[name="date"]');
+    var dateEl = document.getElementById('itStaffDateInput');
+    var exportLink = document.getElementById('itStaffExportExcel');
+    if (dateEl && exportLink) {
+        function syncExportHref() {
+            var d = (dateEl.value || '').trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
+                exportLink.href = 'export_it_staff_attendance.php?date=' + encodeURIComponent(d);
+            }
+        }
+        dateEl.addEventListener('change', syncExportHref);
+    }
+    dateEl = dateEl || document.querySelector('form[method="get"] input[name="date"]');
     document.querySelectorAll('.it-staff-status-select').forEach(function(sel) {
         sel.addEventListener('change', function() {
             var userId = sel.getAttribute('data-user-id');

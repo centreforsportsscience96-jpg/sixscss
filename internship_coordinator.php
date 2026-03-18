@@ -347,7 +347,7 @@ $conn->close();
             <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden">
                 <div class="p-4 border-b border-white/50">
                     <h2 class="text-lg font-bold text-white">All Interns</h2>
-                    <p class="text-slate-500 text-sm mt-1">Certificate can be issued after 24 working days (excluding Sundays). Coordinator-declared holidays are part of the 24 days. Certificate is sent by email.</p>
+                    <p class="text-slate-500 text-sm mt-1">Certificate can be issued after 24 working days from each intern&apos;s <strong>registration date</strong> (Sundays excluded). Coordinator-declared holidays count as working days toward the 24. Certificate is sent by email.</p>
                     <div class="mt-3">
                         <label class="sr-only" for="coordInternSearch">Search interns</label>
                         <input type="text" id="coordInternSearch" placeholder="Search by name, email, or phone..." class="bg-slate-50 border border-slate-200 text-white rounded-lg px-3 py-2 text-sm w-72 max-w-full focus:border-amber-500 outline-none placeholder-slate-400">
@@ -370,7 +370,7 @@ $conn->close();
                             <?php foreach ($interns as $idx => $i):
                                 $sl = $idx + 1;
                                 $rid = (int)$i['id'];
-                                $progress = get_intern_progress_excluding_sundays_only($i['program_start_date']);
+                                $progress = get_intern_progress_excluding_sundays_only(get_intern_certificate_period_start_date($i['reg_date'] ?? ''));
                                 $total_days = $progress['total_days'];
                                 $day_display = min($progress['days_elapsed'], $total_days);
                                 $cert_done = !empty($i['certificate_issued']);
@@ -393,9 +393,10 @@ $conn->close();
                                 <td class="p-3 text-[#0a192f]"><?php echo htmlspecialchars($weekly_status); ?></td>
                                 <td class="p-3 text-right">
                                     <?php if ($cert_done): ?>
-                                    <span class="inline-block px-3 py-1 rounded-full text-xs font-medium bg-green-900/50 text-green-400 border border-green-500/50">Certificate Sent</span>
+                                    <a href="internship_certificate_preview.php?registration_id=<?php echo $rid; ?>" class="inline-block px-3 py-2 rounded-lg text-xs font-medium bg-slate-600 hover:bg-slate-500 text-white transition mr-1">View certificate</a>
+                                    <span class="inline-block px-3 py-1 rounded-full text-xs font-medium bg-green-900/50 text-green-400 border border-green-500/50">Sent</span>
                                     <?php elseif ($can_issue): ?>
-                                    <button type="button" class="issue-cert-btn inline-block px-3 py-2 rounded-lg text-xs font-medium bg-amber-600 hover:bg-amber-500 text-gray-900 transition" data-reg-id="<?php echo $rid; ?>" data-name="<?php echo htmlspecialchars($i['full_name']); ?>">Issue Internship Certificate</button>
+                                    <a href="internship_certificate_preview.php?registration_id=<?php echo $rid; ?>" class="inline-block px-3 py-2 rounded-lg text-xs font-medium bg-amber-600 hover:bg-amber-500 text-gray-900 transition">Issue / preview certificate</a>
                                     <?php else: ?>
                                     <span class="inline-block px-3 py-1 rounded-full text-xs font-medium bg-gray-700 text-slate-500 border border-slate-200">In Progress (Day <?php echo $day_display; ?> of <?php echo $total_days; ?>)</span>
                                     <?php endif; ?>
@@ -433,34 +434,6 @@ $conn->close();
                 if (noMatchRow) noMatchRow.classList.toggle('hidden', visible > 0 || q === '');
             });
         }
-        document.querySelectorAll('.issue-cert-btn').forEach(function(btn) {
-            btn.addEventListener('click', function() {
-                var regId = this.getAttribute('data-reg-id');
-                var name = this.getAttribute('data-name');
-                if (!regId || !confirm('Issue internship completion certificate to ' + name + '? An email will be sent to their registered email address.')) return;
-                var el = this;
-                el.disabled = true;
-                el.textContent = 'Sending…';
-                var fd = new FormData();
-                fd.append('registration_id', regId);
-                fetch('issue_certificate.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                    .then(function(r) { return r.json(); })
-                    .then(function(d) {
-                        if (d.ok) {
-                            el.outerHTML = '<span class="inline-block px-3 py-1 rounded-full text-xs font-medium bg-green-900/50 text-green-400 border border-green-500/50">Certificate Sent</span>';
-                        } else {
-                            el.disabled = false;
-                            el.textContent = 'Issue Internship Certificate';
-                            alert(d.message || 'Failed to issue certificate.');
-                        }
-                    })
-                    .catch(function() {
-                        el.disabled = false;
-                        el.textContent = 'Issue Internship Certificate';
-                        alert('Request failed.');
-                    });
-            });
-        });
     })();
     </script>
 

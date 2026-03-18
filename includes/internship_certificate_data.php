@@ -1,0 +1,102 @@
+<?php
+/**
+ * Load / merge internship certificate display data for an intern registration.
+ */
+function internship_cert_ensure_table(mysqli $conn) {
+    $conn->query("CREATE TABLE IF NOT EXISTS internship_certificate_saved (
+        registration_id INT NOT NULL PRIMARY KEY,
+        full_name VARCHAR(255) NULL,
+        date_from VARCHAR(120) NULL,
+        date_to VARCHAR(120) NULL,
+        issued_on VARCHAR(120) NULL,
+        coordinator_name VARCHAR(255) NULL,
+        director_name VARCHAR(255) NULL,
+        m_pre TINYINT(1) NOT NULL DEFAULT 1,
+        m_w1 TINYINT(1) NOT NULL DEFAULT 1,
+        m_w2 TINYINT(1) NOT NULL DEFAULT 1,
+        m_w3 TINYINT(1) NOT NULL DEFAULT 1,
+        m_w4 TINYINT(1) NOT NULL DEFAULT 1,
+        m_final TINYINT(1) NOT NULL DEFAULT 1,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )");
+}
+
+function internship_cert_milestones_from_db(mysqli $conn, $reg_id) {
+    $m = ['m_pre' => false, 'm_w1' => false, 'm_w2' => false, 'm_w3' => false, 'm_w4' => false, 'm_final' => false];
+    $reg_id = (int)$reg_id;
+    $pe = $conn->query("SELECT 1 FROM intern_pre_evaluation WHERE registration_id = " . $reg_id . " LIMIT 1");
+    if ($pe && $pe->num_rows > 0) $m['m_pre'] = true;
+    $tbl = $conn->query("SHOW TABLES LIKE 'specialist_intern_assessments'");
+    if (!$tbl || $tbl->num_rows === 0) return $m;
+    $types = ['weekly_1' => 'm_w1', 'weekly_2' => 'm_w2', 'weekly_3' => 'm_w3', 'weekly_4' => 'm_w4', 'final' => 'm_final'];
+    foreach ($types as $atype => $key) {
+        $st = $conn->prepare("SELECT 1 FROM specialist_intern_assessments WHERE registration_id = ? AND assessment_type = ? AND completed_at IS NOT NULL LIMIT 1");
+        if ($st) {
+            $st->bind_param("is", $reg_id, $atype);
+            $st->execute();
+            if ($st->get_result()->num_rows > 0) $m[$key] = true;
+            $st->close();
+        }
+    }
+    return $m;
+}
+
+function internship_cert_defaults(mysqli $conn, array $intern) {
+    require_once __DIR__ . '/internship_holidays_helper.php';
+    $cert_start = get_intern_certificate_period_start_date($intern['reg_date'] ?? date('Y-m-d'));
+    $prog = get_intern_progress_excluding_sundays_only($cert_start);
+    $from_ts = strtotime($cert_start);
+    $to_ts = strtotime($prog['period_end']);
+    $date_from = $from_ts ? date('F j, Y', $from_ts) : '';
+    $date_to = $to_ts ? date('jS \o\f F, Y', $to_ts) : '';
+    $issued = date('F j, Y');
+    $milestones = internship_cert_milestones_from_db($conn, (int)$intern['id']);
+    return [
+        'full_name' => trim($intern['full_name'] ?? ''),
+        'date_from' => $date_from,
+        'date_to' => $date_to,
+        'issued_on' => $issued,
+        'coordinator_name' => 'Gayatri',
+        'director_name' => 'Antony Chacko',
+        'm_pre' => $milestones['m_pre'],
+        'm_w1' => $milestones['m_w1'],
+        'm_w2' => $milestones['m_w2'],
+        'm_w3' => $milestones['m_w3'],
+        'm_w4' => $milestones['m_w4'],
+        'm_final' => $milestones['m_final'],
+    ];
+}
+
+function internship_cert_load_saved(mysqli $conn, $reg_id) {
+    internship_cert_ensure_table($conn);
+    $reg_id = (int)$reg_id;
+    $r = $conn->query("SELECT * FROM internship_certificate_saved WHERE registration_id = " . $reg_id . " LIMIT 1");
+    if ($r && $row = $r->fetch_assoc()) {
+        return [
+            'full_name' => $row['full_name'] ?? '',
+            'date_from' => $row['date_from'] ?? '',
+            'date_to' => $row['date_to'] ?? '',
+            'issued_on' => $row['issued_on'] ?? '',
+            'coordinator_name' => $row['coordinator_name'] ?? '',
+            'director_name' => $row['director_name'] ?? '',
+            'm_pre' => (int)($row['m_pre'] ?? 0) === 1,
+            'm_w1' => (int)($row['m_w1'] ?? 0) === 1,
+            'm_w2' => (int)($row['m_w2'] ?? 0) === 1,
+            'm_w3' => (int)($row['m_w3'] ?? 0) === 1,
+            'm_w4' => (int)($row['m_w4'] ?? 0) === 1,
+            'm_final' => (int)($row['m_final'] ?? 0) === 1,
+        ];
+    }
+    return null;
+}
+
+function internship_cert_merge(array $defaults, ?array $saved) {
+    if (!$saved) return $defaults;
+    foreach (['full_name', 'date_from', 'date_to', 'issued_on', 'coordinator_name', 'director_name'] as $k) {
+        if (isset($saved[$k]) && $saved[$k] !== '') $defaults[$k] = $saved[$k];
+    }
+    foreach (['m_pre', 'm_w1', 'm_w2', 'm_w3', 'm_w4', 'm_final'] as $k) {
+        $defaults[$k] = !empty($saved[$k]);
+    }
+    return $defaults;
+}

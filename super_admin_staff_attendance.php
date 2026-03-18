@@ -57,6 +57,9 @@ if ($stmt) {
     }
     $stmt->close();
 }
+
+require_once __DIR__ . '/includes/super_admin_staff_out_in_helper.php';
+$out_in_map = super_admin_fetch_out_in_map($conn, $list, $date_filter);
 $conn->close();
 ?>
 <!DOCTYPE html>
@@ -134,10 +137,11 @@ $conn->close();
         <div class="flex-1 overflow-y-auto p-6">
             <div class="mb-6 flex flex-wrap items-center gap-4">
                 <label class="text-slate-500 text-sm font-medium">Date</label>
-                <form method="get" class="flex items-center gap-2">
-                    <input type="date" name="date" value="<?php echo htmlspecialchars($date_filter); ?>" class="px-4 py-2 bg-[#f4f7fb] border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-purple-500">
+                <form method="get" id="saStaffDateForm" class="flex items-center gap-2">
+                    <input type="date" name="date" id="saStaffDateInput" value="<?php echo htmlspecialchars($date_filter); ?>" class="px-4 py-2 bg-[#f4f7fb] border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-purple-500">
                     <button type="submit" class="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-lg font-medium">View</button>
                 </form>
+                <a href="export_super_admin_staff_attendance.php?date=<?php echo urlencode($date_filter); ?>" id="saStaffExportExcel" class="inline-flex items-center px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-medium transition shadow-sm">Export Excel</a>
                 <a href="super_admin_staff_attendance.php" class="text-slate-500 hover:text-white text-sm">Reset to today</a>
             </div>
 
@@ -150,17 +154,25 @@ $conn->close();
                                 <th class="p-3 font-medium">Role</th>
                                 <th class="p-3 font-medium">Date</th>
                                 <th class="p-3 font-medium">Start Time</th>
+                                <th class="p-3 font-medium">Out Office</th>
+                                <th class="p-3 font-medium">In Office</th>
                                 <th class="p-3 font-medium">End Time</th>
                                 <th class="p-3 font-medium">Status</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-700">
-                            <?php foreach ($list as $r): ?>
+                            <?php foreach ($list as $r):
+                                $uid = (int)($r['user_id'] ?? 0);
+                                $oi = $out_in_map[$uid] ?? ['out_office' => '', 'in_office' => '', 'start_of_day' => ''];
+                                $startDisp = super_admin_display_start_time($r, $oi);
+                            ?>
                             <tr class="hover:bg-white/60/30">
                                 <td class="p-3 font-medium text-white"><?php echo htmlspecialchars($r['staff_name'] ?? '—'); ?></td>
                                 <td class="p-3 text-slate-500"><?php echo $r['role'] === 'IT Support' ? 'IT Control' : htmlspecialchars($r['role']); ?></td>
                                 <td class="p-3 text-slate-500"><?php echo date('M j, Y', strtotime($r['attendance_date'])); ?></td>
-                                <td class="p-3 text-slate-500"><?php echo $r['start_ts'] ? date('g:i A', strtotime($r['start_ts'])) : '—'; ?></td>
+                                <td class="p-3 text-slate-500"><?php echo $startDisp !== '' ? htmlspecialchars($startDisp) : '—'; ?></td>
+                                <td class="p-3 text-slate-500"><?php echo $oi['out_office'] !== '' ? htmlspecialchars($oi['out_office']) : '—'; ?></td>
+                                <td class="p-3 text-slate-500"><?php echo $oi['in_office'] !== '' ? htmlspecialchars($oi['in_office']) : '—'; ?></td>
                                 <td class="p-3 text-slate-500"><?php
                                     $end_ts = isset($r['end_ts']) ? trim((string)$r['end_ts']) : '';
                                     if ($end_ts !== '' && strtotime($end_ts) !== false) {
@@ -181,7 +193,7 @@ $conn->close();
                             </tr>
                             <?php endforeach; ?>
                             <?php if (empty($list)): ?>
-                            <tr><td colspan="6" class="p-8 text-center text-slate-500">No attendance records for this date. Records appear when staff mark attendance or after the 9:30 AM cron run.</td></tr>
+                            <tr><td colspan="8" class="p-8 text-center text-slate-500">No attendance records for this date. Records appear when staff mark attendance or after the 9:30 AM cron run.</td></tr>
                             <?php endif; ?>
                         </tbody>
                     </table>
@@ -189,6 +201,21 @@ $conn->close();
             </div>
         </div>
     </main>
+
+    <script>
+    (function() {
+        var dateEl = document.getElementById('saStaffDateInput');
+        var exportLink = document.getElementById('saStaffExportExcel');
+        if (dateEl && exportLink) {
+            dateEl.addEventListener('change', function() {
+                var d = (dateEl.value || '').trim();
+                if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
+                    exportLink.href = 'export_super_admin_staff_attendance.php?date=' + encodeURIComponent(d);
+                }
+            });
+        }
+    })();
+    </script>
 
     <!-- Mobile Sidebar Toggle Script -->
     <script>

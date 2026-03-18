@@ -57,8 +57,8 @@ if (!$intern) {
 }
 
 require_once __DIR__ . '/includes/internship_holidays_helper.php';
-$program_start = get_intern_program_start_date($conn, $intern['batch_code'] ?? null, $intern['reg_date'] ?? date('Y-m-d'));
-$progress = get_intern_progress_excluding_sundays_only($program_start);
+$cert_start = get_intern_certificate_period_start_date($intern['reg_date'] ?? date('Y-m-d'));
+$progress = get_intern_progress_excluding_sundays_only($cert_start);
 if ($progress['days_elapsed'] < $progress['total_days']) {
     $conn->close();
     json_response(['ok' => false, 'message' => 'Certificate can be issued only after 24 working days, excluding Sundays (currently ' . $progress['days_elapsed'] . ' of 24).']);
