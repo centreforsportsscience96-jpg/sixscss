@@ -75,7 +75,8 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
                 padding-left: env(safe-area-inset-left);
                 padding-right: env(safe-area-inset-right);
             }
-    * { -webkit-tap-highlight-color: transparent; }
+        }
+        * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -86,7 +87,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
 
     <!-- Mobile Sidebar Backdrop -->
     <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" id="sidebar">
+    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" >
         <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span> Centre for Sports Science
@@ -141,7 +142,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
                 </svg>
             </button>
-            <div class="flex items-center flex-1">
+            <div class="flex items-center justify-between flex-1">
 
         <div class="flex border-b border-white/50 bg-white/40">
             <button type="button" id="tabInbox" class="msg-tab px-6 py-3 font-medium transition bg-white text-[#005af5] border-b-2 border-blue-500">Inbox</button>

@@ -313,7 +313,8 @@ $conn->close();
                 padding-left: env(safe-area-inset-left);
                 padding-right: env(safe-area-inset-right);
             }
-    * { -webkit-tap-highlight-color: transparent; }
+        }
+        * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -376,7 +377,7 @@ $conn->close();
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
                 </svg>
             </button>
-            <div class="flex items-center flex-1">
+            <div class="flex items-center justify-between flex-1">
             <div>
                 <h1 class="text-2xl font-bold text-[#0a192f]">Clinical Workspace</h1>
                 <p class="text-slate-500 text-sm mt-1">Specialist<?php if ($is_hod): ?> <span class="text-[#005af5] font-medium">(HOD)</span><?php endif; ?><?php if ($can_mentor): ?> · Mentor<?php endif; ?><?php if ($can_counsellor): ?> · Counsellor<?php endif; ?></p>
