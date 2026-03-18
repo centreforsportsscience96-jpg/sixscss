@@ -199,45 +199,28 @@ function formatCategory($cat) {
     <title>Athlete / Visitors – IT Control</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: #e2e8f0; font-family: ui-sans-serif, system-ui, sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
-    
-        @supports (padding-top: env(safe-area-inset-top)) {
-            body {
-                padding-top: env(safe-area-inset-top);
-                padding-bottom: env(safe-area-inset-bottom);
-                padding-left: env(safe-area-inset-left);
-                padding-right: env(safe-area-inset-right);
-            }
-        }
-        * { -webkit-tap-highlight-color: transparent; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <?php $it_nav_active = 'athlete_visitors'; $it_on_dashboard = false; require_once __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex-shrink-0 flex justify-between items-center">
-            <!-- Mobile Menu Button -->
-            <button id="mobile-menu-btn" class="md:hidden flex-shrink-0 mr-2 text-gray-400 hover:text-white focus:outline-none">
+        <header class="bg-transparent px-6 py-4 flex-shrink-0 flex justify-between items-center">
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
                 </svg>
             </button>
-            
             <div>
-                <h1 class="text-2xl font-bold text-white">Athlete / Visitors</h1>
-                <p class="text-slate-400 text-sm mt-1">Registered Athletes, Special Athletes and Visitors with login credentials (Name, Username, Password).</p>
+                <h1 class="text-2xl font-bold text-[#0a192f]">Athlete / Visitors</h1>
+                <p class="text-slate-500 text-sm mt-1">Registered Athletes, Special Athletes and Visitors with login credentials (Name, Username, Password).</p>
             </div>
-            <a href="it_dashboard.php" class="px-4 py-2 bg-slate-600 hover:bg-slate-500 text-white rounded-lg font-medium transition">← Back to IT Dashboard</a>
+            <a href="it_dashboard.php" class="px-4 py-2 bg-slate-600 hover:bg-slate-500 text-[#0a192f] rounded-lg font-medium transition">← Back to IT Dashboard</a>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6">
@@ -255,10 +238,10 @@ function formatCategory($cat) {
             <?php elseif ($resend_msg === 'error'): ?>
                 <div class="mb-4 p-4 bg-red-900/30 border border-red-500/50 text-red-300 rounded-xl">Failed to resend welcome email. Check server mail config.</div>
             <?php endif; ?>
-            <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+            <div class="bg-[#f4f7fb] border border-white/50 rounded-2xl overflow-hidden">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left">
-                        <thead class="bg-slate-700/50 text-slate-300 text-sm uppercase tracking-wider">
+                        <thead class="bg-white/30 text-slate-500 text-sm uppercase tracking-wider">
                             <tr>
                                 <th class="p-4 font-semibold">Name</th>
                                 <th class="p-4 font-semibold">Category</th>
@@ -275,11 +258,11 @@ function formatCategory($cat) {
                             <?php else: ?>
                                 <?php foreach ($rows as $r): ?>
                                     <?php $is_onboarded = !empty($r['user_id']); ?>
-                                    <tr class="hover:bg-slate-700/30">
-                                        <td class="p-4 text-white font-medium"><?php echo htmlspecialchars($r['full_name'] ?? '—'); ?></td>
-                                        <td class="p-4 text-slate-300"><?php echo htmlspecialchars(formatCategory($r['cat'] ?? '')); ?></td>
-                                        <td class="p-4 text-slate-300"><?php echo htmlspecialchars($r['username'] ?? $r['email'] ?? '—'); ?></td>
-                                        <td class="p-4 text-slate-300 font-mono">
+                                    <tr class="hover:bg-white/60/30">
+                                        <td class="p-4 text-[#0a192f] font-medium"><?php echo htmlspecialchars($r['full_name'] ?? '—'); ?></td>
+                                        <td class="p-4 text-slate-500"><?php echo htmlspecialchars(formatCategory($r['cat'] ?? '')); ?></td>
+                                        <td class="p-4 text-slate-500"><?php echo htmlspecialchars($r['username'] ?? $r['email'] ?? '—'); ?></td>
+                                        <td class="p-4 text-slate-500 font-mono">
                                             <?php
                                             $pwd = $r['password_display'] ?? null;
                                             echo ($pwd !== null && $pwd !== '') ? htmlspecialchars($pwd) : '—';
@@ -291,7 +274,7 @@ function formatCategory($cat) {
                                                 <form method="post" action="it_athlete_visitors.php" class="inline ml-2" onsubmit="return confirm('Resend welcome email with login credentials to this person?');">
                                                     <input type="hidden" name="resend" value="1">
                                                     <input type="hidden" name="registration_id" value="<?php echo (int)($r['id'] ?? 0); ?>">
-                                                    <button type="submit" class="px-3 py-1.5 bg-slate-600 hover:bg-slate-500 text-white text-xs font-medium rounded-lg transition">Resend email</button>
+                                                    <button type="submit" class="px-3 py-1.5 bg-slate-600 hover:bg-slate-500 text-[#0a192f] text-xs font-medium rounded-lg transition">Resend email</button>
                                                 </form>
                                             <?php else: ?>
                                                 <form method="post" action="it_athlete_visitors.php" class="inline" onsubmit="return confirm('Onboard this person? A welcome email with login credentials will be sent from info@ilitmysport.com.');">

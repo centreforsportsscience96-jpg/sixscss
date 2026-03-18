@@ -201,20 +201,20 @@ $conn->close();
     <title>Departments - Super Admin | I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: white; font-family: sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     
-        @supports (padding-top: env(safe-area-inset-top)) {
+    @supports (padding-top: env(safe-area-inset-top)) {
             body {
                 padding-top: env(safe-area-inset-top);
                 padding-bottom: env(safe-area-inset-bottom);
                 padding-left: env(safe-area-inset-left);
                 padding-right: env(safe-area-inset-right);
             }
-        }
-        * { -webkit-tap-highlight-color: transparent; }
+    * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -223,51 +223,44 @@ $conn->close();
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
-
-    
     <!-- Mobile Sidebar Backdrop -->
-    <div id="sidebar-backdrop" class="fixed inset-0 bg-black/60 z-40 hidden md:hidden"></div>
-<aside id="mobile-sidebar" class="w-64 bg-gray-800 border-r border-gray-700 fixed inset-y-0 left-0 z-50 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col min-h-0 overflow-hidden">
-        <div class="p-6 border-b border-gray-700">
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
+    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" id="sidebar">
+        <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-purple-500 text-2xl">⚡</span> Super Admin
             </div>
-            <p class="text-xs text-gray-400 mt-2">Centre for Sports Science</p>
+            <p class="text-xs text-slate-500 mt-2">Centre for Sports Science</p>
         </div>
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="super_admin_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard</a>
-            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
-            <a href="central_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Live Calendar</a>
-            <a href="super_admin_interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🎓 Interns</a>
+            <a href="super_admin_dashboard.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏠 Dashboard</a>
+            <a href="my_profile.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">👤 My Profile</a>
+            <a href="central_scheduler.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📅 Live Calendar</a>
+            <a href="super_admin_interns.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🎓 Interns</a>
             <a href="super_admin_departments.php" class="block px-4 py-3 bg-purple-600/20 border border-purple-500/50 text-purple-400 rounded-lg font-medium transition">📁 Departments</a>
-            <a href="super_admin_coach_colleges.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏫 Coach/Colleges</a>
-            <a href="super_admin_branches.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏢 Branches</a>
-            <a href="super_admin_revenue.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">💰 Revenue</a>
+            <a href="super_admin_coach_colleges.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏫 Coach/Colleges</a>
+            <a href="super_admin_branches.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏢 Branches</a>
+            <a href="super_admin_revenue.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">💰 Revenue</a>
         </nav>
-        <div class="p-4 border-t border-gray-700">
+        <div class="p-4 border-t border-white/50">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
         </div>
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-gray-800 border-b border-gray-700 p-6 flex justify-between items-center">
-
-            <!-- Mobile Menu Button -->
-            <button id="mobile-menu-btn" class="md:hidden mr-4 text-gray-400 hover:text-white focus:outline-none">
+<header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
                 </svg>
             </button>
             <div class="flex items-center flex-1">
-
-
             <div>
-                <h1 class="text-2xl font-bold">Departments</h1>
-                <p class="text-gray-400 text-sm mt-1">Create a department, then assign an HOD/Consultant (required). You can then add Specialists. They log in as <strong>Specialist</strong>.</p>
+                <h1 class="text-2xl font-bold text-[#0a192f]">Departments</h1>
+                <p class="text-slate-500 text-sm mt-1">Create a department, then assign an HOD/Consultant (required). You can then add Specialists. They log in as <strong>Specialist</strong>.</p>
             </div>
-            <a href="super_admin_dashboard.php" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
-        </div>
-</header>
+            <a href="super_admin_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
+        </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
             <?php if ($success_msg): ?>
@@ -278,29 +271,29 @@ $conn->close();
             <?php endif; ?>
 
             <!-- Step 1: Create Department -->
-            <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 mb-6">
+            <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6 mb-6">
                 <div class="flex items-center gap-2 mb-1">
                     <span class="flex items-center justify-center w-8 h-8 rounded-full bg-purple-600/30 text-purple-400 text-sm font-bold">1</span>
                     <h2 class="text-lg font-bold text-white">Create Department</h2>
                 </div>
-                <p class="text-gray-400 text-sm mb-4 ml-10">Add a new department. You must then assign an HOD/Consultant for that department; after that you can add Specialists.</p>
+                <p class="text-slate-500 text-sm mb-4 ml-10">Add a new department. You must then assign an HOD/Consultant for that department; after that you can add Specialists.</p>
                 <form method="post" class="flex flex-wrap items-end gap-4 ml-10">
                     <input type="hidden" name="add_department" value="1">
                     <div class="flex-1 min-w-[200px]">
-                        <label class="block text-sm text-gray-400 mb-1">Department name</label>
-                        <input type="text" name="department_name" required maxlength="100" placeholder="e.g. Physiotherapy" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-4 py-2 text-white focus:border-purple-500 outline-none">
+                        <label class="block text-sm text-slate-500 mb-1">Department name</label>
+                        <input type="text" name="department_name" required maxlength="100" placeholder="e.g. Physiotherapy" class="w-full bg-gray-900 border border-slate-200 rounded-lg px-4 py-2 text-white focus:border-purple-500 outline-none">
                     </div>
-                    <button type="submit" class="bg-purple-600 hover:bg-purple-500 text-white font-medium px-5 py-2 rounded-lg transition">Create Department</button>
+                    <button type="submit" class="bg-purple-600 hover:bg-purple-500 text-[#0a192f] font-medium px-5 py-2 rounded-lg transition">Create Department</button>
                 </form>
             </div>
 
             <?php if (empty($dept_list)): ?>
-            <div class="bg-gray-800/50 border border-gray-700 rounded-2xl p-10 text-center text-gray-400">
+            <div class="bg-white/90/50 border border-white/50 rounded-2xl p-10 text-center text-slate-500">
                 <p class="text-lg">No departments yet.</p>
                 <p class="text-sm mt-2">Create a department above. For each department you must add an HOD/Consultant, then you can add Specialists.</p>
             </div>
             <?php else: ?>
-            <p class="text-gray-400 text-sm mb-4">For each department, add an HOD/Consultant (required), then you can add Specialists.</p>
+            <p class="text-slate-500 text-sm mb-4">For each department, add an HOD/Consultant (required), then you can add Specialists.</p>
             <div class="space-y-4">
                 <?php foreach ($dept_list as $dept):
                     $did = (int)$dept['id'];
@@ -308,8 +301,8 @@ $conn->close();
                     $hod = $hod_by_dept[$did] ?? null;
                     $specialists = $specialists_by_dept[$did] ?? [];
                 ?>
-                <div class="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden">
-                    <div class="p-4 flex justify-between items-center border-b border-gray-700/70">
+                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden">
+                    <div class="p-4 flex justify-between items-center border-b border-white/50/70">
                         <h3 class="text-lg font-bold text-white"><?php echo htmlspecialchars($dept['name']); ?></h3>
                         <?php if (!$is_it_support_dept): ?>
                         <form method="post" class="inline" onsubmit="return confirm('Remove this department? HOD and Specialists will be unlinked.');">
@@ -324,16 +317,16 @@ $conn->close();
                     <?php if ($is_it_support_dept): ?>
                         <!-- IT Support department: list IT Support users only; no HOD/Specialist -->
                         <div>
-                            <h4 class="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-3">IT Support users</h4>
-                            <p class="text-gray-500 text-sm mb-3">Users with role <strong>IT Support</strong> created from the Super Admin Dashboard appear here. They log in and access the IT Control dashboard; they are not Specialists.</p>
+                            <h4 class="text-sm font-semibold text-[#0a192f] uppercase tracking-wider mb-3">IT Support users</h4>
+                            <p class="text-slate-500 text-sm mb-3">Users with role <strong>IT Support</strong> created from the Super Admin Dashboard appear here. They log in and access the IT Control dashboard; they are not Specialists.</p>
                             <?php if (empty($it_support_users)): ?>
-                            <p class="text-gray-500 text-sm p-3 bg-gray-900/30 rounded-lg border border-gray-700/50">No IT Support users yet. Create them from the Super Admin Dashboard (Create New User → Role: IT Support).</p>
+                            <p class="text-slate-500 text-sm p-3 bg-gray-900/30 rounded-lg border border-white/50">No IT Support users yet. Create them from the Super Admin Dashboard (Create New User → Role: IT Support).</p>
                             <?php else: ?>
                             <ul class="space-y-2">
                                 <?php foreach ($it_support_users as $u): ?>
-                                <li class="flex items-center justify-between p-3 bg-gray-900/50 rounded-lg border border-gray-700/50 text-sm">
-                                    <span class="text-white font-medium"><?php echo htmlspecialchars($u['username']); ?></span>
-                                    <span class="text-gray-500 text-xs"><?php echo !empty($u['created_at']) ? date('M j, Y', strtotime($u['created_at'])) : ''; ?></span>
+                                <li class="flex items-center justify-between p-3 bg-gray-900/50 rounded-lg border border-white/50 text-sm">
+                                    <span class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($u['username']); ?></span>
+                                    <span class="text-slate-500 text-xs"><?php echo !empty($u['created_at']) ? date('M j, Y', strtotime($u['created_at'])) : ''; ?></span>
                                     <form method="post" class="inline" onsubmit="return confirm('Remove this IT Support user?');">
                                         <input type="hidden" name="delete_dept_user_id" value="<?php echo (int)$u['id']; ?>">
                                         <button type="submit" class="text-red-400 hover:text-red-300 text-xs">Remove</button>
@@ -348,12 +341,12 @@ $conn->close();
                         <div>
                             <div class="flex items-center gap-2 mb-3">
                                 <span class="flex items-center justify-center w-6 h-6 rounded-full bg-amber-600/50 text-amber-300 text-xs font-bold">2</span>
-                                <h4 class="text-sm font-semibold text-gray-300 uppercase tracking-wider">HOD / Consultant <span class="text-amber-400 font-normal normal-case">(required)</span></h4>
+                                <h4 class="text-sm font-semibold text-[#0a192f] uppercase tracking-wider">HOD / Consultant <span class="text-amber-400 font-normal normal-case">(required)</span></h4>
                             </div>
                             <?php if ($hod): ?>
-                            <div class="flex flex-wrap items-center justify-between gap-2 p-3 bg-gray-900/50 rounded-lg border border-gray-700/50">
+                            <div class="flex flex-wrap items-center justify-between gap-2 p-3 bg-gray-900/50 rounded-lg border border-white/50">
                                 <span class="text-green-400 font-medium"><?php echo htmlspecialchars($hod['username']); ?></span>
-                                <span class="text-xs text-gray-500">Logs in as Specialist</span>
+                                <span class="text-xs text-slate-500">Logs in as Specialist</span>
                                 <form method="post" class="inline" onsubmit="return confirm('Remove this HOD?');">
                                     <input type="hidden" name="delete_dept_user_id" value="<?php echo (int)$hod['id']; ?>">
                                     <button type="submit" class="text-red-400 hover:text-red-300 text-sm">Remove</button>
@@ -365,8 +358,8 @@ $conn->close();
                                 <form method="post" class="space-y-3 max-w-md">
                                     <input type="hidden" name="add_hod" value="1">
                                     <input type="hidden" name="department_id" value="<?php echo $did; ?>">
-                                    <input type="text" name="hod_username" required placeholder="Username / email" class="w-full bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:border-purple-500 outline-none">
-                                    <input type="password" name="hod_password" required placeholder="Password" class="w-full bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:border-purple-500 outline-none">
+                                    <input type="text" name="hod_username" required placeholder="Username / email" class="w-full bg-white/90 backdrop-blur-2xl border border-white/50 rounded-lg px-3 py-2 text-white text-sm focus:border-purple-500 outline-none">
+                                    <input type="password" name="hod_password" required placeholder="Password" class="w-full bg-white/90 backdrop-blur-2xl border border-white/50 rounded-lg px-3 py-2 text-white text-sm focus:border-purple-500 outline-none">
                                     <button type="submit" class="bg-green-600 hover:bg-green-500 text-white text-sm font-medium px-4 py-2 rounded-lg transition">Create HOD</button>
                                 </form>
                             </div>
@@ -375,14 +368,14 @@ $conn->close();
                         <!-- Step 3 (optional): Specialists - only when HOD exists -->
                         <div>
                             <div class="flex items-center gap-2 mb-3">
-                                <span class="flex items-center justify-center w-6 h-6 rounded-full bg-gray-600/50 text-gray-300 text-xs font-bold">3</span>
-                                <h4 class="text-sm font-semibold text-gray-300 uppercase tracking-wider">Specialists <span class="text-gray-500 font-normal normal-case">(optional)</span></h4>
+                                <span class="flex items-center justify-center w-6 h-6 rounded-full bg-gray-600/50 text-[#0a192f] text-xs font-bold">3</span>
+                                <h4 class="text-sm font-semibold text-[#0a192f] uppercase tracking-wider">Specialists <span class="text-slate-500 font-normal normal-case">(optional)</span></h4>
                             </div>
                             <?php if ($hod): ?>
                             <?php if (!empty($specialists)): ?>
                             <ul class="space-y-2 mb-3">
                                 <?php foreach ($specialists as $s): ?>
-                                <li class="flex items-center justify-between p-2 bg-gray-900/50 rounded-lg text-sm border border-gray-700/50">
+                                <li class="flex items-center justify-between p-2 bg-gray-900/50 rounded-lg text-sm border border-white/50">
                                     <span class="text-white"><?php echo htmlspecialchars($s['username']); ?></span>
                                     <form method="post" class="inline" onsubmit="return confirm('Remove this Specialist?');">
                                         <input type="hidden" name="delete_dept_user_id" value="<?php echo (int)$s['id']; ?>">
@@ -393,24 +386,24 @@ $conn->close();
                             </ul>
                             <?php endif; ?>
                             <details class="group">
-                                <summary class="cursor-pointer list-none flex items-center gap-2 p-3 bg-gray-900/30 rounded-lg border border-gray-700/50 hover:border-gray-600 text-gray-300 text-sm">
+                                <summary class="cursor-pointer list-none flex items-center gap-2 p-3 bg-gray-900/30 rounded-lg border border-white/50 hover:border-slate-200 text-[#0a192f] text-sm">
                                     <span class="text-purple-400">+</span> Add Specialist (optional)
                                 </summary>
-                                <div class="mt-2 p-4 bg-gray-900/30 rounded-lg border border-gray-700/50">
+                                <div class="mt-2 p-4 bg-gray-900/30 rounded-lg border border-white/50">
                                     <form method="post" class="flex flex-wrap gap-2 max-w-2xl">
                                         <input type="hidden" name="add_specialist" value="1">
                                         <input type="hidden" name="department_id" value="<?php echo $did; ?>">
-                                        <input type="text" name="specialist_username" required placeholder="Specialist username" class="flex-1 min-w-[140px] bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:border-purple-500 outline-none">
-                                        <input type="password" name="specialist_password" required placeholder="Password" class="w-32 bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:border-purple-500 outline-none">
+                                        <input type="text" name="specialist_username" required placeholder="Specialist username" class="flex-1 min-w-[140px] bg-white/90 backdrop-blur-2xl border border-white/50 rounded-lg px-3 py-2 text-white text-sm focus:border-purple-500 outline-none">
+                                        <input type="password" name="specialist_password" required placeholder="Password" class="w-32 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-lg px-3 py-2 text-white text-sm focus:border-purple-500 outline-none">
                                         <button type="submit" class="bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium px-4 py-2 rounded-lg transition">Add Specialist</button>
                                     </form>
                                 </div>
                             </details>
                             <?php if (empty($specialists)): ?>
-                            <p class="text-gray-500 text-xs mt-1">No specialists yet. Use “Add Specialist” above to add one.</p>
+                            <p class="text-slate-500 text-xs mt-1">No specialists yet. Use “Add Specialist” above to add one.</p>
                             <?php endif; ?>
                             <?php else: ?>
-                            <p class="text-gray-500 text-sm p-3 bg-gray-900/30 rounded-lg border border-gray-700/50">Add an HOD/Consultant for this department first, then you can add Specialists.</p>
+                            <p class="text-slate-500 text-sm p-3 bg-gray-900/30 rounded-lg border border-white/50">Add an HOD/Consultant for this department first, then you can add Specialists.</p>
                             <?php endif; ?>
                         </div>
                     <?php endif; ?>

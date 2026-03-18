@@ -90,10 +90,11 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
     <title>Super Admin Dashboard - I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: white; font-family: sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     
         @supports (padding-top: env(safe-area-inset-top)) {
             body {
@@ -112,49 +113,53 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
-
-    
     <!-- Mobile Sidebar Backdrop -->
     <div id="sidebar-backdrop" class="fixed inset-0 bg-black/60 z-40 hidden md:hidden"></div>
-<aside id="mobile-sidebar" class="w-64 bg-gray-800 border-r border-gray-700 fixed inset-y-0 left-0 z-50 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col min-h-0 overflow-hidden">
-        <div class="p-6 border-b border-gray-700">
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
+    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" id="sidebar">
+        <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-purple-500 text-2xl">⚡</span> Super Admin
+                <span class="text-[#005af5] text-2xl">⚡</span> Super Admin
             </div>
-            <p class="text-xs text-gray-400 mt-2">Centre for Sports Science</p>
+            <p class="text-xs text-slate-500 mt-2">Centre for Sports Science</p>
         </div>
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="super_admin_dashboard.php" class="block px-4 py-3 bg-purple-600/20 border border-purple-500/50 text-purple-400 rounded-lg font-medium transition">🏠 Dashboard</a>
-            <a href="super_admin_staff_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 Staff Attendance</a>
-            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
-            <a href="central_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Live Calendar</a>
-            <a href="super_admin_interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🎓 Interns</a>
-            <a href="super_admin_departments.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📁 Departments</a>
-            <a href="super_admin_coach_colleges.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏫 Coach/Colleges</a>
-            <a href="super_admin_branches.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏢 Branches</a>
-            <a href="super_admin_revenue.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">💰 Revenue</a>
+            <a href="super_admin_dashboard.php" class="block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold rounded-lg font-medium transition">🏠 Dashboard</a>
+            <a href="super_admin_staff_attendance.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📋 Staff Attendance</a>
+            <a href="my_profile.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">👤 My Profile</a>
+            <a href="central_scheduler.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📅 Live Calendar</a>
+            <a href="super_admin_interns.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🎓 Interns</a>
+            <a href="super_admin_departments.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📁 Departments</a>
+            <a href="super_admin_coach_colleges.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏫 Coach/Colleges</a>
+            <a href="super_admin_branches.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏢 Branches</a>
+            <a href="super_admin_revenue.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">💰 Revenue</a>
         </nav>
-        <div class="p-4 border-t border-gray-700">
+        <div class="p-4 border-t border-white/50">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
         </div>
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-gray-800 border-b border-gray-700 p-6">
-
+        <header class="bg-transparent z-20 relative p-6">
             <!-- Mobile Menu Button -->
-            <button id="mobile-menu-btn" class="md:hidden mr-4 text-gray-400 hover:text-white focus:outline-none">
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
                 </svg>
             </button>
             <div class="flex items-center flex-1">
-
-
-            <h1 class="text-2xl font-bold">Super Admin Dashboard</h1>
-            <p class="text-gray-400 text-sm mt-1">Create and manage user accounts for Super Admin, IT Support, Admin, Specialist, Intern, and other roles.</p>
-        </div>
-</header>
+                <div>
+                    <h1 class="text-2xl font-bold text-[#0a192f]">Super Admin Dashboard</h1>
+                    <p class="text-slate-500 text-sm mt-1">Create and manage user accounts for Super Admin, IT Support, Admin, Specialist, Intern, and other roles.</p>
+                </div>
+            </div>
+        </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
             <?php if ($success_msg): ?>
@@ -165,31 +170,31 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
             <?php endif; ?>
 
             <?php if ($intern_reg_count > 0 && !empty($batch_counts)): ?>
-            <div class="bg-gray-800 border border-gray-700 p-6 rounded-2xl shadow-lg mb-8">
-                <h2 class="text-lg font-bold border-b border-gray-700 pb-2 mb-3">🎓 Intern Batches (cap <?php echo $cap_per_batch; ?> per batch)</h2>
-                <p class="text-gray-400 text-sm mb-3">Total intern registrations: <strong class="text-yellow-400"><?php echo (int)$intern_reg_count; ?></strong>. Current batch: <strong class="text-yellow-400"><?php echo $current_batch ? 'Batch ' . $current_batch : '—'; ?></strong></p>
+            <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl mb-8">
+                <h2 class="text-lg font-bold border-b border-white/50 pb-2 mb-3">🎓 Intern Batches (cap <?php echo $cap_per_batch; ?> per batch)</h2>
+                <p class="text-slate-500 text-sm mb-3">Total intern registrations: <strong class="text-[#005af5]"><?php echo (int)$intern_reg_count; ?></strong>. Current batch: <strong class="text-[#005af5]"><?php echo $current_batch ? 'Batch ' . $current_batch : '—'; ?></strong></p>
                 <div class="flex flex-wrap gap-3">
                     <?php foreach ($batch_counts as $bn => $cnt): ?>
-                        <span class="px-4 py-2 bg-gray-700 rounded-lg text-sm">Batch <?php echo (int)$bn; ?>: <strong><?php echo (int)$cnt; ?></strong>/<?php echo $cap_per_batch; ?></span>
+                        <span class="px-4 py-2 bg-white/60 border border-white/50 text-[#0a192f] rounded-lg text-sm shadow-sm">Batch <?php echo (int)$bn; ?>: <strong><?php echo (int)$cnt; ?></strong>/<?php echo $cap_per_batch; ?></span>
                     <?php endforeach; ?>
                 </div>
             </div>
             <?php endif; ?>
 
-            <div class="bg-gray-800 border border-gray-700 p-6 rounded-2xl shadow-lg mb-8">
-                <h2 class="text-lg font-bold mb-4 border-b border-gray-700 pb-2">➕ Create New User</h2>
+            <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl mb-8">
+                <h2 class="text-lg font-bold mb-4 border-b border-white/50 pb-2">➕ Create New User</h2>
                 <form method="POST" action="super_admin_dashboard.php" class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
                     <div>
-                        <label class="block text-sm font-medium text-gray-400 mb-1">Username / Login ID</label>
-                        <input required type="text" name="new_username" class="w-full bg-gray-900 border border-gray-600 rounded-lg p-3 text-white focus:border-purple-500 outline-none" placeholder="e.g. admin1">
+                        <label class="block text-sm font-medium text-slate-500 mb-1">Username / Login ID</label>
+                        <input required type="text" name="new_username" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-3 text-[#0a192f] focus:border-[#005af5] focus:ring-2 focus:ring-blue-500/10 outline-none" placeholder="e.g. admin1">
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-400 mb-1">Password</label>
-                        <input required type="password" name="new_password" class="w-full bg-gray-900 border border-gray-600 rounded-lg p-3 text-white focus:border-purple-500 outline-none" placeholder="••••••••">
+                        <label class="block text-sm font-medium text-slate-500 mb-1">Password</label>
+                        <input required type="password" name="new_password" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-3 text-[#0a192f] focus:border-[#005af5] focus:ring-2 focus:ring-blue-500/10 outline-none" placeholder="••••••••">
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-400 mb-1">Role</label>
-                        <select required name="new_role" class="w-full bg-gray-900 border border-gray-600 rounded-lg p-3 text-white focus:border-purple-500 outline-none">
+                        <label class="block text-sm font-medium text-slate-500 mb-1">Role</label>
+                        <select required name="new_role" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-3 text-[#0a192f] focus:border-[#005af5] focus:ring-2 focus:ring-blue-500/10 outline-none">
                             <option value="">Select Role</option>
                             <option value="Super Admin">Super Admin</option>
                             <option value="IT Support">IT Support</option>
@@ -201,41 +206,41 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                         </select>
                     </div>
                     <div>
-                        <button type="submit" name="create_user" class="w-full bg-purple-600 hover:bg-purple-500 text-white font-bold py-3 rounded-lg transition">Create User</button>
+                        <button type="submit" name="create_user" class="w-full bg-[#005af5] hover:bg-blue-700 text-white font-bold py-3 rounded-lg transition">Create User</button>
                     </div>
                 </form>
             </div>
 
-            <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
-                <div class="p-6 border-b border-gray-700">
-                    <h2 class="text-lg font-bold">Existing Users</h2>
+            <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                <div class="p-6 border-b border-white/50">
+                    <h2 class="text-lg font-bold text-[#0a192f]">Existing Users</h2>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <thead>
-                            <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
+                            <tr class="bg-slate-50/50 text-slate-500 text-xs backdrop-blur-sm border-b border-white/50 uppercase tracking-wider">
                                 <th class="p-4 font-medium">Username</th>
                                 <th class="p-4 font-medium">Role</th>
                                 <th class="p-4 font-medium">Created</th>
                                 <th class="p-4 font-medium text-right">Action</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-700 text-sm">
+                        <tbody class="divide-y divide-white/50 text-sm">
                             <?php
                             if ($users_list && $users_list->num_rows > 0) {
                                 while ($row = $users_list->fetch_assoc()) {
-                                    $role_badge = "bg-gray-500/20 text-gray-400";
-                                    if ($row['role'] == 'Super Admin') $role_badge = "bg-purple-500/20 text-purple-400";
+                                    $role_badge = "bg-gray-500/20 text-slate-500";
+                                    if ($row['role'] == 'Super Admin') $role_badge = "bg-[#005af5]/10 text-[#005af5]";
                                     if ($row['role'] == 'IT Support') $role_badge = "bg-slate-500/20 text-slate-300";
                                     if ($row['role'] == 'Admin') $role_badge = "bg-blue-500/20 text-blue-400";
                                     if ($row['role'] == 'Specialist') $role_badge = "bg-green-500/20 text-green-400";
-                                    if ($row['role'] == 'Interns') $role_badge = "bg-yellow-500/20 text-yellow-400";
-                                    if ($row['role'] == 'Athlete') $role_badge = "bg-orange-500/20 text-orange-400";
+                                    if ($row['role'] == 'Interns') $role_badge = "bg-[#005af5]/10 text-[#005af5]";
+                                    if ($row['role'] == 'Athlete') $role_badge = "bg-[#005af5]/10 text-[#005af5]";
                                     if ($row['role'] == 'Coach') $role_badge = "bg-cyan-500/20 text-cyan-400";
-                                    echo "<tr class='hover:bg-gray-700/50 transition'>";
-                                    echo "<td class='p-4 font-medium text-white'>" . htmlspecialchars($row['username']) . "</td>";
+                                    echo "<tr class='hover:bg-white/80 transition'>";
+                                    echo "<td class='p-4 font-medium text-[#0a192f]'>" . htmlspecialchars($row['username']) . "</td>";
                                     echo "<td class='p-4'><span class='px-3 py-1 rounded-full text-xs font-medium " . $role_badge . "'>" . htmlspecialchars($row['role']) . "</span></td>";
-                                    echo "<td class='p-4 text-gray-400'>" . date('M j, Y', strtotime($row['created_at'])) . "</td>";
+                                    echo "<td class='p-4 text-slate-500'>" . date('M j, Y', strtotime($row['created_at'])) . "</td>";
                                     echo "<td class='p-4 text-right'>";
                                     echo "<form method='POST' class='inline' onsubmit=\"return confirm('Remove this user?');\">";
                                     echo "<input type='hidden' name='delete_user_id' value='" . (int)$row['id'] . "'>";
@@ -245,7 +250,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                                     echo "</tr>";
                                 }
                             } else {
-                                echo "<tr><td colspan='4' class='p-8 text-center text-gray-500'>No users created yet. Use the form above to add the first user.</td></tr>";
+                                echo "<tr><td colspan='4' class='p-8 text-center text-slate-500'>No users created yet. Use the form above to add the first user.</td></tr>";
                             }
                             ?>
                         </tbody>
@@ -284,4 +289,5 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
 </body>
 </html>
 <?php if (isset($conn)) $conn->close(); ?>
+
 

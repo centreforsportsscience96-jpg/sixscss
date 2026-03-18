@@ -72,20 +72,20 @@ function fmtMoney($n) {
     <title>Billing - Front Desk | I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: white; font-family: sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     
-        @supports (padding-top: env(safe-area-inset-top)) {
+    @supports (padding-top: env(safe-area-inset-top)) {
             body {
                 padding-top: env(safe-area-inset-top);
                 padding-bottom: env(safe-area-inset-bottom);
                 padding-left: env(safe-area-inset-left);
                 padding-right: env(safe-area-inset-right);
             }
-        }
-        * { -webkit-tap-highlight-color: transparent; }
+    * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -94,102 +94,90 @@ function fmtMoney($n) {
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
-    
     <!-- Mobile Sidebar Backdrop -->
-    <div id="sidebar-backdrop" class="fixed inset-0 bg-black/60 z-40 hidden md:hidden"></div>
-<aside id="mobile-sidebar" class="w-64 bg-gray-800 border-r border-gray-700 fixed inset-y-0 left-0 z-50 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col min-h-0 overflow-hidden">
-        <div class="p-6 border-b border-gray-700">
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
+    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" id="sidebar">
+        <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span> Centre for Sports Science
             </div>
-            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
+            <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
         </div>
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <?php if ($admin_has_internship_coordinator): ?>
             <a href="internship_coordinator.php" class="block px-4 py-3 text-amber-400 hover:text-amber-300 hover:bg-amber-600/10 rounded-lg border border-amber-500/40 transition">🎓 Internship Coordinator</a>
             <?php endif; ?>
-            <a href="admin_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard Hub</a>
-            <a href="admin_attendance.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📋 My Attendance</a>
-            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
-            <a href="central_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Live Calendar</a>
-            <a href="interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🎓 Interns</a>
-            <a href="billing.php" class="block px-4 py-3 bg-green-600/20 border border-green-500/50 text-green-400 rounded-lg font-medium transition">💰 Billing</a>
+            <a href="admin_dashboard.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏠 Dashboard Hub</a>
+            <a href="admin_attendance.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📋 My Attendance</a>
+            <a href="my_profile.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">👤 My Profile</a>
+            <a href="central_scheduler.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📅 Live Calendar</a>
+            <a href="interns.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🎓 Interns</a>
+            <a href="billing.php" class="block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold rounded-lg transition">💰 Billing</a>
         </nav>
-        <div class="p-4 border-t border-gray-700">
+        <div class="p-4 border-t border-white/50">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
         </div>
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-gray-800 border-b border-gray-700 p-6 flex justify-between items-center">
-
-            <!-- Mobile Menu Button -->
-            <button id="mobile-menu-btn" class="md:hidden mr-4 text-gray-400 hover:text-white focus:outline-none">
+<header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
                 </svg>
             </button>
             <div class="flex items-center flex-1">
-
-
             <div>
-                <h1 class="text-2xl font-bold">Billing</h1>
-                <p class="text-gray-400 text-sm mt-1">Revenue from Interns, Athletes, and Visitors (amount paid).</p>
+                <h1 class="text-2xl font-bold text-[#0a192f]">Billing</h1>
+                <p class="text-slate-500 text-sm mt-1">Revenue from Interns, Athletes, and Visitors (amount paid).</p>
             </div>
-            <a href="admin_dashboard.php" class="bg-gray-600 hover:bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased0 text-white px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
-        </div>
-</header>
+            <a href="admin_dashboard.php" class="bg-white hover:bg-slate-50 text-[#0a192f] border border-slate-200 shadow-sm px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
+        </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
             <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div class="bg-gray-800 border border-gray-700 p-6 rounded-2xl shadow-lg flex items-center justify-between">
+                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 p-6 rounded-2xl shadow-lg flex items-center justify-between">
                     <div>
-                        <p class="text-gray-400 text-sm font-medium uppercase tracking-wider">Revenue from Interns</p>
+                        <p class="text-slate-500 text-sm font-medium uppercase tracking-wider">Revenue from Interns</p>
                         <p class="text-3xl font-bold text-yellow-400 mt-1"><?php echo fmtMoney($intern_revenue); ?></p>
-                        <p class="text-gray-500 text-xs mt-1">Amount paid by Interns</p>
+                        <p class="text-slate-500 text-xs mt-1">Amount paid by Interns</p>
                     </div>
                     <div class="w-12 h-12 rounded-full bg-yellow-500/20 flex items-center justify-center text-yellow-400 text-2xl">🎓</div>
                 </div>
-                <div class="bg-gray-800 border border-gray-700 p-6 rounded-2xl shadow-lg flex items-center justify-between">
+                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 p-6 rounded-2xl shadow-lg flex items-center justify-between">
                     <div>
-                        <p class="text-gray-400 text-sm font-medium uppercase tracking-wider">Revenue from Athletes</p>
+                        <p class="text-slate-500 text-sm font-medium uppercase tracking-wider">Revenue from Athletes</p>
                         <p class="text-3xl font-bold text-blue-400 mt-1"><?php echo fmtMoney($athlete_revenue); ?></p>
-                        <p class="text-gray-500 text-xs mt-1">Amount paid by Athletes</p>
+                        <p class="text-slate-500 text-xs mt-1">Amount paid by Athletes</p>
                     </div>
                     <div class="w-12 h-12 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-400 text-2xl">🏃</div>
                 </div>
-                <div class="bg-gray-800 border border-gray-700 p-6 rounded-2xl shadow-lg flex items-center justify-between">
+                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 p-6 rounded-2xl shadow-lg flex items-center justify-between">
                     <div>
-                        <p class="text-gray-400 text-sm font-medium uppercase tracking-wider">Revenue from Visitors</p>
+                        <p class="text-slate-500 text-sm font-medium uppercase tracking-wider">Revenue from Visitors</p>
                         <p class="text-3xl font-bold text-green-400 mt-1"><?php echo fmtMoney($visitor_revenue); ?></p>
-                        <p class="text-gray-500 text-xs mt-1">Amount paid by Visitors</p>
+                        <p class="text-slate-500 text-xs mt-1">Amount paid by Visitors</p>
                     </div>
                     <div class="w-12 h-12 rounded-full bg-green-500/20 flex items-center justify-center text-green-400 text-2xl">👁️</div>
                 </div>
             </div>
-            <div class="mt-8 bg-gray-800 border border-gray-700 p-6 rounded-2xl">
-                <h2 class="text-lg font-bold border-b border-gray-700 pb-2 mb-3">Total Revenue</h2>
-                <p class="text-2xl font-bold text-white"><?php echo fmtMoney($intern_revenue + $athlete_revenue + $visitor_revenue); ?></p>
+            <div class="mt-8 bg-white/90 backdrop-blur-2xl border border-white/50 p-6 rounded-2xl">
+                <h2 class="text-lg font-bold border-b border-white/50 pb-2 mb-3">Total Revenue</h2>
+                <p class="text-2xl font-bold text-[#0a192f]"><?php echo fmtMoney($intern_revenue + $athlete_revenue + $visitor_revenue); ?></p>
             </div>
 
             <!-- Completed Bills -->
-            <div class="mt-8 bg-gray-800 border border-gray-700 p-6 rounded-2xl">
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-700 pb-2 mb-3">
-                    <h2 class="text-lg font-bold">Completed Bills</h2>
+            <div class="mt-8 bg-white/90 backdrop-blur-2xl border border-white/50 p-6 rounded-2xl">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/50 pb-2 mb-3">
+                    <h2 class="text-lg font-bold text-[#0a192f]">Completed Bills</h2>
                     <div class="flex flex-wrap items-center gap-3">
-                        <label class="flex items-center gap-2 text-sm text-gray-400">
+                        <label class="flex items-center gap-2 text-sm text-slate-500">
                             <span>Search:</span>
-                            <input type="text" id="searchCompleted" placeholder="Name, category, amount..." class="bg-gray-700 border border-gray-600 text-white rounded-lg px-3 py-2 text-sm w-48 focus:border-green-500 outline-none placeholder-gray-500">
+                            <input type="text" id="searchCompleted" placeholder="Name, category, amount..." class="bg-slate-50 border border-slate-300 text-[#0a192f] rounded-lg px-3 py-2 text-sm w-48 focus:border-[#005af5] outline-none placeholder-slate-400">
                         </label>
-                        <label class="flex items-center gap-2 text-sm text-gray-400">
+                        <label class="flex items-center gap-2 text-sm text-slate-500">
                             <span>Filter:</span>
-                            <select id="filterCompleted" class="bg-gray-700 border border-gray-600 text-white rounded-lg px-3 py-2 text-sm focus:border-green-500 outline-none">
+                            <select id="filterCompleted" class="bg-slate-50 border border-slate-300 text-[#0a192f] rounded-lg px-3 py-2 text-sm focus:border-[#005af5] outline-none">
                                 <option value="">All</option>
                                 <option value="intern">Interns</option>
                                 <option value="athlete">Athletes</option>
@@ -198,10 +186,10 @@ function fmtMoney($n) {
                         </label>
                     </div>
                 </div>
-                <div class="overflow-x-auto overflow-y-auto max-h-[320px] border border-gray-700/50 rounded-lg">
+                <div class="overflow-x-auto overflow-y-auto max-h-[320px] border border-white/50 rounded-lg">
                     <table class="w-full text-left">
-                        <thead class="sticky top-0 bg-gray-800 z-10">
-                            <tr class="text-gray-400 text-sm border-b border-gray-700">
+                        <thead class="sticky top-0 bg-white/90 backdrop-blur-sm z-10">
+                            <tr class="text-slate-500 text-sm border-b border-white/50">
                                 <th class="pb-3 pr-4">Name</th>
                                 <th class="pb-3 pr-4">Category</th>
                                 <th class="pb-3 pr-4">Amount paid</th>
@@ -212,9 +200,9 @@ function fmtMoney($n) {
                         <tbody>
                             <?php
                             if (count($completed_bills) === 0) {
-                                echo "<tr id=\"completedEmpty\" data-bill-category=\"\"><td colspan='5' class='py-6 text-center text-gray-500'>No completed bills yet.</td></tr>";
+                                echo "<tr id=\"completedEmpty\" data-bill-category=\"\"><td colspan='5' class='py-6 text-center text-slate-500'>No completed bills yet.</td></tr>";
                             } else {
-                                echo "<tr id=\"completedNoMatch\" class=\"hidden\" data-bill-category=\"\"><td colspan='5' class='py-6 text-center text-gray-500'>No completed bills for this filter.</td></tr>";
+                                echo "<tr id=\"completedNoMatch\" class=\"hidden\" data-bill-category=\"\"><td colspan='5' class='py-6 text-center text-slate-500'>No completed bills for this filter.</td></tr>";
                                 foreach ($completed_bills as $b) {
                                     $cat = strtolower(trim($b['category'] ?? ''));
                                     $filter_cat = ($cat === 'special_athlete') ? 'athlete' : $cat;
@@ -222,12 +210,12 @@ function fmtMoney($n) {
                                     $amt = isset($b['amount_paid']) && trim((string)$b['amount_paid']) !== '' ? fmtMoney((float)str_replace(',', '', $b['amount_paid'])) : '—';
                                     $mode = trim($b['payment_mode'] ?? '') ?: '—';
                                     $date = !empty($b['reg_date']) ? date('M j, Y', strtotime($b['reg_date'])) : '—';
-                                    echo "<tr class='bill-row completed-row border-b border-gray-700/50 hover:bg-gray-700/30' data-bill-category=\"" . htmlspecialchars($filter_cat) . "\">";
-                                    echo "<td class='py-3 pr-4 font-medium text-white'>" . htmlspecialchars($b['full_name'] ?? '') . "</td>";
-                                    echo "<td class='py-3 pr-4 text-gray-300'>" . htmlspecialchars($cat_display) . "</td>";
+                                    echo "<tr class='bill-row completed-row border-b border-white/50 hover:bg-slate-50' data-bill-category=\"" . htmlspecialchars($filter_cat) . "\">";
+                                    echo "<td class='py-3 pr-4 font-medium text-[#0a192f]'>" . htmlspecialchars($b['full_name'] ?? '') . "</td>";
+                                    echo "<td class='py-3 pr-4 text-[#0a192f]'>" . htmlspecialchars($cat_display) . "</td>";
                                     echo "<td class='py-3 pr-4 text-green-400 font-medium'>" . $amt . "</td>";
-                                    echo "<td class='py-3 pr-4 text-gray-400'>" . htmlspecialchars($mode) . "</td>";
-                                    echo "<td class='py-3 text-gray-400'>" . $date . "</td>";
+                                    echo "<td class='py-3 pr-4 text-slate-500'>" . htmlspecialchars($mode) . "</td>";
+                                    echo "<td class='py-3 text-slate-500'>" . $date . "</td>";
                                     echo "</tr>";
                                 }
                             }
@@ -238,17 +226,17 @@ function fmtMoney($n) {
             </div>
 
             <!-- Pending Bills -->
-            <div class="mt-8 bg-gray-800 border border-gray-700 p-6 rounded-2xl">
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-700 pb-2 mb-3">
-                    <h2 class="text-lg font-bold">Pending Bills</h2>
+            <div class="mt-8 bg-white/90 backdrop-blur-2xl border border-white/50 p-6 rounded-2xl">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/50 pb-2 mb-3">
+                    <h2 class="text-lg font-bold text-[#0a192f]">Pending Bills</h2>
                     <div class="flex flex-wrap items-center gap-3">
-                        <label class="flex items-center gap-2 text-sm text-gray-400">
+                        <label class="flex items-center gap-2 text-sm text-slate-500">
                             <span>Search:</span>
-                            <input type="text" id="searchPending" placeholder="Name, category, phone..." class="bg-gray-700 border border-gray-600 text-white rounded-lg px-3 py-2 text-sm w-48 focus:border-green-500 outline-none placeholder-gray-500">
+                            <input type="text" id="searchPending" placeholder="Name, category, phone..." class="bg-slate-50 border border-slate-300 text-[#0a192f] rounded-lg px-3 py-2 text-sm w-48 focus:border-[#005af5] outline-none placeholder-slate-400">
                         </label>
-                        <label class="flex items-center gap-2 text-sm text-gray-400">
+                        <label class="flex items-center gap-2 text-sm text-slate-500">
                             <span>Filter:</span>
-                            <select id="filterPending" class="bg-gray-700 border border-gray-600 text-white rounded-lg px-3 py-2 text-sm focus:border-green-500 outline-none">
+                            <select id="filterPending" class="bg-slate-50 border border-slate-300 text-[#0a192f] rounded-lg px-3 py-2 text-sm focus:border-[#005af5] outline-none">
                                 <option value="">All</option>
                                 <option value="intern">Interns</option>
                                 <option value="athlete">Athletes</option>
@@ -257,10 +245,10 @@ function fmtMoney($n) {
                         </label>
                     </div>
                 </div>
-                <div class="overflow-x-auto overflow-y-auto max-h-[320px] border border-gray-700/50 rounded-lg">
+                <div class="overflow-x-auto overflow-y-auto max-h-[320px] border border-white/50 rounded-lg">
                     <table class="w-full text-left">
-                        <thead class="sticky top-0 bg-gray-800 z-10">
-                            <tr class="text-gray-400 text-sm border-b border-gray-700">
+                        <thead class="sticky top-0 bg-white/90 backdrop-blur-sm z-10">
+                            <tr class="text-slate-500 text-sm border-b border-white/50">
                                 <th class="pb-3 pr-4">Name</th>
                                 <th class="pb-3 pr-4">Category</th>
                                 <th class="pb-3 pr-4">Phone</th>
@@ -271,9 +259,9 @@ function fmtMoney($n) {
                         <tbody>
                             <?php
                             if (count($pending_bills) === 0) {
-                                echo "<tr id=\"pendingEmpty\" data-bill-category=\"\"><td colspan='5' class='py-6 text-center text-gray-500'>No pending bills.</td></tr>";
+                                echo "<tr id=\"pendingEmpty\" data-bill-category=\"\"><td colspan='5' class='py-6 text-center text-slate-500'>No pending bills.</td></tr>";
                             } else {
-                                echo "<tr id=\"pendingNoMatch\" class=\"hidden\" data-bill-category=\"\"><td colspan='5' class='py-6 text-center text-gray-500'>No pending bills for this filter.</td></tr>";
+                                echo "<tr id=\"pendingNoMatch\" class=\"hidden\" data-bill-category=\"\"><td colspan='5' class='py-6 text-center text-slate-500'>No pending bills for this filter.</td></tr>";
                                 foreach ($pending_bills as $b) {
                                     $cat = strtolower(trim($b['category'] ?? ''));
                                     $filter_cat = ($cat === 'special_athlete') ? 'athlete' : $cat;
@@ -282,11 +270,11 @@ function fmtMoney($n) {
                                     $rid = (int)($b['id'] ?? 0);
                                     $pname = htmlspecialchars($b['full_name'] ?? '');
                                     $pphone = htmlspecialchars($b['phone'] ?? '');
-                                    echo "<tr class='bill-row pending-row border-b border-gray-700/50 hover:bg-gray-700/30' data-bill-category=\"" . htmlspecialchars($filter_cat) . "\" data-reg-id=\"" . $rid . "\" data-name=\"" . $pname . "\" data-phone=\"" . $pphone . "\">";
-                                    echo "<td class='py-3 pr-4 font-medium text-white'>" . $pname . "</td>";
-                                    echo "<td class='py-3 pr-4 text-gray-300'>" . htmlspecialchars($cat_display) . "</td>";
-                                    echo "<td class='py-3 pr-4 text-gray-400'>" . $pphone . "</td>";
-                                    echo "<td class='py-3 pr-4 text-gray-400'>" . $date . "</td>";
+                                    echo "<tr class='bill-row pending-row border-b border-white/50 hover:bg-slate-50' data-bill-category=\"" . htmlspecialchars($filter_cat) . "\" data-reg-id=\"" . $rid . "\" data-name=\"" . $pname . "\" data-phone=\"" . $pphone . "\">";
+                                    echo "<td class='py-3 pr-4 font-medium text-[#0a192f]'>" . $pname . "</td>";
+                                    echo "<td class='py-3 pr-4 text-[#0a192f]'>" . htmlspecialchars($cat_display) . "</td>";
+                                    echo "<td class='py-3 pr-4 text-slate-500'>" . $pphone . "</td>";
+                                    echo "<td class='py-3 pr-4 text-slate-500'>" . $date . "</td>";
                                     echo "<td class='py-3'><div class='flex flex-wrap gap-2'><button type='button' class='billing-pay-btn px-3 py-1.5 bg-green-600 hover:bg-green-500 text-white text-sm rounded-lg border border-green-600 transition' data-reg-id='" . $rid . "' data-name=\"" . htmlspecialchars($b['full_name'] ?? '', ENT_QUOTES) . "\">Pay</button><button type='button' class='billing-invoice-btn px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-sm rounded-lg border border-amber-600 transition' data-reg-id='" . $rid . "' data-name=\"" . htmlspecialchars($b['full_name'] ?? '', ENT_QUOTES) . "\">Invoice</button></div></td>";
                                     echo "</tr>";
                                 }
@@ -303,25 +291,25 @@ function fmtMoney($n) {
     <div id="paymentReceiptModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
         <div class="flex min-h-full items-center justify-center p-4">
             <div class="fixed inset-0 bg-black/60" id="paymentReceiptBackdrop"></div>
-            <div class="relative bg-gray-800 border border-gray-600 rounded-2xl shadow-xl w-full max-w-lg">
-                <div class="p-4 border-b border-gray-700 flex justify-between items-center">
+            <div class="relative bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl shadow-xl w-full max-w-lg">
+                <div class="p-4 border-b border-white/50 flex justify-between items-center">
                     <h3 class="text-lg font-bold">Payment Receipt / Acknowledgement</h3>
                     <div class="flex items-center gap-2">
                         <button type="button" id="receiptEditBtn" class="hidden px-3 py-1.5 text-sm bg-gray-600 hover:bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased0 rounded-lg transition">Edit Receipt</button>
-                        <button type="button" id="receiptCloseBtn" class="text-gray-400 hover:text-white p-1 rounded">✕</button>
+                        <button type="button" id="receiptCloseBtn" class="text-slate-500 hover:text-white p-1 rounded">✕</button>
                     </div>
                 </div>
                 <div id="receiptFormView" class="p-6">
                     <input type="hidden" id="receiptRegId" value="">
-                    <p id="receiptRegName" class="text-gray-400 text-sm mb-4"></p>
+                    <p id="receiptRegName" class="text-slate-500 text-sm mb-4"></p>
                     <div class="space-y-4">
                         <div>
-                            <label class="block text-sm font-medium text-gray-400 mb-1">Amount (Rs.)</label>
-                            <input type="text" id="receiptAmount" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white" placeholder="e.g. 500" required>
+                            <label class="block text-sm font-medium text-slate-500 mb-1">Amount (Rs.)</label>
+                            <input type="text" id="receiptAmount" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f]" placeholder="e.g. 500" required>
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-400 mb-1">Payment mode</label>
-                            <select id="receiptPaymentMode" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                            <label class="block text-sm font-medium text-slate-500 mb-1">Payment mode</label>
+                            <select id="receiptPaymentMode" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f]">
                                 <option value="Cash">Cash</option>
                                 <option value="Online payment">Online payment</option>
                                 <option value="Card">Card</option>
@@ -331,12 +319,12 @@ function fmtMoney($n) {
                             </select>
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-400 mb-1">UTR / Reference (optional)</label>
-                            <input type="text" id="receiptUtr" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white" placeholder="">
+                            <label class="block text-sm font-medium text-slate-500 mb-1">UTR / Reference (optional)</label>
+                            <input type="text" id="receiptUtr" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f]" placeholder="">
                         </div>
                     </div>
                     <div class="mt-6 flex justify-end gap-2">
-                        <button type="button" id="receiptCancelBtn" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Cancel</button>
+                        <button type="button" id="receiptCancelBtn" class="px-4 py-2 rounded-lg border border-slate-200 text-[#0a192f] hover:bg-slate-100 transition">Cancel</button>
                         <button type="button" id="receiptCompleteBtn" class="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-500 transition">Complete Payment</button>
                     </div>
                 </div>
@@ -369,15 +357,15 @@ function fmtMoney($n) {
                             <p class="text-sm">Reference: <span id="receiptRef"></span></p>
                             <p class="text-sm">Payment Mode: <span id="receiptModeDisplay"></span></p>
                         </div>
-                        <p class="text-center text-sm text-gray-500 mt-4">Digitally Signed</p>
-                        <div class="flex justify-between text-xs text-gray-500 mt-6 pt-3 border-t">
+                        <p class="text-center text-sm text-slate-500 mt-4">Digitally Signed</p>
+                        <div class="flex justify-between text-xs text-slate-500 mt-6 pt-3 border-t">
                             <span>Computer generated receipt.</span>
                             <span>FOR CENTRE FOR SPORTS SCIENCE</span>
                         </div>
                     </div>
                     <div class="mt-6 flex justify-end gap-2 no-print">
                         <button type="button" id="receiptDownloadPrintBtn" class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition">Download / Print</button>
-                        <button type="button" id="receiptCloseReceiptBtn" class="px-4 py-2 rounded-lg border border-gray-600 text-gray-300 hover:bg-gray-700 transition">Close</button>
+                        <button type="button" id="receiptCloseReceiptBtn" class="px-4 py-2 rounded-lg border border-slate-200 text-[#0a192f] hover:bg-slate-100 transition">Close</button>
                     </div>
                 </div>
             </div>
@@ -388,10 +376,10 @@ function fmtMoney($n) {
     <div id="taxInvoiceModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
         <div class="flex min-h-full items-center justify-center p-4">
             <div class="fixed inset-0 bg-black/60" id="taxInvoiceBackdrop"></div>
-            <div class="relative bg-gray-800 border border-gray-600 rounded-2xl shadow-xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
-                <div class="p-4 border-b border-gray-700 flex justify-between items-center">
+            <div class="relative bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl shadow-xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
+                <div class="p-4 border-b border-white/50 flex justify-between items-center">
                     <h3 class="text-lg font-bold">Tax Invoice</h3>
-                    <button type="button" id="taxInvoiceCloseBtn" class="text-gray-400 hover:text-white p-1 rounded">✕</button>
+                    <button type="button" id="taxInvoiceCloseBtn" class="text-slate-500 hover:text-white p-1 rounded">✕</button>
                 </div>
                 <div class="p-6 overflow-y-auto flex-1">
                     <div id="taxInvoiceContent" class="bg-white text-black p-8 rounded-lg mx-auto" style="font-family: sans-serif; max-width: 700px;">
@@ -640,52 +628,24 @@ function fmtMoney($n) {
             var content = document.getElementById('receiptContent');
             var win = window.open('', '_blank');
             win.document.write('<html><head><title>Receipt</title><style>body{ margin:0; padding:16px; font-family:sans-serif; }
-        @supports (padding-top: env(safe-area-inset-top)) {
+    @supports (padding-top: env(safe-area-inset-top)) {
             body {
                 padding-top: env(safe-area-inset-top);
                 padding-bottom: env(safe-area-inset-bottom);
                 padding-left: env(safe-area-inset-left);
                 padding-right: env(safe-area-inset-right);
             }
-        }
-        * { -webkit-tap-highlight-color: transparent; }
+    * { -webkit-tap-highlight-color: transparent; }
     </style></head><body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased relative">
 
     <!-- Decorative background blobs -->
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-' + content.innerHTML + '
-    <!-- Mobile Sidebar Toggle Script -->
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
-            var mobileSidebar = document.getElementById('mobile-sidebar');
-            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
-            
-            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
-                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
-                function toggleSidebar() {
-                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
-                    if (isClosed) {
-                        mobileSidebar.classList.remove('-translate-x-full');
-                        sidebarBackdrop.classList.remove('hidden');
-                    } else {
-                        mobileSidebar.classList.add('-translate-x-full');
-                        sidebarBackdrop.classList.add('hidden');
-                    }
-                }
-                
-                mobileMenuBtn.addEventListener('click', toggleSidebar);
-                sidebarBackdrop.addEventListener('click', toggleSidebar);
-            }
-        });
-    </script>
-</body></html>');
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
+    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" id="sidebar">
+' + content.innerHTML + '</body></html>');
             win.document.close();
             win.focus();
             setTimeout(function() { win.print(); win.close(); }, 300);
@@ -752,52 +712,24 @@ function fmtMoney($n) {
             var content = document.getElementById('taxInvoiceContent');
             var win = window.open('', '_blank');
             win.document.write('<html><head><title>Tax Invoice</title><style>body{ margin:0; padding:16px; font-family:sans-serif; } input{border:none; border-bottom:1px solid #ccc; background:transparent;}
-        @supports (padding-top: env(safe-area-inset-top)) {
+    @supports (padding-top: env(safe-area-inset-top)) {
             body {
                 padding-top: env(safe-area-inset-top);
                 padding-bottom: env(safe-area-inset-bottom);
                 padding-left: env(safe-area-inset-left);
                 padding-right: env(safe-area-inset-right);
             }
-        }
-        * { -webkit-tap-highlight-color: transparent; }
+    * { -webkit-tap-highlight-color: transparent; }
     </style></head><body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased relative">
 
     <!-- Decorative background blobs -->
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-' + content.innerHTML + '
-    <!-- Mobile Sidebar Toggle Script -->
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
-            var mobileSidebar = document.getElementById('mobile-sidebar');
-            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
-            
-            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
-                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
-                function toggleSidebar() {
-                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
-                    if (isClosed) {
-                        mobileSidebar.classList.remove('-translate-x-full');
-                        sidebarBackdrop.classList.remove('hidden');
-                    } else {
-                        mobileSidebar.classList.add('-translate-x-full');
-                        sidebarBackdrop.classList.add('hidden');
-                    }
-                }
-                
-                mobileMenuBtn.addEventListener('click', toggleSidebar);
-                sidebarBackdrop.addEventListener('click', toggleSidebar);
-            }
-        });
-    </script>
-</body></html>');
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
+    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" id="sidebar">
+' + content.innerHTML + '</body></html>');
             win.document.close();
             win.focus();
             setTimeout(function() { win.print(); win.close(); }, 300);

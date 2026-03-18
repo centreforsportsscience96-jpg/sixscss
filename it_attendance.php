@@ -164,45 +164,28 @@ $conn->close();
     <title>Attendance – IT Control</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: #e2e8f0; font-family: ui-sans-serif, system-ui, sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
-    
-        @supports (padding-top: env(safe-area-inset-top)) {
-            body {
-                padding-top: env(safe-area-inset-top);
-                padding-bottom: env(safe-area-inset-bottom);
-                padding-left: env(safe-area-inset-left);
-                padding-right: env(safe-area-inset-right);
-            }
-        }
-        * { -webkit-tap-highlight-color: transparent; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <?php $it_nav_active = 'attendance'; $it_on_dashboard = false; require_once __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex-shrink-0 flex justify-between items-center">
-            <!-- Mobile Menu Button -->
-            <button id="mobile-menu-btn" class="md:hidden flex-shrink-0 mr-2 text-gray-400 hover:text-white focus:outline-none">
+        <header class="bg-transparent px-6 py-4 flex-shrink-0 flex justify-between items-center">
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
                 </svg>
             </button>
-            
             <div>
-                <h1 class="text-2xl font-bold text-white">Attendance</h1>
-                <p class="text-slate-400 text-sm mt-1">Control attendance for all roles and manage attendance rules.</p>
+                <h1 class="text-2xl font-bold text-[#0a192f]">Attendance</h1>
+                <p class="text-slate-500 text-sm mt-1">Control attendance for all roles and manage attendance rules.</p>
             </div>
-            <a href="it_dashboard.php" class="px-4 py-2 bg-slate-600 hover:bg-slate-500 text-white rounded-lg font-medium transition">← Back to IT Dashboard</a>
+            <a href="it_dashboard.php" class="px-4 py-2 bg-slate-600 hover:bg-slate-500 text-[#0a192f] rounded-lg font-medium transition">← Back to IT Dashboard</a>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6">
@@ -213,36 +196,36 @@ $conn->close();
                 <div class="mb-4 p-4 bg-red-900/30 border border-red-500/50 text-red-300 rounded-xl"><?php echo htmlspecialchars($error_msg); ?></div>
             <?php endif; ?>
 
-            <div class="mb-8 bg-slate-800 border border-slate-700 rounded-2xl p-6">
-                <h2 class="text-lg font-bold text-white border-b border-slate-600 pb-2 mb-4">Attendance control</h2>
-                <p class="text-slate-400 text-sm mb-4">View and manage attendance by role. Use the links below to open the relevant attendance pages.</p>
+            <div class="mb-8 bg-[#f4f7fb] border border-white/50 rounded-2xl p-6">
+                <h2 class="text-lg font-bold text-[#0a192f] border-b border-white/50 pb-2 mb-4">Attendance control</h2>
+                <p class="text-slate-500 text-sm mb-4">View and manage attendance by role. Use the links below to open the relevant attendance pages.</p>
                 <div class="flex flex-wrap gap-4">
-                    <a href="it_staff_attendance.php" class="inline-flex items-center gap-2 px-4 py-2 bg-slate-600 hover:bg-slate-500 text-white rounded-lg transition text-sm">Admin / Staff Attendance</a>
-                    <a href="it_interns_attendance.php" class="inline-flex items-center gap-2 px-4 py-2 bg-slate-600 hover:bg-slate-500 text-white rounded-lg transition text-sm">Interns List &amp; Attendance</a>
+                    <a href="it_staff_attendance.php" class="inline-flex items-center gap-2 px-4 py-2 bg-slate-600 hover:bg-slate-500 text-[#0a192f] rounded-lg transition text-sm">Admin / Staff Attendance</a>
+                    <a href="it_interns_attendance.php" class="inline-flex items-center gap-2 px-4 py-2 bg-slate-600 hover:bg-slate-500 text-[#0a192f] rounded-lg transition text-sm">Interns List &amp; Attendance</a>
                 </div>
             </div>
 
-            <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
-                <div class="p-6 border-b border-slate-700 flex flex-wrap justify-between items-center gap-4">
+            <div class="bg-[#f4f7fb] border border-white/50 rounded-2xl overflow-hidden">
+                <div class="p-6 border-b border-white/50 flex flex-wrap justify-between items-center gap-4">
                     <h2 class="text-lg font-bold text-white">Attendance rules</h2>
-                    <button type="button" id="btnAddRule" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded-lg transition">Add Attendance rules</button>
+                    <button type="button" id="btnAddRule" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-[#0a192f] font-medium rounded-lg transition">Add Attendance rules</button>
                 </div>
 
-                <div id="addRuleForm" class="hidden p-6 border-b border-slate-700 bg-slate-800/80">
+                <div id="addRuleForm" class="hidden p-6 border-b border-white/50 bg-[#f4f7fb]/80">
                     <h3 class="text-md font-semibold text-white mb-4">New attendance rule</h3>
                     <form method="post" class="space-y-4 max-w-xl">
                         <input type="hidden" name="add_rule" value="1">
                         <div>
-                            <label class="block text-slate-400 text-sm mb-1">Rule name</label>
-                            <input type="text" name="rule_name" required class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. Mark present window start">
+                            <label class="block text-slate-500 text-sm mb-1">Rule name</label>
+                            <input type="text" name="rule_name" required class="w-full px-4 py-2 bg-white/60 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. Mark present window start">
                         </div>
                         <div>
-                            <label class="block text-slate-400 text-sm mb-1">Description (optional)</label>
-                            <textarea name="rule_description" rows="2" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none resize-none" placeholder="When staff can mark attendance start..."></textarea>
+                            <label class="block text-slate-500 text-sm mb-1">Description (optional)</label>
+                            <textarea name="rule_description" rows="2" class="w-full px-4 py-2 bg-white/60 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none resize-none" placeholder="When staff can mark attendance start..."></textarea>
                         </div>
                         <div>
-                            <label class="block text-slate-400 text-sm mb-1">Applies to</label>
-                            <select name="applicable_to" id="add_applicable_to" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                            <label class="block text-slate-500 text-sm mb-1">Applies to</label>
+                            <select name="applicable_to" id="add_applicable_to" class="w-full px-4 py-2 bg-white/60 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
                                 <option value="All">All</option>
                                 <option value="Interns">Interns</option>
                                 <option value="Specialist">Specialist</option>
@@ -250,8 +233,8 @@ $conn->close();
                             </select>
                         </div>
                         <div id="add_college_wrap" class="hidden">
-                            <label class="block text-slate-400 text-sm mb-1">College (optional)</label>
-                            <select name="applicable_college" id="add_applicable_college" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                            <label class="block text-slate-500 text-sm mb-1">College (optional)</label>
+                            <select name="applicable_college" id="add_applicable_college" class="w-full px-4 py-2 bg-white/60 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
                                 <option value="">All colleges</option>
                                 <?php foreach ($colleges as $c): ?>
                                 <option value="<?php echo htmlspecialchars($c); ?>"><?php echo htmlspecialchars($c); ?></option>
@@ -260,40 +243,40 @@ $conn->close();
                             <p class="text-slate-500 text-xs mt-1">Leave as "All colleges" to apply to all interns, or pick a college to apply only to interns from that college.</p>
                         </div>
                         <div>
-                            <label class="block text-slate-400 text-sm mb-1">Value (optional)</label>
+                            <label class="block text-slate-500 text-sm mb-1">Value (optional)</label>
                             <div class="flex">
-                                <input type="text" name="rule_value" id="add_rule_value" class="flex-1 px-4 py-2 bg-slate-700 border border-slate-600 rounded-l-lg rounded-r-none text-white focus:ring-2 focus:ring-blue-500 outline-none border-r-0" placeholder="e.g. 08:55">
+                                <input type="text" name="rule_value" id="add_rule_value" class="flex-1 px-4 py-2 bg-white/60 border border-slate-600 rounded-l-lg rounded-r-none text-white focus:ring-2 focus:ring-blue-500 outline-none border-r-0" placeholder="e.g. 08:55">
                                 <div class="relative flex-shrink-0">
                                     <input type="time" id="add_value_time_picker" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" style="min-width: 44px; min-height: 42px;" title="Choose time" aria-label="Choose time">
-                                    <span class="value-time-icon flex items-center justify-center px-3 py-2 bg-slate-700 border border-slate-600 rounded-r-lg text-slate-400 pointer-events-none" aria-hidden="true">
+                                    <span class="value-time-icon flex items-center justify-center px-3 py-2 bg-white/60 border border-slate-600 rounded-r-lg text-slate-500 pointer-events-none" aria-hidden="true">
                                         <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                     </span>
                                 </div>
                             </div>
                         </div>
                         <div class="flex gap-3">
-                            <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition">Save rule</button>
-                            <button type="button" id="btnCancelRule" class="px-4 py-2 bg-slate-600 hover:bg-slate-500 text-white font-medium rounded-lg transition">Cancel</button>
+                            <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-[#0a192f] font-medium rounded-lg transition">Save rule</button>
+                            <button type="button" id="btnCancelRule" class="px-4 py-2 bg-slate-600 hover:bg-slate-500 text-[#0a192f] font-medium rounded-lg transition">Cancel</button>
                         </div>
                     </form>
                 </div>
 
-                <div id="editRuleForm" class="hidden p-6 border-b border-slate-700 bg-slate-800/80">
+                <div id="editRuleForm" class="hidden p-6 border-b border-white/50 bg-[#f4f7fb]/80">
                     <h3 class="text-md font-semibold text-white mb-4">Edit attendance rule</h3>
                     <form method="post" class="space-y-4 max-w-xl" id="formEditRule">
                         <input type="hidden" name="update_rule" value="1">
                         <input type="hidden" name="edit_rule_id" id="edit_rule_id" value="">
                         <div>
-                            <label class="block text-slate-400 text-sm mb-1">Rule name</label>
-                            <input type="text" name="rule_name" id="edit_rule_name" required class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. Mark present window start">
+                            <label class="block text-slate-500 text-sm mb-1">Rule name</label>
+                            <input type="text" name="rule_name" id="edit_rule_name" required class="w-full px-4 py-2 bg-white/60 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. Mark present window start">
                         </div>
                         <div>
-                            <label class="block text-slate-400 text-sm mb-1">Description (optional)</label>
-                            <textarea name="rule_description" id="edit_rule_description" rows="2" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none resize-none" placeholder="When staff can mark attendance start..."></textarea>
+                            <label class="block text-slate-500 text-sm mb-1">Description (optional)</label>
+                            <textarea name="rule_description" id="edit_rule_description" rows="2" class="w-full px-4 py-2 bg-white/60 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none resize-none" placeholder="When staff can mark attendance start..."></textarea>
                         </div>
                         <div>
-                            <label class="block text-slate-400 text-sm mb-1">Applies to</label>
-                            <select name="applicable_to" id="edit_applicable_to" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                            <label class="block text-slate-500 text-sm mb-1">Applies to</label>
+                            <select name="applicable_to" id="edit_applicable_to" class="w-full px-4 py-2 bg-white/60 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
                                 <option value="All">All</option>
                                 <option value="Interns">Interns</option>
                                 <option value="Specialist">Specialist</option>
@@ -301,8 +284,8 @@ $conn->close();
                             </select>
                         </div>
                         <div id="edit_college_wrap" class="hidden">
-                            <label class="block text-slate-400 text-sm mb-1">College (optional)</label>
-                            <select name="applicable_college" id="edit_applicable_college" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                            <label class="block text-slate-500 text-sm mb-1">College (optional)</label>
+                            <select name="applicable_college" id="edit_applicable_college" class="w-full px-4 py-2 bg-white/60 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
                                 <option value="">All colleges</option>
                                 <?php foreach ($colleges as $c): ?>
                                 <option value="<?php echo htmlspecialchars($c); ?>"><?php echo htmlspecialchars($c); ?></option>
@@ -311,20 +294,20 @@ $conn->close();
                             <p class="text-slate-500 text-xs mt-1">Leave as "All colleges" to apply to all interns, or pick a college to apply only to interns from that college.</p>
                         </div>
                         <div>
-                            <label class="block text-slate-400 text-sm mb-1">Value (optional)</label>
+                            <label class="block text-slate-500 text-sm mb-1">Value (optional)</label>
                             <div class="flex">
-                                <input type="text" name="rule_value" id="edit_rule_value" class="flex-1 px-4 py-2 bg-slate-700 border border-slate-600 rounded-l-lg rounded-r-none text-white focus:ring-2 focus:ring-blue-500 outline-none border-r-0" placeholder="e.g. 08:55">
+                                <input type="text" name="rule_value" id="edit_rule_value" class="flex-1 px-4 py-2 bg-white/60 border border-slate-600 rounded-l-lg rounded-r-none text-white focus:ring-2 focus:ring-blue-500 outline-none border-r-0" placeholder="e.g. 08:55">
                                 <div class="relative flex-shrink-0">
                                     <input type="time" id="edit_value_time_picker" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" style="min-width: 44px; min-height: 42px;" title="Choose time" aria-label="Choose time">
-                                    <span class="value-time-icon flex items-center justify-center px-3 py-2 bg-slate-700 border border-slate-600 rounded-r-lg text-slate-400 pointer-events-none" aria-hidden="true">
+                                    <span class="value-time-icon flex items-center justify-center px-3 py-2 bg-white/60 border border-slate-600 rounded-r-lg text-slate-500 pointer-events-none" aria-hidden="true">
                                         <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                     </span>
                                 </div>
                             </div>
                         </div>
                         <div class="flex gap-3">
-                            <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition">Save changes (rule will be active)</button>
-                            <button type="button" id="btnCancelEditRule" class="px-4 py-2 bg-slate-600 hover:bg-slate-500 text-white font-medium rounded-lg transition">Cancel</button>
+                            <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-[#0a192f] font-medium rounded-lg transition">Save changes (rule will be active)</button>
+                            <button type="button" id="btnCancelEditRule" class="px-4 py-2 bg-slate-600 hover:bg-slate-500 text-[#0a192f] font-medium rounded-lg transition">Cancel</button>
                         </div>
                     </form>
                 </div>
@@ -332,7 +315,7 @@ $conn->close();
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <thead>
-                            <tr class="bg-slate-900/50 text-slate-400 text-xs uppercase tracking-wider">
+                            <tr class="bg-slate-900/50 text-slate-500 text-xs uppercase tracking-wider">
                                 <th class="p-4 font-medium">Rule name</th>
                                 <th class="p-4 font-medium">Description</th>
                                 <th class="p-4 font-medium">Applies to</th>
@@ -348,19 +331,19 @@ $conn->close();
                             </tr>
                             <?php else: ?>
                             <?php foreach ($rules as $r): ?>
-                            <tr class="hover:bg-slate-700/30">
+                            <tr class="hover:bg-white/60/30">
                                 <td class="p-4 font-medium text-white"><?php echo htmlspecialchars($r['rule_name']); ?></td>
-                                <td class="p-4 text-slate-400"><?php echo htmlspecialchars($r['rule_description'] ?? '—'); ?></td>
-                                <td class="p-4 text-slate-300"><?php
+                                <td class="p-4 text-slate-500"><?php echo htmlspecialchars($r['rule_description'] ?? '—'); ?></td>
+                                <td class="p-4 text-slate-500"><?php
                                     $applies_display = $r['applicable_to'];
                                     if ($r['applicable_to'] === 'Interns' && !empty(trim($r['applicable_college'] ?? ''))) {
                                         $applies_display .= ' (' . htmlspecialchars($r['applicable_college']) . ')';
                                     }
                                     echo $applies_display;
                                 ?></td>
-                                <td class="p-4 text-slate-400"><?php echo htmlspecialchars($r['rule_value'] ?? '—'); ?></td>
+                                <td class="p-4 text-slate-500"><?php echo htmlspecialchars($r['rule_value'] ?? '—'); ?></td>
                                 <td class="p-4">
-                                    <span class="px-2 py-1 rounded text-xs font-medium <?php echo (int)$r['is_active'] ? 'bg-green-900/40 text-green-300' : 'bg-slate-600 text-slate-400'; ?>">
+                                    <span class="px-2 py-1 rounded text-xs font-medium <?php echo (int)$r['is_active'] ? 'bg-green-900/40 text-green-300' : 'bg-slate-600 text-slate-500'; ?>">
                                         <?php echo (int)$r['is_active'] ? 'Active' : 'Inactive'; ?>
                                     </span>
                                 </td>
