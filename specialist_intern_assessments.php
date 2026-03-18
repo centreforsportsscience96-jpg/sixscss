@@ -229,6 +229,13 @@ $active_role = 'Specialist';
 
     <main class="flex-1 flex flex-col overflow-hidden">
         <header class="bg-gray-800 border-b border-gray-700 p-4 flex justify-between items-center">
+            <!-- Mobile Menu Button -->
+            <button id="mobile-menu-btn" class="md:hidden flex-shrink-0 mr-2 text-gray-400 hover:text-white focus:outline-none">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
+            
             <div>
                 <h1 class="text-xl font-bold">Assessments – <?php echo htmlspecialchars($intern['full_name']); ?></h1>
                 <p class="text-gray-400 text-sm"><?php echo htmlspecialchars($intern['batch_code'] ?? ''); ?></p>
@@ -1044,5 +1051,32 @@ $active_role = 'Specialist';
     })();
     </script>
     <?php endif; ?>
+
+    <!-- Mobile Sidebar Toggle Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            var mobileSidebar = document.getElementById('mobile-sidebar');
+            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+            
+            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
+                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
+                function toggleSidebar() {
+                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                    if (isClosed) {
+                        mobileSidebar.classList.remove('-translate-x-full');
+                        sidebarBackdrop.classList.remove('hidden');
+                    } else {
+                        mobileSidebar.classList.add('-translate-x-full');
+                        sidebarBackdrop.classList.add('hidden');
+                    }
+                }
+                
+                mobileMenuBtn.addEventListener('click', toggleSidebar);
+                sidebarBackdrop.addEventListener('click', toggleSidebar);
+            }
+        });
+    </script>
+
 </body>
 </html>

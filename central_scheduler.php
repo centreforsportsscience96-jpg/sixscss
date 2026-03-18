@@ -199,6 +199,13 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
     <main class="flex-1 flex flex-col h-full relative min-w-0">
         <!-- Top Header -->
         <header class="h-20 border-b border-slate-800/60 flex items-center justify-between px-8 bg-[#0B1120] z-20 flex-shrink-0">
+            <!-- Mobile Menu Button -->
+            <button id="mobile-menu-btn" class="md:hidden flex-shrink-0 mr-2 text-gray-400 hover:text-white focus:outline-none">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
+            
             <div class="flex items-center gap-8">
                 <h2 class="text-2xl font-bold text-white tracking-tight">Central Scheduler</h2>
                 <nav class="flex bg-slate-800/40 rounded-lg p-1 border border-slate-700/50">
@@ -1082,7 +1089,8 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
             var mobileSidebar = document.getElementById('mobile-sidebar');
             var sidebarBackdrop = document.getElementById('sidebar-backdrop');
             
-            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop) {
+            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
+                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
                 function toggleSidebar() {
                     var isClosed = mobileSidebar.classList.contains('-translate-x-full');
                     if (isClosed) {
