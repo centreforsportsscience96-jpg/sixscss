@@ -85,24 +85,10 @@ if (!empty($profile['dob'])) {
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
-    <!-- Mobile Sidebar Backdrop -->
-    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" >
-        <div class="p-6 border-b border-white/50">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-blue-500 text-2xl">⚡</span> CSS
-            </div>
-            <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-yellow-400 font-bold">Intern</span></p>
-        </div>
-        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="intern_dashboard.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏠 Dashboard</a>
-            <a href="intern_attendance.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📋 My Attendance</a>
-            <a href="intern_internship_program.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📅 Internship Program</a>
-        </nav>
-        <div class="p-4 border-t border-white/50">
-            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
-        </div>
-    </aside>
+    <?php 
+    $intern_nav_active = 'dashboard';
+    require_once __DIR__ . '/includes/intern_sidebar.php'; 
+    ?>
 
     <main class="flex-1 flex flex-col overflow-hidden">
 <header class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border-b border-white/50 p-4 flex justify-between items-center">
@@ -113,8 +99,8 @@ if (!empty($profile['dob'])) {
             </button>
             <div class="flex items-center justify-between flex-1">
             <div class="flex items-center gap-2">
-                <span class="text-blue-500 text-2xl">⚡</span>
-                <span class="font-bold">Edit Profile</span>
+                <span class="text-[#005af5] text-2xl">⚡</span>
+                <span class="font-bold text-[#0a192f]">Edit Profile</span>
             </div>
             <a href="intern_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition text-sm">← Back to Dashboard</a>
         </header>
@@ -129,24 +115,24 @@ if (!empty($profile['dob'])) {
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                             <label for="full_name" class="block text-sm font-medium text-slate-500 mb-1">Full Name <span class="text-red-400">*</span></label>
-                            <input type="text" id="full_name" name="full_name" value="<?php echo htmlspecialchars($profile['full_name'] ?? ''); ?>" class="w-full px-4 py-2.5 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500" placeholder="Full name" required>
+                            <input type="text" id="full_name" name="full_name" value="<?php echo htmlspecialchars($profile['full_name'] ?? ''); ?>" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Full name" required>
                         </div>
                         <div>
                             <label for="email" class="block text-sm font-medium text-slate-500 mb-1">Email</label>
-                            <input type="email" id="email" name="email" value="<?php echo htmlspecialchars($profile['email'] ?? ''); ?>" class="w-full px-4 py-2.5 bg-gray-700 border border-slate-200 rounded-lg text-slate-500" placeholder="Email" readonly>
-                            <p class="text-slate-500 text-xs mt-1">Email cannot be changed</p>
+                            <input type="email" id="email" name="email" value="<?php echo htmlspecialchars($profile['email'] ?? ''); ?>" class="w-full px-4 py-2.5 bg-gray-100 border border-slate-200 rounded-lg text-slate-500" placeholder="Email" readonly>
+                            <p class="text-slate-500 text-xs mt-1 font-medium">Email cannot be changed</p>
                         </div>
                         <div>
                             <label for="phone" class="block text-sm font-medium text-slate-500 mb-1">Phone Number</label>
-                            <input type="text" id="phone" name="phone" value="<?php echo htmlspecialchars($profile['phone'] ?? ''); ?>" class="w-full px-4 py-2.5 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500" placeholder="Phone">
+                            <input type="text" id="phone" name="phone" value="<?php echo htmlspecialchars($profile['phone'] ?? ''); ?>" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Phone">
                         </div>
                         <div>
                             <label for="dob" class="block text-sm font-medium text-slate-500 mb-1">Date of Birth</label>
-                            <input type="text" id="dob" name="dob" value="<?php echo htmlspecialchars($dob_display); ?>" class="w-full px-4 py-2.5 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500" placeholder="dd-mm-yyyy">
+                            <input type="text" id="dob" name="dob" value="<?php echo htmlspecialchars($dob_display); ?>" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="dd-mm-yyyy">
                         </div>
                         <div>
                             <label for="gender" class="block text-sm font-medium text-slate-500 mb-1">Gender</label>
-                            <select id="gender" name="gender" class="w-full px-4 py-2.5 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500">
+                            <select id="gender" name="gender" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
                                 <option value="">Select Gender</option>
                                 <option value="Male" <?php echo (isset($profile['gender']) && $profile['gender'] === 'Male') ? 'selected' : ''; ?>>Male</option>
                                 <option value="Female" <?php echo (isset($profile['gender']) && $profile['gender'] === 'Female') ? 'selected' : ''; ?>>Female</option>
@@ -155,7 +141,7 @@ if (!empty($profile['dob'])) {
                         </div>
                         <div>
                             <label for="blood_group" class="block text-sm font-medium text-slate-500 mb-1">Blood Group</label>
-                            <select id="blood_group" name="blood_group" class="w-full px-4 py-2.5 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500">
+                            <select id="blood_group" name="blood_group" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
                                 <option value="">Select Blood Group</option>
                                 <?php $bgs = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']; foreach ($bgs as $bg): ?>
                                 <option value="<?php echo htmlspecialchars($bg); ?>" <?php echo (isset($profile['blood_group']) && $profile['blood_group'] === $bg) ? 'selected' : ''; ?>><?php echo $bg; ?></option>
@@ -165,36 +151,36 @@ if (!empty($profile['dob'])) {
                     </div>
                     <div class="mt-4">
                         <label for="address" class="block text-sm font-medium text-slate-500 mb-1">Address</label>
-                        <textarea id="address" name="address" rows="3" class="w-full px-4 py-2.5 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500 resize-y" placeholder="Enter your full address"><?php echo htmlspecialchars($profile['address'] ?? ''); ?></textarea>
+                        <textarea id="address" name="address" rows="3" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-y" placeholder="Enter your full address"><?php echo htmlspecialchars($profile['address'] ?? ''); ?></textarea>
                     </div>
                     <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                             <label for="state" class="block text-sm font-medium text-slate-500 mb-1">State</label>
-                            <input type="text" id="state" name="state" value="<?php echo htmlspecialchars($profile['state'] ?? ''); ?>" class="w-full px-4 py-2.5 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500" placeholder="State">
+                            <input type="text" id="state" name="state" value="<?php echo htmlspecialchars($profile['state'] ?? ''); ?>" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="State">
                         </div>
                         <div>
                             <label for="postal_code" class="block text-sm font-medium text-slate-500 mb-1">Postal Code</label>
-                            <input type="text" id="postal_code" name="postal_code" value="<?php echo htmlspecialchars($profile['postal_code'] ?? ''); ?>" class="w-full px-4 py-2.5 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500" placeholder="Postal code">
+                            <input type="text" id="postal_code" name="postal_code" value="<?php echo htmlspecialchars($profile['postal_code'] ?? ''); ?>" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="Postal code">
                         </div>
                     </div>
                     <div class="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div class="md:col-span-2">
                             <label for="college" class="block text-sm font-medium text-slate-500 mb-1">College</label>
-                            <input type="text" id="college" name="college" value="<?php echo htmlspecialchars($profile['college'] ?? ''); ?>" class="w-full px-4 py-2.5 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500" placeholder="College name">
+                            <input type="text" id="college" name="college" value="<?php echo htmlspecialchars($profile['college'] ?? ''); ?>" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="College name">
                         </div>
                         <div>
                             <label for="course_type" class="block text-sm font-medium text-slate-500 mb-1">Course / Course Type</label>
-                            <input type="text" id="course_type" name="course_type" value="<?php echo htmlspecialchars($profile['course_type'] ?? ''); ?>" class="w-full px-4 py-2.5 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500" placeholder="e.g. BPT, MPT">
+                            <input type="text" id="course_type" name="course_type" value="<?php echo htmlspecialchars($profile['course_type'] ?? ''); ?>" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="e.g. BPT, MPT">
                         </div>
                     </div>
                     <div class="mt-4">
                         <label for="degree_year" class="block text-sm font-medium text-slate-500 mb-1">Degree Year</label>
-                        <input type="text" id="degree_year" name="degree_year" value="<?php echo htmlspecialchars($profile['degree_year'] ?? ''); ?>" class="w-full max-w-xs px-4 py-2.5 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-yellow-500 focus:border-yellow-500" placeholder="e.g. 2nd year">
+                        <input type="text" id="degree_year" name="degree_year" value="<?php echo htmlspecialchars($profile['degree_year'] ?? ''); ?>" class="w-full max-w-xs px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="e.g. 2nd year">
                     </div>
                 </div>
 
-                <button type="submit" id="btnSave" class="w-full sm:w-auto px-8 py-3 bg-yellow-600 hover:bg-yellow-500 text-gray-900 font-bold rounded-xl transition">
-                    Save changes
+                <button type="submit" id="btnSave" class="w-full sm:w-auto px-10 py-3.5 bg-[#005af5] hover:bg-blue-600 shadow-lg shadow-blue-500/30 text-white font-bold rounded-xl transition">
+                    Save Changes
                 </button>
             </form>
         </div>
@@ -259,31 +245,6 @@ if (!empty($profile['dob'])) {
 <?php include __DIR__ . '/includes/intern_faq_modal.php'; ?>
 <?php include __DIR__ . '/includes/intern_rules_modal.php'; ?>
 
-    <!-- Mobile Sidebar Toggle Script -->
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
-            var mobileSidebar = document.getElementById('mobile-sidebar');
-            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
-            
-            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
-                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
-                function toggleSidebar() {
-                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
-                    if (isClosed) {
-                        mobileSidebar.classList.remove('-translate-x-full');
-                        sidebarBackdrop.classList.remove('hidden');
-                    } else {
-                        mobileSidebar.classList.add('-translate-x-full');
-                        sidebarBackdrop.classList.add('hidden');
-                    }
-                }
-                
-                mobileMenuBtn.addEventListener('click', toggleSidebar);
-                sidebarBackdrop.addEventListener('click', toggleSidebar);
-            }
-        });
-    </script>
 </body>
 </html>
 

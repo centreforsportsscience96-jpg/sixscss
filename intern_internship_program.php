@@ -135,24 +135,10 @@ $schedule = [
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
-    <!-- Mobile Sidebar Backdrop -->
-    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" >
-        <div class="p-6 border-b border-white/50">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-blue-500 text-2xl">⚡</span> CSS
-            </div>
-            <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-yellow-400 font-bold">Intern</span></p>
-        </div>
-        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="intern_dashboard.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏠 Dashboard</a>
-            <a href="intern_attendance.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📋 My Attendance</a>
-            <a href="intern_internship_program.php" class="block px-4 py-3 bg-yellow-600/20 border border-yellow-500/50 text-yellow-400 rounded-lg font-medium transition">📅 Internship Program</a>
-        </nav>
-        <div class="p-4 border-t border-white/50">
-            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
-        </div>
-    </aside>
+    <?php 
+    $intern_nav_active = 'program';
+    require_once __DIR__ . '/includes/intern_sidebar.php'; 
+    ?>
 
     <main class="flex-1 flex flex-col overflow-hidden">
 <header class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border-b border-white/50 p-4 flex justify-between items-center">
@@ -162,11 +148,12 @@ $schedule = [
                 </svg>
             </button>
             <div class="flex items-center justify-between flex-1">
-            <div class="flex items-center gap-2">
-                <span class="text-blue-500 text-2xl">⚡</span>
-                <span class="font-bold">Centre for Sports Science</span>
+                <div class="flex items-center gap-2">
+                    <span class="text-[#005af5] text-2xl">⚡</span>
+                    <span class="font-bold text-[#0a192f]">Centre for Sports Science</span>
+                </div>
+                <a href="intern_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition text-sm">← Back to Dashboard</a>
             </div>
-            <a href="intern_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition text-sm">← Back to Dashboard</a>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 max-w-4xl">
@@ -176,34 +163,34 @@ $schedule = [
             </div>
 
             <!-- Pre-evaluation (part of Internship Program) -->
-            <div class="mb-8 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden">
-                <h2 class="text-lg font-bold text-yellow-400 bg-gray-900/80 border-b border-white/50 px-6 py-4">Pre-Evaluation</h2>
+            <div class="mb-8 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden shadow-sm">
+                <h2 class="text-lg font-bold text-[#005af5] bg-blue-50/50 border-b border-white/50 px-6 py-4">Pre-Evaluation</h2>
                 <div class="p-6">
                     <p class="text-[#0a192f] text-sm mb-4">Complete your pre-internship evaluation before or during the program. You can submit only once.</p>
                     <?php if ($pre_eval_submitted): ?>
-                        <p class="text-green-400 font-medium mb-2">✓ Submitted</p>
-                        <a href="intern_pre_evaluation.php" class="inline-block text-yellow-400 hover:text-yellow-300 text-sm">View / Review pre-evaluation →</a>
+                        <p class="text-green-600 font-medium mb-2">✓ Submitted</p>
+                        <a href="intern_pre_evaluation.php" class="inline-block text-[#005af5] hover:text-blue-600 text-sm font-medium">View / Review pre-evaluation →</a>
                     <?php else: ?>
-                        <a href="intern_pre_evaluation.php" class="inline-block px-4 py-2 bg-yellow-600 hover:bg-yellow-500 text-gray-900 font-medium rounded-lg transition">Go to Pre-Evaluation</a>
+                        <a href="intern_pre_evaluation.php" class="inline-block px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white font-medium rounded-lg transition">Go to Pre-Evaluation</a>
                     <?php endif; ?>
                 </div>
             </div>
 
             <div class="space-y-8">
                 <?php $week_num = 1; foreach ($schedule as $weekTitle => $days): ?>
-                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden">
-                    <h2 class="text-lg font-bold text-yellow-400 bg-gray-900/80 border-b border-white/50 px-6 py-4"><?php echo htmlspecialchars($weekTitle); ?></h2>
+                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden shadow-sm">
+                    <h2 class="text-lg font-bold text-[#005af5] bg-blue-50/50 border-b border-white/50 px-6 py-4"><?php echo htmlspecialchars($weekTitle); ?></h2>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left text-sm">
                             <thead>
-                                <tr class="bg-gray-900/50 text-slate-500 uppercase tracking-wider text-xs">
+                                <tr class="bg-slate-50 text-slate-500 uppercase tracking-wider text-xs">
                                     <th class="p-3 font-medium w-24">Day</th>
                                     <th class="p-3 font-medium">Activity</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-white/50">
                                 <?php foreach ($days as $day => $activity): ?>
-                                <tr class="hover:bg-gray-700/30">
+                                <tr class="hover:bg-blue-50/30">
                                     <td class="p-3 font-medium text-[#0a192f] whitespace-nowrap"><?php echo htmlspecialchars($day); ?></td>
                                     <td class="p-3 text-[#0a192f]"><?php echo htmlspecialchars($activity); ?></td>
                                 </tr>
@@ -228,13 +215,13 @@ $schedule = [
                     }
                     if (!empty($completed_for_week)):
                     ?>
-                    <div class="border-t border-white/50 bg-gray-900/50 px-6 py-4">
+                    <div class="border-t border-white/50 bg-blue-50/30 px-6 py-4">
                         <h3 class="text-sm font-bold text-[#0a192f] uppercase tracking-wider mb-3">Weekly Evaluation score</h3>
                         <div class="grid gap-2 text-sm">
                             <?php foreach ($completed_for_week as $type => $item): ?>
                             <div class="flex items-center justify-between py-1.5 border-b border-white/50 last:border-0">
-                                <span class="text-slate-500"><?php echo htmlspecialchars($item['label']); ?></span>
-                                <a href="intern_weekly_evaluation_view.php?type=<?php echo htmlspecialchars($type); ?>&id=<?php echo (int)$item['id']; ?>" class="text-yellow-400 hover:text-yellow-300 font-medium"><?php echo htmlspecialchars($item['final_score']); ?> →</a>
+                                <span class="text-slate-500 font-medium"><?php echo htmlspecialchars($item['label']); ?></span>
+                                <a href="intern_weekly_evaluation_view.php?type=<?php echo htmlspecialchars($type); ?>&id=<?php echo (int)$item['id']; ?>" class="text-[#005af5] hover:text-blue-700 font-bold"><?php echo htmlspecialchars($item['final_score']); ?> →</a>
                             </div>
                             <?php endforeach; ?>
                         </div>
@@ -248,31 +235,6 @@ $schedule = [
 <?php include __DIR__ . '/includes/intern_faq_modal.php'; ?>
 <?php include __DIR__ . '/includes/intern_rules_modal.php'; ?>
 
-    <!-- Mobile Sidebar Toggle Script -->
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
-            var mobileSidebar = document.getElementById('mobile-sidebar');
-            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
-            
-            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
-                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
-                function toggleSidebar() {
-                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
-                    if (isClosed) {
-                        mobileSidebar.classList.remove('-translate-x-full');
-                        sidebarBackdrop.classList.remove('hidden');
-                    } else {
-                        mobileSidebar.classList.add('-translate-x-full');
-                        sidebarBackdrop.classList.add('hidden');
-                    }
-                }
-                
-                mobileMenuBtn.addEventListener('click', toggleSidebar);
-                sidebarBackdrop.addEventListener('click', toggleSidebar);
-            }
-        });
-    </script>
 </body>
 </html>
 

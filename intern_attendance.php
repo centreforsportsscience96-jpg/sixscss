@@ -2,6 +2,13 @@
 require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
 
+// Enable error output only for debugging (avoid exposing errors for normal users).
+if (isset($_GET['debug']) && $_GET['debug'] == '1') {
+    ini_set('display_errors', 1);
+    ini_set('display_startup_errors', 1);
+    error_reporting(E_ALL);
+}
+
 if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Interns') {
     header("Location: login.html");
     exit;
@@ -138,75 +145,54 @@ $can_mark_start = $today_record === null && $window_open;
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
-        ::-webkit-scrollbar { height: 6px; width: 6px; }
-        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
-        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
-        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-    
-    @supports (padding-top: env(safe-area-inset-top)) {
-            body {
-                padding-top: env(safe-area-inset-top);
-                padding-bottom: env(safe-area-inset-bottom);
-                padding-left: env(safe-area-inset-left);
-                padding-right: env(safe-area-inset-right);
-            }
-        }
-        * { -webkit-tap-highlight-color: transparent; }
+        .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        @keyframes slide-up { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .animate-in { animation: slide-up 0.4s ease-out forwards; }
     </style>
 </head>
-<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+<body class="bg-[#f4f8fb] text-[#0a192f] antialiased flex h-screen overflow-hidden relative font-sans">
+
+    <?php if (isset($_GET['debug']) && $_GET['debug'] == '1'): ?>
+        <div style="position:fixed;top:0;left:0;right:0;z-index:9999;background:#111827;color:#fff;padding:8px 12px;font:12px/1.4 monospace;white-space:pre-wrap;box-shadow:0 2px 10px rgba(0,0,0,0.2)">
+DEBUG intern_attendance.php
+show_locked_absent=<?php echo $show_locked_absent ? '1' : '0'; ?>
+today_record=<?php echo $today_record ? '1' : '0'; ?>
+before_open=<?php echo $before_open ? '1' : '0'; ?>
+can_mark_start=<?php echo $can_mark_start ? '1' : '0'; ?>
+open_minutes=<?php echo htmlspecialchars((string)$open_minutes); ?>
+close_minutes=<?php echo htmlspecialchars((string)$close_minutes); ?>
+        </div>
+    <?php endif; ?>
 
     <!-- Decorative background blobs -->
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
-    <!-- Mobile Sidebar Backdrop -->
-    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" >
-        <div class="p-6 border-b border-white/50">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-blue-500 text-2xl">⚡</span> CSS
-            </div>
-            <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-yellow-400 font-bold">Intern</span></p>
-        </div>
-        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="intern_dashboard.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏠 Dashboard</a>
-            <a href="intern_attendance.php" class="block px-4 py-3 bg-yellow-600/20 border border-yellow-500/50 text-yellow-400 rounded-lg font-medium transition">📋 My Attendance</a>
-            <a href="intern_internship_program.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📅 Internship Program</a>
-        </nav>
-        <div class="p-4 border-t border-white/50">
-            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
-        </div>
-    </aside>
+    <?php 
+    $intern_nav_active = 'attendance';
+    require_once __DIR__ . '/includes/intern_sidebar.php'; 
+    ?>
 
-    <main class="flex-1 flex flex-col overflow-hidden">
-<header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
-            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                </svg>
-            </button>
-            <div class="flex items-center justify-between flex-1">
-            <div>
-                <h1 class="text-2xl font-bold text-[#0a192f]">My Attendance</h1>
-                <p class="text-slate-500 text-sm mt-1">Mark start and end of day. One entry per day. Timestamps are recorded server-side.</p>
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
+        
+        <!-- Header -->
+        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
+            <div class="flex items-center">
+                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                </button>
+                <div>
+                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">My Attendance</h1>
+                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Daily logging & official records</p>
+                </div>
             </div>
-            <a href="intern_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
+            <a href="intern_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-6 py-2.5 rounded-xl font-bold transition-all text-sm flex items-center gap-2">
+                <span class="font-black text-lg">←</span> Back to Dashboard
+            </a>
         </header>
-
-        <div class="flex-1 overflow-y-auto p-6 md:p-8 max-w-2xl">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
-                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6">
-                    <p class="text-slate-500 text-sm uppercase tracking-wider">Today</p>
-                    <p class="text-xl font-bold text-white mt-1"><?php echo date('l, F j, Y', strtotime($today)); ?></p>
-                </div>
-                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6">
-                    <p class="text-slate-500 text-sm uppercase tracking-wider">Attendance</p>
-                    <p class="text-xl font-bold text-yellow-400 mt-1"><?php echo (int)$days_attended; ?> / <?php echo (int)$total_attendance_days; ?> days</p>
-                </div>
-            </div>
-
-            <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
 
             <?php if ($show_locked_absent): ?>
                 <div class="bg-red-900/20 border border-red-500/50 rounded-2xl p-6">
@@ -219,28 +205,32 @@ $can_mark_start = $today_record === null && $window_open;
                     <p class="text-amber-200/80 text-sm mt-2">Please return between <?php echo htmlspecialchars($open_display); ?> and <?php echo htmlspecialchars($close_display); ?> to mark your start of day.</p>
                 </div>
             <?php elseif ($today_record === null && $can_mark_start): ?>
-                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6">
+                <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
+
+                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6 mb-6">
                     <h2 class="text-lg font-bold border-b border-white/50 pb-3 mb-4">Mark Start of Day</h2>
                     <p class="text-slate-500 text-sm mb-4">Choose how you are starting today. You can only mark start once per day (between <?php echo htmlspecialchars($open_display); ?> and <?php echo htmlspecialchars($close_display); ?>).</p>
                     <div class="space-y-4">
                         <div class="flex flex-wrap gap-3">
-                            <button type="button" id="btnInOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-green-600/20 border-green-500 text-green-400 hover:bg-green-600/40">In Office</button>
-                            <button type="button" id="btnOutOfOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-amber-600/20 border-amber-500 text-amber-400 hover:bg-amber-600/40">Out of Office</button>
+                            <button type="button" id="btnInOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-emerald-50 border-emerald-100 text-emerald-700 hover:bg-emerald-100">In Office</button>
+                            <button type="button" id="btnOutOfOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-amber-50 border-amber-100 text-amber-700 hover:bg-amber-100">Out of Office</button>
                         </div>
+
                         <div id="inOfficeFields" class="hidden space-y-3 pt-2 border-t border-white/50">
                             <div>
                                 <label for="locationSelectInOffice" class="block text-sm font-medium text-slate-500 mb-1">Location <span class="text-red-400">*</span></label>
-                                <select id="locationSelectInOffice" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                                <select id="locationSelectInOffice" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500 focus:border-green-500">
                                     <option value="">— Select location —</option>
                                     <option value="CSS Kanteerva">CSS Kanteerva</option>
                                     <option value="Other">Other</option>
                                 </select>
                                 <div id="locationOtherWrapInOffice" class="mt-3 hidden">
-                                    <label for="locationOtherInOffice" class="block text-sm font-medium text-slate-500 mb-1">Specify location</label>
+                                    <label for="locationOtherInOffice" class="block text-sm font-medium text-slate-500 mb-1">Specify location <span class="text-red-400">*</span></label>
                                     <input type="text" id="locationOtherInOffice" placeholder="Enter specific location" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white" maxlength="255">
                                 </div>
                             </div>
                         </div>
+
                         <div id="outOfOfficeFields" class="hidden space-y-3 pt-2 border-t border-white/50">
                             <div>
                                 <label for="location" class="block text-sm font-medium text-slate-500 mb-1">Location <span class="text-red-400">*</span></label>
@@ -248,24 +238,25 @@ $can_mark_start = $today_record === null && $window_open;
                             </div>
                             <div>
                                 <label for="reason" class="block text-sm font-medium text-slate-500 mb-1">Reason <span class="text-red-400">*</span></label>
-                                <textarea id="reason" rows="2" placeholder="e.g. External camp" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white resize-none"></textarea>
+                                <textarea id="reason" rows="2" placeholder="e.g. External camp" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white resize-none" maxlength="2000"></textarea>
                             </div>
                         </div>
-                        <div id="submitStartWrap" class="pt-4 mt-4 border-t border-white/50">
-                            <button type="button" id="btnSubmitStart" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-[#0a192f] font-medium rounded-xl transition">Save Start of Day</button>
+
+                        <input type="hidden" id="startType" name="start_type" value="">
+
+                        <div class="pt-4 border-t border-white/50">
+                            <button type="button" id="btnSubmitStartGenericIn" class="w-full px-6 py-3 bg-green-600 hover:bg-green-500 text-[#0a192f] font-medium rounded-xl transition shadow-lg">Save Start of Day</button>
+                            <button type="button" id="btnSubmitStartGenericOut" class="w-full px-6 py-3 bg-green-600 hover:bg-green-500 text-[#0a192f] font-medium rounded-xl transition shadow-lg hidden mt-3">Save Start of Day</button>
+                            <p class="text-xs text-slate-500 mt-3">After saving, you can mark Out of Office or Mark End of Day.</p>
                         </div>
                     </div>
-                    <input type="hidden" id="startType" name="start_type" value="">
                 </div>
-                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6 mt-6">
+
+                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6">
                     <h2 class="text-lg font-bold border-b border-white/50 pb-3 mb-4">Today's saved record</h2>
                     <p class="text-slate-500 py-2">No record saved yet for today.</p>
                 </div>
-            <?php elseif ($today_record === null): ?>
-                <div class="bg-amber-900/20 border border-amber-500/50 rounded-2xl p-6">
-                    <p class="text-amber-300 font-medium">Attendance marking opens at <?php echo htmlspecialchars($open_display); ?> and closes at <?php echo htmlspecialchars($close_display); ?>.</p>
-                </div>
-            <?php else:
+            <?php elseif ($today_record !== null):
                 $start_type = $today_record['start_type'];
                 $start_ts = $today_record['start_ts'];
                 $location = $today_record['location'] ?? '';
@@ -310,11 +301,11 @@ $can_mark_start = $today_record === null && $window_open;
                             <div class="space-y-3">
                                 <div>
                                     <label for="switchLocation" class="block text-sm font-medium text-slate-500 mb-1">Location <span class="text-red-400">*</span></label>
-                                    <input type="text" id="switchLocation" placeholder="e.g. Field visit" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white" maxlength="255">
+                                    <input type="text" id="switchLocation" placeholder="e.g. Field visit" class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f]" maxlength="255">
                                 </div>
                                 <div>
                                     <label for="switchReason" class="block text-sm font-medium text-slate-500 mb-1">Reason <span class="text-red-400">*</span></label>
-                                    <textarea id="switchReason" rows="2" placeholder="e.g. External camp" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white resize-none"></textarea>
+                                    <textarea id="switchReason" rows="2" placeholder="e.g. External camp" class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] resize-none"></textarea>
                                 </div>
                                 <button type="button" id="btnSwitchOutOfOffice" class="px-6 py-3 bg-amber-600 hover:bg-amber-500 text-[#0a192f] font-medium rounded-xl transition">Save — Mark Out of Office</button>
                             </div>
@@ -330,13 +321,13 @@ $can_mark_start = $today_record === null && $window_open;
                             <div id="backToInOfficeFields" class="hidden space-y-3 pt-2 border-t border-white/50 mt-4">
                                 <div>
                                     <label for="backToInOfficeLocationSelect" class="block text-sm font-medium text-slate-500 mb-1">Location <span class="text-red-400">*</span></label>
-                                    <select id="backToInOfficeLocationSelect" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white">
+                                    <select id="backToInOfficeLocationSelect" class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f]">
                                         <option value="">— Select location —</option>
                                         <option value="CSS Kanteerva">CSS Kanteerva</option>
                                         <option value="Other">Other</option>
                                     </select>
                                     <div id="backToInOfficeLocationOtherWrap" class="mt-3 hidden">
-                                        <input type="text" id="backToInOfficeLocationOther" placeholder="Enter specific location" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white" maxlength="255">
+                                        <input type="text" id="backToInOfficeLocationOther" placeholder="Enter specific location" class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f]" maxlength="255">
                                     </div>
                                 </div>
                                 <button type="button" id="btnMarkInOffice" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-[#0a192f] font-medium rounded-xl transition">Save — Mark In Office</button>
@@ -351,6 +342,11 @@ $can_mark_start = $today_record === null && $window_open;
                         <p class="text-slate-500 text-sm mt-4">You have completed today's attendance.</p>
                     <?php endif; ?>
                 </div>
+            <?php else: ?>
+                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6 mb-6">
+                    <h2 class="text-lg font-bold border-b border-white/50 pb-3 mb-4">Attendance</h2>
+                    <p class="text-slate-500 py-2">No attendance data found for today. Please try again later.</p>
+                </div>
             <?php endif; ?>
         </div>
     </main>
@@ -362,8 +358,8 @@ $can_mark_start = $today_record === null && $window_open;
     var btnOutOfOffice = document.getElementById('btnOutOfOffice');
     var inOfficeFields = document.getElementById('inOfficeFields');
     var outOfOfficeFields = document.getElementById('outOfOfficeFields');
-    var submitStartWrap = document.getElementById('submitStartWrap');
-    var btnSubmitStart = document.getElementById('btnSubmitStart');
+    var btnSubmitStartGenericIn = document.getElementById('btnSubmitStartGenericIn');
+    var btnSubmitStartGenericOut = document.getElementById('btnSubmitStartGenericOut');
     var btnEndOfDay = document.getElementById('btnEndOfDay');
     var messageEl = document.getElementById('message');
     var locationSelectInOffice = document.getElementById('locationSelectInOffice');
@@ -373,8 +369,9 @@ $can_mark_start = $today_record === null && $window_open;
     function showMessage(text, isError) {
         if (!messageEl) return;
         messageEl.textContent = text;
-        messageEl.className = 'mb-6 p-4 rounded-xl text-sm ' + (isError ? 'bg-red-900/30 border border-red-500 text-red-400' : 'bg-green-900/30 border border-green-500 text-green-400');
+        messageEl.className = 'mb-6 p-4 rounded-xl text-sm font-bold animate-in ' + (isError ? 'bg-red-50 text-red-600 border border-red-100' : 'bg-emerald-50 text-emerald-600 border border-emerald-100');
         messageEl.classList.remove('hidden');
+        messageEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
     if (locationSelectInOffice && locationOtherWrapInOffice) {
         locationSelectInOffice.addEventListener('change', function() {
@@ -384,20 +381,36 @@ $can_mark_start = $today_record === null && $window_open;
     }
     if (btnInOffice) btnInOffice.addEventListener('click', function() {
         if (startTypeInput) startTypeInput.value = 'in_office';
+        this.classList.add('bg-emerald-600', 'text-white', 'border-emerald-600', 'shadow-lg');
+        this.classList.remove('bg-emerald-50', 'text-emerald-700', 'border-emerald-100');
+        if (btnOutOfOffice) {
+            btnOutOfOffice.classList.remove('bg-amber-600', 'text-white', 'border-amber-600', 'shadow-lg');
+            btnOutOfOffice.classList.add('bg-amber-50', 'text-amber-700', 'border-amber-100');
+        }
         if (inOfficeFields) inOfficeFields.classList.remove('hidden');
         if (outOfOfficeFields) outOfOfficeFields.classList.add('hidden');
-        if (submitStartWrap) submitStartWrap.classList.remove('hidden');
+        if (btnSubmitStartGenericIn) btnSubmitStartGenericIn.classList.remove('hidden');
+        if (btnSubmitStartGenericOut) btnSubmitStartGenericOut.classList.add('hidden');
     });
     if (btnOutOfOffice) btnOutOfOffice.addEventListener('click', function() {
         if (startTypeInput) startTypeInput.value = 'out_of_office';
+        this.classList.add('bg-amber-600', 'text-white', 'border-amber-600', 'shadow-lg');
+        this.classList.remove('bg-amber-50', 'text-amber-700', 'border-amber-100');
+        if (btnInOffice) {
+            btnInOffice.classList.remove('bg-emerald-600', 'text-white', 'border-emerald-600', 'shadow-lg');
+            btnInOffice.classList.add('bg-emerald-50', 'text-emerald-700', 'border-emerald-100');
+        }
         if (inOfficeFields) inOfficeFields.classList.add('hidden');
         if (outOfOfficeFields) outOfOfficeFields.classList.remove('hidden');
-        if (submitStartWrap) submitStartWrap.classList.remove('hidden');
+        if (btnSubmitStartGenericIn) btnSubmitStartGenericIn.classList.add('hidden');
+        if (btnSubmitStartGenericOut) btnSubmitStartGenericOut.classList.remove('hidden');
     });
-    if (btnSubmitStart) btnSubmitStart.addEventListener('click', function() {
+
+    const triggerSubmit = () => {
         var startType = startTypeInput ? startTypeInput.value : '';
         if (startType !== 'in_office' && startType !== 'out_of_office') { showMessage('Please select In Office or Out of Office.', true); return; }
         var location = '';
+        var reason = '';
         if (startType === 'in_office') {
             var locVal = locationSelectInOffice ? locationSelectInOffice.value : '';
             if (!locVal) { showMessage('Please select a location.', true); return; }
@@ -406,23 +419,28 @@ $can_mark_start = $today_record === null && $window_open;
         } else if (startType === 'out_of_office') {
             location = document.getElementById('location') ? document.getElementById('location').value.trim() : '';
             if (!location) { showMessage('Location is required when marking Out of Office.', true); return; }
+            reason = document.getElementById('reason') ? document.getElementById('reason').value.trim() : '';
+            if (!reason) { showMessage('Reason is required when marking Out of Office.', true); return; }
         }
-        var reason = document.getElementById('reason') ? document.getElementById('reason').value.trim() : '';
-        if (startType === 'out_of_office' && !reason) { showMessage('Reason is required when marking Out of Office.', true); return; }
         var fd = new FormData();
         fd.append('action', 'start');
         fd.append('start_type', startType);
         fd.append('location', location);
-        fd.append('reason', startType === 'out_of_office' ? reason : '');
-        btnSubmitStart.disabled = true;
+        fd.append('reason', reason);
+        if (btnSubmitStartGenericIn) btnSubmitStartGenericIn.disabled = true;
+        if (btnSubmitStartGenericOut) btnSubmitStartGenericOut.disabled = true;
         fetch('save_intern_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
             .then(function(r) { return r.json(); })
             .then(function(d) {
                 if (d.ok) { showMessage(d.message || 'Saved.'); setTimeout(function() { window.location.reload(); }, 800); }
-                else { showMessage(d.message || 'Failed.', true); btnSubmitStart.disabled = false; }
+                else { showMessage(d.message || 'Failed.', true); if (btnSubmitStartGenericIn) btnSubmitStartGenericIn.disabled = false; if (btnSubmitStartGenericOut) btnSubmitStartGenericOut.disabled = false; }
             })
-            .catch(function() { showMessage('Request failed.', true); btnSubmitStart.disabled = false; });
-    });
+            .catch(function() { showMessage('Request failed.', true); if (btnSubmitStartGenericIn) btnSubmitStartGenericIn.disabled = false; if (btnSubmitStartGenericOut) btnSubmitStartGenericOut.disabled = false; });
+    };
+
+    if (btnSubmitStartGenericIn) btnSubmitStartGenericIn.addEventListener('click', triggerSubmit);
+    if (btnSubmitStartGenericOut) btnSubmitStartGenericOut.addEventListener('click', triggerSubmit);
+
     var btnSwitchOutOfOffice = document.getElementById('btnSwitchOutOfOffice');
     if (btnSwitchOutOfOffice) btnSwitchOutOfOffice.addEventListener('click', function() {
         var location = document.getElementById('switchLocation') ? document.getElementById('switchLocation').value.trim() : '';
@@ -453,7 +471,12 @@ $can_mark_start = $today_record === null && $window_open;
             else { backToInOfficeLocationOtherWrap.classList.add('hidden'); if (backToInOfficeLocationOther) backToInOfficeLocationOther.value = ''; }
         });
     }
-    if (btnBackToInOffice && document.getElementById('backToInOfficeFields')) btnBackToInOffice.addEventListener('click', function() { document.getElementById('backToInOfficeFields').classList.toggle('hidden'); });
+    if (btnBackToInOffice) btnBackToInOffice.addEventListener('click', function() { 
+        var fieldsO = document.getElementById('switchOutOfOfficeFields');
+        var fieldsI = document.getElementById('backToInOfficeFields');
+        if (fieldsO) fieldsO.classList.toggle('hidden');
+        if (fieldsI) fieldsI.classList.toggle('hidden');
+    });
     if (btnMarkInOffice) btnMarkInOffice.addEventListener('click', function() {
         var locVal = backToInOfficeLocationSelect ? backToInOfficeLocationSelect.value : '';
         if (!locVal) { showMessage('Please select a location.', true); return; }
@@ -488,31 +511,6 @@ $can_mark_start = $today_record === null && $window_open;
 <?php include __DIR__ . '/includes/intern_faq_modal.php'; ?>
 <?php include __DIR__ . '/includes/intern_rules_modal.php'; ?>
 
-    <!-- Mobile Sidebar Toggle Script -->
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
-            var mobileSidebar = document.getElementById('mobile-sidebar');
-            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
-            
-            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
-                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
-                function toggleSidebar() {
-                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
-                    if (isClosed) {
-                        mobileSidebar.classList.remove('-translate-x-full');
-                        sidebarBackdrop.classList.remove('hidden');
-                    } else {
-                        mobileSidebar.classList.add('-translate-x-full');
-                        sidebarBackdrop.classList.add('hidden');
-                    }
-                }
-                
-                mobileMenuBtn.addEventListener('click', toggleSidebar);
-                sidebarBackdrop.addEventListener('click', toggleSidebar);
-            }
-        });
-    </script>
 </body>
 </html>
 
