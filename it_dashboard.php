@@ -315,22 +315,17 @@ $it_on_dashboard = true;
     <title>IT Control Panel – Super Admin</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: #e2e8f0; font-family: ui-sans-serif, system-ui, sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
         .tab-panel { display: none; }
         .tab-panel.active { display: block; }
-        .terminal-box { background: #0c1222; border: 1px solid #334155; font-family: ui-monospace, monospace; font-size: 12px; }
+        .terminal-box { background: #f8fafc; border: 1px solid #e2e8f0; font-family: ui-monospace, monospace; font-size: 12px; color: #334155; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-[#005af5] opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <?php require_once __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
@@ -506,7 +501,7 @@ $it_on_dashboard = true;
                                     <td class="p-3 text-slate-500"><?php echo htmlspecialchars($pkg['duration_info'] ?? '—'); ?></td>
                                     <td class="p-3 text-slate-500"><?php echo htmlspecialchars($pkg['category'] ?? '—'); ?></td>
                                     <td class="p-3 text-right">
-                                        <button type="button" onclick="openPackageModal(<?php echo (int)$pkg['id']; ?>, '<?php echo htmlspecialchars(addslashes($pkg['name'])); ?>', '<?php echo htmlspecialchars(addslashes($pkg['display_name'])); ?>', '<?php echo htmlspecialchars($pkg['price']); ?>', '<?php echo htmlspecialchars(addslashes($pkg['duration_info'] ?? '')); ?>', '<?php echo htmlspecialchars(addslashes($pkg['category'] ?? '')); ?>')" class="text-xs px-2 py-1 rounded bg-slate-600 hover:bg-slate-500 text-white">Edit</button>
+                                        <button type="button" onclick="openPackageModal(<?php echo (int)$pkg['id']; ?>, '<?php echo htmlspecialchars(addslashes($pkg['name'])); ?>', '<?php echo htmlspecialchars(addslashes($pkg['display_name'])); ?>', '<?php echo htmlspecialchars($pkg['price']); ?>', '<?php echo htmlspecialchars(addslashes($pkg['duration_info'] ?? '')); ?>', '<?php echo htmlspecialchars(addslashes($pkg['category'] ?? '')); ?>')" class="text-xs px-2 py-1 rounded bg-slate-600 hover:bg-slate-500 text-[#0a192f]">Edit</button>
                                     </td>
                                 </tr>
                                 <?php endforeach; ?>

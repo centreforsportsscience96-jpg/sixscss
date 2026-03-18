@@ -67,20 +67,15 @@ $conn->close();
     <title>Staff Attendance – Super Admin</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: #e2e8f0; font-family: sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
+    <aside class="w-64 bg-gray-800 border-r border-white/50 hidden md:flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
         <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-purple-500 text-2xl">⚡</span> Super Admin
@@ -104,7 +99,7 @@ $conn->close();
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-gray-800 border-b border-gray-700 px-6 py-4 flex-shrink-0">
+        <header class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border-b border-white/50 px-6 py-4 flex-shrink-0">
             <h1 class="text-2xl font-bold text-white">📋 Staff Attendance</h1>
             <p class="text-slate-400 text-sm mt-1">Attendance records for Specialists, Front Desk (Admin), and IT Control.</p>
         </header>
@@ -113,13 +108,13 @@ $conn->close();
             <div class="mb-6 flex flex-wrap items-center gap-4">
                 <label class="text-slate-400 text-sm font-medium">Date</label>
                 <form method="get" class="flex items-center gap-2">
-                    <input type="date" name="date" value="<?php echo htmlspecialchars($date_filter); ?>" class="px-4 py-2 bg-slate-800 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-purple-500">
+                    <input type="date" name="date" value="<?php echo htmlspecialchars($date_filter); ?>" class="px-4 py-2 bg-[#f4f7fb] border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-purple-500">
                     <button type="submit" class="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-lg font-medium">View</button>
                 </form>
                 <a href="super_admin_staff_attendance.php" class="text-slate-500 hover:text-white text-sm">Reset to today</a>
             </div>
 
-            <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+            <div class="bg-[#f4f7fb] border border-slate-700 rounded-2xl overflow-hidden">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-sm">
                         <thead class="bg-slate-900/80 text-slate-400 uppercase tracking-wider">

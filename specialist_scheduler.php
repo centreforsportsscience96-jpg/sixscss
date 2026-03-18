@@ -18,10 +18,11 @@ $active_role = $_SESSION['role'] ?? 'Specialist';
     <script src="https://cdn.tailwindcss.com"></script>
     <script src='https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js'></script>
     <style>
-        body { background-color: #0f172a; color: white; font-family: sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
         .fc-theme-standard td, .fc-theme-standard th, .fc-theme-standard .fc-scrollgrid { border-color: #334155; }
         .fc .fc-button-primary { background-color: #16a34a; border-color: #16a34a; font-weight: bold; }
         .fc .fc-button-primary:hover { background-color: #15803d; border-color: #15803d; }
@@ -31,15 +32,9 @@ $active_role = $_SESSION['role'] ?? 'Specialist';
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-white/50">
-            <p class="text-xs text-gray-400">Logged in as: <span class="text-green-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
+            <p class="text-xs text-slate-500">Logged in as: <span class="text-green-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
         </div>
 
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
@@ -64,7 +59,7 @@ $active_role = $_SESSION['role'] ?? 'Specialist';
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
-            <div id='calendar' class="bg-gray-800 p-4 rounded-2xl border border-gray-700 shadow-xl h-[750px]"></div>
+            <div id='calendar' class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-4 rounded-2xl border border-white/50 shadow-xl h-[750px]"></div>
         </div>
     </main>
 

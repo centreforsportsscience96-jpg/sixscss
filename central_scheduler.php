@@ -30,51 +30,41 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
     <script src="https://unpkg.com/@phosphor-icons/web"></script>
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js"></script>
     <style>
-        ::-webkit-scrollbar { width: 8px; height: 8px; }
-        ::-webkit-scrollbar-track { background: #0F172A; }
-        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
-        ::-webkit-scrollbar-thumb:hover { background: #475569; }
-        .fc-theme-standard td, .fc-theme-standard th, .fc-theme-standard .fc-scrollgrid { border-color: #334155; }
-        .fc .fc-button-primary { background: #2563eb; border-color: #2563eb; }
-        .fc .fc-button-primary:hover { background: #1d4ed8; }
-        .fc .fc-col-header-cell-cushion, .fc .fc-daygrid-day-number { color: #94a3b8; text-decoration: none; }
-        .fc-day-today { background: rgba(37, 99, 235, 0.08) !important; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .fc-theme-standard td, .fc-theme-standard th, .fc-theme-standard .fc-scrollgrid { border-color: #e2e8f0; }
+        .fc .fc-button-primary { background: #005af5; border-color: #005af5; }
+        .fc .fc-button-primary:hover { background: #0047cc; }
+        .fc .fc-col-header-cell-cushion, .fc .fc-daygrid-day-number { color: #0a192f; text-decoration: none; }
+        .fc-day-today { background: rgba(0, 90, 245, 0.06) !important; }
         .fc-timegrid-slot-label { color: #64748b; }
         .fc-event { cursor: pointer; }
-        .scheduler-tab.tab-active { background: #2563eb; color: white; }
-        .fc .fc-toolbar-title { font-size: 1.25rem; color: #f1f5f9; }
-        .fc .fc-button { background: #334155; border-color: #475569; color: #e2e8f0; }
-        .fc .fc-button:hover { background: #475569; color: #fff; }
-        .fc .fc-button-primary:not(:disabled).fc-button-active { background: #2563eb; border-color: #2563eb; }
-        .fc .fc-timegrid-col.fc-day-today { background: rgba(37, 99, 235, 0.06); }
+        .scheduler-tab.tab-active { background: #005af5; color: white; }
+        .fc .fc-toolbar-title { font-size: 1.25rem; color: #0a192f; }
+        .fc .fc-button { background: #f1f5f9; border-color: #cbd5e1; color: #0a192f; }
+        .fc .fc-button:hover { background: #e2e8f0; color: #0a192f; }
+        .fc .fc-button-primary:not(:disabled).fc-button-active { background: #005af5; border-color: #005af5; }
+        .fc .fc-timegrid-col.fc-day-today { background: rgba(0, 90, 245, 0.04); }
         .fc .fc-col-header-cell-cushion.fc-scrollgrid-sync-inner { padding: 10px 8px; font-weight: 500; font-size: 0.875rem; }
         .fc-direction-ltr .fc-timegrid-slot-label-frame { text-align: center; padding: 2px 4px; font-size: 0.8125rem; color: #64748b; }
         .fc .fc-timegrid-slot { height: 48px; }
         .fc .fc-event .fc-event-main { padding: 6px 8px; }
         .fc .fc-event-title { font-weight: 600; font-size: 0.8125rem; }
-        .fab-btn { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #1e293b; border: 1px solid #334155; color: #94a3b8; box-shadow: 0 4px 12px rgba(0,0,0,0.3); transition: all 0.2s; }
-        .fab-btn:hover { background: #334155; color: white; }
+        .fab-btn { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: white; border: 1px solid #e2e8f0; color: #64748b; box-shadow: 0 4px 12px rgba(0,0,0,0.08); transition: all 0.2s; }
+        .fab-btn:hover { background: #f1f5f9; color: #0a192f; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
  relative
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <!-- Sidebar -->
-    <aside class="w-64 bg-slate-900/50 border-r border-slate-800/60 flex flex-col flex-shrink-0 backdrop-blur-xl z-20 hidden md:flex">
-        <div class="p-6 border-b border-slate-800/60">
-            <h1 class="text-xl font-bold text-white flex items-center gap-2">
-                <i class="ph ph-calendar-blank text-blue-500 text-2xl"></i>
-                Live Calendar
-            </h1>
+    <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm flex flex-col flex-shrink-0 z-20 hidden md:flex">
+        <div class="p-6 border-b border-white/50">
+            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
+                <span class="text-blue-500 text-2xl">⚡</span> Centre for Sports Science
+            </div>
             <p class="text-[10px] text-slate-500 mt-1 font-bold tracking-widest uppercase"><?php echo in_array($active_role, ['Admin', 'Frontdesk', 'Super Admin'], true) ? 'ADMIN PORTAL' : strtoupper(htmlspecialchars($active_role)); ?></p>
         </div>
         <div class="p-6 space-y-8 flex-1 overflow-y-auto">
@@ -84,7 +74,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                         <i class="ph ph-buildings"></i> Department
                     </label>
                     <div class="relative">
-                        <select id="filterDepartment" name="department" class="w-full bg-slate-800/50 border border-slate-700/50 text-slate-200 text-sm rounded-lg p-2.5 appearance-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all cursor-pointer">
+                        <select id="filterDepartment" name="department" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] text-sm rounded-lg p-2.5 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
                             <option value="">All Departments</option>
                         </select>
                         <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-400">
@@ -97,7 +87,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                         <i class="ph ph-users"></i> Specialist
                     </label>
                     <div class="relative">
-                        <select id="filterStaff" name="specialist" class="w-full bg-slate-800/50 border border-slate-700/50 text-slate-200 text-sm rounded-lg p-2.5 appearance-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all cursor-pointer">
+                        <select id="filterStaff" name="specialist" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] text-sm rounded-lg p-2.5 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
                             <option value="">All Specialists</option>
                         </select>
                         <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-400">
@@ -110,7 +100,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                         <i class="ph ph-barbell"></i> Equipment / Room
                     </label>
                     <div class="relative">
-                        <select id="filterResource" name="equipment" class="w-full bg-slate-800/50 border border-slate-700/50 text-slate-200 text-sm rounded-lg p-2.5 appearance-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all cursor-pointer">
+                        <select id="filterResource" name="equipment" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] text-sm rounded-lg p-2.5 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
                             <option value="">All Facilities</option>
                         </select>
                         <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-400">
@@ -120,12 +110,12 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                 </div>
             </form>
         </div>
-        <div class="p-4 border-t border-slate-800/60 space-y-2">
-            <a href="<?php echo in_array($active_role, ['Super Admin'], true) ? 'super_admin_dashboard.php' : (in_array($active_role, ['Admin', 'Frontdesk'], true) ? 'admin_dashboard.php' : 'specialist_dashboard.php'); ?>" class="flex items-center gap-2 text-slate-400 hover:text-white transition-colors text-sm w-full p-2 rounded-lg hover:bg-slate-800/50">
-                <i class="ph ph-arrow-left"></i> Back to Dashboard
+        <div class="p-4 border-t border-white/50 space-y-2">
+            <a href="<?php echo in_array($active_role, ['Super Admin'], true) ? 'super_admin_dashboard.php' : (in_array($active_role, ['Admin', 'Frontdesk'], true) ? 'admin_dashboard.php' : 'specialist_dashboard.php'); ?>" class="flex items-center gap-2 text-slate-500 hover:text-[#005af5] hover:bg-white transition-colors text-sm w-full p-2 rounded-lg">
+                ← Back to Dashboard
             </a>
-            <a href="login.html" class="flex items-center gap-2 text-rose-400 hover:text-rose-300 transition-colors text-sm w-full p-2 rounded-lg hover:bg-rose-500/10">
-                <i class="ph ph-sign-out"></i> Logout
+            <a href="login.html" class="flex items-center gap-2 text-red-500 hover:bg-red-50 transition-colors text-sm w-full p-2 rounded-lg border border-red-200">
+                Logout
             </a>
         </div>
     </aside>
@@ -133,13 +123,13 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
     <!-- Main Content -->
     <main class="flex-1 flex flex-col h-full relative min-w-0">
         <!-- Top Header -->
-        <header class="h-20 border-b border-slate-800/60 flex items-center justify-between px-8 bg-[#0B1120] z-20 flex-shrink-0">
+        <header class="h-20 border-b border-white/50 flex items-center justify-between px-8 bg-white/80 backdrop-blur-xl z-20 flex-shrink-0">
             <div class="flex items-center gap-8">
-                <h2 class="text-2xl font-bold text-white tracking-tight">Central Scheduler</h2>
-                <nav class="flex bg-slate-800/40 rounded-lg p-1 border border-slate-700/50">
+                <h2 class="text-2xl font-bold text-[#0a192f] tracking-tight">Live Calendar</h2>
+                <nav class="flex bg-slate-100 rounded-lg p-1 border border-slate-200">
                     <button type="button" id="tabMine" class="scheduler-tab tab-active px-4 py-1.5 text-sm font-medium rounded-md transition-all duration-200" data-view="mine">My Schedule</button>
-                    <button type="button" id="tabDept" class="scheduler-tab px-4 py-1.5 text-sm font-medium rounded-md transition-all duration-200 text-slate-400 hover:text-slate-200 hover:bg-slate-700/30" data-view="department">Department View</button>
-                    <button type="button" id="tabMaster" class="scheduler-tab px-4 py-1.5 text-sm font-medium rounded-md transition-all duration-200 text-slate-400 hover:text-slate-200 hover:bg-slate-700/30" data-view="master">Clinic Master View</button>
+                    <button type="button" id="tabDept" class="scheduler-tab px-4 py-1.5 text-sm font-medium rounded-md transition-all duration-200 text-slate-500 hover:text-[#005af5] hover:bg-white" data-view="department">Department View</button>
+                    <button type="button" id="tabMaster" class="scheduler-tab px-4 py-1.5 text-sm font-medium rounded-md transition-all duration-200 text-slate-500 hover:text-[#005af5] hover:bg-white" data-view="master">Clinic Master View</button>
                 </nav>
             </div>
             <button type="button" id="btnNewBooking" class="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-lg text-sm font-semibold shadow-lg shadow-blue-600/20 transition-all flex items-center gap-2 group">
@@ -149,26 +139,26 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
         </header>
 
         <!-- Calendar Controls: Refresh + View mode. Prev/Next/Title come from FullCalendar toolbar below. -->
-        <div class="flex items-center justify-between px-8 py-3 border-b border-slate-800/60 bg-[#0B1120]/80 flex-shrink-0">
-            <button type="button" id="calRefresh" class="px-4 py-2 bg-slate-700/80 border border-slate-600 rounded-lg text-sm font-medium text-slate-200 hover:bg-slate-600 transition-colors">↻ Refresh events</button>
-            <div id="viewModeBar" class="flex bg-slate-800/50 rounded-lg border border-slate-700/50 overflow-hidden text-sm font-medium shadow-sm">
-                <button type="button" id="viewMonth" class="view-mode-btn px-4 py-1.5 transition-colors text-slate-400 hover:bg-slate-700/50 border-r border-slate-700/50" data-fc-view="dayGridMonth">Month</button>
-                <button type="button" id="viewWeek" class="view-mode-btn px-4 py-1.5 transition-colors bg-blue-600/20 text-blue-400 border-r border-slate-700/50" data-fc-view="timeGridWeek">Week</button>
-                <button type="button" id="viewDay" class="view-mode-btn px-4 py-1.5 transition-colors text-slate-400 hover:bg-slate-700/50" data-fc-view="timeGridDay">Day</button>
+        <div class="flex items-center justify-between px-8 py-3 border-b border-white/50 bg-white/50 flex-shrink-0">
+            <button type="button" id="calRefresh" class="px-4 py-2 bg-slate-100 border border-slate-200 rounded-lg text-sm font-medium text-[#0a192f] hover:bg-slate-200 transition-colors">↻ Refresh events</button>
+            <div id="viewModeBar" class="flex bg-slate-100 rounded-lg border border-slate-200 overflow-hidden text-sm font-medium shadow-sm">
+                <button type="button" id="viewMonth" class="view-mode-btn px-4 py-1.5 transition-colors text-slate-500 hover:bg-slate-200 border-r border-slate-200" data-fc-view="dayGridMonth">Month</button>
+                <button type="button" id="viewWeek" class="view-mode-btn px-4 py-1.5 transition-colors bg-blue-100 text-[#005af5] border-r border-slate-200" data-fc-view="timeGridWeek">Week</button>
+                <button type="button" id="viewDay" class="view-mode-btn px-4 py-1.5 transition-colors text-slate-500 hover:bg-slate-200" data-fc-view="timeGridDay">Day</button>
             </div>
         </div>
 
         <!-- Calendar Grid (FullCalendar renders here) -->
-        <div class="flex-1 overflow-auto bg-[#0F172A] relative p-4">
+        <div class="flex-1 overflow-auto bg-white/60 relative p-4">
             <div class="flex flex-wrap items-center gap-4 text-xs text-slate-500 mb-3">
-                <span class="font-semibold text-slate-400">Legend</span>
+                <span class="font-semibold text-slate-600">Legend</span>
                 <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#2563eb]"></span>Appointment</span>
                 <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#059669]"></span>Allotted</span>
                 <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#7c3aed]"></span>Counselling</span>
                 <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#4b5563]"></span>Completed</span>
                 <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#dc2626]"></span>No-show</span>
             </div>
-            <div id="calendar" class="h-[calc(100%-2.5rem)] min-h-[500px] bg-slate-800/20 rounded-xl border border-slate-700/50"></div>
+            <div id="calendar" class="h-[calc(100%-2.5rem)] min-h-[500px] bg-white rounded-xl border border-slate-200 shadow-sm"></div>
 
             <!-- Floating action buttons (bottom-right) -->
             <div class="fixed bottom-8 right-8 z-10 flex flex-col gap-3">
@@ -183,7 +173,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
     <div id="bookingModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
         <div class="flex min-h-full items-center justify-center p-4">
             <div class="fixed inset-0 bg-black/60 z-0 js-close-booking" aria-label="Close"></div>
-            <div class="relative z-10 bg-slate-800 border border-slate-600 rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+            <div class="relative z-10 bg-[#f4f7fb] border border-slate-600 rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
                 <div class="p-4 border-b border-slate-700 flex justify-between items-center">
                     <h2 class="text-lg font-bold text-white">New appointment</h2>
                     <button type="button" class="js-close-booking text-slate-400 hover:text-white p-1" aria-label="Close">✕</button>
@@ -192,38 +182,38 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                     <input type="hidden" name="start_time" id="bookingStartTime" value="">
                     <div>
                         <label class="block text-slate-400 text-sm mb-1">Athlete</label>
-                        <select name="registration_id" id="bookingAthlete" required class="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                        <select name="registration_id" id="bookingAthlete" required class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none">
                             <option value="">— Search / Select —</option>
                         </select>
                     </div>
                     <div>
                         <label class="block text-slate-400 text-sm mb-1">Department</label>
-                        <select id="bookingDepartment" class="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                        <select id="bookingDepartment" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none">
                             <option value="">— Select —</option>
                         </select>
                     </div>
                     <div>
                         <label class="block text-slate-400 text-sm mb-1">Specialist</label>
-                        <select name="staff_id" id="bookingStaff" required class="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                        <select name="staff_id" id="bookingStaff" required class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none">
                             <option value="">— Select department first —</option>
                         </select>
                     </div>
                     <div>
                         <label class="block text-slate-400 text-sm mb-1">Service / Package</label>
-                        <select name="service_type" id="bookingService" class="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                        <select name="service_type" id="bookingService" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none">
                             <option value="">— Select —</option>
                         </select>
                         <p class="text-xs text-slate-500 mt-1">Duration auto-filled from service</p>
                     </div>
                     <div>
                         <label class="block text-slate-400 text-sm mb-1">Equipment / Room (optional)</label>
-                        <select name="resource_id" id="bookingResource" class="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                        <select name="resource_id" id="bookingResource" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none">
                             <option value="0">None</option>
                         </select>
                     </div>
                     <div>
                         <label class="block text-slate-400 text-sm mb-1">Duration (minutes)</label>
-                        <input type="number" name="duration_mins" id="bookingDuration" min="15" step="15" value="30" class="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                        <input type="number" name="duration_mins" id="bookingDuration" min="15" step="15" value="30" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none">
                     </div>
                     <div class="flex justify-end gap-2 pt-2">
                         <button type="button" class="js-close-booking px-4 py-2 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700">Cancel</button>
@@ -238,7 +228,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
     <div id="emrModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
         <div class="flex min-h-full items-center justify-center p-4">
             <div class="fixed inset-0 bg-black/60" onclick="closeEmrModal()"></div>
-            <div class="relative bg-slate-800 border border-slate-600 rounded-2xl shadow-xl w-full max-w-md">
+            <div class="relative bg-[#f4f7fb] border border-slate-600 rounded-2xl shadow-xl w-full max-w-md">
                 <div class="p-4 border-b border-slate-700 flex justify-between items-center">
                     <h2 class="text-lg font-bold text-white">Appointment details</h2>
                     <button type="button" onclick="closeEmrModal()" class="text-slate-400 hover:text-white">✕</button>

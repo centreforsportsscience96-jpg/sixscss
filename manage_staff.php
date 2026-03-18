@@ -64,19 +64,14 @@ $specialist_users = $conn->query("SELECT id, username FROM users WHERE role IN (
     <title>Manage Staff - I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: white; font-family: sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
@@ -183,7 +178,7 @@ $specialist_users = $conn->query("SELECT id, username FROM users WHERE role IN (
                                 while($row = $staff_list->fetch_assoc()) {
                                     
                                     // Badge coloring for roles
-                                    $role_badge = "bg-gray-500/20 text-gray-400 border-gray-500/50";
+                                    $role_badge = "bg-gray-500/20 text-slate-500 border-gray-500/50";
                                     if ($row['role'] == 'Department Head') $role_badge = "bg-purple-500/20 text-purple-400 border-purple-500/50";
                                     if ($row['role'] == 'Specialist') $role_badge = "bg-blue-500/20 text-blue-400 border-blue-500/50";
                                     if ($row['role'] == 'Intern') $role_badge = "bg-yellow-500/20 text-yellow-400 border-yellow-500/50";

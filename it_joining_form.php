@@ -114,23 +114,18 @@ if ($res && $res->num_rows > 0) {
     <title>Joining Form – IT Control</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: #e2e8f0; font-family: ui-sans-serif, system-ui, sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <?php $it_nav_active = 'joining_form'; $it_on_dashboard = false; require_once __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex-shrink-0">
+        <header class="bg-[#f4f7fb] border-b border-slate-700 px-6 py-4 flex-shrink-0">
             <h1 class="text-2xl font-bold text-white">Joining Form</h1>
             <p class="text-slate-400 text-sm mt-1">Control which sections appear on the Joining Information Form and view all submissions.</p>
         </header>
@@ -143,7 +138,7 @@ if ($res && $res->num_rows > 0) {
                 <div class="mb-4 p-4 bg-red-900/30 border border-red-500/50 text-red-300 rounded-xl"><?php echo htmlspecialchars($error_msg); ?></div>
             <?php endif; ?>
 
-            <div class="mb-8 bg-slate-800 border border-slate-700 rounded-2xl p-6">
+            <div class="mb-8 bg-[#f4f7fb] border border-slate-700 rounded-2xl p-6">
                 <h2 class="text-lg font-bold text-white border-b border-slate-600 pb-2 mb-4">Form section visibility</h2>
                 <p class="text-slate-400 text-sm mb-4">When a section is unchecked and saved, it will be hidden on the Joining Information Form. Section 1 = Personal Details + Employment. Section 2 = Documents, Bank Details, Declaration.</p>
                 <form method="post">
@@ -165,7 +160,7 @@ if ($res && $res->num_rows > 0) {
                 </p>
             </div>
 
-            <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+            <div class="bg-[#f4f7fb] border border-slate-700 rounded-2xl overflow-hidden">
                 <div class="p-4 border-b border-slate-700 flex items-center justify-between">
                     <h2 class="text-lg font-bold text-white">Joining form registrations</h2>
                     <span class="text-slate-500 text-sm"><?php echo count($submissions); ?> submission(s)</span>

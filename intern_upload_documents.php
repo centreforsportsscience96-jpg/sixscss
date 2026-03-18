@@ -96,19 +96,14 @@ $noc_brought = !empty($registration['noc_brought']);
     <title>Upload Documents | Intern</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: white; font-family: sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
@@ -127,12 +122,12 @@ $noc_brought = !empty($registration['noc_brought']);
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-gray-800 border-b border-gray-700 p-4 flex justify-between items-center">
+        <header class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border-b border-white/50 p-4 flex justify-between items-center">
             <div class="flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span>
                 <span class="font-bold">Centre for Sports Science</span>
             </div>
-            <a href="intern_dashboard.php" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition text-sm">← Back to Dashboard</a>
+            <a href="intern_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition text-sm">← Back to Dashboard</a>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 max-w-2xl">
@@ -148,25 +143,25 @@ $noc_brought = !empty($registration['noc_brought']);
             <div class="mb-4 p-4 bg-red-900/30 border border-red-600/50 text-red-300 rounded-xl text-sm"><?php echo htmlspecialchars($error_msg); ?></div>
             <?php endif; ?>
 
-            <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 space-y-6">
+            <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6 space-y-6">
                 <div>
                     <h2 class="text-lg font-bold border-b border-white/50 pb-2 mb-4">NOC Document</h2>
-                    <p class="text-gray-400 text-sm mb-4">JPEG or PDF, max 50 KB. This document is stored in your registration and visible to Front Desk and Specialists.</p>
+                    <p class="text-slate-500 text-sm mb-4">JPEG or PDF, max 50 KB. This document is stored in your registration and visible to Front Desk and Specialists.</p>
 
                     <?php if ($has_noc): ?>
                     <div class="mb-4 p-4 bg-gray-900/50 rounded-lg flex items-center justify-between">
                         <span class="text-green-400">Current file: <?php echo htmlspecialchars(basename($registration['noc_path'])); ?></span>
                         <a href="<?php echo htmlspecialchars($registration['noc_path']); ?>" target="_blank" class="text-blue-400 hover:underline text-sm">View</a>
                     </div>
-                    <p class="text-gray-500 text-xs mb-4">Upload a new file to replace the existing one.</p>
+                    <p class="text-slate-500 text-xs mb-4">Upload a new file to replace the existing one.</p>
                     <?php elseif ($noc_brought): ?>
-                    <p class="text-gray-400 text-sm mb-4">You acknowledged bringing the NOC at registration. You can upload a copy below for records.</p>
+                    <p class="text-slate-500 text-sm mb-4">You acknowledged bringing the NOC at registration. You can upload a copy below for records.</p>
                     <?php endif; ?>
 
                     <form method="post" enctype="multipart/form-data" class="space-y-4">
                         <div>
-                            <label class="block text-sm text-gray-400 mb-2">Choose file (JPEG or PDF, max 50 KB)</label>
-                            <input type="file" name="noc_document" accept=".jpeg,.jpg,.pdf,image/jpeg,application/pdf" required class="w-full text-sm text-gray-400 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-yellow-600/30 file:text-yellow-400 file:font-medium">
+                            <label class="block text-sm text-slate-500 mb-2">Choose file (JPEG or PDF, max 50 KB)</label>
+                            <input type="file" name="noc_document" accept=".jpeg,.jpg,.pdf,image/jpeg,application/pdf" required class="w-full text-sm text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-yellow-600/30 file:text-yellow-400 file:font-medium">
                         </div>
                         <button type="submit" class="bg-yellow-600 hover:bg-yellow-500 text-gray-900 font-bold px-6 py-3 rounded-lg transition">Upload NOC</button>
                     </form>

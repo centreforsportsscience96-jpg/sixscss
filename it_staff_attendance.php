@@ -64,28 +64,23 @@ $conn->close();
     <title>Admin / Staff Attendance | IT Control</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: #e2e8f0; font-family: ui-sans-serif, system-ui, sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <?php $it_nav_active = 'attendance'; $it_on_dashboard = false; require_once __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex-shrink-0 flex flex-wrap justify-between items-center gap-4">
+        <header class="bg-[#f4f7fb] border-b border-slate-700 px-6 py-4 flex-shrink-0 flex flex-wrap justify-between items-center gap-4">
             <div>
                 <h1 class="text-2xl font-bold text-white">Admin / Staff Attendance</h1>
                 <p class="text-slate-400 text-sm mt-1">View attendance for Frontdesk (Admin) and Specialists for the selected date.</p>
             </div>
-            <a href="it_attendance.php" class="bg-slate-600 hover:bg-slate-500 text-white px-5 py-2 rounded-lg font-medium transition">← Back to Attendance</a>
+            <a href="it_attendance.php" class="bg-slate-600 hover:bg-slate-500 text-[#0a192f] px-5 py-2 rounded-lg font-medium transition">← Back to Attendance</a>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6">
@@ -98,7 +93,7 @@ $conn->close();
                 <a href="it_staff_attendance.php" class="text-slate-500 hover:text-white text-sm">Reset to today</a>
             </div>
 
-            <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+            <div class="bg-[#f4f7fb] border border-slate-700 rounded-2xl overflow-hidden">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-sm border-collapse">
                         <thead class="bg-slate-900/80 text-slate-400 uppercase tracking-wider">

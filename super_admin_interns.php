@@ -81,19 +81,14 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
     <title>Interns - Super Admin | I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: white; font-family: sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
@@ -122,7 +117,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                 <h1 class="text-2xl font-bold text-[#0a192f]">Interns</h1>
                 <p class="text-slate-500 text-sm mt-1">Users with role <strong>Interns</strong> — created via registration or Super Admin.</p>
             </div>
-            <a href="super_admin_dashboard.php" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
+            <a href="super_admin_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
@@ -131,16 +126,16 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
             <?php endif; ?>
 
             <div class="mb-6 flex flex-wrap items-center gap-4">
-                <div class="bg-gray-800 border border-gray-700 px-6 py-3 rounded-xl">
-                    <span class="text-gray-400 text-sm">Intern registrations</span>
+                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 px-6 py-3 rounded-xl">
+                    <span class="text-slate-500 text-sm">Intern registrations</span>
                     <span class="text-2xl font-bold text-white ml-2"><?php echo (int)$intern_reg_count; ?></span>
                 </div>
                 <?php if (!empty($batch_counts)): ?>
-                <div class="bg-gray-800 border border-gray-700 px-6 py-3 rounded-xl">
-                    <span class="text-gray-400 text-sm">Current batch</span>
+                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 px-6 py-3 rounded-xl">
+                    <span class="text-slate-500 text-sm">Current batch</span>
                     <span class="text-2xl font-bold text-white ml-2">Batch <?php echo $current_batch; ?></span>
                 </div>
-                <div class="text-gray-400 text-sm">Cap: <?php echo $cap_per_batch; ?> per batch</div>
+                <div class="text-slate-500 text-sm">Cap: <?php echo $cap_per_batch; ?> per batch</div>
                 <div class="flex flex-wrap gap-2">
                     <?php foreach ($batch_counts as $bn => $cnt): ?>
                         <span class="px-3 py-1 bg-gray-700 rounded-lg text-xs">Batch <?php echo (int)$bn; ?>: <?php echo (int)$cnt; ?>/<?php echo $cap_per_batch; ?></span>
@@ -154,7 +149,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                     <h2 class="text-lg font-bold text-[#0a192f]">Intern Users</h2>
                     <div class="mt-3">
                         <label class="sr-only" for="saInternSearch">Search intern users</label>
-                        <input type="text" id="saInternSearch" placeholder="Search by name or username..." class="bg-gray-700 border border-gray-600 text-white rounded-lg px-3 py-2 text-sm w-72 max-w-full focus:border-purple-500 outline-none placeholder-gray-500">
+                        <input type="text" id="saInternSearch" placeholder="Search by name or username..." class="bg-slate-50 border border-slate-200 text-white rounded-lg px-3 py-2 text-sm w-72 max-w-full focus:border-purple-500 outline-none placeholder-slate-400">
                     </div>
                 </div>
                 <div class="overflow-x-auto">
@@ -188,14 +183,14 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                                     $sa_photo = trim($row['photo_path'] ?? '');
                                     $sa_initial = $display_name !== '' ? strtoupper(substr($display_name, 0, 1)) : '?';
                                     $sa_avatar = $sa_photo
-                                        ? "<div class='w-10 h-10 rounded-full bg-gray-700 border border-gray-600 overflow-hidden flex-shrink-0 relative'><img src='" . htmlspecialchars($sa_photo, ENT_QUOTES) . "' alt='' class='w-full h-full object-cover' onerror=\"this.style.display='none'; this.nextElementSibling.style.display='flex';\" /><span class='absolute inset-0 rounded-full bg-gray-700 flex items-center justify-center text-sm font-bold text-gray-400' style='display:none'>" . htmlspecialchars($sa_initial) . "</span></div>"
-                                        : "<div class='w-10 h-10 rounded-full bg-gray-700 border border-gray-600 flex items-center justify-center text-sm font-bold text-gray-400'>" . htmlspecialchars($sa_initial) . "</div>";
+                                        ? "<div class='w-10 h-10 rounded-full bg-gray-700 border border-slate-200 overflow-hidden flex-shrink-0 relative'><img src='" . htmlspecialchars($sa_photo, ENT_QUOTES) . "' alt='' class='w-full h-full object-cover' onerror=\"this.style.display='none'; this.nextElementSibling.style.display='flex';\" /><span class='absolute inset-0 rounded-full bg-gray-700 flex items-center justify-center text-sm font-bold text-slate-500' style='display:none'>" . htmlspecialchars($sa_initial) . "</span></div>"
+                                        : "<div class='w-10 h-10 rounded-full bg-gray-700 border border-slate-200 flex items-center justify-center text-sm font-bold text-slate-500'>" . htmlspecialchars($sa_initial) . "</div>";
                                     $search_text = strtolower($display_name . ' ' . ($row['username'] ?? '') . ' ' . date('M j, Y g:i A', strtotime($row['created_at'])));
                                     echo "<tr class='hover:bg-gray-700/50 transition sa-intern-row' data-search='" . htmlspecialchars($search_text, ENT_QUOTES) . "'>";
-                                    echo "<td class='p-4 text-gray-400 font-medium'>" . $sl . "</td>";
+                                    echo "<td class='p-4 text-slate-500 font-medium'>" . $sl . "</td>";
                                     echo "<td class='p-4'>" . $sa_avatar . "</td>";
                                     echo "<td class='p-4 font-medium text-white'>" . $name_cell . "</td>";
-                                    echo "<td class='p-4 text-gray-400'>" . date('M j, Y g:i A', strtotime($row['created_at'])) . "</td>";
+                                    echo "<td class='p-4 text-slate-500'>" . date('M j, Y g:i A', strtotime($row['created_at'])) . "</td>";
                                     echo "<td class='p-4 text-right'>";
                                     echo "<form method='POST' class='inline' onsubmit=\"return confirm('Remove this intern user?');\">";
                                     echo "<input type='hidden' name='delete_user_id' value='" . (int)$row['id'] . "'>";

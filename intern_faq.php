@@ -73,19 +73,14 @@ $faq = [
     <title>FAQ | Intern</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: white; font-family: sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
@@ -104,24 +99,24 @@ $faq = [
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-gray-800 border-b border-gray-700 p-4 flex justify-between items-center">
+        <header class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border-b border-white/50 p-4 flex justify-between items-center">
             <div class="flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span>
                 <span class="font-bold">Frequently Asked Questions</span>
             </div>
-            <a href="intern_dashboard.php" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition text-sm">← Back to Dashboard</a>
+            <a href="intern_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition text-sm">← Back to Dashboard</a>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 max-w-4xl">
             <h1 class="text-2xl font-bold text-white mb-2">FAQ</h1>
-            <p class="text-gray-400 text-sm mb-6">Common questions about the internship program, dashboard, evaluations, and certification.</p>
+            <p class="text-slate-500 text-sm mb-6">Common questions about the internship program, dashboard, evaluations, and certification.</p>
 
             <div class="space-y-6">
                 <?php $num = 1; foreach ($faq as $question => $answer): ?>
-                <div class="bg-gray-800 border border-gray-700 rounded-xl p-4 md:p-5">
+                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-xl p-4 md:p-5">
                     <p class="font-semibold text-yellow-400 text-sm mb-1">Q<?php echo $num; ?></p>
                     <p class="font-medium text-white mb-2"><?php echo htmlspecialchars($question); ?></p>
-                    <p class="text-sm text-gray-400 mb-0"><span class="text-gray-500">Ans:</span> <?php echo nl2br(htmlspecialchars($answer)); ?></p>
+                    <p class="text-sm text-slate-500 mb-0"><span class="text-slate-500">Ans:</span> <?php echo nl2br(htmlspecialchars($answer)); ?></p>
                 </div>
                 <?php $num++; endforeach; ?>
             </div>

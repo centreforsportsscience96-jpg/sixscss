@@ -94,24 +94,17 @@ $counsellor_staff_list = $conn->query("
     <title>Front Desk Dashboard - I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: white; font-family: sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        /* Light-theme scrollbar matching login page */
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .fade-in { animation: fadeIn 0.4s cubic-bezier(0.4, 0, 0.2, 1); }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
@@ -273,7 +266,7 @@ $counsellor_staff_list = $conn->query("
                                         } else {
                                             echo "<button type='button' onclick='openCounsellorModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded border border-indigo-600 text-xs transition shadow mr-2'>Assign for counselling</button>";
                                         }
-                                        echo "<button type='button' onclick='openScheduleModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-gray-600 hover:bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased0 text-white px-3 py-2 rounded border border-slate-300 text-xs transition shadow' title='Use after counselling is complete'>Scheduler</button>";
+                                        echo "<button type='button' onclick='openScheduleModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-white hover:bg-slate-50 text-[#0a192f] border border-slate-200 shadow-sm px-3 py-2 rounded border border-slate-300 text-xs transition shadow' title='Use after counselling is complete'>Scheduler</button>";
                                     }
                                     echo "</td>";
                                     echo "</tr>";
@@ -389,7 +382,7 @@ $counsellor_staff_list = $conn->query("
                     </div>
                     <div class="p-6">
                         <label class="block text-sm font-medium text-slate-500 mb-2">Amount</label>
-                        <input type="text" id="paymentAmount" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm placeholder-gray-500 focus:border-green-500 outline-none" placeholder="e.g. 500" inputmode="decimal">
+                        <input type="text" id="paymentAmount" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm placeholder-slate-400 focus:border-green-500 outline-none" placeholder="e.g. 500" inputmode="decimal">
                         <p class="text-slate-500 text-xs mt-2">Enter amount and click Complete.</p>
                     </div>
                     <div class="p-6 border-t border-white/50 flex justify-end gap-2">
@@ -944,7 +937,7 @@ $counsellor_staff_list = $conn->query("
                     if (n.form_data && typeof n.form_data === 'object') {
                         var fd = n.form_data;
                         var packageVal = fd.selected_package ? String(fd.selected_package).replace(/_/g, ' ') : '';
-                        formBlock = '<div class="mt-3 pt-3 border-t border-gray-600 text-sm space-y-2">';
+                        formBlock = '<div class="mt-3 pt-3 border-t border-slate-200 text-sm space-y-2">';
                         if (packageVal) {
                             formBlock += '<div class="p-4 rounded-lg bg-amber-900/30 border-2 border-amber-500/60"><div class="text-amber-300 font-bold uppercase tracking-wider text-xs mb-1">Recommended package</div><div class="text-white font-semibold text-base">' + esc(packageVal) + '</div></div>';
                         }

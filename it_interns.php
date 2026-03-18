@@ -55,31 +55,26 @@ $conn->close();
     <title>Interns – Login credentials | IT Control</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: #e2e8f0; font-family: ui-sans-serif, system-ui, sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <?php $it_nav_active = 'interns'; $it_on_dashboard = false; require_once __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex-shrink-0 flex justify-between items-center">
+        <header class="bg-[#f4f7fb] border-b border-slate-700 px-6 py-4 flex-shrink-0 flex justify-between items-center">
             <div>
                 <h1 class="text-2xl font-bold text-white">Interns</h1>
                 <p class="text-slate-400 text-sm mt-1">All interns and their login credentials (username and password). Use Reset/Create login to set or reset password.</p>
             </div>
-            <a href="it_dashboard.php" class="px-4 py-2 bg-slate-600 hover:bg-slate-500 text-white rounded-lg font-medium transition">← Back to IT Dashboard</a>
+            <a href="it_dashboard.php" class="px-4 py-2 bg-slate-600 hover:bg-slate-500 text-[#0a192f] rounded-lg font-medium transition">← Back to IT Dashboard</a>
         </header>
 
-        <div class="flex-shrink-0 border-b border-slate-700 bg-slate-800/80 px-6 flex gap-1">
+        <div class="flex-shrink-0 border-b border-slate-700 bg-[#f4f7fb]/80 px-6 flex gap-1">
             <button type="button" id="tab-interns" class="it-interns-tab px-4 py-3 font-medium transition rounded-t-lg bg-slate-700 text-white border-b-2 border-blue-400 -mb-px" data-tab="interns">Interns</button>
             <button type="button" id="tab-management" class="it-interns-tab px-4 py-3 font-medium transition rounded-t-lg text-slate-400 hover:text-white hover:bg-slate-700/50" data-tab="management">Management</button>
         </div>
@@ -89,10 +84,10 @@ $conn->close();
                 <label for="intern-search" class="text-slate-400 text-sm whitespace-nowrap">Search</label>
                 <input type="text" id="intern-search" placeholder="Search by name, email, batch, college, username…" class="flex-1 max-w-md px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
             </div>
-            <div class="rounded-xl border border-slate-700 bg-slate-800/50 overflow-hidden">
+            <div class="rounded-xl border border-slate-700 bg-[#f4f7fb]/50 overflow-hidden">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-sm">
-                        <thead class="bg-slate-800 text-slate-300 border-b border-slate-700">
+                        <thead class="bg-[#f4f7fb] text-slate-300 border-b border-slate-700">
                             <tr>
                                 <th class="p-3 font-medium">#</th>
                                 <th class="p-3 font-medium">Name</th>
@@ -140,7 +135,7 @@ $conn->close();
         </div>
 
         <div id="panel-management" class="flex-1 overflow-y-auto p-6 hidden">
-            <div class="rounded-xl border border-slate-700 bg-slate-800/50 p-6 max-w-xl">
+            <div class="rounded-xl border border-slate-700 bg-[#f4f7fb]/50 p-6 max-w-xl">
                 <h2 class="text-lg font-bold text-white border-b border-slate-600 pb-3 mb-4">Mentor Management</h2>
                 <div class="flex items-center justify-between gap-4">
                     <div>

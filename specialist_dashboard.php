@@ -297,19 +297,14 @@ $conn->close();
     <title>Multi-Role Workspace | Specialist</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: white; font-family: sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-[#005af5] opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 hidden md:flex flex-col flex-shrink-0 min-h-0 overflow-hidden" id="sidebar">
         <div class="p-6 border-b border-white/50">
             <p class="text-xs text-slate-500">Logged in as: <span class="text-[#005af5] font-bold"><?php echo htmlspecialchars($active_role); ?><?php if ($is_hod): ?> <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-500/30 text-amber-300 border border-[#005af5]/50">HOD</span><?php endif; ?></span></p>
@@ -602,7 +597,7 @@ $conn->close();
                         <div class="space-y-4">
                             <div>
                                 <label class="block text-slate-500 text-sm mb-1">Date</label>
-                                <input type="date" id="assignModalDate" class="w-full bg-slate-50 border border-slate-300 text-white px-3 py-2 rounded-lg" min="<?php echo date('Y-m-d'); ?>">
+                                <input type="date" id="assignModalDate" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-3 py-2 rounded-lg" min="<?php echo date('Y-m-d'); ?>">
                             </div>
                             <div id="assignModalSlotWrap" class="hidden">
                                 <label class="block text-slate-500 text-sm mb-1">Time slot</label>
@@ -612,7 +607,7 @@ $conn->close();
                             </div>
                             <div id="assignModalSpecialistWrap" class="hidden">
                                 <label class="block text-slate-500 text-sm mb-1">Specialist (in office &amp; free for this slot)</label>
-                                <select id="assignModalSpecialistSelect" class="w-full bg-slate-50 border border-slate-300 text-white px-3 py-2 rounded-lg">
+                                <select id="assignModalSpecialistSelect" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-3 py-2 rounded-lg">
                                     <option value="">Select slot first</option>
                                 </select>
                             </div>
@@ -702,11 +697,11 @@ $conn->close();
                     <div class="space-y-4">
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Date of session</label>
-                            <input type="date" name="note_date" id="counselNoteDate" class="w-full bg-slate-50 border border-slate-300 text-white px-3 py-2 rounded-lg" required>
+                            <input type="date" name="note_date" id="counselNoteDate" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-3 py-2 rounded-lg" required>
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Refer to department</label>
-                            <select name="refer_to_department" id="counselReferToDept" class="w-full bg-slate-50 border border-slate-300 text-white px-3 py-2 rounded-lg">
+                            <select name="refer_to_department" id="counselReferToDept" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-3 py-2 rounded-lg">
                                 <option value="">— None —</option>
                                 <option value="Strength and conditioning">Strength and conditioning</option>
                                 <option value="Physiotherapy">Physiotherapy</option>
@@ -716,7 +711,7 @@ $conn->close();
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Notes</label>
-                            <textarea name="note_text" id="counselNoteText" rows="6" class="w-full bg-slate-50 border border-slate-300 text-white px-3 py-2 rounded-lg" placeholder="Type your counselling notes here. These will be saved and visible to the front desk."></textarea>
+                            <textarea name="note_text" id="counselNoteText" rows="6" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-3 py-2 rounded-lg" placeholder="Type your counselling notes here. These will be saved and visible to the front desk."></textarea>
                         </div>
                     </div>
                     <div class="mt-6 flex justify-between items-center gap-3 flex-wrap">

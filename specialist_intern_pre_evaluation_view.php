@@ -56,22 +56,17 @@ if (!$intern || !$submission) {
     <title>Pre-Evaluation – <?php echo htmlspecialchars($intern['full_name']); ?> | Specialist</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: white; font-family: sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-white/50">
-            <p class="text-xs text-gray-400">Logged in as: <span class="text-green-400 font-bold">Specialist</span></p>
+            <p class="text-xs text-slate-500">Logged in as: <span class="text-green-400 font-bold">Specialist</span></p>
         </div>
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <a href="specialist_dashboard.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏠 My Workspace</a>
@@ -85,21 +80,21 @@ if (!$intern || !$submission) {
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-gray-800 border-b border-gray-700 p-4 flex justify-between items-center">
+        <header class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border-b border-white/50 p-4 flex justify-between items-center">
             <div>
                 <h1 class="text-xl font-bold">Pre-Evaluation – <?php echo htmlspecialchars($intern['full_name']); ?></h1>
                 <p class="text-slate-500 text-sm"><?php echo htmlspecialchars($intern['batch_code'] ?? ''); ?> · Submitted <?php echo date('M j, Y g:i A', strtotime($submission['submitted_at'])); ?></p>
             </div>
-            <a href="specialist_interns.php" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition text-sm">← Interns</a>
+            <a href="specialist_interns.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition text-sm">← Interns</a>
         </header>
 
         <div class="flex-1 overflow-y-auto overflow-x-hidden p-6 md:p-8 max-w-3xl min-w-0">
-            <div class="mb-6 p-4 bg-gray-800 border border-gray-700 rounded-xl">
+            <div class="mb-6 p-4 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-xl">
                 <p class="text-xl font-bold text-yellow-400">Marks: <?php echo (int)$submission['total_marks']; ?> / 20</p>
             </div>
             <div class="space-y-6">
                 <?php foreach ($sections as $sec): ?>
-                <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
+                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6">
                     <h2 class="text-lg font-bold border-b border-white/50 pb-2 mb-4"><?php echo htmlspecialchars($sec['title']); ?></h2>
                     <dl class="space-y-3">
                         <?php foreach ($sec['questions'] as $num => $q):
@@ -107,8 +102,8 @@ if (!$intern || !$submission) {
                             $right = isset($correct[(string)$num]) && $ans === $correct[(string)$num];
                             $optLabel = $ans && isset($q['options'][$ans]) ? $q['options'][$ans] : $ans;
                         ?>
-                        <div class="py-3 border-b border-gray-700/50 min-w-0">
-                            <dt class="text-gray-400 text-sm mb-1 break-words"><?php echo (int)$num; ?>. <?php echo htmlspecialchars($q['text']); ?></dt>
+                        <div class="py-3 border-b border-white/50 min-w-0">
+                            <dt class="text-slate-500 text-sm mb-1 break-words"><?php echo (int)$num; ?>. <?php echo htmlspecialchars($q['text']); ?></dt>
                             <dd class="<?php echo $right ? 'text-green-400' : 'text-red-400'; ?> text-sm break-words">
                                 <?php echo htmlspecialchars($ans ? $ans . '. ' . $optLabel : '—'); ?>
                                 <?php if ($right) echo ' ✓'; else echo ' (Correct: ' . ($correct[(string)$num] ?? '') . ')'; ?>
@@ -118,15 +113,15 @@ if (!$intern || !$submission) {
                     </dl>
                 </div>
                 <?php endforeach; ?>
-                <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
+                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6">
                     <h2 class="text-lg font-bold border-b border-white/50 pb-2 mb-4">SECTION 6: Subjective</h2>
                     <div class="space-y-4">
                         <div>
-                            <p class="text-gray-400 text-sm mb-1">21. <?php echo htmlspecialchars($subjective[21]); ?></p>
+                            <p class="text-slate-500 text-sm mb-1">21. <?php echo htmlspecialchars($subjective[21]); ?></p>
                             <p class="text-white bg-gray-700/50 p-3 rounded-lg"><?php echo nl2br(htmlspecialchars($submission['q21_text'] ?? '—')); ?></p>
                         </div>
                         <div>
-                            <p class="text-gray-400 text-sm mb-1">22. <?php echo htmlspecialchars($subjective[22]); ?></p>
+                            <p class="text-slate-500 text-sm mb-1">22. <?php echo htmlspecialchars($subjective[22]); ?></p>
                             <p class="text-white bg-gray-700/50 p-3 rounded-lg"><?php echo nl2br(htmlspecialchars($submission['q22_text'] ?? '—')); ?></p>
                         </div>
                     </div>

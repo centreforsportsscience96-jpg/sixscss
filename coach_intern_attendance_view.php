@@ -79,24 +79,14 @@ $conn->close();
     <title>Attendance – <?php echo htmlspecialchars($intern['full_name']); ?> | Coach</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: white; font-family: sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 hidden md:flex flex-col min-h-0 overflow-hidden">
         <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
@@ -113,12 +103,12 @@ $conn->close();
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-gray-800 border-b border-gray-700 p-4 flex justify-between items-center">
+        <header class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border-b border-white/50 p-4 flex justify-between items-center">
             <div>
                 <h1 class="text-xl font-bold">Attendance – <?php echo htmlspecialchars($intern['full_name']); ?></h1>
                 <p class="text-slate-500 text-sm"><?php echo htmlspecialchars($intern['batch_code'] ?? ''); ?></p>
             </div>
-            <a href="coach_dashboard.php" class="bg-gray-600 hover:bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased0 text-white px-5 py-2 rounded-lg font-medium transition text-sm">← Dashboard</a>
+            <a href="coach_dashboard.php" class="bg-white hover:bg-slate-50 text-[#0a192f] border border-slate-200 shadow-sm px-5 py-2 rounded-lg font-medium transition text-sm">← Dashboard</a>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
@@ -128,7 +118,7 @@ $conn->close();
                 </div>
                 <div class="overflow-x-auto">
                     <?php if (empty($attendance_list)): ?>
-                    <p class="p-8 text-center text-gray-500">No attendance records yet.</p>
+                    <p class="p-8 text-center text-slate-500">No attendance records yet.</p>
                     <?php else: ?>
                     <table class="w-full text-left border-collapse">
                         <thead>
@@ -143,7 +133,7 @@ $conn->close();
                             <tr class="hover:bg-gray-700/50 transition">
                                 <td class="p-4 font-medium text-white"><?php echo date('M j, Y', strtotime($a['attendance_date'])); ?></td>
                                 <td class="p-4"><span class="px-3 py-1 rounded-lg text-xs font-medium <?php echo strtolower($a['status'] ?? '') === 'absent' ? 'bg-red-600/30 text-red-400' : 'bg-green-600/30 text-green-400'; ?>"><?php echo htmlspecialchars(ucfirst($a['status'] ?? 'present')); ?></span></td>
-                                <td class="p-4 text-gray-400"><?php echo !empty($a['marked_at']) ? date('M j, Y g:i A', strtotime($a['marked_at'])) : '—'; ?></td>
+                                <td class="p-4 text-slate-500"><?php echo !empty($a['marked_at']) ? date('M j, Y g:i A', strtotime($a['marked_at'])) : '—'; ?></td>
                             </tr>
                             <?php endforeach; ?>
                         </tbody>

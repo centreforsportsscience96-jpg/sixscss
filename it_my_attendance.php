@@ -101,32 +101,27 @@ $start_type_labels = ['in_office' => 'In Office', 'out_of_office' => 'Out of Off
     <title>My Attendance | IT Support</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: #e2e8f0; font-family: ui-sans-serif, system-ui, sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <?php $it_nav_active = 'my_attendance'; $it_on_dashboard = false; require_once __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex-shrink-0 flex justify-between items-center">
+        <header class="bg-[#f4f7fb] border-b border-slate-700 px-6 py-4 flex-shrink-0 flex justify-between items-center">
             <div>
                 <h1 class="text-2xl font-bold text-white">My Attendance</h1>
                 <p class="text-slate-400 text-sm mt-1">Mark start and end of day. One entry per day. Timestamps are recorded server-side.</p>
             </div>
-            <a href="it_dashboard.php" class="px-4 py-2 bg-slate-600 hover:bg-slate-500 text-white rounded-lg font-medium transition">← Back to IT Dashboard</a>
+            <a href="it_dashboard.php" class="px-4 py-2 bg-slate-600 hover:bg-slate-500 text-[#0a192f] rounded-lg font-medium transition">← Back to IT Dashboard</a>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 max-w-2xl">
-            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 mb-6">
+            <div class="bg-[#f4f7fb] border border-slate-700 rounded-2xl p-6 mb-6">
                 <p class="text-slate-400 text-sm uppercase tracking-wider">Today</p>
                 <p class="text-xl font-bold text-white mt-1"><?php echo date('l, F j, Y', strtotime($today)); ?></p>
             </div>
@@ -146,7 +141,7 @@ $start_type_labels = ['in_office' => 'In Office', 'out_of_office' => 'Out of Off
                     <p class="text-amber-200/80 text-sm mt-2">Please return between <?php echo htmlspecialchars($open_display); ?> and <?php echo htmlspecialchars($close_display); ?> to mark your start of day.</p>
                 </div>
             <?php elseif ($today_record === null && $can_mark_start): ?>
-                <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6">
+                <div class="bg-[#f4f7fb] border border-slate-700 rounded-2xl p-6">
                     <h2 class="text-lg font-bold text-white border-b border-slate-600 pb-3 mb-4">Start of Day</h2>
                     <p class="text-slate-400 text-sm mb-4">Choose how you are starting today. You can only mark start once per day (between <?php echo htmlspecialchars($open_display); ?> and <?php echo htmlspecialchars($close_display); ?>).</p>
                     <div class="space-y-4">
@@ -184,7 +179,7 @@ $start_type_labels = ['in_office' => 'In Office', 'out_of_office' => 'Out of Off
                         </div>
                     </div>
                 </div>
-                <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 mt-6">
+                <div class="bg-[#f4f7fb] border border-slate-700 rounded-2xl p-6 mt-6">
                     <h2 class="text-lg font-bold text-white border-b border-slate-600 pb-3 mb-4">Today's saved record</h2>
                     <p class="text-slate-400 text-sm">Save your start of day above. Your saved record for today will appear here.</p>
                     <div id="attendanceLogList" class="space-y-3 text-sm min-h-[48px] mt-4 text-slate-500">
@@ -211,7 +206,7 @@ $start_type_labels = ['in_office' => 'In Office', 'out_of_office' => 'Out of Off
                     'end_of_day' => 'End of Day'
                 ];
             ?>
-                <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 mb-6">
+                <div class="bg-[#f4f7fb] border border-slate-700 rounded-2xl p-6 mb-6">
                     <h2 class="text-lg font-bold text-white border-b border-slate-600 pb-3 mb-4">Today's saved record</h2>
                     <p class="text-slate-400 text-xs mb-3">Saved and displayed for the day. Each action below is saved automatically.</p>
                     <div class="space-y-3 text-sm">
