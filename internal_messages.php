@@ -90,11 +90,24 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
         </div>
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <?php
-            $is_it = ($role === 'IT Support' || $role === 'Super Admin');
-            $is_admin = ($role === 'Admin' || $role === 'Super Admin');
+            $is_it_support = ($role === 'IT Support');
+            $is_super_admin = ($role === 'Super Admin');
+            $is_admin = ($role === 'Admin');
             $is_specialist = ($role === 'Specialist');
-            if ($is_it):
+
+            if ($is_super_admin):
             ?>
+                <a href="super_admin_dashboard.php" class="<?php echo $nav_link_class; ?>">🏠 Users & Access</a>
+                <a href="super_admin_staff_attendance.php" class="<?php echo $nav_link_class; ?>">📅 Staff Attendance</a>
+                <a href="my_profile.php" class="<?php echo $nav_link_class; ?>">👤 My Profile</a>
+                <a href="central_scheduler.php" class="<?php echo $nav_link_class; ?>">📅 Live Calendar</a>
+                <a href="super_admin_interns.php" class="<?php echo $nav_link_class; ?>">🎓 Interns</a>
+                <a href="super_admin_departments.php" class="<?php echo $nav_link_class; ?>">🏢 Departments</a>
+                <a href="super_admin_coach_colleges.php" class="<?php echo $nav_link_class; ?>">🏫 Coach/Colleges</a>
+                <a href="super_admin_branches.php" class="<?php echo $nav_link_class; ?>">🏢 Branches</a>
+                <a href="super_admin_revenue.php" class="<?php echo $nav_link_class; ?>">💰 Revenue</a>
+                <a href="internal_messages.php" class="<?php echo $nav_active_class; ?>">📨 Messages & Notifications</a>
+            <?php elseif ($is_it_support): ?>
                 <a href="internal_messages.php" class="<?php echo $nav_active_class; ?>">📨 Messages &amp; Notifications</a>
                 <a href="it_dashboard.php?tab=users" class="<?php echo $nav_link_class; ?>">👥 User &amp; Access</a>
                 <a href="it_athlete_visitors.php" class="<?php echo $nav_link_class; ?>">🏃 Athlete / Visitors</a>

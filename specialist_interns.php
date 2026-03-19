@@ -213,68 +213,141 @@ $conn->close();
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
-        ::-webkit-scrollbar { height: 6px; width: 6px; }
-        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
-        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
-        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-    
-    @supports (padding-top: env(safe-area-inset-top)) {
-            body {
-                padding-top: env(safe-area-inset-top);
-                padding-bottom: env(safe-area-inset-bottom);
-                padding-left: env(safe-area-inset-left);
-                padding-right: env(safe-area-inset-right);
-            }
+        .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        @supports (padding-top: env(safe-area-inset-top)) {
+            body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
         }
         * { -webkit-tap-highlight-color: transparent; }
+        @keyframes slide-up { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .animate-in { animation: slide-up 0.4s ease-out forwards; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-    <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 hidden md:flex flex-col min-h-0 overflow-hidden">
-        <div class="p-6 border-b border-white/50">
-            <p class="text-xs text-slate-500">Logged in as: <span class="text-green-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
+
+    <!-- Desktop Sidebar -->
+    <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 hidden md:flex flex-col min-h-0 overflow-hidden flex-shrink-0">
+        <div class="p-6 border-b border-slate-100">
+            <p class="text-xs text-slate-400 font-bold uppercase tracking-widest">Logged in as</p>
+            <p class="text-slate-700 font-black text-sm mt-1"><?php echo htmlspecialchars($active_role); ?></p>
         </div>
-        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
+        <nav class="p-4 space-y-1 flex-1 min-h-0 overflow-y-auto">
             <?php if ($is_it_access): ?>
-            <a href="it_dashboard.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏠 IT Dashboard</a>
-            <a href="it_attendance.php" class="block px-4 py-3 bg-green-600/20 border border-green-500/50 text-green-400 rounded-lg font-medium transition">📋 Attendance</a>
-            <a href="it_interns_attendance.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">👥 Interns List &amp; Attendance</a>
+            <a href="it_dashboard.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                IT Dashboard
+            </a>
+            <a href="it_attendance.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                Attendance
+            </a>
+            <a href="it_interns_attendance.php" class="flex items-center gap-3 px-4 py-3 bg-blue-50 text-blue-600 border border-blue-100 font-black rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                Interns List &amp; Attendance
+            </a>
             <?php else: ?>
-            <a href="specialist_dashboard.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏠 My Workspace</a>
-            <a href="my_profile.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">👤 My Profile</a>
-            <a href="specialist_attendance.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📋 My Attendance</a>
-            <a href="specialist_scheduler.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📅 My Schedule</a>
-            <a href="specialist_interns.php" class="block px-4 py-3 bg-green-600/20 border border-green-500/50 text-green-400 rounded-lg font-medium transition">👥 Interns</a>
+            <a href="specialist_dashboard.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                My Workspace
+            </a>
+            <a href="my_profile.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                My Profile
+            </a>
+            <a href="specialist_attendance.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                My Attendance
+            </a>
+            <a href="specialist_scheduler.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                My Schedule
+            </a>
+            <a href="specialist_interns.php" class="flex items-center gap-3 px-4 py-3 bg-blue-50 text-blue-600 border border-blue-100 font-black rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                Interns
+            </a>
             <?php endif; ?>
         </nav>
-        <div class="p-4 border-t border-white/50">
-            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+        <div class="p-4 border-t border-slate-100">
+            <a href="login.html" class="flex items-center justify-center gap-2 w-full text-center px-4 py-2.5 bg-red-50 text-red-500 hover:bg-red-500 hover:text-white border border-red-200 rounded-xl transition font-bold text-sm">Logout</a>
         </div>
     </aside>
 
 
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
     <!-- Mobile Sidebar Backdrop -->
     <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" >
-    <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border-b border-white/50 p-6 flex flex-wrap justify-between items-center gap-4">
-            <div>
-                <h1 class="text-2xl font-bold text-[#0a192f]">Interns</h1>
-                <p class="text-slate-500 text-sm mt-1">Interns list (pre-evaluation) and daily attendance.</p>
+
+    <!-- Mobile Sidebar -->
+    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-lg z-50 fixed inset-y-0 left-0 transform -translate-x-full transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden md:hidden">
+        <div class="p-6 border-b border-slate-100">
+            <p class="text-xs text-slate-400 font-bold uppercase tracking-widest">Logged in as</p>
+            <p class="text-slate-700 font-black text-sm mt-1"><?php echo htmlspecialchars($active_role); ?></p>
+        </div>
+        <nav class="p-4 space-y-1 flex-1 min-h-0 overflow-y-auto">
+            <?php if ($is_it_access): ?>
+            <a href="it_dashboard.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                IT Dashboard
+            </a>
+            <a href="it_attendance.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                Attendance
+            </a>
+            <a href="it_interns_attendance.php" class="flex items-center gap-3 px-4 py-3 bg-blue-50 text-blue-600 border border-blue-100 font-black rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                Interns List &amp; Attendance
+            </a>
+            <?php else: ?>
+            <a href="specialist_dashboard.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                My Workspace
+            </a>
+            <a href="my_profile.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                My Profile
+            </a>
+            <a href="specialist_attendance.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                My Attendance
+            </a>
+            <a href="specialist_scheduler.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                My Schedule
+            </a>
+            <a href="specialist_interns.php" class="flex items-center gap-3 px-4 py-3 bg-blue-50 text-blue-600 border border-blue-100 font-black rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                Interns
+            </a>
+            <?php endif; ?>
+        </nav>
+        <div class="p-4 border-t border-slate-100">
+            <a href="login.html" class="flex items-center justify-center gap-2 w-full text-center px-4 py-2.5 bg-red-50 text-red-500 hover:bg-red-500 hover:text-white border border-red-200 rounded-xl transition font-bold text-sm">Logout</a>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
+        <!-- Header -->
+        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
+            <div class="flex items-center">
+                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                </button>
+                <div>
+                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Interns</h1>
+                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Interns list &amp; daily attendance</p>
+                </div>
             </div>
-            <a href="<?php echo $is_it_access ? 'it_attendance.php' : 'specialist_dashboard.php'; ?>" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition"><?php echo $is_it_access ? '← Back to Attendance' : '← Back'; ?></a>
+            <a href="<?php echo $is_it_access ? 'it_attendance.php' : 'specialist_dashboard.php'; ?>" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2"><?php echo $is_it_access ? '&#8592; Attendance' : '&#8592; Workspace'; ?></a>
         </header>
 
-        <div class="px-6 pt-4 flex gap-2 border-b border-white/50 bg-white/90/50">
-            <button type="button" id="tabBtnInternsList" class="tab-btn px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-white hover:bg-gray-700/50" data-tab="interns-list">Interns List</button>
-            <button type="button" id="tabBtnAttendance" class="tab-btn px-5 py-3 rounded-t-lg font-medium transition bg-green-600/20 border border-b-0 border-green-500/50 text-green-400" data-tab="attendance">Attendance</button>
+        <div class="px-6 pb-0 flex gap-2 border-b border-slate-100 bg-transparent">
+            <button type="button" id="tabBtnInternsList" class="tab-btn px-5 py-3 rounded-t-lg font-bold text-sm transition text-slate-500 hover:text-blue-600 hover:bg-blue-50" data-tab="interns-list">Interns List</button>
+            <button type="button" id="tabBtnAttendance" class="tab-btn px-5 py-3 rounded-t-lg font-bold text-sm transition bg-blue-50 border border-b-0 border-blue-100 text-blue-600" data-tab="attendance">Attendance</button>
         </div>
 
-        <div class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-6 md:p-8">
+        <div class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-6 md:p-8 custom-scrollbar">
             <div id="tab-interns-list" class="tab-panel hidden">
             <section class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl shadow-lg overflow-hidden">
                 <div class="p-6 border-b border-white/50">
@@ -285,7 +358,7 @@ $conn->close();
                         </div>
                         <div class="flex-shrink-0 w-full sm:w-72">
                             <label for="internsSearch" class="sr-only">Search interns</label>
-                            <input type="text" id="internsSearch" placeholder="Search by name, batch, or college..." class="w-full bg-gray-700 border border-slate-200 text-white rounded-lg px-4 py-2 placeholder-slate-400 focus:ring-2 focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5]">
+                            <input type="text" id="internsSearch" placeholder="Search by name, batch, or college..." class="w-full bg-slate-50 border border-slate-200 text-slate-700 rounded-xl px-4 py-2.5 placeholder-slate-400 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-sm">
                         </div>
                     </div>
                 </div>
@@ -310,26 +383,26 @@ $conn->close();
                                 $pe_photo_url = $pe_photo ? htmlspecialchars($pe_photo, ENT_QUOTES, 'UTF-8') : '';
                                 $pe_initial = strtoupper(substr($row['full_name'] ?? '?', 0, 1));
                             ?>
-                            <tr class="hover:bg-gray-700/50 transition intern-row" data-name="<?php echo htmlspecialchars(strtolower($row['full_name'] ?? '')); ?>" data-batch="<?php echo htmlspecialchars(strtolower($row['batch_code'] ?? '')); ?>" data-college="<?php echo htmlspecialchars(strtolower($row['college'] ?? '')); ?>">
+                            <tr class="hover:bg-blue-50/50 transition intern-row" data-name="<?php echo htmlspecialchars(strtolower($row['full_name'] ?? '')); ?>" data-batch="<?php echo htmlspecialchars(strtolower($row['batch_code'] ?? '')); ?>" data-college="<?php echo htmlspecialchars(strtolower($row['college'] ?? '')); ?>">
                                 <td class="p-4">
                                     <?php if ($pe_photo_url): ?>
-                                    <span class="inline-flex w-10 h-10 rounded-full bg-gray-700 border border-slate-200 overflow-hidden flex-shrink-0">
+                                    <span class="inline-flex w-10 h-10 rounded-full bg-slate-100 border border-slate-200 overflow-hidden flex-shrink-0">
                                         <img src="<?php echo $pe_photo_url; ?>" alt="" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-                                        <span class="w-full h-full rounded-full bg-gray-700 flex items-center justify-center text-sm font-bold text-slate-500" style="display:none"><?php echo htmlspecialchars($pe_initial); ?></span>
+                                        <span class="w-full h-full rounded-full bg-slate-100 flex items-center justify-center text-sm font-bold text-slate-500" style="display:none"><?php echo htmlspecialchars($pe_initial); ?></span>
                                     </span>
                                     <?php else: ?>
-                                    <span class="inline-flex w-10 h-10 rounded-full bg-gray-700 border border-slate-200 items-center justify-center text-sm font-bold text-slate-500"><?php echo htmlspecialchars($pe_initial); ?></span>
+                                    <span class="inline-flex w-10 h-10 rounded-full bg-slate-100 border border-slate-200 items-center justify-center text-sm font-bold text-slate-500"><?php echo htmlspecialchars($pe_initial); ?></span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="p-4 font-medium">
-                                    <a href="specialist_intern_view.php?id=<?php echo (int)$row['registration_id']; ?>" class="text-white hover:text-green-400 underline underline-offset-2 transition"><?php echo htmlspecialchars($row['full_name']); ?></a>
+                                    <a href="specialist_intern_view.php?id=<?php echo (int)$row['registration_id']; ?>" class="text-slate-800 hover:text-blue-600 font-semibold underline underline-offset-2 transition"><?php echo htmlspecialchars($row['full_name']); ?></a>
                                     <?php if (!$is_it_access && isset($current_phase_badge[$row['registration_id']])): ?>
-                                    <span class="ml-2 inline-block px-2 py-0.5 rounded text-xs font-medium bg-gray-600/80 text-[#0a192f] border border-gray-500/50">Current Phase: <?php echo htmlspecialchars($current_phase_badge[$row['registration_id']]); ?></span>
+                                    <span class="ml-2 inline-block px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-600 border border-blue-100">Current Phase: <?php echo htmlspecialchars($current_phase_badge[$row['registration_id']]); ?></span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="p-4 text-yellow-400"><?php echo $row['batch_code'] ? htmlspecialchars($row['batch_code']) : '—'; ?></td>
-                                <td class="p-4 text-slate-500"><?php echo htmlspecialchars($row['college'] ?? '—'); ?></td>
-                                <td class="p-4 font-medium"><?php echo $has_submission ? $marks . ' / 20' : '<span class="text-slate-500">Not submitted</span>'; ?></td>
+                                <td class="p-4 text-amber-600 font-semibold text-sm"><?php echo $row['batch_code'] ? htmlspecialchars($row['batch_code']) : '—'; ?></td>
+                                <td class="p-4 text-slate-500 text-sm"><?php echo htmlspecialchars($row['college'] ?? '—'); ?></td>
+                                <td class="p-4 font-semibold text-sm text-slate-700"><?php echo $has_submission ? $marks . ' / 20' : '<span class="text-slate-400">Not submitted</span>'; ?></td>
                                 <td class="p-4 text-right">
                                     <?php
                                     $rid = (int)$row['registration_id'];
@@ -374,15 +447,15 @@ $conn->close();
                     <div class="flex flex-wrap items-center gap-3">
                         <div class="flex items-center gap-2">
                             <label for="date" class="text-slate-500 text-sm">Date</label>
-                            <input type="date" id="date" value="<?php echo htmlspecialchars($selected_date); ?>" class="bg-slate-50 border border-slate-200 text-white px-3 py-2 rounded-lg">
+                            <input type="date" id="date" value="<?php echo htmlspecialchars($selected_date); ?>" class="bg-slate-50 border border-slate-200 text-slate-700 px-3 py-2 rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-500/20">
                         </div>
                         <div class="relative inline-block" id="exportExcelDropdown">
                             <button type="button" id="exportExcelBtn" class="inline-flex items-center gap-2 bg-green-600 hover:bg-green-500 text-white px-4 py-2 rounded-lg font-medium transition border border-green-500/50">
                                 Export Excel <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                             </button>
-                            <div id="exportExcelMenu" class="hidden absolute right-0 mt-1 w-56 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-lg shadow-xl z-10 py-1">
-                                <a href="#" id="exportTodayLink" class="block px-4 py-3 text-left text-sm text-gray-200 hover:bg-gray-700 hover:text-white transition">1. Export Today's Attendance</a>
-                                <a href="#" id="exportOverallLink" class="block px-4 py-3 text-left text-sm text-gray-200 hover:bg-gray-700 hover:text-white transition">2. Export Overall Batch's Attendance</a>
+                            <div id="exportExcelMenu" class="hidden absolute right-0 mt-1 w-56 bg-white backdrop-blur-2xl border border-slate-100 rounded-xl shadow-xl z-10 py-1">
+                                <a href="#" id="exportTodayLink" class="block px-4 py-3 text-left text-sm text-slate-600 hover:bg-blue-50 hover:text-blue-600 transition">1. Export Today's Attendance</a>
+                                <a href="#" id="exportOverallLink" class="block px-4 py-3 text-left text-sm text-slate-600 hover:bg-blue-50 hover:text-blue-600 transition">2. Export Overall Batch's Attendance</a>
                             </div>
                         </div>
                     </div>
@@ -392,8 +465,8 @@ $conn->close();
                 <div class="border-b border-white/50 bg-white/90/30">
                     <p class="px-6 pt-3 text-xs text-slate-500 uppercase tracking-wider">Attendance by batch</p>
                     <div class="px-6 pt-1 flex gap-2">
-                        <button type="button" id="batchTab1" class="batch-tab-btn px-5 py-3 rounded-t-lg font-medium transition bg-green-600/20 border border-b-0 border-green-500/50 text-green-400" data-batch="1">Batch 1</button>
-                        <button type="button" id="batchTab2" class="batch-tab-btn px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-white hover:bg-gray-700/50" data-batch="2">Batch 2</button>
+                        <button type="button" id="batchTab1" class="batch-tab-btn px-5 py-3 rounded-t-lg font-bold text-sm transition bg-blue-50 border border-b-0 border-blue-100 text-blue-600" data-batch="1">Batch 1</button>
+                        <button type="button" id="batchTab2" class="batch-tab-btn px-5 py-3 rounded-t-lg font-bold text-sm transition text-slate-500 hover:text-blue-600 hover:bg-blue-50" data-batch="2">Batch 2</button>
                     </div>
                 </div>
 
@@ -424,16 +497,16 @@ $conn->close();
                                         $si_photo = trim($intern['photo_path'] ?? '');
                                         $si_initial = strtoupper(substr($intern['full_name'] ?? '?', 0, 1));
                                         $si_avatar = $si_photo
-                                            ? "<div class='w-10 h-10 rounded-full bg-gray-700 border border-slate-200 overflow-hidden flex-shrink-0 relative'><img src='" . htmlspecialchars($si_photo, ENT_QUOTES) . "' alt='' class='w-full h-full object-cover' onerror=\"this.style.display='none'; this.nextElementSibling.style.display='flex';\" /><span class='absolute inset-0 rounded-full bg-gray-700 flex items-center justify-center text-sm font-bold text-slate-500' style='display:none'>" . htmlspecialchars($si_initial) . "</span></div>"
-                                            : "<div class='w-10 h-10 rounded-full bg-gray-700 border border-slate-200 flex items-center justify-center text-sm font-bold text-slate-500'>" . htmlspecialchars($si_initial) . "</div>";
-                                        echo "<tr class='hover:bg-gray-700/50 transition' data-reg-id='" . $reg_id . "'>";
-                                        echo "<td class='p-4 text-slate-500'>" . ($i + 1) . "</td>";
+                                            ? "<div class='w-10 h-10 rounded-full bg-slate-100 border border-slate-200 overflow-hidden flex-shrink-0 relative'><img src='" . htmlspecialchars($si_photo, ENT_QUOTES) . "' alt='' class='w-full h-full object-cover' onerror=\"this.style.display='none'; this.nextElementSibling.style.display='flex';\" /><span class='absolute inset-0 rounded-full bg-slate-100 flex items-center justify-center text-sm font-bold text-slate-500' style='display:none'>" . htmlspecialchars($si_initial) . "</span></div>"
+                                            : "<div class='w-10 h-10 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-sm font-bold text-slate-500'>" . htmlspecialchars($si_initial) . "</div>";
+                                        echo "<tr class='hover:bg-blue-50/50 transition' data-reg-id='" . $reg_id . "'>";
+                                        echo "<td class='p-4 text-slate-400 text-sm'>" . ($i + 1) . "</td>";
                                         echo "<td class='p-4'>" . $si_avatar . "</td>";
-                                        echo "<td class='p-4 font-medium text-white'>" . htmlspecialchars($intern['full_name']) . "</td>";
-                                        echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($batch_display) . "</td>";
-                                        echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($batch_code) . "</td>";
+                                        echo "<td class='p-4 font-semibold text-slate-800 text-sm'>" . htmlspecialchars($intern['full_name']) . "</td>";
+                                        echo "<td class='p-4 text-slate-500 text-sm'>" . htmlspecialchars($batch_display) . "</td>";
+                                        echo "<td class='p-4 text-slate-500 text-sm'>" . htmlspecialchars($batch_code) . "</td>";
                                         echo "<td class='p-4 text-right'>";
-                                        echo "<button type='button' class='attendance-btn cursor-pointer inline-block min-w-[100px] px-4 py-2 rounded-lg font-medium border transition " . ($is_present ? "bg-green-600/30 border-green-500/50 text-green-400 hover:bg-green-600/50" : "bg-red-600/30 border-red-500/50 text-red-400 hover:bg-red-600/50") . "' data-status='" . ($is_present ? 'present' : 'absent') . "' title='Click to toggle Present / Absent (save with Save Attendance)'>";
+                                        echo "<button type='button' class='attendance-btn cursor-pointer inline-block min-w-[100px] px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-wide border transition " . ($is_present ? "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100" : "bg-red-50 border-red-200 text-red-600 hover:bg-red-100") . "' data-status='" . ($is_present ? 'present' : 'absent') . "' title='Click to toggle Present / Absent (save with Save Attendance)'>";
                                         echo $is_present ? 'Present' : 'Absent';
                                         echo "</button>";
                                         echo "</td></tr>";
@@ -479,16 +552,16 @@ $conn->close();
                                         $si_photo = trim($intern['photo_path'] ?? '');
                                         $si_initial = strtoupper(substr($intern['full_name'] ?? '?', 0, 1));
                                         $si_avatar = $si_photo
-                                            ? "<div class='w-10 h-10 rounded-full bg-gray-700 border border-slate-200 overflow-hidden flex-shrink-0 relative'><img src='" . htmlspecialchars($si_photo, ENT_QUOTES) . "' alt='' class='w-full h-full object-cover' onerror=\"this.style.display='none'; this.nextElementSibling.style.display='flex';\" /><span class='absolute inset-0 rounded-full bg-gray-700 flex items-center justify-center text-sm font-bold text-slate-500' style='display:none'>" . htmlspecialchars($si_initial) . "</span></div>"
-                                            : "<div class='w-10 h-10 rounded-full bg-gray-700 border border-slate-200 flex items-center justify-center text-sm font-bold text-slate-500'>" . htmlspecialchars($si_initial) . "</div>";
-                                        echo "<tr class='hover:bg-gray-700/50 transition' data-reg-id='" . $reg_id . "'>";
-                                        echo "<td class='p-4 text-slate-500'>" . ($i + 1) . "</td>";
+                                            ? "<div class='w-10 h-10 rounded-full bg-slate-100 border border-slate-200 overflow-hidden flex-shrink-0 relative'><img src='" . htmlspecialchars($si_photo, ENT_QUOTES) . "' alt='' class='w-full h-full object-cover' onerror=\"this.style.display='none'; this.nextElementSibling.style.display='flex';\" /><span class='absolute inset-0 rounded-full bg-slate-100 flex items-center justify-center text-sm font-bold text-slate-500' style='display:none'>" . htmlspecialchars($si_initial) . "</span></div>"
+                                            : "<div class='w-10 h-10 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-sm font-bold text-slate-500'>" . htmlspecialchars($si_initial) . "</div>";
+                                        echo "<tr class='hover:bg-blue-50/50 transition' data-reg-id='" . $reg_id . "'>";
+                                        echo "<td class='p-4 text-slate-400 text-sm'>" . ($i + 1) . "</td>";
                                         echo "<td class='p-4'>" . $si_avatar . "</td>";
-                                        echo "<td class='p-4 font-medium text-white'>" . htmlspecialchars($intern['full_name']) . "</td>";
-                                        echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($batch_display) . "</td>";
-                                        echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($batch_code) . "</td>";
+                                        echo "<td class='p-4 font-semibold text-slate-800 text-sm'>" . htmlspecialchars($intern['full_name']) . "</td>";
+                                        echo "<td class='p-4 text-slate-500 text-sm'>" . htmlspecialchars($batch_display) . "</td>";
+                                        echo "<td class='p-4 text-slate-500 text-sm'>" . htmlspecialchars($batch_code) . "</td>";
                                         echo "<td class='p-4 text-right'>";
-                                        echo "<button type='button' class='attendance-btn cursor-pointer inline-block min-w-[100px] px-4 py-2 rounded-lg font-medium border transition " . ($is_present ? "bg-green-600/30 border-green-500/50 text-green-400 hover:bg-green-600/50" : "bg-red-600/30 border-red-500/50 text-red-400 hover:bg-red-600/50") . "' data-status='" . ($is_present ? 'present' : 'absent') . "' title='Click to toggle Present / Absent (save with Save Attendance)'>";
+                                        echo "<button type='button' class='attendance-btn cursor-pointer inline-block min-w-[100px] px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-wide border transition " . ($is_present ? "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100" : "bg-red-50 border-red-200 text-red-600 hover:bg-red-100") . "' data-status='" . ($is_present ? 'present' : 'absent') . "' title='Click to toggle Present / Absent (save with Save Attendance)'>";
                                         echo $is_present ? 'Present' : 'Absent';
                                         echo "</button>";
                                         echo "</td></tr>";
@@ -517,8 +590,8 @@ document.addEventListener('DOMContentLoaded', function() {
     var tabAttendance = document.getElementById('tab-attendance');
     var btnInternsList = document.getElementById('tabBtnInternsList');
     var btnAttendance = document.getElementById('tabBtnAttendance');
-    var activeTabClass = 'bg-green-600/20 border border-b-0 border-green-500/50 text-green-400';
-    var inactiveTabClass = 'text-slate-500 hover:text-white hover:bg-gray-700/50';
+    var activeTabClass = 'bg-blue-50 border border-b-0 border-blue-100 text-blue-600';
+    var inactiveTabClass = 'text-slate-500 hover:text-blue-600 hover:bg-blue-50';
 
     function showTab(tabName) {
         if (tabName === 'interns-list') {
@@ -571,9 +644,9 @@ document.addEventListener('DOMContentLoaded', function() {
     var batchTab2 = document.getElementById('batchTab2');
     var batchPanel1 = document.getElementById('batch-panel-1');
     var batchPanel2 = document.getElementById('batch-panel-2');
-    var batchTabBaseClass = 'batch-tab-btn px-5 py-3 rounded-t-lg font-medium transition ';
-    var batchActiveClass = 'bg-green-600/20 border border-b-0 border-green-500/50 text-green-400';
-    var batchInactiveClass = 'text-slate-500 hover:text-white hover:bg-gray-700/50';
+    var batchTabBaseClass = 'batch-tab-btn px-5 py-3 rounded-t-lg font-bold text-sm transition ';
+    var batchActiveClass = 'bg-blue-50 border border-b-0 border-blue-100 text-blue-600';
+    var batchInactiveClass = 'text-slate-500 hover:text-blue-600 hover:bg-blue-50';
     function showBatchTab(batchNum) {
         if (batchNum === 1) {
             if (batchPanel1) batchPanel1.classList.remove('hidden');
@@ -626,7 +699,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function getAttendanceDate() { return dateEl ? dateEl.value : ''; }
-    var baseClass = 'attendance-btn cursor-pointer inline-block min-w-[100px] px-4 py-2 rounded-lg font-medium border transition ';
+    var baseClass = 'attendance-btn cursor-pointer inline-block min-w-[100px] px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-wide border transition ';
 
     // Toggle Present/Absent locally only (no save until Save Attendance)
     document.querySelectorAll('.attendance-btn').forEach(function(btn) {
@@ -636,7 +709,7 @@ document.addEventListener('DOMContentLoaded', function() {
             var nextStatus = (currentStatus === 'present') ? 'absent' : 'present';
             this.setAttribute('data-status', nextStatus);
             this.textContent = nextStatus === 'present' ? 'Present' : 'Absent';
-            this.className = baseClass + (nextStatus === 'present' ? 'bg-green-600/30 border-green-500/50 text-green-400 hover:bg-green-600/50' : 'bg-red-600/30 border-red-500/50 text-red-400 hover:bg-red-600/50');
+            this.className = baseClass + (nextStatus === 'present' ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100' : 'bg-red-50 border-red-200 text-red-600 hover:bg-red-100');
         });
     });
 
