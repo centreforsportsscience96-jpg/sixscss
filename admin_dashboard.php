@@ -115,6 +115,18 @@ $counsellor_staff_list = $conn->query("
             }
         }
         * { -webkit-tap-highlight-color: transparent; }
+        /* Mobile: hamburger must be tappable (min 44px touch target) and above content */
+        #mobile-menu-btn {
+            min-width: 44px;
+            min-height: 44px;
+            padding: 10px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: manipulation;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -123,9 +135,9 @@ $counsellor_staff_list = $conn->query("
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
-    <!-- Mobile Sidebar Backdrop -->
+    <!-- Mobile Sidebar Backdrop (behind sidebar so sidebar stays sharp and tappable) -->
     <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" >
+    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" >
         <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span> Centre for Sports Science
@@ -153,9 +165,9 @@ $counsellor_staff_list = $conn->query("
 
     <main class="flex-1 flex flex-col overflow-hidden">
         
-<header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
-            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+<header class="bg-transparent z-20 relative flex-shrink-0 p-4 md:p-6 pl-[max(1rem,env(safe-area-inset-left))] flex justify-between items-center">
+            <button type="button" id="mobile-menu-btn" class="md:hidden mr-2 text-slate-500 hover:text-[#005af5] focus:outline-none focus:ring-2 focus:ring-[#005af5] focus:ring-offset-2 rounded-lg" aria-label="Open menu">
+                <svg class="w-6 h-6 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
                 </svg>
             </button>
@@ -1038,7 +1050,11 @@ $counsellor_staff_list = $conn->query("
                     }
                 }
                 
-                mobileMenuBtn.addEventListener('click', toggleSidebar);
+                mobileMenuBtn.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    toggleSidebar();
+                });
                 sidebarBackdrop.addEventListener('click', toggleSidebar);
             }
         });
