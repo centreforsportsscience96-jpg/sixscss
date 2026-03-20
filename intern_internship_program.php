@@ -22,8 +22,22 @@ if ($reg_id <= 0) {
 
 $pre_eval_submitted = false;
 $weekly_scores = []; // [weekNum][type] => ['id' => int, 'final_score' => string|float]
+$final_assessment = ['eligible' => false, 'submitted' => false, 'score' => null, 'total' => 20];
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if (!$conn->connect_error) {
+    require_once __DIR__ . '/includes/internship_holidays_helper.php';
+    $r = $conn->prepare("SELECT reg_date FROM registrations WHERE id = ? LIMIT 1");
+    if ($r) {
+        $r->bind_param("i", $reg_id);
+        $r->execute();
+        $rr = $r->get_result();
+        if ($rr && ($row = $rr->fetch_assoc())) {
+            $cert_start = get_intern_certificate_period_start_date($row['reg_date'] ?? date('Y-m-d'));
+            $prog = get_intern_progress_excluding_sundays_only($cert_start);
+            $final_assessment['eligible'] = ((int)$prog['days_elapsed'] >= (int)$prog['total_days']);
+        }
+        $r->close();
+    }
     $pre_eval_exists = $conn->query("SHOW TABLES LIKE 'intern_pre_evaluation'");
     if ($pre_eval_exists && $pre_eval_exists->num_rows > 0) {
         $chk = $conn->prepare("SELECT 1 FROM intern_pre_evaluation WHERE registration_id = ?");
@@ -61,6 +75,21 @@ if (!$conn->connect_error) {
                 $weekly_scores[$w][$type] = ['id' => (int)$row['id'], 'final_score' => $row['final_score'] !== null ? $row['final_score'] : '—'];
             }
             $stmt->close();
+        }
+    }
+    $fa_tbl = $conn->query("SHOW TABLES LIKE 'intern_final_assessment'");
+    if ($fa_tbl && $fa_tbl->num_rows > 0) {
+        $fa = $conn->prepare("SELECT submitted_at, score, total_questions FROM intern_final_assessment WHERE registration_id = ? LIMIT 1");
+        if ($fa) {
+            $fa->bind_param("i", $reg_id);
+            $fa->execute();
+            $fr = $fa->get_result();
+            if ($fr && ($frow = $fr->fetch_assoc())) {
+                $final_assessment['submitted'] = !empty($frow['submitted_at']);
+                $final_assessment['score'] = $frow['score'] !== null ? (int)$frow['score'] : null;
+                $final_assessment['total'] = $frow['total_questions'] !== null ? (int)$frow['total_questions'] : 20;
+            }
+            $fa->close();
         }
     }
     $conn->close();
@@ -229,6 +258,21 @@ $schedule = [
                     <?php endif; ?>
                 </div>
                 <?php $week_num++; endforeach; ?>
+            </div>
+
+            <div class="mt-8 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden shadow-sm">
+                <h2 class="text-lg font-bold text-[#005af5] bg-blue-50/50 border-b border-white/50 px-6 py-4">Final Assessment</h2>
+                <div class="p-6">
+                    <p class="text-[#0a192f] text-sm mb-4">This assessment unlocks only on/after your 24th working day (Sundays excluded) and must be completed within 15 minutes.</p>
+                    <?php if (!$final_assessment['eligible']): ?>
+                        <p class="text-amber-600 font-medium">Locked until your 24th working day.</p>
+                    <?php elseif ($final_assessment['submitted']): ?>
+                        <p class="text-green-600 font-medium mb-2">✓ Submitted — Score: <?php echo (int)$final_assessment['score']; ?> / <?php echo (int)$final_assessment['total']; ?></p>
+                        <a href="intern_final_assessment.php" class="inline-block text-[#005af5] hover:text-blue-600 text-sm font-medium">View final assessment result →</a>
+                    <?php else: ?>
+                        <a href="intern_final_assessment.php" class="inline-block px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white font-medium rounded-lg transition">Start Final Assessment</a>
+                    <?php endif; ?>
+                </div>
             </div>
         </div>
     </main>

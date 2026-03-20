@@ -170,7 +170,43 @@ if ($user_id > 0 && $dept_col && $dept_col->num_rows > 0) {
     }
 }
 
+require_once __DIR__ . '/includes/internship_assessment_config.php';
+$weekly_rubric = internship_assessment_get($conn, 'weekly_assessments');
+
 $conn->close();
+
+/** @param list<array{title?:string,items?:list}> $groups */
+if (!function_exists('specialist_render_weekly_rating_groups')) {
+    function specialist_render_weekly_rating_groups(array $groups, string $rating_opts_html) {
+        foreach ($groups as $grp) {
+            if (!is_array($grp)) {
+                continue;
+            }
+            $gt = trim((string)($grp['title'] ?? ''));
+            if ($gt === '') {
+                continue;
+            }
+            echo '<div class="mb-6"><h3 class="text-md font-semibold text-gray-200 mb-3">' . htmlspecialchars($gt) . '</h3>';
+            echo '<div class="space-y-2">';
+            foreach ($grp['items'] ?? [] as $item) {
+                if (!is_array($item)) {
+                    continue;
+                }
+                $name = trim((string)($item['field'] ?? ''));
+                $label = trim((string)($item['label'] ?? $name));
+                if ($name === '') {
+                    continue;
+                }
+                echo '<div class="flex flex-wrap items-center justify-between gap-2">';
+                echo '<span class="text-[#0a192f] text-sm">' . htmlspecialchars($label) . '</span>';
+                echo '<select name="' . htmlspecialchars($name) . '" class="rating-input px-3 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">';
+                echo $rating_opts_html;
+                echo '</select></div>';
+            }
+            echo '</div></div>';
+        }
+    }
+}
 
 $intern_photo_path = trim($intern['photo_path'] ?? '');
 $intern_photo_url = $intern_photo_path ? htmlspecialchars($intern_photo_path, ENT_QUOTES, 'UTF-8') : '';
@@ -314,51 +350,12 @@ $active_role = 'Specialist';
                     </div>
                 </div>
                 <?php
-                $core_skills = ['Professionalism' => 'professionalism', 'Communication with athletes and staff' => 'communication_athletes_staff', 'Proactiveness in learning' => 'proactiveness_learning', 'Responsibility in assigned tasks' => 'responsibility_tasks', 'Accountability for data and reporting' => 'accountability_data'];
-                $science_comp = ['Understanding of testing protocols' => 'understanding_testing_protocols', 'Accuracy during data collection' => 'accuracy_data_collection', 'Familiarity with sports science equipment' => 'familiarity_equipment', 'Attention to measurement detail' => 'attention_measurement_detail', 'Ability to assist in testing sessions' => 'ability_assist_testing', 'Basic interpretation of collected data' => 'interpretation_collected_data'];
-                $work_approach = ['Analytical thinking' => 'analytical_thinking', 'Ability to follow scientific procedures' => 'follow_scientific_procedures', 'Curiosity to understand performance metrics' => 'curiosity_performance_metrics', 'Responsiveness to mentor feedback' => 'responsiveness_mentor_feedback'];
                 $rating_opts = '<option value="">—</option>';
-                for ($i = 1; $i <= 5; $i++) $rating_opts .= '<option value="' . $i . '">' . $i . '</option>';
+                for ($i = 1; $i <= 5; $i++) {
+                    $rating_opts .= '<option value="' . $i . '">' . $i . '</option>';
+                }
+                specialist_render_weekly_rating_groups($weekly_rubric['weekly_1']['groups'] ?? [], $rating_opts);
                 ?>
-                <div>
-                    <h3 class="text-md font-semibold text-gray-200 mb-3">Core Professional Skills (Rate 1–5)</h3>
-                    <div class="space-y-2">
-                        <?php foreach ($core_skills as $label => $name): ?>
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="text-[#0a192f] text-sm"><?php echo htmlspecialchars($label); ?></span>
-                            <select name="<?php echo $name; ?>" class="rating-input px-3 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
-                                <?php echo $rating_opts; ?>
-                            </select>
-                        </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-                <div>
-                    <h3 class="text-md font-semibold text-gray-200 mb-3">Sports Science Competencies (Rate 1–5)</h3>
-                    <div class="space-y-2">
-                        <?php foreach ($science_comp as $label => $name): ?>
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="text-[#0a192f] text-sm"><?php echo htmlspecialchars($label); ?></span>
-                            <select name="<?php echo $name; ?>" class="rating-input px-3 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
-                                <?php echo $rating_opts; ?>
-                            </select>
-                        </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-                <div>
-                    <h3 class="text-md font-semibold text-gray-200 mb-3">Work Approach (Rate 1–5)</h3>
-                    <div class="space-y-2">
-                        <?php foreach ($work_approach as $label => $name): ?>
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="text-[#0a192f] text-sm"><?php echo htmlspecialchars($label); ?></span>
-                            <select name="<?php echo $name; ?>" class="rating-input px-3 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
-                                <?php echo $rating_opts; ?>
-                            </select>
-                        </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
                 <div>
                     <h3 class="text-md font-semibold text-gray-200 mb-3">Mentor Comments</h3>
                     <div class="space-y-3">
@@ -430,51 +427,12 @@ $active_role = 'Specialist';
                     </div>
                 </div>
                 <?php
-                $core_physio = ['Professionalism' => 'professionalism', 'Rapport with athletes' => 'rapport_athletes', 'Proactiveness in learning' => 'proactiveness_learning', 'Responsibility during sessions' => 'responsibility_sessions', 'Accountability for assigned tasks' => 'accountability_tasks'];
-                $physio_comp = ['Understanding of sports injury management' => 'understanding_injury_management', 'Ability to assist in rehabilitation sessions' => 'assist_rehab_sessions', 'Exercise instruction for rehab programs' => 'exercise_instruction_rehab', 'Observation of movement and biomechanics' => 'observation_movement_biomechanics', 'Safety awareness during rehab exercises' => 'safety_awareness_rehab', 'Readiness during on-field / gym sessions' => 'readiness_onfield_gym'];
-                $engagement_physio = ['Initiative during injury management discussions' => 'initiative_injury_discussions', 'Communication with athletes' => 'communication_athletes', 'Ability to follow rehab protocols' => 'follow_rehab_protocols', 'Application of mentor feedback' => 'application_mentor_feedback'];
                 $rating_opts_physio = '<option value="">—</option>';
-                for ($i = 1; $i <= 5; $i++) $rating_opts_physio .= '<option value="' . $i . '">' . $i . '</option>';
+                for ($i = 1; $i <= 5; $i++) {
+                    $rating_opts_physio .= '<option value="' . $i . '">' . $i . '</option>';
+                }
+                specialist_render_weekly_rating_groups($weekly_rubric['weekly_2']['groups'] ?? [], $rating_opts_physio);
                 ?>
-                <div>
-                    <h3 class="text-md font-semibold text-gray-200 mb-3">Core Professional Skills (Rate 1–5)</h3>
-                    <div class="space-y-2">
-                        <?php foreach ($core_physio as $label => $name): ?>
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="text-[#0a192f] text-sm"><?php echo htmlspecialchars($label); ?></span>
-                            <select name="<?php echo $name; ?>" class="rating-input px-3 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
-                                <?php echo $rating_opts_physio; ?>
-                            </select>
-                        </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-                <div>
-                    <h3 class="text-md font-semibold text-gray-200 mb-3">Sports Physio Competencies (Rate 1–5)</h3>
-                    <div class="space-y-2">
-                        <?php foreach ($physio_comp as $label => $name): ?>
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="text-[#0a192f] text-sm"><?php echo htmlspecialchars($label); ?></span>
-                            <select name="<?php echo $name; ?>" class="rating-input px-3 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
-                                <?php echo $rating_opts_physio; ?>
-                            </select>
-                        </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-                <div>
-                    <h3 class="text-md font-semibold text-gray-200 mb-3">Engagement & Learning (Rate 1–5)</h3>
-                    <div class="space-y-2">
-                        <?php foreach ($engagement_physio as $label => $name): ?>
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="text-[#0a192f] text-sm"><?php echo htmlspecialchars($label); ?></span>
-                            <select name="<?php echo $name; ?>" class="rating-input px-3 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
-                                <?php echo $rating_opts_physio; ?>
-                            </select>
-                        </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
                 <div>
                     <h3 class="text-md font-semibold text-gray-200 mb-3">Mentor Comments</h3>
                     <div class="space-y-3">
@@ -546,51 +504,12 @@ $active_role = 'Specialist';
                     </div>
                 </div>
                 <?php
-                $core_clinical = ['Professionalism and clinic etiquette' => 'professionalism_clinic_etiquette', 'Rapport with patients' => 'rapport_patients', 'Proactiveness in learning' => 'proactiveness_learning', 'Responsibility in patient handling' => 'responsibility_patient_handling', 'Accountability for assigned work' => 'accountability_assigned_work'];
-                $clinical_comp = ['Observation skills during patient assessment' => 'observation_skills_patient_assessment', 'Understanding of basic clinical conditions' => 'understanding_basic_clinical_conditions', 'Assistance during treatment procedures' => 'assistance_treatment_procedures', 'Ability to explain exercises to patients' => 'ability_explain_exercises_patients', 'Hygiene and patient safety awareness' => 'hygiene_patient_safety_awareness', 'Documentation and case note understanding' => 'documentation_case_note_understanding'];
-                $learning_behaviour = ['Curiosity and questioning during cases' => 'curiosity_questioning_cases', 'Ability to connect theory with practice' => 'connect_theory_practice', 'Attention to patient comfort' => 'attention_patient_comfort', 'Responsiveness to mentor feedback' => 'responsiveness_mentor_feedback'];
                 $rating_opts_clinical = '<option value="">—</option>';
-                for ($i = 1; $i <= 5; $i++) $rating_opts_clinical .= '<option value="' . $i . '">' . $i . '</option>';
+                for ($i = 1; $i <= 5; $i++) {
+                    $rating_opts_clinical .= '<option value="' . $i . '">' . $i . '</option>';
+                }
+                specialist_render_weekly_rating_groups($weekly_rubric['weekly_3']['groups'] ?? [], $rating_opts_clinical);
                 ?>
-                <div>
-                    <h3 class="text-md font-semibold text-gray-200 mb-3">Core Professional Skills (Rate 1–5)</h3>
-                    <div class="space-y-2">
-                        <?php foreach ($core_clinical as $label => $name): ?>
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="text-[#0a192f] text-sm"><?php echo htmlspecialchars($label); ?></span>
-                            <select name="<?php echo $name; ?>" class="rating-input px-3 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
-                                <?php echo $rating_opts_clinical; ?>
-                            </select>
-                        </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-                <div>
-                    <h3 class="text-md font-semibold text-gray-200 mb-3">Clinical Competencies (Rate 1–5)</h3>
-                    <div class="space-y-2">
-                        <?php foreach ($clinical_comp as $label => $name): ?>
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="text-[#0a192f] text-sm"><?php echo htmlspecialchars($label); ?></span>
-                            <select name="<?php echo $name; ?>" class="rating-input px-3 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
-                                <?php echo $rating_opts_clinical; ?>
-                            </select>
-                        </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-                <div>
-                    <h3 class="text-md font-semibold text-gray-200 mb-3">Learning Behaviour (Rate 1–5)</h3>
-                    <div class="space-y-2">
-                        <?php foreach ($learning_behaviour as $label => $name): ?>
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="text-[#0a192f] text-sm"><?php echo htmlspecialchars($label); ?></span>
-                            <select name="<?php echo $name; ?>" class="rating-input px-3 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
-                                <?php echo $rating_opts_clinical; ?>
-                            </select>
-                        </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
                 <div>
                     <h3 class="text-md font-semibold text-gray-200 mb-3">Mentor Comments</h3>
                     <div class="space-y-3">
@@ -662,51 +581,12 @@ $active_role = 'Specialist';
                     </div>
                 </div>
                 <?php
-                $core_snc = ['Professionalism (punctuality, attire, communication)' => 'professionalism_punctuality_attire', 'Rapport with athletes/clients' => 'rapport_athletes_clients', 'Proactiveness in learning' => 'proactiveness_learning', 'Responsibility & reliability' => 'responsibility_reliability', 'Accountability for assigned tasks' => 'accountability_assigned_tasks'];
-                $snc_technical = ['Understanding of exercise techniques' => 'understanding_exercise_techniques', 'Ability to demonstrate exercises correctly' => 'ability_demonstrate_exercises', 'Coaching cues and communication during training' => 'coaching_cues_communication_training', 'Awareness of safety during training sessions' => 'awareness_safety_training_sessions', 'Ability to assist in session setup' => 'ability_assist_session_setup', 'Understanding of basic program structure' => 'understanding_basic_program_structure'];
-                $engagement_snc = ['Initiative to ask questions' => 'initiative_ask_questions', 'Attention to detail during sessions' => 'attention_detail_sessions', 'Willingness to help team members' => 'willingness_help_team_members', 'Ability to receive and apply feedback' => 'ability_receive_apply_feedback'];
                 $rating_opts_snc = '<option value="">—</option>';
-                for ($i = 1; $i <= 5; $i++) $rating_opts_snc .= '<option value="' . $i . '">' . $i . '</option>';
+                for ($i = 1; $i <= 5; $i++) {
+                    $rating_opts_snc .= '<option value="' . $i . '">' . $i . '</option>';
+                }
+                specialist_render_weekly_rating_groups($weekly_rubric['weekly_4']['groups'] ?? [], $rating_opts_snc);
                 ?>
-                <div>
-                    <h3 class="text-md font-semibold text-gray-200 mb-3">Core Professional Skills (Rate 1–5)</h3>
-                    <div class="space-y-2">
-                        <?php foreach ($core_snc as $label => $name): ?>
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="text-[#0a192f] text-sm"><?php echo htmlspecialchars($label); ?></span>
-                            <select name="<?php echo $name; ?>" class="rating-input px-3 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
-                                <?php echo $rating_opts_snc; ?>
-                            </select>
-                        </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-                <div>
-                    <h3 class="text-md font-semibold text-gray-200 mb-3">SnC Technical Competencies (Rate 1–5)</h3>
-                    <div class="space-y-2">
-                        <?php foreach ($snc_technical as $label => $name): ?>
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="text-[#0a192f] text-sm"><?php echo htmlspecialchars($label); ?></span>
-                            <select name="<?php echo $name; ?>" class="rating-input px-3 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
-                                <?php echo $rating_opts_snc; ?>
-                            </select>
-                        </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-                <div>
-                    <h3 class="text-md font-semibold text-gray-200 mb-3">Engagement & Work Ethic (Rate 1–5)</h3>
-                    <div class="space-y-2">
-                        <?php foreach ($engagement_snc as $label => $name): ?>
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="text-[#0a192f] text-sm"><?php echo htmlspecialchars($label); ?></span>
-                            <select name="<?php echo $name; ?>" class="rating-input px-3 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
-                                <?php echo $rating_opts_snc; ?>
-                            </select>
-                        </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
                 <div>
                     <h3 class="text-md font-semibold text-gray-200 mb-3">Mentor Comments</h3>
                     <div class="space-y-3">

@@ -177,6 +177,7 @@ $conn->close();
             <a href="internship_coordinator.php" class="block px-4 py-3 rounded-lg transition <?php echo $coord_view === 'interns' ? 'bg-amber-600/20 border border-amber-500/50 text-amber-400 font-medium' : 'text-slate-500 hover:text-white hover:bg-gray-700'; ?>">🎓 Internship Coordinator</a>
             <a href="internship_coordinator.php?view=mentor" class="block px-4 py-3 rounded-lg transition <?php echo $coord_view === 'mentor' ? 'bg-amber-600/20 border border-amber-500/50 text-amber-400 font-medium' : 'text-slate-500 hover:text-white hover:bg-gray-700'; ?>">👥 Mentor Management</a>
             <a href="batch_link.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🔗 Batch Link</a>
+            <a href="internship_assessments.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📝 Assessments</a>
             <a href="manage_holidays.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📅 Manage Holidays</a>
             <a href="manage_colleges.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏫 College</a>
             <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">← Back to Dashboard</a>

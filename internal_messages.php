@@ -90,7 +90,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
         </div>
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <?php
-            $is_it = ($role === 'IT Support' || $role === 'Super Admin');
+            $is_it = in_array($role, ['IT Support', 'IT Control', 'Super Admin'], true);
             $is_admin = ($role === 'Admin' || $role === 'Super Admin');
             $is_specialist = ($role === 'Specialist');
             if ($is_it):

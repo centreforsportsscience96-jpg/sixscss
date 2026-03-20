@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/internship_assessment_config.php';
 
 if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Interns') {
     header("Location: login.html");
@@ -13,8 +14,18 @@ if ($reg_id <= 0) {
 }
 
 $err = [];
-$data = @include __DIR__ . '/intern_pre_evaluation_data.php';
-if (!is_array($data) || !isset($data['correct'], $data['sections'], $data['subjective'])) {
+$data = null;
+{
+    $cx = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    if (!$cx->connect_error) {
+        $data = internship_assessment_get($cx, 'pre_evaluation');
+        $cx->close();
+    }
+}
+if (!is_array($data) || !isset($data['correct'], $data['sections'])) {
+    $data = @include __DIR__ . '/intern_pre_evaluation_data.php';
+}
+if (!is_array($data) || !isset($data['correct'], $data['sections'])) {
     $err[] = 'Pre-evaluation data could not be loaded. Please contact support.';
     $correct = [];
     $sections = [];
@@ -22,7 +33,7 @@ if (!is_array($data) || !isset($data['correct'], $data['sections'], $data['subje
 } else {
     $correct = $data['correct'];
     $sections = $data['sections'];
-    $subjective = $data['subjective'];
+    $subjective = $data['subjective'] ?? [21 => 'Question 21', 22 => 'Question 22'];
 }
 
 $servername = "localhost";
