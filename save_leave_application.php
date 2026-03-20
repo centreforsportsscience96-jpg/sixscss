@@ -47,6 +47,14 @@ $conn->query("CREATE TABLE IF NOT EXISTS consultant_leave_applications (
     KEY idx_dates (start_date, end_date),
     KEY idx_status (status)
 )");
+$c1 = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'no_of_days'");
+if (!$c1 || $c1->num_rows === 0) $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN no_of_days INT NULL AFTER end_date");
+$c2 = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'request_leave_from_user_id'");
+if (!$c2 || $c2->num_rows === 0) $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN request_leave_from_user_id INT NULL AFTER reason");
+$c3 = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'handover_duties_user_id'");
+if (!$c3 || $c3->num_rows === 0) $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN handover_duties_user_id INT NULL AFTER request_leave_from_user_id");
+$c4 = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'application_mode'");
+if (!$c4 || $c4->num_rows === 0) $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN application_mode ENUM('scheduled','unscheduled') NOT NULL DEFAULT 'scheduled' AFTER leave_type");
 
 $leave_type = strtoupper(trim($_POST['leave_type'] ?? ''));
 if (!in_array($leave_type, ['EL', 'SL', 'UPL'], true)) {
@@ -56,6 +64,12 @@ if (!in_array($leave_type, ['EL', 'SL', 'UPL'], true)) {
 $start_date = trim($_POST['start_date'] ?? '');
 $end_date = trim($_POST['end_date'] ?? '');
 $reason = trim($_POST['reason'] ?? '');
+$request_leave_from_user_id = (int)($_POST['request_leave_from_user_id'] ?? 0);
+$handover_duties_user_id = (int)($_POST['handover_duties_user_id'] ?? 0);
+$application_mode = trim((string)($_POST['application_mode'] ?? 'scheduled'));
+if (!in_array($application_mode, ['scheduled', 'unscheduled'], true)) {
+    $application_mode = 'scheduled';
+}
 
 if ($start_date === '' || $end_date === '') {
     sendJson(['ok' => false, 'message' => 'Start date and end date are required.']);
@@ -69,6 +83,48 @@ if (!$start_ts || !$end_ts || $start_ts > $end_ts) {
 
 $start_date = date('Y-m-d', $start_ts);
 $end_date = date('Y-m-d', $end_ts);
+$no_of_days = (int)floor(($end_ts - $start_ts) / 86400) + 1;
+if ($no_of_days < 1) $no_of_days = 1;
+
+if ($request_leave_from_user_id <= 0) {
+    sendJson(['ok' => false, 'message' => 'Please select Request leave from.']);
+}
+$sa = $conn->prepare("SELECT id FROM users WHERE id = ? AND role = 'Super Admin' LIMIT 1");
+if (!$sa) {
+    sendJson(['ok' => false, 'message' => 'Database error while validating approver.']);
+}
+$sa->bind_param("i", $request_leave_from_user_id);
+$sa->execute();
+$sa_ok = $sa->get_result()->num_rows > 0;
+$sa->close();
+if (!$sa_ok) {
+    sendJson(['ok' => false, 'message' => 'Selected Request leave from user is invalid.']);
+}
+
+// Determine current user's department to validate handover target
+$dept_id = 0;
+$ud = $conn->prepare("SELECT department_id FROM users WHERE id = ? LIMIT 1");
+if ($ud) {
+    $ud->bind_param("i", $user_id);
+    $ud->execute();
+    $r = $ud->get_result();
+    if ($r && ($row = $r->fetch_assoc())) $dept_id = (int)($row['department_id'] ?? 0);
+    $ud->close();
+}
+if ($handover_duties_user_id <= 0) {
+    sendJson(['ok' => false, 'message' => 'Please select Handover duties.']);
+}
+$ho = $conn->prepare("SELECT id FROM users WHERE id = ? AND department_id = ? LIMIT 1");
+if (!$ho) {
+    sendJson(['ok' => false, 'message' => 'Database error while validating handover user.']);
+}
+$ho->bind_param("ii", $handover_duties_user_id, $dept_id);
+$ho->execute();
+$ho_ok = $ho->get_result()->num_rows > 0;
+$ho->close();
+if (!$ho_ok) {
+    sendJson(['ok' => false, 'message' => 'Selected Handover duties user must belong to your department.']);
+}
 
 // EL: minimum 15 days notice; otherwise treat as UPL
 $notice_days = 0;
@@ -97,12 +153,12 @@ if ($leave_type === 'SL' && !empty($_FILES['medical_certificate']['name']) && $_
 }
 // For SL without file: still allow submission; policy says certificate is mandatory – we store and can remind later
 
-$stmt = $conn->prepare("INSERT INTO consultant_leave_applications (user_id, role, leave_type, start_date, end_date, reason, medical_certificate_path, notice_days, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')");
+$stmt = $conn->prepare("INSERT INTO consultant_leave_applications (user_id, role, leave_type, application_mode, start_date, end_date, no_of_days, reason, request_leave_from_user_id, handover_duties_user_id, medical_certificate_path, notice_days, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')");
 if (!$stmt) {
     sendJson(['ok' => false, 'message' => 'Database error.']);
 }
 $role_val = $role;
-$stmt->bind_param("issssssi", $user_id, $role_val, $leave_type, $start_date, $end_date, $reason, $medical_certificate_path, $notice_days);
+$stmt->bind_param("isssssisiisi", $user_id, $role_val, $leave_type, $application_mode, $start_date, $end_date, $no_of_days, $reason, $request_leave_from_user_id, $handover_duties_user_id, $medical_certificate_path, $notice_days);
 if ($stmt->execute()) {
     $stmt->close();
     $conn->close();

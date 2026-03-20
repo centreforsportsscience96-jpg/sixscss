@@ -59,7 +59,7 @@ if ($department_id === 0 && $user_id > 0 && $role !== 'Interns') {
             $st->bind_param("i", $user_id);
             $st->execute();
             $r = $st->get_result();
-            if ($r && $row = $r->fetch_assoc() && isset($row['department_id']) && $row['department_id'] !== null) {
+            if ($r && ($row = $r->fetch_assoc()) && isset($row['department_id']) && $row['department_id'] !== null) {
                 $department_id = (int)$row['department_id'];
             }
             $st->close();

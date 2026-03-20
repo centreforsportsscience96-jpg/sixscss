@@ -77,14 +77,28 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Interns - Super Admin | I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: white; font-family: sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    
+    @supports (padding-top: env(safe-area-inset-top)) {
+            body {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+        }
+        * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -93,36 +107,74 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
+    <!-- Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
 
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
-        <div class="p-6 border-b border-gray-700">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-purple-500 text-2xl">⚡</span> Super Admin
+    <!-- Combined Sidebar -->
+    <aside id="mobile-sidebar" class="w-64 bg-white/80 backdrop-blur-2xl border-r border-white/50 shadow-sm z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition-transform duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden text-[#0a192f]">
+        <div class="p-8 border-b border-white/50">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-[#005af5] rounded-xl flex items-center justify-center text-white font-black text-xl shadow-lg shadow-blue-500/20">C</div>
+                <div>
+                    <p class="font-black text-slate-800 tracking-tight leading-tight text-sm">Centre for Sports Science</p>
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">Super Admin Dashboard</p>
+                </div>
             </div>
-            <p class="text-xs text-gray-400 mt-2">Centre for Sports Science</p>
         </div>
-        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="super_admin_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard</a>
-            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
-            <a href="central_scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Live Calendar</a>
-            <a href="super_admin_interns.php" class="block px-4 py-3 bg-purple-600/20 border border-purple-500/50 text-purple-400 rounded-lg font-medium transition">🎓 Interns</a>
-            <a href="super_admin_departments.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📁 Departments</a>
-            <a href="super_admin_coach_colleges.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏫 Coach/Colleges</a>
-            <a href="super_admin_branches.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏢 Branches</a>
-            <a href="super_admin_revenue.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">💰 Revenue</a>
+
+        <nav class="p-6 space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+            <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Main Menu</p>
+            <a href="super_admin_dashboard.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
+                🏠 Dashboard
+            </a>
+            <a href="super_admin_staff_attendance.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
+                📋 Staff Attendance
+            </a>
+            <a href="my_profile.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
+                👤 My Profile
+            </a>
+            <a href="central_scheduler.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
+                📅 Live Calendar
+            </a>
+
+            <div class="pt-4 mt-4 border-t border-white/50">
+                <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Management</p>
+                <a href="super_admin_interns.php" class="flex items-center gap-3 px-4 py-3 bg-blue-100 text-blue-600 font-bold rounded-xl transition-all text-sm">
+                    🎓 Interns
+                </a>
+                <a href="super_admin_departments.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
+                    🏢 Departments
+                </a>
+                <a href="super_admin_coach_colleges.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
+                    🏫 Coach/Colleges
+                </a>
+                <a href="super_admin_branches.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
+                    📍 Branches
+                </a>
+                <a href="super_admin_revenue.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
+                    💰 Revenue
+                </a>
+            </div>
         </nav>
-        <div class="p-4 border-t border-gray-700">
-            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+
+        <div class="p-6 border-t border-white/50">
+            <a href="login.html" class="flex items-center justify-center gap-2 w-full text-center px-4 py-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all font-bold text-xs uppercase tracking-widest">Logout</a>
         </div>
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-gray-800 border-b border-gray-700 p-6 flex justify-between items-center">
+<header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
+            <div class="flex items-center justify-between flex-1">
             <div>
-                <h1 class="text-2xl font-bold">Interns</h1>
-                <p class="text-gray-400 text-sm mt-1">Users with role <strong>Interns</strong> — created via registration or Super Admin.</p>
+                <h1 class="text-2xl font-bold text-[#0a192f]">Interns</h1>
+                <p class="text-slate-500 text-sm mt-1">Users with role <strong>Interns</strong> — created via registration or Super Admin.</p>
             </div>
-            <a href="super_admin_dashboard.php" class="bg-gray-600 hover:bg-gray-500 text-white px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
+            <a href="super_admin_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
@@ -131,16 +183,16 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
             <?php endif; ?>
 
             <div class="mb-6 flex flex-wrap items-center gap-4">
-                <div class="bg-gray-800 border border-gray-700 px-6 py-3 rounded-xl">
-                    <span class="text-gray-400 text-sm">Intern registrations</span>
-                    <span class="text-2xl font-bold text-white ml-2"><?php echo (int)$intern_reg_count; ?></span>
+                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 px-6 py-3 rounded-xl">
+                    <span class="text-slate-500 text-sm">Intern registrations</span>
+                    <span class="text-2xl font-bold text-[#0a192f] ml-2"><?php echo (int)$intern_reg_count; ?></span>
                 </div>
                 <?php if (!empty($batch_counts)): ?>
-                <div class="bg-gray-800 border border-gray-700 px-6 py-3 rounded-xl">
-                    <span class="text-gray-400 text-sm">Current batch</span>
-                    <span class="text-2xl font-bold text-white ml-2">Batch <?php echo $current_batch; ?></span>
+                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 px-6 py-3 rounded-xl">
+                    <span class="text-slate-500 text-sm">Current batch</span>
+                    <span class="text-2xl font-bold text-[#0a192f] ml-2">Batch <?php echo $current_batch; ?></span>
                 </div>
-                <div class="text-gray-400 text-sm">Cap: <?php echo $cap_per_batch; ?> per batch</div>
+                <div class="text-slate-500 text-sm">Cap: <?php echo $cap_per_batch; ?> per batch</div>
                 <div class="flex flex-wrap gap-2">
                     <?php foreach ($batch_counts as $bn => $cnt): ?>
                         <span class="px-3 py-1 bg-gray-700 rounded-lg text-xs">Batch <?php echo (int)$bn; ?>: <?php echo (int)$cnt; ?>/<?php echo $cap_per_batch; ?></span>
@@ -149,18 +201,18 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                 <?php endif; ?>
             </div>
 
-            <div class="bg-gray-800 border border-gray-700 rounded-2xl shadow-lg overflow-hidden">
-                <div class="p-6 border-b border-gray-700">
-                    <h2 class="text-lg font-bold">Intern Users</h2>
+            <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                <div class="p-6 border-b border-white/50">
+                    <h2 class="text-lg font-bold text-[#0a192f]">Intern Users</h2>
                     <div class="mt-3">
                         <label class="sr-only" for="saInternSearch">Search intern users</label>
-                        <input type="text" id="saInternSearch" placeholder="Search by name or username..." class="bg-gray-700 border border-gray-600 text-white rounded-lg px-3 py-2 text-sm w-72 max-w-full focus:border-purple-500 outline-none placeholder-gray-500">
+                        <input type="text" id="saInternSearch" placeholder="Search by name or username..." class="bg-slate-50 border border-slate-200 text-slate-700 rounded-xl px-3 py-2 text-sm w-72 max-w-full focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none placeholder-slate-400">
                     </div>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <thead>
-                            <tr class="bg-gray-900/50 text-gray-400 text-xs uppercase tracking-wider">
+                            <tr class="bg-slate-50/50 text-slate-500 text-xs backdrop-blur-sm border-b border-white/50 uppercase tracking-wider">
                                 <th class="p-4 font-medium w-16">Sl.no</th>
                                 <th class="p-4 font-medium w-14">Photo</th>
                                 <th class="p-4 font-medium">Name</th>
@@ -168,7 +220,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                                 <th class="p-4 font-medium text-right">Action</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-700 text-sm">
+                        <tbody class="divide-y divide-white/50 text-sm">
                             <?php
                             if (!empty($intern_rows)) {
                                 $sl = 0;
@@ -183,19 +235,19 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                                         $reg_id = (int)$m[1];
                                     }
                                     $name_cell = $reg_id > 0
-                                        ? "<a href='specialist_intern_view.php?id=" . $reg_id . "' class='text-white hover:text-purple-400 underline underline-offset-2 transition'>" . htmlspecialchars($display_name) . "</a>"
+                                        ? "<a href='specialist_intern_view.php?id=" . $reg_id . "' class='text-slate-800 hover:text-blue-600 underline underline-offset-2 transition'>" . htmlspecialchars($display_name) . "</a>"
                                         : htmlspecialchars($display_name);
                                     $sa_photo = trim($row['photo_path'] ?? '');
                                     $sa_initial = $display_name !== '' ? strtoupper(substr($display_name, 0, 1)) : '?';
                                     $sa_avatar = $sa_photo
-                                        ? "<div class='w-10 h-10 rounded-full bg-gray-700 border border-gray-600 overflow-hidden flex-shrink-0 relative'><img src='" . htmlspecialchars($sa_photo, ENT_QUOTES) . "' alt='' class='w-full h-full object-cover' onerror=\"this.style.display='none'; this.nextElementSibling.style.display='flex';\" /><span class='absolute inset-0 rounded-full bg-gray-700 flex items-center justify-center text-sm font-bold text-gray-400' style='display:none'>" . htmlspecialchars($sa_initial) . "</span></div>"
-                                        : "<div class='w-10 h-10 rounded-full bg-gray-700 border border-gray-600 flex items-center justify-center text-sm font-bold text-gray-400'>" . htmlspecialchars($sa_initial) . "</div>";
+                                        ? "<div class='w-10 h-10 rounded-full bg-slate-100 border border-slate-200 overflow-hidden flex-shrink-0 relative'><img src='" . htmlspecialchars($sa_photo, ENT_QUOTES) . "' alt='' class='w-full h-full object-cover' onerror=\"this.style.display='none'; this.nextElementSibling.style.display='flex';\" /><span class='absolute inset-0 rounded-full bg-slate-100 flex items-center justify-center text-sm font-bold text-slate-500' style='display:none'>" . htmlspecialchars($sa_initial) . "</span></div>"
+                                        : "<div class='w-10 h-10 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-sm font-bold text-slate-500'>" . htmlspecialchars($sa_initial) . "</div>";
                                     $search_text = strtolower($display_name . ' ' . ($row['username'] ?? '') . ' ' . date('M j, Y g:i A', strtotime($row['created_at'])));
-                                    echo "<tr class='hover:bg-gray-700/50 transition sa-intern-row' data-search='" . htmlspecialchars($search_text, ENT_QUOTES) . "'>";
-                                    echo "<td class='p-4 text-gray-400 font-medium'>" . $sl . "</td>";
+                                    echo "<tr class='hover:bg-blue-50/50 transition sa-intern-row' data-search='" . htmlspecialchars($search_text, ENT_QUOTES) . "'>";
+                                    echo "<td class='p-4 text-slate-500 font-medium'>" . $sl . "</td>";
                                     echo "<td class='p-4'>" . $sa_avatar . "</td>";
-                                    echo "<td class='p-4 font-medium text-white'>" . $name_cell . "</td>";
-                                    echo "<td class='p-4 text-gray-400'>" . date('M j, Y g:i A', strtotime($row['created_at'])) . "</td>";
+                                    echo "<td class='p-4 font-medium text-slate-800'>" . $name_cell . "</td>";
+                                    echo "<td class='p-4 text-slate-500'>" . date('M j, Y g:i A', strtotime($row['created_at'])) . "</td>";
                                     echo "<td class='p-4 text-right'>";
                                     echo "<form method='POST' class='inline' onsubmit=\"return confirm('Remove this intern user?');\">";
                                     echo "<input type='hidden' name='delete_user_id' value='" . (int)$row['id'] . "'>";
@@ -204,9 +256,9 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                                     echo "</td>";
                                     echo "</tr>";
                                 }
-                                echo "<tr id='saNoMatchRow' class='hidden'><td colspan='5' class='p-8 text-center text-gray-500'>No matching intern users.</td></tr>";
+                                echo "<tr id='saNoMatchRow' class='hidden'><td colspan='5' class='p-8 text-center text-slate-500'>No matching intern users.</td></tr>";
                             } else {
-                                echo "<tr id='saNoInternsRow'><td colspan='5' class='p-8 text-center text-gray-500'>No Intern users yet. They appear here when created via registration or from the Dashboard.</td></tr>";
+                                echo "<tr id='saNoInternsRow'><td colspan='5' class='p-8 text-center text-slate-500'>No Intern users yet. They appear here when created via registration or from the Dashboard.</td></tr>";
                             }
                             ?>
                         </tbody>
@@ -234,6 +286,32 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
             });
         }
     })();
+    </script>
+
+    <!-- Mobile Sidebar Toggle Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            var mobileSidebar = document.getElementById('mobile-sidebar');
+            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+            
+            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
+                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
+                function toggleSidebar() {
+                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                    if (isClosed) {
+                        mobileSidebar.classList.remove('-translate-x-full');
+                        sidebarBackdrop.classList.remove('hidden');
+                    } else {
+                        mobileSidebar.classList.add('-translate-x-full');
+                        sidebarBackdrop.classList.add('hidden');
+                    }
+                }
+                
+                mobileMenuBtn.addEventListener('click', toggleSidebar);
+                sidebarBackdrop.addEventListener('click', toggleSidebar);
+            }
+        });
     </script>
 </body>
 </html>

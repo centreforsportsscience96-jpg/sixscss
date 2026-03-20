@@ -57,51 +57,54 @@ $conn->close();
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Interns List &amp; Attendance | IT</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: #e2e8f0; font-family: ui-sans-serif, system-ui, sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <?php $it_nav_active = 'attendance'; $it_on_dashboard = false; require_once __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-slate-800 border-b border-slate-700 p-6 flex flex-wrap justify-between items-center gap-4">
+        <header class="bg-[#f4f7fb] border-b border-white/50 p-6 flex flex-wrap justify-between items-center gap-4">
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
             <div>
-                <h1 class="text-2xl font-bold text-white">Interns List &amp; Attendance</h1>
-                <p class="text-slate-400 text-sm mt-1">View and update intern attendance for the selected date. Changes are reflected on the intern dashboard and coordinator view.</p>
+                <h1 class="text-2xl font-bold text-[#0a192f]">Interns List &amp; Attendance</h1>
+                <p class="text-slate-500 text-sm mt-1">View and update intern attendance for the selected date. Changes are reflected on the intern dashboard and coordinator view.</p>
             </div>
-            <a href="it_attendance.php" class="bg-slate-600 hover:bg-slate-500 text-white px-5 py-2 rounded-lg font-medium transition">← Back to Attendance</a>
+            <a href="it_attendance.php" class="bg-slate-600 hover:bg-slate-500 text-[#0a192f] px-5 py-2 rounded-lg font-medium transition">← Back to Attendance</a>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6">
             <div class="mb-6 flex flex-wrap items-center gap-4">
                 <div class="flex items-center gap-2">
-                    <label for="attendance-date" class="text-slate-400 text-sm font-medium">Date</label>
-                    <input type="date" id="attendance-date" value="<?php echo htmlspecialchars($selected_date); ?>" class="bg-slate-700 border border-slate-600 text-white px-3 py-2 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                    <label for="attendance-date" class="text-slate-500 text-sm font-medium">Date</label>
+                    <input type="date" id="attendance-date" value="<?php echo htmlspecialchars($selected_date); ?>" class="bg-white/60 border border-slate-600 text-white px-3 py-2 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
                 </div>
                 <div class="flex-1 min-w-[200px] max-w-md">
                     <label for="intern-search" class="sr-only">Search interns</label>
-                    <input type="text" id="intern-search" placeholder="Search by name, batch, or batch code…" class="w-full px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                    <input type="text" id="intern-search" placeholder="Search by name, batch, or batch code…" class="w-full px-4 py-2.5 bg-white/60 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
                 </div>
             </div>
 
-            <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+            <div class="bg-[#f4f7fb] border border-white/50 rounded-2xl overflow-hidden">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <thead>
-                            <tr class="bg-slate-900/80 text-slate-400 text-xs uppercase tracking-wider">
+                            <tr class="bg-slate-900/80 text-slate-500 text-xs uppercase tracking-wider">
                                 <th class="p-4 font-medium">#</th>
                                 <th class="p-4 font-medium w-14">Photo</th>
                                 <th class="p-4 font-medium">Intern Name</th>
@@ -123,22 +126,22 @@ $conn->close();
                                 $photo = trim($intern['photo_path'] ?? '');
                                 $initial = strtoupper(substr($intern['full_name'] ?? '?', 0, 1));
                             ?>
-                            <tr class="it-intern-row hover:bg-slate-700/30 transition" data-reg-id="<?php echo $reg_id; ?>" data-search="<?php echo htmlspecialchars($search_text, ENT_QUOTES); ?>">
-                                <td class="p-4 text-slate-400 font-medium"><?php echo $i + 1; ?></td>
+                            <tr class="it-intern-row hover:bg-white/60/30 transition" data-reg-id="<?php echo $reg_id; ?>" data-search="<?php echo htmlspecialchars($search_text, ENT_QUOTES); ?>">
+                                <td class="p-4 text-slate-500 font-medium"><?php echo $i + 1; ?></td>
                                 <td class="p-4">
                                     <?php if ($photo): ?>
-                                    <div class="w-10 h-10 rounded-full bg-slate-700 border border-slate-600 overflow-hidden flex-shrink-0 relative">
+                                    <div class="w-10 h-10 rounded-full bg-white/60 border border-slate-600 overflow-hidden flex-shrink-0 relative">
                                         <img src="<?php echo htmlspecialchars($photo, ENT_QUOTES); ?>" alt="" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-                                        <span class="absolute inset-0 rounded-full bg-slate-700 flex items-center justify-center text-sm font-bold text-slate-400" style="display:none"><?php echo htmlspecialchars($initial); ?></span>
+                                        <span class="absolute inset-0 rounded-full bg-white/60 flex items-center justify-center text-sm font-bold text-slate-500" style="display:none"><?php echo htmlspecialchars($initial); ?></span>
                                     </div>
                                     <?php else: ?>
-                                    <div class="w-10 h-10 rounded-full bg-slate-700 border border-slate-600 flex items-center justify-center text-sm font-bold text-slate-400"><?php echo htmlspecialchars($initial); ?></div>
+                                    <div class="w-10 h-10 rounded-full bg-white/60 border border-slate-600 flex items-center justify-center text-sm font-bold text-slate-500"><?php echo htmlspecialchars($initial); ?></div>
                                     <?php endif; ?>
                                 </td>
                                 <td class="p-4 font-medium text-white"><?php echo htmlspecialchars($intern['full_name']); ?></td>
-                                <td class="p-4 text-slate-300"><?php echo htmlspecialchars($batch_display); ?> · <?php echo htmlspecialchars($batch_code); ?></td>
+                                <td class="p-4 text-slate-500"><?php echo htmlspecialchars($batch_display); ?> · <?php echo htmlspecialchars($batch_code); ?></td>
                                 <td class="p-4">
-                                    <select class="it-status-select w-full max-w-[140px] px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer" data-reg-id="<?php echo $reg_id; ?>">
+                                    <select class="it-status-select w-full max-w-[140px] px-3 py-2 bg-white/60 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer" data-reg-id="<?php echo $reg_id; ?>">
                                         <option value="present" <?php echo $current === 'present' ? 'selected' : ''; ?>>Present</option>
                                         <option value="absent" <?php echo $current === 'absent' ? 'selected' : ''; ?>>Absent</option>
                                         <option value="leave" <?php echo $current === 'leave' ? 'selected' : ''; ?>>Leave</option>
@@ -218,6 +221,33 @@ $conn->close();
     });
 })();
     </script>
+
+    <!-- Mobile Sidebar Toggle Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            var mobileSidebar = document.getElementById('mobile-sidebar');
+            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+            
+            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
+                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
+                function toggleSidebar() {
+                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                    if (isClosed) {
+                        mobileSidebar.classList.remove('-translate-x-full');
+                        sidebarBackdrop.classList.remove('hidden');
+                    } else {
+                        mobileSidebar.classList.add('-translate-x-full');
+                        sidebarBackdrop.classList.add('hidden');
+                    }
+                }
+                
+                mobileMenuBtn.addEventListener('click', toggleSidebar);
+                sidebarBackdrop.addEventListener('click', toggleSidebar);
+            }
+        });
+    </script>
+
 </body>
 </html>
 

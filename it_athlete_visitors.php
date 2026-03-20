@@ -192,53 +192,56 @@ function formatCategory($cat) {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Athlete / Visitors – IT Control</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: #e2e8f0; font-family: ui-sans-serif, system-ui, sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <?php $it_nav_active = 'athlete_visitors'; $it_on_dashboard = false; require_once __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex-shrink-0 flex justify-between items-center">
+        <header class="bg-transparent px-6 py-4 flex-shrink-0 flex justify-between items-center">
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
             <div>
-                <h1 class="text-2xl font-bold text-white">Athlete / Visitors</h1>
-                <p class="text-slate-400 text-sm mt-1">Registered Athletes, Special Athletes and Visitors with login credentials (Name, Username, Password).</p>
+                <h1 class="text-2xl font-bold text-[#0a192f]">Athlete / Visitors</h1>
+                <p class="text-slate-500 text-sm mt-1">Registered Athletes, Special Athletes and Visitors with login credentials (Name, Username, Password).</p>
             </div>
-            <a href="it_dashboard.php" class="px-4 py-2 bg-slate-600 hover:bg-slate-500 text-white rounded-lg font-medium transition">← Back to IT Dashboard</a>
+            <a href="it_dashboard.php" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-lg font-medium transition text-sm">← Back to IT Dashboard</a>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6">
             <?php if ($onboard_msg === 'success'): ?>
-                <div class="mb-4 p-4 bg-green-900/30 border border-green-500/50 text-green-300 rounded-xl">User onboarded successfully. Welcome email with login credentials has been sent.</div>
+                <div class="mb-4 p-4 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl font-medium">User onboarded successfully. Welcome email with login credentials has been sent.</div>
             <?php elseif ($onboard_msg === 'success_no_email'): ?>
-                <div class="mb-4 p-4 bg-amber-900/30 border border-amber-500/50 text-amber-300 rounded-xl">User onboarded, but the welcome email could not be sent (check server mail config). Use <strong>Resend email</strong> below to try again.</div>
+                <div class="mb-4 p-4 bg-amber-50 border border-amber-200 text-amber-700 rounded-xl font-medium">User onboarded, but the welcome email could not be sent (check server mail config). Use <strong>Resend email</strong> below to try again.</div>
             <?php elseif ($onboard_msg === 'already'): ?>
-                <div class="mb-4 p-4 bg-amber-900/30 border border-amber-500/50 text-amber-300 rounded-xl">This person is already onboarded.</div>
+                <div class="mb-4 p-4 bg-amber-50 border border-amber-200 text-amber-700 rounded-xl font-medium">This person is already onboarded.</div>
             <?php elseif ($onboard_msg === 'error'): ?>
-                <div class="mb-4 p-4 bg-red-900/30 border border-red-500/50 text-red-300 rounded-xl">Onboarding failed. Please check email and try again.</div>
+                <div class="mb-4 p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl font-medium">Onboarding failed. Please check email and try again.</div>
             <?php endif; ?>
             <?php if ($resend_msg === 'success'): ?>
-                <div class="mb-4 p-4 bg-green-900/30 border border-green-500/50 text-green-300 rounded-xl">Welcome email has been resent successfully.</div>
+                <div class="mb-4 p-4 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl font-medium">Welcome email has been resent successfully.</div>
             <?php elseif ($resend_msg === 'error'): ?>
-                <div class="mb-4 p-4 bg-red-900/30 border border-red-500/50 text-red-300 rounded-xl">Failed to resend welcome email. Check server mail config.</div>
+                <div class="mb-4 p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl font-medium">Failed to resend welcome email. Check server mail config.</div>
             <?php endif; ?>
-            <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
+            <div class="bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left">
-                        <thead class="bg-slate-700/50 text-slate-300 text-sm uppercase tracking-wider">
+                        <thead class="bg-slate-50 text-slate-500 text-sm uppercase tracking-wider border-b border-slate-100">
                             <tr>
                                 <th class="p-4 font-semibold">Name</th>
                                 <th class="p-4 font-semibold">Category</th>
@@ -247,7 +250,7 @@ function formatCategory($cat) {
                                 <th class="p-4 font-semibold">Actions</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-slate-700">
+                        <tbody class="divide-y divide-slate-100">
                             <?php if (empty($rows)): ?>
                                 <tr>
                                     <td colspan="5" class="p-8 text-center text-slate-500">No Athlete / Special Athlete / Visitor registrations found.</td>
@@ -255,29 +258,29 @@ function formatCategory($cat) {
                             <?php else: ?>
                                 <?php foreach ($rows as $r): ?>
                                     <?php $is_onboarded = !empty($r['user_id']); ?>
-                                    <tr class="hover:bg-slate-700/30">
-                                        <td class="p-4 text-white font-medium"><?php echo htmlspecialchars($r['full_name'] ?? '—'); ?></td>
-                                        <td class="p-4 text-slate-300"><?php echo htmlspecialchars(formatCategory($r['cat'] ?? '')); ?></td>
-                                        <td class="p-4 text-slate-300"><?php echo htmlspecialchars($r['username'] ?? $r['email'] ?? '—'); ?></td>
-                                        <td class="p-4 text-slate-300 font-mono">
+                                    <tr class="hover:bg-slate-50">
+                                        <td class="p-4 text-slate-800 font-semibold"><?php echo htmlspecialchars($r['full_name'] ?? '—'); ?></td>
+                                        <td class="p-4 text-slate-500"><?php echo htmlspecialchars(formatCategory($r['cat'] ?? '')); ?></td>
+                                        <td class="p-4 text-slate-600 font-mono"><?php echo htmlspecialchars($r['username'] ?? $r['email'] ?? '—'); ?></td>
+                                        <td class="p-4 text-emerald-600 font-mono font-semibold">
                                             <?php
                                             $pwd = $r['password_display'] ?? null;
-                                            echo ($pwd !== null && $pwd !== '') ? htmlspecialchars($pwd) : '—';
+                                            echo ($pwd !== null && $pwd !== '') ? htmlspecialchars($pwd) : '<span class="text-slate-400">—</span>';
                                             ?>
                                         </td>
                                         <td class="p-4">
                                             <?php if ($is_onboarded): ?>
-                                                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-green-900/50 text-green-300 border border-green-500/50">Onboarded</span>
+                                                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">Onboarded</span>
                                                 <form method="post" action="it_athlete_visitors.php" class="inline ml-2" onsubmit="return confirm('Resend welcome email with login credentials to this person?');">
                                                     <input type="hidden" name="resend" value="1">
                                                     <input type="hidden" name="registration_id" value="<?php echo (int)($r['id'] ?? 0); ?>">
-                                                    <button type="submit" class="px-3 py-1.5 bg-slate-600 hover:bg-slate-500 text-white text-xs font-medium rounded-lg transition">Resend email</button>
+                                                    <button type="submit" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold rounded-lg transition">Resend email</button>
                                                 </form>
                                             <?php else: ?>
                                                 <form method="post" action="it_athlete_visitors.php" class="inline" onsubmit="return confirm('Onboard this person? A welcome email with login credentials will be sent from info@ilitmysport.com.');">
                                                     <input type="hidden" name="onboard" value="1">
                                                     <input type="hidden" name="registration_id" value="<?php echo (int)($r['id'] ?? 0); ?>">
-                                                    <button type="submit" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white text-sm font-medium rounded-lg transition">Onboard</button>
+                                                    <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg transition shadow-sm">Onboard</button>
                                                 </form>
                                             <?php endif; ?>
                                         </td>
@@ -290,5 +293,32 @@ function formatCategory($cat) {
             </div>
         </div>
     </main>
+
+    <!-- Mobile Sidebar Toggle Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            var mobileSidebar = document.getElementById('mobile-sidebar');
+            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+            
+            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
+                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
+                function toggleSidebar() {
+                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                    if (isClosed) {
+                        mobileSidebar.classList.remove('-translate-x-full');
+                        sidebarBackdrop.classList.remove('hidden');
+                    } else {
+                        mobileSidebar.classList.add('-translate-x-full');
+                        sidebarBackdrop.classList.add('hidden');
+                    }
+                }
+                
+                mobileMenuBtn.addEventListener('click', toggleSidebar);
+                sidebarBackdrop.addEventListener('click', toggleSidebar);
+            }
+        });
+    </script>
+
 </body>
 </html>

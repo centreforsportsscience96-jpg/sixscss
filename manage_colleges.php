@@ -144,14 +144,28 @@ $conn->close();
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>College | Internship Coordinator</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: white; font-family: sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    
+    @supports (padding-top: env(safe-area-inset-top)) {
+            body {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+        }
+        * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -160,31 +174,40 @@ $conn->close();
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
-        <div class="p-6 border-b border-gray-700">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
+    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" >
+        <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-amber-500 text-2xl">⚡</span> CSS
             </div>
-            <p class="text-xs text-gray-400 mt-2">Internship Coordinator</p>
+            <p class="text-xs text-slate-500 mt-2">Internship Coordinator</p>
         </div>
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="internship_coordinator.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🎓 Internship Coordinator</a>
-            <a href="batch_link.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🔗 Batch Link</a>
-            <a href="manage_holidays.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Manage Holidays</a>
+            <a href="internship_coordinator.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🎓 Internship Coordinator</a>
+            <a href="batch_link.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🔗 Batch Link</a>
+            <a href="manage_holidays.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📅 Manage Holidays</a>
             <a href="manage_colleges.php" class="block px-4 py-3 bg-amber-600/20 border border-amber-500/50 text-amber-400 rounded-lg font-medium transition">🏫 College</a>
-            <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">← Back to Dashboard</a>
+            <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">← Back to Dashboard</a>
         </nav>
-        <div class="p-4 border-t border-gray-700">
+        <div class="p-4 border-t border-white/50">
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
         </div>
     </aside>
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-gray-800 border-b border-gray-700 p-6 flex justify-between items-center">
+<header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
+            <div class="flex items-center justify-between flex-1">
             <div>
-                <h1 class="text-2xl font-bold">College</h1>
-                <p class="text-gray-400 text-sm mt-1">Manage colleges and their Internship Coordinator details. New entries appear in the registration page.</p>
+                <h1 class="text-2xl font-bold text-[#0a192f]">College</h1>
+                <p class="text-slate-500 text-sm mt-1">Manage colleges and their Internship Coordinator details. New entries appear in the registration page.</p>
             </div>
-        </header>
+        </div>
+</header>
         <div class="flex-1 overflow-auto p-6">
             <?php if ($saved_msg): ?>
             <div class="mb-4 p-4 bg-green-900/30 border border-green-500/50 text-green-300 rounded-xl text-sm"><?php echo htmlspecialchars($saved_msg); ?></div>
@@ -194,33 +217,33 @@ $conn->close();
             <?php endif; ?>
 
             <?php if ($edit_college): ?>
-            <div class="bg-gray-800 border border-amber-500/50 rounded-2xl overflow-hidden mb-6">
-                <div class="p-4 border-b border-gray-700 flex items-center justify-between flex-wrap gap-2">
+            <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border border-amber-500/50 rounded-2xl overflow-hidden mb-6">
+                <div class="p-4 border-b border-white/50 flex items-center justify-between flex-wrap gap-2">
                     <div>
                         <h2 class="text-lg font-bold text-white">Edit College</h2>
-                        <p class="text-gray-500 text-sm mt-1">Update college name and Internship Coordinator details.</p>
+                        <p class="text-slate-500 text-sm mt-1">Update college name and Internship Coordinator details.</p>
                     </div>
-                    <a href="manage_colleges.php" class="text-gray-400 hover:text-white text-sm">Cancel</a>
+                    <a href="manage_colleges.php" class="text-slate-500 hover:text-white text-sm">Cancel</a>
                 </div>
                 <form method="post" class="p-6 space-y-4">
                     <input type="hidden" name="update_college" value="1">
                     <input type="hidden" name="college_id" value="<?php echo (int)$edit_college['id']; ?>">
                     <div>
-                        <label class="block text-sm font-medium text-gray-400 mb-1">College name</label>
-                        <input type="text" name="college_name" required maxlength="255" value="<?php echo htmlspecialchars($edit_college['college_name']); ?>" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
+                        <label class="block text-sm font-medium text-slate-500 mb-1">College name</label>
+                        <input type="text" name="college_name" required maxlength="255" value="<?php echo htmlspecialchars($edit_college['college_name']); ?>" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div>
-                            <label class="block text-sm font-medium text-gray-400 mb-1">Coordinator name</label>
-                            <input type="text" name="coordinator_name" maxlength="255" value="<?php echo htmlspecialchars($edit_college['coordinator_name'] ?? ''); ?>" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
+                            <label class="block text-sm font-medium text-slate-500 mb-1">Coordinator name</label>
+                            <input type="text" name="coordinator_name" maxlength="255" value="<?php echo htmlspecialchars($edit_college['coordinator_name'] ?? ''); ?>" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-400 mb-1">Coordinator phone (+91)</label>
-                            <input type="text" name="coordinator_phone" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" value="<?php echo htmlspecialchars($edit_college['coordinator_phone'] ?? ''); ?>" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
+                            <label class="block text-sm font-medium text-slate-500 mb-1">Coordinator phone (+91)</label>
+                            <input type="text" name="coordinator_phone" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" value="<?php echo htmlspecialchars($edit_college['coordinator_phone'] ?? ''); ?>" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-400 mb-1">Coordinator email</label>
-                            <input type="email" name="coordinator_email" maxlength="255" value="<?php echo htmlspecialchars($edit_college['coordinator_email'] ?? ''); ?>" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
+                            <label class="block text-sm font-medium text-slate-500 mb-1">Coordinator email</label>
+                            <input type="email" name="coordinator_email" maxlength="255" value="<?php echo htmlspecialchars($edit_college['coordinator_email'] ?? ''); ?>" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
                         </div>
                     </div>
                     <button type="submit" class="px-6 py-3 bg-amber-600 hover:bg-amber-500 text-gray-900 font-bold rounded-xl transition">Update College</button>
@@ -228,43 +251,43 @@ $conn->close();
             </div>
             <?php endif; ?>
 
-            <div class="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden mb-6">
-                <div class="p-4 border-b border-gray-700">
+            <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden mb-6">
+                <div class="p-4 border-b border-white/50">
                     <h2 class="text-lg font-bold text-white">Add College</h2>
-                    <p class="text-gray-500 text-sm mt-1">Enter college name and Internship Coordinator details. The college will appear in the registration form dropdown.</p>
+                    <p class="text-slate-500 text-sm mt-1">Enter college name and Internship Coordinator details. The college will appear in the registration form dropdown.</p>
                 </div>
                 <form method="post" class="p-6 space-y-4">
                     <input type="hidden" name="add_college" value="1">
                     <div>
-                        <label class="block text-sm font-medium text-gray-400 mb-1">College name</label>
-                        <input type="text" name="college_name" required maxlength="255" placeholder="e.g. ABC College of Physiotherapy" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
+                        <label class="block text-sm font-medium text-slate-500 mb-1">College name</label>
+                        <input type="text" name="college_name" required maxlength="255" placeholder="e.g. ABC College of Physiotherapy" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div>
-                            <label class="block text-sm font-medium text-gray-400 mb-1">Coordinator name</label>
-                            <input type="text" name="coordinator_name" maxlength="255" placeholder="Name" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
+                            <label class="block text-sm font-medium text-slate-500 mb-1">Coordinator name</label>
+                            <input type="text" name="coordinator_name" maxlength="255" placeholder="Name" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-400 mb-1">Coordinator phone (+91)</label>
-                            <input type="text" name="coordinator_phone" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" placeholder="10 digits" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
+                            <label class="block text-sm font-medium text-slate-500 mb-1">Coordinator phone (+91)</label>
+                            <input type="text" name="coordinator_phone" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" placeholder="10 digits" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-400 mb-1">Coordinator email</label>
-                            <input type="email" name="coordinator_email" maxlength="255" placeholder="email@example.com" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
+                            <label class="block text-sm font-medium text-slate-500 mb-1">Coordinator email</label>
+                            <input type="email" name="coordinator_email" maxlength="255" placeholder="email@example.com" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
                         </div>
                     </div>
                     <button type="submit" class="px-6 py-3 bg-amber-600 hover:bg-amber-500 text-gray-900 font-bold rounded-xl transition">Add College</button>
                 </form>
             </div>
 
-            <div class="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden">
-                <div class="p-4 border-b border-gray-700">
+            <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden">
+                <div class="p-4 border-b border-white/50">
                     <h2 class="text-lg font-bold text-white">Colleges list</h2>
-                    <p class="text-gray-500 text-sm mt-1">Pre-loaded from registration data; new entries added above appear here and on the registration page.</p>
+                    <p class="text-slate-500 text-sm mt-1">Pre-loaded from registration data; new entries added above appear here and on the registration page.</p>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-sm">
-                        <thead class="bg-gray-900/80 text-gray-400 uppercase tracking-wider">
+                        <thead class="bg-gray-900/80 text-slate-500 uppercase tracking-wider">
                             <tr>
                                 <th class="p-3 font-medium">College</th>
                                 <th class="p-3 font-medium">Coordinator name</th>
@@ -273,20 +296,20 @@ $conn->close();
                                 <th class="p-3 font-medium text-right w-24">Action</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-700">
+                        <tbody class="divide-y divide-white/50">
                             <?php foreach ($colleges as $c): ?>
                             <tr class="hover:bg-gray-700/30">
-                                <td class="p-3 text-white font-medium"><?php echo htmlspecialchars($c['college_name']); ?></td>
-                                <td class="p-3 text-gray-300"><?php echo htmlspecialchars($c['coordinator_name'] ?: '—'); ?></td>
-                                <td class="p-3 text-gray-300"><?php echo htmlspecialchars($c['coordinator_phone'] ?: '—'); ?></td>
-                                <td class="p-3 text-gray-300"><?php echo htmlspecialchars($c['coordinator_email'] ?: '—'); ?></td>
+                                <td class="p-3 text-[#0a192f] font-medium"><?php echo htmlspecialchars($c['college_name']); ?></td>
+                                <td class="p-3 text-[#0a192f]"><?php echo htmlspecialchars($c['coordinator_name'] ?: '—'); ?></td>
+                                <td class="p-3 text-[#0a192f]"><?php echo htmlspecialchars($c['coordinator_phone'] ?: '—'); ?></td>
+                                <td class="p-3 text-[#0a192f]"><?php echo htmlspecialchars($c['coordinator_email'] ?: '—'); ?></td>
                                 <td class="p-3 text-right">
                                     <a href="manage_colleges.php?edit=<?php echo (int)$c['id']; ?>" class="text-amber-400 hover:text-amber-300 text-sm font-medium">Edit</a>
                                 </td>
                             </tr>
                             <?php endforeach; ?>
                             <?php if (empty($colleges)): ?>
-                            <tr><td colspan="5" class="p-8 text-center text-gray-500">No colleges yet. Add one above.</td></tr>
+                            <tr><td colspan="5" class="p-8 text-center text-slate-500">No colleges yet. Add one above.</td></tr>
                             <?php endif; ?>
                         </tbody>
                     </table>
@@ -294,6 +317,32 @@ $conn->close();
             </div>
         </div>
     </main>
+
+    <!-- Mobile Sidebar Toggle Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            var mobileSidebar = document.getElementById('mobile-sidebar');
+            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+            
+            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
+                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
+                function toggleSidebar() {
+                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                    if (isClosed) {
+                        mobileSidebar.classList.remove('-translate-x-full');
+                        sidebarBackdrop.classList.remove('hidden');
+                    } else {
+                        mobileSidebar.classList.add('-translate-x-full');
+                        sidebarBackdrop.classList.add('hidden');
+                    }
+                }
+                
+                mobileMenuBtn.addEventListener('click', toggleSidebar);
+                sidebarBackdrop.addEventListener('click', toggleSidebar);
+            }
+        });
+    </script>
 </body>
 </html>
 

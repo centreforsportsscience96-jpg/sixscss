@@ -84,9 +84,9 @@ if ($has_form) {
         $stmt_cn->bind_param("i", $registration_id);
         $stmt_cn->execute();
         $res_cn = $stmt_cn->get_result();
-        if ($res_cn && $row = $res_cn->fetch_assoc() && !empty($row['form_data'])) {
-            $fd = is_string($row['form_data']) ? json_decode($row['form_data'], true) : $row['form_data'];
-            $selected_package = trim((string)($fd['selected_package'] ?? ''));
+        if ($res_cn && ($row = $res_cn->fetch_assoc()) && !empty($row['form_data'])) {
+            $fdata = is_string($row['form_data']) ? json_decode($row['form_data'], true) : $row['form_data'];
+            $selected_package = trim((string)($fdata['selected_package'] ?? ''));
         }
         $stmt_cn->close();
     }

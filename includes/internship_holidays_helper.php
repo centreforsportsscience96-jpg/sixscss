@@ -160,8 +160,25 @@ function getCurrentInternWeek($conn, $program_start_date, $batch_number = null) 
 }
 
 /**
+ * First day of the 24 working-day window for certificate eligibility.
+ * Uses each intern's registration date (not batch official start) so "Day N of 24"
+ * matches time since they registered; batch start is only for mentor weeks / assessments.
+ *
+ * @param string|null $reg_date Y-m-d from registrations.reg_date
+ * @return string Y-m-d
+ */
+function get_intern_certificate_period_start_date($reg_date) {
+    $d = trim((string)$reg_date);
+    if ($d === '') {
+        return date('Y-m-d');
+    }
+    return substr($d, 0, 10);
+}
+
+/**
  * Intern progress: total = 24 working days, excluding only Sundays.
  * Coordinator-declared holidays are included in the 24 (not subtracted).
+ * Pass get_intern_certificate_period_start_date(reg_date) for certificate/issue UI.
  * @param string $reg_date Y-m-d
  * @return array ['days_elapsed' => int, 'period_end' => 'Y-m-d', 'total_days' => 24]
  */

@@ -23,7 +23,10 @@ if (!$conn->connect_error) {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Joining Information Form</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/intl-tel-input@18.2.1/build/css/intlTelInput.css">
@@ -37,15 +40,19 @@ if (!$conn->connect_error) {
         .border-dotted-custom { border-bottom: 2px dotted #e5e7eb; }
         .iti { width: 100%; }
         .iti__input { width: 100% !important; }
+    
+        @supports (padding-top: env(safe-area-inset-top)) {
+            body {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+        }
+        * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased min-h-screen py-8 px-4 font-sans relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <?php
     $form_success = isset($_GET['success']) && $_GET['success'] === '1';
     $form_error = isset($_GET['error']);
@@ -81,8 +88,8 @@ if (!$conn->connect_error) {
                     <span class="bg-blue-600 text-white px-3 py-1 rounded text-xs font-bold uppercase">Section 1</span>
                 </div>
                 <div class="flex items-center gap-2 mb-6">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-gray-500"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                    <h2 class="text-lg font-bold">Personal Details</h2>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-slate-500"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                    <h2 class="text-lg font-bold text-[#0a192f]">Personal Details</h2>
                 </div>
 
                 <div class="grid grid-cols-1 gap-6">
@@ -130,31 +137,31 @@ if (!$conn->connect_error) {
                         <label class="block text-sm font-semibold mb-2">Permanent Address <span class="text-red-500">*</span></label>
                         <div class="space-y-4">
                             <div>
-                                <label class="block text-xs text-gray-500 mb-0.5">Address Line 1 <span class="text-red-500">*</span></label>
+                                <label class="block text-xs text-slate-500 mb-0.5">Address Line 1 <span class="text-red-500">*</span></label>
                                 <input type="text" name="permanent_address_line1" id="permanent_address_line1" required class="w-full border-b border-gray-300 py-2 focus:border-blue-500 transition-colors" placeholder="Street, building, area">
                             </div>
                             <div>
-                                <label class="block text-xs text-gray-500 mb-0.5">Address Line 2</label>
+                                <label class="block text-xs text-slate-500 mb-0.5">Address Line 2</label>
                                 <input type="text" name="permanent_address_line2" id="permanent_address_line2" class="w-full border-b border-gray-300 py-2 focus:border-blue-500 transition-colors" placeholder="Landmark, floor (optional)">
                             </div>
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
-                                    <label class="block text-xs text-gray-500 mb-0.5">Postal code <span class="text-red-500">*</span></label>
+                                    <label class="block text-xs text-slate-500 mb-0.5">Postal code <span class="text-red-500">*</span></label>
                                     <input type="text" name="permanent_postal_code" id="permanent_postal_code" required class="w-full border-b border-gray-300 py-2 focus:border-blue-500 transition-colors" placeholder="6-digit PIN code" maxlength="6" inputmode="numeric" pattern="[0-9]*">
-                                    <p class="text-xs text-gray-400 mt-0.5">City, State & Country will auto-fill from PIN</p>
+                                    <p class="text-xs text-slate-500 mt-0.5">City, State & Country will auto-fill from PIN</p>
                                 </div>
                                 <div>
-                                    <label class="block text-xs text-gray-500 mb-0.5">City <span class="text-red-500">*</span></label>
+                                    <label class="block text-xs text-slate-500 mb-0.5">City <span class="text-red-500">*</span></label>
                                     <input type="text" name="permanent_city" id="permanent_city" required class="w-full border-b border-gray-300 py-2 focus:border-blue-500 transition-colors" placeholder="Auto-filled from PIN">
                                 </div>
                             </div>
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
-                                    <label class="block text-xs text-gray-500 mb-0.5">State <span class="text-red-500">*</span></label>
+                                    <label class="block text-xs text-slate-500 mb-0.5">State <span class="text-red-500">*</span></label>
                                     <input type="text" name="permanent_state" id="permanent_state" required class="w-full border-b border-gray-300 py-2 focus:border-blue-500 transition-colors" placeholder="Auto-filled from PIN">
                                 </div>
                                 <div>
-                                    <label class="block text-xs text-gray-500 mb-0.5">Country <span class="text-red-500">*</span></label>
+                                    <label class="block text-xs text-slate-500 mb-0.5">Country <span class="text-red-500">*</span></label>
                                     <input type="text" name="permanent_country" id="permanent_country" required class="w-full border-b border-gray-300 py-2 focus:border-blue-500 transition-colors" placeholder="Auto-filled from PIN">
                                 </div>
                             </div>
@@ -169,30 +176,30 @@ if (!$conn->connect_error) {
                         </label>
                         <div class="space-y-4">
                             <div>
-                                <label class="block text-xs text-gray-500 mb-0.5">Address Line 1 <span class="text-red-500">*</span></label>
+                                <label class="block text-xs text-slate-500 mb-0.5">Address Line 1 <span class="text-red-500">*</span></label>
                                 <input type="text" name="present_address_line1" id="present_address_line1" required class="w-full border-b border-gray-300 py-2 focus:border-blue-500 transition-colors">
                             </div>
                             <div>
-                                <label class="block text-xs text-gray-500 mb-0.5">Address Line 2</label>
+                                <label class="block text-xs text-slate-500 mb-0.5">Address Line 2</label>
                                 <input type="text" name="present_address_line2" id="present_address_line2" class="w-full border-b border-gray-300 py-2 focus:border-blue-500 transition-colors">
                             </div>
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
-                                    <label class="block text-xs text-gray-500 mb-0.5">Postal code <span class="text-red-500">*</span></label>
+                                    <label class="block text-xs text-slate-500 mb-0.5">Postal code <span class="text-red-500">*</span></label>
                                     <input type="text" name="present_postal_code" id="present_postal_code" required class="w-full border-b border-gray-300 py-2 focus:border-blue-500 transition-colors" placeholder="6-digit PIN code" maxlength="6" inputmode="numeric" pattern="[0-9]*">
                                 </div>
                                 <div>
-                                    <label class="block text-xs text-gray-500 mb-0.5">City <span class="text-red-500">*</span></label>
+                                    <label class="block text-xs text-slate-500 mb-0.5">City <span class="text-red-500">*</span></label>
                                     <input type="text" name="present_city" id="present_city" required class="w-full border-b border-gray-300 py-2 focus:border-blue-500 transition-colors">
                                 </div>
                             </div>
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
-                                    <label class="block text-xs text-gray-500 mb-0.5">State <span class="text-red-500">*</span></label>
+                                    <label class="block text-xs text-slate-500 mb-0.5">State <span class="text-red-500">*</span></label>
                                     <input type="text" name="present_state" id="present_state" required class="w-full border-b border-gray-300 py-2 focus:border-blue-500 transition-colors">
                                 </div>
                                 <div>
-                                    <label class="block text-xs text-gray-500 mb-0.5">Country <span class="text-red-500">*</span></label>
+                                    <label class="block text-xs text-slate-500 mb-0.5">Country <span class="text-red-500">*</span></label>
                                     <input type="text" name="present_country" id="present_country" required class="w-full border-b border-gray-300 py-2 focus:border-blue-500 transition-colors">
                                 </div>
                             </div>
@@ -204,8 +211,8 @@ if (!$conn->connect_error) {
             <!-- Employment Details (still Section 1) -->
             <section>
                 <div class="flex items-center gap-2 mb-6">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-gray-500"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
-                    <h2 class="text-lg font-bold">Employment Details</h2>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-slate-500"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+                    <h2 class="text-lg font-bold text-[#0a192f]">Employment Details</h2>
                 </div>
 
                 <div class="space-y-6">
@@ -263,8 +270,8 @@ if (!$conn->connect_error) {
                     <span class="bg-blue-600 text-white px-3 py-1 rounded text-xs font-bold uppercase">Section 2</span>
                 </div>
                 <div class="flex items-center gap-2 mb-6">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-gray-500"><path d="M15.5 2H8.6c-.4 0-.8.2-1.1.5-.3.3-.5.7-.5 1.1v12.8c0 .4.2.8.5 1.1.3.3.7.5 1.1.5h9.8c.4 0 .8-.2 1.1-.5.3-.3.5-.7.5-1.1V6.5L15.5 2z"/><path d="M3 7.6v12.8c0 .4.2.8.5 1.1.3.3.7.5 1.1.5h9.8"/><path d="M15 2v5h5"/></svg>
-                    <h2 class="text-lg font-bold">Documents Submitted <span class="text-sm font-normal text-gray-500">(Check all that apply)</span></h2>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-slate-500"><path d="M15.5 2H8.6c-.4 0-.8.2-1.1.5-.3.3-.5.7-.5 1.1v12.8c0 .4.2.8.5 1.1.3.3.7.5 1.1.5h9.8c.4 0 .8-.2 1.1-.5.3-.3.5-.7.5-1.1V6.5L15.5 2z"/><path d="M3 7.6v12.8c0 .4.2.8.5 1.1.3.3.7.5 1.1.5h9.8"/><path d="M15 2v5h5"/></svg>
+                    <h2 class="text-lg font-bold text-[#0a192f]">Documents Submitted <span class="text-sm font-normal text-slate-500">(Check all that apply)</span></h2>
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -302,8 +309,8 @@ if (!$conn->connect_error) {
             <!-- Bank Details -->
             <section>
                 <div class="flex items-center gap-2 mb-6">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-gray-500"><path d="M3 22h18"/><path d="M6 18v-7"/><path d="M10 18v-7"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="m2 11 10-9 10 9"/><path d="M6 11h12"/></svg>
-                    <h2 class="text-lg font-bold">Bank Details</h2>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-slate-500"><path d="M3 22h18"/><path d="M6 18v-7"/><path d="M10 18v-7"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="m2 11 10-9 10 9"/><path d="M6 11h12"/></svg>
+                    <h2 class="text-lg font-bold text-[#0a192f]">Bank Details</h2>
                 </div>
 
                 <div class="grid grid-cols-1 gap-6">
@@ -373,7 +380,7 @@ if (!$conn->connect_error) {
         </form>
     </div>
 
-    <footer class="max-w-4xl mx-auto mt-8 text-center text-gray-500 text-xs no-print">
+    <footer class="max-w-4xl mx-auto mt-8 text-center text-slate-500 text-xs no-print">
         &copy; 2026 HR Department. All rights reserved. Confidential Document.
     </footer>
 

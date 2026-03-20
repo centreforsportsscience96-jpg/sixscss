@@ -311,37 +311,50 @@ $it_on_dashboard = true;
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>IT Control Panel – Super Admin</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: #e2e8f0; font-family: ui-sans-serif, system-ui, sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
         .tab-panel { display: none; }
         .tab-panel.active { display: block; }
-        .terminal-box { background: #0c1222; border: 1px solid #334155; font-family: ui-monospace, monospace; font-size: 12px; }
+        .terminal-box { background: #f8fafc; border: 1px solid #e2e8f0; font-family: ui-monospace, monospace; font-size: 12px; color: #334155; }
+    
+        @supports (padding-top: env(safe-area-inset-top)) {
+            body {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+        }
+        * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <?php require_once __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex-shrink-0">
-            <h1 class="text-2xl font-bold text-white">IT Dashboard</h1>
-            <p class="text-slate-400 text-sm mt-1">User onboarding, permissions, system logs, and master data.</p>
+        <header class="bg-transparent z-10 relative px-6 py-4 flex-shrink-0">
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
+            <h1 class="text-2xl font-bold text-[#0a192f]">IT Dashboard</h1>
+            <p class="text-slate-500 text-sm mt-1">User onboarding, permissions, system logs, and master data.</p>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6">
             <?php if ($success_msg): ?>
-                <div class="mb-4 p-4 bg-green-900/30 border border-green-500/50 text-green-300 rounded-xl"><?php echo htmlspecialchars($success_msg); ?></div>
+                <div class="mb-4 p-4 bg-green-900/30 border border-green-500/50 text-green-800 rounded-xl"><?php echo htmlspecialchars($success_msg); ?></div>
             <?php endif; ?>
             <?php if ($error_msg): ?>
                 <div class="mb-4 p-4 bg-red-900/30 border border-red-500/50 text-red-300 rounded-xl"><?php echo htmlspecialchars($error_msg); ?></div>
@@ -349,62 +362,62 @@ $it_on_dashboard = true;
 
             <!-- Tab 1: User Onboarding & Access Control -->
             <div id="panel-users" class="tab-panel <?php echo $tab_param === 'users' ? 'active' : ''; ?>">
-                <div class="mb-6 bg-slate-800 border border-slate-700 rounded-2xl p-6">
-                    <h2 class="text-lg font-bold text-white border-b border-slate-600 pb-2 mb-2">📧 Send email</h2>
-                    <p class="text-slate-400 text-sm mb-4">Send the Intern Pre-Evaluation Reminder email to all registered interns (to their registered email address).</p>
+                <div class="mb-6 bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6">
+                    <h2 class="text-lg font-bold text-[#0a192f] border-b border-white/50 pb-2 mb-2">📧 Send email</h2>
+                    <p class="text-slate-500 text-sm mb-4">Send the Intern Pre-Evaluation Reminder email to all registered interns (to their registered email address).</p>
                     <form method="post" action="send_intern_pre_eval_reminder.php" onsubmit="return confirm('Send pre-evaluation reminder to all registered interns?');">
                         <input type="hidden" name="send_intern_pre_eval" value="1">
-                        <button type="submit" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded-lg transition">Send Pre-Evaluation Reminder to All Interns</button>
+                        <button type="submit" class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white font-medium rounded-lg transition">Send Pre-Evaluation Reminder to All Interns</button>
                     </form>
                 </div>
                 <div class="space-y-8">
-                    <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 max-w-2xl">
-                        <h2 class="text-lg font-bold text-white border-b border-slate-600 pb-2 mb-4">Create new user</h2>
+                    <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6 max-w-2xl">
+                        <h2 class="text-lg font-bold text-[#0a192f] border-b border-white/50 pb-2 mb-4">Create new user</h2>
                         <form method="post" class="space-y-4">
                             <input type="hidden" name="create_user" value="1">
                             <div>
-                                <label class="block text-slate-400 text-sm mb-1">Name</label>
-                                <input type="text" name="new_name" required class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Full name">
+                                <label class="block text-slate-500 text-sm mb-1">Name</label>
+                                <input type="text" name="new_name" required class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Full name">
                             </div>
                             <div>
-                                <label class="block text-slate-400 text-sm mb-1">Email (username)</label>
-                                <input type="email" name="new_email" required class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="user@example.com">
+                                <label class="block text-slate-500 text-sm mb-1">Email (username)</label>
+                                <input type="email" name="new_email" required class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none" placeholder="user@example.com">
                             </div>
                             <div>
-                                <label class="block text-slate-400 text-sm mb-1">Role</label>
-                                <select name="new_role" required class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                                <label class="block text-slate-500 text-sm mb-1">Role</label>
+                                <select name="new_role" required class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none">
                                     <?php foreach ($roles_for_select as $r): ?>
                                         <option value="<?php echo htmlspecialchars($r); ?>"><?php echo htmlspecialchars($r); ?></option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>
                             <div>
-                                <label class="block text-slate-400 text-sm mb-1">Password</label>
-                                <input type="password" name="new_password" required class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="••••••••">
+                                <label class="block text-slate-500 text-sm mb-1">Password</label>
+                                <input type="password" name="new_password" required class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none" placeholder="••••••••">
                             </div>
                             <div>
-                                <label class="block text-slate-400 text-sm mb-2">Permissions</label>
+                                <label class="block text-slate-500 text-sm mb-2">Permissions</label>
                                 <div class="flex flex-wrap gap-3">
                                     <?php foreach ($permissions_list as $p): ?>
-                                        <label class="flex items-center gap-2 text-sm text-slate-300">
+                                        <label class="flex items-center gap-2 text-sm text-slate-600">
                                             <input type="checkbox" name="perm[]" value="<?php echo (int)$p['id']; ?>" class="rounded text-blue-500">
                                             <?php echo htmlspecialchars($p['display_label']); ?>
                                         </label>
                                     <?php endforeach; ?>
                                 </div>
                             </div>
-                            <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-lg transition">Create user</button>
+                            <button type="submit" class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white font-medium rounded-lg transition">Create user</button>
                         </form>
                     </div>
 
-                    <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
-                        <div class="p-4 border-b border-slate-700">
-                            <h2 class="text-lg font-bold text-white">All users</h2>
-                            <p class="text-slate-400 text-sm mt-1 mb-4">Reset password, suspend, or edit permissions.</p>
+                    <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                        <div class="p-4 border-b border-white/50">
+                            <h2 class="text-lg font-bold text-[#0a192f]">All users</h2>
+                            <p class="text-slate-500 text-sm mt-1 mb-4">Reset password, suspend, or edit permissions.</p>
                             <div class="flex flex-wrap items-center gap-4">
                                 <div class="flex items-center gap-2">
-                                    <label for="user-role-filter" class="text-slate-400 text-sm whitespace-nowrap">Role</label>
-                                    <select id="user-role-filter" class="px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                                    <label for="user-role-filter" class="text-slate-500 text-sm whitespace-nowrap">Role</label>
+                                    <select id="user-role-filter" class="px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none text-sm">
                                         <option value="">All roles</option>
                                         <?php foreach ($roles_for_select as $r): ?>
                                             <option value="<?php echo htmlspecialchars($r); ?>"><?php echo htmlspecialchars($r); ?></option>
@@ -412,42 +425,42 @@ $it_on_dashboard = true;
                                     </select>
                                 </div>
                                 <div class="flex items-center gap-2 flex-1 min-w-[200px] max-w-md">
-                                    <label for="user-search" class="text-slate-400 text-sm whitespace-nowrap">Search</label>
-                                    <input type="text" id="user-search" placeholder="Search by name or email…" class="flex-1 px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                                    <label for="user-search" class="text-slate-500 text-sm whitespace-nowrap">Search</label>
+                                    <input type="text" id="user-search" placeholder="Search by name or email…" class="flex-1 px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-500 focus:ring-2 focus:ring-blue-500 outline-none text-sm">
                                 </div>
                             </div>
                         </div>
                         <div class="overflow-x-auto max-h-[420px] overflow-y-auto">
                             <table class="w-full text-left text-sm">
-                                <thead class="bg-slate-900/80 text-slate-400 uppercase tracking-wider sticky top-0">
+                                <thead class="bg-slate-50/50 backdrop-blur-sm shadow-inner text-slate-500 uppercase tracking-wider sticky top-0">
                                     <tr>
                                         <th class="p-3 font-medium">User</th>
                                         <th class="p-3 font-medium">Role</th>
                                         <th class="p-3 font-medium text-right">Actions</th>
                                     </tr>
                                 </thead>
-                                <tbody id="all-users-tbody" class="divide-y divide-slate-700">
+                                <tbody id="all-users-tbody" class="divide-y divide-white/50">
                                     <?php foreach ($users_list as $u):
                                         $display_name = $u['full_name'] ?: $u['username'];
                                         $search_text = strtolower($display_name . ' ' . $u['username']);
                                     ?>
-                                    <tr class="hover:bg-slate-700/30 user-row" data-role="<?php echo htmlspecialchars($u['role']); ?>" data-search="<?php echo htmlspecialchars($search_text); ?>">
+                                    <tr class="hover:bg-white/80 user-row" data-role="<?php echo htmlspecialchars($u['role']); ?>" data-search="<?php echo htmlspecialchars($search_text); ?>">
                                         <td class="p-3">
-                                            <span class="font-medium text-white"><?php echo htmlspecialchars($display_name); ?></span>
+                                            <span class="font-medium text-[#0a192f]"><?php echo htmlspecialchars($display_name); ?></span>
                                             <?php if (!empty($u['suspended'])): ?>
                                                 <span class="ml-2 text-xs bg-red-900/50 text-red-300 px-2 py-0.5 rounded">Suspended</span>
                                             <?php endif; ?>
                                             <br><span class="text-slate-500 text-xs"><?php echo htmlspecialchars($u['username']); ?></span>
                                         </td>
-                                        <td class="p-3 text-slate-300"><?php echo htmlspecialchars($u['role']); ?></td>
+                                        <td class="p-3 text-slate-600"><?php echo htmlspecialchars($u['role']); ?></td>
                                         <td class="p-3 text-right space-x-2">
-                                            <button type="button" onclick="openResetPwd(<?php echo (int)$u['id']; ?>, '<?php echo htmlspecialchars(addslashes($u['username'])); ?>')" class="text-xs px-2 py-1 rounded bg-amber-600/80 hover:bg-amber-500 text-white">Reset password</button>
+                                            <button type="button" onclick="openResetPwd(<?php echo (int)$u['id']; ?>, '<?php echo htmlspecialchars(addslashes($u['username'])); ?>')" class="text-xs px-2 py-1 rounded bg-[#005af5]/80 hover:bg-blue-700 text-white">Reset password</button>
                                             <form method="post" class="inline" onsubmit="return confirm('Suspend or activate this user?');">
                                                 <input type="hidden" name="suspend_user_id" value="<?php echo (int)$u['id']; ?>">
                                                 <input type="hidden" name="suspend_value" value="<?php echo !empty($u['suspended']) ? '0' : '1'; ?>">
-                                                <button type="submit" class="text-xs px-2 py-1 rounded <?php echo !empty($u['suspended']) ? 'bg-green-600/80 hover:bg-green-500' : 'bg-red-600/80 hover:bg-red-500'; ?> text-white"><?php echo !empty($u['suspended']) ? 'Activate' : 'Suspend'; ?></button>
+                                                <button type="submit" class="text-xs px-2 py-1 rounded <?php echo !empty($u['suspended']) ? 'bg-green-600/80 hover:bg-green-500' : 'bg-red-600/80 hover:bg-red-500'; ?> text-[#0a192f]"><?php echo !empty($u['suspended']) ? 'Activate' : 'Suspend'; ?></button>
                                             </form>
-                                            <button type="button" onclick="openEditPerm(<?php echo (int)$u['id']; ?>, '<?php echo htmlspecialchars(addslashes($u['full_name'] ?: $u['username'])); ?>', <?php echo json_encode($user_permissions_map[$u['id']] ?? []); ?>)" class="text-xs px-2 py-1 rounded bg-blue-600/80 hover:bg-blue-500 text-white">Edit permissions</button>
+                                            <button type="button" onclick="openEditPerm(<?php echo (int)$u['id']; ?>, '<?php echo htmlspecialchars(addslashes($u['full_name'] ?: $u['username'])); ?>', <?php echo json_encode($user_permissions_map[$u['id']] ?? []); ?>)" class="text-xs px-2 py-1 rounded bg-blue-600/80 hover:bg-blue-500 text-[#0a192f]">Edit permissions</button>
                                         </td>
                                     </tr>
                                     <?php endforeach; ?>
@@ -461,13 +474,13 @@ $it_on_dashboard = true;
 
             <!-- Tab 2: System Logs -->
             <div id="panel-logs" class="tab-panel <?php echo $tab_param === 'logs' ? 'active' : ''; ?>">
-                <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
-                    <div class="p-4 border-b border-slate-700 flex items-center justify-between">
-                        <h2 class="text-lg font-bold text-white">System Logs & Troubleshooting</h2>
+                <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                    <div class="p-4 border-b border-white/50 flex items-center justify-between">
+                        <h2 class="text-lg font-bold text-[#0a192f]">System Logs & Troubleshooting</h2>
                         <span class="text-slate-500 text-sm">Last 50 lines · <?php echo $error_log_path ? htmlspecialchars($error_log_path) : 'Log file not readable'; ?></span>
                     </div>
                     <div class="terminal-box rounded-b-2xl p-4 min-h-[400px] max-h-[70vh] overflow-auto">
-                        <pre class="text-slate-300 whitespace-pre-wrap break-all m-0"><?php
+                        <pre class="text-slate-600 whitespace-pre-wrap break-all m-0"><?php
                         if (empty($error_log_lines)) {
                             echo $error_log_path === '' ? "Error log path not configured or file not readable. Set error_log in php.ini or ensure file exists." : "Could not read file or file is empty.";
                         } else {
@@ -480,14 +493,14 @@ $it_on_dashboard = true;
 
             <!-- Tab 3: Master Data (Packages) -->
             <div id="panel-packages" class="tab-panel <?php echo $tab_param === 'packages' ? 'active' : ''; ?>">
-                <div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden">
-                    <div class="p-4 border-b border-slate-700 flex flex-wrap items-center justify-between gap-4">
-                        <h2 class="text-lg font-bold text-white">Packages & Pricing</h2>
-                        <button type="button" onclick="openPackageModal(0)" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-medium transition">+ Add package</button>
+                <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                    <div class="p-4 border-b border-white/50 flex flex-wrap items-center justify-between gap-4">
+                        <h2 class="text-lg font-bold text-[#0a192f]">Packages & Pricing</h2>
+                        <button type="button" onclick="openPackageModal(0)" class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg font-medium transition">+ Add package</button>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left text-sm">
-                            <thead class="bg-slate-900/80 text-slate-400 uppercase tracking-wider">
+                            <thead class="bg-slate-50/50 backdrop-blur-sm shadow-inner text-slate-500 uppercase tracking-wider">
                                 <tr>
                                     <th class="p-3 font-medium">Display name</th>
                                     <th class="p-3 font-medium">Name (slug)</th>
@@ -497,16 +510,16 @@ $it_on_dashboard = true;
                                     <th class="p-3 font-medium text-right">Action</th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-slate-700">
+                            <tbody class="divide-y divide-white/50">
                                 <?php foreach ($packages_list as $pkg): ?>
-                                <tr class="hover:bg-slate-700/30">
-                                    <td class="p-3 font-medium text-white"><?php echo htmlspecialchars($pkg['display_name']); ?></td>
-                                    <td class="p-3 text-slate-400"><?php echo htmlspecialchars($pkg['name']); ?></td>
-                                    <td class="p-3 text-slate-300">₹<?php echo number_format($pkg['price'], 2); ?></td>
-                                    <td class="p-3 text-slate-400"><?php echo htmlspecialchars($pkg['duration_info'] ?? '—'); ?></td>
-                                    <td class="p-3 text-slate-400"><?php echo htmlspecialchars($pkg['category'] ?? '—'); ?></td>
+                                <tr class="hover:bg-white/80">
+                                    <td class="p-3 font-medium text-[#0a192f]"><?php echo htmlspecialchars($pkg['display_name']); ?></td>
+                                    <td class="p-3 text-slate-500"><?php echo htmlspecialchars($pkg['name']); ?></td>
+                                    <td class="p-3 text-slate-600">₹<?php echo number_format($pkg['price'], 2); ?></td>
+                                    <td class="p-3 text-slate-500"><?php echo htmlspecialchars($pkg['duration_info'] ?? '—'); ?></td>
+                                    <td class="p-3 text-slate-500"><?php echo htmlspecialchars($pkg['category'] ?? '—'); ?></td>
                                     <td class="p-3 text-right">
-                                        <button type="button" onclick="openPackageModal(<?php echo (int)$pkg['id']; ?>, '<?php echo htmlspecialchars(addslashes($pkg['name'])); ?>', '<?php echo htmlspecialchars(addslashes($pkg['display_name'])); ?>', '<?php echo htmlspecialchars($pkg['price']); ?>', '<?php echo htmlspecialchars(addslashes($pkg['duration_info'] ?? '')); ?>', '<?php echo htmlspecialchars(addslashes($pkg['category'] ?? '')); ?>')" class="text-xs px-2 py-1 rounded bg-slate-600 hover:bg-slate-500 text-white">Edit</button>
+                                        <button type="button" onclick="openPackageModal(<?php echo (int)$pkg['id']; ?>, '<?php echo htmlspecialchars(addslashes($pkg['name'])); ?>', '<?php echo htmlspecialchars(addslashes($pkg['display_name'])); ?>', '<?php echo htmlspecialchars($pkg['price']); ?>', '<?php echo htmlspecialchars(addslashes($pkg['duration_info'] ?? '')); ?>', '<?php echo htmlspecialchars(addslashes($pkg['category'] ?? '')); ?>')" class="text-xs px-2 py-1 rounded bg-slate-600 hover:bg-slate-500 text-[#0a192f]">Edit</button>
                                     </td>
                                 </tr>
                                 <?php endforeach; ?>
@@ -524,16 +537,16 @@ $it_on_dashboard = true;
     <!-- Reset password modal -->
     <div id="resetPwdModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
         <div class="flex min-h-full items-center justify-center p-4">
-            <div class="fixed inset-0 bg-black/60" onclick="document.getElementById('resetPwdModal').classList.add('hidden')"></div>
-            <div class="relative bg-slate-800 border border-slate-600 rounded-2xl shadow-xl w-full max-w-md p-6">
-                <h3 class="text-lg font-bold text-white mb-2">Reset password</h3>
-                <p id="resetPwdUser" class="text-slate-400 text-sm mb-4"></p>
+            <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="document.getElementById('resetPwdModal').classList.add('hidden')"></div>
+            <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-md p-6">
+                <h3 class="text-lg font-bold text-[#0a192f] mb-2">Reset password</h3>
+                <p id="resetPwdUser" class="text-slate-500 text-sm mb-4"></p>
                 <form method="post" id="resetPwdForm">
                     <input type="hidden" name="reset_password_user_id" id="resetPwdUserId" value="">
-                    <input type="password" name="reset_password_value" required placeholder="New password" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white mb-4 focus:ring-2 focus:ring-blue-500 outline-none">
+                    <input type="password" name="reset_password_value" required placeholder="New password" class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] mb-4 focus:ring-2 focus:ring-blue-500 outline-none">
                     <div class="flex justify-end gap-2">
-                        <button type="button" onclick="document.getElementById('resetPwdModal').classList.add('hidden')" class="px-4 py-2 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700">Cancel</button>
-                        <button type="submit" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-lg">Reset</button>
+                        <button type="button" onclick="document.getElementById('resetPwdModal').classList.add('hidden')" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-white/80">Cancel</button>
+                        <button type="submit" class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg">Reset</button>
                     </div>
                 </form>
             </div>
@@ -543,16 +556,16 @@ $it_on_dashboard = true;
     <!-- Edit permissions modal -->
     <div id="editPermModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
         <div class="flex min-h-full items-center justify-center p-4">
-            <div class="fixed inset-0 bg-black/60" onclick="document.getElementById('editPermModal').classList.add('hidden')"></div>
-            <div class="relative bg-slate-800 border border-slate-600 rounded-2xl shadow-xl w-full max-w-md p-6">
-                <h3 class="text-lg font-bold text-white mb-2">Edit permissions</h3>
-                <p id="editPermUser" class="text-slate-400 text-sm mb-4"></p>
+            <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="document.getElementById('editPermModal').classList.add('hidden')"></div>
+            <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-md p-6">
+                <h3 class="text-lg font-bold text-[#0a192f] mb-2">Edit permissions</h3>
+                <p id="editPermUser" class="text-slate-500 text-sm mb-4"></p>
                 <form method="post" id="editPermForm">
                     <input type="hidden" name="save_user_permissions" id="editPermUserId" value="">
                     <div class="flex flex-wrap gap-3 mb-4" id="editPermCheckboxes"></div>
                     <div class="flex justify-end gap-2">
-                        <button type="button" onclick="document.getElementById('editPermModal').classList.add('hidden')" class="px-4 py-2 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700">Cancel</button>
-                        <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg">Save</button>
+                        <button type="button" onclick="document.getElementById('editPermModal').classList.add('hidden')" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-white/80">Cancel</button>
+                        <button type="submit" class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg">Save</button>
                     </div>
                 </form>
             </div>
@@ -562,37 +575,37 @@ $it_on_dashboard = true;
     <!-- Package add/edit modal -->
     <div id="packageModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
         <div class="flex min-h-full items-center justify-center p-4">
-            <div class="fixed inset-0 bg-black/60" onclick="document.getElementById('packageModal').classList.add('hidden')"></div>
-            <div class="relative bg-slate-800 border border-slate-600 rounded-2xl shadow-xl w-full max-w-md p-6">
-                <h3 class="text-lg font-bold text-white mb-4" id="packageModalTitle">Add package</h3>
+            <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="document.getElementById('packageModal').classList.add('hidden')"></div>
+            <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-md p-6">
+                <h3 class="text-lg font-bold text-[#0a192f] mb-4" id="packageModalTitle">Add package</h3>
                 <form method="post" id="packageForm">
                     <input type="hidden" name="save_package" value="1">
                     <input type="hidden" name="package_id" id="packageId" value="0">
                     <div class="space-y-4">
                         <div>
-                            <label class="block text-slate-400 text-sm mb-1">Display name</label>
-                            <input type="text" name="pkg_display_name" id="pkgDisplayName" required class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                            <label class="block text-slate-500 text-sm mb-1">Display name</label>
+                            <input type="text" name="pkg_display_name" id="pkgDisplayName" required class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none">
                         </div>
                         <div>
-                            <label class="block text-slate-400 text-sm mb-1">Name (slug)</label>
-                            <input type="text" name="pkg_name" id="pkgName" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. rehab_1week">
+                            <label class="block text-slate-500 text-sm mb-1">Name (slug)</label>
+                            <input type="text" name="pkg_name" id="pkgName" class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. rehab_1week">
                         </div>
                         <div>
-                            <label class="block text-slate-400 text-sm mb-1">Price (₹)</label>
-                            <input type="number" name="pkg_price" id="pkgPrice" step="0.01" min="0" value="0" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                            <label class="block text-slate-500 text-sm mb-1">Price (₹)</label>
+                            <input type="number" name="pkg_price" id="pkgPrice" step="0.01" min="0" value="0" class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none">
                         </div>
                         <div>
-                            <label class="block text-slate-400 text-sm mb-1">Duration info</label>
-                            <input type="text" name="pkg_duration_info" id="pkgDuration" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. 7 sessions">
+                            <label class="block text-slate-500 text-sm mb-1">Duration info</label>
+                            <input type="text" name="pkg_duration_info" id="pkgDuration" class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. 7 sessions">
                         </div>
                         <div>
-                            <label class="block text-slate-400 text-sm mb-1">Category</label>
-                            <input type="text" name="pkg_category" id="pkgCategory" class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="physio, snc, psych">
+                            <label class="block text-slate-500 text-sm mb-1">Category</label>
+                            <input type="text" name="pkg_category" id="pkgCategory" class="w-full px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-[#0a192f] focus:ring-2 focus:ring-blue-500 outline-none" placeholder="physio, snc, psych">
                         </div>
                     </div>
                     <div class="flex justify-end gap-2 mt-6">
-                        <button type="button" onclick="document.getElementById('packageModal').classList.add('hidden')" class="px-4 py-2 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700">Cancel</button>
-                        <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg">Save</button>
+                        <button type="button" onclick="document.getElementById('packageModal').classList.add('hidden')" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-white/80">Cancel</button>
+                        <button type="submit" class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg">Save</button>
                     </div>
                 </form>
             </div>
@@ -609,11 +622,11 @@ $it_on_dashboard = true;
                 if (p.id === 'panel-' + tabId) p.classList.add('active');
             });
             tabs.forEach(function(t) {
-                t.classList.remove('bg-blue-600/20', 'border-blue-500/50', 'text-blue-300');
-                t.classList.add('text-slate-400');
+                t.classList.remove('bg-blue-600/20', 'border-blue-500/50', 'text-blue-800');
+                t.classList.add('text-slate-500');
                 if (t.dataset.tab === tabId) {
-                    t.classList.remove('text-slate-400');
-                    t.classList.add('bg-blue-600/20', 'border', 'border-blue-500/50', 'text-blue-300');
+                    t.classList.remove('text-slate-500');
+                    t.classList.add('bg-blue-600/20', 'border', 'border-blue-500/50', 'text-blue-800');
                 }
             });
         }
@@ -669,7 +682,7 @@ $it_on_dashboard = true;
             var perms = <?php echo json_encode($permissions_list); ?>;
             perms.forEach(function(p) {
                 var lab = document.createElement('label');
-                lab.className = 'flex items-center gap-2 text-sm text-slate-300';
+                lab.className = 'flex items-center gap-2 text-sm text-slate-600';
                 var cb = document.createElement('input');
                 cb.type = 'checkbox';
                 cb.name = 'perm[]';
@@ -695,7 +708,36 @@ $it_on_dashboard = true;
     })();
     </script>
 <?php require_once __DIR__ . '/includes/sop_button.php'; ?>
+
+    <!-- Mobile Sidebar Toggle Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            var mobileSidebar = document.getElementById('mobile-sidebar');
+            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+            
+            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
+                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
+                function toggleSidebar() {
+                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                    if (isClosed) {
+                        mobileSidebar.classList.remove('-translate-x-full');
+                        sidebarBackdrop.classList.remove('hidden');
+                    } else {
+                        mobileSidebar.classList.add('-translate-x-full');
+                        sidebarBackdrop.classList.add('hidden');
+                    }
+                }
+                
+                mobileMenuBtn.addEventListener('click', toggleSidebar);
+                sidebarBackdrop.addEventListener('click', toggleSidebar);
+            }
+        });
+    </script>
+
 </body>
 </html>
 <?php $conn->close(); ?>
+
+
 

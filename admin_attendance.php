@@ -70,8 +70,18 @@ if (!$conn->connect_error) {
     }
     require_once __DIR__ . '/attendance_rules_config.php';
     $attendance_config = get_attendance_time_config($conn);
+
+    // Internship coordinator check — identical to admin_dashboard.php
+    $admin_has_internship_coordinator = false;
+    if ($user_id > 0) {
+        $ap = $conn->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . $user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
+        if ($ap && $ap->num_rows > 0) $admin_has_internship_coordinator = true;
+    }
+
     $conn->close();
 }
+
+if (!isset($admin_has_internship_coordinator)) $admin_has_internship_coordinator = false;
 
 if (empty($attendance_config)) {
     $attendance_config = ['open_minutes' => 8*60+55, 'close_minutes' => 9*60+30, 'open_display' => '8:55 AM', 'close_display' => '9:30 AM'];
@@ -86,7 +96,6 @@ $min = (int)date('i');
 $current_minutes = $hour * 60 + $min;
 
 // For frontdesk/Admin, do NOT enforce the closing-time absent rule.
-// They can mark start once per day at any time (no 2:30 PM message).
 $before_open = false;
 $window_open = true;
 $after_close = false;
@@ -95,19 +104,30 @@ $show_locked_absent = false;
 $can_mark_start = $today_record === null;
 
 $active_role = 'Admin';
+
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>My Attendance | Front Desk</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: white; font-family: sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        @supports (padding-top: env(safe-area-inset-top)) {
+            body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+        }
+        * { -webkit-tap-highlight-color: transparent; }
+        @keyframes slide-up { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .animate-in { animation: slide-up 0.4s ease-out forwards; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -116,195 +136,326 @@ $active_role = 'Admin';
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-black/60 z-40 hidden md:hidden"></div>
 
     <!-- Decorative background blobs -->
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
+    <!-- Sidebar -->
+    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
 
-    <aside class="w-64 bg-gray-800 border-r border-gray-700 hidden md:flex flex-col min-h-0 overflow-hidden">
-        <div class="p-6 border-b border-gray-700">
+        <!-- Header -->
+        <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-blue-500 text-2xl">⚡</span> Centre for Sports Science
+                <span class="text-blue-500 text-2xl">&#9889;</span> Centre for Sports Science
             </div>
-            <p class="text-xs text-gray-400 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
+            <p class="text-xs text-slate-500 mt-2">
+                Logged in as:
+                <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span>
+            </p>
         </div>
+
+        <!-- Navigation -->
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="admin_dashboard.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🏠 Dashboard Hub</a>
-            <a href="admin_attendance.php" class="block px-4 py-3 bg-green-600/20 border border-green-500/50 text-green-400 rounded-lg font-medium transition">📋 My Attendance</a>
-            <a href="my_profile.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">👤 My Profile</a>
-            <a href="scheduler.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">📅 Central Scheduler</a>
-            <a href="interns.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">🎓 Interns</a>
-            <a href="billing.php" class="block px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition">💰 Billing</a>
+
+            <?php if ($admin_has_internship_coordinator): ?>
+            <a href="internship_coordinator.php"
+               class="block px-4 py-3 text-amber-600 hover:text-amber-700 hover:bg-amber-50 rounded-lg border border-amber-200 transition">
+                &#127891; Internship Coordinator
+            </a>
+            <?php endif; ?>
+
+            <a href="admin_dashboard.php"
+               class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white rounded-lg transition">
+                &#127968; Dashboard Hub
+            </a>
+
+            <a href="internal_messages.php"
+               class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white rounded-lg transition">
+                &#128424; Messages &amp; Notifications
+            </a>
+
+            <a href="admin_attendance.php"
+               class="block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold rounded-lg transition">
+                &#128203; My Attendance
+            </a>
+
+            <a href="my_profile.php"
+               class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white rounded-lg transition">
+                &#128100; My Profile
+            </a>
+
+            <a href="central_scheduler.php"
+               class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white rounded-lg transition">
+                &#128197; Live Calendar
+            </a>
+
+            <a href="interns.php"
+               class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white rounded-lg transition">
+                &#127891; Interns
+            </a>
+
+            <a href="billing.php"
+               class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white rounded-lg transition">
+                &#128176; Billing
+            </a>
+
         </nav>
-        <div class="p-4 border-t border-gray-700">
-            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+
+        <!-- Footer -->
+        <div class="p-4 border-t border-white/50">
+            <a href="login.html"
+               class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">
+                Logout
+            </a>
         </div>
+
     </aside>
 
-    <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-gray-800 border-b border-gray-700 p-6 flex justify-between items-center">
-            <div>
-                <h1 class="text-2xl font-bold">My Attendance</h1>
-                <p class="text-gray-400 text-sm mt-1">Mark start and end of day. One entry per day. Timestamps are recorded server-side.</p>
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
+
+        <!-- Header -->
+        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
+            <div class="flex items-center">
+                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                </button>
+                <div>
+                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">My Attendance</h1>
+                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Front Desk Logging</p>
+                </div>
             </div>
-            <a href="admin_dashboard.php" class="bg-gray-600 hover:bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased0 text-white px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
+            <a href="admin_dashboard.php" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">
+                &#8592; Dashboard
+            </a>
         </header>
 
-        <div class="flex-1 overflow-y-auto p-6 md:p-8 max-w-2xl">
-            <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 mb-6">
-                <p class="text-gray-400 text-sm uppercase tracking-wider">Today</p>
-                <p class="text-xl font-bold text-white mt-1"><?php echo date('l, F j, Y', strtotime($today)); ?></p>
-            </div>
+        <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
+            <div class="max-w-5xl mx-auto">
 
-            <?php $leave_apply_role = 'Admin'; require_once __DIR__ . '/includes/leave_apply_ui.php'; ?>
-
-            <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
-
-            <?php if ($today_record === null && $show_start_ui && $can_mark_start): ?>
-                <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6">
-                    <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Start of Day</h2>
-                    <p class="text-gray-400 text-sm mb-4">Choose how you are starting today. You can only mark start once per day.</p>
-                    <div class="space-y-4">
-                        <div class="flex flex-wrap gap-3">
-                            <button type="button" id="btnStartInOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-green-600/20 border-green-500 text-green-400 hover:bg-green-600/40">In Office</button>
-                            <button type="button" id="btnStartOutOfOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-amber-600/20 border-amber-500 text-amber-400 hover:bg-amber-600/40">Out of Office</button>
-                        </div>
-                        <div id="inOfficeFieldsStart" class="hidden space-y-3 pt-2 border-t border-gray-700">
-                            <div>
-                                <label for="locationSelectStart" class="block text-sm font-medium text-gray-400 mb-1">Location <span class="text-red-400">*</span></label>
-                                <select id="locationSelectStart" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-green-500 focus:border-transparent">
-                                    <option value="">— Select location —</option>
-                                    <option value="CSS Kanteerva">CSS Kanteerva</option>
-                                    <option value="Others">Others</option>
-                                </select>
-                                <div id="locationOthersWrapStart" class="mt-3 hidden">
-                                    <label for="locationOthersTextStart" class="block text-sm font-medium text-gray-400 mb-1">Specify location <span class="text-red-400">*</span></label>
-                                    <input type="text" id="locationOthersTextStart" placeholder="Enter location" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-green-500 focus:border-transparent" maxlength="255">
-                                </div>
-                            </div>
-                        </div>
-                        <div id="outOfOfficeFieldsStart" class="hidden space-y-3 pt-2 border-t border-gray-700">
-                            <div>
-                                <label for="startOutOfOfficeLocation" class="block text-sm font-medium text-gray-400 mb-1">Location <span class="text-red-400">*</span></label>
-                                <input type="text" id="startOutOfOfficeLocation" placeholder="e.g. Field visit, Home" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-green-500 focus:border-transparent" maxlength="255">
-                            </div>
-                            <div>
-                                <label for="startOutOfOfficeReason" class="block text-sm font-medium text-gray-400 mb-1">Reason <span class="text-red-400">*</span></label>
-                                <textarea id="startOutOfOfficeReason" rows="2" placeholder="e.g. External camp" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-green-500 focus:border-transparent resize-none" maxlength="2000"></textarea>
-                            </div>
-                        </div>
-                        <div id="saveStartWrap" class="hidden pt-2">
-                            <button type="button" id="btnSubmitStart" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-white font-medium rounded-xl transition shadow-lg">Save Start of Day</button>
-                            <p class="text-xs text-gray-500 mt-2">After saving, you can mark Out of Office or Mark End of Day.</p>
-                        </div>
-                    </div>
-                </div>
-                <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 mt-6">
-                    <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Today's saved record</h2>
-                    <p class="text-gray-400 text-sm">Save your start of day above. Your saved record for today will appear here.</p>
-                    <div id="attendanceLogList" class="space-y-3 text-sm min-h-[48px] mt-4 text-gray-500">
-                        <p class="text-gray-500 py-2">No record saved yet for today.</p>
-                    </div>
-                </div>
-            <?php else:
-                $start_type = strtolower(trim((string)($today_record['start_type'] ?? '')));
-                $start_ts = $today_record['start_ts'];
-                $location = $today_record['location'] ?? '';
-                $reason = $today_record['reason'] ?? '';
-                $end_ts = $today_record['end_ts'] ?? null;
-                // If day started but no end_ts and start_type is empty/unknown, treat as in_office so Out of Office + Mark End of Day options show
-                if (!$end_ts && $start_type !== 'in_office' && $start_type !== 'out_of_office') {
-                    $start_type = 'in_office';
-                }
-                $start_type_labels = ['in_office' => 'In Office', 'out_of_office' => 'Out of Office', 'leave' => 'Leave'];
-                $action_labels = [
-                    'start_in_office' => 'In Office', 'start_out_of_office' => 'Out of Office', 'start_leave' => 'Leave',
-                    'switch_in_office' => 'In Office', 'switch_out_of_office' => 'Out of Office', 'end_of_day' => 'End of Day'
-                ];
-            ?>
-                <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 mb-6">
-                    <h2 class="text-lg font-bold border-b border-gray-700 pb-3 mb-4">Today's saved record</h2>
-                    <p class="text-gray-400 text-xs mb-3">Saved and displayed for the day. Each action below is saved automatically.</p>
-                    <div class="space-y-3 text-sm">
+                <!-- Date / Status Card -->
+                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-[2rem] p-6 shadow-sm mb-8 animate-in">
+                    <p class="text-[0.6rem] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Active Session</p>
+                    <div class="flex items-center justify-between flex-wrap gap-3">
+                        <p class="text-xl font-black text-slate-800 tracking-tight"><?php echo date('l, F j, Y', strtotime($today)); ?></p>
                         <?php
-                        if (!empty($today_log)) {
-                            foreach ($today_log as $entry) {
-                                $ts = $entry['logged_at']; $act = $entry['action'] ?? ''; $loc = trim($entry['location'] ?? ''); $rea = trim($entry['reason'] ?? '');
-                                $label = $action_labels[$act] ?? ($act === 'start' ? ($start_type_labels[$start_type] ?? 'Start') : $act);
-                                echo '<div class="flex flex-col gap-0.5 py-2 border-b border-gray-700/50 last:border-0">';
-                                echo '<div class="flex justify-between items-start"><span class="text-gray-400 font-medium">' . date('M j, Y g:i A', strtotime($ts)) . '</span><span class="text-white font-medium">' . htmlspecialchars($label) . '</span></div>';
-                                if ($loc !== '') echo '<div class="text-gray-400 text-xs mt-0.5">Location: <span class="text-gray-300">' . htmlspecialchars($loc) . '</span></div>';
-                                if ($rea !== '') echo '<div class="text-gray-400 text-xs mt-0.5">Reason: <span class="text-gray-300">' . nl2br(htmlspecialchars($rea)) . '</span></div>';
-                                echo '</div>';
-                            }
-                        } else {
-                            echo '<div class="flex flex-col gap-0.5 py-2 border-b border-gray-700/50">';
-                            echo '<div class="flex justify-between items-start"><span class="text-gray-400 font-medium">' . date('M j, Y g:i A', strtotime($start_ts)) . '</span><span class="text-white font-medium">' . ($start_type_labels[$start_type] ?? $start_type ?: '—') . '</span></div>';
-                            if ($location !== '') echo '<div class="text-gray-400 text-xs mt-0.5">Location: <span class="text-gray-300">' . htmlspecialchars($location) . '</span></div>';
-                            if ($start_type === 'out_of_office' && $reason !== '') echo '<div class="text-gray-400 text-xs mt-0.5">Reason: <span class="text-gray-300">' . nl2br(htmlspecialchars($reason)) . '</span></div>';
-                            if ($end_ts) { echo '</div><div class="flex flex-col gap-0.5 py-2">'; echo '<div class="flex justify-between items-start"><span class="text-gray-400 font-medium">' . date('M j, Y g:i A', strtotime($end_ts)) . '</span><span class="text-white font-medium">End of Day</span></div>'; }
-                            echo '</div>';
+                        $badge_label = 'Pending';
+                        $badge_cls = 'bg-blue-50 text-blue-600 border-blue-100';
+                        if ($today_record !== null) {
+                            if (!($today_record['end_ts'] ?? null)) { $badge_label = 'Online'; $badge_cls = 'bg-emerald-50 text-emerald-600 border-emerald-100'; }
+                            else { $badge_label = 'Completed'; $badge_cls = 'bg-slate-100 text-slate-500 border-slate-200'; }
                         }
                         ?>
+                        <span class="px-4 py-1.5 rounded-full text-[0.65rem] font-black uppercase tracking-widest border <?php echo $badge_cls; ?>"><?php echo $badge_label; ?></span>
                     </div>
-                    <?php if (!$end_ts): ?>
-                        <?php if ($start_type === 'in_office'): ?>
-                        <div class="mt-6 pt-4 border-t border-gray-700">
-                            <h3 class="text-sm font-bold text-gray-300 mb-3">What would you like to do?</h3>
-                            <div class="flex flex-wrap gap-3 mb-4">
-                                <button type="button" id="btnOutOfOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-amber-600/20 border-amber-500 text-amber-400 hover:bg-amber-600/40">Out of Office</button>
-                                <button type="button" id="btnEndOfDay" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-amber-600/20 border-amber-500 text-amber-400 hover:bg-amber-600/40">Mark End of Day</button>
-                            </div>
-                            <div id="outOfOfficeFields" class="hidden space-y-3 pt-2 border-t border-gray-700 mt-4">
-                                <div>
-                                    <label for="switchLocation" class="block text-sm font-medium text-gray-400 mb-1">Location <span class="text-red-400">*</span></label>
-                                    <input type="text" id="switchLocation" placeholder="e.g. Field visit, Home" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white" maxlength="255">
+                </div>
+
+                <?php $leave_apply_role = 'Admin'; require_once __DIR__ . '/includes/leave_apply_ui.php'; ?>
+
+                <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+
+                    <!-- Left: Action Area -->
+                    <div class="lg:col-span-7 space-y-6">
+
+                    <?php if ($today_record === null && $show_start_ui && $can_mark_start): ?>
+                        <!-- START OF DAY -->
+                        <div class="bg-white/95 backdrop-blur-2xl border border-white/50 rounded-[2.5rem] shadow-sm p-8 animate-in">
+                            <h2 class="text-xl font-black text-slate-800 border-b border-slate-100 pb-5 mb-7 flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-600 shadow-sm">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                 </div>
-                                <div>
-                                    <label for="switchReason" class="block text-sm font-medium text-gray-400 mb-1">Reason <span class="text-red-400">*</span></label>
-                                    <textarea id="switchReason" rows="2" placeholder="e.g. External camp" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white resize-none"></textarea>
+                                Start of Day
+                            </h2>
+                            <p class="text-slate-500 text-sm mb-6">Choose how you are starting today. You can only mark start once per day.</p>
+                            <div class="space-y-6">
+                                <div class="flex flex-wrap gap-4">
+                                    <button type="button" id="btnStartInOffice" class="px-8 py-3.5 font-black text-xs uppercase tracking-widest rounded-2xl border-2 transition active:scale-[0.98] bg-emerald-50 text-emerald-700 border-emerald-100 hover:bg-emerald-100">In Office</button>
+                                    <button type="button" id="btnStartOutOfOffice" class="px-8 py-3.5 font-black text-xs uppercase tracking-widest rounded-2xl border-2 transition active:scale-[0.98] bg-amber-50 text-amber-700 border-amber-100 hover:bg-amber-100">Out of Office</button>
                                 </div>
-                                <button type="button" id="btnSwitchOutOfOffice" class="px-6 py-3 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded-xl transition">Save — Mark Out of Office</button>
+                                <div id="inOfficeFieldsStart" class="hidden space-y-4 pt-6 border-t border-slate-50 animate-in">
+                                    <div>
+                                        <label for="locationSelectStart" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Workstation Location <span class="text-red-500">*</span></label>
+                                        <select id="locationSelectStart" class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3.5 px-5 font-semibold text-sm text-slate-700 appearance-none cursor-pointer focus:ring-2 focus:ring-blue-500 outline-none">
+                                            <option value="">— Select Location —</option>
+                                            <option value="CSS Kanteerva">CSS Kanteerva</option>
+                                            <option value="Others">Others</option>
+                                        </select>
+                                        <div id="locationOthersWrapStart" class="mt-3 hidden">
+                                            <input type="text" id="locationOthersTextStart" placeholder="Specify Location" class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3.5 px-5 font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none" maxlength="255">
+                                        </div>
+                                    </div>
+                                </div>
+                                <div id="outOfOfficeFieldsStart" class="hidden space-y-4 pt-6 border-t border-slate-50 animate-in">
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                        <div>
+                                            <label for="startOutOfOfficeLocation" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Field Location <span class="text-red-500">*</span></label>
+                                            <input type="text" id="startOutOfOfficeLocation" placeholder="e.g. Field Visit" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none" maxlength="255">
+                                        </div>
+                                        <div>
+                                            <label for="startOutOfOfficeReason" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Reason <span class="text-red-500">*</span></label>
+                                            <textarea id="startOutOfOfficeReason" rows="2" placeholder="Purpose of visit" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 resize-none focus:ring-2 focus:ring-blue-500 outline-none" maxlength="2000"></textarea>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div id="saveStartWrap" class="hidden pt-6 border-t border-slate-50">
+                                    <button type="button" id="btnSubmitStart" class="bg-blue-600 hover:bg-blue-700 text-white px-10 py-4 rounded-[1.5rem] font-black text-xs uppercase tracking-widest shadow-lg shadow-blue-500/20 transition-all flex items-center gap-3">
+                                        Start Recording
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>
+                                    </button>
+                                    <p class="text-xs text-slate-400 mt-3">After saving, you can mark Out of Office or Mark End of Day.</p>
+                                </div>
                             </div>
                         </div>
-                        <?php endif; ?>
-                        <?php if ($start_type === 'out_of_office'): ?>
-                        <div class="mt-6 pt-4 border-t border-gray-700">
-                            <h3 class="text-sm font-bold text-gray-300 mb-3">What would you like to do?</h3>
-                            <div class="flex flex-wrap gap-3 mb-4">
-                                <button type="button" id="btnBackToInOffice" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-green-600/20 border-green-500 text-green-400 hover:bg-green-600/40">In Office</button>
-                                <button type="button" id="btnEndOfDay" class="px-6 py-3 rounded-xl font-medium border-2 transition bg-amber-600/20 border-amber-500 text-amber-400 hover:bg-amber-600/40">Mark End of Day</button>
+
+                    <?php else:
+                        $start_type = strtolower(trim((string)($today_record['start_type'] ?? '')));
+                        $start_ts = $today_record['start_ts'];
+                        $location = $today_record['location'] ?? '';
+                        $reason = $today_record['reason'] ?? '';
+                        $end_ts = $today_record['end_ts'] ?? null;
+                        if (!$end_ts && $start_type !== 'in_office' && $start_type !== 'out_of_office') { $start_type = 'in_office'; }
+                        $start_type_labels = ['in_office' => 'In Office', 'out_of_office' => 'Out of Office', 'leave' => 'Leave'];
+                        $action_labels = [
+                            'start_in_office' => 'In Office', 'start_out_of_office' => 'Out of Office', 'start_leave' => 'Leave',
+                            'switch_in_office' => 'In Office', 'switch_out_of_office' => 'Out of Office', 'end_of_day' => 'End of Day'
+                        ];
+                    ?>
+
+                        <?php if (!$end_ts): ?>
+                        <!-- ONGOING ACTIONS -->
+                        <div class="bg-white/95 backdrop-blur-2xl border border-white/50 rounded-[2.5rem] shadow-sm p-8 animate-in">
+                            <h2 class="text-xl font-black text-slate-800 mb-1">Shift in Progress</h2>
+                            <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-7">What would you like to do next?</p>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <?php if ($start_type === 'in_office'): ?>
+                                <button type="button" id="btnOutOfOffice" class="flex items-center justify-center gap-3 p-5 rounded-[1.5rem] border-2 border-amber-100 bg-amber-50 text-amber-700 hover:bg-amber-100 transition-all font-black text-[0.65rem] uppercase tracking-widest">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                    Out of Office
+                                </button>
+                                <?php elseif ($start_type === 'out_of_office'): ?>
+                                <button type="button" id="btnBackToInOffice" class="flex items-center justify-center gap-3 p-5 rounded-[1.5rem] border-2 border-emerald-100 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-all font-black text-[0.65rem] uppercase tracking-widest">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                                    Return to Office
+                                </button>
+                                <?php endif; ?>
+                                <button type="button" id="btnEndOfDay" class="flex items-center justify-center gap-3 p-5 rounded-[1.5rem] border-2 border-slate-100 bg-slate-50 text-slate-600 hover:bg-slate-100 transition-all font-black text-[0.65rem] uppercase tracking-widest">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+                                    Mark End of Day
+                                </button>
                             </div>
-                            <div id="backToInOfficeFields" class="hidden space-y-3 pt-2 border-t border-gray-700 mt-4">
-                                <div>
-                                    <label for="backToInOfficeLocationSelect" class="block text-sm font-medium text-gray-400 mb-1">Location <span class="text-red-400">*</span></label>
-                                    <select id="backToInOfficeLocationSelect" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white">
+
+                            <?php if ($start_type === 'in_office'): ?>
+                            <div id="outOfOfficeFields" class="hidden mt-8 pt-8 border-t border-slate-100 animate-in">
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-5">
+                                    <div>
+                                        <label for="switchLocation" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">New Location <span class="text-red-500">*</span></label>
+                                        <input type="text" id="switchLocation" placeholder="e.g. Field visit, Home" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none" maxlength="255">
+                                    </div>
+                                    <div>
+                                        <label for="switchReason" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Reason <span class="text-red-500">*</span></label>
+                                        <textarea id="switchReason" rows="2" placeholder="e.g. External camp" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 resize-none focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+                                    </div>
+                                </div>
+                                <button type="button" id="btnSwitchOutOfOffice" class="bg-amber-500 hover:bg-amber-600 text-white px-8 py-3.5 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg transition-all">Confirm — Mark Out of Office</button>
+                            </div>
+                            <?php endif; ?>
+
+                            <?php if ($start_type === 'out_of_office'): ?>
+                            <div id="backToInOfficeFields" class="hidden mt-8 pt-8 border-t border-slate-100 animate-in">
+                                <div class="mb-5">
+                                    <label for="backToInOfficeLocationSelect" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">New Location <span class="text-red-500">*</span></label>
+                                    <select id="backToInOfficeLocationSelect" class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3.5 px-5 font-semibold text-sm text-slate-700 appearance-none cursor-pointer focus:ring-2 focus:ring-blue-500 outline-none">
                                         <option value="">— Select location —</option>
                                         <option value="CSS Kanteerva">CSS Kanteerva</option>
                                         <option value="Others">Others</option>
                                     </select>
                                     <div id="backToInOfficeLocationOtherWrap" class="mt-3 hidden">
-                                        <label for="backToInOfficeLocationOther" class="block text-sm font-medium text-gray-400 mb-1">Specify location <span class="text-red-400">*</span></label>
-                                        <input type="text" id="backToInOfficeLocationOther" class="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white" maxlength="255">
+                                        <input type="text" id="backToInOfficeLocationOther" placeholder="Specify location" class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3.5 px-5 font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none" maxlength="255">
                                     </div>
                                 </div>
-                                <button type="button" id="btnMarkInOffice" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-white font-medium rounded-xl transition">Save — Mark In Office</button>
+                                <button type="button" id="btnMarkInOffice" class="bg-emerald-600 hover:bg-emerald-700 text-white px-8 py-3.5 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg transition-all">Confirm — Mark In Office</button>
                             </div>
+                            <?php endif; ?>
+                        </div>
+                        <?php else: ?>
+                        <!-- COMPLETED STATE -->
+                        <div class="bg-emerald-50/60 backdrop-blur-xl border border-emerald-100 p-10 rounded-[2.5rem] text-center shadow-sm animate-in">
+                            <div class="w-16 h-16 bg-emerald-500 text-white rounded-3xl flex items-center justify-center mx-auto mb-5 shadow-lg shadow-emerald-200">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            </div>
+                            <h3 class="text-2xl font-black text-emerald-900 mb-2">Workday Finalized</h3>
+                            <p class="text-sm font-bold text-emerald-600">Your total hours and activities have been submitted.</p>
                         </div>
                         <?php endif; ?>
-                        <?php if ($start_type !== 'in_office' && $start_type !== 'out_of_office'): ?>
-                        <div class="mt-6 pt-4 border-t border-gray-700">
-                            <button type="button" id="btnEndOfDay" class="px-6 py-3 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded-xl transition">Save — Mark End of Day</button>
-                            <p class="text-xs text-gray-500 mt-2">Saves and displays in today's record. You can mark end of day only once per day.</p>
-                        </div>
-                        <?php endif; ?>
-                    <?php else: ?>
-                        <p class="text-gray-500 text-sm mt-4">You have completed today's attendance.</p>
+
                     <?php endif; ?>
-                </div>
-            <?php endif; ?>
-        </div>
+                    </div>
+
+                    <!-- Right: Timeline -->
+                    <div class="lg:col-span-5">
+                        <div class="bg-white/60 backdrop-blur-xl rounded-[2.5rem] border border-white/50 p-7 shadow-sm h-full">
+                            <h3 class="text-lg font-black text-slate-800 mb-7 flex items-center gap-3">
+                                <div class="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center text-blue-600">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                </div>
+                                Today's Record
+                            </h3>
+                            <?php if (empty($today_log) && $today_record === null): ?>
+                            <div class="py-16 text-center opacity-30 flex flex-col items-center gap-3">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-12 h-12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                <p class="text-xs font-black uppercase tracking-[0.2em]">No Activity Logged</p>
+                            </div>
+                            <?php else: ?>
+                            <div class="space-y-6 relative before:absolute before:left-[23px] before:top-4 before:bottom-4 before:w-[2px] before:bg-slate-100">
+                                <?php
+                                if (!empty($today_log)) {
+                                    foreach ($today_log as $entry) {
+                                        $ts = $entry['logged_at']; $act = $entry['action'] ?? ''; $loc = trim($entry['location'] ?? ''); $rea = trim($entry['reason'] ?? '');
+                                        $label = $action_labels[$act] ?? ($act === 'start' ? ($start_type_labels[$start_type] ?? 'Start') : $act);
+                                        $is_end = ($act === 'end_of_day');
+                                        $dot_cls = $is_end ? 'bg-red-500' : 'bg-blue-600';
+                                        echo '<div class="relative pl-14">';
+                                        echo '<div class="absolute left-0 top-1 w-12 h-12 rounded-full border-4 border-white shadow-sm flex items-center justify-center z-10 ' . $dot_cls . ' text-white">';
+                                        echo $is_end ? '<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>' : '<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>';
+                                        echo '</div>';
+                                        echo '<div class="flex justify-between items-start mb-1">';
+                                        echo '<h4 class="font-black text-slate-800 text-sm leading-tight">' . htmlspecialchars($label) . '</h4>';
+                                        echo '<span class="text-[0.6rem] font-black text-blue-500 bg-blue-50 px-2 py-1 rounded-full whitespace-nowrap">' . date('g:i A', strtotime($ts)) . '</span>';
+                                        echo '</div>';
+                                        if ($loc !== '') echo '<p class="text-[0.7rem] font-bold text-slate-400 flex items-center gap-1 mt-1"><svg xmlns="http://www.w3.org/2000/svg" class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg> ' . htmlspecialchars($loc) . '</p>';
+                                        if ($rea !== '') echo '<div class="mt-2 p-3 bg-slate-50/80 rounded-2xl text-[0.7rem] font-medium text-slate-500 border border-slate-100 italic leading-relaxed">&ldquo;' . htmlspecialchars($rea) . '&rdquo;</div>';
+                                        echo '</div>';
+                                    }
+                                } else {
+                                    $is_done = !empty($end_ts);
+                                    echo '<div class="relative pl-14">';
+                                    echo '<div class="absolute left-0 top-1 w-12 h-12 rounded-full border-4 border-white shadow-sm flex items-center justify-center z-10 bg-blue-600 text-white">';
+                                    echo '<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></div>';
+                                    echo '<div class="flex justify-between items-start mb-1"><h4 class="font-black text-slate-800 text-sm leading-tight">' . ($start_type_labels[$start_type] ?? $start_type ?: '—') . '</h4><span class="text-[0.6rem] font-black text-blue-500 bg-blue-50 px-2 py-1 rounded-full whitespace-nowrap">' . date('g:i A', strtotime($start_ts)) . '</span></div>';
+                                    if ($location !== '') echo '<p class="text-[0.7rem] font-bold text-slate-400 mt-1">' . htmlspecialchars($location) . '</p>';
+                                    echo '</div>';
+                                    if ($is_done) {
+                                        echo '<div class="relative pl-14">';
+                                        echo '<div class="absolute left-0 top-1 w-12 h-12 rounded-full border-4 border-white shadow-sm flex items-center justify-center z-10 bg-red-500 text-white"><svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg></div>';
+                                        echo '<div class="flex justify-between items-start"><h4 class="font-black text-slate-800 text-sm">End of Day</h4><span class="text-[0.6rem] font-black text-blue-500 bg-blue-50 px-2 py-1 rounded-full whitespace-nowrap">' . date('g:i A', strtotime($end_ts)) . '</span></div>';
+                                        echo '</div>';
+                                    }
+                                }
+                                ?>
+                            </div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+
+                </div><!-- end grid -->
+            </div><!-- end max-w -->
+        </div><!-- end scroll -->
     </main>
 
     <script>
@@ -460,6 +611,32 @@ $active_role = 'Admin';
         });
     }
 })();
+    </script>
+
+    <!-- Mobile Sidebar Toggle Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            var mobileSidebar = document.getElementById('mobile-sidebar');
+            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+            
+            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
+                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
+                function toggleSidebar() {
+                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                    if (isClosed) {
+                        mobileSidebar.classList.remove('-translate-x-full');
+                        sidebarBackdrop.classList.remove('hidden');
+                    } else {
+                        mobileSidebar.classList.add('-translate-x-full');
+                        sidebarBackdrop.classList.add('hidden');
+                    }
+                }
+                
+                mobileMenuBtn.addEventListener('click', toggleSidebar);
+                sidebarBackdrop.addEventListener('click', toggleSidebar);
+            }
+        });
     </script>
 </body>
 </html>

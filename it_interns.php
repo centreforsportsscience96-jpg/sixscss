@@ -51,57 +51,60 @@ $conn->close();
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Interns – Login credentials | IT Control</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #0f172a; color: #e2e8f0; font-family: ui-sans-serif, system-ui, sans-serif; }
-        ::-webkit-scrollbar { height: 8px; width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-
     <?php $it_nav_active = 'interns'; $it_on_dashboard = false; require_once __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex-shrink-0 flex justify-between items-center">
+        <header class="bg-transparent px-6 py-4 flex-shrink-0 flex justify-between items-center">
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
             <div>
-                <h1 class="text-2xl font-bold text-white">Interns</h1>
-                <p class="text-slate-400 text-sm mt-1">All interns and their login credentials (username and password). Use Reset/Create login to set or reset password.</p>
+                <h1 class="text-2xl font-bold text-[#0a192f]">Interns</h1>
+                <p class="text-slate-500 text-sm mt-1">All interns and their login credentials (username and password). Use Reset/Create login to set or reset password.</p>
             </div>
-            <a href="it_dashboard.php" class="px-4 py-2 bg-slate-600 hover:bg-slate-500 text-white rounded-lg font-medium transition">← Back to IT Dashboard</a>
+            <a href="it_dashboard.php" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-lg font-medium transition text-sm">← Back to IT Dashboard</a>
         </header>
 
-        <div class="flex-shrink-0 border-b border-slate-700 bg-slate-800/80 px-6 flex gap-1">
-            <button type="button" id="tab-interns" class="it-interns-tab px-4 py-3 font-medium transition rounded-t-lg bg-slate-700 text-white border-b-2 border-blue-400 -mb-px" data-tab="interns">Interns</button>
-            <button type="button" id="tab-management" class="it-interns-tab px-4 py-3 font-medium transition rounded-t-lg text-slate-400 hover:text-white hover:bg-slate-700/50" data-tab="management">Management</button>
+        <div class="flex-shrink-0 border-b border-slate-200 bg-white px-6 flex gap-1">
+            <button type="button" id="tab-interns" class="it-interns-tab px-4 py-3 font-semibold transition rounded-t-lg bg-blue-50 text-blue-600 border-b-2 border-blue-500 -mb-px" data-tab="interns">Interns</button>
+            <button type="button" id="tab-management" class="it-interns-tab px-4 py-3 font-semibold transition rounded-t-lg text-slate-500 hover:text-slate-700 hover:bg-slate-50" data-tab="management">Management</button>
         </div>
 
         <div id="panel-interns" class="flex-1 overflow-y-auto p-6">
             <div class="mb-4 flex items-center gap-3">
-                <label for="intern-search" class="text-slate-400 text-sm whitespace-nowrap">Search</label>
-                <input type="text" id="intern-search" placeholder="Search by name, email, batch, college, username…" class="flex-1 max-w-md px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                <label for="intern-search" class="text-slate-500 text-sm whitespace-nowrap">Search</label>
+                <input type="text" id="intern-search" placeholder="Search by name, email, batch, college, username…" class="flex-1 max-w-md px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
             </div>
-            <div class="rounded-xl border border-slate-700 bg-slate-800/50 overflow-hidden">
+            <div class="rounded-xl border border-slate-100 bg-white overflow-hidden shadow-sm">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-sm">
-                        <thead class="bg-slate-800 text-slate-300 border-b border-slate-700">
+                        <thead class="bg-slate-50 text-slate-500 border-b border-slate-100">
                             <tr>
-                                <th class="p-3 font-medium">#</th>
-                                <th class="p-3 font-medium">Name</th>
-                                <th class="p-3 font-medium">Email</th>
-                                <th class="p-3 font-medium">Batch</th>
-                                <th class="p-3 font-medium">College</th>
-                                <th class="p-3 font-medium">Username</th>
-                                <th class="p-3 font-medium">Password</th>
-                                <th class="p-3 font-medium">Action</th>
+                                <th class="p-3 font-semibold">#</th>
+                                <th class="p-3 font-semibold">Name</th>
+                                <th class="p-3 font-semibold">Email</th>
+                                <th class="p-3 font-semibold">Batch</th>
+                                <th class="p-3 font-semibold">College</th>
+                                <th class="p-3 font-semibold">Username</th>
+                                <th class="p-3 font-semibold">Password</th>
+                                <th class="p-3 font-semibold">Action</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -110,14 +113,14 @@ $conn->close();
                                 $username = trim($row['username'] ?? '');
                                 $has_login = $username !== '';
                             ?>
-                            <tr class="border-b border-slate-700/50 hover:bg-slate-700/20" data-reg-id="<?php echo $rid; ?>">
+                            <tr class="border-b border-slate-100 hover:bg-slate-50" data-reg-id="<?php echo $rid; ?>">
                                 <td class="p-3 text-slate-400"><?php echo $i + 1; ?></td>
-                                <td class="p-3 text-white font-medium"><?php echo htmlspecialchars($row['full_name'] ?? '—'); ?></td>
-                                <td class="p-3 text-slate-300"><?php echo htmlspecialchars($row['email'] ?? '—'); ?></td>
-                                <td class="p-3 text-slate-300"><?php echo htmlspecialchars($row['batch_code'] ?? $row['batch_number'] ?? '—'); ?></td>
-                                <td class="p-3 text-slate-300"><?php echo htmlspecialchars($row['college'] ?? '—'); ?></td>
-                                <td class="p-3 font-mono text-amber-300" data-username-cell><?php echo $has_login ? htmlspecialchars($username) : '—'; ?></td>
-                                <td class="p-3 font-mono text-green-300" data-password-cell>
+                                <td class="p-3 text-slate-800 font-semibold"><?php echo htmlspecialchars($row['full_name'] ?? '—'); ?></td>
+                                <td class="p-3 text-slate-500"><?php echo htmlspecialchars($row['email'] ?? '—'); ?></td>
+                                <td class="p-3 text-slate-500"><?php echo htmlspecialchars($row['batch_code'] ?? $row['batch_number'] ?? '—'); ?></td>
+                                <td class="p-3 text-slate-500"><?php echo htmlspecialchars($row['college'] ?? '—'); ?></td>
+                                <td class="p-3 font-mono text-amber-600 font-semibold" data-username-cell><?php echo $has_login ? htmlspecialchars($username) : '—'; ?></td>
+                                <td class="p-3 font-mono text-emerald-600 font-semibold" data-password-cell>
                                     <span data-password-display><?php 
                                     $disp_pass = isset($row['intern_password_display']) ? trim($row['intern_password_display']) : '';
                                     echo $disp_pass !== '' ? htmlspecialchars($disp_pass) : '—';
@@ -140,11 +143,11 @@ $conn->close();
         </div>
 
         <div id="panel-management" class="flex-1 overflow-y-auto p-6 hidden">
-            <div class="rounded-xl border border-slate-700 bg-slate-800/50 p-6 max-w-xl">
-                <h2 class="text-lg font-bold text-white border-b border-slate-600 pb-3 mb-4">Mentor Management</h2>
+            <div class="rounded-xl border border-slate-100 bg-white p-6 max-w-xl shadow-sm">
+                <h2 class="text-lg font-black text-slate-800 border-b border-slate-100 pb-3 mb-4">Mentor Management</h2>
                 <div class="flex items-center justify-between gap-4">
                     <div>
-                        <p class="text-slate-300 font-medium">Mentor Management</p>
+                        <p class="text-slate-500 font-medium">Mentor Management</p>
                         <p class="text-slate-500 text-sm mt-1">When <strong>activated</strong>, specialists (mentors) see only interns assigned to them for the current week. When <strong>deactivated</strong>, all interns are visible to all specialists.</p>
                     </div>
                     <button type="button" id="mentorManagementToggle" role="switch" aria-checked="<?php echo $mentor_management_enabled ? 'true' : 'false'; ?>" class="relative inline-flex h-7 w-12 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-slate-900 <?php echo $mentor_management_enabled ? 'bg-blue-600' : 'bg-slate-600'; ?>">
@@ -190,20 +193,20 @@ $conn->close();
             if (panelInterns) panelInterns.classList.toggle('hidden', !isInterns);
             if (panelManagement) panelManagement.classList.toggle('hidden', isInterns);
             if (tabInterns) {
-                tabInterns.classList.toggle('bg-slate-700', isInterns);
+                tabInterns.classList.toggle('bg-white/60', isInterns);
                 tabInterns.classList.toggle('text-white', isInterns);
                 tabInterns.classList.toggle('border-b-2', isInterns);
                 tabInterns.classList.toggle('border-blue-400', isInterns);
                 tabInterns.classList.toggle('-mb-px', isInterns);
-                tabInterns.classList.toggle('text-slate-400', !isInterns);
+                tabInterns.classList.toggle('text-slate-500', !isInterns);
             }
             if (tabManagement) {
-                tabManagement.classList.toggle('bg-slate-700', !isInterns);
+                tabManagement.classList.toggle('bg-white/60', !isInterns);
                 tabManagement.classList.toggle('text-white', !isInterns);
                 tabManagement.classList.toggle('border-b-2', !isInterns);
                 tabManagement.classList.toggle('border-blue-400', !isInterns);
                 tabManagement.classList.toggle('-mb-px', !isInterns);
-                tabManagement.classList.toggle('text-slate-400', isInterns);
+                tabManagement.classList.toggle('text-slate-500', isInterns);
             }
         }
         if (tabInterns) tabInterns.addEventListener('click', function() { showTab('interns'); });
@@ -267,6 +270,33 @@ $conn->close();
         });
     });
     </script>
+
+    <!-- Mobile Sidebar Toggle Script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            var mobileSidebar = document.getElementById('mobile-sidebar');
+            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+            
+            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
+                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
+                function toggleSidebar() {
+                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                    if (isClosed) {
+                        mobileSidebar.classList.remove('-translate-x-full');
+                        sidebarBackdrop.classList.remove('hidden');
+                    } else {
+                        mobileSidebar.classList.add('-translate-x-full');
+                        sidebarBackdrop.classList.add('hidden');
+                    }
+                }
+                
+                mobileMenuBtn.addEventListener('click', toggleSidebar);
+                sidebarBackdrop.addEventListener('click', toggleSidebar);
+            }
+        });
+    </script>
+
 </body>
 </html>
 
