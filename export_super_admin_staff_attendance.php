@@ -24,18 +24,36 @@ $has_table = ($tbl && $tbl->num_rows > 0);
 
 $list = [];
 if ($has_table) {
-    $sql = "SELECT u.id AS user_id, u.role, COALESCE(u.full_name, u.username) AS staff_name,
+    $sql = "SELECT t.user_id,
+            COALESCE(CASE WHEN sa.role IN ('Admin','Specialist','IT Support') THEN sa.role ELSE NULL END, t.role) AS role,
+            t.staff_name,
             sa.start_ts, sa.end_ts, sa.status
-            FROM users u
-            LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
-            WHERE u.role IN ('Specialist', 'Admin', 'IT Support')
-            ORDER BY FIELD(u.role, 'Admin', 'Specialist', 'IT Support'), staff_name";
+            FROM (
+                SELECT u2.id AS user_id,
+                       COALESCE(u2.full_name, u2.username) AS staff_name,
+                       LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) AS role_clean,
+                       CASE
+                           WHEN LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) LIKE 'super%' THEN NULL
+                           WHEN LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) LIKE '%admin%' THEN 'Admin'
+                           WHEN LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) LIKE '%it%' THEN 'IT Support'
+                           WHEN LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) LIKE '%specialist%' THEN 'Specialist'
+                           WHEN LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) LIKE '%frontdesk%' THEN 'Specialist'
+                           WHEN (LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) LIKE '%department%' AND LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) LIKE '%head%') THEN 'Specialist'
+                           ELSE NULL
+                       END AS role
+                FROM users u2
+            ) t
+            LEFT JOIN staff_attendance sa
+                ON sa.user_id = t.user_id AND sa.attendance_date = ?
+            WHERE COALESCE(CASE WHEN sa.role IN ('Admin','Specialist','IT Support') THEN sa.role ELSE NULL END, t.role) IN ('Admin','Specialist','IT Support')
+            ORDER BY FIELD(COALESCE(CASE WHEN sa.role IN ('Admin','Specialist','IT Support') THEN sa.role ELSE NULL END, t.role), 'Admin','Specialist','IT Support'), t.staff_name";
     $stmt = $conn->prepare($sql);
     if ($stmt) {
         $stmt->bind_param('s', $date_filter);
         $stmt->execute();
         $res = $stmt->get_result();
         while ($row = $res->fetch_assoc()) {
+            // Role already mapped to canonical categories in SQL.
             if ($row['status'] === null) {
                 $row['status'] = 'Absent';
             }
