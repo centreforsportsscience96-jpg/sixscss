@@ -53,6 +53,19 @@ if (preg_match('/^(\d{1,2}):(\d{2})/', $appointment_time, $m)) {
     $appointment_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
 }
 
+// Front-desk booking rule: booking must happen at least 20 minutes before session start.
+$scheduled_ts = strtotime($appointment_date . ' ' . $appointment_time);
+if (!$scheduled_ts) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Invalid appointment date/time']);
+    exit;
+}
+if (($scheduled_ts - time()) < (20 * 60)) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Booking is closed for this slot. Please book at least 20 minutes before session start.']);
+    exit;
+}
+
 // Only allow assigning to Specialists/Counsellors who have marked attendance as "In Office" today
 $today = date('Y-m-d');
 $attendance_table = $conn->query("SHOW TABLES LIKE 'specialist_attendance'");

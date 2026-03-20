@@ -30,6 +30,10 @@ if (!$start_dt) {
     echo json_encode(['ok' => false, 'message' => 'Invalid start time']);
     exit;
 }
+if ((strtotime($start_dt) - time()) < (20 * 60)) {
+    echo json_encode(['ok' => false, 'message' => 'Booking is closed for this slot. Please book at least 20 minutes before session start.']);
+    exit;
+}
 if ($duration_mins <= 0) $duration_mins = 30;
 $end_dt = date('Y-m-d H:i:s', strtotime($start_dt . ' +' . $duration_mins . ' minutes'));
 
