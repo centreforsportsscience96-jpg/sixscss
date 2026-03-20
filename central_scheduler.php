@@ -61,64 +61,74 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+    <!-- Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
+
     <!-- Sidebar -->
-    <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm flex flex-col flex-shrink-0 z-20 hidden md:flex">
-        <div class="p-6 border-b border-white/50">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-blue-500 text-2xl">⚡</span> Centre for Sports Science
+    <aside id="mobile-sidebar" class="w-64 bg-white/80 backdrop-blur-2xl border-r border-white/50 shadow-sm z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition-transform duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden text-[#0a192f]">
+        <div class="p-8 border-b border-white/50">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-[#005af5] rounded-xl flex items-center justify-center text-white font-black text-xl shadow-lg shadow-blue-500/20">C</div>
+                <div>
+                    <p class="font-black text-slate-800 tracking-tight leading-tight text-sm">Centre for Sports Science</p>
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5"><?php echo in_array($active_role, ['Admin', 'Frontdesk', 'Super Admin'], true) ? 'ADMIN PORTAL' : strtoupper(htmlspecialchars($active_role)); ?></p>
+                </div>
             </div>
-            <p class="text-[10px] text-slate-500 mt-1 font-bold tracking-widest uppercase"><?php echo in_array($active_role, ['Admin', 'Frontdesk', 'Super Admin'], true) ? 'ADMIN PORTAL' : strtoupper(htmlspecialchars($active_role)); ?></p>
         </div>
-        <div class="p-6 space-y-8 flex-1 overflow-y-auto">
+
+        <div class="p-6 space-y-8 flex-1 overflow-y-auto custom-scrollbar">
             <form action="" method="GET" class="space-y-8" id="filterForm">
+                <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-1 mb-2">Calendar Filters</p>
+                
                 <div class="space-y-3">
                     <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
                         <i class="ph ph-buildings"></i> Department
                     </label>
                     <div class="relative">
-                        <select id="filterDepartment" name="department" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] text-sm rounded-lg p-2.5 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
+                        <select id="filterDepartment" name="department" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] text-sm rounded-xl p-3 appearance-none focus:ring-2 focus:ring-[#005af5]/10 focus:border-[#005af5] outline-none transition-all cursor-pointer">
                             <option value="">All Departments</option>
                         </select>
-                        <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-500">
+                        <div class="absolute inset-y-0 right-0 flex items-center px-3 pointer-events-none text-slate-400">
                             <i class="ph ph-caret-down"></i>
                         </div>
                     </div>
                 </div>
+
                 <div class="space-y-3">
                     <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
                         <i class="ph ph-users"></i> Specialist
                     </label>
                     <div class="relative">
-                        <select id="filterStaff" name="specialist" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] text-sm rounded-lg p-2.5 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
+                        <select id="filterStaff" name="specialist" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] text-sm rounded-xl p-3 appearance-none focus:ring-2 focus:ring-[#005af5]/10 focus:border-[#005af5] outline-none transition-all cursor-pointer">
                             <option value="">All Specialists</option>
                         </select>
-                        <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-500">
+                        <div class="absolute inset-y-0 right-0 flex items-center px-3 pointer-events-none text-slate-400">
                             <i class="ph ph-caret-down"></i>
                         </div>
                     </div>
                 </div>
+
                 <div class="space-y-3">
                     <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
                         <i class="ph ph-barbell"></i> Equipment / Room
                     </label>
                     <div class="relative">
-                        <select id="filterResource" name="equipment" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] text-sm rounded-lg p-2.5 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
+                        <select id="filterResource" name="equipment" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] text-sm rounded-xl p-3 appearance-none focus:ring-2 focus:ring-[#005af5]/10 focus:border-[#005af5] outline-none transition-all cursor-pointer">
                             <option value="">All Facilities</option>
                         </select>
-                        <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-500">
+                        <div class="absolute inset-y-0 right-0 flex items-center px-3 pointer-events-none text-slate-400">
                             <i class="ph ph-caret-down"></i>
                         </div>
                     </div>
                 </div>
             </form>
         </div>
-        <div class="p-4 border-t border-white/50 space-y-2">
-            <a href="<?php echo in_array($active_role, ['Super Admin'], true) ? 'super_admin_dashboard.php' : (in_array($active_role, ['Admin', 'Frontdesk'], true) ? 'admin_dashboard.php' : 'specialist_dashboard.php'); ?>" class="flex items-center gap-2 text-slate-500 hover:text-[#005af5] hover:bg-white transition-colors text-sm w-full p-2 rounded-lg">
-                ← Back to Dashboard
+
+        <div class="p-6 border-t border-white/50 space-y-3">
+            <a href="<?php echo in_array($active_role, ['Super Admin'], true) ? 'super_admin_dashboard.php' : (in_array($active_role, ['Admin', 'Frontdesk'], true) ? 'admin_dashboard.php' : 'specialist_dashboard.php'); ?>" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
+                 ← Back to Dashboard
             </a>
-            <a href="login.html" class="flex items-center gap-2 text-red-500 hover:bg-red-50 transition-colors text-sm w-full p-2 rounded-lg border border-red-200">
-                Logout
-            </a>
+            <a href="login.html" class="flex items-center justify-center gap-2 w-full text-center px-4 py-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all font-bold text-xs uppercase tracking-widest">Logout</a>
         </div>
     </aside>
 
