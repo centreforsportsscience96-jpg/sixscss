@@ -33,8 +33,25 @@ if (!$tbl || $tbl->num_rows === 0) {
     )");
 }
 
+// Ensure holidays table exists (overrides Absent -> Holiday in dashboards/exports)
+$conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
+    holiday_date DATE NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_holiday_date (holiday_date)
+)");
+
 // Fetch Frontdesk (Admin, Frontdesk) + Specialists (Specialist, Department Head) and left join attendance
 $date_filter = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date']) ? $_GET['date'] : date('Y-m-d');
+$isHoliday = false;
+$isSunday = date('w', strtotime($date_filter)) === '0';
+$hStmt = $conn->prepare("SELECT 1 FROM staff_holidays WHERE holiday_date = ? LIMIT 1");
+if ($hStmt) {
+    $hStmt->bind_param("s", $date_filter);
+    $hStmt->execute();
+    $hRes = $hStmt->get_result();
+    $isHoliday = ($hRes && $hRes->num_rows > 0);
+    $hStmt->close();
+}
 $list = [];
 $sql = "SELECT u.id AS user_id, u.role, COALESCE(u.full_name, u.username) AS staff_name,
         sa.attendance_date, sa.start_ts, sa.end_ts, sa.status
@@ -114,17 +131,18 @@ $conn->close();
                         <tbody class="divide-y divide-slate-700">
                             <?php foreach ($list as $r):
                                 $st = $r['status'];
+                                $stDisplay = ($isHoliday && $st === 'Absent') ? 'Holiday' : (($isSunday && $st === 'Absent') ? 'Sunday' : $st);
                                 $uid = (int)$r['user_id'];
                             ?>
                             <tr class="hover:bg-slate-700/30 transition it-staff-row" data-user-id="<?php echo $uid; ?>">
                                 <td class="p-3 font-medium text-white"><?php echo htmlspecialchars($r['staff_name'] ?? '—'); ?></td>
                                 <td class="p-3 text-slate-300"><?php echo htmlspecialchars($r['role']); ?></td>
                                 <td class="p-3 text-slate-400"><?php echo date('M j, Y', strtotime($r['attendance_date'])); ?></td>
-                                <td class="p-3 text-slate-400 it-start-ts"><?php echo $r['start_ts'] ? date('g:i A', strtotime($r['start_ts'])) : '—'; ?></td>
+                                <td class="p-3 text-slate-400 it-start-ts"><?php echo ($stDisplay === 'Holiday' || $stDisplay === 'Sunday') ? '—' : ($r['start_ts'] ? date('g:i A', strtotime($r['start_ts'])) : '—'); ?></td>
                                 <td class="p-3 text-slate-400 it-end-ts"><?php
                                     $end_ts = isset($r['end_ts']) ? trim((string)$r['end_ts']) : '';
                                     if ($end_ts !== '' && strtotime($end_ts) !== false) {
-                                        echo date('g:i A', strtotime($end_ts));
+                                        echo ($stDisplay === 'Holiday' || $stDisplay === 'Sunday') ? '—' : date('g:i A', strtotime($end_ts));
                                     } else {
                                         echo '—';
                                     }
@@ -132,7 +150,7 @@ $conn->close();
                                 <td class="p-3">
                                     <select class="it-staff-status-select w-full max-w-[140px] px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer" data-user-id="<?php echo $uid; ?>">
                                         <option value="Present" <?php echo $st === 'Present' ? 'selected' : ''; ?>>Present</option>
-                                        <option value="Absent" <?php echo $st === 'Absent' ? 'selected' : ''; ?>>Absent</option>
+                                        <option value="Absent" <?php echo $st === 'Absent' ? 'selected' : ''; ?>><?php echo ($isHoliday && $st === 'Absent') ? 'Holiday' : (($isSunday && $st === 'Absent') ? 'Sunday' : 'Absent'); ?></option>
                                         <option value="On Leave" <?php echo $st === 'On Leave' ? 'selected' : ''; ?>>On Leave</option>
                                     </select>
                                     <span class="it-save-status ml-2 text-xs text-slate-500"></span>

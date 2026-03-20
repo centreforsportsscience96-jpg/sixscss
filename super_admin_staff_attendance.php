@@ -36,8 +36,25 @@ if (!$tbl || $tbl->num_rows === 0) {
     )");
 }
 
+// Ensure holidays table exists (overrides Absent -> Holiday in dashboards/exports)
+$conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
+    holiday_date DATE NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_holiday_date (holiday_date)
+)");
+
 // Fetch all Admin + Specialist users and left join attendance for the selected date
 $date_filter = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date']) ? $_GET['date'] : date('Y-m-d');
+$isSunday = date('w', strtotime($date_filter)) === '0';
+$isHoliday = false;
+$hStmt = $conn->prepare("SELECT 1 FROM staff_holidays WHERE holiday_date = ? LIMIT 1");
+if ($hStmt) {
+    $hStmt->bind_param("s", $date_filter);
+    $hStmt->execute();
+    $hRes = $hStmt->get_result();
+    $isHoliday = ($hRes && $hRes->num_rows > 0);
+    $hStmt->close();
+}
 $list = [];
 $sql = "SELECT u.id AS user_id, u.role, COALESCE(u.full_name, u.username) AS staff_name,
         sa.attendance_date, sa.start_ts, sa.end_ts, sa.status
@@ -52,7 +69,12 @@ if ($stmt) {
     $res = $stmt->get_result();
     while ($row = $res->fetch_assoc()) {
         $row['attendance_date'] = $date_filter;
-        if ($row['status'] === null) $row['status'] = 'Absent';
+        $rawStatus = $row['status'] === null ? 'Absent' : (string)$row['status'];
+        // Holiday override: Absent becomes Holiday for declared dates.
+        if ($isHoliday && $rawStatus === 'Absent') $rawStatus = 'Holiday';
+        // Sunday default (only when not a holiday): Absent becomes Sunday.
+        if (!$isHoliday && $isSunday && $rawStatus === 'Absent') $rawStatus = 'Sunday';
+        $row['status'] = $rawStatus;
         $list[] = $row;
     }
     $stmt->close();
@@ -116,6 +138,13 @@ $conn->close();
                     <input type="date" name="date" value="<?php echo htmlspecialchars($date_filter); ?>" class="px-4 py-2 bg-slate-800 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-purple-500">
                     <button type="submit" class="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-lg font-medium">View</button>
                 </form>
+                <div class="relative">
+                    <button type="button" id="exportExcelBtn" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-medium">Export Excel</button>
+                    <div id="exportMenu" class="hidden absolute z-20 mt-2 w-64 rounded-xl border border-slate-600 bg-slate-800 shadow-xl overflow-hidden">
+                        <button type="button" id="exportTodayBtn" class="w-full text-left px-4 py-3 text-sm text-slate-100 hover:bg-slate-700">Export today's report</button>
+                        <button type="button" id="exportRangeBtn" class="w-full text-left px-4 py-3 text-sm text-slate-100 hover:bg-slate-700 border-t border-slate-700">Custom date range</button>
+                    </div>
+                </div>
                 <a href="super_admin_staff_attendance.php" class="text-slate-500 hover:text-white text-sm">Reset to today</a>
             </div>
 
@@ -138,11 +167,11 @@ $conn->close();
                                 <td class="p-3 font-medium text-white"><?php echo htmlspecialchars($r['staff_name'] ?? '—'); ?></td>
                                 <td class="p-3 text-slate-300"><?php echo $r['role'] === 'IT Support' ? 'IT Control' : htmlspecialchars($r['role']); ?></td>
                                 <td class="p-3 text-slate-400"><?php echo date('M j, Y', strtotime($r['attendance_date'])); ?></td>
-                                <td class="p-3 text-slate-400"><?php echo $r['start_ts'] ? date('g:i A', strtotime($r['start_ts'])) : '—'; ?></td>
+                                <td class="p-3 text-slate-400"><?php echo ($r['status'] === 'Holiday' || $r['status'] === 'Sunday') ? '—' : ($r['start_ts'] ? date('g:i A', strtotime($r['start_ts'])) : '—'); ?></td>
                                 <td class="p-3 text-slate-400"><?php
                                     $end_ts = isset($r['end_ts']) ? trim((string)$r['end_ts']) : '';
                                     if ($end_ts !== '' && strtotime($end_ts) !== false) {
-                                        echo date('g:i A', strtotime($end_ts));
+                                        echo ($r['status'] === 'Holiday' || $r['status'] === 'Sunday') ? '—' : date('g:i A', strtotime($end_ts));
                                     } else {
                                         echo '—';
                                     }
@@ -152,6 +181,8 @@ $conn->close();
                                     $st = $r['status'];
                                     if ($st === 'Present') echo '<span class="px-2 py-1 rounded text-xs font-medium bg-green-500/20 text-green-400">Present</span>';
                                     elseif ($st === 'Absent') echo '<span class="px-2 py-1 rounded text-xs font-medium bg-red-500/20 text-red-400">Absent</span>';
+                                    elseif ($st === 'Holiday') echo '<span class="px-2 py-1 rounded text-xs font-medium bg-blue-500/20 text-blue-300">Holiday</span>';
+                                    elseif ($st === 'Sunday') echo '<span class="px-2 py-1 rounded text-xs font-medium bg-slate-500/20 text-slate-200">Sunday</span>';
                                     elseif ($st === 'On Leave') echo '<span class="px-2 py-1 rounded text-xs font-medium bg-amber-500/20 text-amber-400">On Leave</span>';
                                     else echo '<span class="text-slate-500">—</span>';
                                     ?>
@@ -167,6 +198,96 @@ $conn->close();
             </div>
         </div>
     </main>
+    <div id="rangeModal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/60" id="rangeModalBackdrop"></div>
+        <div class="relative z-10 min-h-full flex items-center justify-center p-4">
+            <div class="w-full max-w-md rounded-2xl border border-slate-600 bg-slate-800 shadow-2xl">
+                <div class="px-5 py-4 border-b border-slate-700">
+                    <h3 class="text-lg font-semibold text-white">Custom date range export</h3>
+                </div>
+                <form id="rangeExportForm" class="p-5 space-y-4">
+                    <div>
+                        <label class="block text-sm text-slate-300 mb-2">Start date</label>
+                        <input type="date" id="startDate" required class="w-full px-4 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white">
+                    </div>
+                    <div>
+                        <label class="block text-sm text-slate-300 mb-2">End date</label>
+                        <input type="date" id="endDate" required class="w-full px-4 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white">
+                    </div>
+                    <div class="flex justify-end gap-2 pt-2">
+                        <button type="button" id="cancelRangeBtn" class="px-4 py-2 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700">Cancel</button>
+                        <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium">Export</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <script>
+    (function() {
+        var exportBtn = document.getElementById('exportExcelBtn');
+        var exportMenu = document.getElementById('exportMenu');
+        var exportTodayBtn = document.getElementById('exportTodayBtn');
+        var exportRangeBtn = document.getElementById('exportRangeBtn');
+        var rangeModal = document.getElementById('rangeModal');
+        var rangeModalBackdrop = document.getElementById('rangeModalBackdrop');
+        var cancelRangeBtn = document.getElementById('cancelRangeBtn');
+        var rangeExportForm = document.getElementById('rangeExportForm');
+        var startDateInput = document.getElementById('startDate');
+        var endDateInput = document.getElementById('endDate');
+
+        function closeExportMenu() {
+            exportMenu.classList.add('hidden');
+        }
+
+        function openRangeModal() {
+            var today = '<?php echo date('Y-m-d'); ?>';
+            startDateInput.value = startDateInput.value || today;
+            endDateInput.value = endDateInput.value || today;
+            rangeModal.classList.remove('hidden');
+        }
+
+        function closeRangeModal() {
+            rangeModal.classList.add('hidden');
+        }
+
+        exportBtn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            exportMenu.classList.toggle('hidden');
+        });
+
+        exportTodayBtn.addEventListener('click', function() {
+            window.location.href = 'export_staff_attendance.php?type=today';
+        });
+
+        exportRangeBtn.addEventListener('click', function() {
+            closeExportMenu();
+            openRangeModal();
+        });
+
+        rangeModalBackdrop.addEventListener('click', closeRangeModal);
+        cancelRangeBtn.addEventListener('click', closeRangeModal);
+
+        rangeExportForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            var startDate = startDateInput.value;
+            var endDate = endDateInput.value;
+            if (!startDate || !endDate) return;
+            if (startDate > endDate) {
+                var tmp = startDate;
+                startDate = endDate;
+                endDate = tmp;
+            }
+            window.location.href = 'export_staff_attendance.php?type=range&start_date=' + encodeURIComponent(startDate) + '&end_date=' + encodeURIComponent(endDate);
+            closeRangeModal();
+        });
+
+        document.addEventListener('click', function(e) {
+            if (!exportMenu.classList.contains('hidden') && !exportMenu.contains(e.target) && e.target !== exportBtn) {
+                closeExportMenu();
+            }
+        });
+    })();
+    </script>
 </body>
 </html>
 

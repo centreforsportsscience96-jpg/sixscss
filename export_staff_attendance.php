@@ -1,0 +1,156 @@
+<?php
+require_once __DIR__ . '/includes/session_init.php';
+date_default_timezone_set('Asia/Kolkata');
+
+if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Super Admin') {
+    http_response_code(403);
+    exit('Unauthorized');
+}
+
+$servername = "localhost";
+$username = "ilitmysport_admin";
+$password = "CSSsixs@123";
+$dbname = "ilitmysport_sportdb";
+$conn = new mysqli($servername, $username, $password, $dbname);
+if ($conn->connect_error) {
+    http_response_code(500);
+    exit('Database connection failed.');
+}
+$conn->query("SET time_zone = '+05:30'");
+
+// Ensure holiday table exists (used to override Absent -> Holiday in dashboards/exports)
+$conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
+    holiday_date DATE NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_holiday_date (holiday_date)
+)");
+
+$type = isset($_GET['type']) ? strtolower(trim((string)$_GET['type'])) : 'today';
+$today = date('Y-m-d');
+$startDate = $today;
+$endDate = $today;
+
+if ($type === 'range') {
+    $startDate = isset($_GET['start_date']) ? trim((string)$_GET['start_date']) : '';
+    $endDate = isset($_GET['end_date']) ? trim((string)$_GET['end_date']) : '';
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $startDate) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $endDate)) {
+        http_response_code(400);
+        exit('Invalid date range.');
+    }
+    if ($startDate > $endDate) {
+        $tmp = $startDate;
+        $startDate = $endDate;
+        $endDate = $tmp;
+    }
+} else {
+    $type = 'today';
+}
+
+// Build all dates in the selected window as column headers.
+$dateColumns = [];
+$cursorDate = new DateTime($startDate);
+$lastDate = new DateTime($endDate);
+while ($cursorDate <= $lastDate) {
+    $dateColumns[] = $cursorDate->format('Y-m-d');
+    $cursorDate->modify('+1 day');
+}
+
+// Default Sundays (day=0 in PHP date('w')) should display as Sunday (not Absent) when not marked as holiday.
+$sundaySet = [];
+foreach ($dateColumns as $d) {
+    $isSunday = date('w', strtotime($d)) === '0';
+    if ($isSunday) $sundaySet[$d] = true;
+}
+
+// Fetch all staff that should appear as rows.
+$users = [];
+$usersSql = "SELECT u.id AS user_id, COALESCE(u.full_name, u.username) AS staff_name, u.role
+             FROM users u
+             WHERE u.role IN ('Specialist', 'Admin', 'IT Support')
+             ORDER BY FIELD(u.role, 'Admin', 'Specialist', 'IT Support'), staff_name";
+$usersRes = $conn->query($usersSql);
+if ($usersRes) {
+    while ($u = $usersRes->fetch_assoc()) {
+        $users[] = $u;
+    }
+}
+
+// Fetch attendance once and map as user_id + date => "Status (start time)".
+$attendanceMap = [];
+$attSql = "SELECT sa.user_id, sa.attendance_date, sa.start_ts, sa.status
+           FROM staff_attendance sa
+           INNER JOIN users u ON u.id = sa.user_id
+           WHERE sa.attendance_date BETWEEN ? AND ?
+             AND u.role IN ('Specialist', 'Admin', 'IT Support')";
+$stmt = $conn->prepare($attSql);
+if ($stmt) {
+    $stmt->bind_param("ss", $startDate, $endDate);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    while ($row = $res->fetch_assoc()) {
+        $uid = (int)$row['user_id'];
+        $d = (string)$row['attendance_date'];
+        $status = trim((string)($row['status'] ?? 'Absent'));
+        $startTime = !empty($row['start_ts']) ? date('g:i A', strtotime((string)$row['start_ts'])) : '';
+        $cellValue = $status;
+        if ($startTime !== '') {
+            $cellValue .= ' (' . $startTime . ')';
+        }
+        if (!isset($attendanceMap[$uid])) $attendanceMap[$uid] = [];
+        $attendanceMap[$uid][$d] = $cellValue;
+    }
+    $stmt->close();
+}
+
+// Fetch holidays in the same window to override "Absent" cells.
+$holidaySet = [];
+$holStmt = $conn->prepare("SELECT holiday_date FROM staff_holidays WHERE holiday_date BETWEEN ? AND ?");
+if ($holStmt) {
+    $holStmt->bind_param("ss", $startDate, $endDate);
+    $holStmt->execute();
+    $holRes = $holStmt->get_result();
+    while ($hrow = $holRes->fetch_assoc()) {
+        $d = (string)$hrow['holiday_date'];
+        if ($d !== '') $holidaySet[$d] = true;
+    }
+    $holStmt->close();
+}
+
+$filename = $type === 'range'
+    ? "staff_attendance_{$startDate}_to_{$endDate}.csv"
+    : "staff_attendance_{$today}.csv";
+
+header('Content-Type: text/csv; charset=UTF-8');
+header('Content-Disposition: attachment; filename="' . $filename . '"');
+
+$out = fopen('php://output', 'w');
+// UTF-8 BOM helps Excel open CSV without garbled symbols.
+fwrite($out, "\xEF\xBB\xBF");
+
+$header = ['Name'];
+foreach ($dateColumns as $d) {
+    $header[] = 'Date';
+}
+fputcsv($out, $header);
+
+foreach ($users as $u) {
+    $uid = (int)$u['user_id'];
+    $roleLabel = ((string)$u['role'] === 'IT Support') ? 'IT Control' : (string)$u['role'];
+    $row = [(string)$u['staff_name'] . ' (' . $roleLabel . ')'];
+    foreach ($dateColumns as $d) {
+        $cell = $attendanceMap[$uid][$d] ?? 'Absent';
+        if ($cell === 'Absent') {
+            if (!empty($holidaySet[$d])) $row[] = 'Holiday';
+            elseif (!empty($sundaySet[$d])) $row[] = 'Sunday';
+            else $row[] = $cell;
+        } else {
+            $row[] = $cell;
+        }
+    }
+    fputcsv($out, $row);
+}
+
+fclose($out);
+$conn->close();
+exit;
+?>

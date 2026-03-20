@@ -86,7 +86,37 @@ $success_msg = '';
 $error_msg = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (isset($_POST['add_rule'])) {
+    if (isset($_POST['declare_holidays'])) {
+        $dates = isset($_POST['holiday_dates']) && is_array($_POST['holiday_dates']) ? $_POST['holiday_dates'] : [];
+        $clean = [];
+        foreach ($dates as $d) {
+            $d = trim((string)$d);
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) $clean[] = $d;
+        }
+        $clean = array_values(array_unique($clean));
+
+        if (empty($clean)) {
+            $error_msg = 'Please select at least one valid holiday date.';
+        } else {
+            $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
+                holiday_date DATE NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_holiday_date (holiday_date)
+            )");
+
+            $ins = $conn->prepare("INSERT INTO staff_holidays (holiday_date) VALUES (?) ON DUPLICATE KEY UPDATE holiday_date = VALUES(holiday_date)");
+            if ($ins) {
+                foreach ($clean as $d) {
+                    $ins->bind_param("s", $d);
+                    $ins->execute();
+                }
+                $ins->close();
+                $success_msg = 'Holidays declared successfully.';
+            } else {
+                $error_msg = 'Failed to save holidays.';
+            }
+        }
+    } elseif (isset($_POST['add_rule'])) {
         $rule_name = trim($_POST['rule_name'] ?? '');
         $rule_description = trim($_POST['rule_description'] ?? '');
         $applicable_to = trim($_POST['applicable_to'] ?? 'All');
@@ -199,6 +229,12 @@ $conn->close();
                 <div class="flex flex-wrap gap-4">
                     <a href="it_staff_attendance.php" class="inline-flex items-center gap-2 px-4 py-2 bg-slate-600 hover:bg-slate-500 text-white rounded-lg transition text-sm">Admin / Staff Attendance</a>
                     <a href="it_interns_attendance.php" class="inline-flex items-center gap-2 px-4 py-2 bg-slate-600 hover:bg-slate-500 text-white rounded-lg transition text-sm">Interns List &amp; Attendance</a>
+                </div>
+                <div class="mt-5 flex flex-wrap gap-4 items-center">
+                    <button type="button" id="btnDeclareHolidays" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-medium transition">
+                        Declare holidays
+                    </button>
+                    <p class="text-slate-400 text-sm">Holiday dates will override Absent in Staff Attendance and Super Admin export.</p>
                 </div>
             </div>
 
@@ -365,6 +401,36 @@ $conn->close();
         </div>
     </main>
 
+    <!-- Declare holidays modal -->
+    <div id="holidayModal" class="fixed inset-0 z-50 hidden" aria-modal="true" role="dialog">
+        <div class="absolute inset-0 bg-black/60" id="holidayModalBackdrop"></div>
+        <div class="relative z-10 min-h-full flex items-center justify-center p-4">
+            <div class="w-full max-w-md rounded-2xl border border-slate-600 bg-slate-800 shadow-2xl overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-700 flex justify-between items-center">
+                    <h3 class="text-lg font-semibold text-white">Declare holidays</h3>
+                    <button type="button" id="btnCancelHolidayModal" class="text-slate-400 hover:text-white">✕</button>
+                </div>
+                <form method="post" class="p-5 space-y-4" id="holidayDeclareForm">
+                    <input type="hidden" name="declare_holidays" value="1">
+                    <div>
+                        <label class="block text-sm text-slate-300 mb-2">Select dates</label>
+                        <div id="holidayDatesWrap" class="space-y-2"></div>
+                        <button type="button" id="btnAddHolidayDate" class="mt-3 px-3 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg text-sm">
+                            + Add date
+                        </button>
+                        <p class="text-slate-500 text-xs mt-2">These dates will override Staff Attendance “Absent” as “Holiday”.</p>
+                    </div>
+                    <div class="flex justify-end gap-2 pt-2">
+                        <button type="button" id="btnCancelHoliday" class="px-4 py-2 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700">Cancel</button>
+                        <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium">
+                            Declare
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <script>
     document.addEventListener('DOMContentLoaded', function() {
         var btnAdd = document.getElementById('btnAddRule');
@@ -446,6 +512,65 @@ $conn->close();
             var v = this.value;
             if (v) editValueInput.value = v.substring(0, 5);
         });
+
+        // Holidays modal logic
+        var btnDeclareHolidays = document.getElementById('btnDeclareHolidays');
+        var holidayModal = document.getElementById('holidayModal');
+        var holidayModalBackdrop = document.getElementById('holidayModalBackdrop');
+        var btnCancelHolidayModal = document.getElementById('btnCancelHolidayModal');
+        var btnCancelHoliday = document.getElementById('btnCancelHoliday');
+        var holidayDatesWrap = document.getElementById('holidayDatesWrap');
+        var btnAddHolidayDate = document.getElementById('btnAddHolidayDate');
+
+        function createHolidayDateRow() {
+            var row = document.createElement('div');
+            row.className = 'flex items-center gap-2';
+            var input = document.createElement('input');
+            input.type = 'date';
+            input.name = 'holiday_dates[]';
+            input.required = true;
+            input.className = 'flex-1 px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none';
+
+            var rm = document.createElement('button');
+            rm.type = 'button';
+            rm.className = 'px-3 py-2 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700';
+            rm.textContent = 'Remove';
+            rm.addEventListener('click', function() {
+                row.remove();
+            });
+
+            row.appendChild(input);
+            row.appendChild(rm);
+            return row;
+        }
+
+        function openHolidayModal() {
+            if (!holidayModal || !holidayDatesWrap) return;
+            holidayModal.classList.remove('hidden');
+            if (holidayDatesWrap.children.length === 0) {
+                holidayDatesWrap.appendChild(createHolidayDateRow());
+            }
+        }
+
+        function closeHolidayModal() {
+            if (!holidayModal) return;
+            holidayModal.classList.add('hidden');
+        }
+
+        if (btnDeclareHolidays) {
+            btnDeclareHolidays.addEventListener('click', function() {
+                openHolidayModal();
+            });
+        }
+        if (holidayModalBackdrop) holidayModalBackdrop.addEventListener('click', closeHolidayModal);
+        if (btnCancelHolidayModal) btnCancelHolidayModal.addEventListener('click', closeHolidayModal);
+        if (btnCancelHoliday) btnCancelHoliday.addEventListener('click', closeHolidayModal);
+
+        if (btnAddHolidayDate && holidayDatesWrap) {
+            btnAddHolidayDate.addEventListener('click', function() {
+                holidayDatesWrap.appendChild(createHolidayDateRow());
+            });
+        }
     });
     </script>
 </body>
