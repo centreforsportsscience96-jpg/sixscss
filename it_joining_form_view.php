@@ -61,61 +61,159 @@ function esc($v) { return $v !== null && $v !== '' ? htmlspecialchars($v) : '—
         * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
-<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased min-h-screen p-6 relative">
-    <div class="max-w-4xl mx-auto">
-        <div class="mb-6 flex items-center justify-between">
-            <a href="it_joining_form.php" class="text-slate-400 hover:text-white">← Back to Joining Form</a>
-        </div>
-        <div class="bg-[#f4f7fb] border border-slate-700 rounded-2xl overflow-hidden">
-            <div class="p-6 border-b border-slate-700">
-                <h1 class="text-xl font-bold text-white">Joining Form #<?php echo (int)$row['id']; ?></h1>
-                <p class="text-slate-400 text-sm mt-1"><?php echo esc($row['full_name']); ?> · Submitted <?php echo date('M j, Y g:i A', strtotime($row['created_at'])); ?></p>
-            </div>
-            <div class="p-6 space-y-6 text-sm">
-                <section>
-                    <h2 class="text-slate-400 font-bold uppercase tracking-wider mb-2">Personal details</h2>
-                    <dl class="grid grid-cols-1 md:grid-cols-2 gap-2">
-                        <dt class="text-slate-500">Full name</dt><dd class="text-[#0a192f]"><?php echo esc($row['full_name']); ?></dd>
-                        <dt class="text-slate-500">Joining date</dt><dd class="text-[#0a192f]"><?php echo esc($row['joining_date']); ?></dd>
-                        <dt class="text-slate-500">Date of birth</dt><dd class="text-[#0a192f]"><?php echo esc($row['dob']); ?></dd>
-                        <dt class="text-slate-500">Gender</dt><dd class="text-[#0a192f]"><?php echo esc($row['gender']); ?></dd>
-                        <dt class="text-slate-500">Contact</dt><dd class="text-[#0a192f]"><?php echo esc($row['contact_number']); ?></dd>
-                        <dt class="text-slate-500">Email</dt><dd class="text-[#0a192f]"><?php echo esc($row['email']); ?></dd>
-                        <dt class="text-slate-500">Permanent address</dt><dd class="text-[#0a192f]"><?php echo esc($row['permanent_address_line1']); ?><?php echo $row['permanent_address_line2'] ? '<br>' . esc($row['permanent_address_line2']) : ''; ?><?php if (!empty($row['permanent_postal_code']) || !empty($row['permanent_city'])) { echo '<br>' . esc($row['permanent_postal_code'] ?? '') . ' ' . esc($row['permanent_city'] ?? '') . ', ' . esc($row['permanent_state'] ?? '') . ' ' . esc($row['permanent_country'] ?? ''); } ?></dd>
-                        <dt class="text-slate-500">Present address</dt><dd class="text-[#0a192f]"><?php echo esc($row['present_address_line1']); ?><?php echo $row['present_address_line2'] ? '<br>' . esc($row['present_address_line2']) : ''; ?><?php if (!empty($row['present_postal_code']) || !empty($row['present_city'])) { echo '<br>' . esc($row['present_postal_code'] ?? '') . ' ' . esc($row['present_city'] ?? '') . ', ' . esc($row['present_state'] ?? '') . ' ' . esc($row['present_country'] ?? ''); } ?></dd>
-                    </dl>
-                </section>
-                <section>
-                    <h2 class="text-slate-400 font-bold uppercase tracking-wider mb-2">Employment</h2>
-                    <dl class="grid grid-cols-1 md:grid-cols-2 gap-2">
-                        <dt class="text-slate-500">Position / Job title</dt><dd class="text-[#0a192f]"><?php echo esc($row['position_job_title']); ?></dd>
-                        <dt class="text-slate-500">Type of employment</dt><dd class="text-[#0a192f]"><?php echo esc($row['employment_type']); ?></dd>
-                        <dt class="text-slate-500">Department</dt><dd class="text-[#0a192f]"><?php echo esc($row['department'] ?? ''); ?></dd>
-                    </dl>
-                </section>
-                <section>
-                    <h2 class="text-slate-400 font-bold uppercase tracking-wider mb-2">Documents submitted</h2>
-                    <p class="text-white"><?php echo esc($row['documents_submitted']); ?></p>
-                </section>
-                <section>
-                    <h2 class="text-slate-400 font-bold uppercase tracking-wider mb-2">Bank details</h2>
-                    <dl class="grid grid-cols-1 md:grid-cols-2 gap-2">
-                        <dt class="text-slate-500">Bank name</dt><dd class="text-[#0a192f]"><?php echo esc($row['bank_name']); ?></dd>
-                        <dt class="text-slate-500">Account holder</dt><dd class="text-[#0a192f]"><?php echo esc($row['account_holder_name']); ?></dd>
-                        <dt class="text-slate-500">Account number</dt><dd class="text-[#0a192f]"><?php echo esc($row['account_number']); ?></dd>
-                        <dt class="text-slate-500">IFSC code</dt><dd class="text-[#0a192f]"><?php echo esc($row['ifsc_code']); ?></dd>
-                    </dl>
-                </section>
-                <section>
-                    <h2 class="text-slate-400 font-bold uppercase tracking-wider mb-2">Declaration</h2>
-                    <dl class="grid grid-cols-1 md:grid-cols-2 gap-2">
-                        <dt class="text-slate-500">Employee signature date</dt><dd class="text-[#0a192f]"><?php echo esc($row['employee_signature_date']); ?></dd>
-                        <dt class="text-slate-500">HR representative</dt><dd class="text-[#0a192f]"><?php echo esc($row['hr_representative_name']); ?></dd>
-                        <dt class="text-slate-500">HR signature date</dt><dd class="text-[#0a192f]"><?php echo esc($row['hr_signature_date']); ?></dd>
-                    </dl>
-                </section>
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased min-h-screen p-6 relative flex flex-col items-center">
+    <div class="max-w-4xl w-full">
+        <div class="mb-8 flex items-center justify-between">
+            <a href="it_joining_form.php" class="px-5 py-2.5 bg-white/80 hover:bg-white text-slate-600 border border-slate-200 rounded-xl font-bold text-xs shadow-sm transition-all flex items-center gap-2">
+                &larr; Back to Registry
+            </a>
+            <div class="text-right">
+                <h1 class="text-2xl font-black text-[#0a192f]">Audit View [<?php echo (int)($row['id'] ?? 0); ?>]</h1>
+                <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">Staff Access Entry • Registry Verified</p>
             </div>
         </div>
+
+        <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
+            <div class="p-10 border-b border-slate-100 bg-slate-50/30">
+                <div class="flex items-center gap-4">
+                    <div class="w-16 h-16 bg-[#0a192f] rounded-2xl flex items-center justify-center text-white shadow-lg">
+                        <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-black text-[#0a192f] leading-tight"><?php echo esc($row['full_name']); ?></h2>
+                        <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">SUBMITTED: <?php echo date('M j, Y • g:i A', strtotime($row['created_at'])); ?></p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-10 space-y-12">
+                <!-- Section: Personal Details -->
+                <section>
+                    <div class="flex items-center gap-3 mb-6">
+                        <span class="w-1.5 h-1.5 bg-blue-600 rounded-full"></span>
+                        <h3 class="text-[10px] font-black text-blue-600 uppercase tracking-[0.2em]">Personal Constraints</h3>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-6">
+                        <div class="space-y-1">
+                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Full Name</p>
+                            <p class="text-sm font-bold text-[#0a192f]"><?php echo esc($row['full_name']); ?></p>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Joining Schedule</p>
+                            <p class="text-sm font-bold text-[#0a192f]"><?php echo esc($row['joining_date']); ?></p>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Birth Certification</p>
+                            <p class="text-sm font-bold text-[#0a192f]"><?php echo esc($row['dob']); ?></p>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Gender Orientation</p>
+                            <p class="text-sm font-bold text-[#0a192f]"><?php echo esc($row['gender']); ?></p>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Contact Protocol</p>
+                            <p class="text-sm font-bold text-[#0a192f]"><?php echo esc($row['contact_number']); ?></p>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Electronic Host (Email)</p>
+                            <p class="text-sm font-bold text-[#0a192f] lowercase"><?php echo esc($row['email']); ?></p>
+                        </div>
+                    </div>
+                    <div class="mt-8 grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-6 pt-6 border-t border-slate-100">
+                        <div class="space-y-1">
+                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Permanent Residency</p>
+                            <p class="text-xs font-medium text-slate-600 leading-relaxed"><?php echo esc($row['permanent_address_line1']); ?><?php echo $row['permanent_address_line2'] ? '<br>' . esc($row['permanent_address_line2']) : ''; ?><?php if (!empty($row['permanent_postal_code']) || !empty($row['permanent_city'])) { echo '<br>' . esc($row['permanent_postal_code'] ?? '') . ' ' . esc($row['permanent_city'] ?? '') . ', ' . esc($row['permanent_state'] ?? '') . ' ' . esc($row['permanent_country'] ?? ''); } ?></p>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Present Residency</p>
+                            <p class="text-xs font-medium text-slate-600 leading-relaxed"><?php echo esc($row['present_address_line1']); ?><?php echo $row['present_address_line2'] ? '<br>' . esc($row['present_address_line2']) : ''; ?><?php if (!empty($row['present_postal_code']) || !empty($row['present_city'])) { echo '<br>' . esc($row['present_postal_code'] ?? '') . ' ' . esc($row['present_city'] ?? '') . ', ' . esc($row['present_state'] ?? '') . ' ' . esc($row['present_country'] ?? ''); } ?></p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Section: Employment -->
+                <section>
+                    <div class="flex items-center gap-3 mb-6">
+                        <span class="w-1.5 h-1.5 bg-blue-600 rounded-full"></span>
+                        <h3 class="text-[10px] font-black text-blue-600 uppercase tracking-[0.2em]">Operational Constraints</h3>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div class="p-6 bg-slate-50 border border-slate-100 rounded-2xl">
+                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Designation</p>
+                            <p class="text-xs font-bold text-[#0a192f] tracking-tight"><?php echo esc($row['position_job_title']); ?></p>
+                        </div>
+                        <div class="p-6 bg-slate-50 border border-slate-100 rounded-2xl">
+                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Audit Class</p>
+                            <p class="text-xs font-bold text-[#0a192f] tracking-tight"><?php echo esc($row['employment_type']); ?></p>
+                        </div>
+                        <div class="p-6 bg-slate-50 border border-slate-100 rounded-2xl">
+                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Operational Unit</p>
+                            <p class="text-xs font-bold text-[#0a192f] tracking-tight"><?php echo esc($row['department'] ?? 'GEN'); ?></p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Section: Bank & Finance -->
+                <section>
+                    <div class="flex items-center gap-3 mb-6">
+                        <span class="w-1.5 h-1.5 bg-blue-600 rounded-full"></span>
+                        <h3 class="text-[10px] font-black text-blue-600 uppercase tracking-[0.2em]">Financial Protocols</h3>
+                    </div>
+                    <div class="p-8 bg-blue-50/50 border border-blue-100 rounded-3xl grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <div class="space-y-1">
+                            <p class="text-[9px] font-black text-blue-400 uppercase tracking-widest">Institute (Bank)</p>
+                            <p class="text-sm font-bold text-[#0a192f]"><?php echo esc($row['bank_name']); ?></p>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-[9px] font-black text-blue-400 uppercase tracking-widest">Host Identity (Holder)</p>
+                            <p class="text-sm font-bold text-[#0a192f]"><?php echo esc($row['account_holder_name']); ?></p>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-[9px] font-black text-blue-400 uppercase tracking-widest">Protocol Address (A/C No)</p>
+                            <p class="text-sm font-mono font-bold text-[#0a192f]"><?php echo esc($row['account_number']); ?></p>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-[9px] font-black text-blue-400 uppercase tracking-widest">Routing Key (IFSC)</p>
+                            <p class="text-sm font-mono font-bold text-[#0a192f]"><?php echo esc($row['ifsc_code']); ?></p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Documents -->
+                <section>
+                    <div class="flex items-center gap-3 mb-6">
+                        <span class="w-1.5 h-1.5 bg-blue-600 rounded-full"></span>
+                        <h3 class="text-[10px] font-black text-blue-600 uppercase tracking-[0.2em]">Submitted Manifest</h3>
+                    </div>
+                    <div class="p-6 bg-slate-50 border border-slate-100 rounded-2xl">
+                        <p class="text-xs font-medium text-slate-600 leading-relaxed"><?php echo esc($row['documents_submitted']); ?></p>
+                    </div>
+                </section>
+
+                <!-- Declaration -->
+                <section class="pb-6">
+                    <div class="flex items-center gap-3 mb-6">
+                        <span class="w-1.5 h-1.5 bg-blue-600 rounded-full"></span>
+                        <h3 class="text-[10px] font-black text-blue-600 uppercase tracking-[0.2em]">Verification Log</h3>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div class="space-y-1">
+                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Entity Signature</p>
+                            <p class="text-xs font-bold text-[#0a192f]"><?php echo esc($row['employee_signature_date']); ?></p>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Auditor Name</p>
+                            <p class="text-xs font-bold text-[#0a192f]"><?php echo esc($row['hr_representative_name']); ?></p>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Auditor Signature</p>
+                            <p class="text-xs font-bold text-[#0a192f]"><?php echo esc($row['hr_signature_date']); ?></p>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+        <p class="text-center text-slate-400 text-[10px] font-black uppercase tracking-[0.3em] mt-12 mb-8">End of Diagnostic Audit Record</p>
     </div>
 </body>
 </html>

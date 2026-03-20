@@ -54,128 +54,99 @@ function fmtMoney($n) {
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-    <!-- Sidebar Backdrop -->
-    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-
-    <!-- Combined Sidebar -->
-    <aside id="mobile-sidebar" class="w-64 bg-white/80 backdrop-blur-2xl border-r border-white/50 shadow-sm z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition-transform duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden text-[#0a192f]">
-        <div class="p-8 border-b border-white/50">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 bg-[#005af5] rounded-xl flex items-center justify-center text-white font-black text-xl shadow-lg shadow-blue-500/20">C</div>
-                <div>
-                    <p class="font-black text-slate-800 tracking-tight leading-tight text-sm">Centre for Sports Science</p>
-                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">Super Admin Dashboard</p>
-                </div>
-            </div>
-        </div>
-
-        <nav class="p-6 space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
-            <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Main Menu</p>
-            <a href="super_admin_dashboard.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
-                🏠 Dashboard
-            </a>
-            <a href="super_admin_staff_attendance.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
-                📋 Staff Attendance
-            </a>
-            <a href="my_profile.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
-                👤 My Profile
-            </a>
-            <a href="central_scheduler.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
-                📅 Live Calendar
-            </a>
-
-            <div class="pt-4 mt-4 border-t border-white/50">
-                <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Management</p>
-                <a href="super_admin_interns.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
-                    🎓 Interns
-                </a>
-                <a href="super_admin_departments.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
-                    🏢 Departments
-                </a>
-                <a href="super_admin_coach_colleges.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
-                    🏫 Coach/Colleges
-                </a>
-                <a href="super_admin_branches.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
-                    📍 Branches
-                </a>
-                <a href="super_admin_revenue.php" class="flex items-center gap-3 px-4 py-3 bg-blue-100 text-blue-600 font-bold rounded-xl transition-all text-sm">
-                    💰 Revenue
-                </a>
-            </div>
-        </nav>
-
-        <div class="p-6 border-t border-white/50">
-            <a href="login.html" class="flex items-center justify-center gap-2 w-full text-center px-4 py-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all font-bold text-xs uppercase tracking-widest">Logout</a>
-        </div>
-    </aside>
+    <?php $nav_active = 'revenue'; include __DIR__ . '/includes/super_admin_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden">
         <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
-            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                </svg>
-            </button>
-            <div class="flex items-center justify-between flex-1">
+            <div class="flex items-center">
+                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                    </svg>
+                </button>
                 <div>
-                    <h1 class="text-2xl font-bold text-[#0a192f]">Revenue</h1>
-                    <p class="text-slate-500 text-sm mt-1">View and manage revenue.</p>
+                    <h1 class="text-2xl font-black text-[#0a192f]">Revenue Analytics</h1>
+                    <p class="text-slate-500 text-sm mt-1">Financial overview and student registration diagnostics.</p>
                 </div>
-                <a href="super_admin_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
             </div>
+            <a href="super_admin_dashboard.php" class="px-5 py-2.5 bg-white/80 hover:bg-white text-slate-600 border border-slate-200 rounded-xl font-bold text-xs shadow-sm transition-all flex items-center gap-2">
+                &larr; Dashboard
+            </a>
         </header>
-        <div class="flex-1 overflow-y-auto p-6 md:p-8">
+
+        <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
             <div class="mb-8">
-                <h2 class="text-lg font-bold text-slate-800 border-b border-slate-100 pb-2 mb-4">Revenue from Interns</h2>
-                <div id="internRevenueCard" class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6 shadow-lg flex items-center justify-between cursor-pointer hover:border-yellow-500/50 transition" role="button" tabindex="0" title="Click to show or hide recent payments list">
+                <div id="internRevenueCard" class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl p-8 shadow-xl shadow-slate-200/50 flex items-center justify-between cursor-pointer hover:border-blue-200/50 transition-all group active:scale-[0.98]" role="button" tabindex="0">
                     <div>
-                        <p class="text-slate-500 text-sm font-medium uppercase tracking-wider">Total revenue (amount paid by Interns)</p>
-                        <p class="text-3xl font-bold text-yellow-400 mt-1"><?php echo fmtMoney($intern_revenue); ?></p>
-                        <p class="text-slate-500 text-xs mt-1">Click to view recent payments</p>
+                        <p class="text-[10px] text-slate-400 font-black uppercase tracking-widest leading-relaxed mb-2">Cumulative Intern Revenue</p>
+                        <p class="text-4xl font-black text-[#0a192f] tracking-tight group-hover:text-blue-600 transition-colors"><?php echo fmtMoney($intern_revenue); ?></p>
+                        <p class="text-slate-400 text-[10px] font-bold mt-4 uppercase tracking-widest flex items-center gap-2 italic">
+                            <span class="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse"></span>
+                            Live Registry Count: <?php echo count($intern_payments); ?> Entries
+                        </p>
                     </div>
-                    <div class="w-14 h-14 rounded-full bg-yellow-500/20 flex items-center justify-center text-yellow-400 text-2xl">🎓</div>
+                    <div class="w-20 h-20 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center text-slate-400 text-3xl group-hover:bg-blue-50 group-hover:border-blue-100 group-hover:text-blue-600 transition-all">
+                        <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    </div>
                 </div>
+
                 <?php if (!empty($intern_payments)): ?>
-                <div id="recentPaymentsList" class="mt-6 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden hidden">
-                    <h3 class="p-4 border-b border-white/50 text-sm font-medium text-slate-500">Recent payments from Interns</h3>
+                <div id="recentPaymentsList" class="mt-8 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
+                    <div class="p-8 border-b border-slate-100 flex items-center justify-between">
+                        <div>
+                            <h3 class="text-lg font-black text-[#0a192f]">Transaction Audit Trail</h3>
+                            <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">Registry Verified • Latest 50 Payments</p>
+                        </div>
+                        <button onclick="document.getElementById('recentPaymentsList').classList.add('hidden')" class="text-slate-400 hover:text-red-500 transition-colors">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                        </button>
+                    </div>
                     <div class="overflow-x-auto">
-                        <table class="w-full text-left text-sm">
-                            <thead class="bg-slate-50/80 text-slate-500 uppercase tracking-wider border-b border-slate-100">
-                                <tr>
-                                    <th class="p-3 font-medium">Name</th>
-                                    <th class="p-3 font-medium">Amount</th>
-                                    <th class="p-3 font-medium">Mode</th>
-                                    <th class="p-3 font-medium">Bank</th>
-                                    <th class="p-3 font-medium">Date</th>
+                        <table class="w-full text-left">
+                            <thead>
+                                <tr class="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                    <th class="p-5">Payee Identity</th>
+                                    <th class="p-5 text-center">Protocol / Bank</th>
+                                    <th class="p-5 text-center">Stamp</th>
+                                    <th class="p-5 text-right">Credit Amount</th>
                                 </tr>
                             </thead>
                              <tbody class="divide-y divide-slate-100">
                                 <?php foreach (array_slice($intern_payments, 0, 50) as $p): ?>
-                                <tr class="hover:bg-blue-50/50 transition">
-                                    <td class="p-3 text-[#0a192f] font-medium"><?php echo htmlspecialchars($p['full_name']); ?></td>
-                                    <td class="p-3 text-yellow-400 font-medium"><?php echo fmtMoney($p['amount_paid']); ?></td>
-                                    <td class="p-3 text-[#0a192f]"><?php echo htmlspecialchars($p['payment_mode'] ?? '—'); ?></td>
-                                    <td class="p-3 text-[#0a192f]"><?php echo htmlspecialchars($p['payment_bank'] ?? '—'); ?></td>
-                                    <td class="p-3 text-slate-500"><?php echo $p['reg_date'] ? date('M j, Y', strtotime($p['reg_date'])) : '—'; ?></td>
+                                <tr class="hover:bg-slate-50/50 transition-colors">
+                                    <td class="p-5">
+                                        <div class="flex flex-col">
+                                            <span class="text-sm font-bold text-[#0a192f] uppercase tracking-tight"><?php echo htmlspecialchars($p['full_name']); ?></span>
+                                            <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">ENTITY_ID: #<?php echo str_pad($p['id'], 4, '0', STR_PAD_LEFT); ?></span>
+                                        </div>
+                                    </td>
+                                    <td class="p-5 text-center">
+                                        <div class="flex flex-col items-center">
+                                            <span class="text-[10px] font-black text-blue-600 uppercase tracking-widest px-2 py-0.5 bg-blue-50 border border-blue-100 rounded-lg"><?php echo htmlspecialchars($p['payment_mode'] ?? 'CORE'); ?></span>
+                                            <span class="text-[9px] text-slate-400 font-bold mt-1"><?php echo htmlspecialchars($p['payment_bank'] ?? 'VIRTUAL'); ?></span>
+                                        </div>
+                                    </td>
+                                    <td class="p-5 text-center font-bold text-slate-500 text-xs uppercase tracking-tighter">
+                                        <?php echo $p['reg_date'] ? date('M d, Y', strtotime($p['reg_date'])) : 'PENDING'; ?>
+                                    </td>
+                                    <td class="p-5 text-right font-black text-[#0a192f] text-sm tracking-tight italic">
+                                        <?php echo fmtMoney($p['amount_paid']); ?>
+                                    </td>
                                 </tr>
                                 <?php endforeach; ?>
                             </tbody>
                         </table>
                     </div>
-                    <?php if (count($intern_payments) > 50): ?>
-                    <p class="p-3 text-slate-500 text-xs border-t border-white/50">Showing latest 50 of <?php echo count($intern_payments); ?> payments.</p>
-                    <?php endif; ?>
                 </div>
                 <?php endif; ?>
             </div>
 
-            <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-8 text-center text-slate-500">
-                <p class="text-lg">Revenue from other sources — coming soon.</p>
+            <div class="bg-white/80 backdrop-blur-2xl border border-white/50 rounded-3xl p-12 text-center shadow-sm">
+                <div class="w-16 h-16 bg-slate-100 rounded-2xl flex items-center justify-center text-slate-300 mx-auto mb-6">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                </div>
+                <h3 class="text-sm font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Diagnostic Notice</h3>
+                <p class="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">External revenue streams from Sports Diagnostic Packages are currently being mapped to the registry. Analytics pending.</p>
             </div>
         </div>
     </main>
@@ -188,32 +159,6 @@ function fmtMoney($n) {
             card.addEventListener('keydown', function(e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); list.classList.toggle('hidden'); } });
         }
     })();
-    </script>
-
-    <!-- Mobile Sidebar Toggle Script -->
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
-            var mobileSidebar = document.getElementById('mobile-sidebar');
-            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
-            
-            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
-                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
-                function toggleSidebar() {
-                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
-                    if (isClosed) {
-                        mobileSidebar.classList.remove('-translate-x-full');
-                        sidebarBackdrop.classList.remove('hidden');
-                    } else {
-                        mobileSidebar.classList.add('-translate-x-full');
-                        sidebarBackdrop.classList.add('hidden');
-                    }
-                }
-                
-                mobileMenuBtn.addEventListener('click', toggleSidebar);
-                sidebarBackdrop.addEventListener('click', toggleSidebar);
-            }
-        });
     </script>
 </body>
 </html>

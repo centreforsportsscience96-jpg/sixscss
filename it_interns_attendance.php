@@ -58,9 +58,6 @@ $conn->close();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Interns List &amp; Attendance | IT</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -69,185 +66,158 @@ $conn->close();
         ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-    <?php $it_nav_active = 'attendance'; $it_on_dashboard = false; require_once __DIR__ . '/includes/it_sidebar.php'; ?>
+    <?php $it_nav_active = 'attendance'; include __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-[#f4f7fb] border-b border-white/50 p-6 flex flex-wrap justify-between items-center gap-4">
-            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                </svg>
-            </button>
-            <div>
-                <h1 class="text-2xl font-bold text-[#0a192f]">Interns List &amp; Attendance</h1>
-                <p class="text-slate-500 text-sm mt-1">View and update intern attendance for the selected date. Changes are reflected on the intern dashboard and coordinator view.</p>
+        <header class="bg-transparent z-10 relative p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="flex items-center">
+                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                    </svg>
+                </button>
+                <div>
+                    <h1 class="text-2xl font-black text-[#0a192f]">Internship Registry</h1>
+                    <p class="text-slate-500 text-sm mt-1">Managed tracking for academic and clinical intern cohorts.</p>
+                </div>
             </div>
-            <a href="it_attendance.php" class="bg-slate-600 hover:bg-slate-500 text-[#0a192f] px-5 py-2 rounded-lg font-medium transition">← Back to Attendance</a>
+            <a href="it_dashboard.php" class="px-5 py-2.5 bg-white/80 hover:bg-white text-slate-600 border border-slate-200 rounded-xl font-bold text-xs shadow-sm transition-all flex items-center gap-2">
+                &larr; Dashboard
+            </a>
         </header>
 
-        <div class="flex-1 overflow-y-auto p-6">
-            <div class="mb-6 flex flex-wrap items-center gap-4">
-                <div class="flex items-center gap-2">
-                    <label for="attendance-date" class="text-slate-500 text-sm font-medium">Date</label>
-                    <input type="date" id="attendance-date" value="<?php echo htmlspecialchars($selected_date); ?>" class="bg-white/60 border border-slate-600 text-white px-3 py-2 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+        <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+                <div class="bg-white/80 backdrop-blur-xl border border-white/50 p-4 rounded-2xl shadow-sm flex items-center gap-3">
+                    <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Cycle Date</label>
+                    <input type="date" id="attendance-date" value="<?php echo htmlspecialchars($selected_date); ?>" class="flex-1 bg-transparent border-none text-sm font-bold text-[#0a192f] focus:ring-0 cursor-pointer">
                 </div>
-                <div class="flex-1 min-w-[200px] max-w-md">
-                    <label for="intern-search" class="sr-only">Search interns</label>
-                    <input type="text" id="intern-search" placeholder="Search by name, batch, or batch code…" class="w-full px-4 py-2.5 bg-white/60 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                <div class="bg-white/80 backdrop-blur-xl border border-white/50 p-4 rounded-2xl shadow-sm flex items-center gap-3">
+                    <svg class="w-4 h-4 text-slate-400 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                    <input type="text" id="intern-search" placeholder="Filter by Name, ID, or Cluster…" class="flex-1 bg-transparent border-none text-sm font-bold text-[#0a192f] placeholder:text-slate-300 focus:ring-0 outline-none">
                 </div>
             </div>
 
-            <div class="bg-[#f4f7fb] border border-white/50 rounded-2xl overflow-hidden">
+            <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
+                <div class="p-8 border-b border-slate-100 flex items-center justify-between">
+                    <div>
+                        <h2 class="text-lg font-black text-[#0a192f]">Current Enrollment</h2>
+                        <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">Registry Log • <?php echo count($intern_list); ?> Active Entities</p>
+                    </div>
+                </div>
+
                 <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
+                    <table class="w-full text-left" id="interns-table">
                         <thead>
-                            <tr class="bg-slate-900/80 text-slate-500 text-xs uppercase tracking-wider">
-                                <th class="p-4 font-medium">#</th>
-                                <th class="p-4 font-medium w-14">Photo</th>
-                                <th class="p-4 font-medium">Intern Name</th>
-                                <th class="p-4 font-medium">Batch</th>
-                                <th class="p-4 font-medium">Status (for this day)</th>
-                                <th class="p-4 font-medium">Days attended</th>
+                            <tr class="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                <th class="p-5">Intern Manifest</th>
+                                <th class="p-5 text-center">Batch Mapping</th>
+                                <th class="p-5 text-center">Daily Status</th>
+                                <th class="p-5 text-center">Credit Meter</th>
+                                <th class="p-5 text-right">Action</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-slate-700 text-sm">
-                            <?php
-                            foreach ($intern_list as $i => $intern):
-                                $reg_id = (int)$intern['id'];
-                                $current = $status_today[$reg_id] ?? 'absent';
-                                $days = $days_attended_by_reg[$reg_id] ?? 0;
-                                $batch_num = isset($intern['batch_number']) && $intern['batch_number'] !== null && $intern['batch_number'] !== '' ? (int)$intern['batch_number'] : null;
-                                $batch_display = $batch_num !== null ? 'Batch ' . $batch_num : '—';
-                                $batch_code = trim($intern['batch_code'] ?? '') !== '' ? $intern['batch_code'] : '—';
-                                $search_text = strtolower(($intern['full_name'] ?? '') . ' ' . $batch_display . ' ' . $batch_code);
-                                $photo = trim($intern['photo_path'] ?? '');
-                                $initial = strtoupper(substr($intern['full_name'] ?? '?', 0, 1));
-                            ?>
-                            <tr class="it-intern-row hover:bg-white/60/30 transition" data-reg-id="<?php echo $reg_id; ?>" data-search="<?php echo htmlspecialchars($search_text, ENT_QUOTES); ?>">
-                                <td class="p-4 text-slate-500 font-medium"><?php echo $i + 1; ?></td>
-                                <td class="p-4">
-                                    <?php if ($photo): ?>
-                                    <div class="w-10 h-10 rounded-full bg-white/60 border border-slate-600 overflow-hidden flex-shrink-0 relative">
-                                        <img src="<?php echo htmlspecialchars($photo, ENT_QUOTES); ?>" alt="" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-                                        <span class="absolute inset-0 rounded-full bg-white/60 flex items-center justify-center text-sm font-bold text-slate-500" style="display:none"><?php echo htmlspecialchars($initial); ?></span>
-                                    </div>
-                                    <?php else: ?>
-                                    <div class="w-10 h-10 rounded-full bg-white/60 border border-slate-600 flex items-center justify-center text-sm font-bold text-slate-500"><?php echo htmlspecialchars($initial); ?></div>
-                                    <?php endif; ?>
-                                </td>
-                                <td class="p-4 font-medium text-white"><?php echo htmlspecialchars($intern['full_name']); ?></td>
-                                <td class="p-4 text-slate-500"><?php echo htmlspecialchars($batch_display); ?> · <?php echo htmlspecialchars($batch_code); ?></td>
-                                <td class="p-4">
-                                    <select class="it-status-select w-full max-w-[140px] px-3 py-2 bg-white/60 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer" data-reg-id="<?php echo $reg_id; ?>">
-                                        <option value="present" <?php echo $current === 'present' ? 'selected' : ''; ?>>Present</option>
-                                        <option value="absent" <?php echo $current === 'absent' ? 'selected' : ''; ?>>Absent</option>
-                                        <option value="leave" <?php echo $current === 'leave' ? 'selected' : ''; ?>>Leave</option>
-                                    </select>
-                                    <span class="it-save-status ml-2 text-xs text-slate-500"></span>
-                                </td>
-                                <td class="p-4">
-                                    <span class="it-days-cell font-medium text-blue-300"><?php echo $days; ?> / <?php echo $total_attendance_days; ?></span>
-                                </td>
-                            </tr>
-                            <?php endforeach; ?>
+                        <tbody class="divide-y divide-slate-100">
+                            <?php if (empty($intern_list)): ?>
+                                <tr>
+                                    <td colspan="5" class="p-20 text-center">
+                                        <p class="text-sm font-bold text-slate-400">No intern data records found.</p>
+                                    </td>
+                                </tr>
+                            <?php else: ?>
+                                <?php foreach ($intern_list as $intern): 
+                                    $rid = (int)$intern['id'];
+                                    $today = $status_today[$rid] ?? 'absent';
+                                    $attended = $days_attended_by_reg[$rid] ?? 0;
+                                    $pct = $total_attendance_days > 0 ? round(($attended / $total_attendance_days) * 100) : 0;
+                                ?>
+                                <tr class="hover:bg-slate-50/50 transition-colors intern-row">
+                                    <td class="p-5">
+                                        <div class="flex items-center gap-3">
+                                            <div class="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center text-slate-400 font-bold text-xs overflow-hidden uppercase">
+                                                <?php if (!empty($intern['photo_path'])): ?>
+                                                    <img src="<?php echo htmlspecialchars($intern['photo_path']); ?>" alt="" class="w-full h-full object-cover">
+                                                <?php else: ?>
+                                                    <?php echo strtoupper(substr($intern['full_name'], 0, 1)); ?>
+                                                <?php endif; ?>
+                                            </div>
+                                            <div class="flex flex-col">
+                                                <span class="text-sm font-bold text-[#0a192f] uppercase tracking-tight intern-name"><?php echo htmlspecialchars($intern['full_name']); ?></span>
+                                                <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($intern['batch_code'] ?? 'GENERAL'); ?></span>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="p-5 text-center">
+                                        <span class="text-[10px] font-black text-blue-600 bg-blue-50 border border-blue-100 px-3 py-1 rounded-lg uppercase tracking-widest intern-batch">
+                                            CLUSTER #<?php echo (int)($intern['batch_number'] ?? 0); ?>
+                                        </span>
+                                    </td>
+                                    <td class="p-5 text-center">
+                                        <?php 
+                                            $stStyle = "bg-slate-50 text-slate-400 border-slate-100";
+                                            if ($today === 'present') $stStyle = "bg-emerald-50 text-emerald-600 border-emerald-100 font-black";
+                                            if ($today === 'leave') $stStyle = "bg-amber-50 text-amber-600 border-amber-100 font-black";
+                                        ?>
+                                        <span class="px-3 py-1 <?php echo $stStyle; ?> rounded-lg text-[9px] font-black uppercase tracking-widest border">
+                                            <?php echo strtoupper($today); ?>
+                                        </span>
+                                    </td>
+                                    <td class="p-5 text-center">
+                                        <div class="flex flex-col items-center gap-1.5">
+                                            <div class="w-24 h-1 bg-slate-100 rounded-full overflow-hidden">
+                                                <div class="h-full bg-blue-500 rounded-full" style="width: <?php echo min(100, $pct); ?>%"></div>
+                                            </div>
+                                            <span class="text-[9px] font-black text-slate-400 uppercase tracking-widest italic"><?php echo $attended; ?> / <?php echo $total_attendance_days; ?> CREDITS</span>
+                                        </div>
+                                    </td>
+                                    <td class="p-5 text-right">
+                                        <a href="it_intern_view.php?id=<?php echo $rid; ?>" class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-400 hover:text-blue-600 border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Diagnostic View</a>
+                                    </td>
+                                </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
                         </tbody>
                     </table>
                 </div>
-                <?php if (empty($intern_list)): ?>
-                <div class="p-8 text-center text-slate-500">No interns found.</div>
-                <?php endif; ?>
             </div>
+            <p class="text-center text-slate-400 text-[10px] font-black uppercase tracking-[0.3em] mt-12 mb-8 italic">End of Academic Internship Diagnostic Registry</p>
         </div>
     </main>
 
     <script>
-(function() {
-    var dateEl = document.getElementById('attendance-date');
-    var searchEl = document.getElementById('intern-search');
-    var rows = document.querySelectorAll('.it-intern-row');
-    var selectedDate = dateEl ? dateEl.value : '';
+    document.addEventListener('DOMContentLoaded', function() {
+        var dateInp = document.getElementById('attendance-date');
+        var searchInp = document.getElementById('intern-search');
+        var rows = document.querySelectorAll('.intern-row');
 
-    function applySearch() {
-        var q = (searchEl && searchEl.value) ? searchEl.value.trim().toLowerCase() : '';
-        rows.forEach(function(tr) {
-            var text = (tr.getAttribute('data-search') || '');
-            tr.style.display = (!q || text.indexOf(q) !== -1) ? '' : 'none';
-        });
-    }
-
-    if (dateEl) {
-        dateEl.addEventListener('change', function() {
-            selectedDate = dateEl.value;
-            if (selectedDate) {
-                window.location = 'it_interns_attendance.php?date=' + encodeURIComponent(selectedDate);
-            }
-        });
-    }
-    if (searchEl) {
-        searchEl.addEventListener('input', applySearch);
-    }
-
-    document.querySelectorAll('.it-status-select').forEach(function(sel) {
-        sel.addEventListener('change', function() {
-            var regId = sel.getAttribute('data-reg-id');
-            var status = sel.value;
-            var row = sel.closest('tr');
-            var statusSpan = row ? row.querySelector('.it-save-status') : null;
-            var daysCell = row ? row.querySelector('.it-days-cell') : null;
-            if (statusSpan) statusSpan.textContent = 'Saving…';
-            var form = new FormData();
-            form.append('registration_id', regId);
-            form.append('date', dateEl ? dateEl.value : '');
-            form.append('status', status);
-            fetch('save_it_intern_attendance.php', { method: 'POST', body: form, credentials: 'same-origin' })
-                .then(function(r) { return r.json(); })
-                .then(function(data) {
-                    if (statusSpan) statusSpan.textContent = data.ok ? 'Saved' : (data.message || 'Error');
-                    if (data.ok && data.days_attended !== undefined && daysCell) {
-                        daysCell.textContent = data.days_attended + ' / ' + (data.total_days || 24);
-                    }
-                    if (statusSpan) {
-                        setTimeout(function() { statusSpan.textContent = ''; }, 2000);
-                    }
-                })
-                .catch(function() {
-                    if (statusSpan) statusSpan.textContent = 'Failed';
-                    setTimeout(function() { statusSpan.textContent = ''; }, 2000);
-                });
-        });
-    });
-})();
-    </script>
-
-    <!-- Mobile Sidebar Toggle Script -->
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
-            var mobileSidebar = document.getElementById('mobile-sidebar');
-            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
-            
-            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
-                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
-                function toggleSidebar() {
-                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
-                    if (isClosed) {
-                        mobileSidebar.classList.remove('-translate-x-full');
-                        sidebarBackdrop.classList.remove('hidden');
-                    } else {
-                        mobileSidebar.classList.add('-translate-x-full');
-                        sidebarBackdrop.classList.add('hidden');
-                    }
+        if (dateInp) {
+            dateInp.addEventListener('change', function() {
+                var d = this.value;
+                if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
+                    window.location.href = 'it_interns_attendance.php?date=' + d;
                 }
-                
-                mobileMenuBtn.addEventListener('click', toggleSidebar);
-                sidebarBackdrop.addEventListener('click', toggleSidebar);
-            }
-        });
-    </script>
+            });
+        }
 
+        if (searchInp) {
+            searchInp.addEventListener('input', function() {
+                var q = this.value.toLowerCase().trim();
+                rows.forEach(function(r) {
+                    var name = r.querySelector('.intern-name').textContent.toLowerCase();
+                    var batch = r.querySelector('.intern-batch').textContent.toLowerCase();
+                    if (name.includes(q) || batch.includes(q)) {
+                        r.style.display = '';
+                    } else {
+                        r.style.display = 'none';
+                    }
+                });
+            });
+        }
+    });
+    </script>
 </body>
 </html>
-

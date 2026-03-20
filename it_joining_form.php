@@ -57,25 +57,6 @@ $conn->query("CREATE TABLE IF NOT EXISTS joining_form_submissions (
   hr_signature_date DATE NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 )");
-$cr_dept = $conn->query("SHOW COLUMNS FROM joining_form_submissions LIKE 'department'");
-if ($cr_dept && $cr_dept->num_rows === 0) {
-    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN department VARCHAR(100) NULL AFTER employment_type");
-}
-$cr_join = $conn->query("SHOW COLUMNS FROM joining_form_submissions LIKE 'joining_date'");
-if ($cr_join && $cr_join->num_rows === 0) {
-    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN joining_date DATE NULL AFTER id");
-}
-$cr_pin = $conn->query("SHOW COLUMNS FROM joining_form_submissions LIKE 'permanent_postal_code'");
-if ($cr_pin && $cr_pin->num_rows === 0) {
-    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN permanent_postal_code VARCHAR(20) NULL AFTER permanent_address_line2");
-    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN permanent_city VARCHAR(100) NULL AFTER permanent_postal_code");
-    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN permanent_state VARCHAR(100) NULL AFTER permanent_city");
-    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN permanent_country VARCHAR(100) NULL AFTER permanent_state");
-    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN present_postal_code VARCHAR(20) NULL AFTER present_address_line2");
-    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN present_city VARCHAR(100) NULL AFTER present_postal_code");
-    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN present_state VARCHAR(100) NULL AFTER present_city");
-    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN present_country VARCHAR(100) NULL AFTER present_state");
-}
 
 $success_msg = '';
 $error_msg = '';
@@ -100,21 +81,14 @@ if ($sr && $sr->num_rows > 0) {
     }
 }
 
-$submissions = [];
-$res = $conn->query("SELECT id, joining_date, full_name, dob, gender, contact_number, email, position_job_title, employment_type, department, created_at FROM joining_form_submissions ORDER BY created_at DESC");
-if ($res && $res->num_rows > 0) {
-    while ($row = $res->fetch_assoc()) $submissions[] = $row;
-}
+$submissions_list = $conn->query("SELECT id, full_name, joining_date, position_job_title, department, created_at FROM joining_form_submissions ORDER BY created_at DESC");
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="CSS Platform">
-    <title>Joining Form – IT Control</title>
+    <title>Joining Form Control - IT Admin | I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
@@ -122,141 +96,134 @@ if ($res && $res->num_rows > 0) {
         ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        * { -webkit-tap-highlight-color: transparent; }
+        @keyframes slide-up { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .animate-in { animation: slide-up 0.4s ease-out forwards; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-    <?php $it_nav_active = 'joining_form'; $it_on_dashboard = false; require_once __DIR__ . '/includes/it_sidebar.php'; ?>
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
-    <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-[#f4f7fb] border-b border-white/50 px-6 py-4 flex-shrink-0">
-            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                </svg>
-            </button>
-            <h1 class="text-2xl font-bold text-[#0a192f]">Joining Form</h1>
-            <p class="text-slate-500 text-sm mt-1">Control which sections appear on the Joining Information Form and view all submissions.</p>
+    <?php $it_nav_active = 'joining_form'; include __DIR__ . '/includes/it_sidebar.php'; ?>
+
+    <main class="flex-1 flex flex-col overflow-hidden">
+        <header class="bg-transparent z-10 relative p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="flex items-center">
+                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                    </svg>
+                </button>
+                <div>
+                    <h1 class="text-2xl font-black text-[#0a192f]">Joining Form Hub</h1>
+                    <p class="text-slate-500 text-sm mt-1">Managed onboarding schemas and candidate submissions.</p>
+                </div>
+            </div>
+            <a href="it_dashboard.php" class="px-5 py-2.5 bg-white/80 hover:bg-white text-slate-600 border border-slate-200 rounded-xl font-bold text-xs shadow-sm transition-all flex items-center gap-2">
+                &larr; Dashboard
+            </a>
         </header>
 
-        <div class="flex-1 overflow-y-auto p-6">
+        <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
             <?php if ($success_msg): ?>
-                <div class="mb-4 p-4 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl"><?php echo htmlspecialchars($success_msg); ?></div>
-            <?php endif; ?>
-            <?php if ($error_msg): ?>
-                <div class="mb-4 p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl"><?php echo htmlspecialchars($error_msg); ?></div>
-            <?php endif; ?>
-            <div class="mb-8 bg-white rounded-2xl border border-slate-100 p-6 shadow-sm">
-                <h2 class="text-lg font-black text-slate-800 border-b border-slate-100 pb-2 mb-4">Form section visibility</h2>
-                <p class="text-slate-500 text-sm mb-4">When a section is unchecked and saved, it will be hidden on the Joining Information Form. Section 1 = Personal Details + Employment. Section 2 = Documents, Bank Details, Declaration.</p>
-                <form method="post">
-                    <input type="hidden" name="save_sections" value="1">
-                    <div class="flex flex-wrap gap-6 mb-4">
-                        <label class="flex items-center gap-2 cursor-pointer text-slate-600 font-medium">
-                            <input type="checkbox" name="section_1_enabled" value="1" class="w-4 h-4 rounded text-blue-500" <?php echo $section_1_enabled ? 'checked' : ''; ?>>
-                            <span>Show Section 1 (Personal Details &amp; Employment)</span>
-                        </label>
-                        <label class="flex items-center gap-2 cursor-pointer text-slate-600 font-medium">
-                            <input type="checkbox" name="section_2_enabled" value="1" class="w-4 h-4 rounded text-blue-500" <?php echo $section_2_enabled ? 'checked' : ''; ?>>
-                            <span>Show Section 2 (Documents, Bank, Declaration)</span>
-                        </label>
-                    </div>
-                    <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition shadow-sm">Save visibility</button>
-                </form>
-                <p class="mt-4 text-slate-500 text-sm">
-                    <a href="joining_information_form.php" target="_blank" class="text-blue-600 hover:underline">Open Joining Information Form →</a>
-                </p>
-            </div>
-
-            <div class="bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm">
-                <div class="p-4 border-b border-slate-100 flex items-center justify-between">
-                    <h2 class="text-lg font-black text-slate-800">Joining form registrations</h2>
-                    <span class="text-slate-400 text-sm font-medium"><?php echo count($submissions); ?> submission(s)</span>
+                <div class="mb-6 p-4 bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 rounded-2xl text-sm font-bold animate-in">
+                    <?php echo htmlspecialchars($success_msg); ?>
                 </div>
-                <div class="overflow-x-auto max-h-[60vh] overflow-y-auto">
-                    <table class="w-full text-left text-sm">
-                        <thead class="bg-slate-50 text-slate-500 uppercase tracking-wider sticky top-0 border-b border-slate-100">
-                            <tr>
-                                <th class="p-3 font-semibold">Sl.no</th>
-                                <th class="p-3 font-semibold">Name</th>
-                                <th class="p-3 font-semibold">Email</th>
-                                <th class="p-3 font-semibold">Contact</th>
-                                <th class="p-3 font-semibold">Position</th>
-                                <th class="p-3 font-semibold">Employment type</th>
-                                <th class="p-3 font-semibold">Department</th>
-                                <th class="p-3 font-semibold">Joining date</th>
-                                <th class="p-3 font-semibold">Submitted at</th>
-                                <th class="p-3 font-semibold text-right">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100">
-                            <?php foreach ($submissions as $idx => $s): ?>
-                            <tr class="hover:bg-slate-50">
-                                <td class="p-3 text-slate-500"><?php echo (int)($idx + 1); ?></td>
-                                <td class="p-3 font-semibold text-slate-800"><?php echo htmlspecialchars($s['full_name']); ?></td>
-                                <td class="p-3 text-slate-500"><?php echo htmlspecialchars($s['email'] ?? '—'); ?></td>
-                                <td class="p-3 text-slate-500"><?php echo htmlspecialchars($s['contact_number'] ?? '—'); ?></td>
-                                <td class="p-3 text-slate-500"><?php echo htmlspecialchars($s['position_job_title'] ?? '—'); ?></td>
-                                <td class="p-3 text-slate-500"><?php echo htmlspecialchars($s['employment_type'] ?? '—'); ?></td>
-                                <td class="p-3 text-slate-500"><?php echo htmlspecialchars($s['department'] ?? '—'); ?></td>
-                                <td class="p-3 text-slate-500"><?php
-                                    $jd = $s['joining_date'] ?? '';
-                                    if ($jd !== '' && $jd !== null && $jd !== '0000-00-00') {
-                                        $ts = strtotime($jd);
-                                        echo $ts ? date('M j, Y', $ts) : htmlspecialchars($jd);
-                                    } else {
-                                        // Fallback: show submission date when joining date was not recorded (old submissions)
-                                        $created = $s['created_at'] ?? null;
-                                        if ($created) {
-                                            $t = strtotime($created);
-                                            echo $t ? date('M j, Y', $t) . ' <span class="text-slate-500 text-xs">(submitted)</span>' : '—';
-                                        } else {
-                                            echo '—';
-                                        }
-                                    }
-                                ?></td>
-                                <td class="p-3 text-slate-500"><?php echo date('M j, Y g:i A', strtotime($s['created_at'])); ?></td>
-                                <td class="p-3 text-right">
-                                    <a href="it_joining_form_view.php?id=<?php echo (int)$s['id']; ?>" class="text-blue-400 hover:underline">View</a>
-                                </td>
-                            </tr>
-                            <?php endforeach; ?>
-                            <?php if (empty($submissions)): ?>
-                            <tr><td colspan="10" class="p-8 text-center text-slate-500">No joining form submissions yet.</td></tr>
-                            <?php endif; ?>
-                        </tbody>
-                    </table>
+            <?php endif; ?>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <!-- Visibility Control (Left) -->
+                <div class="lg:col-span-4 space-y-6">
+                    <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl p-8 shadow-xl shadow-slate-200/50 animate-in">
+                        <h2 class="text-lg font-black text-[#0a192f] mb-4">Form Calibration</h2>
+                        <p class="text-slate-500 text-xs font-bold uppercase tracking-widest mb-6 leading-relaxed">Toggle visible sections on the public-facing joining gateway.</p>
+                        
+                        <form method="POST" class="space-y-6">
+                            <input type="hidden" name="save_sections" value="1">
+                            
+                            <label class="flex items-center justify-between p-4 bg-slate-50 border border-slate-100 rounded-2xl cursor-pointer hover:bg-white transition-all group">
+                                <span class="text-sm font-bold text-slate-700 group-hover:text-[#0a192f]">Section 1: Global Identity</span>
+                                <input type="checkbox" name="section_1_enabled" class="w-5 h-5 rounded-lg border-slate-300 text-blue-600 focus:ring-blue-500/20" <?php echo $section_1_enabled ? 'checked' : ''; ?>>
+                            </label>
+                            
+                            <label class="flex items-center justify-between p-4 bg-slate-50 border border-slate-100 rounded-2xl cursor-pointer hover:bg-white transition-all group">
+                                <span class="text-sm font-bold text-slate-700 group-hover:text-[#0a192f]">Section 2: Banking & Payroll</span>
+                                <input type="checkbox" name="section_2_enabled" class="w-5 h-5 rounded-lg border-slate-300 text-blue-600 focus:ring-blue-500/20" <?php echo $section_2_enabled ? 'checked' : ''; ?>>
+                            </label>
+
+                            <button type="submit" class="w-full px-6 py-4 bg-[#0a192f] hover:bg-slate-800 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-slate-200 transition-all active:scale-95">Update Schema</button>
+                        </form>
+                    </div>
+
+                    <div class="bg-blue-600 rounded-3xl p-8 text-white shadow-xl shadow-blue-200/50 animate-in" style="animation-delay: 0.1s">
+                        <div class="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center text-xl mb-4">🔗</div>
+                        <h3 class="font-black text-sm uppercase tracking-widest mb-2">Public Gateway</h3>
+                        <p class="text-xs text-blue-100 leading-relaxed mb-6 font-bold">Candidates can access the self-service joining form via the public portal link.</p>
+                        <a href="joining_form.html" target="_blank" class="inline-block px-5 py-2.5 bg-white text-blue-600 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all hover:bg-blue-50">View Gateway &rarr;</a>
+                    </div>
+                </div>
+
+                <!-- Submissions Table (Right) -->
+                <div class="lg:col-span-8 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in" style="animation-delay: 0.2s">
+                    <div class="p-8 border-b border-slate-100">
+                        <h2 class="text-lg font-black text-[#0a192f]">Registry Submissions</h2>
+                        <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">Full-service lifecycle logs • Managed entries</p>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead>
+                                <tr class="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                    <th class="p-5">Candidate Manifest</th>
+                                    <th class="p-5">Unit / Division</th>
+                                    <th class="p-5 text-center">Dispatch Stamp</th>
+                                    <th class="p-5 text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <?php if ($submissions_list && $submissions_list->num_rows > 0): ?>
+                                    <?php while ($row = $submissions_list->fetch_assoc()): ?>
+                                        <tr class="hover:bg-slate-50/50 transition-colors">
+                                            <td class="p-5">
+                                                <div class="flex flex-col">
+                                                    <span class="text-sm font-black text-[#0a192f]"><?php echo htmlspecialchars($row['full_name']); ?></span>
+                                                    <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($row['position_job_title'] ?? 'N/A'); ?></span>
+                                                </div>
+                                            </td>
+                                            <td class="p-5">
+                                                <span class="px-3 py-1 bg-white border border-slate-100 rounded-lg text-[9px] font-black uppercase tracking-widest text-slate-500">
+                                                    <?php echo htmlspecialchars($row['department'] ?: 'SYSTEMS'); ?>
+                                                </span>
+                                            </td>
+                                            <td class="p-5 text-center">
+                                                <div class="flex flex-col items-center">
+                                                    <span class="text-xs font-bold text-slate-600"><?php echo date('M j, Y', strtotime($row['created_at'])); ?></span>
+                                                    <span class="text-[9px] text-slate-400 font-bold mt-0.5">Joined: <?php echo $row['joining_date'] ? date('M j', strtotime($row['joining_date'])) : 'Pending'; ?></span>
+                                                </div>
+                                            </td>
+                                            <td class="p-5 text-right">
+                                                <a href="joining_form_view_print.php?id=<?php echo $row['id']; ?>" target="_blank" class="px-4 py-2 bg-white hover:bg-blue-50 text-blue-600 border border-slate-200 hover:border-blue-100 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-sm">Audit View</a>
+                                            </td>
+                                        </tr>
+                                    <?php endwhile; ?>
+                                <?php else: ?>
+                                    <tr>
+                                        <td colspan="4" class="p-20 text-center">
+                                            <div class="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center mx-auto mb-4 text-slate-200 border border-slate-100">
+                                                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                                            </div>
+                                            <p class="text-sm font-bold text-slate-400">Registry is currently empty.</p>
+                                        </td>
+                                    </tr>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>
     </main>
-
-    <!-- Mobile Sidebar Toggle Script -->
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
-            var mobileSidebar = document.getElementById('mobile-sidebar');
-            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
-            
-            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
-                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
-                function toggleSidebar() {
-                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
-                    if (isClosed) {
-                        mobileSidebar.classList.remove('-translate-x-full');
-                        sidebarBackdrop.classList.remove('hidden');
-                    } else {
-                        mobileSidebar.classList.add('-translate-x-full');
-                        sidebarBackdrop.classList.add('hidden');
-                    }
-                }
-                
-                mobileMenuBtn.addEventListener('click', toggleSidebar);
-                sidebarBackdrop.addEventListener('click', toggleSidebar);
-            }
-        });
-    </script>
-
 </body>
 </html>
 <?php $conn->close(); ?>
-

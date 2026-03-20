@@ -339,17 +339,32 @@ $it_on_dashboard = true;
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-    <?php require_once __DIR__ . '/includes/it_sidebar.php'; ?>
+    <?php 
+    $it_on_dashboard = true;
+    $it_nav_active = 'user_access';
+    if ($tab_param === 'packages') $it_nav_active = 'master_data';
+    if ($tab_param === 'logs') $it_nav_active = 'system_logs';
+    include __DIR__ . '/includes/it_sidebar.php'; 
+    ?>
 
-    <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-transparent z-10 relative px-6 py-4 flex-shrink-0">
-            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                </svg>
-            </button>
-            <h1 class="text-2xl font-bold text-[#0a192f]">IT Dashboard</h1>
-            <p class="text-slate-500 text-sm mt-1">User onboarding, permissions, system logs, and master data.</p>
+    <main class="flex-1 flex flex-col overflow-hidden">
+        <header class="bg-transparent z-10 relative p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="flex items-center">
+                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                    </svg>
+                </button>
+                <div>
+                    <h1 class="text-2xl font-black text-[#0a192f]">Systems Hub</h1>
+                    <p class="text-slate-500 text-sm mt-1">Lifecycle distribution, permissions, and infrastructure metrics.</p>
+                </div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <button type="button" data-tab="users" class="it-tab px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest transition-all <?php echo $tab_param === 'users' ? 'bg-[#0a192f] text-white shadow-lg shadow-slate-200' : 'bg-white/80 text-slate-500 hover:bg-white border border-slate-100'; ?>">Security</button>
+                <button type="button" data-tab="packages" class="it-tab px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest transition-all <?php echo $tab_param === 'packages' ? 'bg-[#0a192f] text-white shadow-lg shadow-slate-200' : 'bg-white/80 text-slate-500 hover:bg-white border border-slate-100'; ?>">Master Data</button>
+                <button type="button" data-tab="logs" class="it-tab px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest transition-all <?php echo $tab_param === 'logs' ? 'bg-[#0a192f] text-white shadow-lg shadow-slate-200' : 'bg-white/80 text-slate-500 hover:bg-white border border-slate-100'; ?>">Diagnostic Logs</button>
+            </div>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6">
@@ -709,31 +724,7 @@ $it_on_dashboard = true;
     </script>
 <?php require_once __DIR__ . '/includes/sop_button.php'; ?>
 
-    <!-- Mobile Sidebar Toggle Script -->
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
-            var mobileSidebar = document.getElementById('mobile-sidebar');
-            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
-            
-            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
-                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
-                function toggleSidebar() {
-                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
-                    if (isClosed) {
-                        mobileSidebar.classList.remove('-translate-x-full');
-                        sidebarBackdrop.classList.remove('hidden');
-                    } else {
-                        mobileSidebar.classList.add('-translate-x-full');
-                        sidebarBackdrop.classList.add('hidden');
-                    }
-                }
-                
-                mobileMenuBtn.addEventListener('click', toggleSidebar);
-                sidebarBackdrop.addEventListener('click', toggleSidebar);
-            }
-        });
-    </script>
+
 
 </body>
 </html>
