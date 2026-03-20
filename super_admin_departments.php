@@ -226,25 +226,47 @@ $conn->close();
 
     <!-- Mobile Sidebar Backdrop -->
     <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" >
-        <div class="p-6 border-b border-white/50">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-purple-500 text-2xl">⚡</span> Super Admin
-            </div>
-            <p class="text-xs text-slate-500 mt-2">Centre for Sports Science</p>
+    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
+        <div class="p-6 border-b border-slate-100">
+            <p class="text-xs text-slate-400 font-bold uppercase tracking-widest">Super Admin</p>
+            <p class="text-slate-700 font-black text-sm mt-1">Centre for Sports Science</p>
         </div>
-        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="super_admin_dashboard.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏠 Dashboard</a>
-            <a href="my_profile.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">👤 My Profile</a>
-            <a href="central_scheduler.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📅 Live Calendar</a>
-            <a href="super_admin_interns.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🎓 Interns</a>
-            <a href="super_admin_departments.php" class="block px-4 py-3 bg-purple-600/20 border border-purple-500/50 text-purple-400 rounded-lg font-medium transition">📁 Departments</a>
-            <a href="super_admin_coach_colleges.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏫 Coach/Colleges</a>
-            <a href="super_admin_branches.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏢 Branches</a>
-            <a href="super_admin_revenue.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">💰 Revenue</a>
+        <nav class="p-4 space-y-1 flex-1 min-h-0 overflow-y-auto">
+            <a href="super_admin_dashboard.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                Dashboard
+            </a>
+            <a href="my_profile.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                My Profile
+            </a>
+            <a href="central_scheduler.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                Live Calendar
+            </a>
+            <a href="super_admin_interns.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z"/></svg>
+                Interns
+            </a>
+            <a href="super_admin_departments.php" class="flex items-center gap-3 px-4 py-3 bg-blue-50 text-blue-600 border border-blue-100 font-black rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                Departments
+            </a>
+            <a href="super_admin_coach_colleges.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z"/></svg>
+                Coach/Colleges
+            </a>
+            <a href="super_admin_branches.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                Branches
+            </a>
+            <a href="super_admin_revenue.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                Revenue
+            </a>
         </nav>
-        <div class="p-4 border-t border-white/50">
-            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+        <div class="p-4 border-t border-slate-100">
+            <a href="login.html" class="flex items-center justify-center gap-2 w-full text-center px-4 py-2.5 bg-red-50 text-red-500 hover:bg-red-500 hover:text-white border border-red-200 rounded-xl transition font-bold text-sm">Logout</a>
         </div>
     </aside>
 
@@ -275,16 +297,16 @@ $conn->close();
             <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6 mb-6">
                 <div class="flex items-center gap-2 mb-1">
                     <span class="flex items-center justify-center w-8 h-8 rounded-full bg-purple-600/30 text-purple-400 text-sm font-bold">1</span>
-                    <h2 class="text-lg font-bold text-white">Create Department</h2>
+                    <h2 class="text-lg font-bold text-slate-800">Create Department</h2>
                 </div>
                 <p class="text-slate-500 text-sm mb-4 ml-10">Add a new department. You must then assign an HOD/Consultant for that department; after that you can add Specialists.</p>
                 <form method="post" class="flex flex-wrap items-end gap-4 ml-10">
                     <input type="hidden" name="add_department" value="1">
                     <div class="flex-1 min-w-[200px]">
                         <label class="block text-sm text-slate-500 mb-1">Department name</label>
-                        <input type="text" name="department_name" required maxlength="100" placeholder="e.g. Physiotherapy" class="w-full bg-gray-900 border border-slate-200 rounded-lg px-4 py-2 text-white focus:border-purple-500 outline-none">
+                        <input type="text" name="department_name" required maxlength="100" placeholder="e.g. Physiotherapy" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2 text-slate-700 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none">
                     </div>
-                    <button type="submit" class="bg-purple-600 hover:bg-purple-500 text-[#0a192f] font-medium px-5 py-2 rounded-lg transition">Create Department</button>
+                    <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-medium px-5 py-2 rounded-xl transition">Create Department</button>
                 </form>
             </div>
 
@@ -304,7 +326,7 @@ $conn->close();
                 ?>
                 <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden">
                     <div class="p-4 flex justify-between items-center border-b border-white/50/70">
-                        <h3 class="text-lg font-bold text-white"><?php echo htmlspecialchars($dept['name']); ?></h3>
+                        <h3 class="text-lg font-bold text-slate-800"><?php echo htmlspecialchars($dept['name']); ?></h3>
                         <?php if (!$is_it_support_dept): ?>
                         <form method="post" class="inline" onsubmit="return confirm('Remove this department? HOD and Specialists will be unlinked.');">
                             <input type="hidden" name="delete_department" value="<?php echo $did; ?>">
@@ -325,7 +347,7 @@ $conn->close();
                             <?php else: ?>
                             <ul class="space-y-2">
                                 <?php foreach ($it_support_users as $u): ?>
-                                <li class="flex items-center justify-between p-3 bg-gray-900/50 rounded-lg border border-white/50 text-sm">
+                                <li class="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-100 text-sm">
                                     <span class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($u['username']); ?></span>
                                     <span class="text-slate-500 text-xs"><?php echo !empty($u['created_at']) ? date('M j, Y', strtotime($u['created_at'])) : ''; ?></span>
                                     <form method="post" class="inline" onsubmit="return confirm('Remove this IT Support user?');">
@@ -345,7 +367,7 @@ $conn->close();
                                 <h4 class="text-sm font-semibold text-[#0a192f] uppercase tracking-wider">HOD / Consultant <span class="text-amber-400 font-normal normal-case">(required)</span></h4>
                             </div>
                             <?php if ($hod): ?>
-                            <div class="flex flex-wrap items-center justify-between gap-2 p-3 bg-gray-900/50 rounded-lg border border-white/50">
+                            <div class="flex flex-wrap items-center justify-between gap-2 p-3 bg-slate-50 rounded-xl border border-slate-100">
                                 <span class="text-green-400 font-medium"><?php echo htmlspecialchars($hod['username']); ?></span>
                                 <span class="text-xs text-slate-500">Logs in as Specialist</span>
                                 <form method="post" class="inline" onsubmit="return confirm('Remove this HOD?');">
@@ -376,8 +398,8 @@ $conn->close();
                             <?php if (!empty($specialists)): ?>
                             <ul class="space-y-2 mb-3">
                                 <?php foreach ($specialists as $s): ?>
-                                <li class="flex items-center justify-between p-2 bg-gray-900/50 rounded-lg text-sm border border-white/50">
-                                    <span class="text-white"><?php echo htmlspecialchars($s['username']); ?></span>
+                                <li class="flex items-center justify-between p-2 bg-slate-50 rounded-xl text-sm border border-slate-100">
+                                    <span class="text-slate-700"><?php echo htmlspecialchars($s['username']); ?></span>
                                     <form method="post" class="inline" onsubmit="return confirm('Remove this Specialist?');">
                                         <input type="hidden" name="delete_dept_user_id" value="<?php echo (int)$s['id']; ?>">
                                         <button type="submit" class="text-red-400 hover:text-red-300 text-xs">Remove</button>

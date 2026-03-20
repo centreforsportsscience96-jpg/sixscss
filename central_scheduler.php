@@ -61,7 +61,6 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
- relative
     <!-- Sidebar -->
     <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm flex flex-col flex-shrink-0 z-20 hidden md:flex">
         <div class="p-6 border-b border-white/50">
@@ -388,6 +387,8 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
             modalGroup = events || [];
             var body = document.getElementById('moreModalBody');
             if (!body) return;
+            var modal = document.getElementById('moreModal');
+            if (!modal) return;
             body.innerHTML = '';
             modalGroup.forEach(function(ev) {
                 var div = document.createElement('div');
@@ -409,14 +410,16 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                 };
                 body.appendChild(div);
             });
-            document.getElementById('moreModal').classList.remove('hidden');
-            document.getElementById('moreModal').style.display = 'flex';
+            modal.classList.remove('hidden');
+            modal.style.display = 'flex';
         }
 
         function closeMoreModal() {
             modalGroup = [];
-            document.getElementById('moreModal').classList.add('hidden');
-            document.getElementById('moreModal').style.display = 'none';
+            var modal = document.getElementById('moreModal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.style.display = 'none';
         }
 
         function renderCustomWeekGrid(events) {
@@ -533,17 +536,25 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
         function showCustomWeekView() {
             var wrap = document.getElementById('customWeekWrap');
             var cal = document.getElementById('calendar');
+            if (!wrap) return; // Custom-week markup isn't present in this template build.
             if (wrap) wrap.classList.remove('hidden');
             if (cal) cal.style.display = 'none';
             if (calendar) currentWeekStart = new Date(calendar.getDate());
             var range = getWeekRange(currentWeekStart);
-            document.getElementById('customWeekTitle').textContent = range.start.toLocaleDateString('en-US', { month: 'short' }) + ' ' + range.start.getDate() + ' – ' + range.end.getDate() + ', ' + range.start.getFullYear();
-            fetchAndRenderCustomWeek();
+            var titleEl = document.getElementById('customWeekTitle');
+            if (titleEl) {
+                titleEl.textContent = range.start.toLocaleDateString('en-US', { month: 'short' }) + ' ' + range.start.getDate() + ' – ' + range.end.getDate() + ', ' + range.start.getFullYear();
+            }
+            // Only attempt rendering if the required containers exist.
+            if (document.getElementById('customWeekTimeGutter') && document.getElementById('customWeekDayCols')) {
+                fetchAndRenderCustomWeek();
+            }
         }
 
         function hideCustomWeekView() {
             var wrap = document.getElementById('customWeekWrap');
             var cal = document.getElementById('calendar');
+            if (!wrap) return;
             if (wrap) wrap.classList.add('hidden');
             if (cal) cal.style.display = '';
         }
@@ -949,34 +960,50 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                 }
             });
 
-            document.getElementById('customWeekPrev').addEventListener('click', function() {
+            var customWeekPrev = document.getElementById('customWeekPrev');
+            if (customWeekPrev) customWeekPrev.addEventListener('click', function() {
                 if (!currentWeekStart) return;
                 currentWeekStart.setDate(currentWeekStart.getDate() - 7);
                 currentWeekStart = new Date(currentWeekStart);
                 if (calendar) calendar.gotoDate(currentWeekStart);
                 var range = getWeekRange(currentWeekStart);
-                document.getElementById('customWeekTitle').textContent = range.start.toLocaleDateString('en-US', { month: 'short' }) + ' ' + range.start.getDate() + ' – ' + range.end.getDate() + ', ' + range.start.getFullYear();
+                var titleEl = document.getElementById('customWeekTitle');
+                if (titleEl) {
+                    titleEl.textContent = range.start.toLocaleDateString('en-US', { month: 'short' }) + ' ' + range.start.getDate() + ' – ' + range.end.getDate() + ', ' + range.start.getFullYear();
+                }
                 fetchAndRenderCustomWeek();
             });
-            document.getElementById('customWeekNext').addEventListener('click', function() {
+
+            var customWeekNext = document.getElementById('customWeekNext');
+            if (customWeekNext) customWeekNext.addEventListener('click', function() {
                 if (!currentWeekStart) return;
                 currentWeekStart.setDate(currentWeekStart.getDate() + 7);
                 currentWeekStart = new Date(currentWeekStart);
                 if (calendar) calendar.gotoDate(currentWeekStart);
                 var range = getWeekRange(currentWeekStart);
-                document.getElementById('customWeekTitle').textContent = range.start.toLocaleDateString('en-US', { month: 'short' }) + ' ' + range.start.getDate() + ' – ' + range.end.getDate() + ', ' + range.start.getFullYear();
-                fetchAndRenderCustomWeek();
-            });
-            document.getElementById('customWeekToday').addEventListener('click', function() {
-                currentWeekStart = new Date();
-                if (calendar) calendar.today();
-                var range = getWeekRange(currentWeekStart);
-                document.getElementById('customWeekTitle').textContent = range.start.toLocaleDateString('en-US', { month: 'short' }) + ' ' + range.start.getDate() + ' – ' + range.end.getDate() + ', ' + range.start.getFullYear();
+                var titleEl = document.getElementById('customWeekTitle');
+                if (titleEl) {
+                    titleEl.textContent = range.start.toLocaleDateString('en-US', { month: 'short' }) + ' ' + range.start.getDate() + ' – ' + range.end.getDate() + ', ' + range.start.getFullYear();
+                }
                 fetchAndRenderCustomWeek();
             });
 
-            document.getElementById('moreModalClose').addEventListener('click', closeMoreModal);
-            document.getElementById('moreModalBackdrop').addEventListener('click', closeMoreModal);
+            var customWeekToday = document.getElementById('customWeekToday');
+            if (customWeekToday) customWeekToday.addEventListener('click', function() {
+                currentWeekStart = new Date();
+                if (calendar) calendar.today();
+                var range = getWeekRange(currentWeekStart);
+                var titleEl = document.getElementById('customWeekTitle');
+                if (titleEl) {
+                    titleEl.textContent = range.start.toLocaleDateString('en-US', { month: 'short' }) + ' ' + range.start.getDate() + ' – ' + range.end.getDate() + ', ' + range.start.getFullYear();
+                }
+                fetchAndRenderCustomWeek();
+            });
+
+            var moreModalClose = document.getElementById('moreModalClose');
+            if (moreModalClose) moreModalClose.addEventListener('click', closeMoreModal);
+            var moreModalBackdrop = document.getElementById('moreModalBackdrop');
+            if (moreModalBackdrop) moreModalBackdrop.addEventListener('click', closeMoreModal);
         });
 
     })();
