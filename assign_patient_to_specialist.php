@@ -87,6 +87,19 @@ if (preg_match('/^(\d{1,2}):(\d{2})/', $appointment_time, $m)) {
     $appointment_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
 }
 
+// Apply the slot-close rule at HOD session assignment stage.
+$session_ts = strtotime($appointment_date . ' ' . $appointment_time);
+if (!$session_ts) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Invalid appointment date/time']);
+    exit;
+}
+if (($session_ts - time()) < (20 * 60)) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Session time is closed. Please assign at least 20 minutes before start time.']);
+    exit;
+}
+
 $upd = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ?, allotted_department_id = NULL, referred_to_department_id = NULL WHERE id = ?");
 $upd->bind_param("issi", $staff_id, $appointment_date, $appointment_time, $registration_id);
 $done = $upd->execute() && $upd->affected_rows > 0;

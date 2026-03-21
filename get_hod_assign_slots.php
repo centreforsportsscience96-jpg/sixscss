@@ -77,7 +77,8 @@ if (($att_row['start_type'] ?? '') !== 'in_office') {
     exit;
 }
 
-// When date is today, only show slots that start after current time (use client time if provided)
+// When date is today, enforce X-20-1 rule:
+// only show slots that start at least 20 minutes from now.
 $today = date('Y-m-d');
 $is_today = ($date === $today);
 $client_now = trim($_GET['now'] ?? '');
@@ -85,6 +86,11 @@ if ($client_now !== '' && preg_match('/^(\d{1,2}):(\d{2})$/', $client_now, $nm))
     $client_now = sprintf('%02d:%02d', (int)$nm[1], (int)$nm[2]);
 }
 $now_hm = $is_today ? ($client_now !== '' ? $client_now : date('H:i')) : null;
+$cutoff_minutes = null;
+if ($is_today && $now_hm !== null && preg_match('/^(\d{2}):(\d{2})$/', $now_hm, $nm2)) {
+    $now_total = ((int)$nm2[1] * 60) + (int)$nm2[2];
+    $cutoff_minutes = $now_total + 20;
+}
 
 // Department slot rules: Strength & Conditioning = 1hr + 5min; others = 30min + 5min. 9:00–19:00
 $dept = $conn->query("SELECT name FROM departments WHERE id = " . $department_id . " LIMIT 1");
@@ -100,7 +106,7 @@ while ($t + $slot_duration_min <= $end) {
     $h1 = floor($t / 60);
     $m1 = $t % 60;
     $slot_start = sprintf('%02d:%02d', $h1, $m1);
-    if ($is_today && $now_hm !== null && $slot_start <= $now_hm) {
+    if ($is_today && $cutoff_minutes !== null && $t < $cutoff_minutes) {
         $t += $slot_duration_min + $break_min;
         continue;
     }

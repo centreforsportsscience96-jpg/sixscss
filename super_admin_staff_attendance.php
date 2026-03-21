@@ -43,7 +43,9 @@ $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
     UNIQUE KEY uk_holiday_date (holiday_date)
 )");
 
-$date_filter = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date']) ? $_GET['date'] : date('Y-m-d');
+$date_filter = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['date'])
+    ? (string)$_GET['date']
+    : date('Y-m-d');
 $isSunday = date('w', strtotime($date_filter)) === '0';
 $isHoliday = false;
 
@@ -69,7 +71,7 @@ $sql = "SELECT u.id AS user_id, u.role, COALESCE(u.full_name, u.username) AS sta
 
 $stmt = $conn->prepare($sql);
 if ($stmt) {
-    $stmt->bind_param("s", $date_filter);
+    $stmt->bind_param('s', $date_filter);
     $stmt->execute();
     $res = $stmt->get_result();
     
@@ -97,7 +99,29 @@ if ($stmt) {
         if (!$isHoliday && $isSunday && $rawStatus === 'Absent') $rawStatus = 'Sunday';
         
         $row['status'] = $rawStatus;
-        $list[] = $row;
+
+        // For Holiday/Sunday, hide timestamps.
+        if ($rawStatus === 'Holiday' || $rawStatus === 'Sunday') {
+            $row['start_ts'] = null;
+            $row['end_ts'] = null;
+        }
+
+        // For the visible table we keep the role labels as in `users.role` (same as IT staff attendance page).
+        $listDisplay[] = $row;
+
+        // Helper needs canonical role categories only.
+        $helperRow = $row;
+        $helperRole = (string)($helperRow['role'] ?? '');
+        if ($helperRole === 'Super Admin') {
+            $helperRow['role'] = 'Admin';
+        } elseif ($helperRole === 'Frontdesk' || $helperRole === 'Department Head') {
+            $helperRow['role'] = 'Specialist';
+        } else {
+            $helperRow['role'] = $helperRole;
+        }
+        if (in_array($helperRow['role'], ['Admin', 'Specialist', 'IT Support'], true)) {
+            $listForHelper[] = $helperRow;
+        }
     }
     $stmt->close();
 }
@@ -114,7 +138,7 @@ usort($list, function($a, $b) {
 });
 
 require_once __DIR__ . '/includes/super_admin_staff_out_in_helper.php';
-$out_in_map = super_admin_fetch_out_in_map($conn, $list, $date_filter);
+$out_in_map = super_admin_fetch_out_in_map($conn, $listForHelper, $date_filter);
 $conn->close();
 ?>
 <!DOCTYPE html>
@@ -145,19 +169,35 @@ $conn->close();
                     </svg>
                 </button>
                 <div>
-                    <h1 class="text-2xl font-black text-[#0a192f]">Presence Registry</h1>
-                    <p class="text-slate-500 text-sm mt-1">Cross-departmental staff presence audit logs.</p>
+                    <h1 class="text-2xl font-black text-[#0a192f]">Staff Attendance Hub</h1>
+                    <p class="text-slate-500 text-sm mt-1">Cross-departmental presence monitoring for all staff roles.</p>
                 </div>
             </div>
             
             <div class="flex flex-wrap items-center gap-3">
                 <form method="GET" class="flex items-center gap-2 bg-white/80 backdrop-blur-xl border border-white/50 p-2 rounded-2xl shadow-sm">
-                    <input type="date" name="date" value="<?php echo htmlspecialchars($date_filter); ?>" onchange="this.form.submit()" class="bg-transparent border-none text-xs font-black text-[#0a192f] focus:ring-0 cursor-pointer">
+                    <input
+                        type="date"
+                        name="date"
+                        value="<?php echo htmlspecialchars($date_filter); ?>"
+                        onchange="this.form.submit()"
+                        class="bg-transparent border-none text-xs font-black text-[#0a192f] focus:ring-0 cursor-pointer"
+                    />
                 </form>
-                <a href="super_admin_staff_attendance_csv.php?date=<?php echo urlencode($date_filter); ?>" class="px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-blue-200 transition-all active:scale-95 flex items-center gap-2">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a2 2 0 002 2h12a2 2 0 002-2v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-                    Export Archive
-                </a>
+                <div class="relative">
+                    <button type="button" id="superExportExcelBtn" class="px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-blue-200 transition-all active:scale-95 flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a2 2 0 002 2h12a2 2 0 002-2v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                        Export Excel
+                    </button>
+                    <div id="superExportMenu" class="hidden absolute z-50 right-0 mt-2 w-64 rounded-2xl border border-slate-200 bg-white shadow-xl overflow-hidden">
+                        <button type="button" id="superExportTodayBtn" class="w-full text-left px-4 py-3 text-[11px] font-black text-slate-900 hover:bg-slate-50">
+                            Export today's report
+                        </button>
+                        <button type="button" id="superExportRangeBtn" class="w-full text-left px-4 py-3 text-[11px] font-black text-slate-900 hover:bg-slate-50 border-t border-slate-100">
+                            Custom date range
+                        </button>
+                    </div>
+                </div>
                 <a href="super_admin_dashboard.php" class="px-5 py-3 bg-white/80 hover:bg-white text-slate-600 border border-slate-200 rounded-2xl font-bold text-[10px] uppercase tracking-widest shadow-sm transition-all">&larr; Dashboard</a>
             </div>
         </header>
@@ -166,8 +206,8 @@ $conn->close();
             <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
                 <div class="p-8 border-b border-slate-100 flex items-center justify-between">
                     <div>
-                        <h2 class="text-lg font-black text-[#0a192f]">Staff Attendance Detail</h2>
-                        <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">Diagnostic Log: <?php echo date('M d, Y', strtotime($date_filter)); ?></p>
+                        <h2 class="text-lg font-black text-[#0a192f]">Staff Attendance Manifest</h2>
+                        <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">Diagnostic Log • <?php echo date('M d, Y', strtotime($date_filter)); ?></p>
                     </div>
                 </div>
                 
@@ -177,13 +217,13 @@ $conn->close();
                             <tr class="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
                                 <th class="p-5">Staff Identity</th>
                                 <th class="p-5 text-center">Authorization</th>
-                                <th class="p-5 text-center">Status Constraint</th>
+                                <th class="p-5 text-center">Status</th>
                                 <th class="p-5 text-center">Log Intervals</th>
-                                <th class="p-5 text-right">In/Out Map</th>
+                                <th class="p-5 text-right">Reference</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
-                            <?php foreach ($list as $row): ?>
+                            <?php foreach ($listDisplay as $row): ?>
                             <tr class="hover:bg-slate-50/50 transition-colors">
                                 <td class="p-5">
                                     <div class="flex items-center gap-3">
@@ -211,37 +251,18 @@ $conn->close();
                                         if ($s === 'Holiday') $stStyle = "bg-amber-50 text-amber-600 border-amber-100";
                                     ?>
                                     <span class="px-3 py-1 <?php echo $stStyle; ?> rounded-lg text-[9px] font-black uppercase tracking-widest border">
-                                        <?php echo htmlspecialchars($s); ?>
+                                        <?php echo htmlspecialchars(strtoupper((string)$s)); ?>
                                     </span>
                                 </td>
                                 <td class="p-5 text-center">
-                                    <div class="flex flex-col items-center">
-                                        <div class="text-[10px] font-black text-[#0a192f] tracking-widest uppercase flex items-center gap-2">
-                                            <span class="text-slate-400">IN</span> <?php echo $row['start_ts'] ? date('G:i', strtotime($row['start_ts'])) : '--:--'; ?>
-                                            <span class="text-slate-200">|</span>
-                                            <span class="text-slate-400">OUT</span> <?php echo $row['end_ts'] ? date('G:i', strtotime($row['end_ts'])) : '--:--'; ?>
-                                        </div>
-                                        <?php if ($row['start_ts'] && $row['end_ts']): ?>
-                                            <span class="text-[9px] text-emerald-500 font-black mt-1 uppercase tracking-widest italic">Session Terminated</span>
-                                        <?php elseif ($row['start_ts']): ?>
-                                            <span class="text-[9px] text-blue-500 font-black mt-1 uppercase tracking-widest italic animate-pulse">Cycle Active</span>
-                                        <?php endif; ?>
+                                    <div class="text-[10px] font-black text-[#0a192f] tracking-widest uppercase flex items-center justify-center gap-2">
+                                        <span class="text-slate-400">IN</span> <?php echo $row['start_ts'] ? date('H:i', strtotime($row['start_ts'])) : '--:--'; ?>
+                                        <span class="text-slate-200">|</span>
+                                        <span class="text-slate-400">OUT</span> <?php echo $row['end_ts'] ? date('H:i', strtotime($row['end_ts'])) : '--:--'; ?>
                                     </div>
                                 </td>
                                 <td class="p-5 text-right">
-                                    <div class="flex justify-end gap-1 font-mono text-[9px] font-black">
-                                        <?php
-                                        $m = $out_in_map[$row['user_id']] ?? [];
-                                        if (empty($m)):
-                                            echo '<span class="text-slate-300">NO_DATA_STREAM</span>';
-                                        else:
-                                            foreach ($m as $ev):
-                                                $cl = $ev['type'] === 'out' ? 'text-red-500' : 'text-emerald-500';
-                                                echo '<span class="'.$cl.' border border-slate-50 p-1 rounded-md bg-white">['.strtoupper($ev['type']).' '.date('G:i', strtotime($ev['event_ts'])).']</span>';
-                                            endforeach;
-                                        endif;
-                                        ?>
-                                    </div>
+                                    <span class="text-[10px] text-slate-300 font-mono">STAFF_REQ_00<?php echo (int)$row['user_id']; ?></span>
                                 </td>
                             </tr>
                             <?php endforeach; ?>
@@ -252,5 +273,113 @@ $conn->close();
             <p class="text-center text-slate-400 text-[10px] font-black uppercase tracking-[0.3em] mt-12 mb-8 italic">End of Cross-Departmental Presence Diagnostic Archive</p>
         </div>
     </main>
+
+    <!-- Custom date range export modal -->
+    <div id="superExportRangeModal" class="fixed inset-0 z-50 hidden" aria-modal="true" role="dialog">
+        <div class="absolute inset-0 bg-black/60" id="superExportRangeBackdrop"></div>
+        <div class="relative z-10 min-h-full flex items-center justify-center p-4">
+            <div class="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                    <h3 class="text-lg font-black text-slate-900">Custom date range export</h3>
+                    <button type="button" id="superExportRangeCloseX" class="text-slate-500 hover:text-slate-900">✕</button>
+                </div>
+                <form id="superExportRangeForm" class="p-5 space-y-4">
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-2">Start date</label>
+                        <input type="date" id="superExportRangeStart" required class="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-2">End date</label>
+                        <input type="date" id="superExportRangeEnd" required class="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div class="flex justify-end gap-2 pt-2">
+                        <button type="button" id="superExportRangeCancelBtn" class="px-4 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50">Cancel</button>
+                        <button type="submit" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-black">Export</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (function() {
+        var exportBtn = document.getElementById('superExportExcelBtn');
+        var exportMenu = document.getElementById('superExportMenu');
+        var exportTodayBtn = document.getElementById('superExportTodayBtn');
+        var exportRangeBtn = document.getElementById('superExportRangeBtn');
+        var modal = document.getElementById('superExportRangeModal');
+        var backdrop = document.getElementById('superExportRangeBackdrop');
+        var closeX = document.getElementById('superExportRangeCloseX');
+        var cancelBtn = document.getElementById('superExportRangeCancelBtn');
+        var form = document.getElementById('superExportRangeForm');
+        var startInput = document.getElementById('superExportRangeStart');
+        var endInput = document.getElementById('superExportRangeEnd');
+        var today = '<?php echo htmlspecialchars($date_filter); ?>';
+
+        function closeMenu() {
+            if (exportMenu) exportMenu.classList.add('hidden');
+        }
+        function openMenu() {
+            if (exportMenu) exportMenu.classList.remove('hidden');
+        }
+        function openRangeModal() {
+            if (!modal) return;
+            if (startInput && !startInput.value) startInput.value = today;
+            if (endInput && !endInput.value) endInput.value = today;
+            modal.classList.remove('hidden');
+            closeMenu();
+        }
+        function closeRangeModal() {
+            if (!modal) return;
+            modal.classList.add('hidden');
+        }
+
+        if (exportBtn && exportMenu) {
+            exportBtn.addEventListener('click', function(e) {
+                e.stopPropagation();
+                exportMenu.classList.toggle('hidden');
+            });
+        }
+
+        if (exportTodayBtn) {
+            exportTodayBtn.addEventListener('click', function() {
+                window.location.href = 'export_staff_attendance.php?type=today&date=' + encodeURIComponent(today);
+            });
+        }
+
+        if (exportRangeBtn) {
+            exportRangeBtn.addEventListener('click', function() {
+                openRangeModal();
+            });
+        }
+
+        if (backdrop) backdrop.addEventListener('click', closeRangeModal);
+        if (closeX) closeX.addEventListener('click', closeRangeModal);
+        if (cancelBtn) cancelBtn.addEventListener('click', closeRangeModal);
+
+        if (form) {
+            form.addEventListener('submit', function(e) {
+                e.preventDefault();
+                var startDate = startInput ? startInput.value : '';
+                var endDate = endInput ? endInput.value : '';
+                if (!startDate || !endDate) return;
+                if (startDate > endDate) {
+                    var tmp = startDate;
+                    startDate = endDate;
+                    endDate = tmp;
+                }
+                closeRangeModal();
+                window.location.href = 'export_staff_attendance.php?type=range&start_date=' + encodeURIComponent(startDate) + '&end_date=' + encodeURIComponent(endDate);
+            });
+        }
+
+        document.addEventListener('click', function(e) {
+            if (!exportMenu || exportMenu.classList.contains('hidden')) return;
+            if (exportBtn && (exportBtn === e.target || exportBtn.contains(e.target))) return;
+            if (exportMenu.contains(e.target)) return;
+            closeMenu();
+        });
+    })();
+    </script>
 </body>
 </html>

@@ -560,7 +560,7 @@ $counsellor_staff_list = $conn->query("
         var fd = new FormData();
         fd.append('registration_id', scheduleRegId);
         fd.append('department', dept);
-        fetch('allocate_to_department.php', { method: 'POST', body: fd })
+        fetch('send_to_department.php', { method: 'POST', body: fd })
             .then(function(r) { return r.json(); })
             .then(function(data) {
                 if (data.ok) {
@@ -919,7 +919,7 @@ $counsellor_staff_list = $conn->query("
         var fd = new FormData();
         fd.append('registration_id', sendToDeptRegId);
         fd.append('department', dept);
-        fetch('allocate_to_department.php', { method: 'POST', body: fd })
+        fetch('send_to_department.php', { method: 'POST', body: fd })
             .then(function(r) { return r.json(); })
             .then(function(data) {
                 if (data.ok) {

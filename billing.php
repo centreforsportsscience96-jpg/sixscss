@@ -741,31 +741,7 @@ function fmtMoney($n) {
     })();
     </script>
 
-    <!-- Mobile Sidebar Toggle Script -->
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
-            var mobileSidebar = document.getElementById('mobile-sidebar');
-            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
-            
-            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
-                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
-                function toggleSidebar() {
-                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
-                    if (isClosed) {
-                        mobileSidebar.classList.remove('-translate-x-full');
-                        sidebarBackdrop.classList.remove('hidden');
-                    } else {
-                        mobileSidebar.classList.add('-translate-x-full');
-                        sidebarBackdrop.classList.add('hidden');
-                    }
-                }
-                
-                mobileMenuBtn.addEventListener('click', toggleSidebar);
-                sidebarBackdrop.addEventListener('click', toggleSidebar);
-            }
-        });
-    </script>
+
 </body>
 </html>
 

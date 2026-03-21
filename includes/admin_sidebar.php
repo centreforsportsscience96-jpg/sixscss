@@ -1,0 +1,98 @@
+<?php
+/**
+ * Global Admin Sidebar
+ * Usage: $nav_active = 'dashboard'; include 'includes/admin_sidebar.php';
+ */
+$nav_active = $nav_active ?? '';
+$active_role = $_SESSION['role'] ?? 'Admin';
+$admin_user_id = (int)($_SESSION['user_id'] ?? 0);
+
+// Fetch permissions if not already set
+if (!isset($admin_has_internship_coordinator) && $admin_user_id > 0) {
+    // Attempt to use existing $conn if available
+    global $conn;
+    $sidebar_db = (isset($conn) && $conn instanceof mysqli && !$conn->connect_error) ? $conn : null;
+    
+    // If no existing connection, create a temporary one
+    $should_close = false;
+    if (!$sidebar_db) {
+        $sidebar_db = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+        $should_close = true;
+    }
+
+    if ($sidebar_db && !$sidebar_db->connect_error) {
+        $ap = $sidebar_db->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . $admin_user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
+        $admin_has_internship_coordinator = ($ap && $ap->num_rows > 0);
+        if ($should_close) $sidebar_db->close();
+    }
+}
+?>
+<!-- Sidebar Backdrop -->
+<div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
+
+<aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
+    <div class="p-6 border-b border-white/50">
+        <div class="text-xl font-bold tracking-wider flex items-center gap-2">
+            <span class="text-blue-500 text-2xl">⚡</span> Centre for Sports Science
+        </div>
+        <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
+    </div>
+    
+    <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+        <?php if ($admin_has_internship_coordinator): ?>
+        <a href="internship_coordinator.php" class="block px-4 py-3 <?php echo $nav_active === 'coordinator' ? 'bg-amber-100 text-amber-600 font-bold' : 'text-amber-500 hover:bg-amber-50'; ?> rounded-lg border border-amber-500/20 transition text-sm">🎓 Internship Coordinator</a>
+        <?php endif; ?>
+
+        <a href="admin_dashboard.php" class="block px-4 py-3 <?php echo $nav_active === 'dashboard' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
+            🏠 Dashboard Hub
+        </a>
+        <a href="admin_staff_attendance_hub.php" class="block px-4 py-3 <?php echo $nav_active === 'staff_attendance' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
+            📋 Staff Presence Hub
+        </a>
+        <a href="internal_messages.php" class="block px-4 py-3 <?php echo $nav_active === 'messages' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
+            📨 Messages &amp; Notifications
+        </a>
+        <a href="admin_attendance.php" class="block px-4 py-3 <?php echo $nav_active === 'my_attendance' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
+            📋 My Attendance
+        </a>
+        <a href="my_profile.php" class="block px-4 py-3 <?php echo $nav_active === 'profile' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
+            👤 My Profile
+        </a>
+        <a href="central_scheduler.php" class="block px-4 py-3 <?php echo $nav_active === 'calendar' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
+            📅 Live Calendar
+        </a>
+        <a href="interns.php" class="block px-4 py-3 <?php echo $nav_active === 'interns' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
+            🎓 Interns
+        </a>
+        <a href="billing.php" class="block px-4 py-3 <?php echo $nav_active === 'billing' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
+            💰 Billing
+        </a>
+    </nav>
+
+    <div class="p-4 border-t border-white/50">
+        <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition font-bold text-xs uppercase tracking-widest">Logout</a>
+    </div>
+</aside>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+        var mobileSidebar = document.getElementById('mobile-sidebar');
+        var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+        
+        if (mobileMenuBtn && mobileSidebar && sidebarBackdrop) {
+            function toggleSidebar() {
+                var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                if (isClosed) {
+                    mobileSidebar.classList.remove('-translate-x-full');
+                    sidebarBackdrop.classList.remove('hidden');
+                } else {
+                    mobileSidebar.classList.add('-translate-x-full');
+                    sidebarBackdrop.classList.add('hidden');
+                }
+            }
+            mobileMenuBtn.addEventListener('click', toggleSidebar);
+            sidebarBackdrop.addEventListener('click', toggleSidebar);
+        }
+    });
+</script>

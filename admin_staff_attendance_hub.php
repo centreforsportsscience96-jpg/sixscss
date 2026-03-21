@@ -1,0 +1,211 @@
+<?php
+require_once __DIR__ . '/includes/session_init.php';
+date_default_timezone_set('Asia/Kolkata');
+
+$role = $_SESSION['role'] ?? '';
+if (!isset($_SESSION['is_logged_in']) || !in_array($role, ['Admin', 'Super Admin'], true)) {
+    header('Location: login.html');
+    exit;
+}
+
+$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+if ($conn->connect_error) {
+    die("Database connection failed.");
+}
+$conn->query("SET time_zone = '+05:30'");
+
+// Ensure staff_attendance table exists
+$tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance'");
+if (!$tbl || $tbl->num_rows === 0) {
+    $conn->query("CREATE TABLE staff_attendance (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        role VARCHAR(50) NOT NULL,
+        attendance_date DATE NOT NULL,
+        start_ts DATETIME NULL,
+        end_ts DATETIME NULL,
+        status ENUM('Present','Absent','On Leave') NOT NULL DEFAULT 'Present',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY unique_user_date (user_id, attendance_date),
+        KEY idx_date (attendance_date),
+        KEY idx_role (role)
+    )");
+}
+
+// Ensure holidays table exists
+$conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
+    holiday_date DATE NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_holiday_date (holiday_date)
+)");
+
+$date_filter = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date']) ? $_GET['date'] : date('Y-m-d');
+$isSunday = date('w', strtotime($date_filter)) === '0';
+$isHoliday = false;
+$hStmt = $conn->prepare("SELECT 1 FROM staff_holidays WHERE holiday_date = ? LIMIT 1");
+if ($hStmt) {
+    $hStmt->bind_param("s", $date_filter);
+    $hStmt->execute();
+    $hRes = $hStmt->get_result();
+    $isHoliday = ($hRes && $hRes->num_rows > 0);
+    $hStmt->close();
+}
+$list = [];
+$sql = "SELECT u.id AS user_id, u.role, COALESCE(u.full_name, u.username) AS staff_name,
+        sa.attendance_date, sa.start_ts, sa.end_ts, sa.status
+        FROM users u
+        LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
+        WHERE u.role IN ('Specialist', 'Admin', 'IT Support', 'Department Head', 'Frontdesk', 'Super Admin')
+        ORDER BY FIELD(u.role, 'Super Admin', 'Admin', 'Department Head', 'Frontdesk', 'Specialist', 'IT Support'), staff_name";
+$stmt = $conn->prepare($sql);
+if ($stmt) {
+    $stmt->bind_param("s", $date_filter);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    while ($row = $res->fetch_assoc()) {
+        $row['attendance_date'] = $date_filter;
+        $rawStatus = $row['status'] === null ? 'Absent' : (string)$row['status'];
+        if ($isHoliday && $rawStatus === 'Absent') $rawStatus = 'Holiday';
+        if (!$isHoliday && $isSunday && $rawStatus === 'Absent') $rawStatus = 'Sunday';
+        $row['status'] = $rawStatus;
+        $list[] = $row;
+    }
+    $stmt->close();
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <title>Staff Attendance Hub | Management</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        * { -webkit-tap-highlight-color: transparent; }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+    
+    <?php $nav_active = 'staff_attendance'; include 'includes/admin_sidebar.php'; ?>
+
+    <main class="flex-1 flex flex-col overflow-hidden">
+        <header class="bg-transparent z-10 relative p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="flex items-center">
+                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                    </svg>
+                </button>
+                <div>
+                    <h1 class="text-2xl font-black text-[#0a192f]">Staff Attendance Hub</h1>
+                    <p class="text-slate-500 text-sm mt-1">Cross-departmental presence monitoring for all staff roles.</p>
+                </div>
+            </div>
+            
+            <div class="flex flex-wrap items-center gap-3">
+                <form method="GET" class="flex items-center gap-2 bg-white/80 backdrop-blur-xl border border-white/50 p-2 rounded-2xl shadow-sm">
+                    <input type="date" name="date" value="<?php echo htmlspecialchars($date_filter); ?>" onchange="this.form.submit()" class="bg-transparent border-none text-xs font-black text-[#0a192f] focus:ring-0 cursor-pointer">
+                </form>
+
+                <div class="relative group">
+                    <button class="px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-blue-200 transition-all flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a2 2 0 002 2h12a2 2 0 002-2v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                        Export Excel
+                    </button>
+                    <div class="absolute right-0 mt-2 w-48 bg-white rounded-2xl shadow-xl border border-slate-100 py-2 hidden group-hover:block z-50">
+                        <a href="admin_staff_attendance_export.php?type=weekly&date=<?php echo urlencode($date_filter); ?>" class="block px-4 py-3 text-[10px] font-black text-slate-600 hover:bg-slate-50 hover:text-blue-600 uppercase tracking-widest">📅 Weekly Sheet</a>
+                        <a href="admin_staff_attendance_export.php?type=monthly&date=<?php echo urlencode($date_filter); ?>" class="block px-4 py-3 text-[10px] font-black text-slate-600 hover:bg-slate-50 hover:text-blue-600 uppercase tracking-widest">🗓️ Monthly Audit</a>
+                    </div>
+                </div>
+
+                <a href="admin_dashboard.php" class="px-5 py-3 bg-white/80 hover:bg-white text-slate-600 border border-slate-200 rounded-2xl font-bold text-[10px] uppercase tracking-widest shadow-sm transition-all">&larr; Dashboard</a>
+            </div>
+        </header>
+
+        <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
+            <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
+                <div class="p-8 border-b border-slate-100 flex items-center justify-between">
+                    <div>
+                        <h2 class="text-lg font-black text-[#0a192f]">Staff Attendance Manifest</h2>
+                        <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">Diagnostic Log • <?php echo date('M d, Y', strtotime($date_filter)); ?></p>
+                    </div>
+                </div>
+                
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead>
+                            <tr class="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                <th class="p-5">Staff Identity</th>
+                                <th class="p-5 text-center">Authorization</th>
+                                <th class="p-5 text-center">Status</th>
+                                <th class="p-5 text-center">Log Intervals</th>
+                                <th class="p-5 text-right">Reference</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <?php if (empty($list)): ?>
+                                <tr>
+                                    <td colspan="5" class="p-20 text-center text-slate-400 font-bold uppercase tracking-widest text-xs">No records found for this cycle</td>
+                                </tr>
+                            <?php else: ?>
+                                <?php foreach ($list as $row): 
+                                    $s = $row['status'];
+                                    $stStyle = "bg-slate-50 text-slate-400 border-slate-100";
+                                    if ($s === 'Present') $stStyle = "bg-emerald-50 text-emerald-600 border-emerald-100";
+                                    if ($s === 'Absent') $stStyle = "bg-red-50 text-red-600 border-red-100";
+                                    if ($s === 'Sunday') $stStyle = "bg-indigo-50 text-indigo-600 border-indigo-100";
+                                    if ($s === 'Holiday') $stStyle = "bg-amber-50 text-amber-600 border-amber-100";
+                                ?>
+                                <tr class="hover:bg-slate-50/50 transition-colors">
+                                    <td class="p-5">
+                                        <div class="flex items-center gap-3">
+                                            <div class="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center text-slate-400 font-bold text-xs uppercase">
+                                                <?php echo strtoupper(substr($row['staff_name'], 0, 1)); ?>
+                                            </div>
+                                            <div class="flex flex-col">
+                                                <span class="text-sm font-bold text-[#0a192f] uppercase tracking-tight"><?php echo htmlspecialchars($row['staff_name']); ?></span>
+                                                <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">ID: #<?php echo str_pad($row['user_id'], 3, '0', STR_PAD_LEFT); ?></span>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="p-5 text-center">
+                                        <span class="px-3 py-1 bg-slate-100 text-slate-500 rounded-lg text-[9px] font-black uppercase tracking-widest border border-slate-200">
+                                            <?php echo htmlspecialchars($row['role']); ?>
+                                        </span>
+                                    </td>
+                                    <td class="p-5 text-center">
+                                        <span class="px-3 py-1 <?php echo $stStyle; ?> rounded-lg text-[9px] font-black uppercase tracking-widest border">
+                                            <?php echo strtoupper($s); ?>
+                                        </span>
+                                    </td>
+                                    <td class="p-5 text-center">
+                                        <div class="text-[10px] font-black text-[#0a192f] tracking-widest uppercase flex items-center justify-center gap-2">
+                                            <span class="text-slate-400">IN</span> <?php echo $row['start_ts'] ? date('H:i', strtotime($row['start_ts'])) : '--:--'; ?>
+                                            <span class="text-slate-200">|</span>
+                                            <span class="text-slate-400">OUT</span> <?php echo $row['end_ts'] ? date('H:i', strtotime($row['end_ts'])) : '--:--'; ?>
+                                        </div>
+                                    </td>
+                                    <td class="p-5 text-right">
+                                        <span class="text-[10px] text-slate-300 font-mono">STAFF_REQ_00<?php echo $row['user_id']; ?></span>
+                                    </td>
+                                </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <p class="text-center text-slate-400 text-[10px] font-black uppercase tracking-[0.3em] mt-12 mb-8 italic">End of Management Resource Presence Registry</p>
+        </div>
+    </main>
+
+
+</body>
+</html>
+<?php if (isset($conn)) $conn->close(); ?>

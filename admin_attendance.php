@@ -77,8 +77,6 @@ if (!$conn->connect_error) {
         $ap = $conn->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . $user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
         if ($ap && $ap->num_rows > 0) $admin_has_internship_coordinator = true;
     }
-
-    $conn->close();
 }
 
 if (!isset($admin_has_internship_coordinator)) $admin_has_internship_coordinator = false;
@@ -143,78 +141,7 @@ $active_role = 'Admin';
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
-    <!-- Mobile Sidebar Backdrop -->
-    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-    <!-- Sidebar -->
-    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
-
-        <!-- Header -->
-        <div class="p-6 border-b border-white/50">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-blue-500 text-2xl">&#9889;</span> Centre for Sports Science
-            </div>
-            <p class="text-xs text-slate-500 mt-2">
-                Logged in as:
-                <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span>
-            </p>
-        </div>
-
-        <!-- Navigation -->
-        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-
-            <?php if ($admin_has_internship_coordinator): ?>
-            <a href="internship_coordinator.php"
-               class="block px-4 py-3 text-amber-600 hover:text-amber-700 hover:bg-amber-50 rounded-lg border border-amber-200 transition">
-                &#127891; Internship Coordinator
-            </a>
-            <?php endif; ?>
-
-            <a href="admin_dashboard.php"
-               class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white rounded-lg transition">
-                &#127968; Dashboard Hub
-            </a>
-
-            <a href="internal_messages.php"
-               class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white rounded-lg transition">
-                &#128424; Messages &amp; Notifications
-            </a>
-
-            <a href="admin_attendance.php"
-               class="block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold rounded-lg transition">
-                &#128203; My Attendance
-            </a>
-
-            <a href="my_profile.php"
-               class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white rounded-lg transition">
-                &#128100; My Profile
-            </a>
-
-            <a href="central_scheduler.php"
-               class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white rounded-lg transition">
-                &#128197; Live Calendar
-            </a>
-
-            <a href="interns.php"
-               class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white rounded-lg transition">
-                &#127891; Interns
-            </a>
-
-            <a href="billing.php"
-               class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white rounded-lg transition">
-                &#128176; Billing
-            </a>
-
-        </nav>
-
-        <!-- Footer -->
-        <div class="p-4 border-t border-white/50">
-            <a href="login.html"
-               class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">
-                Logout
-            </a>
-        </div>
-
-    </aside>
+    <?php $nav_active = 'my_attendance'; include 'includes/admin_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
 
@@ -613,32 +540,9 @@ $active_role = 'Admin';
 })();
     </script>
 
-    <!-- Mobile Sidebar Toggle Script -->
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
-            var mobileSidebar = document.getElementById('mobile-sidebar');
-            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
-            
-            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
-                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
-                function toggleSidebar() {
-                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
-                    if (isClosed) {
-                        mobileSidebar.classList.remove('-translate-x-full');
-                        sidebarBackdrop.classList.remove('hidden');
-                    } else {
-                        mobileSidebar.classList.add('-translate-x-full');
-                        sidebarBackdrop.classList.add('hidden');
-                    }
-                }
-                
-                mobileMenuBtn.addEventListener('click', toggleSidebar);
-                sidebarBackdrop.addEventListener('click', toggleSidebar);
-            }
-        });
-    </script>
+
 </body>
 </html>
+<?php if (isset($conn)) $conn->close(); ?>
 
 

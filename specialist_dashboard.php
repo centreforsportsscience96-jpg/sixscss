@@ -480,7 +480,7 @@ $conn->close();
                                         echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($purpose) . "</td>";
                                         echo "<td class='p-4 text-slate-500'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
                                         echo "<td class='p-4'>";
-                                        echo "<select class='assign-specialist-select w-full max-w-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-white text-sm' data-reg-id='" . $rid . "'>";
+                                        echo "<select class='assign-specialist-select w-full max-w-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm' data-reg-id='" . $rid . "'>";
                                         echo "<option value=''>— Select specialist —</option>";
                                         foreach ($hod_department_specialists as $spec) {
                                             echo "<option value='" . (int)$spec['staff_id'] . "'>" . htmlspecialchars($spec['full_name']) . "</option>";
@@ -537,7 +537,7 @@ $conn->close();
                                         echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($ar['requested_date']) . "</td>";
                                         echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($slot_label) . "</td>";
                                         echo "<td class='p-4'>";
-                                        echo "<select class='assign-request-specialist-select w-full max-w-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-white text-sm' data-request-id='" . $req_id . "'>";
+                                        echo "<select class='assign-request-specialist-select w-full max-w-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm' data-request-id='" . $req_id . "'>";
                                         echo "<option value=''>— Select specialist —</option>";
                                         foreach ($hod_department_specialists as $spec) {
                                             echo "<option value='" . (int)$spec['staff_id'] . "'>" . htmlspecialchars($spec['full_name']) . "</option>";
@@ -927,8 +927,8 @@ $conn->close();
                                 };
                                 slotGrid.appendChild(card);
                             });
-                            if (data.department && data.department.toLowerCase().indexOf('strength') !== -1) assignModalSlotHint.textContent = '1-hour slots, 5-min break (S&C). Past times hidden for today.';
-                            else assignModalSlotHint.textContent = '30-min slots, 5-min break. Past times hidden for today.';
+                            if (data.department && data.department.toLowerCase().indexOf('strength') !== -1) assignModalSlotHint.textContent = '1-hour slots, 5-min break (S&C). X-20-1 rule applied (only slots bookable at least 20 mins before start).';
+                            else assignModalSlotHint.textContent = '30-min slots, 5-min break. X-20-1 rule applied (only slots bookable at least 20 mins before start).';
                         } else {
                             assignModalSlotHint.textContent = data.message || 'Specialist may be out of office or all slots booked.';
                         }

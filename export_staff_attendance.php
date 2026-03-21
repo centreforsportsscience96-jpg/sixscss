@@ -27,6 +27,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
 
 $type = isset($_GET['type']) ? strtolower(trim((string)$_GET['type'])) : 'today';
 $today = date('Y-m-d');
+$requestedDate = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['date']) ? (string)$_GET['date'] : '';
 $startDate = $today;
 $endDate = $today;
 
@@ -44,6 +45,11 @@ if ($type === 'range') {
     }
 } else {
     $type = 'today';
+    if ($requestedDate !== '') {
+        $today = $requestedDate;
+        $startDate = $today;
+        $endDate = $today;
+    }
 }
 
 // Build all dates in the selected window as column headers.
