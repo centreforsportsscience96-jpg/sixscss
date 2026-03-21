@@ -48,14 +48,29 @@ if ($tbl && $tbl->num_rows > 0 && !empty($interns)) {
 }
 
 $rows = array_values($interns);
-$summary = ['total' => 0, 'present' => 0, 'leave' => 0, 'absent' => 0];
+
+// Sundays are non-working days: show "holiday" instead of "absent" for anyone not marked present/leave.
+$dt = strtotime($date . ' 12:00:00');
+$isSunday = ($dt !== false && (int) date('w', $dt) === 0);
+if ($isSunday) {
+    foreach ($rows as &$r) {
+        if (strtolower((string) ($r['status'] ?? '')) === 'absent') {
+            $r['status'] = 'holiday';
+        }
+    }
+    unset($r);
+}
+
+$summary = ['total' => 0, 'present' => 0, 'leave' => 0, 'absent' => 0, 'holiday' => 0];
 foreach ($rows as $r) {
     $summary['total']++;
-    $st = strtolower((string)($r['status'] ?? 'absent'));
+    $st = strtolower((string) ($r['status'] ?? 'absent'));
     if ($st === 'present') {
         $summary['present']++;
     } elseif ($st === 'leave') {
         $summary['leave']++;
+    } elseif ($st === 'holiday') {
+        $summary['holiday']++;
     } else {
         $summary['absent']++;
     }

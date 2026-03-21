@@ -345,7 +345,11 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
         <div class="flex min-h-full items-center justify-center p-4">
             <div class="fixed inset-0 bg-black/60" onclick="closeDayHeaderModal()"></div>
             <div class="relative z-10 bg-white rounded-2xl shadow-xl w-full max-w-lg border border-slate-200 p-6">
-                <h2 id="dayHeaderModalTitle" class="text-lg font-bold text-slate-800">Day</h2>
+                <div class="flex items-center justify-between gap-2">
+                    <button type="button" id="dayHeaderPrevDay" class="inline-flex justify-center items-center w-10 h-10 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 shrink-0" aria-label="Previous day" title="Previous day"><i class="ph ph-caret-left text-lg"></i></button>
+                    <h2 id="dayHeaderModalTitle" class="text-lg font-bold text-slate-800 text-center flex-1 min-w-0">Day</h2>
+                    <button type="button" id="dayHeaderNextDay" class="inline-flex justify-center items-center w-10 h-10 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 shrink-0" aria-label="Next day" title="Next day"><i class="ph ph-caret-right text-lg"></i></button>
+                </div>
                 <p class="text-xs text-slate-500 mt-1">Tip: click a column header (Sun, 3/15 …) on the calendar to open this menu.</p>
                 <div class="mt-5 flex flex-col gap-3">
                     <button type="button" id="dayHeaderInternAttendance" class="inline-flex justify-center items-center gap-2 px-4 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-white font-bold text-sm shadow-sm transition-colors">Intern attendance</button>
@@ -378,6 +382,12 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
             return y + '-' + m + '-' + day;
         }
 
+        function parseYmdToLocalDate(ymd) {
+            if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return null;
+            var p = ymd.split('-');
+            return new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10));
+        }
+
         function escHtml(v) {
             return String(v == null ? '' : v)
                 .replace(/&/g, '&amp;')
@@ -395,7 +405,6 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
         window.openDayHeaderModal = function(ymd, dateObj) {
             var m = document.getElementById('dayHeaderModal');
             var titleEl = document.getElementById('dayHeaderModalTitle');
-            var linkEl = document.getElementById('dayHeaderInternAttendance');
             var d = dateObj;
             if ((!d || isNaN(d.getTime())) && ymd && /^\d{4}-\d{2}-\d{2}$/.test(ymd)) {
                 var p = ymd.split('-');
@@ -418,13 +427,18 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
 
         (function setupDayHeaderAttendanceLoader() {
             var btn = document.getElementById('dayHeaderInternAttendance');
+            var prevBtn = document.getElementById('dayHeaderPrevDay');
+            var nextBtn = document.getElementById('dayHeaderNextDay');
             var loadingEl = document.getElementById('dayHeaderAttendanceLoading');
             var summaryEl = document.getElementById('dayHeaderAttendanceSummary');
             var listEl = document.getElementById('dayHeaderAttendanceList');
             if (!btn) return;
-            btn.addEventListener('click', function() {
+
+            function loadDayHeaderInternAttendance() {
                 if (!selectedHeaderYmd) return;
                 btn.disabled = true;
+                if (prevBtn) prevBtn.disabled = true;
+                if (nextBtn) nextBtn.disabled = true;
                 if (loadingEl) loadingEl.classList.remove('hidden');
                 if (summaryEl) { summaryEl.classList.add('hidden'); summaryEl.textContent = ''; }
                 if (listEl) { listEl.classList.add('hidden'); listEl.innerHTML = ''; }
@@ -432,6 +446,8 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                     .then(function(r) { return r.json(); })
                     .then(function(data) {
                         btn.disabled = false;
+                        if (prevBtn) prevBtn.disabled = false;
+                        if (nextBtn) nextBtn.disabled = false;
                         if (loadingEl) loadingEl.classList.add('hidden');
                         if (!data || !data.ok) {
                             var msg = data && data.message ? data.message : 'Could not load intern attendance.';
@@ -443,7 +459,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                         }
                         var s = data.summary || {};
                         if (summaryEl) {
-                            summaryEl.innerHTML = 'Date: <strong>' + escHtml(data.date || selectedHeaderYmd) + '</strong> · Total: <strong>' + escHtml(s.total || 0) + '</strong> · Present: <strong>' + escHtml(s.present || 0) + '</strong> · Leave: <strong>' + escHtml(s.leave || 0) + '</strong> · Absent: <strong>' + escHtml(s.absent || 0) + '</strong>';
+                            summaryEl.innerHTML = 'Date: <strong>' + escHtml(data.date || selectedHeaderYmd) + '</strong> · Total: <strong>' + escHtml(s.total || 0) + '</strong> · Present: <strong>' + escHtml(s.present || 0) + '</strong> · Leave: <strong>' + escHtml(s.leave || 0) + '</strong> · Holiday: <strong>' + escHtml(s.holiday != null ? s.holiday : 0) + '</strong> · Absent: <strong>' + escHtml(s.absent || 0) + '</strong>';
                             summaryEl.classList.remove('hidden');
                         }
                         var rows = Array.isArray(data.rows) ? data.rows : [];
@@ -456,7 +472,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                             var html = '<table class="w-full text-xs"><thead class="sticky top-0 bg-slate-50"><tr><th class="text-left p-2 border-b">Intern</th><th class="text-left p-2 border-b">Status</th></tr></thead><tbody>';
                             rows.forEach(function(row) {
                                 var st = String(row.status || '').toLowerCase();
-                                var badge = st === 'present' ? 'bg-emerald-100 text-emerald-700' : (st === 'leave' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-600');
+                                var badge = st === 'present' ? 'bg-emerald-100 text-emerald-700' : (st === 'leave' ? 'bg-amber-100 text-amber-700' : (st === 'holiday' ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-slate-600'));
                                 html += '<tr><td class="p-2 border-b">' + escHtml(row.full_name || '') + '</td><td class="p-2 border-b"><span class="inline-flex px-2 py-0.5 rounded-full ' + badge + '">' + escHtml(row.status || 'absent') + '</span></td></tr>';
                             });
                             html += '</tbody></table>';
@@ -466,13 +482,31 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                     })
                     .catch(function() {
                         btn.disabled = false;
+                        if (prevBtn) prevBtn.disabled = false;
+                        if (nextBtn) nextBtn.disabled = false;
                         if (loadingEl) loadingEl.classList.add('hidden');
                         if (summaryEl) {
                             summaryEl.textContent = 'Request failed while loading intern attendance.';
                             summaryEl.classList.remove('hidden');
                         }
                     });
-            });
+            }
+
+            window.shiftDayHeaderModal = function(delta) {
+                var d = parseYmdToLocalDate(selectedHeaderYmd);
+                if (!d || isNaN(d.getTime())) return;
+                d.setDate(d.getDate() + delta);
+                selectedHeaderYmd = formatYmdLocal(d);
+                var titleEl = document.getElementById('dayHeaderModalTitle');
+                if (titleEl) {
+                    titleEl.textContent = d.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+                }
+                loadDayHeaderInternAttendance();
+            };
+
+            btn.addEventListener('click', loadDayHeaderInternAttendance);
+            if (prevBtn) prevBtn.addEventListener('click', function() { window.shiftDayHeaderModal(-1); });
+            if (nextBtn) nextBtn.addEventListener('click', function() { window.shiftDayHeaderModal(1); });
         })();
         /** Must match CANCELLATION_CUTOFF_MINS_BEFORE_START in includes/scheduling_buffer_rules.php */
         var CANCEL_CUTOFF_MINS_BEFORE_START = 51;
