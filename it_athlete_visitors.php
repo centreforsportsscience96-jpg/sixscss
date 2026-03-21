@@ -56,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['resend']) && isset($_
                 if ($email_trim !== '' && filter_var($email_trim, FILTER_VALIDATE_EMAIL)) {
                     require_once __DIR__ . '/includes/send_ilitmysport_mail.php';
                     if (function_exists('build_athlete_welcome_email_body') && function_exists('send_ilitmysport_mail')) {
-                        $welcome_subject = 'Welcome to Centre for Sports Science! Your Account is Ready ⚡';
+                        $welcome_subject = 'Welcome to Sports Science Engine! Your Account is Ready ⚡';
                         $welcome_body = build_athlete_welcome_email_body($reg_full_name, $email_trim, $pwd, 'https://ilitmysport.com/login.html');
                         if (send_ilitmysport_mail($email_trim, $welcome_subject, $welcome_body, 'info')) {
                             $resend_msg = 'success';
@@ -131,7 +131,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['onboard']) && isset($
                             if (filter_var($email_trim, FILTER_VALIDATE_EMAIL)) {
                                 require_once __DIR__ . '/includes/send_ilitmysport_mail.php';
                                 if (function_exists('build_athlete_welcome_email_body') && function_exists('send_ilitmysport_mail')) {
-                                    $welcome_subject = 'Welcome to Centre for Sports Science! Your Account is Ready ⚡';
+                                    $welcome_subject = 'Welcome to Sports Science Engine! Your Account is Ready ⚡';
                                     $welcome_body = build_athlete_welcome_email_body($reg_full_name, $email_trim, $pwd, 'https://ilitmysport.com/login.html');
                                     send_ilitmysport_mail($email_trim, $welcome_subject, $welcome_body, 'info');
                                 }

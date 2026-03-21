@@ -334,7 +334,7 @@ function fmtMoney($n) {
                     <div id="receiptContent" class="bg-white text-black p-6 rounded-lg max-w-md mx-auto" style="font-family: sans-serif;">
                         <div class="flex justify-between items-start mb-4">
                             <div>
-                                <p class="font-bold text-lg">CENTRE FOR SPORTS SCIENCE</p>
+                                <p class="font-bold text-lg">Sports Science Engine</p>
                                 <p class="text-sm">Sports & Business Solutions Pvt. Ltd.</p>
                                 <p class="text-sm">Sri Kanteerava Outdoor Stadium · Bangalore ·</p>
                                 <p class="text-sm">+91 97311 28396</p>
@@ -362,7 +362,7 @@ function fmtMoney($n) {
                         <p class="text-center text-sm text-slate-500 mt-4">Digitally Signed</p>
                         <div class="flex justify-between text-xs text-slate-500 mt-6 pt-3 border-t">
                             <span>Computer generated receipt.</span>
-                            <span>FOR CENTRE FOR SPORTS SCIENCE</span>
+                            <span>FOR Sports Science Engine</span>
                         </div>
                     </div>
                     <div class="mt-6 flex justify-end gap-2 no-print">
@@ -388,7 +388,7 @@ function fmtMoney($n) {
                         <h2 class="text-center text-xl font-bold mb-6">TAX INVOICE</h2>
                         <div class="grid grid-cols-2 gap-6 mb-6">
                             <div>
-                                <p class="font-bold">CENTRE FOR SPORTS SCIENCE</p>
+                                <p class="font-bold">Sports Science Engine</p>
                                 <p class="text-sm">Sports Business Solutions Pvt. Ltd.</p>
                                 <p class="text-sm">Sri Kanteerava Outdoor Stadium, Bangalore</p>
                                 <p class="text-sm">+91 97311 28396</p>
@@ -483,7 +483,7 @@ function fmtMoney($n) {
                                 <p>Branch & IFS Code: CNRB0000444</p>
                             </div>
                         </div>
-                        <p class="text-right text-sm mt-6">for CENTRE FOR SPORTS SCIENCE<br>Authorised Signatory</p>
+                        <p class="text-right text-sm mt-6">for Sports Science Engine<br>Authorised Signatory</p>
                     </div>
                     <div class="mt-6 flex justify-end gap-2">
                         <button type="button" id="taxInvoicePrintBtn" class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition">Print Invoice</button>

@@ -190,10 +190,10 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
     <div id="bookingModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
         <div class="flex min-h-full items-center justify-center p-4">
             <div class="fixed inset-0 bg-black/60 z-0 js-close-booking" aria-label="Close"></div>
-            <div class="relative z-10 bg-[#f4f7fb] border border-slate-600 rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-                <div class="p-4 border-b border-white/50 flex justify-between items-center">
-                    <h2 class="text-lg font-bold text-white">New appointment</h2>
-                    <button type="button" class="js-close-booking text-slate-500 hover:text-white p-1" aria-label="Close">✕</button>
+            <div class="relative z-10 bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto w-full">
+                <div class="p-4 border-b border-slate-100 bg-slate-50 rounded-t-2xl flex justify-between items-center">
+                    <h2 class="text-lg font-bold text-slate-800">New appointment</h2>
+                    <button type="button" class="js-close-booking text-slate-500 hover:text-slate-800 transition-colors p-1" aria-label="Close">✕</button>
                 </div>
                 <form id="bookingForm" class="p-4 space-y-4">
                     <input type="hidden" name="start_time" id="bookingStartTime" value="">
@@ -245,17 +245,17 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
     <div id="emrModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
         <div class="flex min-h-full items-center justify-center p-4">
             <div class="fixed inset-0 bg-black/60" onclick="closeEmrModal()"></div>
-            <div class="relative bg-[#f4f7fb] border border-slate-600 rounded-2xl shadow-xl w-full max-w-md">
-                <div class="p-4 border-b border-white/50 flex justify-between items-center">
-                    <h2 class="text-lg font-bold text-white flex items-center gap-2"><span class="w-8 h-8 rounded-full bg-blue-600/30 flex items-center justify-center text-blue-400 text-sm">ℹ</span> Appointment Details</h2>
-                    <button type="button" onclick="closeEmrModal()" class="text-slate-500 hover:text-white p-1">✕</button>
+            <div class="relative bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md">
+                <div class="p-4 border-b border-slate-100 bg-slate-50 rounded-t-2xl flex justify-between items-center">
+                    <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2"><span class="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 text-sm shadow-sm">ℹ</span> Appointment Details</h2>
+                    <button type="button" onclick="closeEmrModal()" class="text-slate-500 hover:text-slate-800 transition-colors p-1" aria-label="Close">✕</button>
                 </div>
                 <div id="emrContent" class="p-4">
                     <p class="text-slate-500">Loading…</p>
                 </div>
-                <div class="p-4 border-t border-white/50 flex justify-end gap-2">
-                    <a id="emrOpenNotes" href="#" target="_blank" class="px-4 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg font-medium inline-block">Open Medical Record / Notes</a>
-                    <button type="button" onclick="closeEmrModal()" class="px-4 py-2 rounded-lg border border-slate-600 text-slate-500 hover:bg-white/60 flex items-center gap-2">✕ Close</button>
+                <div class="p-4 border-t border-slate-100 bg-slate-50 rounded-b-2xl flex justify-end gap-2">
+                    <a id="emrOpenNotes" href="#" target="_blank" class="px-4 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg font-medium inline-block shadow-sm transition-colors">Open Medical Record / Notes</a>
+                    <button type="button" onclick="closeEmrModal()" class="px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-800 flex items-center gap-2 shadow-sm transition-colors">✕ Close</button>
                 </div>
             </div>
         </div>
@@ -758,12 +758,12 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
             var patientId = (athlete && athlete.patient_id) ? athlete.patient_id : ('REG-' + (athlete && athlete.id ? athlete.id : ''));
             var statusClass = statusVal.toLowerCase() === 'completed' ? 'bg-emerald-600 text-white' : (statusVal.toLowerCase() === 'no-show' ? 'bg-red-600 text-white' : 'bg-slate-600 text-white');
             var html = '<div class="grid grid-cols-2 gap-3 text-sm">';
-            html += '<div class="rounded-xl border border-slate-600 bg-white/30 p-3"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Patient</p><p class="text-white font-semibold">' + (patientName || '—').replace(/</g, '&lt;') + '</p></div>';
-            html += '<div class="rounded-xl border border-slate-600 bg-white/30 p-3"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Patient ID</p><p class="text-white font-semibold">' + (patientId || '—').replace(/</g, '&lt;') + '</p></div>';
-            html += '<div class="rounded-xl border border-slate-600 bg-white/30 p-3"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Therapist</p><p class="text-white font-semibold">' + (therapist || '—').replace(/</g, '&lt;') + '</p></div>';
-            html += '<div class="rounded-xl border border-slate-600 bg-white/30 p-3"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Date</p><p class="text-white font-semibold">' + (dateStr || '—').replace(/</g, '&lt;') + '</p></div>';
-            html += '<div class="rounded-xl border border-slate-600 bg-white/30 p-3"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Time</p><p class="text-white font-semibold">' + (timeStr || '—').replace(/</g, '&lt;') + '</p></div>';
-            html += '<div class="rounded-xl border border-slate-600 bg-white/30 p-3"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Status</p><p><span class="inline-block px-3 py-1 rounded-full text-xs font-semibold ' + statusClass + '">' + (statusVal || 'Scheduled').replace(/</g, '&lt;') + '</span></p></div>';
+            html += '<div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm hover:shadow transition-shadow"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Patient</p><p class="text-slate-800 font-semibold">' + (patientName || '—').replace(/</g, '&lt;') + '</p></div>';
+            html += '<div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm hover:shadow transition-shadow"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Patient ID</p><p class="text-slate-800 font-semibold">' + (patientId || '—').replace(/</g, '&lt;') + '</p></div>';
+            html += '<div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm hover:shadow transition-shadow"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Therapist</p><p class="text-slate-800 font-semibold">' + (therapist || '—').replace(/</g, '&lt;') + '</p></div>';
+            html += '<div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm hover:shadow transition-shadow"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Date</p><p class="text-slate-800 font-semibold">' + (dateStr || '—').replace(/</g, '&lt;') + '</p></div>';
+            html += '<div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm hover:shadow transition-shadow"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Time</p><p class="text-slate-800 font-semibold">' + (timeStr || '—').replace(/</g, '&lt;') + '</p></div>';
+            html += '<div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm hover:shadow transition-shadow"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Status</p><p><span class="inline-block px-3 py-1 rounded-full text-xs font-semibold ' + statusClass + '">' + (statusVal || 'Scheduled').replace(/</g, '&lt;') + '</span></p></div>';
             html += '</div>';
             return html;
         }
@@ -791,7 +791,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) 
                     if (data.ok && data.athlete) {
                         html = buildAppointmentDetailsCards(data.athlete, startStr, specialistNameFromEvent, status, patientNameFromEvent);
                         if (data.package) {
-                            html += '<div class="mt-4 p-3 rounded-xl border border-slate-600 bg-white/30"><p class="text-slate-500 text-xs font-medium mb-1">Package</p><p class="text-slate-500">' + (data.package.package_name || '—') + '</p>';
+                            html += '<div class="mt-4 p-3 rounded-xl border border-slate-200 bg-white shadow-sm"><p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-1">Package</p><p class="text-slate-800 font-semibold">' + (data.package.package_name || '—') + '</p>';
                             if (data.package.physio_total > 0) html += '<p class="text-slate-500 text-xs mt-1">Physio: ' + data.package.physio_remaining + '/' + data.package.physio_total + ' left</p>';
                             if (data.package.snc_total > 0) html += '<p class="text-slate-500 text-xs">S&C: ' + data.package.snc_remaining + '/' + data.package.snc_total + ' left</p>';
                             if (data.package.psych_total > 0) html += '<p class="text-slate-500 text-xs">Psych: ' + data.package.psych_remaining + '/' + data.package.psych_total + ' left</p>';

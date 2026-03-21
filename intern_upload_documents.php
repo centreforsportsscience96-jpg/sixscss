@@ -127,7 +127,7 @@ $noc_brought = !empty($registration['noc_brought']);
     <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" >
         <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-blue-500 text-2xl">⚡</span> CSS
+                <span class="text-blue-500 text-2xl">⚡</span> Sports Science Engine
             </div>
             <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-yellow-400 font-bold">Intern</span></p>
         </div>
@@ -151,7 +151,7 @@ $noc_brought = !empty($registration['noc_brought']);
             <div class="flex items-center justify-between flex-1">
             <div class="flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span>
-                <span class="font-bold">Centre for Sports Science</span>
+                <span class="font-bold">Sports Science Engine</span>
             </div>
             <a href="intern_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition text-sm">← Back to Dashboard</a>
         </header>

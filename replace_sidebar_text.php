@@ -22,7 +22,7 @@ function processDirectory($dir) {
             $count = 0;
             $updatedContent = preg_replace_callback('/<aside[^>]*id="mobile-sidebar"[^>]*>.*?<\/aside>/is', function($matches) {
                 // Replace case-insensitively just in case
-                return str_ireplace('Centre for Sports Science', 'Sports Science Engine', $matches[0]);
+                return str_ireplace('Sports Science Engine', 'Sports Science Engine', $matches[0]);
             }, $content, -1, $count);
             
             if ($count > 0 && $updatedContent !== $content) {

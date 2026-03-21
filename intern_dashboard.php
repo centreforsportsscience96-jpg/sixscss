@@ -92,7 +92,7 @@ if ($reg_id) {
             <div class="flex items-center justify-between flex-1">
             <div class="flex items-center gap-2">
                 <span class="text-[#005af5] text-2xl">⚡</span>
-                <span class="font-bold">Centre for Sports Science</span>
+                <span class="font-bold">Sports Science Engine</span>
             </div>
             <div class="relative">
                 <button type="button" id="notificationBell" class="p-2 rounded-lg text-slate-500 hover:text-[#005af5] hover:bg-white transition relative" aria-label="Notifications">
@@ -145,7 +145,7 @@ if ($reg_id) {
                             <?php endif; ?>
                         </div>
                         <div class="flex-1 text-center md:text-left">
-                            <p class="text-slate-500 font-bold text-sm uppercase tracking-wide mb-1">CENTRE FOR SPORTS SCIENCE</p>
+                            <p class="text-slate-500 font-bold text-sm uppercase tracking-wide mb-1">Sports Science Engine</p>
                             <h2 class="text-xl font-bold text-[#0a192f]"><?php echo htmlspecialchars($r['full_name'] ?? '—'); ?></h2>
                             <p class="text-[#005af5] font-medium mt-1"><?php echo htmlspecialchars($batch_display); ?></p>
                             <p class="text-slate-500 text-sm mt-1"><?php echo htmlspecialchars($r['batch_code'] ?? '—'); ?> · Registered <?php echo $reg_date ? date('M j, Y', strtotime($reg_date)) : '—'; ?></p>

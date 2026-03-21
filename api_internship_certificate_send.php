@@ -84,7 +84,7 @@ $data['m_w4'] = isset($_POST['m_w4']) && $_POST['m_w4'] !== '' && $_POST['m_w4']
 $data['m_final'] = isset($_POST['m_final']) && $_POST['m_final'] !== '' && $_POST['m_final'] !== '0';
 
 $body_html = internship_cert_render_email_html($data);
-$subject = 'Your Internship Completion Certificate – Centre for Sports Science';
+$subject = 'Your Internship Completion Certificate – Sports Science Engine';
 
 $to_email = trim($intern['email'] ?? '');
 $conn->close();

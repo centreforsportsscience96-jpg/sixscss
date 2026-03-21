@@ -16,7 +16,7 @@ $active_class = 'w-full flex items-center gap-3 px-4 py-3.5 rounded-xl transitio
             <div class="text-xl font-bold tracking-tight flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span>
                 <div class="leading-tight">
-                    <span class="block text-blue-900 font-black tracking-tighter">CSS</span>
+                    <span class="block text-blue-900 font-black tracking-tighter">Sports Science Engine</span>
                 </div>
             </div>
             <p class="text-[0.65rem] text-slate-400 mt-4 uppercase font-black tracking-widest">

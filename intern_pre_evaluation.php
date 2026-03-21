@@ -132,7 +132,7 @@ $show_form = ($submission === null);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Pre-Evaluation | Centre for Sports Science</title>
+    <title>Pre-Evaluation | Sports Science Engine</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
@@ -278,7 +278,7 @@ $show_form = ($submission === null);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Pre-Evaluation | Centre for Sports Science</title>
+    <title>Pre-Evaluation | Sports Science Engine</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
@@ -352,7 +352,7 @@ $show_form = ($submission === null);
                         <i data-lucide="menu" class="w-6 h-6"></i>
                     </button>
                     <span class="text-blue-500 text-2xl">⚡</span>
-                    <span class="font-black text-slate-800 tracking-tight uppercase text-sm">Centre for Sports Science</span>
+                    <span class="font-black text-slate-800 tracking-tight uppercase text-sm">Sports Science Engine</span>
                 </div>
                 <div class="flex items-center gap-4">
                     <div id="timer_container" class="hidden items-center gap-2 px-4 py-2 bg-slate-800 border border-slate-700 rounded-xl font-mono text-lg font-bold text-yellow-400 shadow-lg">

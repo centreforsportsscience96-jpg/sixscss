@@ -55,14 +55,14 @@ if ($utr !== '' && preg_match('/^(UPI|Online|ONLINE)$/i', $payment_mode)) {
 function inv_esc($s) {
     return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
 }
-$company_title   = inv_esc($config['company_title'] ?? 'CENTRE FOR SPORTS SCIENCE');
+$company_title   = inv_esc($config['company_title'] ?? 'Sports Science Engine');
 $company_subtitle= inv_esc($config['company_subtitle'] ?? 'Sports Business Solutions Pvt. Ltd.');
 $address         = inv_esc($config['address'] ?? 'Sri Kanteerava Outdoor Stadium, Bangalore');
 $phone           = inv_esc($config['phone'] ?? '+91 97311 28396');
 $gst_no          = inv_esc($config['gst_no'] ?? '');
 $logo_url        = trim((string)($config['logo_url'] ?? ''));
 $declaration     = inv_esc($config['declaration'] ?? 'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.');
-$footer_for      = inv_esc($config['footer_for'] ?? 'CENTRE FOR SPORTS SCIENCE');
+$footer_for      = inv_esc($config['footer_for'] ?? 'Sports Science Engine');
 $footer_signatory= inv_esc($config['footer_signatory'] ?? 'Authorised Signatory');
 
 $invoice_no      = inv_esc($invoice_no);

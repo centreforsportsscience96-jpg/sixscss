@@ -75,9 +75,9 @@ if ($method === 'GET') {
     if (count($list) === 0) {
         $ins = $conn->prepare("INSERT INTO mail_templates (name, description, subject, body_html, trigger_event, from_type, is_active) VALUES (?, ?, ?, ?, ?, ?, 1)");
         $defaults = [
-            ['Registration success', 'Sent when a new registration is submitted', 'Registration Successful – Centre for Sports Science', '<p>Dear {{full_name}},</p><p>Your registration has been received. We will be in touch.</p>', 'registration_success', 'registrations'],
+            ['Registration success', 'Sent when a new registration is submitted', 'Registration Successful – Sports Science Engine', '<p>Dear {{full_name}},</p><p>Your registration has been received. We will be in touch.</p>', 'registration_success', 'registrations'],
             ['Athlete/Visitor welcome', 'Sent when IT onboard an athlete or visitor (with login credentials)', 'Welcome – Your account is ready', '<p>Dear {{full_name}},</p><p>Your account is ready. Username: {{username}}, Password: {{password}}. Login at {{login_url}}</p>', 'athlete_onboard_welcome', 'info'],
-            ['Intern pre-evaluation reminder', 'Sent to all registered interns (e.g. from IT Dashboard)', 'Pre-Evaluation Reminder – Centre for Sports Science', '<p>Dear intern,</p><p>Please complete your pre-evaluation. Log in to your dashboard to proceed.</p>', 'intern_pre_eval_reminder', 'info'],
+            ['Intern pre-evaluation reminder', 'Sent to all registered interns (e.g. from IT Dashboard)', 'Pre-Evaluation Reminder – Sports Science Engine', '<p>Dear intern,</p><p>Please complete your pre-evaluation. Log in to your dashboard to proceed.</p>', 'intern_pre_eval_reminder', 'info'],
         ];
         foreach ($defaults as $d) {
             $ins->bind_param("ssssss", $d[0], $d[1], $d[2], $d[3], $d[4], $d[5]);
