@@ -46,6 +46,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
 $date_filter = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date']) ? $_GET['date'] : date('Y-m-d');
 $isSunday = date('w', strtotime($date_filter)) === '0';
 $isHoliday = false;
+
 $hStmt = $conn->prepare("SELECT 1 FROM staff_holidays WHERE holiday_date = ? LIMIT 1");
 if ($hStmt) {
     $hStmt->bind_param("s", $date_filter);
@@ -54,67 +55,63 @@ if ($hStmt) {
     $isHoliday = ($hRes && $hRes->num_rows > 0);
     $hStmt->close();
 }
+
 $list = [];
-$sql = "SELECT t.user_id,
-        COALESCE(CASE WHEN sa.role IN ('Admin','Specialist','IT Support') THEN sa.role ELSE NULL END, t.role) AS role,
-        t.staff_name,
+
+// Match the query pattern used by `it_staff_attendance.php`,
+// but normalize roles in PHP so the helper (`super_admin_fetch_out_in_map`) can map correctly.
+$sql = "SELECT u.id AS user_id, u.role, COALESCE(u.full_name, u.username) AS staff_name,
         sa.attendance_date, sa.start_ts, sa.end_ts, sa.status
-        FROM (
-            SELECT u2.id AS user_id,
-                   COALESCE(u2.full_name, u2.username) AS staff_name,
-                   LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) AS role_clean,
-                   CASE
-                       WHEN LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) LIKE 'super%' THEN NULL
-                       WHEN LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) LIKE '%admin%' THEN 'Admin'
-                       WHEN LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) LIKE '%it%' THEN 'IT Support'
-                       WHEN LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) LIKE '%specialist%' THEN 'Specialist'
-                       WHEN LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) LIKE '%frontdesk%' THEN 'Specialist'
-                       WHEN (LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) LIKE '%department%' AND LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) LIKE '%head%') THEN 'Specialist'
-                       ELSE NULL
-                   END AS role
-            FROM users u2
-        ) t
-        LEFT JOIN staff_attendance sa
-            ON sa.user_id = t.user_id AND sa.attendance_date = ?
-        WHERE COALESCE(CASE WHEN sa.role IN ('Admin','Specialist','IT Support') THEN sa.role ELSE NULL END, t.role) IN ('Admin','Specialist','IT Support')
-        ORDER BY FIELD(COALESCE(CASE WHEN sa.role IN ('Admin','Specialist','IT Support') THEN sa.role ELSE NULL END, t.role), 'Admin','Specialist','IT Support'), t.staff_name";
+        FROM users u
+        LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
+        WHERE TRIM(u.role) IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'IT Support', 'Super Admin', 'IT')
+        ORDER BY FIELD(TRIM(u.role), 'Admin', 'IT Support', 'Specialist', 'Frontdesk', 'Department Head', 'Super Admin', 'IT'), staff_name";
+
 $stmt = $conn->prepare($sql);
 if ($stmt) {
     $stmt->bind_param("s", $date_filter);
     $stmt->execute();
     $res = $stmt->get_result();
+    
     while ($row = $res->fetch_assoc()) {
-        // Normalize role values to canonical labels expected by the helper/UI.
-        $roleRaw = (string)($row['role'] ?? '');
-        $roleNorm = strtolower(trim($roleRaw));
-
-        if ($roleNorm === '' || str_starts_with($roleNorm, 'super')) {
+        $role = (string)($row['role'] ?? '');
+        // Hide Super Admin from this staff list (UI expects only Admin/Specialist/IT Support).
+        if ($role === 'Super Admin') {
             continue;
         }
-
-        if (strpos($roleNorm, 'admin') !== false) {
-            $row['role'] = 'Admin';
-        } elseif (strpos($roleNorm, 'it') !== false) {
-            $row['role'] = 'IT Support';
-        } elseif (
-            strpos($roleNorm, 'specialist') !== false ||
-            (strpos($roleNorm, 'front') !== false && strpos($roleNorm, 'desk') !== false) ||
-            (strpos($roleNorm, 'department') !== false && strpos($roleNorm, 'head') !== false)
-        ) {
-            $row['role'] = 'Specialist';
-        } else {
+        // Normalize variants to what the helper expects.
+        if ($role === 'Frontdesk' || $role === 'Department Head') {
+            $role = 'Specialist';
+        } elseif ($role === 'IT') {
+            $role = 'IT Support';
+        }
+        if (!in_array($role, ['Admin', 'Specialist', 'IT Support'], true)) {
             continue;
         }
+        $row['role'] = $role;
 
         $row['attendance_date'] = $date_filter;
         $rawStatus = $row['status'] === null ? 'Absent' : (string)$row['status'];
+        
         if ($isHoliday && $rawStatus === 'Absent') $rawStatus = 'Holiday';
         if (!$isHoliday && $isSunday && $rawStatus === 'Absent') $rawStatus = 'Sunday';
+        
         $row['status'] = $rawStatus;
         $list[] = $row;
     }
     $stmt->close();
 }
+
+// Sort the list by Role (Admin -> Specialist -> IT Support)
+usort($list, function($a, $b) {
+    $order = ['Admin' => 1, 'Specialist' => 2, 'IT Support' => 3];
+    $weightA = $order[$a['role']] ?? 4;
+    $weightB = $order[$b['role']] ?? 4;
+    if ($weightA === $weightB) {
+        return strcmp($a['staff_name'], $b['staff_name']);
+    }
+    return $weightA <=> $weightB;
+});
 
 require_once __DIR__ . '/includes/super_admin_staff_out_in_helper.php';
 $out_in_map = super_admin_fetch_out_in_map($conn, $list, $date_filter);

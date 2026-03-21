@@ -56,37 +56,10 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
 <div class="flex flex-wrap gap-3 mb-6">
     <button type="button" id="btnApplyLeave" class="<?php echo $btn_class; ?>">Apply for Leave</button>
     <button type="button" id="btnUnscheduledLeave" class="<?php echo $btn_class; ?>">Unscheduled Leave</button>
-    <button type="button" id="leavePolicyButton" class="<?php echo $btn_class; ?>">View Leave Policy</button>
+
 </div>
 
-<!-- Leave policy modal (SOP-style) -->
-<div id="leavePolicyModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-hidden="true">
-    <div class="fixed inset-0 bg-black/70 transition-opacity" id="leavePolicyModalBackdrop"></div>
-    <div class="flex min-h-full items-center justify-center p-4">
-        <div class="relative w-full max-w-4xl max-h-[90vh] flex flex-col <?php echo $modal_bg; ?> border rounded-2xl shadow-xl">
-            <div class="flex items-center justify-between p-4 border-b <?php echo $is_slate ? 'border-slate-700' : 'border-gray-700'; ?> shrink-0">
-                <h2 class="text-xl font-bold text-white">CENTRE FOR SPORTS SCIENCE BANGALORE - CONSULTANT LEAVE POLICY</h2>
-                <button type="button" id="leavePolicyModalClose" class="p-2 rounded-lg <?php echo $is_slate ? 'text-slate-400 hover:text-white hover:bg-slate-700' : 'text-gray-400 hover:text-white hover:bg-gray-700'; ?> transition" aria-label="Close">&times;</button>
-            </div>
-            <div class="p-6 overflow-y-auto flex-1 min-h-0">
-                <div class="text-sm <?php echo $is_slate ? 'text-slate-200' : 'text-gray-200'; ?> space-y-2 leading-relaxed">
-                    <p><strong>Purpose</strong><br>1. This policy outlines the leave structure applicable to consultants engaged with the Centre for Sports Science Bangalore (CSSB). Consultants are independent professionals, not employees, and therefore statutory labour laws do not apply. The leave structure below is an operational allowance for continuity of services.</p>
-                    <p><strong>Consultant Status</strong><br>2. All individuals are engaged as Independent Consultants, not employees. No employer-employee relationship exists. Statutory employee benefits such as PF, ESI, gratuity, bonus, and maternity leave do not apply.</p>
-                    <p><strong>3. Earned Leave (EL) - 15 Days Per Calendar Year</strong><br>CSSB grants consultants 15 days of Earned Leave per year.<br>Conditions:<br>- A minimum of 15 days prior notice is compulsory.<br>- If 15-day notice is not given, the leave will NOT be treated as Earned Leave.<br>- Such leave will be treated as Unpaid Leave (UPL) with payout deduction.<br>- EL cannot be carried forward or encashed.<br>- Approval is subject to operational schedules, athlete assessments, events, and center workload.</p>
-                    <p><strong>4. Sick Leave (SL) - 6 Days Per Calendar Year</strong><br>Consultants are entitled to 6 days of Sick Leave per year.<br>Conditions:<br>- A doctor's medical certificate is mandatory for all Sick Leave.<br>- If certificate is not produced, the leave will be treated as Unpaid Leave.<br>- Sick Leave cannot be carried forward or encashed.</p>
-                    <p><strong>5. Mandatory National Holidays</strong><br>CSSB will remain closed only on:<br>1. Republic Day (26 January)<br>2. Independence Day (15 August)<br>3. Gandhi Jayanthi (2 October)<br>4. Kannada Rajyotsava (01 November)<br>No other national or regional holidays will be observed.</p>
-                    <p><strong>6. Festival Holidays - 2 Per Year</strong><br>CSSB will grant 2 festival holidays per calendar year.<br>- Festivals are chosen by management based on operational convenience.<br>- No additional festival holidays will be provided.</p>
-                    <p><strong>7. All Other Holidays</strong><br>All other public, regional, or optional holidays are NOT observed. Consultants may take leave on such days, but it will be counted as Unpaid Leave.</p>
-                    <p><strong>8. Weekly Off</strong><br>Sunday is normally the weekly off. However, consultants may be required to work on Sundays depending on athlete schedules, assessments, or camps. No compensatory leave is guaranteed unless expressly approved.</p>
-                    <p><strong>9. Unpaid Leave (UPL)</strong><br>Any absence without available EL/SL or without proper notice/certificate will be treated as Unpaid Leave with deduction from the monthly payout.</p>
-                    <p><strong>10. Leave Approval</strong><br>All leave requests must be communicated through official email. Leave approval depends on workload and operational needs. CSSB reserves full discretion to approve, reject, or reschedule leave.</p>
-                    <p><strong>11. No Employee Claim</strong><br>Leave granted under this policy does not create employment rights or statutory leave benefits. Consultants cannot claim employee status now or in the future.</p>
-                    <p><strong>12. Management Rights</strong><br>CSSB reserves the right to modify this policy at any time based on operational requirements.</p>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
+
 
 <!-- Apply for Leave modal -->
 <div id="leaveApplyModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-hidden="true">
@@ -223,10 +196,7 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
     var leaveNoOfDays = document.getElementById('leaveNoOfDays');
     var uplDate = document.getElementById('uplDate');
     var uplEndDate = document.getElementById('uplEndDate');
-    var leavePolicyBtn = document.getElementById('leavePolicyButton');
-    var leavePolicyModal = document.getElementById('leavePolicyModal');
-    var leavePolicyBackdrop = document.getElementById('leavePolicyModalBackdrop');
-    var leavePolicyClose = document.getElementById('leavePolicyModalClose');
+
 
     function dateOnlyNow() {
         var d = new Date();
@@ -283,22 +253,7 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
     document.getElementById('leaveApplyModalClose') && document.getElementById('leaveApplyModalClose').addEventListener('click', closeApplyModal);
     document.getElementById('unscheduledLeaveModalBackdrop') && document.getElementById('unscheduledLeaveModalBackdrop').addEventListener('click', closeUnscheduledModal);
     document.getElementById('unscheduledLeaveModalClose') && document.getElementById('unscheduledLeaveModalClose').addEventListener('click', closeUnscheduledModal);
-    function openLeavePolicy() {
-        if (!leavePolicyModal) return;
-        leavePolicyModal.classList.remove('hidden');
-        document.body.style.overflow = 'hidden';
-    }
-    function closeLeavePolicy() {
-        if (!leavePolicyModal) return;
-        leavePolicyModal.classList.add('hidden');
-        document.body.style.overflow = '';
-    }
-    if (leavePolicyBtn) leavePolicyBtn.addEventListener('click', openLeavePolicy);
-    if (leavePolicyBackdrop) leavePolicyBackdrop.addEventListener('click', closeLeavePolicy);
-    if (leavePolicyClose) leavePolicyClose.addEventListener('click', closeLeavePolicy);
-    document.addEventListener('keydown', function(e) {
-        if (e.key === 'Escape' && leavePolicyModal && !leavePolicyModal.classList.contains('hidden')) closeLeavePolicy();
-    });
+
 
     function submitLeaveForm(formId, closeFn) {
         var form = document.getElementById(formId);
