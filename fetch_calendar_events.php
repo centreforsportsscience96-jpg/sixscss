@@ -11,7 +11,9 @@ if (!isset($_SESSION['is_logged_in'])) {
     exit;
 }
 
-$role = $_SESSION['role'] ?? '';
+$role = trim((string)($_SESSION['role'] ?? ''));
+/** Lowercase role for tolerant matching (sidebar/UI may differ from DB casing). */
+$roleNorm = strtolower($role);
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $view = trim($_GET['view'] ?? 'master');
 $filter_staff_id = isset($_GET['staff_id']) ? (int)$_GET['staff_id'] : null;
@@ -33,13 +35,14 @@ $scope_staff_id = null;   // Specialist: only their schedule
 $scope_department_id = null; // HOD: only their department
 $can_see_all = false;
 
-if (in_array($role, ['Super Admin', 'Admin', 'Frontdesk'], true)) {
+if (in_array($roleNorm, ['super admin', 'admin', 'frontdesk'], true)) {
     $can_see_all = true;
-} elseif ($role === 'Specialist' || $role === 'Department Head') {
+} elseif ($roleNorm === 'specialist' || $roleNorm === 'department head') {
     $staff_id_col = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'")->num_rows > 0;
     $dept_col = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'")->num_rows > 0;
     $hod_col = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'")->num_rows > 0;
-    $stmt = $conn->prepare("SELECT staff_id, department_id, is_hod FROM users WHERE id = ? AND role IN ('Specialist', 'Department Head') LIMIT 1");
+    // Load by user id only — session vs DB role strings can differ; do not filter users.role here.
+    $stmt = $conn->prepare("SELECT staff_id, department_id, is_hod FROM users WHERE id = ? LIMIT 1");
     if ($stmt) {
         $stmt->bind_param("i", $user_id);
         $stmt->execute();
@@ -53,15 +56,30 @@ if (in_array($role, ['Super Admin', 'Admin', 'Frontdesk'], true)) {
                 $s2->execute();
                 $r2 = $s2->get_result()->fetch_assoc();
                 $s2->close();
-                if ($r2) $scope_staff_id = (int)$r2['staff_id'];
+                if ($r2) {
+                    $scope_staff_id = (int)$r2['staff_id'];
+                }
             }
             $scope_department_id = $dept_col ? (int)($row['department_id'] ?? 0) : 0;
             $is_hod = $hod_col && !empty($row['is_hod']);
-            if ($role === 'Specialist' && !$is_hod) {
+            if ($roleNorm === 'specialist' && !$is_hod) {
                 $scope_department_id = null;
             }
-            if ($role === 'Department Head' && $is_hod) {
+            if ($roleNorm === 'department head' && $is_hod) {
                 $scope_staff_id = null;
+            }
+        }
+    }
+    // If session is Specialist but users row was missing / staff_id empty, resolve staff_id like fetch_events_specialist.php.
+    if ($roleNorm === 'specialist' && ($scope_staff_id === null || $scope_staff_id === 0)) {
+        $s3 = $conn->prepare("SELECT staff_id FROM staff WHERE user_id = ? LIMIT 1");
+        if ($s3) {
+            $s3->bind_param("i", $user_id);
+            $s3->execute();
+            $r3 = $s3->get_result()->fetch_assoc();
+            $s3->close();
+            if ($r3 && isset($r3['staff_id'])) {
+                $scope_staff_id = (int)$r3['staff_id'];
             }
         }
     }
@@ -94,7 +112,12 @@ if ($tbl && $tbl->num_rows > 0) {
             $types .= 'i';
         }
     } else {
-        if ($scope_staff_id !== null) {
+        // Specialist HOD has both staff_id and department_id: Department View must show whole dept (align with specialist scheduler).
+        if ($view === 'department' && $scope_department_id !== null) {
+            $where[] = "a.department_id = ?";
+            $params[] = $scope_department_id;
+            $types .= 'i';
+        } elseif ($scope_staff_id !== null) {
             $where[] = "a.staff_id = ?";
             $params[] = $scope_staff_id;
             $types .= 'i';
@@ -192,7 +215,11 @@ if ($use_session_allocations) {
             $sa_types .= 'i';
         }
     } else {
-        if ($scope_staff_id !== null) {
+        if ($view === 'department' && $scope_department_id !== null) {
+            $sa_where[] = "u.department_id = ?";
+            $sa_params[] = $scope_department_id;
+            $sa_types .= 'i';
+        } elseif ($scope_staff_id !== null) {
             $sa_where[] = "sa.staff_id = ?";
             $sa_params[] = $scope_staff_id;
             $sa_types .= 'i';
@@ -264,13 +291,29 @@ if ($use_session_allocations) {
         $sa_stmt->close();
     }
 
-    // Legacy: add allotted events from registrations that are not yet in session_allocations (so existing assignments like "People Allocated to You" still show)
+    // Build dedupe keys from session_allocations-backed allotted events (registration + date + time)
+    $allotted_seen_keys = [];
+    foreach ($events as $ev) {
+        if (($ev['extendedProps']['type'] ?? '') !== 'allotted') {
+            continue;
+        }
+        $rid = (int) ($ev['extendedProps']['registrationId'] ?? 0);
+        $start = $ev['start'] ?? '';
+        if ($rid <= 0 || $start === '') {
+            continue;
+        }
+        if (preg_match('/^(\d{4}-\d{2}-\d{2})[T ](\d{1,2}:\d{2})/', (string) $start, $m)) {
+            $allotted_seen_keys[$rid . '|' . $m[1] . '|' . substr($m[2], 0, 5)] = true;
+        }
+    }
+
+    // Always merge allotted rows from registrations (same source as specialist_scheduler fetch_events_specialist.php).
+    // Previously we skipped rows when a session_allocations row existed; date/time/join mismatches then hid HOD assignments from the Live Calendar.
     $has_allotted_cols = $conn->query("SHOW COLUMNS FROM registrations LIKE 'allotted_staff_id'")->num_rows > 0
         && $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_date'")->num_rows > 0
         && $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_time'")->num_rows > 0;
     if ($has_allotted_cols) {
-        $legacy_where = ["r.allotted_staff_id IS NOT NULL", "r.appointment_date IS NOT NULL", "r.appointment_time IS NOT NULL", "LOWER(TRIM(COALESCE(r.category,''))) != 'intern'",
-            "NOT EXISTS (SELECT 1 FROM session_allocations sa WHERE sa.registration_id = r.id AND sa.staff_id = r.allotted_staff_id AND sa.session_type = 'regular' AND sa.scheduled_date = r.appointment_date)"];
+        $legacy_where = ["r.allotted_staff_id IS NOT NULL", "r.appointment_date IS NOT NULL", "r.appointment_time IS NOT NULL", "LOWER(TRIM(COALESCE(r.category,''))) != 'intern'"];
         $legacy_params = [];
         $legacy_types = '';
         if ($can_see_all) {
@@ -281,7 +324,9 @@ if ($use_session_allocations) {
                 $legacy_where[] = "u.department_id = ?"; $legacy_params[] = $dept_id; $legacy_types .= 'i';
             }
         } else {
-            if ($scope_staff_id !== null) {
+            if ($view === 'department' && $scope_department_id !== null) {
+                $legacy_where[] = "u.department_id = ?"; $legacy_params[] = $scope_department_id; $legacy_types .= 'i';
+            } elseif ($scope_staff_id !== null) {
                 $legacy_where[] = "r.allotted_staff_id = ?"; $legacy_params[] = $scope_staff_id; $legacy_types .= 'i';
             } elseif ($scope_department_id !== null) {
                 $legacy_where[] = "u.department_id = ?"; $legacy_params[] = $scope_department_id; $legacy_types .= 'i';
@@ -314,6 +359,11 @@ if ($use_session_allocations) {
                     $time = sprintf('%02d:%02d:%02d', (int)floor($secs / 3600), (int)floor(($secs % 3600) / 60), $secs % 60);
                 } else { $time = '09:00:00'; }
                 $start = $date . 'T' . $time;
+                $dedupe_key = (int) $row['registration_id'] . '|' . $date . '|' . substr($time, 0, 5);
+                if (isset($allotted_seen_keys[$dedupe_key])) {
+                    continue;
+                }
+                $allotted_seen_keys[$dedupe_key] = true;
                 $end = date('Y-m-d\TH:i:s', strtotime($start . ' +45 minutes'));
                 $events[] = [
                     'id' => 'allotted-reg-' . $row['registration_id'],
@@ -343,7 +393,11 @@ if ($use_session_allocations) {
             $csa_types .= 'i';
         }
     } else {
-        if ($scope_staff_id !== null) {
+        if ($view === 'department' && $scope_department_id !== null) {
+            $csa_where[] = "u.department_id = ?";
+            $csa_params[] = $scope_department_id;
+            $csa_types .= 'i';
+        } elseif ($scope_staff_id !== null) {
             $csa_where[] = "sa.staff_id = ?";
             $csa_params[] = $scope_staff_id;
             $csa_types .= 'i';
@@ -435,7 +489,9 @@ if ($use_session_allocations) {
                 $allot_where[] = "u.department_id = ?"; $allot_params[] = $dept_id; $allot_types .= 'i';
             }
         } else {
-            if ($scope_staff_id !== null) {
+            if ($view === 'department' && $scope_department_id !== null) {
+                $allot_where[] = "u.department_id = ?"; $allot_params[] = $scope_department_id; $allot_types .= 'i';
+            } elseif ($scope_staff_id !== null) {
                 $allot_where[] = "r.allotted_staff_id = ?"; $allot_params[] = $scope_staff_id; $allot_types .= 'i';
             } elseif ($scope_department_id !== null) {
                 $allot_where[] = "u.department_id = ?"; $allot_params[] = $scope_department_id; $allot_types .= 'i';
@@ -499,7 +555,10 @@ if ($use_session_allocations) {
                 $couns_where[] = "u.department_id = ?"; $couns_params[] = $dept_id; $couns_types .= 'i';
             }
         } else {
-            if ($scope_staff_id !== null) {
+            if ($view === 'department' && $scope_department_id !== null) {
+                $need_dept_join = true;
+                $couns_where[] = "u.department_id = ?"; $couns_params[] = $scope_department_id; $couns_types .= 'i';
+            } elseif ($scope_staff_id !== null) {
                 $couns_where[] = "r.counsellor_staff_id = ?"; $couns_params[] = $scope_staff_id; $couns_types .= 'i';
             } elseif ($scope_department_id !== null) {
                 $need_dept_join = true;

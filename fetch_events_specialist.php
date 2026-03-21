@@ -109,7 +109,10 @@ if (!empty($staff_ids)) {
                     'start' => $start_datetime,
                     'end' => $end_datetime,
                     'backgroundColor' => $color,
-                    'borderColor' => $color
+                    'borderColor' => $color,
+                    'extendedProps' => [
+                        'type' => 'schedule_block',
+                    ],
                 ];
             }
         }
@@ -121,7 +124,7 @@ $has_date = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_date
 $has_time = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_time'")->num_rows > 0;
 if (!empty($staff_ids) && $has_date && $has_time) {
     $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
-    $alloc_sql = "SELECT r.appointment_date, r.appointment_time, r.full_name AS patient_name, s.full_name AS specialist_name
+    $alloc_sql = "SELECT r.id AS registration_id, r.allotted_staff_id, r.appointment_date, r.appointment_time, r.full_name AS patient_name, s.full_name AS specialist_name
                   FROM registrations r
                   INNER JOIN staff s ON r.allotted_staff_id = s.staff_id
                   WHERE r.allotted_staff_id IN ($placeholders) AND r.appointment_date IS NOT NULL AND r.appointment_time IS NOT NULL
@@ -146,7 +149,13 @@ if (!empty($staff_ids) && $has_date && $has_time) {
                     'start' => $start_datetime,
                     'end' => $end_datetime,
                     'backgroundColor' => '#d97706',
-                    'borderColor' => '#b45309'
+                    'borderColor' => '#b45309',
+                    'extendedProps' => [
+                        'type' => 'allotted',
+                        'registrationId' => (int)$row['registration_id'],
+                        'staffId' => (int)$row['allotted_staff_id'],
+                        'patientName' => $row['patient_name'],
+                    ],
                 ];
             }
         }

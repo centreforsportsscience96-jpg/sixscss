@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/scheduling_buffer_rules.php';
 
 if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
     header("Location: login.html");
@@ -129,8 +130,90 @@ if ($user_id > 0) {
         </div>
     </main>
 
+    <!-- Session allocation detail / cancel (must match CANCELLATION_CUTOFF_MINS_BEFORE_START in includes/scheduling_buffer_rules.php) -->
+    <div id="allocationModal" class="fixed inset-0 z-[100] hidden flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200">
+            <h3 id="allocationModalTitle" class="text-lg font-bold text-slate-800">Session</h3>
+            <p id="allocationModalMeta" class="text-sm text-slate-600 mt-2"></p>
+            <p id="allocationModalRule" class="text-xs text-slate-500 mt-3 leading-relaxed">You may cancel on or before <strong id="allocationDeadlineLabel">—</strong> (<?php echo (int) (defined('CANCELLATION_CUTOFF_MINS_BEFORE_START') ? CANCELLATION_CUTOFF_MINS_BEFORE_START : 51); ?> minutes before session start). The X−1−20 buffer rule is also checked on the server.</p>
+            <p id="allocationModalExpired" class="text-xs text-red-600 mt-2 hidden"></p>
+            <div class="mt-6 flex flex-wrap gap-2 justify-end">
+                <button type="button" id="allocationModalClose" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 font-semibold text-sm hover:bg-slate-50">Close</button>
+                <button type="button" id="allocationModalCancel" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-semibold text-sm disabled:opacity-50 disabled:cursor-not-allowed">Cancel session</button>
+            </div>
+        </div>
+    </div>
+
     <script>
         document.addEventListener('DOMContentLoaded', function() {
+            /** Same as central_scheduler / cancel_session_allocation.php */
+            var CANCEL_CUTOFF_MINS_BEFORE_START = <?php echo (int) (defined('CANCELLATION_CUTOFF_MINS_BEFORE_START') ? CANCELLATION_CUTOFF_MINS_BEFORE_START : 51); ?>;
+
+            function eventStartDate(infoEvent) {
+                if (!infoEvent) return null;
+                if (infoEvent.start) {
+                    return infoEvent.start instanceof Date ? infoEvent.start : new Date(infoEvent.start);
+                }
+                return null;
+            }
+
+            function canCancelByTimeCutoff(startDate) {
+                if (!startDate || isNaN(startDate.getTime())) return false;
+                var deadline = new Date(startDate.getTime() - CANCEL_CUTOFF_MINS_BEFORE_START * 60000);
+                return new Date() <= deadline;
+            }
+
+            function formatDeadline(startDate) {
+                if (!startDate) return '—';
+                var d = new Date(startDate.getTime() - CANCEL_CUTOFF_MINS_BEFORE_START * 60000);
+                var h = d.getHours(), m = d.getMinutes();
+                var am = h < 12;
+                h = h % 12;
+                if (h === 0) h = 12;
+                return h + ':' + (m < 10 ? '0' : '') + m + ' ' + (am ? 'AM' : 'PM');
+            }
+
+            var allocationModal = document.getElementById('allocationModal');
+            var allocationModalTitle = document.getElementById('allocationModalTitle');
+            var allocationModalMeta = document.getElementById('allocationModalMeta');
+            var allocationModalExpired = document.getElementById('allocationModalExpired');
+            var allocationDeadlineLabel = document.getElementById('allocationDeadlineLabel');
+            var allocationModalCancel = document.getElementById('allocationModalCancel');
+            var allocationModalClose = document.getElementById('allocationModalClose');
+            var pendingAllocation = null;
+
+            function closeAllocationModal() {
+                if (allocationModal) allocationModal.classList.add('hidden');
+                pendingAllocation = null;
+            }
+
+            if (allocationModalClose) allocationModalClose.addEventListener('click', closeAllocationModal);
+            if (allocationModal) allocationModal.addEventListener('click', function(e) {
+                if (e.target === allocationModal) closeAllocationModal();
+            });
+
+            if (allocationModalCancel) allocationModalCancel.addEventListener('click', function() {
+                if (!pendingAllocation || !pendingAllocation.registrationId) return;
+                allocationModalCancel.disabled = true;
+                var fd = new FormData();
+                fd.append('registration_id', pendingAllocation.registrationId);
+                fetch('cancel_session_allocation.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        allocationModalCancel.disabled = false;
+                        if (data.ok) {
+                            closeAllocationModal();
+                            if (window.calendarRef) window.calendarRef.refetchEvents();
+                        } else {
+                            alert(data.message || 'Could not cancel');
+                        }
+                    })
+                    .catch(function() {
+                        allocationModalCancel.disabled = false;
+                        alert('Network error');
+                    });
+            });
+
             var calendarEl = document.getElementById('calendar');
             var calendar = new FullCalendar.Calendar(calendarEl, {
                 initialView: 'timeGridWeek',
@@ -147,10 +230,47 @@ if ($user_id > 0) {
                 contentHeight: 680,
                 events: 'fetch_events_specialist.php',
                 eventClick: function(info) {
-                    alert('Event: ' + info.event.title);
+                    info.jsEvent.preventDefault();
+                    var ep = info.event.extendedProps || {};
+                    var t = ep.type || '';
+                    if (t === 'allotted' && ep.registrationId) {
+                        var startD = eventStartDate(info.event);
+                        var canTime = canCancelByTimeCutoff(startD);
+                        pendingAllocation = { registrationId: ep.registrationId };
+                        if (allocationModalTitle) allocationModalTitle.textContent = ep.patientName || info.event.title || 'Session';
+                        if (allocationModalMeta) {
+                            var range = '';
+                            if (info.event.start) {
+                                var s = info.event.start;
+                                if (typeof s === 'string') s = new Date(s);
+                                var e = info.event.end;
+                                if (typeof e === 'string') e = new Date(e);
+                                if (s && !isNaN(s.getTime())) {
+                                    range = s.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+                                    if (e && !isNaN(e.getTime())) range += ' – ' + e.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+                                }
+                            }
+                            allocationModalMeta.textContent = range || 'Allotted session';
+                        }
+                        if (allocationDeadlineLabel) allocationDeadlineLabel.textContent = formatDeadline(startD);
+                        if (allocationModalExpired) {
+                            if (!canTime) {
+                                allocationModalExpired.classList.remove('hidden');
+                                allocationModalExpired.textContent = 'Cancellation deadline has passed for this session (must cancel on or before ' + formatDeadline(startD) + ').';
+                            } else {
+                                allocationModalExpired.classList.add('hidden');
+                                allocationModalExpired.textContent = '';
+                            }
+                        }
+                        if (allocationModalCancel) allocationModalCancel.disabled = !canTime;
+                        if (allocationModal) allocationModal.classList.remove('hidden');
+                        return;
+                    }
+                    alert(t === 'schedule_block' ? 'Availability / clinic block (not an allotted patient session).' : ('Event: ' + info.event.title));
                 }
             });
             calendar.render();
+            window.calendarRef = calendar;
         });
     </script>
 

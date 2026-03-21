@@ -12,6 +12,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
+require_once __DIR__ . '/includes/scheduling_buffer_rules.php';
+
 $appointment_id = (int)($_POST['id'] ?? $_POST['appointment_id'] ?? 0);
 $start = trim($_POST['start'] ?? '');
 $end = trim($_POST['end'] ?? '');
@@ -54,7 +56,7 @@ if ($conn->connect_error) {
     exit;
 }
 
-$cur = $conn->prepare("SELECT id, resource_id FROM appointments WHERE id = ? AND status = 'Scheduled' LIMIT 1");
+$cur = $conn->prepare("SELECT id, staff_id, resource_id, registration_id FROM appointments WHERE id = ? AND status = 'Scheduled' LIMIT 1");
 $cur->bind_param("i", $appointment_id);
 $cur->execute();
 $row = $cur->get_result()->fetch_assoc();
@@ -66,6 +68,11 @@ if (!$row) {
 }
 
 $resource_id = (int)($row['resource_id'] ?? 0);
+$staff_id = (int)($row['staff_id'] ?? 0);
+$registration_id = (int)($row['registration_id'] ?? 0);
+$start_ts = strtotime($start_dt);
+$end_ts = strtotime($end_dt);
+$buf_sec = BOOKING_BUFFER_MINUTES * 60;
 if ($resource_id > 0) {
     $conflict = $conn->prepare("SELECT id FROM appointments WHERE resource_id = ? AND status = 'Scheduled' AND id != ? AND start_time < ? AND end_time > ?");
     $conflict->bind_param("iiss", $resource_id, $appointment_id, $end_dt, $start_dt);
@@ -79,10 +86,71 @@ if ($resource_id > 0) {
     $conflict->close();
 }
 
+if ($staff_id > 0) {
+    $conflict_staff = $conn->prepare("SELECT id FROM appointments WHERE staff_id = ? AND status != 'Cancelled' AND id != ? AND start_time < ? AND end_time > ?");
+    if ($conflict_staff) {
+        $conflict_staff->bind_param("iiss", $staff_id, $appointment_id, $end_dt, $start_dt);
+        $conflict_staff->execute();
+        if ($conflict_staff->get_result()->num_rows > 0) {
+            $conflict_staff->close();
+            $conn->close();
+            echo json_encode(['ok' => false, 'message' => 'Specialist is already busy in this slot']);
+            exit;
+        }
+        $conflict_staff->close();
+    }
+
+    $tbl_sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+    if ($tbl_sa && $tbl_sa->num_rows > 0) {
+        $sa = $conn->prepare("SELECT session_type, scheduled_date, scheduled_time FROM session_allocations WHERE staff_id = ? AND LOWER(COALESCE(status,'')) != 'cancelled'");
+        if ($sa) {
+            $sa->bind_param("i", $staff_id);
+            $sa->execute();
+            $sa_res = $sa->get_result();
+            while ($sa_res && $r = $sa_res->fetch_assoc()) {
+                $date = trim((string)($r['scheduled_date'] ?? ''));
+                $time = trim((string)($r['scheduled_time'] ?? ''));
+                if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) continue;
+                if (!preg_match('/^\d{1,2}:\d{2}(:\d{2})?$/', $time)) $time = '09:00:00';
+                if (strlen($time) === 5) $time .= ':00';
+                $sa_start = $date . ' ' . $time;
+                $type = strtolower(trim((string)($r['session_type'] ?? 'regular')));
+                $mins = $type === 'counselling' ? 30 : 45;
+                $sa_end = date('Y-m-d H:i:s', strtotime($sa_start . ' +' . $mins . ' minutes'));
+                if (strtotime($sa_start) < strtotime($end_dt) && strtotime($sa_end) > strtotime($start_dt)) {
+                    $sa->close();
+                    $conn->close();
+                    echo json_encode(['ok' => false, 'message' => 'Specialist is busy (allotted/counselling) in this slot']);
+                    exit;
+                }
+            }
+            $sa->close();
+        }
+    }
+
+    $staff_iv = scheduling_get_staff_timeline($conn, $staff_id, $appointment_id);
+    $st_check = scheduling_validate_booking_buffers($staff_iv, $start_ts, $end_ts, $buf_sec, 'this specialist\'s calendar');
+    if (!$st_check['approved']) {
+        $conn->close();
+        echo json_encode(['ok' => false, 'status' => 'Rejected', 'message' => $st_check['reason'], 'rule' => $st_check['rule']]);
+        exit;
+    }
+}
+
+if ($registration_id > 0) {
+    $ath_iv = scheduling_get_athlete_timeline($conn, $registration_id, $appointment_id);
+    $at_check = scheduling_validate_booking_buffers($ath_iv, $start_ts, $end_ts, $buf_sec, 'this athlete\'s calendar');
+    if (!$at_check['approved']) {
+        $conn->close();
+        echo json_encode(['ok' => false, 'status' => 'Rejected', 'message' => $at_check['reason'], 'rule' => $at_check['rule']]);
+        exit;
+    }
+}
+
 $upd = $conn->prepare("UPDATE appointments SET start_time = ?, end_time = ?, updated_at = NOW() WHERE id = ?");
 $upd->bind_param("ssi", $start_dt, $end_dt, $appointment_id);
 $done = $upd->execute();
 $upd->close();
 $conn->close();
 
-echo json_encode($done ? ['ok' => true, 'message' => 'Rescheduled'] : ['ok' => false, 'message' => 'Update failed']);
+echo json_encode($done ? ['ok' => true, 'status' => 'Approved', 'message' => 'Rescheduled'] : ['ok' => false, 'status' => 'Rejected', 'message' => 'Update failed']);

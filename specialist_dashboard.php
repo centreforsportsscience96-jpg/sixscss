@@ -584,6 +584,10 @@ $conn->close();
                                 <div id="assignModalSlotGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto rounded-lg border border-slate-300 p-3 bg-slate-50/50 backdrop-blur-sm shadow-inner"></div>
                                 <input type="hidden" id="assignModalSlotValue" value="">
                                 <p id="assignModalSlotHint" class="text-slate-500 text-xs mt-1"></p>
+                                <label class="mt-2 flex items-start gap-2 text-xs text-slate-600 cursor-pointer">
+                                    <input type="checkbox" id="assignModalOverrideDeadline" class="mt-0.5 rounded border-slate-300">
+                                    <span><strong>Unlock same-day cutoff</strong> — show slots after 8:19 AM for a 9:00 AM session (41 min rule; matches Central Scheduler). <strong>X−1−10</strong> spacing still applies. Use only when necessary.</span>
+                                </label>
                             </div>
                             <div id="assignModalSpecialistWrap" class="hidden">
                                 <label class="block text-slate-500 text-sm mb-1">Specialist (in office &amp; free for this slot)</label>
@@ -822,6 +826,8 @@ $conn->close();
             var specialistSelect = document.getElementById('assignModalSpecialistSelect');
             if (specialistWrap) specialistWrap.classList.add('hidden');
             if (specialistSelect) specialistSelect.innerHTML = '<option value="">Select slot first</option>';
+            var assignOverride = document.getElementById('assignModalOverrideDeadline');
+            if (assignOverride) assignOverride.checked = false;
             assignModalConfirm.disabled = true;
             if (assignModal) assignModal.classList.remove('hidden');
         }
@@ -902,7 +908,9 @@ $conn->close();
                 var now = new Date();
                 var todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
                 var nowParam = (date === todayStr) ? ('&now=' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0')) : '';
-                fetch('get_hod_assign_slots.php?date=' + encodeURIComponent(date) + '&staff_id=' + encodeURIComponent(staffId) + '&department_id=' + encodeURIComponent(deptId) + nowParam)
+                var overrideEl = document.getElementById('assignModalOverrideDeadline');
+                var overrideParam = (overrideEl && overrideEl.checked) ? '&override_same_day=1' : '';
+                fetch('get_hod_assign_slots.php?date=' + encodeURIComponent(date) + '&staff_id=' + encodeURIComponent(staffId) + '&department_id=' + encodeURIComponent(deptId) + nowParam + overrideParam)
                     .then(function(r) { return r.json(); })
                     .then(function(data) {
                         if (slotGrid) slotGrid.innerHTML = '';
@@ -927,8 +935,15 @@ $conn->close();
                                 };
                                 slotGrid.appendChild(card);
                             });
-                            if (data.department && data.department.toLowerCase().indexOf('strength') !== -1) assignModalSlotHint.textContent = '1-hour slots, 5-min break (S&C). X-20-1 rule applied (only slots bookable at least 20 mins before start).';
-                            else assignModalSlotHint.textContent = '30-min slots, 5-min break. X-20-1 rule applied (only slots bookable at least 20 mins before start).';
+                            var deptLower = (data.department || '').toLowerCase();
+                            var base = 'Sessions 9:00–21:00. X−1−10: 10 min gap between offered slots. Same day: e.g. 9:00 AM slot only if assigned on or before 8:19 AM (otherwise blocked) unless unlocked below. ';
+                            if (deptLower.indexOf('strength') !== -1 && deptLower.indexOf('conditioning') !== -1) {
+                                assignModalSlotHint.textContent = base + 'S&C: 60 min blocks.';
+                            } else if (deptLower.indexOf('psych') !== -1) {
+                                assignModalSlotHint.textContent = base + 'Psychology: 45 min blocks.';
+                            } else {
+                                assignModalSlotHint.textContent = base + 'Default: 30 min blocks.';
+                            }
                         } else {
                             assignModalSlotHint.textContent = data.message || 'Specialist may be out of office or all slots booked.';
                         }
@@ -940,6 +955,10 @@ $conn->close();
                     });
             });
         }
+        var assignOverrideDeadlineEl = document.getElementById('assignModalOverrideDeadline');
+        if (assignOverrideDeadlineEl) assignOverrideDeadlineEl.addEventListener('change', function() {
+            if (assignModalDate && assignModalDate.value) assignModalDate.dispatchEvent(new Event('change'));
+        });
         if (document.getElementById('assignModalSpecialistSelect')) document.getElementById('assignModalSpecialistSelect').addEventListener('change', function() { assignModalConfirm.disabled = !this.value; });
         if (document.getElementById('assignModalCancel')) document.getElementById('assignModalCancel').addEventListener('click', closeAssignModal);
         if (document.getElementById('assignModalBackdrop')) document.getElementById('assignModalBackdrop').addEventListener('click', closeAssignModal);
@@ -958,6 +977,8 @@ $conn->close();
                 fd.append('staff_id', staffId);
                 fd.append('appointment_date', date);
                 fd.append('appointment_time', parts[0]);
+                var ovr = document.getElementById('assignModalOverrideDeadline');
+                if (ovr && ovr.checked) fd.append('override_same_day_deadline', '1');
                 assignModalConfirm.disabled = true;
                 fetch('assign_patient_to_specialist.php', { method: 'POST', body: fd })
                     .then(function(r) { return r.json(); })

@@ -20,6 +20,8 @@ $resource_id = isset($_POST['resource_id']) ? (int)$_POST['resource_id'] : null;
 $start_time = trim($_POST['start_time'] ?? '');
 $duration_mins = isset($_POST['duration_mins']) ? (int)$_POST['duration_mins'] : 30;
 
+require_once __DIR__ . '/includes/scheduling_buffer_rules.php';
+
 if ($registration_id <= 0 || $staff_id <= 0 || $department_id <= 0 || $start_time === '') {
     echo json_encode(['ok' => false, 'message' => 'Missing required fields']);
     exit;
@@ -30,17 +32,84 @@ if (!$start_dt) {
     echo json_encode(['ok' => false, 'message' => 'Invalid start time']);
     exit;
 }
-if ((strtotime($start_dt) - time()) < (20 * 60)) {
-    echo json_encode(['ok' => false, 'message' => 'Booking is closed for this slot. Please book at least 20 minutes before session start.']);
+// Same-day booking: 9:00 AM slot → book on or before 8:19 AM (41 min before start) or blocked.
+// Front desk / Admin may POST override_same_day_deadline=1 to bypass.
+$start_ts = strtotime($start_dt);
+$now_ts = time();
+$slot_date = date('Y-m-d', $start_ts);
+$today = date('Y-m-d', $now_ts);
+$active_role = $_SESSION['role'] ?? '';
+$can_override_same_day_deadline = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true);
+$override_same_day_deadline = !empty($_POST['override_same_day_deadline']) && (string) $_POST['override_same_day_deadline'] === '1';
+if ($override_same_day_deadline && !$can_override_same_day_deadline) {
+    echo json_encode(['ok' => false, 'message' => 'Invalid deadline override.', 'rule' => 'OVERRIDE_DENIED']);
     exit;
 }
-if ($duration_mins <= 0) $duration_mins = 30;
+if ($slot_date === $today && !$override_same_day_deadline) {
+    $deadline_ts = $start_ts - (BOOKING_SAME_DAY_DEADLINE_MINS_BEFORE_START * 60);
+    if ($now_ts > $deadline_ts) {
+        echo json_encode([
+            'ok' => false,
+            'message' => 'Same-day booking for this slot has closed. You must book on or before ' . date('g:i A', $deadline_ts) . ' for a session starting at ' . date('g:i A', $start_ts) . '.',
+            'rule' => 'SAME_DAY_BOOKING_DEADLINE',
+        ]);
+        exit;
+    }
+}
+$def_dur = scheduling_default_duration_for_service($service_type);
+if ($def_dur !== null) {
+    $duration_mins = $def_dur;
+}
+if ($duration_mins <= 0) {
+    $duration_mins = 30;
+}
 $end_dt = date('Y-m-d H:i:s', strtotime($start_dt . ' +' . $duration_mins . ' minutes'));
+$end_ts = strtotime($end_dt);
 
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if ($conn->connect_error) {
     echo json_encode(['ok' => false, 'message' => 'Database error']);
     exit;
+}
+
+function has_staff_conflict($conn, $staff_id, $start_dt, $end_dt) {
+    $busy_windows = [];
+
+    $stmt_app = $conn->prepare("SELECT start_time, end_time, 'Appointment' AS source_label FROM appointments WHERE staff_id = ? AND status != 'Cancelled' AND start_time < ? AND end_time > ?");
+    if ($stmt_app) {
+        $stmt_app->bind_param("iss", $staff_id, $end_dt, $start_dt);
+        $stmt_app->execute();
+        $res_app = $stmt_app->get_result();
+        while ($res_app && $row = $res_app->fetch_assoc()) $busy_windows[] = $row;
+        $stmt_app->close();
+    }
+
+    $tbl_sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+    if ($tbl_sa && $tbl_sa->num_rows > 0) {
+        $stmt_sa = $conn->prepare("SELECT session_type, scheduled_date, scheduled_time FROM session_allocations WHERE staff_id = ? AND LOWER(COALESCE(status,'')) != 'cancelled'");
+        if ($stmt_sa) {
+            $stmt_sa->bind_param("i", $staff_id);
+            $stmt_sa->execute();
+            $res_sa = $stmt_sa->get_result();
+            while ($res_sa && $row = $res_sa->fetch_assoc()) {
+                $date = trim((string)($row['scheduled_date'] ?? ''));
+                $time = trim((string)($row['scheduled_time'] ?? ''));
+                if ($date === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) continue;
+                if (!preg_match('/^\d{1,2}:\d{2}(:\d{2})?$/', $time)) $time = '09:00:00';
+                if (strlen($time) === 5) $time .= ':00';
+                $sa_start = $date . ' ' . $time;
+                $session_type = strtolower(trim((string)($row['session_type'] ?? 'regular')));
+                $mins = $session_type === 'counselling' ? 30 : 45;
+                $sa_end = date('Y-m-d H:i:s', strtotime($sa_start . ' +' . $mins . ' minutes'));
+                if (strtotime($sa_start) < strtotime($end_dt) && strtotime($sa_end) > strtotime($start_dt)) {
+                    $busy_windows[] = ['start_time' => $sa_start, 'end_time' => $sa_end, 'source_label' => ucfirst($session_type)];
+                }
+            }
+            $stmt_sa->close();
+        }
+    }
+
+    return $busy_windows;
 }
 
 $conn->query("CREATE TABLE IF NOT EXISTS appointments (
@@ -74,6 +143,30 @@ if ($resource_id > 0) {
     $conflict->close();
 }
 
+$staff_conflicts = has_staff_conflict($conn, $staff_id, $start_dt, $end_dt);
+if (!empty($staff_conflicts)) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'status' => 'Rejected', 'message' => 'Selected specialist is already busy in this time slot. Please choose another specialist or time.', 'rule' => 'overlap']);
+    exit;
+}
+
+$buf_sec = BOOKING_BUFFER_MINUTES * 60;
+$staff_iv = scheduling_get_staff_timeline($conn, $staff_id, 0);
+$st_check = scheduling_validate_booking_buffers($staff_iv, $start_ts, $end_ts, $buf_sec, 'this specialist\'s calendar');
+if (!$st_check['approved']) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'status' => 'Rejected', 'message' => $st_check['reason'], 'rule' => $st_check['rule']]);
+    exit;
+}
+
+$ath_iv = scheduling_get_athlete_timeline($conn, $registration_id, 0);
+$at_check = scheduling_validate_booking_buffers($ath_iv, $start_ts, $end_ts, $buf_sec, 'this athlete\'s calendar');
+if (!$at_check['approved']) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'status' => 'Rejected', 'message' => $at_check['reason'], 'rule' => $at_check['rule']]);
+    exit;
+}
+
 $staff_dept = $conn->prepare("SELECT department FROM staff WHERE staff_id = ? LIMIT 1");
 $staff_dept->bind_param("i", $staff_id);
 $staff_dept->execute();
@@ -85,37 +178,42 @@ if (strpos($dept_lower, 'physio') !== false) $credit_type = 'physio';
 elseif (strpos($dept_lower, 'strength') !== false || strpos($dept_lower, 'conditioning') !== false || $dept_lower === 's and c') $credit_type = 'snc';
 elseif (strpos($dept_lower, 'psych') !== false) $credit_type = 'psych';
 
+// Optional package wallet: front desk can book without a package. Deduct only if an active package has credits left.
+$prow = null;
 $tbl_pp = $conn->query("SHOW TABLES LIKE 'patient_packages'");
 if ($tbl_pp && $tbl_pp->num_rows > 0 && $credit_type) {
     $today = date('Y-m-d');
     $pkg = $conn->prepare("SELECT id, physio_used, physio_total, snc_used, snc_total, psych_used, psych_total FROM patient_packages WHERE registration_id = ? AND status = 'Active' AND validity_end_date >= ? ORDER BY id DESC LIMIT 1");
-    $pkg->bind_param("is", $registration_id, $today);
-    $pkg->execute();
-    $prow = $pkg->get_result()->fetch_assoc();
-    $pkg->close();
-    if (!$prow) {
-        $conn->close();
-        echo json_encode(['ok' => false, 'message' => 'No active package with sessions remaining for this department. Please renew or select pay-per-session.']);
-        exit;
-    }
-    $has = false;
-    if ($credit_type === 'physio') $has = (int)$prow['physio_used'] < (int)$prow['physio_total'];
-    elseif ($credit_type === 'snc') $has = (int)$prow['snc_used'] < (int)$prow['snc_total'];
-    elseif ($credit_type === 'psych') $has = (int)$prow['psych_used'] < (int)$prow['psych_total'];
-    if (!$has) {
-        $conn->close();
-        echo json_encode(['ok' => false, 'message' => 'No sessions remaining for this department in the athlete\'s package.']);
-        exit;
+    if ($pkg) {
+        $pkg->bind_param("is", $registration_id, $today);
+        $pkg->execute();
+        $row = $pkg->get_result()->fetch_assoc();
+        $pkg->close();
+        if ($row) {
+            $has_credit = false;
+            if ($credit_type === 'physio') {
+                $has_credit = (int)$row['physio_used'] < (int)$row['physio_total'];
+            } elseif ($credit_type === 'snc') {
+                $has_credit = (int)$row['snc_used'] < (int)$row['snc_total'];
+            } elseif ($credit_type === 'psych') {
+                $has_credit = (int)$row['psych_used'] < (int)$row['psych_total'];
+            }
+            if ($has_credit) {
+                $prow = $row;
+            }
+        }
     }
 }
 
 $res_id = $resource_id > 0 ? $resource_id : 0;
 $ins = $conn->prepare("INSERT INTO appointments (registration_id, staff_id, department_id, service_type, resource_id, start_time, end_time, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'Scheduled')");
-$ins->bind_param("iiisisss", $registration_id, $staff_id, $department_id, $service_type, $res_id, $start_dt, $end_dt);
+// 7 placeholders: registration_id, staff_id, department_id, service_type, resource_id, start_time, end_time
+$ins->bind_param('iiisiss', $registration_id, $staff_id, $department_id, $service_type, $res_id, $start_dt, $end_dt);
 if (!$ins->execute()) {
+    $dbErr = $conn->error;
     $ins->close();
     $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'Failed to create appointment']);
+    echo json_encode(['ok' => false, 'status' => 'Rejected', 'message' => 'Failed to create appointment' . ($dbErr ? ': ' . $dbErr : '')]);
     exit;
 }
 $appointment_id = $conn->insert_id;
@@ -139,4 +237,4 @@ if ($tbl_pp && $tbl_pp->num_rows > 0 && $credit_type && $prow) {
 }
 
 $conn->close();
-echo json_encode(['ok' => true, 'message' => 'Appointment created', 'appointment_id' => $appointment_id]);
+echo json_encode(['ok' => true, 'status' => 'Approved', 'message' => 'Appointment created', 'appointment_id' => $appointment_id, 'rule' => '']);

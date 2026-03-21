@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/scheduling_buffer_rules.php';
 header('Content-Type: application/json; charset=utf-8');
 
 if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
@@ -87,17 +88,27 @@ if (preg_match('/^(\d{1,2}):(\d{2})/', $appointment_time, $m)) {
     $appointment_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
 }
 
-// Apply the slot-close rule at HOD session assignment stage.
+// Same-day assignment deadline (align with Central Scheduler): on or before (session start − BOOKING_SAME_DAY_DEADLINE_MINS_BEFORE_START). HOD may POST override_same_day_deadline=1.
 $session_ts = strtotime($appointment_date . ' ' . $appointment_time);
 if (!$session_ts) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Invalid appointment date/time']);
     exit;
 }
-if (($session_ts - time()) < (20 * 60)) {
-    $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'Session time is closed. Please assign at least 20 minutes before start time.']);
-    exit;
+$override_deadline = !empty($_POST['override_same_day_deadline']) && (string) $_POST['override_same_day_deadline'] === '1';
+$slot_date = date('Y-m-d', $session_ts);
+$today = date('Y-m-d');
+if ($slot_date === $today && !$override_deadline) {
+    $deadline_ts = $session_ts - (BOOKING_SAME_DAY_DEADLINE_MINS_BEFORE_START * 60);
+    if (time() > $deadline_ts) {
+        $conn->close();
+        echo json_encode([
+            'ok' => false,
+            'message' => 'Same-day assignment deadline has passed (e.g. 9:00 AM session must be assigned on or before 8:19 AM). Last time was ' . date('g:i A', $deadline_ts) . '. Use “Unlock same-day cutoff” if appropriate.',
+            'rule' => 'SAME_DAY_BOOKING_DEADLINE',
+        ]);
+        exit;
+    }
 }
 
 $upd = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ?, allotted_department_id = NULL, referred_to_department_id = NULL WHERE id = ?");
@@ -124,7 +135,9 @@ if ($done) {
     $ins = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, session_type, scheduled_date, scheduled_time, status) VALUES (?, ?, 'regular', ?, ?, 'scheduled')");
     if ($ins) {
         $ins->bind_param("iiss", $registration_id, $staff_id, $appointment_date, $appointment_time);
-        $ins->execute();
+        if (!$ins->execute()) {
+            error_log('assign_patient_to_specialist: session_allocations INSERT failed: ' . $conn->error);
+        }
         $ins->close();
     }
 }

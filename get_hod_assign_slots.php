@@ -1,5 +1,10 @@
 <?php
+/**
+ * HOD assign slots: offered times use BOOKING_BUFFER_MINUTES (10) between consecutive starts — scheduling rule X−1−10.
+ * Same-day visibility uses BOOKING_SAME_DAY_DEADLINE_MINS_BEFORE_START (41) unless override_same_day=1.
+ */
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/scheduling_buffer_rules.php';
 header('Content-Type: application/json; charset=utf-8');
 
 if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
@@ -77,51 +82,68 @@ if (($att_row['start_type'] ?? '') !== 'in_office') {
     exit;
 }
 
-// When date is today, enforce X-20-1 rule:
-// only show slots that start at least 20 minutes from now.
+// Same-day deadline (align with Central Scheduler): book/assign on or before (start − BOOKING_SAME_DAY_DEADLINE_MINS_BEFORE_START). HOD can pass override_same_day=1 to list all slots.
 $today = date('Y-m-d');
 $is_today = ($date === $today);
+$override_same_day = isset($_GET['override_same_day']) && (string)$_GET['override_same_day'] === '1';
+
 $client_now = trim($_GET['now'] ?? '');
 if ($client_now !== '' && preg_match('/^(\d{1,2}):(\d{2})$/', $client_now, $nm)) {
     $client_now = sprintf('%02d:%02d', (int)$nm[1], (int)$nm[2]);
 }
 $now_hm = $is_today ? ($client_now !== '' ? $client_now : date('H:i')) : null;
-$cutoff_minutes = null;
+$now_total = null;
 if ($is_today && $now_hm !== null && preg_match('/^(\d{2}):(\d{2})$/', $now_hm, $nm2)) {
     $now_total = ((int)$nm2[1] * 60) + (int)$nm2[2];
-    $cutoff_minutes = $now_total + 20;
 }
 
-// Department slot rules: Strength & Conditioning = 1hr + 5min; others = 30min + 5min. 9:00–19:00
-$dept = $conn->query("SELECT name FROM departments WHERE id = " . $department_id . " LIMIT 1");
-$dept_name = ($dept && $dept->num_rows > 0) ? $dept->fetch_assoc()['name'] : '';
-$is_snc = $dept_name && stripos($dept_name, 'Strength') !== false && stripos($dept_name, 'Conditioning') !== false;
-$slot_duration_min = $is_snc ? 60 : 30;
-$break_min = 5;
-$start = 9 * 60;
-$end = 19 * 60;
+// Department: duration + labels (match central_scheduler inferServiceFromDepartmentName)
+$dept = $conn->query("SELECT name FROM departments WHERE id = " . (int)$department_id . " LIMIT 1");
+$dept_name = ($dept && $dept->num_rows > 0) ? (string)$dept->fetch_assoc()['name'] : '';
+$dn = strtolower($dept_name);
+$slot_duration_min = 30;
+if ((strpos($dn, 'strength') !== false && strpos($dn, 'conditioning') !== false) || strpos($dn, 's&c') !== false || $dn === 's and c') {
+    $slot_duration_min = 60;
+} elseif (strpos($dn, 'psych') !== false) {
+    $slot_duration_min = 45;
+} elseif (strpos($dn, 'biomech') !== false) {
+    $slot_duration_min = 60;
+}
+
+$gap_min = (int) BOOKING_BUFFER_MINUTES; // 10 — X−1−10 spacing between offered starts
+$start_day_min = 9 * 60;
+$end_day_min = 21 * 60;
+
 $slots = [];
-$t = $start;
-while ($t + $slot_duration_min <= $end) {
-    $h1 = floor($t / 60);
-    $m1 = $t % 60;
-    $slot_start = sprintf('%02d:%02d', $h1, $m1);
-    if ($is_today && $cutoff_minutes !== null && $t < $cutoff_minutes) {
-        $t += $slot_duration_min + $break_min;
-        continue;
+$cur = $start_day_min;
+while (true) {
+    $slot_end_min = $cur + $slot_duration_min;
+    if ($slot_end_min > $end_day_min) {
+        break;
     }
-    $t += $slot_duration_min;
-    $h2 = floor($t / 60);
-    $m2 = $t % 60;
-    $slot_end = sprintf('%02d:%02d', $h2, $m2);
-    $slots[] = ['start' => $slot_start, 'end' => $slot_end, 'label' => $slot_start . ' – ' . $slot_end];
-    $t += $break_min;
+    $slot_start = sprintf('%02d:%02d', (int) floor($cur / 60), $cur % 60);
+    $slot_end = sprintf('%02d:%02d', (int) floor($slot_end_min / 60), $slot_end_min % 60);
+
+    if ($is_today && !$override_same_day && $now_total !== null) {
+        $deadline_min = $cur - (int) BOOKING_SAME_DAY_DEADLINE_MINS_BEFORE_START;
+        if ($now_total > $deadline_min) {
+            $cur = $slot_end_min + $gap_min;
+            continue;
+        }
+    }
+
+    $slots[] = [
+        'start' => $slot_start,
+        'end' => $slot_end,
+        'label' => $slot_start . ' – ' . $slot_end,
+    ];
+    $cur = $slot_end_min + $gap_min;
 }
 
 // Booked slots for this specialist on this date (registrations.appointment_date, appointment_time)
 $booked = $conn->query("
     SELECT appointment_time FROM registrations
-    WHERE allotted_staff_id = " . $staff_id . "
+    WHERE allotted_staff_id = " . (int)$staff_id . "
     AND appointment_date = '" . $conn->real_escape_string($date) . "'
     AND appointment_time IS NOT NULL
 ");
@@ -129,15 +151,17 @@ $taken = [];
 if ($booked && $booked->num_rows > 0) {
     while ($r = $booked->fetch_assoc()) {
         $tt = $r['appointment_time'];
-        if (is_string($tt) && strlen($tt) >= 5) $taken[] = strlen($tt) >= 8 ? $tt : (substr($tt, 0, 5) . ':00');
-        else $taken[] = $tt;
+        if (is_string($tt) && strlen($tt) >= 5) {
+            $taken[] = strlen($tt) >= 8 ? $tt : (substr($tt, 0, 5) . ':00');
+        } else {
+            $taken[] = $tt;
+        }
     }
 }
 $slots = array_values(array_filter($slots, function ($s) use ($taken) {
     $t = strlen($s['start']) === 5 ? $s['start'] . ':00' : $s['start'];
-    return !in_array($t, $taken);
+    return !in_array($t, $taken, true);
 }));
 
 $conn->close();
 echo json_encode(['ok' => true, 'slots' => $slots, 'department' => $dept_name]);
-?>
