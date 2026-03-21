@@ -308,7 +308,8 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                 <div id="emrContent" class="p-4">
                     <p class="text-slate-500">Loading…</p>
                 </div>
-                <div class="p-4 border-t border-slate-100 bg-slate-50 rounded-b-2xl flex justify-end gap-2">
+                <div class="p-4 border-t border-slate-100 bg-slate-50 rounded-b-2xl flex flex-wrap justify-end gap-2">
+                    <button type="button" id="emrCancelAllocation" class="hidden px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-lg font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed shadow-sm transition-colors">Cancel session</button>
                     <a id="emrOpenNotes" href="#" target="_blank" class="px-4 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg font-medium inline-block shadow-sm transition-colors">Open Medical Record / Notes</a>
                     <button type="button" onclick="closeEmrModal()" class="px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-800 flex items-center gap-2 shadow-sm transition-colors">✕ Close</button>
                 </div>
