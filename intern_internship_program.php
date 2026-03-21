@@ -179,7 +179,7 @@ $schedule = [
             <div class="flex items-center justify-between flex-1">
                 <div class="flex items-center gap-2">
                     <span class="text-[#005af5] text-2xl">⚡</span>
-                    <span class="font-bold text-[#0a192f]">Centre for Sports Science</span>
+                    <span class="font-bold text-[#0a192f]">Sports Science Engine</span>
                 </div>
                 <a href="intern_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition text-sm">← Back to Dashboard</a>
             </div>

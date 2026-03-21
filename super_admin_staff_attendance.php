@@ -48,6 +48,7 @@ $date_filter = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (stri
     : date('Y-m-d');
 $isSunday = date('w', strtotime($date_filter)) === '0';
 $isHoliday = false;
+
 $hStmt = $conn->prepare("SELECT 1 FROM staff_holidays WHERE holiday_date = ? LIMIT 1");
 if ($hStmt) {
     $hStmt->bind_param("s", $date_filter);
@@ -56,26 +57,47 @@ if ($hStmt) {
     $isHoliday = ($hRes && $hRes->num_rows > 0);
     $hStmt->close();
 }
-$listDisplay = [];
-$listForHelper = [];
-$sql = "SELECT u.id AS user_id, u.role,
-        COALESCE(u.full_name, u.username) AS staff_name,
+
+$list = [];
+
+// Match the query pattern used by `it_staff_attendance.php`,
+// but normalize roles in PHP so the helper (`super_admin_fetch_out_in_map`) can map correctly.
+$sql = "SELECT u.id AS user_id, u.role, COALESCE(u.full_name, u.username) AS staff_name,
         sa.attendance_date, sa.start_ts, sa.end_ts, sa.status
         FROM users u
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
-        WHERE u.role IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'IT Support')
-        ORDER BY FIELD(u.role, 'Super Admin', 'IT Support', 'Admin', 'Department Head', 'Frontdesk', 'Specialist'), staff_name";
+        WHERE TRIM(u.role) IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'IT Support', 'Super Admin', 'IT')
+        ORDER BY FIELD(TRIM(u.role), 'Admin', 'IT Support', 'Specialist', 'Frontdesk', 'Department Head', 'Super Admin', 'IT'), staff_name";
 
 $stmt = $conn->prepare($sql);
 if ($stmt) {
     $stmt->bind_param('s', $date_filter);
     $stmt->execute();
     $res = $stmt->get_result();
+    
     while ($row = $res->fetch_assoc()) {
+        $role = (string)($row['role'] ?? '');
+        // Hide Super Admin from this staff list (UI expects only Admin/Specialist/IT Support).
+        if ($role === 'Super Admin') {
+            continue;
+        }
+        // Normalize variants to what the helper expects.
+        if ($role === 'Frontdesk' || $role === 'Department Head') {
+            $role = 'Specialist';
+        } elseif ($role === 'IT') {
+            $role = 'IT Support';
+        }
+        if (!in_array($role, ['Admin', 'Specialist', 'IT Support'], true)) {
+            continue;
+        }
+        $row['role'] = $role;
+
         $row['attendance_date'] = $date_filter;
         $rawStatus = $row['status'] === null ? 'Absent' : (string)$row['status'];
+        
         if ($isHoliday && $rawStatus === 'Absent') $rawStatus = 'Holiday';
         if (!$isHoliday && $isSunday && $rawStatus === 'Absent') $rawStatus = 'Sunday';
+        
         $row['status'] = $rawStatus;
 
         // For Holiday/Sunday, hide timestamps.
@@ -103,6 +125,17 @@ if ($stmt) {
     }
     $stmt->close();
 }
+
+// Sort the list by Role (Admin -> Specialist -> IT Support)
+usort($list, function($a, $b) {
+    $order = ['Admin' => 1, 'Specialist' => 2, 'IT Support' => 3];
+    $weightA = $order[$a['role']] ?? 4;
+    $weightB = $order[$b['role']] ?? 4;
+    if ($weightA === $weightB) {
+        return strcmp($a['staff_name'], $b['staff_name']);
+    }
+    return $weightA <=> $weightB;
+});
 
 require_once __DIR__ . '/includes/super_admin_staff_out_in_helper.php';
 $out_in_map = super_admin_fetch_out_in_map($conn, $listForHelper, $date_filter);

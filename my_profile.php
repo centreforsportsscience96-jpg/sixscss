@@ -211,7 +211,7 @@ if (!empty($profile['date_of_joining'])) {
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="CSS Platform">
-    <title>My Profile - Centre for Sports Science</title>
+    <title>My Profile - Sports Science Engine</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
@@ -235,7 +235,7 @@ if (!empty($profile['date_of_joining'])) {
         <!-- Header -->
         <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-blue-500 text-2xl">&#9889;</span> Centre for Sports Science
+                <span class="text-blue-500 text-2xl">&#9889;</span> Sports Science Engine
             </div>
             <p class="text-xs text-slate-500 mt-2">
                 Logged in as: <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($role); ?></span>
@@ -288,7 +288,7 @@ if (!empty($profile['date_of_joining'])) {
             <div class="flex items-center gap-3">
                 <div class="w-10 h-10 bg-[#005af5] rounded-xl flex items-center justify-center text-white font-black text-xl shadow-lg shadow-blue-500/20">C</div>
                 <div>
-                    <p class="font-black text-slate-800 tracking-tight leading-tight text-sm">Centre for Sports Science</p>
+                    <p class="font-black text-slate-800 tracking-tight leading-tight text-sm">Sports Science Engine</p>
                     <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">Specialist Profile</p>
                 </div>
             </div>

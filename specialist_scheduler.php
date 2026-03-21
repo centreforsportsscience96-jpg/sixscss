@@ -70,7 +70,7 @@ if ($user_id > 0) {
             <div class="flex items-center gap-3">
                 <div class="w-10 h-10 bg-[#005af5] rounded-xl flex items-center justify-center text-white font-black text-xl shadow-lg shadow-blue-500/20">C</div>
                 <div>
-                    <p class="font-black text-slate-800 tracking-tight leading-tight text-sm">Centre for Sports Science</p>
+                    <p class="font-black text-slate-800 tracking-tight leading-tight text-sm">Sports Science Engine</p>
                     <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($active_role); ?></p>
                 </div>
             </div>

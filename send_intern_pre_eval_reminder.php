@@ -29,21 +29,21 @@ $stmt->execute();
 $res = $stmt->get_result();
 $stmt->close();
 
-$subject = 'Action Required: Complete Your Internship Pre-Evaluation - Centre for Sports Science';
+$subject = 'Action Required: Complete Your Internship Pre-Evaluation - Sports Science Engine';
 $base_html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head><body style="font-family: sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; position:relative;" class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased">
  relative
 <div style="margin-bottom: 24px;">
-<p style="margin: 0 0 8px 0; font-size: 18px; font-weight: bold;">⚡ Centre for Sports Science</p>
+<p style="margin: 0 0 8px 0; font-size: 18px; font-weight: bold;">⚡ Sports Science Engine</p>
 </div>
 <p>Dear [Intern Name],</p>
-<p>This is a friendly reminder to complete your mandatory Pre-Evaluation Assessment for your upcoming internship at the Centre for Sports Science.</p>
+<p>This is a friendly reminder to complete your mandatory Pre-Evaluation Assessment for your upcoming internship at the Sports Science Engine.</p>
 <p>This evaluation helps us understand your baseline knowledge so we can tailor the internship experience to your needs.</p>
 <p><strong>Action Required:</strong><br>Please log in to your Intern Dashboard to access and submit the assessment.</p>
 <p style="margin: 16px 0;">🟨 <strong>Dashboard Link:</strong> <a href="https://ilitmysport.com/login.html">https://ilitmysport.com/login.html</a></p>
 <p style="color: #666; font-size: 14px;">Note: If you have already completed and submitted your pre-evaluation, please ignore this message.</p>
 <p>If you have any trouble logging in or accessing the evaluation, please reach out to your internship coordinator.</p>
 <p>Best Regards,<br>The CSS Team</p>
-<p style="margin-top: 32px; font-size: 12px; color: #888;">© 2026 Centre for Sports Science. All rights reserved.<br>This is an automated message, please do not reply directly to this email.</p>
+<p style="margin-top: 32px; font-size: 12px; color: #888;">© 2026 Sports Science Engine. All rights reserved.<br>This is an automated message, please do not reply directly to this email.</p>
 </body></html>';
 
 $sent = 0;

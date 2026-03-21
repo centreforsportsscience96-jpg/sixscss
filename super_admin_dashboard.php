@@ -265,7 +265,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
             </div>
         </div>
     </main>
-    <?php require_once __DIR__ . '/includes/sop_button.php'; ?>
+
 </body>
 </html>
 <?php if (isset($conn)) $conn->close(); ?>

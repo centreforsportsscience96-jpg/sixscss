@@ -58,7 +58,7 @@ function internship_cert_render_preview_html(array $d) {
             <div class="relative z-20 w-full flex flex-col items-center">
                 <header class="w-full flex flex-col items-center mb-4">
                     <div class="institution-title-container">
-                        <span class="institution-title navy-text font-bold uppercase">Centre for Sports Science</span>
+                        <span class="institution-title navy-text font-bold uppercase">Sports Science Engine</span>
                     </div>
                     <p class="text-xs mt-3 text-gray-700 font-semibold">(In Association with Department of Youth Empowerment and Sports, Govt. of Karnataka)</p>
                     <p class="text-[10px] text-gray-500 italic mt-0.5">Gate no. 8 &amp; 10, Sree Kanteerava Stadium, Bangalore, 560027.</p>
@@ -146,7 +146,7 @@ function internship_cert_render_email_html(array $d) {
     return '<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body style="margin:0;padding:20px;background:#f1f5f9;font-family:Georgia,serif;">'
         . '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:720px;margin:0 auto;background:#fff;border:6px solid #022041;box-shadow:0 4px 20px rgba(0,0,0,0.1);">'
         . '<tr><td style="padding:32px 40px;border:2px solid #B8860B;margin:8px;">'
-        . '<p style="text-align:center;font-size:28px;font-weight:bold;color:#022041;margin:0 0 8px;letter-spacing:2px;">CENTRE FOR SPORTS SCIENCE</p>'
+        . '<p style="text-align:center;font-size:28px;font-weight:bold;color:#022041;margin:0 0 8px;letter-spacing:2px;">Sports Science Engine</p>'
         . '<p style="text-align:center;font-size:11px;color:#334155;margin:0 0 4px;">(In Association with Department of Youth Empowerment and Sports, Govt. of Karnataka)</p>'
         . '<p style="text-align:center;font-size:10px;color:#64748b;font-style:italic;margin:0 0 24px;">Gate no. 8 &amp; 10, Sree Kanteerava Stadium, Bangalore, 560027.</p>'
         . '<h1 style="text-align:center;color:#022041;font-size:28px;letter-spacing:8px;margin:16px 0 4px;">CERTIFICATE</h1>'
@@ -166,6 +166,6 @@ function internship_cert_render_email_html(array $d) {
         . '<td style="width:33%;vertical-align:bottom;text-align:center;"><div style="border-top:2px solid #022041;margin-bottom:8px;"></div><strong style="color:#022041;">' . $dn . '</strong><br><span style="font-size:9px;color:#64748b;">DIRECTOR</span></td>'
         . '</tr></table>'
         . '<p style="text-align:center;font-size:9px;color:#94a3b8;margin-top:32px;letter-spacing:2px;">ISSUED ON ' . strtoupper($io) . '</p>'
-        . '<p style="text-align:center;font-size:10px;color:#94a3b8;margin-top:16px;">© 2026 Centre for Sports Science. All rights reserved.<br>This is an automated message, please do not reply directly to this email.</p>'
+        . '<p style="text-align:center;font-size:10px;color:#94a3b8;margin-top:16px;">© 2026 Sports Science Engine. All rights reserved.<br>This is an automated message, please do not reply directly to this email.</p>'
         . '</td></tr></table></body></html>';
 }

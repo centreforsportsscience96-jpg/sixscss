@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 require_once __DIR__ . '/includes/session_init.php';
 if (!isset($_SESSION['is_logged_in'])) {
     header("Location: login.html");
@@ -49,7 +49,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="CSS Platform">
-    <title>Live Calendar – Central Scheduler</title>
+    <title>Live Calendar â€“ Central Scheduler</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/@phosphor-icons/web"></script>
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js"></script>
@@ -100,7 +100,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
             <div class="flex items-center gap-3">
                 <div class="w-10 h-10 bg-[#005af5] rounded-xl flex items-center justify-center text-white font-black text-xl shadow-lg shadow-blue-500/20">C</div>
                 <div>
-                    <p class="font-black text-slate-800 tracking-tight leading-tight text-sm">Centre for Sports Science</p>
+                    <p class="font-black text-slate-800 tracking-tight leading-tight text-sm">Sports Science Engine</p>
                     <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5"><?php echo in_array($active_role, ['Admin', 'Frontdesk', 'Super Admin'], true) ? 'ADMIN PORTAL' : strtoupper(htmlspecialchars($active_role)); ?></p>
                 </div>
             </div>
@@ -156,7 +156,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
 
         <div class="p-6 border-t border-white/50 space-y-3">
             <a href="<?php echo in_array($active_role, ['Super Admin'], true) ? 'super_admin_dashboard.php' : (in_array($active_role, ['Admin', 'Frontdesk'], true) ? 'admin_dashboard.php' : 'specialist_dashboard.php'); ?>" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
-                 ← Back to Dashboard
+                 â† Back to Dashboard
             </a>
             <a href="login.html" class="flex items-center justify-center gap-2 w-full text-center px-4 py-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all font-bold text-xs uppercase tracking-widest">Logout</a>
         </div>
@@ -187,7 +187,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
 
         <!-- Calendar Controls: Refresh + View mode. Prev/Next/Title come from FullCalendar toolbar below. -->
         <div class="flex items-center justify-between px-8 py-3 border-b border-white/50 bg-white/50 flex-shrink-0">
-            <button type="button" id="calRefresh" class="px-4 py-2 bg-slate-100 border border-slate-200 rounded-lg text-sm font-medium text-[#0a192f] hover:bg-slate-200 transition-colors">↻ Refresh events</button>
+            <button type="button" id="calRefresh" class="px-4 py-2 bg-slate-100 border border-slate-200 rounded-lg text-sm font-medium text-[#0a192f] hover:bg-slate-200 transition-colors">â†» Refresh events</button>
             <div id="viewModeBar" class="flex bg-slate-100 rounded-lg border border-slate-200 overflow-hidden text-sm font-medium shadow-sm">
                 <button type="button" id="viewMonth" class="view-mode-btn px-4 py-1.5 transition-colors text-slate-500 hover:bg-slate-200 border-r border-slate-200" data-fc-view="dayGridMonth">Month</button>
                 <button type="button" id="viewWeek" class="view-mode-btn px-4 py-1.5 transition-colors bg-blue-100 text-[#005af5] border-r border-slate-200" data-fc-view="timeGridWeek">Week</button>
@@ -224,9 +224,13 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                 <div class="px-5 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
                     <div>
                         <h2 class="text-lg font-bold text-slate-800">Create New Booking</h2>
-                        <p id="bookingSlotLabel" class="text-xs text-slate-500 mt-0.5">Selected slot: —</p>
+                        <p id="bookingSlotLabel" class="text-xs text-slate-500 mt-0.5">Selected slot: â€”</p>
                     </div>
-                    <button type="button" class="js-close-booking text-slate-500 hover:text-slate-700 p-1" aria-label="Close">✕</button>
+                    <button type="button" class="js-close-booking text-slate-500 hover:text-slate-700 p-1" aria-label="Close">âœ•</button>
+            <div class="relative z-10 bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto w-full">
+                <div class="p-4 border-b border-slate-100 bg-slate-50 rounded-t-2xl flex justify-between items-center">
+                    <h2 class="text-lg font-bold text-slate-800">New appointment</h2>
+                    <button type="button" class="js-close-booking text-slate-500 hover:text-slate-800 transition-colors p-1" aria-label="Close">âœ•</button>
                 </div>
                 <form id="bookingForm" class="p-5 space-y-4">
                     <input type="hidden" name="start_time" id="bookingStartTime" value="">
@@ -239,10 +243,10 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                         </div>
                         <div class="md:col-span-2">
                             <label class="booking-label">Time slot</label>
-                            <p id="bookingDurationHint" class="text-[11px] text-slate-500 mb-2">Sessions start from <strong>9:00</strong>. Choose department for length (Physio 30 min, S&amp;C 60 min, Psychology 45 min). Slots are spaced by 10 min (X−1−10). <strong>Same day:</strong> for a <strong>9:00 AM</strong> slot you must book <strong>on or before 8:19 AM</strong> or it stays blocked (41 min before start; applies to every slot time).</p>
+                            <p id="bookingDurationHint" class="text-[11px] text-slate-500 mb-2">Sessions start from <strong>9:00</strong>. Choose department for length (Physio 30 min, S&amp;C 60 min, Psychology 45 min). Slots are spaced by 10 min (Xâˆ’1âˆ’10). <strong>Same day:</strong> for a <strong>9:00 AM</strong> slot you must book <strong>on or before 8:19 AM</strong> or it stays blocked (41 min before start; applies to every slot time).</p>
                             <div id="bookingTimeSlotGrid" class="grid grid-cols-3 gap-2 max-h-52 overflow-y-auto pr-1 custom-scrollbar"></div>
                             <input type="hidden" id="bookingTime" value="">
-                            <p class="text-[11px] text-slate-400 mt-2">Tap a slot to set start time; label shows session start – end.</p>
+                            <p class="text-[11px] text-slate-400 mt-2">Tap a slot to set start time; label shows session start â€“ end.</p>
                             <?php if (!empty($can_unlock_booking_deadline)) : ?>
                             <div class="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2">
                                 <input type="checkbox" id="bookingUnlockDeadline" name="override_same_day_deadline" value="1" class="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
@@ -255,19 +259,19 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                         <div class="md:col-span-2">
                             <label class="booking-label">Athlete</label>
                             <select name="registration_id" id="bookingAthlete" required class="booking-input">
-                                <option value="">— Search / Select —</option>
+                                <option value="">â€” Search / Select â€”</option>
                             </select>
                         </div>
                         <div>
                             <label class="booking-label">Department</label>
                             <select id="bookingDepartment" class="booking-input">
-                                <option value="">— Select —</option>
+                                <option value="">â€” Select â€”</option>
                             </select>
                         </div>
                         <div>
                             <label class="booking-label">Specialist</label>
                             <select name="staff_id" id="bookingStaff" required class="booking-input">
-                                <option value="">— Select department first —</option>
+                                <option value="">â€” Select department first â€”</option>
                             </select>
                             <p class="text-[11px] text-slate-500 mt-1">Busy specialists are disabled for strict conflict prevention.</p>
                         </div>
@@ -281,11 +285,11 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
                         <h3 class="text-sm font-semibold text-slate-700 mb-2">Live Slot Snapshot</h3>
                         <p class="text-[11px] text-slate-600 leading-relaxed mb-2">
-                            <strong>Booking (X−1−10):</strong> at least <span class="font-semibold">10 minutes</span> clear after the previous session ends before your start, and before the next session starts after yours ends.
-                            <span class="block mt-1"><strong>Cancellation (X−1−20):</strong> previous session on the specialist must end at least <span class="font-semibold">20 minutes</span> before this appointment start (enforced on cancel).</span>
-                            <span class="block mt-1"><strong>Durations:</strong> Physiotherapy 30 min · S&amp;C 60 min · Psychology 45 min (set automatically from the department you select).</span>
+                            <strong>Booking (Xâˆ’1âˆ’10):</strong> at least <span class="font-semibold">10 minutes</span> clear after the previous session ends before your start, and before the next session starts after yours ends.
+                            <span class="block mt-1"><strong>Cancellation (Xâˆ’1âˆ’20):</strong> previous session on the specialist must end at least <span class="font-semibold">20 minutes</span> before this appointment start (enforced on cancel).</span>
+                            <span class="block mt-1"><strong>Durations:</strong> Physiotherapy 30 min Â· S&amp;C 60 min Â· Psychology 45 min (set automatically from the department you select).</span>
                         </p>
-                        <div id="bookingSnapshotTime" class="text-xs text-slate-500 mb-2">Loading selected slot…</div>
+                        <div id="bookingSnapshotTime" class="text-xs text-slate-500 mb-2">Loading selected slotâ€¦</div>
                         <div id="bookingSnapshotEvents" class="space-y-1 text-xs text-slate-600 max-h-28 overflow-y-auto pr-1"></div>
                         <div id="bookingSnapshotAthlete" class="mt-2 text-xs text-slate-600 hidden"></div>
                         <div id="bookingSnapshotAvailable" class="mt-2 text-xs text-emerald-700"></div>
@@ -303,36 +307,39 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
     <div id="emrModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
         <div class="flex min-h-full items-center justify-center p-4">
             <div class="fixed inset-0 bg-black/60" onclick="closeEmrModal()"></div>
-            <div class="relative bg-[#f4f7fb] border border-slate-600 rounded-2xl shadow-xl w-full max-w-md">
-                <div class="p-4 border-b border-white/50 flex justify-between items-center">
-                    <h2 class="text-lg font-bold text-white flex items-center gap-2"><span class="w-8 h-8 rounded-full bg-blue-600/30 flex items-center justify-center text-blue-400 text-sm">ℹ</span> Appointment Details</h2>
-                    <button type="button" onclick="closeEmrModal()" class="text-slate-500 hover:text-white p-1">✕</button>
+            <div class="relative bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md">
+                <div class="p-4 border-b border-slate-100 bg-slate-50 rounded-t-2xl flex justify-between items-center">
+                    <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2"><span class="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 text-sm shadow-sm">â„¹</span> Appointment Details</h2>
+                    <button type="button" onclick="closeEmrModal()" class="text-slate-500 hover:text-slate-800 transition-colors p-1" aria-label="Close">âœ•</button>
                 </div>
                 <div id="emrContent" class="p-4">
-                    <p class="text-slate-500">Loading…</p>
+                    <p class="text-slate-500">Loadingâ€¦</p>
                 </div>
                 <div class="p-4 border-t border-white/50 flex flex-wrap justify-end gap-2">
                     <button type="button" id="emrCancelAllocation" class="hidden px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-lg font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed">Cancel session</button>
                     <a id="emrOpenNotes" href="#" target="_blank" class="px-4 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg font-medium inline-block">Open Medical Record / Notes</a>
-                    <button type="button" onclick="closeEmrModal()" class="px-4 py-2 rounded-lg border border-slate-600 text-slate-500 hover:bg-white/60 flex items-center gap-2">✕ Close</button>
+                    <button type="button" onclick="closeEmrModal()" class="px-4 py-2 rounded-lg border border-slate-600 text-slate-500 hover:bg-white/60 flex items-center gap-2">âœ• Close</button>
+                <div class="p-4 border-t border-slate-100 bg-slate-50 rounded-b-2xl flex justify-end gap-2">
+                    <a id="emrOpenNotes" href="#" target="_blank" class="px-4 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg font-medium inline-block shadow-sm transition-colors">Open Medical Record / Notes</a>
+                    <button type="button" onclick="closeEmrModal()" class="px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-800 flex items-center gap-2 shadow-sm transition-colors">âœ• Close</button>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Appointment actions (EMR + cancel) — scheduled appointments from calendar -->
+    <!-- Appointment actions (EMR + cancel) â€” scheduled appointments from calendar -->
     <div id="appointmentActionsModal" class="fixed inset-0 z-[60] hidden overflow-y-auto" aria-modal="true">
         <div class="flex min-h-full items-center justify-center p-4">
             <div class="fixed inset-0 bg-black/60" id="appointmentActionsBackdrop" aria-label="Close"></div>
             <div class="relative z-10 bg-white rounded-2xl shadow-xl w-full max-w-md border border-slate-200">
                 <div class="p-4 border-b border-slate-200 flex justify-between items-center">
                     <h2 class="text-lg font-bold text-slate-800">Appointment</h2>
-                    <button type="button" id="appointmentActionsClose" class="text-slate-500 hover:text-slate-700 p-1" aria-label="Close">✕</button>
+                    <button type="button" id="appointmentActionsClose" class="text-slate-500 hover:text-slate-700 p-1" aria-label="Close">âœ•</button>
                 </div>
                 <div class="p-4 space-y-2">
                     <p id="appointmentActionsTitle" class="text-sm font-semibold text-slate-900"></p>
                     <p id="appointmentActionsMeta" class="text-xs text-slate-600"></p>
-                    <p id="appointmentActionsCancelRule" class="text-[11px] text-slate-500 leading-relaxed">Cancellations must be made on or before <strong>51 minutes before</strong> session start (e.g. 9:00 AM session → by 8:09 AM). The X−1−20 buffer rule is also checked on the server.</p>
+                    <p id="appointmentActionsCancelRule" class="text-[11px] text-slate-500 leading-relaxed">Cancellations must be made on or before <strong>51 minutes before</strong> session start (e.g. 9:00 AM session â†’ by 8:09 AM). The Xâˆ’1âˆ’20 buffer rule is also checked on the server.</p>
                     <p id="appointmentActionsTimeExpired" class="text-xs text-red-600 hidden"></p>
                 </div>
                 <div class="p-4 border-t border-slate-200 flex flex-wrap gap-2 justify-end">
@@ -343,16 +350,16 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
         </div>
     </div>
 
-    <!-- Click calendar column header (date) — quick intern attendance popup -->
+    <!-- Click calendar column header (date) â€” quick intern attendance popup -->
     <div id="dayHeaderModal" class="fixed inset-0 z-[70] hidden overflow-y-auto" aria-modal="true" role="dialog">
         <div class="flex min-h-full items-center justify-center p-4">
             <div class="fixed inset-0 bg-black/60" onclick="closeDayHeaderModal()"></div>
             <div class="relative z-10 bg-white rounded-2xl shadow-xl w-full max-w-lg border border-slate-200 p-6">
                 <h2 id="dayHeaderModalTitle" class="text-lg font-bold text-slate-800">Day</h2>
-                <p class="text-xs text-slate-500 mt-1">Tip: click a column header (Sun, 3/15 …) on the calendar to open this menu.</p>
+                <p class="text-xs text-slate-500 mt-1">Tip: click a column header (Sun, 3/15 â€¦) on the calendar to open this menu.</p>
                 <div class="mt-5 flex flex-col gap-3">
                     <button type="button" id="dayHeaderInternAttendance" class="inline-flex justify-center items-center gap-2 px-4 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-white font-bold text-sm shadow-sm transition-colors">Intern attendance</button>
-                    <div id="dayHeaderAttendanceLoading" class="hidden text-xs text-slate-500">Loading intern attendance…</div>
+                    <div id="dayHeaderAttendanceLoading" class="hidden text-xs text-slate-500">Loading intern attendanceâ€¦</div>
                     <div id="dayHeaderAttendanceSummary" class="hidden text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-2"></div>
                     <div id="dayHeaderAttendanceList" class="hidden max-h-64 overflow-y-auto border border-slate-200 rounded-lg bg-white"></div>
                     <button type="button" onclick="closeDayHeaderModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50">Close</button>
@@ -446,7 +453,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                         }
                         var s = data.summary || {};
                         if (summaryEl) {
-                            summaryEl.innerHTML = 'Date: <strong>' + escHtml(data.date || selectedHeaderYmd) + '</strong> · Total: <strong>' + escHtml(s.total || 0) + '</strong> · Present: <strong>' + escHtml(s.present || 0) + '</strong> · Leave: <strong>' + escHtml(s.leave || 0) + '</strong> · Absent: <strong>' + escHtml(s.absent || 0) + '</strong>';
+                            summaryEl.innerHTML = 'Date: <strong>' + escHtml(data.date || selectedHeaderYmd) + '</strong> Â· Total: <strong>' + escHtml(s.total || 0) + '</strong> Â· Present: <strong>' + escHtml(s.present || 0) + '</strong> Â· Leave: <strong>' + escHtml(s.leave || 0) + '</strong> Â· Absent: <strong>' + escHtml(s.absent || 0) + '</strong>';
                             summaryEl.classList.remove('hidden');
                         }
                         var rows = Array.isArray(data.rows) ? data.rows : [];
@@ -531,8 +538,8 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
             var metaEl = document.getElementById('appointmentActionsMeta');
             var expiredEl = document.getElementById('appointmentActionsTimeExpired');
             var btnCancel = document.getElementById('appointmentActionsDoCancel');
-            if (titleEl) titleEl.textContent = ep.patientName ? (ep.patientName + ' — ' + (ep.serviceType || 'Session')) : (ev.title || 'Appointment');
-            if (metaEl) metaEl.textContent = formatEventTime(ev) + (ep.specialistName ? ' · ' + ep.specialistName : '');
+            if (titleEl) titleEl.textContent = ep.patientName ? (ep.patientName + ' â€” ' + (ep.serviceType || 'Session')) : (ev.title || 'Appointment');
+            if (metaEl) metaEl.textContent = formatEventTime(ev) + (ep.specialistName ? ' Â· ' + ep.specialistName : '');
             var canTime = canCancelAppointmentByTime(startStr);
             if (expiredEl) {
                 if (!canTime) {
@@ -690,7 +697,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                 dot.className = 'modal-event-dot';
                 dot.style.background = getEventColorHex(ev);
                 var title = document.createElement('span');
-                title.textContent = (ev.title || 'Event') + ' — ' + formatEventTime(ev);
+                title.textContent = (ev.title || 'Event') + ' â€” ' + formatEventTime(ev);
                 title.style.flex = '1';
                 div.appendChild(dot);
                 div.appendChild(title);
@@ -848,7 +855,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
             var range = getWeekRange(currentWeekStart);
             var titleEl = document.getElementById('customWeekTitle');
             if (titleEl) {
-                titleEl.textContent = range.start.toLocaleDateString('en-US', { month: 'short' }) + ' ' + range.start.getDate() + ' – ' + range.end.getDate() + ', ' + range.start.getFullYear();
+                titleEl.textContent = range.start.toLocaleDateString('en-US', { month: 'short' }) + ' ' + range.start.getDate() + ' â€“ ' + range.end.getDate() + ', ' + range.start.getFullYear();
             }
             // Only attempt rendering if the required containers exist.
             if (document.getElementById('customWeekTimeGutter') && document.getElementById('customWeekDayCols')) {
@@ -887,7 +894,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                             fr.appendChild(o);
                         });
                         var bd = document.getElementById('bookingDepartment');
-                        bd.innerHTML = '<option value="">— Select —</option>';
+                        bd.innerHTML = '<option value="">â€” Select â€”</option>';
                         data.departments.forEach(function(d) {
                             var o = document.createElement('option');
                             o.value = d.id;
@@ -903,7 +910,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                             br.appendChild(o);
                         });
                         var ba = document.getElementById('bookingAthlete');
-                        ba.innerHTML = '<option value="">— Search / Select —</option>';
+                        ba.innerHTML = '<option value="">â€” Search / Select â€”</option>';
                         (data.athletes || []).forEach(function(a) {
                             var o = document.createElement('option');
                             o.value = a.id;
@@ -955,7 +962,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
             durEl.value = String(inf.duration);
             if (hintEl) {
                 var label = name || 'This department';
-                hintEl.textContent = label + ': session length ' + inf.duration + ' min — slot snapshot and booking use this with the 10-minute buffer rules.';
+                hintEl.textContent = label + ': session length ' + inf.duration + ' min â€” slot snapshot and booking use this with the 10-minute buffer rules.';
             }
         }
 
@@ -1002,12 +1009,12 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
 
         var latestSnapshot = null;
 
-        /** Gap between consecutive offered slots (minutes) — aligns with X−1−10 buffer between sessions */
+        /** Gap between consecutive offered slots (minutes) â€” aligns with Xâˆ’1âˆ’10 buffer between sessions */
         var BOOKING_SLOT_GAP_MIN = 10;
         /** First bookable session start (local) */
         var BOOKING_DAY_START_H = 9;
         var BOOKING_DAY_END_H = 21;
-        /** 9:00 AM slot → book on or before 8:19 AM or slot is blocked (41 min before that slot’s start). */
+        /** 9:00 AM slot â†’ book on or before 8:19 AM or slot is blocked (41 min before that slotâ€™s start). */
         var BOOKING_SAME_DAY_DEADLINE_MINS_BEFORE_START = 41;
 
         function isDeadlineOverrideOn() {
@@ -1068,7 +1075,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
             return now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate());
         }
 
-        /** Same calendar day: booking allowed only if now is on or before (slot start − 41 min), unless Front desk override is on. */
+        /** Same calendar day: booking allowed only if now is on or before (slot start âˆ’ 41 min), unless Front desk override is on. */
         function isSlotBookableSameDay(dateStr, slotStart) {
             if (isDeadlineOverrideOn()) return true;
             if (!dateStr || !slotStart || isNaN(slotStart.getTime())) return true;
@@ -1107,13 +1114,13 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                 hint.className = 'text-[11px] text-slate-500 col-span-3 mb-2';
                 hint.textContent = bookable.length === 0
                     ? ('All times shown are past the same-day cutoff (e.g. 9:00 AM slot requires booking on or before 8:19 AM).')
-                    : ('Greyed slots: same-day booking closed (e.g. 9:00 AM → by 8:19 AM).');
+                    : ('Greyed slots: same-day booking closed (e.g. 9:00 AM â†’ by 8:19 AM).');
                 grid.appendChild(hint);
             }
             if (isToday && isDeadlineOverrideOn()) {
                 var ov = document.createElement('p');
                 ov.className = 'text-[11px] text-amber-800 col-span-3 mb-2 font-medium';
-                ov.textContent = 'Deadline override is on — all slots are selectable for Front desk.';
+                ov.textContent = 'Deadline override is on â€” all slots are selectable for Front desk.';
                 grid.appendChild(ov);
             }
             if (bookable.length === 0 && !isDeadlineOverrideOn()) {
@@ -1123,7 +1130,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                     btn.disabled = true;
                     btn.className = 'booking-slot-btn booking-slot-closed';
                     btn.setAttribute('data-start', s.startStr);
-                    btn.textContent = s.startStr + ' – ' + s.endStr;
+                    btn.textContent = s.startStr + ' â€“ ' + s.endStr;
                     var dl = sameDayBookingDeadline(s.start);
                     btn.title = 'Same-day booking closed (must book on or before ' + fmtHM(dl) + ').';
                     grid.appendChild(btn);
@@ -1139,7 +1146,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                 btn.type = 'button';
                 btn.className = 'booking-slot-btn' + (ok ? '' : ' booking-slot-closed');
                 btn.setAttribute('data-start', s.startStr);
-                btn.textContent = s.startStr + ' – ' + s.endStr;
+                btn.textContent = s.startStr + ' â€“ ' + s.endStr;
                 if (!ok) {
                     btn.disabled = true;
                     var dl = sameDayBookingDeadline(s.start);
@@ -1205,7 +1212,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
         function renderBookingStaffOptions() {
             var did = document.getElementById('bookingDepartment').value;
             var sel = document.getElementById('bookingStaff');
-            sel.innerHTML = '<option value="">— Select —</option>';
+            sel.innerHTML = '<option value="">â€” Select â€”</option>';
             var base = options.dept_staff[did] || [];
             var snapById = {};
             if (latestSnapshot && Array.isArray(latestSnapshot.specialists)) {
@@ -1218,7 +1225,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                 var snap = snapById[sid];
                 if (snap && snap.is_busy) {
                     o.disabled = true;
-                    o.textContent = s.full_name + ' — ' + (snap.busy_reason || 'Busy');
+                    o.textContent = s.full_name + ' â€” ' + (snap.busy_reason || 'Busy');
                 } else {
                     o.textContent = s.full_name;
                 }
@@ -1241,7 +1248,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                 renderBookingStaffOptions();
                 return;
             }
-            timeEl.textContent = 'Slot: ' + data.slot_start + ' → ' + data.slot_end + (data.duration_mins ? ' (' + data.duration_mins + ' min)' : '');
+            timeEl.textContent = 'Slot: ' + data.slot_start + ' â†’ ' + data.slot_end + (data.duration_mins ? ' (' + data.duration_mins + ' min)' : '');
             eventsEl.innerHTML = '';
             var list = Array.isArray(data.ongoing_events) ? data.ongoing_events : [];
             if (list.length === 0) {
@@ -1250,12 +1257,12 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                 list.forEach(function(ev) {
                     var row = document.createElement('div');
                     row.className = 'px-2 py-1 rounded border border-slate-200 bg-slate-50';
-                    row.textContent = (ev.athlete_name || 'Athlete') + ' — ' + (ev.service_type || ev.type || 'Session') + ' (' + (ev.specialist_name || 'Specialist') + ')';
+                    row.textContent = (ev.athlete_name || 'Athlete') + ' â€” ' + (ev.service_type || ev.type || 'Session') + ' (' + (ev.specialist_name || 'Specialist') + ')';
                     eventsEl.appendChild(row);
                 });
             }
             var availableCount = Array.isArray(data.available_specialists) ? data.available_specialists.length : 0;
-            availEl.textContent = availableCount + ' specialist(s) available for this slot (includes X−1−10 buffer).';
+            availEl.textContent = availableCount + ' specialist(s) available for this slot (includes Xâˆ’1âˆ’10 buffer).';
             if (athEl) {
                 if (data.athlete_slot_status && data.athlete_slot_message) {
                     athEl.classList.remove('hidden');
@@ -1450,35 +1457,35 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
         });
 
         function formatAppointmentDate(isoStr) {
-            if (!isoStr) return '—';
+            if (!isoStr) return 'â€”';
             var d = new Date(isoStr);
             if (isNaN(d.getTime())) return isoStr;
             return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
         }
         function formatAppointmentTime(isoStr) {
-            if (!isoStr) return '—';
+            if (!isoStr) return 'â€”';
             var d = new Date(isoStr);
             if (isNaN(d.getTime())) return isoStr;
             var h = d.getHours(), m = d.getMinutes();
             return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
         }
         function buildAppointmentDetailsCards(athlete, startStr, specialistName, status, patientNameFromEvent) {
-            var patientName = (patientNameFromEvent && patientNameFromEvent.trim()) ? patientNameFromEvent.trim() : (athlete && athlete.full_name ? athlete.full_name : '—');
-            var therapist = (specialistName && specialistName.trim()) ? specialistName.trim() : (athlete && athlete.specialist_name ? athlete.specialist_name : '—');
+            var patientName = (patientNameFromEvent && patientNameFromEvent.trim()) ? patientNameFromEvent.trim() : (athlete && athlete.full_name ? athlete.full_name : 'â€”');
+            var therapist = (specialistName && specialistName.trim()) ? specialistName.trim() : (athlete && athlete.specialist_name ? athlete.specialist_name : 'â€”');
             var dateStr = formatAppointmentDate(startStr);
             var timeStr = formatAppointmentTime(startStr);
-            if (!dateStr || dateStr === '—') dateStr = athlete && athlete.appointment_date ? formatAppointmentDate(athlete.appointment_date) : '—';
-            if (!timeStr || timeStr === '—') timeStr = athlete && athlete.appointment_time ? (String(athlete.appointment_time).substring(0, 5)) : '—';
+            if (!dateStr || dateStr === 'â€”') dateStr = athlete && athlete.appointment_date ? formatAppointmentDate(athlete.appointment_date) : 'â€”';
+            if (!timeStr || timeStr === 'â€”') timeStr = athlete && athlete.appointment_time ? (String(athlete.appointment_time).substring(0, 5)) : 'â€”';
             var statusVal = (status && String(status).trim()) ? String(status).trim() : (athlete && athlete.appointment_status ? athlete.appointment_status : 'Scheduled');
             var patientId = (athlete && athlete.patient_id) ? athlete.patient_id : ('REG-' + (athlete && athlete.id ? athlete.id : ''));
             var statusClass = statusVal.toLowerCase() === 'completed' ? 'bg-emerald-600 text-white' : (statusVal.toLowerCase() === 'no-show' ? 'bg-red-600 text-white' : 'bg-slate-600 text-white');
             var html = '<div class="grid grid-cols-2 gap-3 text-sm">';
-            html += '<div class="rounded-xl border border-slate-600 bg-white/30 p-3"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Patient</p><p class="text-white font-semibold">' + (patientName || '—').replace(/</g, '&lt;') + '</p></div>';
-            html += '<div class="rounded-xl border border-slate-600 bg-white/30 p-3"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Patient ID</p><p class="text-white font-semibold">' + (patientId || '—').replace(/</g, '&lt;') + '</p></div>';
-            html += '<div class="rounded-xl border border-slate-600 bg-white/30 p-3"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Therapist</p><p class="text-white font-semibold">' + (therapist || '—').replace(/</g, '&lt;') + '</p></div>';
-            html += '<div class="rounded-xl border border-slate-600 bg-white/30 p-3"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Date</p><p class="text-white font-semibold">' + (dateStr || '—').replace(/</g, '&lt;') + '</p></div>';
-            html += '<div class="rounded-xl border border-slate-600 bg-white/30 p-3"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Time</p><p class="text-white font-semibold">' + (timeStr || '—').replace(/</g, '&lt;') + '</p></div>';
-            html += '<div class="rounded-xl border border-slate-600 bg-white/30 p-3"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Status</p><p><span class="inline-block px-3 py-1 rounded-full text-xs font-semibold ' + statusClass + '">' + (statusVal || 'Scheduled').replace(/</g, '&lt;') + '</span></p></div>';
+            html += '<div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm hover:shadow transition-shadow"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Patient</p><p class="text-slate-800 font-semibold">' + (patientName || 'â€”').replace(/</g, '&lt;') + '</p></div>';
+            html += '<div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm hover:shadow transition-shadow"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Patient ID</p><p class="text-slate-800 font-semibold">' + (patientId || 'â€”').replace(/</g, '&lt;') + '</p></div>';
+            html += '<div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm hover:shadow transition-shadow"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Therapist</p><p class="text-slate-800 font-semibold">' + (therapist || 'â€”').replace(/</g, '&lt;') + '</p></div>';
+            html += '<div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm hover:shadow transition-shadow"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Date</p><p class="text-slate-800 font-semibold">' + (dateStr || 'â€”').replace(/</g, '&lt;') + '</p></div>';
+            html += '<div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm hover:shadow transition-shadow"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Time</p><p class="text-slate-800 font-semibold">' + (timeStr || 'â€”').replace(/</g, '&lt;') + '</p></div>';
+            html += '<div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm hover:shadow transition-shadow"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Status</p><p><span class="inline-block px-3 py-1 rounded-full text-xs font-semibold ' + statusClass + '">' + (statusVal || 'Scheduled').replace(/</g, '&lt;') + '</span></p></div>';
             html += '</div>';
             return html;
         }
@@ -1502,7 +1509,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                     btnAlloc.classList.add('hidden');
                 }
             }
-            document.getElementById('emrContent').innerHTML = '<p class="text-slate-500">Loading…</p>';
+            document.getElementById('emrContent').innerHTML = '<p class="text-slate-500">Loadingâ€¦</p>';
             document.getElementById('emrModal').classList.remove('hidden');
             var notesBtn = document.getElementById('emrOpenNotes');
             var sType = (serviceType || '').toString().toLowerCase();
@@ -1521,7 +1528,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                     if (data.ok && data.athlete) {
                         html = buildAppointmentDetailsCards(data.athlete, startStr, specialistNameFromEvent, status, patientNameFromEvent);
                         if (data.package) {
-                            html += '<div class="mt-4 p-3 rounded-xl border border-slate-600 bg-white/30"><p class="text-slate-500 text-xs font-medium mb-1">Package</p><p class="text-slate-500">' + (data.package.package_name || '—') + '</p>';
+                            html += '<div class="mt-4 p-3 rounded-xl border border-slate-200 bg-white shadow-sm"><p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-1">Package</p><p class="text-slate-800 font-semibold">' + (data.package.package_name || 'â€”') + '</p>';
                             if (data.package.physio_total > 0) html += '<p class="text-slate-500 text-xs mt-1">Physio: ' + data.package.physio_remaining + '/' + data.package.physio_total + ' left</p>';
                             if (data.package.snc_total > 0) html += '<p class="text-slate-500 text-xs">S&C: ' + data.package.snc_remaining + '/' + data.package.snc_total + ' left</p>';
                             if (data.package.psych_total > 0) html += '<p class="text-slate-500 text-xs">Psych: ' + data.package.psych_remaining + '/' + data.package.psych_total + ' left</p>';
@@ -1768,7 +1775,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                 var range = getWeekRange(currentWeekStart);
                 var titleEl = document.getElementById('customWeekTitle');
                 if (titleEl) {
-                    titleEl.textContent = range.start.toLocaleDateString('en-US', { month: 'short' }) + ' ' + range.start.getDate() + ' – ' + range.end.getDate() + ', ' + range.start.getFullYear();
+                    titleEl.textContent = range.start.toLocaleDateString('en-US', { month: 'short' }) + ' ' + range.start.getDate() + ' â€“ ' + range.end.getDate() + ', ' + range.start.getFullYear();
                 }
                 fetchAndRenderCustomWeek();
             });
@@ -1782,7 +1789,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                 var range = getWeekRange(currentWeekStart);
                 var titleEl = document.getElementById('customWeekTitle');
                 if (titleEl) {
-                    titleEl.textContent = range.start.toLocaleDateString('en-US', { month: 'short' }) + ' ' + range.start.getDate() + ' – ' + range.end.getDate() + ', ' + range.start.getFullYear();
+                    titleEl.textContent = range.start.toLocaleDateString('en-US', { month: 'short' }) + ' ' + range.start.getDate() + ' â€“ ' + range.end.getDate() + ', ' + range.start.getFullYear();
                 }
                 fetchAndRenderCustomWeek();
             });
@@ -1794,7 +1801,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                 var range = getWeekRange(currentWeekStart);
                 var titleEl = document.getElementById('customWeekTitle');
                 if (titleEl) {
-                    titleEl.textContent = range.start.toLocaleDateString('en-US', { month: 'short' }) + ' ' + range.start.getDate() + ' – ' + range.end.getDate() + ', ' + range.start.getFullYear();
+                    titleEl.textContent = range.start.toLocaleDateString('en-US', { month: 'short' }) + ' ' + range.start.getDate() + ' â€“ ' + range.end.getDate() + ', ' + range.start.getFullYear();
                 }
                 fetchAndRenderCustomWeek();
             });
@@ -1835,6 +1842,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
     </script>
 </body>
 </html>
+
 
 
 

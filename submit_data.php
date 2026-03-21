@@ -198,7 +198,7 @@ if (in_array($category, ['athlete', 'special_athlete', 'visitor'], true) && $reg
     $phone_display = trim($phone) !== '' ? $phone : '—';
 
     if ($registrant_email !== '' && filter_var($registrant_email, FILTER_VALIDATE_EMAIL)) {
-        $reg_success_subject = 'Registration Successful - Centre for Sports Science';
+        $reg_success_subject = 'Registration Successful - Sports Science Engine';
         $reg_success_body = build_registration_success_body($full_name, $category_display, $phone_display, $reg_date_formatted, null, null);
         send_ilitmysport_mail($registrant_email, $reg_success_subject, $reg_success_body, 'registrations');
     }
@@ -359,14 +359,14 @@ if ($category === 'intern' && $reg_id) {
     $phone_display = preg_match('/^[0-9]{10}$/', preg_replace('/\D/', '', $phone)) ? '+91 ' . substr(preg_replace('/\D/', '', $phone), 0, 5) . ' ' . substr(preg_replace('/\D/', '', $phone), 5) : $phone;
     $reg_date = date('d-M-Y');
     $reg_success_body = build_registration_success_body($full_name, 'Intern', $phone_display, $reg_date, $unique_id, $plain_password);
-    $subject = 'Registration Successful - Centre for Sports Science';
+    $subject = 'Registration Successful - Sports Science Engine';
     foreach ($reg_success_recipients as $to) {
         send_ilitmysport_mail($to, $subject, $reg_success_body, 'registrations');
     }
     // --- Email to Intern's College Coordinator (registrations@) ---
     $coord_email_trim = trim($coord_email);
     if ($coord_email_trim !== '' && filter_var($coord_email_trim, FILTER_VALIDATE_EMAIL)) {
-        $coord_subject = 'Internship Registration: ' . $full_name . ' - Centre for Sports Science';
+        $coord_subject = 'Internship Registration: ' . $full_name . ' - Sports Science Engine';
         $course_display = $course_type ?: '—';
         if ($course_type === 'Master of Science' && $specialization !== '') $course_display .= ' - ' . $specialization;
         if (trim($degree_year ?? '') !== '') $course_display .= ' (' . trim($degree_year) . ')';

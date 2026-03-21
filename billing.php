@@ -95,7 +95,31 @@ function fmtMoney($n) {
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
-    <?php $nav_active = 'billing'; include __DIR__ . '/includes/admin_sidebar.php'; ?>
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
+    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" >
+        <div class="p-6 border-b border-white/50">
+            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
+                <span class="text-blue-500 text-2xl">⚡</span> Sports Science Engine
+            </div>
+            <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
+        </div>
+        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
+            <?php if ($admin_has_internship_coordinator): ?>
+            <a href="internship_coordinator.php" class="block px-4 py-3 text-amber-400 hover:text-amber-300 hover:bg-amber-600/10 rounded-lg border border-amber-500/40 transition">🎓 Internship Coordinator</a>
+            <?php endif; ?>
+            <a href="admin_dashboard.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">&#127968; Dashboard Hub</a>
+            <a href="internal_messages.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">&#128424; Messages &amp; Notifications</a>
+            <a href="admin_attendance.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">&#128203; My Attendance</a>
+            <a href="my_profile.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">&#128100; My Profile</a>
+            <a href="central_scheduler.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">&#128197; Live Calendar</a>
+            <a href="interns.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">&#127891; Interns</a>
+            <a href="billing.php" class="block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold rounded-lg transition">&#128176; Billing</a>
+        </nav>
+        <div class="p-4 border-t border-white/50">
+            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+        </div>
+    </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden">
 <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
@@ -310,7 +334,7 @@ function fmtMoney($n) {
                     <div id="receiptContent" class="bg-white text-black p-6 rounded-lg max-w-md mx-auto" style="font-family: sans-serif;">
                         <div class="flex justify-between items-start mb-4">
                             <div>
-                                <p class="font-bold text-lg">CENTRE FOR SPORTS SCIENCE</p>
+                                <p class="font-bold text-lg">Sports Science Engine</p>
                                 <p class="text-sm">Sports & Business Solutions Pvt. Ltd.</p>
                                 <p class="text-sm">Sri Kanteerava Outdoor Stadium · Bangalore ·</p>
                                 <p class="text-sm">+91 97311 28396</p>
@@ -338,7 +362,7 @@ function fmtMoney($n) {
                         <p class="text-center text-sm text-slate-500 mt-4">Digitally Signed</p>
                         <div class="flex justify-between text-xs text-slate-500 mt-6 pt-3 border-t">
                             <span>Computer generated receipt.</span>
-                            <span>FOR CENTRE FOR SPORTS SCIENCE</span>
+                            <span>FOR Sports Science Engine</span>
                         </div>
                     </div>
                     <div class="mt-6 flex justify-end gap-2 no-print">
@@ -364,7 +388,7 @@ function fmtMoney($n) {
                         <h2 class="text-center text-xl font-bold mb-6">TAX INVOICE</h2>
                         <div class="grid grid-cols-2 gap-6 mb-6">
                             <div>
-                                <p class="font-bold">CENTRE FOR SPORTS SCIENCE</p>
+                                <p class="font-bold">Sports Science Engine</p>
                                 <p class="text-sm">Sports Business Solutions Pvt. Ltd.</p>
                                 <p class="text-sm">Sri Kanteerava Outdoor Stadium, Bangalore</p>
                                 <p class="text-sm">+91 97311 28396</p>
@@ -459,7 +483,7 @@ function fmtMoney($n) {
                                 <p>Branch & IFS Code: CNRB0000444</p>
                             </div>
                         </div>
-                        <p class="text-right text-sm mt-6">for CENTRE FOR SPORTS SCIENCE<br>Authorised Signatory</p>
+                        <p class="text-right text-sm mt-6">for Sports Science Engine<br>Authorised Signatory</p>
                     </div>
                     <div class="mt-6 flex justify-end gap-2">
                         <button type="button" id="taxInvoicePrintBtn" class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition">Print Invoice</button>

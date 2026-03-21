@@ -112,11 +112,11 @@ function build_registration_success_body($full_name, $category, $phone, $date, $
 
         <div class="email-wrapper">
             <div class="header">
-                <h1>⚡ Centre for Sports Science</h1>
+                <h1>⚡ Sports Science Engine</h1>
             </div>
             <div class="content">
                 <div class="greeting">Dear ' . $name . ',</div>
-                <p>Welcome to the Centre for Sports Science! We are thrilled to have you with us. Your registration has been successfully recorded in our system.</p>
+                <p>Welcome to the Sports Science Engine! We are thrilled to have you with us. Your registration has been successfully recorded in our system.</p>
                 <div class="details-card">
                     <p><span class="label">Category:</span> <span class="highlight">' . $cat . '</span></p>
                     <p><span class="label">Phone Number:</span> ' . $ph . '</p>
@@ -141,7 +141,7 @@ function build_registration_success_body($full_name, $category, $phone, $date, $
                 <p>Best Regards,<br><strong>The CSS Team</strong></p>
             </div>
             <div class="footer">
-                <p>&copy; ' . date('Y') . ' Centre for Sports Science. All rights reserved.</p>
+                <p>&copy; ' . date('Y') . ' Sports Science Engine. All rights reserved.</p>
                 <p>This is an automated message, please do not reply directly to this email.</p>
             </div>
         </div>
@@ -153,7 +153,7 @@ function build_registration_success_body($full_name, $category, $phone, $date, $
 
 /**
  * Build HTML for Athlete Registration Welcome Email (with credentials).
- * Subject: Welcome to Centre for Sports Science! Your Account is Ready ⚡
+ * Subject: Welcome to Sports Science Engine! Your Account is Ready ⚡
  * From: registrations@ilitmysport.com
  */
 function build_athlete_welcome_email_body($full_name, $username, $password, $login_url = 'https://ilitmysport.com/login.html') {
@@ -188,11 +188,11 @@ function build_athlete_welcome_email_body($full_name, $username, $password, $log
 
     <div class="email-wrapper">
         <div class="header">
-            <h1>⚡ Centre for Sports Science</h1>
+            <h1>⚡ Sports Science Engine</h1>
         </div>
         <div class="content">
             <div class="greeting">Dear ' . $name . ',</div>
-            <p>Welcome to the Centre for Sports Science (CSS)! Your athlete profile has been successfully created in our system.</p>
+            <p>Welcome to the Sports Science Engine (CSS)! Your athlete profile has been successfully created in our system.</p>
             <p>You can now access your personal Athlete Dashboard to book sessions, view your packages, and track your performance and rehabilitation progress.</p>
             <div class="details-card">
                 <p><strong>Your Login Credentials:</strong></p>
@@ -208,7 +208,7 @@ function build_athlete_welcome_email_body($full_name, $username, $password, $log
             <p>Best Regards,<br><strong>The CSS Team</strong></p>
         </div>
         <div class="footer">
-            <p>&copy; ' . date('Y') . ' Centre for Sports Science. All rights reserved.</p>
+            <p>&copy; ' . date('Y') . ' Sports Science Engine. All rights reserved.</p>
             <p>This is an automated message, please do not reply directly to this email.</p>
         </div>
     </div>
@@ -231,16 +231,16 @@ function build_coach_athlete_notification_body($coach_name, $athlete_name, $spor
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 '
-        . '<p style="font-size:1.1em;font-weight:bold;color:#1e40af;">&#9889; Centre for Sports Science</p>'
+        . '<p style="font-size:1.1em;font-weight:bold;color:#1e40af;">&#9889; Sports Science Engine</p>'
         . '<p>Dear ' . $cname . ' (Coach),</p>'
-        . '<p>We are pleased to inform you that your athlete, ' . $aname . ', has successfully registered at the Centre for Sports Science (CSS) for sports science support and assessment.</p>'
+        . '<p>We are pleased to inform you that your athlete, ' . $aname . ', has successfully registered at the Sports Science Engine (CSS) for sports science support and assessment.</p>'
         . '<p style="margin-top:1.25em;"><strong>&#9619; Athlete Details</strong><br>'
         . 'Athlete Name: ' . $aname . '<br>Sport: ' . $sport . '<br>Registered On: ' . $date . '</p>'
         . '<p>As their designated coach/trainer, we want to keep you informed. Depending on their chosen package, our specialists will be working on their performance, biomechanics, or rehabilitation.</p>'
         . '<p>We look forward to collaborating with you to maximize your athlete\'s potential.</p>'
         . '<p style="margin-top:1.25em;font-weight:600;">Train Harder. Think Stronger. Perform Smarter.</p>'
         . '<p>Best Regards,<br>The CSS Team</p>'
-        . '<p style="margin-top:2em;font-size:0.85em;color:#6b7280;">&copy; ' . date('Y') . ' Centre for Sports Science. All rights reserved.<br>This is an automated message, please do not reply directly to this email.</p>'
+        . '<p style="margin-top:2em;font-size:0.85em;color:#6b7280;">&copy; ' . date('Y') . ' Sports Science Engine. All rights reserved.<br>This is an automated message, please do not reply directly to this email.</p>'
         . '</body></html>';
 }
 
@@ -260,14 +260,14 @@ function build_coordinator_intern_notification_body($coord_name, $intern_name, $
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 '
-        . '<p style="font-size:1.1em;font-weight:bold;color:#1e40af;">&#9889; Centre for Sports Science</p>'
+        . '<p style="font-size:1.1em;font-weight:bold;color:#1e40af;">&#9889; Sports Science Engine</p>'
         . '<p>Dear ' . $coord . ',</p>'
-        . '<p>This is an automated notification to inform you that your student, ' . $intern . ', has successfully registered for the practical Internship Program at the Centre for Sports Science (CSS).</p>'
+        . '<p>This is an automated notification to inform you that your student, ' . $intern . ', has successfully registered for the practical Internship Program at the Sports Science Engine (CSS).</p>'
         . '<p style="margin-top:1.25em;"><strong>&#9619; Intern Details</strong><br>'
         . 'Intern Name: ' . $intern . '<br>College/University: ' . $col . '<br>Course Type: ' . $course . '<br>Registered On: ' . $date . '</p>'
         . '<p>We have successfully recorded their details and acknowledge their college affiliation. We look forward to hosting them and providing a high-quality, hands-on learning experience in sports science and rehabilitation.</p>'
         . '<p>Best Regards,<br>The CSS Team</p>'
-        . '<p style="margin-top:2em;font-size:0.85em;color:#6b7280;">&copy; ' . date('Y') . ' Centre for Sports Science. All rights reserved.<br>This is an automated message, please do not reply directly to this email.</p>'
+        . '<p style="margin-top:2em;font-size:0.85em;color:#6b7280;">&copy; ' . date('Y') . ' Sports Science Engine. All rights reserved.<br>This is an automated message, please do not reply directly to this email.</p>'
         . '</body></html>';
 }
 
@@ -285,9 +285,9 @@ function build_portal_credentials_body($full_name, $role_label, $login_url = 'ht
         if (stripos($role_label, 'Athlete') !== false) {
             $dashboard_intro = 'Through your dashboard, you will be able to access your sports science assessment reports, track your biomechanical and physical progress, and review the training or rehab plans assigned by your specialists.';
         } elseif (stripos($role_label, 'Intern') !== false) {
-            $dashboard_intro = 'Through your dashboard, you will be able to access internship schedules, submit attendance, upload documents, and view evaluations from the Centre for Sports Science.';
+            $dashboard_intro = 'Through your dashboard, you will be able to access internship schedules, submit attendance, upload documents, and view evaluations from the Sports Science Engine.';
         } else {
-            $dashboard_intro = 'Through your dashboard, you will be able to access your visit details and any reports or communications from the Centre for Sports Science.';
+            $dashboard_intro = 'Through your dashboard, you will be able to access your visit details and any reports or communications from the Sports Science Engine.';
         }
     }
     $intro = htmlspecialchars($dashboard_intro);
@@ -299,7 +299,7 @@ function build_portal_credentials_body($full_name, $role_label, $login_url = 'ht
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 '
         . '<div style="background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.06);">'
-        . '<div style="background:#1e40af;color:#fff;padding:24px;text-align:center;"><span style="font-size:1.2em;">&#9889;</span> <strong style="font-size:1.1em;">Centre for Sports Science</strong></div>'
+        . '<div style="background:#1e40af;color:#fff;padding:24px;text-align:center;"><span style="font-size:1.2em;">&#9889;</span> <strong style="font-size:1.1em;">Sports Science Engine</strong></div>'
         . '<div style="padding:24px;">'
         . '<p>Dear ' . $name . ',</p>'
         . '<p>Welcome to your personal CSS ' . $role . ' Portal! Your account has been successfully generated.</p>'
@@ -318,7 +318,7 @@ function build_portal_credentials_body($full_name, $role_label, $login_url = 'ht
         . '<p>Best Regards,<br><strong>CSS IT Support</strong></p>'
         . '</div>'
         . '<div style="background:#1f2937;color:#9ca3af;text-align:center;padding:16px;font-size:12px;">'
-        . '<p style="margin:0;">&copy; ' . date('Y') . ' Centre for Sports Science. All rights reserved.</p>'
+        . '<p style="margin:0;">&copy; ' . date('Y') . ' Sports Science Engine. All rights reserved.</p>'
         . '<p style="margin:8px 0 0 0;">This is an automated message, please do not reply directly to this email.</p>'
         . '</div></div></body></html>';
 }
@@ -378,12 +378,12 @@ function build_internship_certificate_email_body($full_name, $college) {
     <div class="wrapper">
         <div class="card">
             <div class="header">
-                <h1>⚡ Centre for Sports Science</h1>
+                <h1>⚡ Sports Science Engine</h1>
                 <p class="sub">Internship Completion Certificate</p>
             </div>
             <div class="content">
                 <div class="greeting">Dear ' . $name . ',</div>
-                <p>Congratulations! We are pleased to inform you that you have successfully completed the <strong>4-week practical internship</strong> at the Centre for Sports Science (CSS).</p>
+                <p>Congratulations! We are pleased to inform you that you have successfully completed the <strong>4-week practical internship</strong> at the Sports Science Engine (CSS).</p>
                 <div class="highlight">
                     <p style="margin:0;">You have demonstrated commitment and participation throughout the programme. This certificate acknowledges your completion of the internship from <strong>' . $col . '</strong> and your engagement with our sports science and rehabilitation practices.</p>
                 </div>
@@ -394,7 +394,7 @@ function build_internship_certificate_email_body($full_name, $college) {
                 <p><strong>The CSS Team</strong></p>
             </div>
             <div class="footer">
-                <p>&copy; ' . date('Y') . ' Centre for Sports Science. All rights reserved.</p>
+                <p>&copy; ' . date('Y') . ' Sports Science Engine. All rights reserved.</p>
                 <p>This is an automated message. For certificate or queries, please contact the Front Desk.</p>
             </div>
         </div>

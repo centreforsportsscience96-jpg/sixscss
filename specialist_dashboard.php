@@ -1122,7 +1122,7 @@ $conn->close();
         }
     });
     </script>
-<?php require_once __DIR__ . '/includes/sop_button.php'; ?>
+
 
 
 </body>

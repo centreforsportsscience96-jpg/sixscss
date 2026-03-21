@@ -76,9 +76,9 @@ $body_plain = "Dear {$employee_name},\n\n"
     . "We are thrilled to have you join the CSS family and look forward to working with you!\n\n"
     . "Best Regards,\n"
     . "IT Department\n"
-    . "Centre for Sports Science\n"
+    . "Sports Science Engine\n"
     . "________________________________________\n"
-    . "© 2026 Centre for Sports Science. All rights reserved.\n"
+    . "© 2026 Sports Science Engine. All rights reserved.\n"
     . "Gate No 8, Sree Kanteerava Stadium, Bengaluru.\n"
     . "This is an automated confirmation. Please do not reply directly to this email.";
 
@@ -93,9 +93,9 @@ $body_html = '<p>Dear ' . htmlspecialchars($employee_name) . ',</p>'
     . '<p><strong>WHAT HAPPENS NEXT?</strong> Our IT Team is currently reviewing your submitted details.<br>'
     . 'If everything is in order, you will receive further instructions regarding your username and password to access your respective dashboards.</p>'
     . '<p>We are thrilled to have you join the CSS family and look forward to working with you!</p>'
-    . '<p>Best Regards,<br><strong>IT Department</strong><br>Centre for Sports Science</p>'
+    . '<p>Best Regards,<br><strong>IT Department</strong><br>Sports Science Engine</p>'
     . '<hr style="border:none;border-top:1px solid #ccc;margin:1.5em 0">'
-    . '<p style="font-size:11px;color:#666">© 2026 Centre for Sports Science. All rights reserved.<br>Gate No 8, Sree Kanteerava Stadium, Bengaluru.<br>This is an automated confirmation. Please do not reply directly to this email.</p>';
+    . '<p style="font-size:11px;color:#666">© 2026 Sports Science Engine. All rights reserved.<br>Gate No 8, Sree Kanteerava Stadium, Bengaluru.<br>This is an automated confirmation. Please do not reply directly to this email.</p>';
 
 require_once __DIR__ . '/includes/send_ilitmysport_mail.php';
 

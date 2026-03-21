@@ -102,7 +102,7 @@ if ($reg_row && (int)($reg_row['portal_credentials_sent'] ?? 0) === 0) {
             $portal_role = 'Athlete';
         }
 
-        $subject = "🔐 Your {$subject_suffix} Portal Credentials - Centre for Sports Science";
+        $subject = "🔐 Your {$subject_suffix} Portal Credentials - Sports Science Engine";
         $body = build_portal_credentials_body($full_name, $role_label);
 
         send_portal_credentials_mail($reg_email, $subject, $body, $reg_email);

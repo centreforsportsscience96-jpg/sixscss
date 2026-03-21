@@ -24,44 +24,50 @@ $has_table = ($tbl && $tbl->num_rows > 0);
 
 $list = [];
 if ($has_table) {
-    $sql = "SELECT t.user_id,
-            COALESCE(CASE WHEN sa.role IN ('Admin','Specialist','IT Support') THEN sa.role ELSE NULL END, t.role) AS role,
-            t.staff_name,
-            sa.start_ts, sa.end_ts, sa.status
-            FROM (
-                SELECT u2.id AS user_id,
-                       COALESCE(u2.full_name, u2.username) AS staff_name,
-                       LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) AS role_clean,
-                       CASE
-                           WHEN LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) LIKE 'super%' THEN NULL
-                           WHEN LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) LIKE '%admin%' THEN 'Admin'
-                           WHEN LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) LIKE '%it%' THEN 'IT Support'
-                           WHEN LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) LIKE '%specialist%' THEN 'Specialist'
-                           WHEN LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) LIKE '%frontdesk%' THEN 'Specialist'
-                           WHEN (LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) LIKE '%department%' AND LOWER(REPLACE(REPLACE(REPLACE(TRIM(u2.role), ' ', ''), '-', ''), '_', '')) LIKE '%head%') THEN 'Specialist'
-                           ELSE NULL
-                       END AS role
-                FROM users u2
-            ) t
-            LEFT JOIN staff_attendance sa
-                ON sa.user_id = t.user_id AND sa.attendance_date = ?
-            WHERE COALESCE(CASE WHEN sa.role IN ('Admin','Specialist','IT Support') THEN sa.role ELSE NULL END, t.role) IN ('Admin','Specialist','IT Support')
-            ORDER BY FIELD(COALESCE(CASE WHEN sa.role IN ('Admin','Specialist','IT Support') THEN sa.role ELSE NULL END, t.role), 'Admin','Specialist','IT Support'), t.staff_name";
+    // Match role-handling pattern used in `it_staff_attendance.php`,
+    // then normalize roles to what the super-admin helper expects.
+    $sql = "SELECT u.id AS user_id, u.role, COALESCE(u.full_name, u.username) AS staff_name,
+            sa.attendance_date, sa.start_ts, sa.end_ts, sa.status
+            FROM users u
+            LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
+            WHERE TRIM(u.role) IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'IT Support', 'Super Admin', 'IT')
+            ORDER BY FIELD(TRIM(u.role), 'Admin', 'IT Support', 'Specialist', 'Frontdesk', 'Department Head', 'Super Admin', 'IT'), staff_name";
     $stmt = $conn->prepare($sql);
     if ($stmt) {
         $stmt->bind_param('s', $date_filter);
         $stmt->execute();
         $res = $stmt->get_result();
         while ($row = $res->fetch_assoc()) {
-            // Role already mapped to canonical categories in SQL.
-            if ($row['status'] === null) {
-                $row['status'] = 'Absent';
+            $role = (string)($row['role'] ?? '');
+            if ($role === 'Super Admin') {
+                continue;
             }
+            if ($role === 'Frontdesk' || $role === 'Department Head') {
+                $role = 'Specialist';
+            } elseif ($role === 'IT') {
+                $role = 'IT Support';
+            }
+            if (!in_array($role, ['Admin', 'Specialist', 'IT Support'], true)) {
+                continue;
+            }
+            $row['role'] = $role;
+            if ($row['status'] === null) $row['status'] = 'Absent';
             $list[] = $row;
         }
         $stmt->close();
     }
 }
+
+// Sort the list by Role (Admin -> Specialist -> IT Support)
+usort($list, function($a, $b) {
+    $order = ['Admin' => 1, 'Specialist' => 2, 'IT Support' => 3];
+    $weightA = $order[$a['role']] ?? 4;
+    $weightB = $order[$b['role']] ?? 4;
+    if ($weightA === $weightB) {
+        return strcmp($a['staff_name'], $b['staff_name']);
+    }
+    return $weightA <=> $weightB;
+});
 
 require_once __DIR__ . '/includes/super_admin_staff_out_in_helper.php';
 $out_in_map = super_admin_fetch_out_in_map($conn, $list, $date_filter);

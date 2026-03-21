@@ -722,7 +722,7 @@ $it_on_dashboard = true;
         };
     })();
     </script>
-<?php require_once __DIR__ . '/includes/sop_button.php'; ?>
+
 
 
 

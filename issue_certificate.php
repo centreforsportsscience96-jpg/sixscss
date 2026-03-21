@@ -93,7 +93,7 @@ $to_email = trim($intern['email']);
 $full_name = $intern['full_name'] ?? 'Intern';
 $college = $intern['college'] ?? '';
 $body = build_internship_certificate_email_body($full_name, $college);
-$subject = 'Congratulations! Your Internship Completion Certificate – Centre for Sports Science';
+$subject = 'Congratulations! Your Internship Completion Certificate – Sports Science Engine';
 $sent = false;
 if ($to_email !== '' && filter_var($to_email, FILTER_VALIDATE_EMAIL)) {
     $sent = send_ilitmysport_mail($to_email, $subject, $body, 'registrations');

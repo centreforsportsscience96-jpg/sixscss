@@ -70,7 +70,7 @@ $login_url = 'https://ilitmysport.com/login';
 $subject = 'Welcome to CSS! Your Staff Account Credentials ⚡';
 
 $body_html = '<p>Dear ' . htmlspecialchars($employee_name) . ',</p>'
-    . '<p>Welcome to the Centre for Sports Science (CSS)! Your staff account has been successfully configured and is ready for use.</p>'
+    . '<p>Welcome to the Sports Science Engine (CSS)! Your staff account has been successfully configured and is ready for use.</p>'
     . '<p>You have been granted access to the CSS Portal with the role of: <strong>' . htmlspecialchars($employee_role) . '</strong>.</p>'
     . '<p><strong>YOUR LOGIN CREDENTIALS:</strong></p>'
     . '<ul>'
@@ -79,9 +79,9 @@ $body_html = '<p>Dear ' . htmlspecialchars($employee_name) . ',</p>'
     . '</ul>'
     . '<p><strong>ACCESS THE PORTAL:</strong> Please log in here: <a href="' . htmlspecialchars($login_url) . '">' . htmlspecialchars($login_url) . '</a></p>'
     . '<p>If you experience any issues logging in or do not see the correct modules for your department, please reach out to IT Support.</p>'
-    . '<p>Best Regards,<br><strong>IT Department</strong><br>Centre for Sports Science</p>'
+    . '<p>Best Regards,<br><strong>IT Department</strong><br>Sports Science Engine</p>'
     . '<hr style="border:none;border-top:1px solid #ccc;margin:1.5em 0">'
-    . '<p style="font-size:11px;color:#666">© 2026 Centre for Sports Science. All rights reserved.<br>This is an automated message, please do not reply directly to this email.</p>';
+    . '<p style="font-size:11px;color:#666">© 2026 Sports Science Engine. All rights reserved.<br>This is an automated message, please do not reply directly to this email.</p>';
 
 require_once __DIR__ . '/includes/send_ilitmysport_mail.php';
 
