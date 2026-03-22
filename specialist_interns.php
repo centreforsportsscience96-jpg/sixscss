@@ -229,46 +229,18 @@ $conn->close();
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
-    <!-- Sidebar Backdrop -->
-    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-
     <!-- Combined Sidebar -->
-    <aside id="mobile-sidebar" class="w-64 bg-white/80 backdrop-blur-2xl border-r border-white/50 shadow-sm z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition-transform duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
-        <div class="p-8 border-b border-white/50">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 bg-[#005af5] rounded-xl flex items-center justify-center text-white font-black text-xl shadow-lg shadow-blue-500/20">C</div>
-                <div>
-                    <p class="font-black text-slate-800 tracking-tight leading-tight text-sm">Sports Science Engine</p>
-                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($active_role); ?></p>
-                </div>
-            </div>
-        </div>
-
-        <nav class="p-6 space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
-            <?php if ($has_internship_coordinator_permission): ?>
-            <a href="internship_coordinator.php" class="flex items-center gap-3 px-4 py-3 text-amber-600 hover:text-amber-700 hover:bg-amber-50 font-bold rounded-xl border border-amber-200 transition-all text-sm mb-4">
-                🎓 Internship Coordinator
-            </a>
-            <?php endif; ?>
-
-            <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Main Menu</p>
-            <?php if ($is_it_access): ?>
-                <a href="it_dashboard.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">🏠 IT Dashboard</a>
-                <a href="it_attendance.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">📋 Attendance</a>
-                <a href="it_interns_attendance.php" class="flex items-center gap-3 px-4 py-3 bg-blue-100 text-blue-600 font-bold rounded-xl transition-all text-sm">🎓 Interns</a>
-            <?php else: ?>
-                <a href="specialist_dashboard.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">🏠 Workspace</a>
-                <a href="my_profile.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">👤 My Profile</a>
-                <a href="specialist_attendance.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">📋 My Attendance</a>
-                <a href="specialist_scheduler.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">📅 My Schedule</a>
-                <a href="specialist_interns.php" class="flex items-center gap-3 px-4 py-3 bg-blue-100 text-blue-600 font-bold rounded-xl transition-all text-sm">🎓 Interns</a>
-            <?php endif; ?>
-        </nav>
-
-        <div class="p-6 border-t border-white/50">
-            <a href="login.html" class="flex items-center justify-center gap-2 w-full text-center px-4 py-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all font-bold text-xs uppercase tracking-widest">Logout</a>
-        </div>
-    </aside>
+    <?php
+    if ($is_it_access) {
+        $it_nav_active = 'interns';
+        $it_on_dashboard = false;
+        require __DIR__ . '/includes/it_sidebar.php';
+    } else {
+        $nav_active = 'interns';
+        $can_mentor = true;
+        require __DIR__ . '/includes/specialist_sidebar.php';
+    }
+    ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
         <!-- Header -->

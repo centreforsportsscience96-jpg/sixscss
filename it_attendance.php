@@ -234,7 +234,7 @@ $conn->close();
                     <a href="it_interns_attendance.php" class="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition text-sm font-semibold shadow-sm">Interns List &amp; Attendance</a>
                 </div>
                 <div class="mt-5 flex flex-wrap gap-4 items-center">
-                    <button type="button" id="btnDeclareHolidays" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-medium transition">
+                    <button type="button" id="btnDeclareHolidays" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold transition shadow-sm">
                         Declare holidays
                     </button>
                     <p class="text-slate-400 text-sm">Holiday dates will override Absent in Staff Attendance and Super Admin export.</p>
@@ -383,15 +383,15 @@ $conn->close();
                                         <?php echo (int)$r['is_active'] ? 'Active' : 'Inactive'; ?>
                                     </span>
                                 </td>
-                                <td class="p-4 text-right">
-                                    <button type="button" class="text-amber-400 hover:text-amber-300 text-sm edit-rule-btn" data-id="<?php echo (int)$r['id']; ?>" data-name="<?php echo htmlspecialchars($r['rule_name']); ?>" data-desc="<?php echo htmlspecialchars($r['rule_description'] ?? ''); ?>" data-applies="<?php echo htmlspecialchars($r['applicable_to']); ?>" data-college="<?php echo htmlspecialchars($r['applicable_college'] ?? ''); ?>" data-value="<?php echo htmlspecialchars($r['rule_value'] ?? ''); ?>">Edit</button>
-                                    <form method="post" class="inline-block ml-2" onsubmit="return confirm('Toggle active status?');">
+                                <td class="p-4 text-right font-medium">
+                                    <button type="button" class="text-amber-600 hover:text-amber-800 text-sm transition edit-rule-btn" data-id="<?php echo (int)$r['id']; ?>" data-name="<?php echo htmlspecialchars($r['rule_name']); ?>" data-desc="<?php echo htmlspecialchars($r['rule_description'] ?? ''); ?>" data-applies="<?php echo htmlspecialchars($r['applicable_to']); ?>" data-college="<?php echo htmlspecialchars($r['applicable_college'] ?? ''); ?>" data-value="<?php echo htmlspecialchars($r['rule_value'] ?? ''); ?>">Edit</button>
+                                    <form method="post" class="inline-block ml-3" onsubmit="return confirm('Toggle active status?');">
                                         <input type="hidden" name="toggle_rule_id" value="<?php echo (int)$r['id']; ?>">
-                                        <button type="submit" class="text-blue-400 hover:text-blue-300 text-sm"><?php echo (int)$r['is_active'] ? 'Deactivate' : 'Activate'; ?></button>
+                                        <button type="submit" class="text-blue-600 hover:text-blue-800 text-sm transition"><?php echo (int)$r['is_active'] ? 'Deactivate' : 'Activate'; ?></button>
                                     </form>
-                                    <form method="post" class="inline-block ml-2" onsubmit="return confirm('Remove this rule?');">
+                                    <form method="post" class="inline-block ml-3" onsubmit="return confirm('Remove this rule?');">
                                         <input type="hidden" name="delete_rule_id" value="<?php echo (int)$r['id']; ?>">
-                                        <button type="submit" class="text-red-400 hover:text-red-300 text-sm">Remove</button>
+                                        <button type="submit" class="text-red-600 hover:text-red-800 text-sm transition">Remove</button>
                                     </form>
                                 </td>
                             </tr>
@@ -406,26 +406,26 @@ $conn->close();
 
     <!-- Declare holidays modal -->
     <div id="holidayModal" class="fixed inset-0 z-50 hidden" aria-modal="true" role="dialog">
-        <div class="absolute inset-0 bg-black/60" id="holidayModalBackdrop"></div>
+        <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" id="holidayModalBackdrop"></div>
         <div class="relative z-10 min-h-full flex items-center justify-center p-4">
-            <div class="w-full max-w-md rounded-2xl border border-slate-600 bg-slate-800 shadow-2xl overflow-hidden">
-                <div class="px-5 py-4 border-b border-slate-700 flex justify-between items-center">
-                    <h3 class="text-lg font-semibold text-white">Declare holidays</h3>
-                    <button type="button" id="btnCancelHolidayModal" class="text-slate-400 hover:text-white">✕</button>
+            <div class="w-full max-w-md rounded-2xl border border-slate-100 bg-white shadow-2xl overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                    <h3 class="text-lg font-bold text-slate-800">Declare holidays</h3>
+                    <button type="button" id="btnCancelHolidayModal" class="text-slate-400 hover:text-slate-600 transition">✕</button>
                 </div>
                 <form method="post" class="p-5 space-y-4" id="holidayDeclareForm">
                     <input type="hidden" name="declare_holidays" value="1">
                     <div>
-                        <label class="block text-sm text-slate-300 mb-2">Select dates</label>
+                        <label class="block text-sm font-semibold text-slate-600 mb-2">Select dates</label>
                         <div id="holidayDatesWrap" class="space-y-2"></div>
-                        <button type="button" id="btnAddHolidayDate" class="mt-3 px-3 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg text-sm">
+                        <button type="button" id="btnAddHolidayDate" class="mt-3 px-3 py-2 bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-medium rounded-lg text-sm transition tracking-tight">
                             + Add date
                         </button>
-                        <p class="text-slate-500 text-xs mt-2">These dates will override Staff Attendance “Absent” as “Holiday”.</p>
+                        <p class="text-slate-400 text-xs mt-2">These dates will override Staff Attendance “Absent” as “Holiday”.</p>
                     </div>
                     <div class="flex justify-end gap-2 pt-2">
-                        <button type="button" id="btnCancelHoliday" class="px-4 py-2 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700">Cancel</button>
-                        <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium">
+                        <button type="button" id="btnCancelHoliday" class="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold transition">Cancel</button>
+                        <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 shadow-sm text-white font-semibold transition">
                             Declare
                         </button>
                     </div>
@@ -532,11 +532,11 @@ $conn->close();
             input.type = 'date';
             input.name = 'holiday_dates[]';
             input.required = true;
-            input.className = 'flex-1 px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 outline-none';
+            input.className = 'flex-1 px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none transition';
 
             var rm = document.createElement('button');
             rm.type = 'button';
-            rm.className = 'px-3 py-2 rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700';
+            rm.className = 'px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-red-500 hover:bg-red-50 hover:text-red-600 font-medium transition text-sm';
             rm.textContent = 'Remove';
             rm.addEventListener('click', function() {
                 row.remove();
