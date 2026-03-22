@@ -2,7 +2,7 @@
 /**
  * Cancel HOD-assigned session (registrations + session_allocations).
  * — Assigned specialist: only their own allotment.
- * — Super Admin / Admin / Frontdesk / HOD: any allotment (same time + buffer rules).
+ * — Super Admin / Admin / Frontdesk / IT Support / HOD: any allotment (same time + buffer rules).
  * Wall-clock: on or before (session start − CANCELLATION_CUTOFF_MINS_BEFORE_START).
  * Also enforces X−1−20 via scheduling_validate_allocation_cancellation.
  */
@@ -33,7 +33,7 @@ if ($user_id <= 0) {
 }
 
 $roleNorm = strtolower(trim((string)($_SESSION['role'] ?? '')));
-if (!in_array($roleNorm, ['super admin', 'admin', 'frontdesk', 'specialist', 'department head'], true)) {
+if (!in_array($roleNorm, ['super admin', 'admin', 'frontdesk', 'it support', 'specialist', 'department head'], true)) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;
 }
@@ -44,7 +44,7 @@ if ($conn->connect_error) {
     exit;
 }
 
-$can_cancel_any = in_array($roleNorm, ['super admin', 'admin', 'frontdesk'], true);
+$can_cancel_any = in_array($roleNorm, ['super admin', 'admin', 'frontdesk', 'it support'], true);
 if (!$can_cancel_any && in_array($roleNorm, ['specialist', 'department head'], true)) {
     $hod = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'")->num_rows > 0;
     if ($hod) {

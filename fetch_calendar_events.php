@@ -35,7 +35,7 @@ $scope_staff_id = null;   // Specialist: only their schedule
 $scope_department_id = null; // HOD: only their department
 $can_see_all = false;
 
-if (in_array($roleNorm, ['super admin', 'admin', 'frontdesk'], true)) {
+if (in_array($roleNorm, ['super admin', 'admin', 'frontdesk', 'it support'], true)) {
     $can_see_all = true;
 } elseif ($roleNorm === 'specialist' || $roleNorm === 'department head') {
     $staff_id_col = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'")->num_rows > 0;
@@ -308,7 +308,7 @@ if ($use_session_allocations) {
     }
 
     // Always merge allotted rows from registrations (same source as specialist_scheduler fetch_events_specialist.php).
-    // Previously we skipped rows when a session_allocations row existed; date/time/join mismatches then hid HOD assignments from the Live Calendar.
+    // Previously we skipped rows when a session_allocations row existed; date/time/join mismatches then hid HOD assignments from the Scheduler.
     $has_allotted_cols = $conn->query("SHOW COLUMNS FROM registrations LIKE 'allotted_staff_id'")->num_rows > 0
         && $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_date'")->num_rows > 0
         && $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_time'")->num_rows > 0;

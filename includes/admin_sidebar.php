@@ -59,7 +59,7 @@ if (!isset($admin_has_internship_coordinator) && $admin_user_id > 0) {
             👤 My Profile
         </a>
         <a href="central_scheduler.php" class="block px-4 py-3 <?php echo $nav_active === 'calendar' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
-            📅 Live Calendar
+            📅 Scheduler
         </a>
         <a href="interns.php" class="block px-4 py-3 <?php echo $nav_active === 'interns' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
             🎓 Interns

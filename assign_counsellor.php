@@ -41,7 +41,7 @@ if (!$chk || $chk->num_rows === 0) {
     exit;
 }
 
-// Use front desk's chosen date/time so the Live Calendar shows the counselling event at the correct timestamp
+// Use front desk's chosen date/time so the Scheduler shows the counselling event at the correct timestamp
 $assignment_date = trim($_POST['assignment_date'] ?? $_POST['counselling_date'] ?? '');
 $assignment_time = trim($_POST['assignment_time'] ?? $_POST['counselling_time'] ?? '');
 // Accept full datetime (e.g. "2026-03-15 09:00" or "2026-03-15T09:00") and extract date + time
@@ -116,4 +116,4 @@ if ($affected === 0) {
     echo json_encode(['ok' => false, 'message' => 'Registration not found or update failed']);
     exit;
 }
-echo json_encode(['ok' => true, 'message' => 'Athlete assigned. Open the Live Calendar tab—it will refresh automatically when you switch to it, or click Refresh to see the counselling session.']);
+echo json_encode(['ok' => true, 'message' => 'Athlete assigned. Open the Scheduler tab—it will refresh automatically when you switch to it, or click Refresh to see the counselling session.']);

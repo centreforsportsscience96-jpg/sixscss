@@ -65,6 +65,9 @@ function it_nav_tab($label, $tab_id, $is_active, $icon = '') {
         }
         ?>
 
+        <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mt-6 mb-2">Scheduling</p>
+        <?php it_nav_link('Scheduler', 'central_scheduler.php', $it_nav_active === 'calendar', '📅'); ?>
+
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mt-6 mb-2">Registries</p>
         <?php it_nav_link('Athlete / Visitors', 'it_athlete_visitors.php', $it_nav_active === 'athlete_visitors', '🏃'); ?>
         <?php it_nav_link('Interns', 'it_interns.php', $it_nav_active === 'interns', '🎓'); ?>

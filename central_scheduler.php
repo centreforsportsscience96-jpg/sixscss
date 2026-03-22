@@ -14,7 +14,7 @@ if (!$conn->connect_error) {
     $conn->query("CREATE TABLE IF NOT EXISTS service_types (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(80) NOT NULL, display_label VARCHAR(120) NOT NULL, duration_mins INT NOT NULL DEFAULT 30, department_id INT NULL)");
     $conn->query("INSERT IGNORE INTO resources (name, display_label) VALUES ('motion_capture_lab', 'Motion Capture Lab'), ('biomechanics_lab', 'Biomechanics Lab'), ('physio_room_1', 'Physio Room 1'), ('snc_floor', 'S&C Floor'), ('psych_room', 'Psychology Room')");
     $conn->query("INSERT IGNORE INTO service_types (name, display_label, duration_mins) VALUES ('physiotherapy', 'Physiotherapy', 30), ('physio_vip', 'Physiotherapy (VIP)', 90), ('biomechanics_assessment', 'Biomechanics Assessment', 60), ('snc_session', 'S&C Session', 60), ('psychology_session', 'Psychology Session', 45), ('counselling', 'Counselling', 30)");
-    $can_cancel_appointment = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true);
+    $can_cancel_appointment = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true);
     if (!$can_cancel_appointment && in_array($active_role, ['Specialist', 'Department Head'], true)) {
         $hod = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'")->num_rows > 0;
         if ($hod) {
@@ -38,8 +38,8 @@ if (!$conn->connect_error) {
 $is_specialist = in_array($active_role, ['Specialist', 'Department Head'], true);
 /** Show Cancel on allotted sessions in EMR modal (specialist = own only; admin/HOD = any; enforced in cancel_session_allocation.php). */
 $can_cancel_allocation = !empty($can_cancel_appointment) || $is_specialist;
-$can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true) || ($active_role === 'Department Head' && !empty($_SESSION['is_hod']));
-$can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true);
+$can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true) || ($active_role === 'Department Head' && !empty($_SESSION['is_hod']));
+$can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -49,7 +49,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="CSS Platform">
-    <title>Live Calendar – Central Scheduler</title>
+    <title>Scheduler – Central Scheduler</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/@phosphor-icons/web"></script>
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js"></script>
@@ -101,7 +101,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                 <div class="w-10 h-10 bg-[#005af5] rounded-xl flex items-center justify-center text-white font-black text-xl shadow-lg shadow-blue-500/20">C</div>
                 <div>
                     <p class="font-black text-slate-800 tracking-tight leading-tight text-sm">Sports Science Engine</p>
-                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5"><?php echo in_array($active_role, ['Admin', 'Frontdesk', 'Super Admin'], true) ? 'ADMIN PORTAL' : strtoupper(htmlspecialchars($active_role)); ?></p>
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5"><?php echo in_array($active_role, ['Admin', 'Frontdesk', 'Super Admin'], true) ? 'ADMIN PORTAL' : ($active_role === 'IT Support' ? 'IT CONTROL' : strtoupper(htmlspecialchars($active_role))); ?></p>
                 </div>
             </div>
         </div>
@@ -155,7 +155,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
         </div>
 
         <div class="p-6 border-t border-white/50 space-y-3">
-            <a href="<?php echo in_array($active_role, ['Super Admin'], true) ? 'super_admin_dashboard.php' : (in_array($active_role, ['Admin', 'Frontdesk'], true) ? 'admin_dashboard.php' : 'specialist_dashboard.php'); ?>" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
+            <a href="<?php echo in_array($active_role, ['Super Admin'], true) ? 'super_admin_dashboard.php' : (in_array($active_role, ['Admin', 'Frontdesk'], true) ? 'admin_dashboard.php' : ($active_role === 'IT Support' ? 'it_dashboard.php' : 'specialist_dashboard.php')); ?>" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
                  ← Back to Dashboard
             </a>
             <a href="login.html" class="flex items-center justify-center gap-2 w-full text-center px-4 py-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all font-bold text-xs uppercase tracking-widest">Logout</a>
@@ -172,7 +172,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                 </svg>
             </button>
             <div class="flex items-center gap-8">
-                <h2 class="text-2xl font-bold text-[#0a192f] tracking-tight">Live Calendar</h2>
+                <h2 class="text-2xl font-bold text-[#0a192f] tracking-tight">Scheduler</h2>
                 <nav class="flex bg-slate-100 rounded-lg p-1 border border-slate-200">
                     <button type="button" id="tabMine" class="scheduler-tab tab-active px-4 py-1.5 text-sm font-medium rounded-md transition-all duration-200" data-view="mine">My Schedule</button>
                     <button type="button" id="tabDept" class="scheduler-tab px-4 py-1.5 text-sm font-medium rounded-md transition-all duration-200 text-slate-500 hover:text-[#005af5] hover:bg-white" data-view="department">Department View</button>

@@ -24,7 +24,7 @@ if ($appointment_id <= 0) {
 
 $role = $_SESSION['role'] ?? '';
 $user_id = (int)($_SESSION['user_id'] ?? 0);
-$can_edit = in_array($role, ['Super Admin', 'Admin', 'Frontdesk'], true);
+$can_edit = in_array($role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true);
 if (!$can_edit && ($role === 'Specialist' || $role === 'Department Head')) {
     $conn0 = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
     if (!$conn0->connect_error) {

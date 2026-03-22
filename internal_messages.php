@@ -93,13 +93,15 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
             $is_it = ($role === 'IT Support' || $role === 'Super Admin');
             $is_admin = ($role === 'Admin' || $role === 'Super Admin');
             $is_specialist = ($role === 'Specialist');
+            $is_super_admin = ($role === 'Super Admin');
+            $is_it_support = ($role === 'IT Support');
 
             if ($is_super_admin):
             ?>
                 <a href="super_admin_dashboard.php" class="<?php echo $nav_link_class; ?>">🏠 Users & Access</a>
                 <a href="super_admin_staff_attendance.php" class="<?php echo $nav_link_class; ?>">📅 Staff Attendance</a>
                 <a href="my_profile.php" class="<?php echo $nav_link_class; ?>">👤 My Profile</a>
-                <a href="central_scheduler.php" class="<?php echo $nav_link_class; ?>">📅 Live Calendar</a>
+                <a href="central_scheduler.php" class="<?php echo $nav_link_class; ?>">📅 Scheduler</a>
                 <a href="super_admin_interns.php" class="<?php echo $nav_link_class; ?>">🎓 Interns</a>
                 <a href="super_admin_departments.php" class="<?php echo $nav_link_class; ?>">🏢 Departments</a>
                 <a href="super_admin_coach_colleges.php" class="<?php echo $nav_link_class; ?>">🏫 Coach/Colleges</a>
@@ -108,6 +110,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
                 <a href="internal_messages.php" class="<?php echo $nav_active_class; ?>">📨 Messages & Notifications</a>
             <?php elseif ($is_it_support): ?>
                 <a href="internal_messages.php" class="<?php echo $nav_active_class; ?>">📨 Messages &amp; Notifications</a>
+                <a href="central_scheduler.php" class="<?php echo $nav_link_class; ?>">📅 Scheduler</a>
                 <a href="it_dashboard.php?tab=users" class="<?php echo $nav_link_class; ?>">👥 User &amp; Access</a>
                 <a href="it_athlete_visitors.php" class="<?php echo $nav_link_class; ?>">🏃 Athlete / Visitors</a>
                 <a href="it_interns.php" class="<?php echo $nav_link_class; ?>">🎓 Interns</a>
@@ -122,7 +125,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
                 <a href="internal_messages.php" class="<?php echo $nav_active_class; ?>">📨 Messages &amp; Notifications</a>
                 <a href="admin_attendance.php" class="<?php echo $nav_link_class; ?>">📋 My Attendance</a>
                 <a href="my_profile.php" class="<?php echo $nav_link_class; ?>">👤 My Profile</a>
-                <a href="central_scheduler.php" class="<?php echo $nav_link_class; ?>">📅 Live Calendar</a>
+                <a href="central_scheduler.php" class="<?php echo $nav_link_class; ?>">📅 Scheduler</a>
                 <a href="interns.php" class="<?php echo $nav_link_class; ?>">🎓 Interns</a>
                 <a href="billing.php" class="<?php echo $nav_link_class; ?>">💰 Billing</a>
             <?php elseif ($is_specialist): ?>

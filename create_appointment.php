@@ -39,7 +39,7 @@ $now_ts = time();
 $slot_date = date('Y-m-d', $start_ts);
 $today = date('Y-m-d', $now_ts);
 $active_role = $_SESSION['role'] ?? '';
-$can_override_same_day_deadline = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk'], true);
+$can_override_same_day_deadline = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true);
 $override_same_day_deadline = !empty($_POST['override_same_day_deadline']) && (string) $_POST['override_same_day_deadline'] === '1';
 if ($override_same_day_deadline && !$can_override_same_day_deadline) {
     echo json_encode(['ok' => false, 'message' => 'Invalid deadline override.', 'rule' => 'OVERRIDE_DENIED']);

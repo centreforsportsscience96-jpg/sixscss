@@ -32,7 +32,7 @@ $nav_active = $nav_active ?? '';
             👤 My Profile
         </a>
         <a href="central_scheduler.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'calendar' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
-            📅 Live Calendar
+            📅 Scheduler
         </a>
 
         <div class="pt-4 mt-4 border-t border-white/50">
