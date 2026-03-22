@@ -115,30 +115,43 @@ $dashboard_url = ($role === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashb
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
     <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
-        <div class="p-6 border-b border-white/50">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2"><span class="text-amber-500 text-2xl">⚡</span> Sports Science Engine</div>
-            <p class="text-xs text-slate-500 mt-2">Internship Coordinator</p>
+    <aside id="mobile-sidebar" class="w-64 bg-white border-r border-slate-200 shadow-sm z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 transition duration-300 flex flex-col min-h-0">
+        <div class="p-6 border-b border-slate-100">
+            <div class="text-xl font-bold tracking-wider flex items-center gap-2 text-slate-800">
+                <span class="text-amber-500 text-2xl">⚡</span> Sports Science Engine
+            </div>
+            <p class="text-xs text-slate-500 mt-2 font-medium">Internship Coordinator</p>
         </div>
-        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="internship_coordinator.php" class="block px-4 py-3 rounded-lg text-slate-500 hover:text-white hover:bg-gray-700">🎓 Internship Coordinator</a>
-            <a href="internship_coordinator.php?view=mentor" class="block px-4 py-3 rounded-lg text-slate-500 hover:text-white hover:bg-gray-700">👥 Mentor Management</a>
-            <a href="internship_assessments.php" class="block px-4 py-3 rounded-lg bg-amber-600/20 border border-amber-500/50 text-amber-400 font-medium">📝 Assessments</a>
-            <a href="batch_link.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🔗 Batch Link</a>
-            <a href="manage_holidays.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📅 Manage Holidays</a>
-            <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">← Back to Dashboard</a>
+        <nav class="p-4 space-y-2 flex-1 overflow-y-auto w-full">
+            <a href="internship_coordinator.php" class="block px-4 py-3 rounded-lg text-sm transition text-slate-600 hover:text-blue-600 hover:bg-blue-50">🎓 Internship Coordinator</a>
+            <a href="internship_coordinator.php?view=mentor" class="block px-4 py-3 rounded-lg text-sm transition text-slate-600 hover:text-blue-600 hover:bg-blue-50">👥 Mentor Management</a>
+            <a href="batch_link.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">🔗 Batch Link</a>
+            <a href="internship_assessments.php" class="block px-4 py-3 rounded-lg text-sm transition bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm">📝 Assessments</a>
+            <a href="manage_holidays.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">📅 Manage Holidays</a>
+            <a href="manage_colleges.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">🏫 College</a>
+            <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">← Back to Dashboard</a>
         </nav>
+        <div class="p-4 border-t border-slate-100">
+            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-50 text-red-600 hover:bg-red-600 hover:text-white border border-red-200 rounded-lg transition font-medium text-sm">Logout</a>
+        </div>
     </aside>
 
-    <main class="flex-1 overflow-y-auto p-6">
-        <div class="max-w-6xl mx-auto">
-            <div class="flex items-center justify-between mb-4">
-                <div class="flex items-center gap-3">
-                    <button id="mobile-menu-btn" class="md:hidden text-slate-500"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg></button>
-                    <h1 class="text-2xl font-bold">Assessments</h1>
+    <main class="flex-1 flex flex-col h-screen overflow-hidden">
+        <header class="bg-white/50 backdrop-blur-md z-10 relative p-6 flex justify-between items-center border-b border-slate-200 shadow-sm">
+            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </button>
+            <div class="flex items-center justify-between flex-1">
+                <div>
+                    <h1 class="text-2xl font-bold text-slate-800">Assessments</h1>
+                    <p class="text-slate-500 text-sm mt-1">Manage assessment templates and rubrics.</p>
                 </div>
-                <a href="internship_coordinator.php" class="px-4 py-2 bg-slate-100 rounded-lg">Back</a>
             </div>
+        </header>
+        <div class="flex-1 overflow-auto p-6 bg-slate-50/50">
+            <div class="max-w-6xl mx-auto">
             <p class="text-slate-500 text-sm mb-6">Edit pre-evaluation, final MCQs, and weekly rating rubrics. Weekly criteria use a 1–5 scale on specialist forms (not multiple choice). Field keys are fixed for database compatibility—edit titles and criterion wording only.</p>
             <?php if ($msg): ?><div class="mb-4 p-3 rounded-lg bg-green-50 border border-green-200 text-green-700"><?php echo $msg; ?></div><?php endif; ?>
             <?php if ($err): ?><div class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700"><?php echo htmlspecialchars($err); ?></div><?php endif; ?>
@@ -232,6 +245,7 @@ $dashboard_url = ($role === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashb
                 </div>
                 <?php endforeach; ?>
             </section>
+            </div>
         </div>
     </main>
 

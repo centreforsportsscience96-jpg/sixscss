@@ -166,28 +166,28 @@ $conn->close();
 
     <!-- Mobile Sidebar Backdrop -->
     <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" >
-        <div class="p-6 border-b border-white/50">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
+    <aside id="mobile-sidebar" class="w-64 bg-white border-r border-slate-200 shadow-sm z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 transition duration-300 flex flex-col min-h-0">
+        <div class="p-6 border-b border-slate-100">
+            <div class="text-xl font-bold tracking-wider flex items-center gap-2 text-slate-800">
                 <span class="text-amber-500 text-2xl">⚡</span> Sports Science Engine
             </div>
-            <p class="text-xs text-slate-500 mt-2">Internship Coordinator</p>
+            <p class="text-xs text-slate-500 mt-2 font-medium">Internship Coordinator</p>
         </div>
-        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="internship_coordinator.php" class="block px-4 py-3 rounded-lg transition <?php echo $coord_view === 'interns' ? 'bg-amber-600/20 border border-amber-500/50 text-amber-400 font-medium' : 'text-slate-500 hover:text-white hover:bg-gray-700'; ?>">🎓 Internship Coordinator</a>
-            <a href="internship_coordinator.php?view=mentor" class="block px-4 py-3 rounded-lg transition <?php echo $coord_view === 'mentor' ? 'bg-amber-600/20 border border-amber-500/50 text-amber-400 font-medium' : 'text-slate-500 hover:text-white hover:bg-gray-700'; ?>">👥 Mentor Management</a>
-            <a href="batch_link.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🔗 Batch Link</a>
-            <a href="internship_assessments.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📝 Assessments</a>
-            <a href="manage_holidays.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📅 Manage Holidays</a>
-            <a href="manage_colleges.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏫 College</a>
-            <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">← Back to Dashboard</a>
+        <nav class="p-4 space-y-2 flex-1 overflow-y-auto w-full">
+            <a href="internship_coordinator.php" class="block px-4 py-3 rounded-lg text-sm transition <?php echo $coord_view === 'interns' ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm' : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50'; ?>">🎓 Internship Coordinator</a>
+            <a href="internship_coordinator.php?view=mentor" class="block px-4 py-3 rounded-lg text-sm transition <?php echo $coord_view === 'mentor' ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm' : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50'; ?>">👥 Mentor Management</a>
+            <a href="batch_link.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">🔗 Batch Link</a>
+            <a href="internship_assessments.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">📝 Assessments</a>
+            <a href="manage_holidays.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">📅 Manage Holidays</a>
+            <a href="manage_colleges.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">🏫 College</a>
+            <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">← Back to Dashboard</a>
         </nav>
-        <div class="p-4 border-t border-white/50">
-            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+        <div class="p-4 border-t border-slate-100">
+            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-50 text-red-600 hover:bg-red-600 hover:text-white border border-red-200 rounded-lg transition font-medium text-sm">Logout</a>
         </div>
     </aside>
-    <main class="flex-1 flex flex-col overflow-hidden">
-<header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
+    <main class="flex-1 flex flex-col h-screen overflow-hidden">
+<header class="bg-white/50 backdrop-blur-md z-10 relative p-6 flex justify-between items-center border-b border-slate-200 shadow-sm">
             <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
@@ -195,39 +195,41 @@ $conn->close();
             </button>
             <div class="flex items-center justify-between flex-1">
             <div>
-                <h1 class="text-2xl font-bold text-[#0a192f]">Internship Coordinator</h1>
+                <h1 class="text-2xl font-bold text-slate-800">Internship Coordinator</h1>
                 <p class="text-slate-500 text-sm mt-1">Manage interns, track progress, and issue completion certificates.</p>
             </div>
+            </div>
         </header>
-        <div class="px-6 pt-4 flex gap-2 border-b border-white/50 bg-white/90/50">
-            <a href="internship_coordinator.php" class="coord-tab px-5 py-3 rounded-t-lg font-medium transition <?php echo $coord_view === 'interns' ? 'bg-amber-600/20 border border-b-0 border-amber-500/50 text-amber-400' : 'text-slate-500 hover:text-white hover:bg-gray-700/50'; ?>">All Interns</a>
-            <a href="internship_coordinator.php?view=mentor" class="coord-tab px-5 py-3 rounded-t-lg font-medium transition <?php echo $coord_view === 'mentor' ? 'bg-amber-600/20 border border-b-0 border-amber-500/50 text-amber-400' : 'text-slate-500 hover:text-white hover:bg-gray-700/50'; ?>">Mentor Management</a>
+        <div class="px-6 pt-6 flex gap-2 border-b border-slate-200 bg-white/80 backdrop-blur-md">
+            <a href="internship_coordinator.php" class="px-5 py-3 rounded-t-xl font-semibold text-sm transition <?php echo $coord_view === 'interns' ? 'bg-white border text-amber-600 border-x-slate-200 border-t-slate-200 border-b-transparent relative top-[1px]' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'; ?>">All Interns</a>
+            <a href="internship_coordinator.php?view=mentor" class="px-5 py-3 rounded-t-xl font-semibold text-sm transition <?php echo $coord_view === 'mentor' ? 'bg-white border text-amber-600 border-x-slate-200 border-t-slate-200 border-b-transparent relative top-[1px]' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'; ?>">Mentor Management</a>
         </div>
-        <div class="flex-1 overflow-auto p-6">
+        <div class="flex-1 overflow-auto p-6 bg-slate-50/50">
             <?php if ($coord_view === 'mentor'): ?>
-            <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden">
-                <div class="p-4 border-b border-white/50">
-                    <h2 class="text-lg font-bold text-white">Mentor Management</h2>
+            <div class="bg-white border border-slate-200 shadow-sm rounded-2xl overflow-hidden">
+                <div class="p-5 border-b border-slate-100 bg-slate-50/50">
+                    <h2 class="text-lg font-bold text-slate-800">Mentor Management</h2>
                     <p class="text-slate-500 text-sm mt-1">Assign a mentor (Specialist) for each 6-working-day block. Interns have 4 blocks (Days 1-6, 7-12, 13-18, 19-24). Use Auto-Rotate to fill 4 different specialists for an intern, then Save Schedule.</p>
-                    <div class="mt-3">
+                    <div class="mt-4 relative max-w-sm">
                         <label class="sr-only" for="mentorSearch">Search interns</label>
-                        <input type="text" id="mentorSearch" placeholder="Search by name, email, or phone..." class="bg-slate-50 border border-slate-200 text-white rounded-lg px-3 py-2 text-sm w-72 max-w-full focus:border-amber-500 outline-none placeholder-slate-400">
+                        <span class="absolute inset-y-0 left-3 flex items-center text-slate-400">🔍</span>
+                        <input type="text" id="mentorSearch" placeholder="Search by name, email, or phone..." class="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 text-slate-800 rounded-lg text-sm focus:border-amber-500 focus:ring-1 focus:ring-amber-500 outline-none transition-shadow shadow-sm">
                     </div>
                 </div>
-                <div class="overflow-x-auto max-h-[calc(100vh-16rem)] overflow-y-auto">
-                    <table class="w-full text-left text-sm border-collapse">
-                        <thead class="bg-gray-900/80 text-slate-500 uppercase tracking-wider sticky top-0 z-10">
+                <div class="overflow-x-auto max-h-[calc(100vh-20rem)] overflow-y-auto w-full custom-scrollbar block">
+                    <table class="w-full text-left text-sm whitespace-nowrap">
+                        <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 sticky top-0 z-10 shadow-sm">
                             <tr>
-                                <th class="p-3 font-medium">Sl.no</th>
-                                <th class="p-3 font-medium">Intern Name &amp; Contact</th>
-                                <th class="p-3 font-medium">Week 1 (Days 1-6)</th>
-                                <th class="p-3 font-medium">Week 2 (Days 7-12)</th>
-                                <th class="p-3 font-medium">Week 3 (Days 13-18)</th>
-                                <th class="p-3 font-medium">Week 4 (Days 19-24)</th>
-                                <th class="p-3 font-medium text-right">Actions</th>
+                                <th class="p-4">Sl.no</th>
+                                <th class="p-4">Intern Name &amp; Contact</th>
+                                <th class="p-4">Week 1 (Days 1-6)</th>
+                                <th class="p-4">Week 2 (Days 7-12)</th>
+                                <th class="p-4">Week 3 (Days 13-18)</th>
+                                <th class="p-4">Week 4 (Days 19-24)</th>
+                                <th class="p-4 text-right">Actions</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-white/50">
+                        <tbody class="divide-y divide-slate-100">
                             <?php
                             function mentor_options($specialists, $selected_id) {
                                 $out = '<option value="">— Select —</option>';
@@ -247,35 +249,35 @@ $conn->close();
                                 $w4 = $ma ? (int)($ma['week_4_mentor_id'] ?? 0) : 0;
                                 $search_text = strtolower(($i['full_name'] ?? '') . ' ' . ($i['email'] ?? '') . ' ' . ($i['phone'] ?? ''));
                             ?>
-                            <tr class="hover:bg-gray-700/30 mentor-intern-row" data-search="<?php echo htmlspecialchars($search_text, ENT_QUOTES); ?>" data-reg-id="<?php echo $rid; ?>">
-                                <td class="p-3 text-slate-500 font-medium"><?php echo $idx + 1; ?></td>
-                                <td class="p-3">
-                                    <span class="font-medium text-white"><?php echo htmlspecialchars($i['full_name']); ?></span>
+                            <tr class="hover:bg-slate-50 transition-colors mentor-intern-row" data-search="<?php echo htmlspecialchars($search_text, ENT_QUOTES); ?>" data-reg-id="<?php echo $rid; ?>">
+                                <td class="p-4 text-slate-500 font-medium"><?php echo $idx + 1; ?></td>
+                                <td class="p-4">
+                                    <span class="font-bold text-slate-800"><?php echo htmlspecialchars($i['full_name']); ?></span>
                                     <br><span class="text-slate-500 text-xs"><?php echo htmlspecialchars($i['email']); ?></span>
                                     <?php if (!empty($i['phone'])): ?><br><span class="text-slate-500 text-xs"><?php echo htmlspecialchars($i['phone']); ?></span><?php endif; ?>
                                 </td>
-                                <td class="p-3">
-                                    <select class="mentor-select w-full max-w-[140px] bg-gray-700 border border-slate-200 text-white rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500" data-week="1"><?php echo mentor_options($specialists, $w1); ?></select>
+                                <td class="p-4">
+                                    <select class="mentor-select w-full min-w-[130px] bg-white border border-slate-300 text-slate-800 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none shadow-sm transition-shadow" data-week="1"><?php echo mentor_options($specialists, $w1); ?></select>
                                 </td>
-                                <td class="p-3">
-                                    <select class="mentor-select w-full max-w-[140px] bg-gray-700 border border-slate-200 text-white rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500" data-week="2"><?php echo mentor_options($specialists, $w2); ?></select>
+                                <td class="p-4">
+                                    <select class="mentor-select w-full min-w-[130px] bg-white border border-slate-300 text-slate-800 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none shadow-sm transition-shadow" data-week="2"><?php echo mentor_options($specialists, $w2); ?></select>
                                 </td>
-                                <td class="p-3">
-                                    <select class="mentor-select w-full max-w-[140px] bg-gray-700 border border-slate-200 text-white rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500" data-week="3"><?php echo mentor_options($specialists, $w3); ?></select>
+                                <td class="p-4">
+                                    <select class="mentor-select w-full min-w-[130px] bg-white border border-slate-300 text-slate-800 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none shadow-sm transition-shadow" data-week="3"><?php echo mentor_options($specialists, $w3); ?></select>
                                 </td>
-                                <td class="p-3">
-                                    <select class="mentor-select w-full max-w-[140px] bg-gray-700 border border-slate-200 text-white rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500" data-week="4"><?php echo mentor_options($specialists, $w4); ?></select>
+                                <td class="p-4">
+                                    <select class="mentor-select w-full min-w-[130px] bg-white border border-slate-300 text-slate-800 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none shadow-sm transition-shadow" data-week="4"><?php echo mentor_options($specialists, $w4); ?></select>
                                 </td>
-                                <td class="p-3 text-right">
-                                    <button type="button" class="auto-rotate-btn inline-block px-3 py-1.5 rounded-lg text-xs font-medium bg-gray-600 hover:bg-gray-500 text-white border border-gray-500 transition mr-2" data-reg-id="<?php echo $rid; ?>">Auto-Rotate</button>
-                                    <button type="button" class="save-schedule-btn inline-block px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-600 hover:bg-amber-500 text-gray-900 border border-amber-500 transition" data-reg-id="<?php echo $rid; ?>">Save Schedule</button>
+                                <td class="p-4 text-right whitespace-nowrap">
+                                    <button type="button" class="auto-rotate-btn inline-block px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 transition-colors shadow-sm mr-2" data-reg-id="<?php echo $rid; ?>">Auto-Rotate</button>
+                                    <button type="button" class="save-schedule-btn inline-block px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition-colors" data-reg-id="<?php echo $rid; ?>">Save Schedule</button>
                                 </td>
                             </tr>
                             <?php endforeach; ?>
                             <?php if (empty($interns)): ?>
-                            <tr><td colspan="7" class="p-8 text-center text-slate-500">No interns registered yet.</td></tr>
+                            <tr><td colspan="7" class="p-8 text-center text-slate-500 font-medium bg-slate-50/50">No interns registered yet.</td></tr>
                             <?php endif; ?>
-                            <tr id="mentorNoMatchRow" class="hidden"><td colspan="7" class="p-8 text-center text-slate-500">No matching interns.</td></tr>
+                            <tr id="mentorNoMatchRow" class="hidden"><td colspan="7" class="p-8 text-center text-slate-500 font-medium bg-slate-50/50">No matching interns.</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -345,29 +347,30 @@ $conn->close();
             })();
             </script>
             <?php else: ?>
-            <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden">
-                <div class="p-4 border-b border-white/50">
-                    <h2 class="text-lg font-bold text-white">All Interns</h2>
+            <div class="bg-white border border-slate-200 shadow-sm rounded-2xl overflow-hidden">
+                <div class="p-5 border-b border-slate-100 bg-slate-50/50">
+                    <h2 class="text-lg font-bold text-slate-800">All Interns</h2>
                     <p class="text-slate-500 text-sm mt-1">Certificate can be issued after 24 working days from each intern&apos;s <strong>registration date</strong> (Sundays excluded). Coordinator-declared holidays count as working days toward the 24. Certificate is sent by email.</p>
-                    <div class="mt-3">
+                    <div class="mt-4 relative max-w-sm">
                         <label class="sr-only" for="coordInternSearch">Search interns</label>
-                        <input type="text" id="coordInternSearch" placeholder="Search by name, email, or phone..." class="bg-slate-50 border border-slate-200 text-white rounded-lg px-3 py-2 text-sm w-72 max-w-full focus:border-amber-500 outline-none placeholder-slate-400">
+                        <span class="absolute inset-y-0 left-3 flex items-center text-slate-400">🔍</span>
+                        <input type="text" id="coordInternSearch" placeholder="Search by name, email, or phone..." class="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 text-slate-800 rounded-lg text-sm focus:border-amber-500 focus:ring-1 focus:ring-amber-500 outline-none transition-shadow shadow-sm">
                     </div>
                 </div>
-                <div class="overflow-x-auto max-h-[calc(100vh-16rem)] overflow-y-auto">
-                    <table class="w-full text-left text-sm border-collapse">
-                        <thead class="bg-gray-900/80 text-slate-500 uppercase tracking-wider sticky top-0 z-10">
+                <div class="overflow-x-auto max-h-[calc(100vh-20rem)] overflow-y-auto w-full custom-scrollbar block">
+                    <table class="w-full text-left text-sm whitespace-nowrap">
+                        <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 sticky top-0 z-10 shadow-sm">
                             <tr>
-                                <th class="p-3 font-medium">Sl.no</th>
-                                <th class="p-3 font-medium">Intern Name &amp; Contact</th>
-                                <th class="p-3 font-medium">Registration Date</th>
-                                <th class="p-3 font-medium">Attendance (Days Present)</th>
-                                <th class="p-3 font-medium">Pre-Evaluation Score</th>
-                                <th class="p-3 font-medium">Weekly Assessment Reports</th>
-                                <th class="p-3 font-medium text-right">Action</th>
+                                <th class="p-4">Sl.no</th>
+                                <th class="p-4">Intern Name &amp; Contact</th>
+                                <th class="p-4">Registration Date</th>
+                                <th class="p-4">Attendance (Days Present)</th>
+                                <th class="p-4">Pre-Evaluation Score</th>
+                                <th class="p-4">Weekly Assessment Reports</th>
+                                <th class="p-4 text-right">Action</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-white/50">
+                        <tbody class="divide-y divide-slate-100">
                             <?php foreach ($interns as $idx => $i):
                                 $sl = $idx + 1;
                                 $rid = (int)$i['id'];
@@ -381,34 +384,34 @@ $conn->close();
                                 $weekly_status = $has_batch_assessments && $batch_code !== '' ? ($batch_status[$batch_code] ?? '—') : '—';
                                 $pre_marks = isset($i['pre_eval_marks']) && $i['pre_eval_marks'] !== null ? (int)$i['pre_eval_marks'] . ' / 20' : '—';
                             ?>
-                            <tr class="hover:bg-gray-700/30 coord-intern-row" data-search="<?php echo htmlspecialchars(strtolower(($i['full_name'] ?? '') . ' ' . ($i['email'] ?? '') . ' ' . ($i['phone'] ?? '')), ENT_QUOTES); ?>">
-                                <td class="p-3 text-slate-500 font-medium"><?php echo $sl; ?></td>
-                                <td class="p-3">
-                                    <span class="font-medium text-white"><?php echo htmlspecialchars($i['full_name']); ?></span>
+                            <tr class="hover:bg-slate-50 transition-colors coord-intern-row" data-search="<?php echo htmlspecialchars(strtolower(($i['full_name'] ?? '') . ' ' . ($i['email'] ?? '') . ' ' . ($i['phone'] ?? '')), ENT_QUOTES); ?>">
+                                <td class="p-4 text-slate-500 font-medium"><?php echo $sl; ?></td>
+                                <td class="p-4">
+                                    <span class="font-bold text-slate-800"><?php echo htmlspecialchars($i['full_name']); ?></span>
                                     <br><span class="text-slate-500 text-xs"><?php echo htmlspecialchars($i['email']); ?></span>
                                     <?php if (!empty($i['phone'])): ?><br><span class="text-slate-500 text-xs"><?php echo htmlspecialchars($i['phone']); ?></span><?php endif; ?>
                                 </td>
-                                <td class="p-3 text-[#0a192f]"><?php echo $i['reg_date'] ? date('M j, Y', strtotime($i['reg_date'])) : '—'; ?></td>
-                                <td class="p-3 text-[#0a192f]"><?php echo $has_self_attendance ? $present_days . ' / ' . $total_attendance_days : '—'; ?></td>
-                                <td class="p-3 text-[#0a192f]"><?php echo $pre_marks; ?></td>
-                                <td class="p-3 text-[#0a192f]"><?php echo htmlspecialchars($weekly_status); ?></td>
-                                <td class="p-3 text-right">
+                                <td class="p-4 text-slate-700 font-medium"><?php echo $i['reg_date'] ? date('M j, Y', strtotime($i['reg_date'])) : '—'; ?></td>
+                                <td class="p-4 text-slate-700 font-medium"><?php echo $has_self_attendance ? $present_days . ' / ' . $total_attendance_days : '—'; ?></td>
+                                <td class="p-4 text-slate-700 font-medium"><?php echo $pre_marks; ?></td>
+                                <td class="p-4 text-slate-700 font-medium"><?php echo htmlspecialchars($weekly_status); ?></td>
+                                <td class="p-4 text-right whitespace-nowrap">
                                     <?php if ($cert_done): ?>
-                                    <a href="internship_certificate_preview.php?registration_id=<?php echo $rid; ?>" class="inline-block px-3 py-2 rounded-lg text-xs font-medium bg-slate-600 hover:bg-slate-500 text-white transition mr-1">View certificate</a>
-                                    <span class="inline-block px-3 py-1 rounded-full text-xs font-medium bg-green-900/50 text-green-400 border border-green-500/50">Sent</span>
+                                    <a href="internship_certificate_preview.php?registration_id=<?php echo $rid; ?>" class="inline-block px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 transition-colors shadow-sm mr-2">View certificate</a>
+                                    <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-600 border border-emerald-200 shadow-sm">Sent</span>
                                     <?php elseif ($can_issue): ?>
-                                    <a href="internship_certificate_preview.php?registration_id=<?php echo $rid; ?>" class="inline-block px-3 py-2 rounded-lg text-xs font-medium bg-amber-600 hover:bg-amber-500 text-gray-900 transition">Issue / preview certificate</a>
+                                    <a href="internship_certificate_preview.php?registration_id=<?php echo $rid; ?>" class="inline-block px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition-colors">Issue / preview certificate</a>
                                     <?php else: ?>
-                                    <span class="inline-block px-3 py-1 rounded-full text-xs font-medium bg-gray-700 text-slate-500 border border-slate-200">In Progress (Day <?php echo $day_display; ?> of <?php echo $total_days; ?>)</span>
+                                    <span class="inline-block px-3 py-1 rounded-full text-xs font-medium bg-slate-50 text-slate-600 border border-slate-200 shadow-sm">In Progress (Day <?php echo $day_display; ?> of <?php echo $total_days; ?>)</span>
                                     <?php endif; ?>
                                 </td>
                             </tr>
                             <?php endforeach; ?>
                             <?php if (empty($interns)): ?>
-                            <tr id="coordNoInternsRow"><td colspan="7" class="p-8 text-center text-slate-500">No interns registered yet.</td></tr>
+                            <tr id="coordNoInternsRow"><td colspan="7" class="p-8 text-center text-slate-500 font-medium bg-slate-50/50">No interns registered yet.</td></tr>
                             <?php endif; ?>
                             <?php if (!empty($interns)): ?>
-                            <tr id="coordNoMatchRow" class="hidden"><td colspan="7" class="p-8 text-center text-slate-500">No matching interns.</td></tr>
+                            <tr id="coordNoMatchRow" class="hidden"><td colspan="7" class="p-8 text-center text-slate-500 font-medium bg-slate-50/50">No matching interns.</td></tr>
                             <?php endif; ?>
                         </tbody>
                     </table>

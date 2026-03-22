@@ -182,39 +182,39 @@ if ($period_start) {
 
     <!-- Mobile Sidebar Backdrop -->
     <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" >
-        <div class="p-6 border-b border-white/50">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
+    <aside id="mobile-sidebar" class="w-64 bg-white border-r border-slate-200 shadow-sm z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 transition duration-300 flex flex-col min-h-0">
+        <div class="p-6 border-b border-slate-100">
+            <div class="text-xl font-bold tracking-wider flex items-center gap-2 text-slate-800">
                 <span class="text-amber-500 text-2xl">⚡</span> Sports Science Engine
             </div>
-            <p class="text-xs text-slate-500 mt-2">Internship Coordinator</p>
+            <p class="text-xs text-slate-500 mt-2 font-medium">Internship Coordinator</p>
         </div>
-        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="internship_coordinator.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🎓 Internship Coordinator</a>
-            <a href="batch_link.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🔗 Batch Link</a>
-            <a href="manage_holidays.php" class="block px-4 py-3 bg-amber-600/20 border border-amber-500/50 text-amber-400 rounded-lg font-medium transition">📅 Manage Holidays</a>
-            <a href="manage_colleges.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏫 College</a>
-            <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">← Back to Dashboard</a>
+        <nav class="p-4 space-y-2 flex-1 overflow-y-auto w-full">
+            <a href="internship_coordinator.php" class="block px-4 py-3 rounded-lg text-sm transition text-slate-600 hover:text-blue-600 hover:bg-blue-50">🎓 Internship Coordinator</a>
+            <a href="batch_link.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">🔗 Batch Link</a>
+            <a href="manage_holidays.php" class="block px-4 py-3 rounded-lg text-sm transition bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm">📅 Manage Holidays</a>
+            <a href="manage_colleges.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">🏫 College</a>
+            <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">← Back to Dashboard</a>
         </nav>
-        <div class="p-4 border-t border-white/50">
-            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+        <div class="p-4 border-t border-slate-100">
+            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-50 text-red-600 hover:bg-red-600 hover:text-white border border-red-200 rounded-lg transition font-medium text-sm">Logout</a>
         </div>
     </aside>
-    <main class="flex-1 flex flex-col overflow-hidden">
-<header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
+    <main class="flex-1 flex flex-col h-screen overflow-hidden">
+        <header class="bg-white/50 backdrop-blur-md z-10 relative p-6 flex justify-between items-center border-b border-slate-200 shadow-sm">
             <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
                 </svg>
             </button>
             <div class="flex items-center justify-between flex-1">
-            <div>
-                <h1 class="text-2xl font-bold text-[#0a192f]">Manage Holidays</h1>
-                <p class="text-slate-500 text-sm mt-1">Configure holidays for the 24-day internship period by batch. Sundays are holidays by default.</p>
+                <div>
+                    <h1 class="text-2xl font-bold text-slate-800">Manage Holidays</h1>
+                    <p class="text-slate-500 text-sm mt-1">Configure holidays for the 24-day internship period by batch. Sundays are holidays by default.</p>
+                </div>
             </div>
-        </div>
-</header>
-        <div class="flex-1 overflow-auto p-6">
+        </header>
+        <div class="flex-1 overflow-auto p-6 bg-slate-50/50">
             <?php if ($saved_msg): ?>
             <div class="mb-4 p-4 bg-green-900/30 border border-green-500/50 text-green-300 rounded-xl text-sm"><?php echo htmlspecialchars($saved_msg); ?></div>
             <?php endif; ?>
@@ -222,14 +222,14 @@ if ($period_start) {
             <div class="mb-4 p-4 bg-red-900/30 border border-red-500/50 text-red-300 rounded-xl text-sm"><?php echo htmlspecialchars($saved_err); ?></div>
             <?php endif; ?>
 
-            <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden mb-6">
-                <div class="p-4 border-b border-white/50">
-                    <h2 class="text-lg font-bold text-white">Select Batch</h2>
+            <div class="bg-white border border-slate-200 shadow-sm rounded-2xl overflow-hidden mb-6">
+                <div class="p-5 border-b border-slate-100 bg-slate-50/50">
+                    <h2 class="text-lg font-bold text-slate-800">Select Batch</h2>
                     <p class="text-slate-500 text-sm mt-1">Holidays apply to the 24-day period starting from the earliest registration date in that batch.</p>
                 </div>
-                <div class="p-4 flex flex-wrap items-center gap-4">
-                    <label class="text-slate-500">Batch</label>
-                    <select id="batchSelect" class="px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none">
+                <div class="p-5 flex flex-wrap items-center gap-4 bg-white">
+                    <label class="text-slate-700 font-medium text-sm shadow-none">Batch</label>
+                    <select id="batchSelect" class="px-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-slate-800 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none text-sm font-medium shadow-sm transition-shadow">
                         <?php foreach ($batches as $bn): ?>
                         <option value="<?php echo $bn; ?>" <?php echo $selected_batch === $bn ? 'selected' : ''; ?>>Batch <?php echo $bn; ?></option>
                         <?php endforeach; ?>
@@ -237,46 +237,46 @@ if ($period_start) {
                         <option value="">No batches</option>
                         <?php endif; ?>
                     </select>
-                    <button type="button" id="btnLoadBatch" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-gray-900 font-medium rounded-lg transition">Load</button>
+                    <button type="button" id="btnLoadBatch" class="px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-white font-semibold shadow-sm rounded-lg transition-colors text-sm">Load</button>
                 </div>
             </div>
 
             <?php if ($selected_batch > 0 && $period_start): ?>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-xl p-4">
-                    <p class="text-slate-500 text-sm">Period (24 working days)</p>
-                    <p class="text-[#0a192f] font-medium mt-1"><?php echo date('M j, Y', strtotime($period_start)); ?> – <?php echo date('M j, Y', strtotime($period_end_display)); ?></p>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+                <div class="bg-white border border-slate-200 shadow-sm rounded-xl p-5">
+                    <p class="text-slate-500 text-sm font-medium">Period (24 working days)</p>
+                    <p class="text-slate-800 font-bold mt-2 text-lg"><?php echo date('M j, Y', strtotime($period_start)); ?> – <?php echo date('M j, Y', strtotime($period_end_display)); ?></p>
                 </div>
-                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-xl p-4">
-                    <p class="text-slate-500 text-sm">Working days</p>
-                    <p class="text-green-400 font-bold text-2xl mt-1">24</p>
+                <div class="bg-white border border-slate-200 shadow-sm rounded-xl p-5">
+                    <p class="text-slate-500 text-sm font-medium">Working days</p>
+                    <p class="text-emerald-500 font-bold text-3xl mt-2">24</p>
                 </div>
-                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-xl p-4">
-                    <p class="text-slate-500 text-sm">Holidays</p>
-                    <p class="text-amber-400 font-bold text-2xl mt-1"><?php echo $holiday_count; ?></p>
+                <div class="bg-white border border-slate-200 shadow-sm rounded-xl p-5">
+                    <p class="text-slate-500 text-sm font-medium">Holidays</p>
+                    <p class="text-amber-500 font-bold text-3xl mt-2"><?php echo $holiday_count; ?></p>
                 </div>
             </div>
 
-            <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden mb-6">
-                <div class="p-4 border-b border-white/50 flex flex-wrap items-center justify-between gap-4">
-                    <h2 class="text-lg font-bold text-white">Holiday list</h2>
+            <div class="bg-white border border-slate-200 shadow-sm rounded-2xl overflow-hidden mb-6">
+                <div class="p-5 border-b border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-4">
+                    <h2 class="text-lg font-bold text-slate-800">Holiday list</h2>
                     <div class="flex flex-wrap items-center gap-3">
-                        <label class="text-slate-500 text-sm">Add custom date</label>
-                        <input type="date" id="newHolidayDate" class="px-3 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none" min="<?php echo $period_start; ?>" max="<?php echo $period_end; ?>">
-                        <button type="button" id="btnAddHoliday" class="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded-lg transition text-sm">Add</button>
+                        <label class="text-slate-600 text-sm font-semibold">Add custom date</label>
+                        <input type="date" id="newHolidayDate" class="px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-800 focus:ring-2 focus:ring-amber-500 outline-none text-sm transition-shadow shadow-sm" min="<?php echo $period_start; ?>" max="<?php echo $period_end; ?>">
+                        <button type="button" id="btnAddHoliday" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 shadow-sm font-semibold rounded-lg transition-colors text-sm">Add</button>
                     </div>
                 </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-sm">
-                        <thead class="bg-gray-900/80 text-slate-500 uppercase tracking-wider">
+                <div class="overflow-x-auto w-full custom-scrollbar block">
+                    <table class="w-full text-left text-sm whitespace-nowrap">
+                        <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                             <tr>
-                                <th class="p-3 font-medium">Date</th>
-                                <th class="p-3 font-medium">Day</th>
-                                <th class="p-3 font-medium">Type</th>
-                                <th class="p-3 font-medium text-right w-24">Action</th>
+                                <th class="p-4">Date</th>
+                                <th class="p-4">Day</th>
+                                <th class="p-4">Type</th>
+                                <th class="p-4 text-right w-24">Action</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-white/50" id="holidayTableBody">
+                        <tbody class="divide-y divide-slate-100" id="holidayTableBody">
                             <?php
                             $sunday_dates_set = array_flip($sundays);
                             $custom_set = array_flip($custom_holidays);
@@ -284,22 +284,22 @@ if ($period_start) {
                                 $is_sunday = isset($sunday_dates_set[$d]);
                                 $day_name = date('l', strtotime($d));
                             ?>
-                            <tr class="hover:bg-gray-700/30" data-date="<?php echo $d; ?>" data-type="<?php echo $is_sunday ? 'sunday' : 'custom'; ?>">
-                                <td class="p-3 text-[#0a192f] font-medium"><?php echo date('M j, Y', strtotime($d)); ?></td>
-                                <td class="p-3 text-[#0a192f]"><?php echo $day_name; ?></td>
-                                <td class="p-3"><?php if ($is_sunday): ?><span class="text-amber-400 text-xs font-medium">Sunday (default)</span><?php else: ?><span class="text-slate-500 text-xs">Custom</span><?php endif; ?></td>
-                                <td class="p-3 text-right"><?php if (!$is_sunday): ?><button type="button" class="remove-holiday text-red-400 hover:text-red-300 text-xs" data-date="<?php echo $d; ?>">Remove</button><?php else: ?><span class="text-gray-600 text-xs">—</span><?php endif; ?></td>
+                            <tr class="hover:bg-slate-50 transition-colors" data-date="<?php echo $d; ?>" data-type="<?php echo $is_sunday ? 'sunday' : 'custom'; ?>">
+                                <td class="p-4 text-slate-800 font-medium"><?php echo date('M j, Y', strtotime($d)); ?></td>
+                                <td class="p-4 text-slate-600 font-medium"><?php echo $day_name; ?></td>
+                                <td class="p-4"><?php if ($is_sunday): ?><span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">Sunday (default)</span><?php else: ?><span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 shadow-sm">Custom</span><?php endif; ?></td>
+                                <td class="p-4 text-right"><?php if (!$is_sunday): ?><button type="button" class="remove-holiday text-red-500 hover:text-red-700 font-semibold text-xs transition-colors" data-date="<?php echo $d; ?>">Remove</button><?php else: ?><span class="text-slate-400 text-xs">—</span><?php endif; ?></td>
                             </tr>
                             <?php endforeach; ?>
                         </tbody>
                     </table>
                 </div>
-                <div class="p-4 border-t border-white/50">
+                <div class="p-5 border-t border-slate-100 bg-slate-50/50">
                     <form method="post" id="saveHolidaysForm">
                         <input type="hidden" name="save_holidays" value="1">
                         <input type="hidden" name="batch_number" value="<?php echo $selected_batch; ?>">
                         <input type="hidden" name="holidays" id="holidaysInput" value="<?php echo htmlspecialchars(implode(',', $custom_holidays)); ?>">
-                        <button type="submit" class="px-6 py-3 bg-amber-600 hover:bg-amber-500 text-gray-900 font-bold rounded-xl transition">Save Holidays</button>
+                        <button type="submit" class="px-6 py-2.5 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl shadow-sm transition-colors text-sm">Save Holidays</button>
                     </form>
                 </div>
             </div>
@@ -340,13 +340,13 @@ if ($period_start) {
             var isSunday = (new Date(date + 'T12:00:00').getDay() === 0);
             var type = isSunday ? 'sunday' : 'custom';
             var displayDate = new Date(date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-            var typeLabel = isSunday ? '<span class="text-amber-400 text-xs font-medium">Sunday (default)</span>' : '<span class="text-slate-500 text-xs">Custom</span>';
-            var action = isSunday ? '<span class="text-gray-600 text-xs">—</span>' : '<button type="button" class="remove-holiday text-red-400 hover:text-red-300 text-xs" data-date="' + date + '">Remove</button>';
+            var typeLabel = isSunday ? '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">Sunday (default)</span>' : '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 shadow-sm">Custom</span>';
+            var action = isSunday ? '<span class="text-slate-400 text-xs">—</span>' : '<button type="button" class="remove-holiday text-red-500 hover:text-red-700 font-semibold text-xs transition-colors" data-date="' + date + '">Remove</button>';
             var tr = document.createElement('tr');
-            tr.className = 'hover:bg-gray-700/30';
+            tr.className = 'hover:bg-slate-50 transition-colors';
             tr.setAttribute('data-date', date);
             tr.setAttribute('data-type', type);
-            tr.innerHTML = '<td class="p-3 text-[#0a192f] font-medium">' + displayDate + '</td><td class="p-3 text-[#0a192f]">' + dayName + '</td><td class="p-3">' + typeLabel + '</td><td class="p-3 text-right">' + action + '</td>';
+            tr.innerHTML = '<td class="p-4 text-slate-800 font-medium">' + displayDate + '</td><td class="p-4 text-slate-600 font-medium">' + dayName + '</td><td class="p-4">' + typeLabel + '</td><td class="p-4 text-right">' + action + '</td>';
             tbody.appendChild(tr);
             if (isNewCustom && type === 'custom') customDates.push(date);
             customDates.sort();
