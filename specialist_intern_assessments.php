@@ -186,7 +186,7 @@ if (!function_exists('specialist_render_weekly_rating_groups')) {
             if ($gt === '') {
                 continue;
             }
-            echo '<div class="mb-6"><h3 class="text-md font-semibold text-gray-200 mb-3">' . htmlspecialchars($gt) . '</h3>';
+            echo '<div class="mb-6"><h3 class="text-md font-semibold text-[#0a192f] mb-3">' . htmlspecialchars($gt) . '</h3>';
             echo '<div class="space-y-2">';
             foreach ($grp['items'] ?? [] as $item) {
                 if (!is_array($item)) {
@@ -199,7 +199,7 @@ if (!function_exists('specialist_render_weekly_rating_groups')) {
                 }
                 echo '<div class="flex flex-wrap items-center justify-between gap-2">';
                 echo '<span class="text-[#0a192f] text-sm">' . htmlspecialchars($label) . '</span>';
-                echo '<select name="' . htmlspecialchars($name) . '" class="rating-input px-3 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">';
+                echo '<select name="' . htmlspecialchars($name) . '" class="rating-input px-3 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] focus:outline-none focus:ring-2 focus:ring-[#005af5]">';
                 echo $rating_opts_html;
                 echo '</select></div>';
             }
@@ -211,15 +211,15 @@ if (!function_exists('specialist_render_weekly_rating_groups')) {
 $intern_photo_path = trim($intern['photo_path'] ?? '');
 $intern_photo_url = $intern_photo_path ? htmlspecialchars($intern_photo_path, ENT_QUOTES, 'UTF-8') : '';
 $intern_initial = strtoupper(substr($intern['full_name'] ?? '?', 0, 1));
-$intern_photo_html = '<div class="flex items-center gap-4 mb-4 p-3 rounded-xl bg-gray-700/50 border border-slate-200">';
-$intern_photo_html .= '<div class="relative w-16 h-16 rounded-full bg-gray-600 border-2 border-gray-500 flex items-center justify-center text-xl font-bold text-slate-500 overflow-hidden flex-shrink-0">';
+$intern_photo_html = '<div class="flex items-center gap-4 mb-4 p-3 rounded-xl bg-white shadow-sm border border-slate-200">';
+$intern_photo_html .= '<div class="relative w-16 h-16 rounded-full bg-slate-100 border-2 border-slate-200 flex items-center justify-center text-xl font-bold text-slate-500 overflow-hidden flex-shrink-0">';
 if ($intern_photo_url) {
-    $intern_photo_html .= '<img src="' . $intern_photo_url . '" alt="" class="w-full h-full object-cover" onerror="this.style.display=\'none\';var s=this.nextElementSibling;if(s)s.style.display=\'flex\';"><span class="absolute inset-0 rounded-full bg-gray-600 flex items-center justify-center text-xl font-bold text-slate-500" style="display:none">' . htmlspecialchars($intern_initial) . '</span>';
+    $intern_photo_html .= '<img src="' . $intern_photo_url . '" alt="" class="w-full h-full object-cover" onerror="this.style.display=\'none\';var s=this.nextElementSibling;if(s)s.style.display=\'flex\';"><span class="absolute inset-0 rounded-full bg-slate-100 flex items-center justify-center text-xl font-bold text-slate-500" style="display:none">' . htmlspecialchars($intern_initial) . '</span>';
 } else {
     $intern_photo_html .= '<span>' . htmlspecialchars($intern_initial) . '</span>';
 }
 $intern_photo_html .= '</div>';
-$intern_photo_html .= '<div><p class="font-semibold text-white">' . htmlspecialchars($intern['full_name'] ?? '') . '</p><p class="text-slate-500 text-sm">' . htmlspecialchars($intern['batch_code'] ?? '') . '</p></div>';
+$intern_photo_html .= '<div><p class="font-semibold text-[#0a192f]">' . htmlspecialchars($intern['full_name'] ?? '') . '</p><p class="text-slate-500 text-sm">' . htmlspecialchars($intern['batch_code'] ?? '') . '</p></div>';
 $intern_photo_html .= '</div>';
 
 $active_role = 'Specialist';
@@ -287,8 +287,8 @@ $active_role = 'Specialist';
             <?php if (!$valid_type): ?>
             <p class="text-slate-500 text-sm mb-6">Select an assessment type below.</p>
             <div class="space-y-3">
-                <a href="<?php echo $has_pre_eval ? 'specialist_intern_pre_evaluation_view.php?registration_id=' . $reg_id : '#'; ?>" class="block p-4 rounded-xl border border-white/50 bg-white/90 hover:bg-gray-700/80 transition <?php echo !$has_pre_eval ? 'opacity-60 cursor-not-allowed' : ''; ?>">
-                    <span class="font-medium text-white">Pre-evaluation</span>
+                <a href="<?php echo $has_pre_eval ? 'specialist_intern_pre_evaluation_view.php?registration_id=' . $reg_id : '#'; ?>" class="block p-4 rounded-xl shadow-sm border border-slate-200 bg-white hover:bg-slate-50 transition <?php echo !$has_pre_eval ? 'opacity-60 cursor-not-allowed' : ''; ?>">
+                    <span class="font-medium text-[#0a192f]">Pre-evaluation</span>
                     <?php if ($has_pre_eval): ?>
                     <span class="text-slate-500 text-sm block mt-1">View result and answers</span>
                     <?php else: ?>
@@ -296,8 +296,8 @@ $active_role = 'Specialist';
                     <?php endif; ?>
                 </a>
                 <?php foreach ($assessment_types as $key => $label): ?>
-                <a href="specialist_intern_assessments.php?registration_id=<?php echo $reg_id; ?>&type=<?php echo urlencode($key); ?>" class="block p-4 rounded-xl border border-white/50 bg-white/90 hover:bg-gray-700/80 transition">
-                    <span class="font-medium text-white"><?php echo htmlspecialchars($label); ?></span>
+                <a href="specialist_intern_assessments.php?registration_id=<?php echo $reg_id; ?>&type=<?php echo urlencode($key); ?>" class="block p-4 rounded-xl shadow-sm border border-slate-200 bg-white hover:bg-slate-50 transition">
+                    <span class="font-medium text-[#0a192f]"><?php echo htmlspecialchars($label); ?></span>
                     <?php if (isset($completed_weeks[$key]) && !empty($completed_weeks[$key])): ?>
                     <span class="text-green-400 text-sm block mt-1">Completed weeks: <?php echo implode(', ', $completed_weeks[$key]); ?> (locked – cannot edit)</span>
                     <?php else: ?>
@@ -308,44 +308,44 @@ $active_role = 'Specialist';
             </div>
             
             <?php elseif ($type === 'weekly_1'): ?>
-            <h2 class="text-lg font-bold text-yellow-400 mb-2">Sports Science – Weekly Intern Evaluation</h2>
+            <h2 class="text-lg font-bold text-[#0a192f] mb-2">Sports Science – Weekly Intern Evaluation</h2>
             <?php
             $cw = $completed_weeks['weekly_1'] ?? [];
             if (!empty($cw)): ?>
-            <div class="mb-4 px-4 py-2 bg-amber-900/30 border border-amber-500/50 text-amber-200 rounded-xl text-sm">Completed for week(s): <?php echo implode(', ', $cw); ?> — these cannot be edited. Select only a week that is not yet completed below.</div>
+            <div class="mb-4 px-4 py-2 bg-blue-50 border-blue-200 text-blue-700 rounded-xl text-sm">Completed for week(s): <?php echo implode(', ', $cw); ?> — these cannot be edited. Select only a week that is not yet completed below.</div>
             <?php endif;
             $available_weeks = array_diff([1, 2, 3, 4], $cw);
             if (empty($available_weeks)): ?>
-            <div class="mb-6 p-4 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl text-[#0a192f]">All weeks (1–4) are completed for this assessment type. You cannot add or edit.</div>
+            <div class="mb-6 p-4 bg-white shadow-sm border border-slate-200 rounded-2xl text-[#0a192f]">All weeks (1–4) are completed for this assessment type. You cannot add or edit.</div>
             <?php else: ?>
-            <form id="sportsScienceForm" class="space-y-6 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6">
+            <form id="sportsScienceForm" class="space-y-6 bg-white shadow-sm border border-slate-200 rounded-2xl p-6">
                 <input type="hidden" name="registration_id" value="<?php echo $reg_id; ?>">
                 <div>
-                    <h3 class="text-md font-semibold text-gray-200 mb-3">Intern Details</h3>
+                    <h3 class="text-md font-semibold text-[#0a192f] mb-3">Intern Details</h3>
                     <?php echo $intern_photo_html; ?>
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Intern Name</label>
-                            <input type="text" name="intern_name" value="<?php echo htmlspecialchars($intern['full_name'] ?? ''); ?>" readonly class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white cursor-not-allowed">
+                            <input type="text" name="intern_name" value="<?php echo htmlspecialchars($intern['full_name'] ?? ''); ?>" readonly class="w-full px-4 py-2 bg-gray-50 border border-slate-200 rounded-lg text-slate-500 cursor-not-allowed">
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Week Number</label>
-                            <select name="week_number" required class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <select name="week_number" required class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] focus:outline-none focus:ring-2 focus:ring-[#005af5]">
                                 <option value="">— Select week —</option>
                                 <?php foreach ($available_weeks as $w): ?><option value="<?php echo $w; ?>">Week <?php echo $w; ?></option><?php endforeach; ?>
                             </select>
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Mentor Name</label>
-                            <input type="text" name="mentor_name" value="<?php echo htmlspecialchars($mentor_display_name); ?>" placeholder="Mentor name" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <input type="text" name="mentor_name" value="<?php echo htmlspecialchars($mentor_display_name); ?>" placeholder="Mentor name" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] focus:outline-none focus:ring-2 focus:ring-[#005af5]">
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Department</label>
-                            <input type="text" name="department" value="<?php echo htmlspecialchars($specialist_department_name); ?>" placeholder="Department" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <input type="text" name="department" value="<?php echo htmlspecialchars($specialist_department_name); ?>" placeholder="Department" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] focus:outline-none focus:ring-2 focus:ring-[#005af5]">
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Date</label>
-                            <input type="date" name="eval_date" value="<?php echo htmlspecialchars($eval_date_today); ?>" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <input type="date" name="eval_date" value="<?php echo htmlspecialchars($eval_date_today); ?>" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] focus:outline-none focus:ring-2 focus:ring-[#005af5]">
                         </div>
                     </div>
                 </div>
@@ -357,72 +357,72 @@ $active_role = 'Specialist';
                 specialist_render_weekly_rating_groups($weekly_rubric['weekly_1']['groups'] ?? [], $rating_opts);
                 ?>
                 <div>
-                    <h3 class="text-md font-semibold text-gray-200 mb-3">Mentor Comments</h3>
+                    <h3 class="text-md font-semibold text-[#0a192f] mb-3">Mentor Comments</h3>
                     <div class="space-y-3">
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Strengths demonstrated</label>
-                            <textarea name="strengths_demonstrated" rows="2" placeholder="Strengths demonstrated…" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-green-500 resize-none"></textarea>
+                            <textarea name="strengths_demonstrated" rows="2" placeholder="Strengths demonstrated…" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#005af5] resize-none"></textarea>
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Areas needing development</label>
-                            <textarea name="areas_needing_development" rows="2" placeholder="Areas needing development…" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-green-500 resize-none"></textarea>
+                            <textarea name="areas_needing_development" rows="2" placeholder="Areas needing development…" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#005af5] resize-none"></textarea>
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Learning recommendation</label>
-                            <textarea name="learning_recommendation" rows="2" placeholder="Learning recommendation…" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-green-500 resize-none"></textarea>
+                            <textarea name="learning_recommendation" rows="2" placeholder="Learning recommendation…" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#005af5] resize-none"></textarea>
                         </div>
                     </div>
                 </div>
                 <div class="pt-4 border-t border-white/50">
                     <p class="text-[#0a192f] font-semibold mb-1">Final Score <span class="text-slate-500 font-normal text-sm">(auto-calculated from ratings)</span></p>
-                    <p id="finalScoreDisplay1" class="text-xl font-bold text-yellow-400">—</p>
+                    <p id="finalScoreDisplay1" class="text-xl font-bold text-[#005af5]">—</p>
                 </div>
                 <div class="pt-4 border-t border-white/50">
-                    <button type="submit" id="btnCompleteEval" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-[#0a192f] font-medium rounded-xl transition">Complete Evaluation</button>
+                    <button type="submit" id="btnCompleteEval" class="px-6 py-3 bg-[#005af5] hover:bg-blue-600 text-white font-medium rounded-xl transition">Complete Evaluation</button>
                 </div>
             </form>
             <div id="message" class="hidden mt-4 p-4 rounded-xl text-sm"></div>
             <?php endif; ?>
             
             <?php elseif ($type === 'weekly_2'): ?>
-            <h2 class="text-lg font-bold text-yellow-400 mb-2">Sports Physiotherapy – Weekly Intern Evaluation</h2>
+            <h2 class="text-lg font-bold text-[#0a192f] mb-2">Sports Physiotherapy – Weekly Intern Evaluation</h2>
             <?php
             $cw = $completed_weeks['weekly_2'] ?? [];
             if (!empty($cw)): ?>
-            <div class="mb-4 px-4 py-2 bg-amber-900/30 border border-amber-500/50 text-amber-200 rounded-xl text-sm">Completed for week(s): <?php echo implode(', ', $cw); ?> — these cannot be edited. Select only a week that is not yet completed below.</div>
+            <div class="mb-4 px-4 py-2 bg-blue-50 border-blue-200 text-blue-700 rounded-xl text-sm">Completed for week(s): <?php echo implode(', ', $cw); ?> — these cannot be edited. Select only a week that is not yet completed below.</div>
             <?php endif;
             $available_weeks = array_diff([1, 2, 3, 4], $cw);
             if (empty($available_weeks)): ?>
-            <div class="mb-6 p-4 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl text-[#0a192f]">All weeks (1–4) are completed for this assessment type. You cannot add or edit.</div>
+            <div class="mb-6 p-4 bg-white shadow-sm border border-slate-200 rounded-2xl text-[#0a192f]">All weeks (1–4) are completed for this assessment type. You cannot add or edit.</div>
             <?php else: ?>
-            <form id="sportsPhysioForm" class="space-y-6 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6">
+            <form id="sportsPhysioForm" class="space-y-6 bg-white shadow-sm border border-slate-200 rounded-2xl p-6">
                 <input type="hidden" name="registration_id" value="<?php echo $reg_id; ?>">
                 <div>
-                    <h3 class="text-md font-semibold text-gray-200 mb-3">Intern Details</h3>
+                    <h3 class="text-md font-semibold text-[#0a192f] mb-3">Intern Details</h3>
                     <?php echo $intern_photo_html; ?>
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Intern Name</label>
-                            <input type="text" name="intern_name" value="<?php echo htmlspecialchars($intern['full_name'] ?? ''); ?>" readonly class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white cursor-not-allowed">
+                            <input type="text" name="intern_name" value="<?php echo htmlspecialchars($intern['full_name'] ?? ''); ?>" readonly class="w-full px-4 py-2 bg-gray-50 border border-slate-200 rounded-lg text-slate-500 cursor-not-allowed">
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Week Number</label>
-                            <select name="week_number" required class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <select name="week_number" required class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] focus:outline-none focus:ring-2 focus:ring-[#005af5]">
                                 <option value="">— Select week —</option>
                                 <?php foreach ($available_weeks as $w): ?><option value="<?php echo $w; ?>">Week <?php echo $w; ?></option><?php endforeach; ?>
                             </select>
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Mentor Name</label>
-                            <input type="text" name="mentor_name" value="<?php echo htmlspecialchars($mentor_display_name); ?>" placeholder="Mentor name" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <input type="text" name="mentor_name" value="<?php echo htmlspecialchars($mentor_display_name); ?>" placeholder="Mentor name" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] focus:outline-none focus:ring-2 focus:ring-[#005af5]">
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Department</label>
-                            <input type="text" name="department" value="<?php echo htmlspecialchars($specialist_department_name); ?>" placeholder="Department" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <input type="text" name="department" value="<?php echo htmlspecialchars($specialist_department_name); ?>" placeholder="Department" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] focus:outline-none focus:ring-2 focus:ring-[#005af5]">
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Date</label>
-                            <input type="date" name="eval_date" value="<?php echo htmlspecialchars($eval_date_today); ?>" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <input type="date" name="eval_date" value="<?php echo htmlspecialchars($eval_date_today); ?>" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] focus:outline-none focus:ring-2 focus:ring-[#005af5]">
                         </div>
                     </div>
                 </div>
@@ -434,72 +434,72 @@ $active_role = 'Specialist';
                 specialist_render_weekly_rating_groups($weekly_rubric['weekly_2']['groups'] ?? [], $rating_opts_physio);
                 ?>
                 <div>
-                    <h3 class="text-md font-semibold text-gray-200 mb-3">Mentor Comments</h3>
+                    <h3 class="text-md font-semibold text-[#0a192f] mb-3">Mentor Comments</h3>
                     <div class="space-y-3">
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Strongest skill shown this week</label>
-                            <textarea name="strongest_skill_this_week" rows="2" placeholder="Strongest skill shown this week…" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-green-500 resize-none"></textarea>
+                            <textarea name="strongest_skill_this_week" rows="2" placeholder="Strongest skill shown this week…" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#005af5] resize-none"></textarea>
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Area needing improvement</label>
-                            <textarea name="area_needing_improvement" rows="2" placeholder="Area needing improvement…" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-green-500 resize-none"></textarea>
+                            <textarea name="area_needing_improvement" rows="2" placeholder="Area needing improvement…" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#005af5] resize-none"></textarea>
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Recommended focus for next week</label>
-                            <textarea name="recommended_focus_next_week" rows="2" placeholder="Recommended focus for next week…" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-green-500 resize-none"></textarea>
+                            <textarea name="recommended_focus_next_week" rows="2" placeholder="Recommended focus for next week…" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#005af5] resize-none"></textarea>
                         </div>
                     </div>
                 </div>
                 <div class="pt-4 border-t border-white/50">
                     <p class="text-[#0a192f] font-semibold mb-1">Final Score <span class="text-slate-500 font-normal text-sm">(auto-calculated from ratings)</span></p>
-                    <p id="finalScoreDisplay2" class="text-xl font-bold text-yellow-400">—</p>
+                    <p id="finalScoreDisplay2" class="text-xl font-bold text-[#005af5]">—</p>
                 </div>
                 <div class="pt-4 border-t border-white/50">
-                    <button type="submit" id="btnCompleteEvalPhysio" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-[#0a192f] font-medium rounded-xl transition">Complete Evaluation</button>
+                    <button type="submit" id="btnCompleteEvalPhysio" class="px-6 py-3 bg-[#005af5] hover:bg-blue-600 text-white font-medium rounded-xl transition">Complete Evaluation</button>
                 </div>
             </form>
             <div id="message" class="hidden mt-4 p-4 rounded-xl text-sm"></div>
             <?php endif; ?>
             
             <?php elseif ($type === 'weekly_3'): ?>
-            <h2 class="text-lg font-bold text-yellow-400 mb-2">Clinical Physiotherapy – Weekly Intern Evaluation</h2>
+            <h2 class="text-lg font-bold text-[#0a192f] mb-2">Clinical Physiotherapy – Weekly Intern Evaluation</h2>
             <?php
             $cw = $completed_weeks['weekly_3'] ?? [];
             if (!empty($cw)): ?>
-            <div class="mb-4 px-4 py-2 bg-amber-900/30 border border-amber-500/50 text-amber-200 rounded-xl text-sm">Completed for week(s): <?php echo implode(', ', $cw); ?> — these cannot be edited. Select only a week that is not yet completed below.</div>
+            <div class="mb-4 px-4 py-2 bg-blue-50 border-blue-200 text-blue-700 rounded-xl text-sm">Completed for week(s): <?php echo implode(', ', $cw); ?> — these cannot be edited. Select only a week that is not yet completed below.</div>
             <?php endif;
             $available_weeks = array_diff([1, 2, 3, 4], $cw);
             if (empty($available_weeks)): ?>
-            <div class="mb-6 p-4 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl text-[#0a192f]">All weeks (1–4) are completed for this assessment type. You cannot add or edit.</div>
+            <div class="mb-6 p-4 bg-white shadow-sm border border-slate-200 rounded-2xl text-[#0a192f]">All weeks (1–4) are completed for this assessment type. You cannot add or edit.</div>
             <?php else: ?>
-            <form id="clinicalPhysioForm" class="space-y-6 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6">
+            <form id="clinicalPhysioForm" class="space-y-6 bg-white shadow-sm border border-slate-200 rounded-2xl p-6">
                 <input type="hidden" name="registration_id" value="<?php echo $reg_id; ?>">
                 <div>
-                    <h3 class="text-md font-semibold text-gray-200 mb-3">Intern Details</h3>
+                    <h3 class="text-md font-semibold text-[#0a192f] mb-3">Intern Details</h3>
                     <?php echo $intern_photo_html; ?>
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Intern Name</label>
-                            <input type="text" name="intern_name" value="<?php echo htmlspecialchars($intern['full_name'] ?? ''); ?>" readonly class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white cursor-not-allowed">
+                            <input type="text" name="intern_name" value="<?php echo htmlspecialchars($intern['full_name'] ?? ''); ?>" readonly class="w-full px-4 py-2 bg-gray-50 border border-slate-200 rounded-lg text-slate-500 cursor-not-allowed">
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Week Number</label>
-                            <select name="week_number" required class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <select name="week_number" required class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] focus:outline-none focus:ring-2 focus:ring-[#005af5]">
                                 <option value="">— Select week —</option>
                                 <?php foreach ($available_weeks as $w): ?><option value="<?php echo $w; ?>">Week <?php echo $w; ?></option><?php endforeach; ?>
                             </select>
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Mentor Name</label>
-                            <input type="text" name="mentor_name" value="<?php echo htmlspecialchars($mentor_display_name); ?>" placeholder="Mentor name" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <input type="text" name="mentor_name" value="<?php echo htmlspecialchars($mentor_display_name); ?>" placeholder="Mentor name" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] focus:outline-none focus:ring-2 focus:ring-[#005af5]">
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Department</label>
-                            <input type="text" name="department" value="<?php echo htmlspecialchars($specialist_department_name); ?>" placeholder="Department" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <input type="text" name="department" value="<?php echo htmlspecialchars($specialist_department_name); ?>" placeholder="Department" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] focus:outline-none focus:ring-2 focus:ring-[#005af5]">
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Date</label>
-                            <input type="date" name="eval_date" value="<?php echo htmlspecialchars($eval_date_today); ?>" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <input type="date" name="eval_date" value="<?php echo htmlspecialchars($eval_date_today); ?>" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] focus:outline-none focus:ring-2 focus:ring-[#005af5]">
                         </div>
                     </div>
                 </div>
@@ -511,72 +511,72 @@ $active_role = 'Specialist';
                 specialist_render_weekly_rating_groups($weekly_rubric['weekly_3']['groups'] ?? [], $rating_opts_clinical);
                 ?>
                 <div>
-                    <h3 class="text-md font-semibold text-gray-200 mb-3">Mentor Comments</h3>
+                    <h3 class="text-md font-semibold text-[#0a192f] mb-3">Mentor Comments</h3>
                     <div class="space-y-3">
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Best learning moment observed</label>
-                            <textarea name="best_learning_moment_observed" rows="2" placeholder="Best learning moment observed…" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-green-500 resize-none"></textarea>
+                            <textarea name="best_learning_moment_observed" rows="2" placeholder="Best learning moment observed…" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#005af5] resize-none"></textarea>
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Clinical skill needing improvement</label>
-                            <textarea name="clinical_skill_needing_improvement" rows="2" placeholder="Clinical skill needing improvement…" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-green-500 resize-none"></textarea>
+                            <textarea name="clinical_skill_needing_improvement" rows="2" placeholder="Clinical skill needing improvement…" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#005af5] resize-none"></textarea>
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Suggested learning focus</label>
-                            <textarea name="suggested_learning_focus" rows="2" placeholder="Suggested learning focus…" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-green-500 resize-none"></textarea>
+                            <textarea name="suggested_learning_focus" rows="2" placeholder="Suggested learning focus…" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#005af5] resize-none"></textarea>
                         </div>
                     </div>
                 </div>
                 <div class="pt-4 border-t border-white/50">
                     <p class="text-[#0a192f] font-semibold mb-1">Final Score <span class="text-slate-500 font-normal text-sm">(auto-calculated from ratings)</span></p>
-                    <p id="finalScoreDisplay3" class="text-xl font-bold text-yellow-400">—</p>
+                    <p id="finalScoreDisplay3" class="text-xl font-bold text-[#005af5]">—</p>
                 </div>
                 <div class="pt-4 border-t border-white/50">
-                    <button type="submit" id="btnCompleteEvalClinical" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-[#0a192f] font-medium rounded-xl transition">Complete Evaluation</button>
+                    <button type="submit" id="btnCompleteEvalClinical" class="px-6 py-3 bg-[#005af5] hover:bg-blue-600 text-white font-medium rounded-xl transition">Complete Evaluation</button>
                 </div>
             </form>
             <div id="message" class="hidden mt-4 p-4 rounded-xl text-sm"></div>
             <?php endif; ?>
             
             <?php elseif ($type === 'weekly_4'): ?>
-            <h2 class="text-lg font-bold text-yellow-400 mb-2">Strength & Conditioning (SnC) – Weekly Intern Evaluation</h2>
+            <h2 class="text-lg font-bold text-[#0a192f] mb-2">Strength & Conditioning (SnC) – Weekly Intern Evaluation</h2>
             <?php
             $cw = $completed_weeks['weekly_4'] ?? [];
             if (!empty($cw)): ?>
-            <div class="mb-4 px-4 py-2 bg-amber-900/30 border border-amber-500/50 text-amber-200 rounded-xl text-sm">Completed for week(s): <?php echo implode(', ', $cw); ?> — these cannot be edited. Select only a week that is not yet completed below.</div>
+            <div class="mb-4 px-4 py-2 bg-blue-50 border-blue-200 text-blue-700 rounded-xl text-sm">Completed for week(s): <?php echo implode(', ', $cw); ?> — these cannot be edited. Select only a week that is not yet completed below.</div>
             <?php endif;
             $available_weeks = array_diff([1, 2, 3, 4], $cw);
             if (empty($available_weeks)): ?>
-            <div class="mb-6 p-4 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl text-[#0a192f]">All weeks (1–4) are completed for this assessment type. You cannot add or edit.</div>
+            <div class="mb-6 p-4 bg-white shadow-sm border border-slate-200 rounded-2xl text-[#0a192f]">All weeks (1–4) are completed for this assessment type. You cannot add or edit.</div>
             <?php else: ?>
-            <form id="sncForm" class="space-y-6 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6">
+            <form id="sncForm" class="space-y-6 bg-white shadow-sm border border-slate-200 rounded-2xl p-6">
                 <input type="hidden" name="registration_id" value="<?php echo $reg_id; ?>">
                 <div>
-                    <h3 class="text-md font-semibold text-gray-200 mb-3">Intern Details</h3>
+                    <h3 class="text-md font-semibold text-[#0a192f] mb-3">Intern Details</h3>
                     <?php echo $intern_photo_html; ?>
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Intern Name</label>
-                            <input type="text" name="intern_name" value="<?php echo htmlspecialchars($intern['full_name'] ?? ''); ?>" readonly class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white cursor-not-allowed">
+                            <input type="text" name="intern_name" value="<?php echo htmlspecialchars($intern['full_name'] ?? ''); ?>" readonly class="w-full px-4 py-2 bg-gray-50 border border-slate-200 rounded-lg text-slate-500 cursor-not-allowed">
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Week Number</label>
-                            <select name="week_number" required class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <select name="week_number" required class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] focus:outline-none focus:ring-2 focus:ring-[#005af5]">
                                 <option value="">— Select week —</option>
                                 <?php foreach ($available_weeks as $w): ?><option value="<?php echo $w; ?>">Week <?php echo $w; ?></option><?php endforeach; ?>
                             </select>
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Mentor Name</label>
-                            <input type="text" name="mentor_name" value="<?php echo htmlspecialchars($mentor_display_name); ?>" placeholder="Mentor name" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <input type="text" name="mentor_name" value="<?php echo htmlspecialchars($mentor_display_name); ?>" placeholder="Mentor name" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] focus:outline-none focus:ring-2 focus:ring-[#005af5]">
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Department</label>
-                            <input type="text" name="department" value="<?php echo htmlspecialchars($specialist_department_name); ?>" placeholder="Department" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <input type="text" name="department" value="<?php echo htmlspecialchars($specialist_department_name); ?>" placeholder="Department" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] focus:outline-none focus:ring-2 focus:ring-[#005af5]">
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Date</label>
-                            <input type="date" name="eval_date" value="<?php echo htmlspecialchars($eval_date_today); ?>" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white focus:ring-2 focus:ring-green-500">
+                            <input type="date" name="eval_date" value="<?php echo htmlspecialchars($eval_date_today); ?>" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] focus:outline-none focus:ring-2 focus:ring-[#005af5]">
                         </div>
                     </div>
                 </div>
@@ -588,49 +588,49 @@ $active_role = 'Specialist';
                 specialist_render_weekly_rating_groups($weekly_rubric['weekly_4']['groups'] ?? [], $rating_opts_snc);
                 ?>
                 <div>
-                    <h3 class="text-md font-semibold text-gray-200 mb-3">Mentor Comments</h3>
+                    <h3 class="text-md font-semibold text-[#0a192f] mb-3">Mentor Comments</h3>
                     <div class="space-y-3">
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Key strengths observed this week</label>
-                            <textarea name="key_strengths_observed_this_week" rows="2" placeholder="Key strengths observed this week…" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-green-500 resize-none"></textarea>
+                            <textarea name="key_strengths_observed_this_week" rows="2" placeholder="Key strengths observed this week…" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#005af5] resize-none"></textarea>
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Areas needing improvement</label>
-                            <textarea name="areas_needing_improvement" rows="2" placeholder="Areas needing improvement…" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-green-500 resize-none"></textarea>
+                            <textarea name="areas_needing_improvement" rows="2" placeholder="Areas needing improvement…" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#005af5] resize-none"></textarea>
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Recommended focus for next week</label>
-                            <textarea name="recommended_focus_next_week" rows="2" placeholder="Recommended focus for next week…" class="w-full px-4 py-2 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-green-500 resize-none"></textarea>
+                            <textarea name="recommended_focus_next_week" rows="2" placeholder="Recommended focus for next week…" class="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#005af5] resize-none"></textarea>
                         </div>
                     </div>
                 </div>
                 <div class="pt-4 border-t border-white/50">
                     <p class="text-[#0a192f] font-semibold mb-1">Final Score <span class="text-slate-500 font-normal text-sm">(auto-calculated from ratings)</span></p>
-                    <p id="finalScoreDisplay4" class="text-xl font-bold text-yellow-400">—</p>
+                    <p id="finalScoreDisplay4" class="text-xl font-bold text-[#005af5]">—</p>
                 </div>
                 <div class="pt-4 border-t border-white/50">
-                    <button type="submit" id="btnCompleteEvalSnC" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-[#0a192f] font-medium rounded-xl transition">Complete Evaluation</button>
+                    <button type="submit" id="btnCompleteEvalSnC" class="px-6 py-3 bg-[#005af5] hover:bg-blue-600 text-white font-medium rounded-xl transition">Complete Evaluation</button>
                 </div>
             </form>
             <div id="message" class="hidden mt-4 p-4 rounded-xl text-sm"></div>
             <?php endif; ?>
             
             <?php else: ?>
-            <h2 class="text-lg font-bold text-yellow-400 mb-4"><?php echo htmlspecialchars($assessment_types[$type]); ?></h2>
+            <h2 class="text-lg font-bold text-[#0a192f] mb-4"><?php echo htmlspecialchars($assessment_types[$type]); ?></h2>
             <?php if ($is_completed): ?>
             <div class="mb-6 inline-flex items-center gap-2 px-4 py-2 bg-green-900/30 border border-green-500/50 text-green-400 rounded-xl">✓ Completed</div>
             <?php endif; ?>
             <div id="createBlock" class="mb-6">
-                <button type="button" id="btnCreateAssessment" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-[#0a192f] font-medium rounded-xl transition">Create Assessment</button>
+                <button type="button" id="btnCreateAssessment" class="px-6 py-3 bg-[#005af5] hover:bg-blue-600 text-white font-medium rounded-xl transition">Create Assessment</button>
             </div>
-            <div id="basisFormBlock" class="hidden bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6">
+            <div id="basisFormBlock" class="hidden bg-white shadow-sm border border-slate-200 rounded-2xl p-6">
                 <p class="text-[#0a192f] font-medium mb-2">On what basis are you assessing?</p>
                 <form id="basisForm" class="space-y-4">
                     <input type="hidden" name="registration_id" value="<?php echo $reg_id; ?>">
                     <input type="hidden" name="assessment_type" value="<?php echo htmlspecialchars($type); ?>">
                     <div>
                         <label class="block text-slate-500 text-sm mb-1">Refer to department</label>
-                        <select name="refer_to_department" id="counselReferToDept" class="w-full bg-gray-700 border border-slate-200 text-white px-3 py-2 rounded-lg">
+                        <select name="refer_to_department" id="counselReferToDept" class="w-full bg-white border border-slate-300 text-[#0a192f] px-3 py-2 rounded-lg">
                             <option value="">— None —</option>
                             <option value="Strength and conditioning">Strength and conditioning</option>
                             <option value="Physiotherapy">Physiotherapy</option>
@@ -640,22 +640,22 @@ $active_role = 'Specialist';
                     </div>
                     <div>
                         <label class="block text-slate-500 text-sm mb-1">Notes</label>
-                        <textarea name="basis" id="basisText" rows="6" placeholder="Enter the basis/notes for this assessment..." class="w-full px-4 py-3 bg-gray-700 border border-slate-200 rounded-lg text-white placeholder-slate-400 focus:ring-2 focus:ring-green-500 resize-none" required><?php echo htmlspecialchars($existing_basis); ?></textarea>
+                        <textarea name="basis" id="basisText" rows="6" placeholder="Enter the basis/notes for this assessment..." class="w-full px-4 py-3 bg-white border border-slate-300 rounded-lg text-[#0a192f] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#005af5] resize-none" required><?php echo htmlspecialchars($existing_basis); ?></textarea>
                     </div>
                     <div class="flex gap-3 mt-4">
-                        <button type="submit" class="px-6 py-3 bg-green-600 hover:bg-green-500 text-[#0a192f] font-medium rounded-xl transition">Save Assessment</button>
-                        <button type="button" id="btnCancelBasis" class="px-6 py-3 bg-gray-600 hover:bg-gray-500 text-[#0a192f] font-medium rounded-xl transition">Cancel</button>
+                        <button type="submit" class="px-6 py-3 bg-[#005af5] hover:bg-blue-600 text-white font-medium rounded-xl transition">Save Assessment</button>
+                        <button type="button" id="btnCancelBasis" class="px-6 py-3 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 font-medium rounded-xl transition">Cancel</button>
                     </div>
                 </form>
                 <div id="completeAssessmentBlock" class="mt-4 pt-4 border-t border-white/50 <?php echo ($existing_basis !== '' && !$is_completed) ? '' : 'hidden'; ?>">
-                    <button type="button" id="btnCompleteAssessment" class="px-6 py-3 bg-blue-600 hover:bg-blue-500 text-[#0a192f] font-medium rounded-xl transition disabled:opacity-50 disabled:cursor-not-allowed" <?php echo $is_completed ? ' disabled' : ''; ?>>Complete assessment</button>
+                    <button type="button" id="btnCompleteAssessment" class="px-6 py-3 bg-[#005af5] hover:bg-blue-600 text-white font-medium rounded-xl transition disabled:opacity-50 disabled:cursor-not-allowed" <?php echo $is_completed ? ' disabled' : ''; ?>>Complete assessment</button>
                 </div>
             </div>
             <div id="message" class="hidden mt-4 p-4 rounded-xl text-sm"></div>
             <?php if ($existing_basis !== ''): ?>
-            <div class="mt-6 p-4 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-xl">
+            <div class="mt-6 p-4 bg-white shadow-sm border border-slate-200 rounded-xl">
                 <p class="text-slate-500 text-sm mb-2">Saved basis:</p>
-                <p class="text-white"><?php echo nl2br(htmlspecialchars($existing_basis)); ?></p>
+                <p class="text-[#0a192f]"><?php echo nl2br(htmlspecialchars($existing_basis)); ?></p>
             </div>
             <?php endif; ?>
             <?php endif; ?>
