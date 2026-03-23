@@ -1,0 +1,36 @@
+-- Dynamic Project & Data Ingestion Schema
+
+CREATE TABLE IF NOT EXISTS Athletes (
+    AthleteID INT AUTO_INCREMENT PRIMARY KEY,
+    AthleteName VARCHAR(255) NOT NULL,
+    AthleteEmail VARCHAR(255) NULL
+);
+
+CREATE TABLE IF NOT EXISTS Projects (
+    ProjectID INT AUTO_INCREMENT PRIMARY KEY,
+    ProjectName VARCHAR(255) NOT NULL,
+    DateCreated TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS Parameters_Dictionary (
+    ParameterID INT AUTO_INCREMENT PRIMARY KEY,
+    ParameterName VARCHAR(255) UNIQUE NOT NULL,
+    DataType VARCHAR(50) DEFAULT 'decimal'
+);
+
+CREATE TABLE IF NOT EXISTS Project_Parameters (
+    ProjectID INT NOT NULL,
+    ParameterID INT NOT NULL,
+    PRIMARY KEY (ProjectID, ParameterID),
+    FOREIGN KEY (ProjectID) REFERENCES Projects(ProjectID) ON DELETE CASCADE,
+    FOREIGN KEY (ParameterID) REFERENCES Parameters_Dictionary(ParameterID) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS Test_Results (
+    ResultID INT AUTO_INCREMENT PRIMARY KEY,
+    ProjectID INT NOT NULL,
+    AthleteID INT NOT NULL,
+    Metrics JSON NOT NULL,
+    FOREIGN KEY (ProjectID) REFERENCES Projects(ProjectID) ON DELETE CASCADE,
+    FOREIGN KEY (AthleteID) REFERENCES Athletes(AthleteID) ON DELETE CASCADE
+);

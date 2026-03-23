@@ -1,0 +1,233 @@
+<?php
+require_once __DIR__ . '/includes/session_init.php';
+
+// Security Check
+$allowed_role = ($_SESSION['role'] ?? '') === 'Super Admin' || ($_SESSION['role'] ?? '') === 'IT Support';
+if (!isset($_SESSION['is_logged_in']) || !$allowed_role) {
+    header('Content-Type: application/json');
+    echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
+    exit;
+}
+
+// DB Connection
+$servername = "localhost";
+$username = "ilitmysport_admin";
+$password = "CSSsixs@123";
+$dbname = "ilitmysport_sportdb";
+$conn = new mysqli($servername, $username, $password, $dbname);
+if ($conn->connect_error) {
+    header('Content-Type: application/json');
+    echo json_encode(['ok' => false, 'message' => 'Database connection failed']);
+    exit;
+}
+
+$action = $_GET['action'] ?? $_POST['action'] ?? '';
+
+if ($action === 'upload_csv') {
+    if (!isset($_FILES['csv_file']) || !isset($_POST['project_name'])) {
+        echo json_encode(['ok' => false, 'message' => 'Missing file or project name']);
+        exit;
+    }
+
+    $projectName = trim($_POST['project_name']);
+    $file = $_FILES['csv_file']['tmp_name'];
+
+    if (($handle = fopen($file, "r")) !== FALSE) {
+        $headers = fgetcsv($handle, 1000, ",");
+        if (!$headers) {
+            echo json_encode(['ok' => false, 'message' => 'Empty CSV']);
+            exit;
+        }
+
+        // 1. Create Project
+        $stmt = $conn->prepare("INSERT INTO Projects (ProjectName) VALUES (?)");
+        $stmt->bind_param("s", $projectName);
+        $stmt->execute();
+        $projectId = $conn->insert_id;
+        $stmt->close();
+
+        $parameterMap = []; // Header name -> ParameterID
+        $headerIndices = [];
+
+        // 2. Parse Headers & Learn Parameters
+        foreach ($headers as $index => $header) {
+            $header = trim($header);
+            $lowerHeader = strtolower($header);
+
+            if ($lowerHeader === 'athlete name' || $lowerHeader === 'athlete email') {
+                $headerIndices[$lowerHeader] = $index;
+                continue;
+            }
+
+            // Check if parameter exists
+            $stmt = $conn->prepare("SELECT ParameterID FROM Parameters_Dictionary WHERE ParameterName = ?");
+            $stmt->bind_param("s", $header);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            if ($row = $res->fetch_assoc()) {
+                $paramId = $row['ParameterID'];
+            } else {
+                // Learn new parameter
+                $istmt = $conn->prepare("INSERT INTO Parameters_Dictionary (ParameterName) VALUES (?)");
+                $istmt->bind_param("s", $header);
+                $istmt->execute();
+                $paramId = $conn->insert_id;
+                $istmt->close();
+            }
+            $stmt->close();
+
+            $parameterMap[$header] = $paramId;
+            $headerIndices[$header] = $index;
+
+            // Link to Project
+            $pstmt = $conn->prepare("INSERT IGNORE INTO Project_Parameters (ProjectID, ParameterID) VALUES (?, ?)");
+            $pstmt->bind_param("ii", $projectId, $paramId);
+            $pstmt->execute();
+            $pstmt->close();
+        }
+
+        // 3. Process Rows
+        while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
+            $athleteName = isset($headerIndices['athlete name']) ? trim($data[$headerIndices['athlete name']]) : 'Unknown';
+            $athleteEmail = isset($headerIndices['athlete email']) ? trim($data[$headerIndices['athlete email']]) : null;
+
+            if (empty($athleteName))
+                continue;
+
+            // Get or Create Athlete
+            $stmt = $conn->prepare("SELECT AthleteID FROM Athletes WHERE AthleteName = ? AND (AthleteEmail = ? OR AthleteEmail IS NULL)");
+            $stmt->bind_param("ss", $athleteName, $athleteEmail);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            if ($row = $res->fetch_assoc()) {
+                $athleteId = $row['AthleteID'];
+            } else {
+                $istmt = $conn->prepare("INSERT INTO Athletes (AthleteName, AthleteEmail) VALUES (?, ?)");
+                $istmt->bind_param("ss", $athleteName, $athleteEmail);
+                $istmt->execute();
+                $athleteId = $conn->insert_id;
+                $istmt->close();
+            }
+            $stmt->close();
+
+            // Build Metrics JSON
+            $metrics = [];
+            foreach ($parameterMap as $pName => $pId) {
+                if (isset($headerIndices[$pName])) {
+                    $val = trim($data[$headerIndices[$pName]]);
+                    $metrics[$pName] = is_numeric($val) ? (float) $val : $val;
+                }
+            }
+
+            $metricsJson = json_encode($metrics);
+            $rstmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics) VALUES (?, ?, ?)");
+            $rstmt->bind_param("iis", $projectId, $athleteId, $metricsJson);
+            $rstmt->execute();
+            $rstmt->close();
+        }
+
+        fclose($handle);
+        echo json_encode(['ok' => true, 'message' => 'CSV imported and project created successfully', 'projectId' => $projectId]);
+    } else {
+        echo json_encode(['ok' => false, 'message' => 'Could not open file']);
+    }
+    exit;
+}
+
+if ($action === 'get_all_parameters') {
+    $res = $conn->query("SELECT * FROM Parameters_Dictionary ORDER BY ParameterName");
+    $list = [];
+    while ($row = $res->fetch_assoc())
+        $list[] = $row;
+    echo json_encode(['ok' => true, 'parameters' => $list]);
+    exit;
+}
+
+if ($action === 'create_manual_project') {
+    $name = trim($_POST['project_name'] ?? '');
+    $params = $_POST['params'] ?? []; // Array of parameter IDs
+
+    if (empty($name) || empty($params)) {
+        echo json_encode(['ok' => false, 'message' => 'Project name and parameters required']);
+        exit;
+    }
+
+    $stmt = $conn->prepare("INSERT INTO Projects (ProjectName) VALUES (?)");
+    $stmt->bind_param("s", $name);
+    $stmt->execute();
+    $projectId = $conn->insert_id;
+    $stmt->close();
+
+    foreach ($params as $pid) {
+        $pid = (int) $pid;
+        $pstmt = $conn->prepare("INSERT INTO Project_Parameters (ProjectID, ParameterID) VALUES (?, ?)");
+        $pstmt->bind_param("ii", $projectId, $pid);
+        $pstmt->execute();
+        $pstmt->close();
+    }
+
+    echo json_encode(['ok' => true, 'message' => 'Project created', 'projectId' => $projectId]);
+    exit;
+}
+
+if ($action === 'get_projects') {
+    $res = $conn->query("SELECT * FROM Projects ORDER BY DateCreated DESC");
+    $list = [];
+    while ($row = $res->fetch_assoc())
+        $list[] = $row;
+    echo json_encode(['ok' => true, 'projects' => $list]);
+    exit;
+}
+
+if ($action === 'get_project_params') {
+    $projectId = (int) ($_GET['projectId'] ?? 0);
+    $stmt = $conn->prepare("
+        SELECT pd.ParameterName, pd.DataType, pd.ParameterID 
+        FROM Project_Parameters pp
+        JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID
+        WHERE pp.ProjectID = ?
+    ");
+    $stmt->bind_param("i", $projectId);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $list = [];
+    while ($row = $res->fetch_assoc())
+        $list[] = $row;
+    $stmt->close();
+    echo json_encode(['ok' => true, 'parameters' => $list]);
+    exit;
+}
+
+if ($action === 'get_athletes') {
+    $res = $conn->query("SELECT * FROM Athletes ORDER BY AthleteName");
+    $list = [];
+    while ($row = $res->fetch_assoc())
+        $list[] = $row;
+    echo json_encode(['ok' => true, 'athletes' => $list]);
+    exit;
+}
+
+if ($action === 'save_manual_result') {
+    $projectId = (int) ($_POST['projectId'] ?? 0);
+    $athleteId = (int) ($_POST['athleteId'] ?? 0);
+    $metrics = $_POST['metrics'] ?? []; // Associative array
+
+    if ($projectId <= 0 || $athleteId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Project and Athlete required']);
+        exit;
+    }
+
+    $metricsJson = json_encode($metrics);
+    $stmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics) VALUES (?, ?, ?)");
+    $stmt->bind_param("iis", $projectId, $athleteId, $metricsJson);
+    if ($stmt->execute()) {
+        echo json_encode(['ok' => true, 'message' => 'Result saved']);
+    } else {
+        echo json_encode(['ok' => false, 'message' => 'Save failed']);
+    }
+    $stmt->close();
+    exit;
+}
+
+// Default error
+echo json_encode(['ok' => false, 'message' => 'Unknown action']);
