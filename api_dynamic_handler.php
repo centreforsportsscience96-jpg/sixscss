@@ -17,9 +17,15 @@ $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
     header('Content-Type: application/json');
-    echo json_encode(['ok' => false, 'message' => 'Database connection failed']);
-    exit;
+    die(json_encode(['ok' => false, 'message' => "Connection failed: " . $conn->connect_error]));
 }
+
+// --- SELF-MIGRATION: Ensure DateRecorded exists in Test_Results ---
+$checkColumn = $conn->query("SHOW COLUMNS FROM Test_Results LIKE 'DateRecorded'");
+if ($checkColumn && $checkColumn->num_rows == 0) {
+    $conn->query("ALTER TABLE Test_Results ADD COLUMN DateRecorded TIMESTAMP DEFAULT CURRENT_TIMESTAMP");
+}
+// -----------------------------------------------------------------
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 
@@ -237,7 +243,7 @@ if ($action === 'get_project_results') {
     }
 
     $stmt = $conn->prepare("
-        SELECT tr.ResultID, a.AthleteName, a.AthleteEmail, tr.Metrics, tr.DateRecorded 
+        SELECT tr.ResultID, a.AthleteID, a.AthleteName, a.AthleteEmail, tr.Metrics, tr.DateRecorded 
         FROM Test_Results tr
         JOIN Athletes a ON tr.AthleteID = a.AthleteID
         WHERE tr.ProjectID = ?

@@ -186,12 +186,24 @@ $it_nav_active = 'dynamic_ingestion';
                     <h2 class="text-xl font-bold mb-4">🔍 Project Data Explorer</h2>
                     <p class="text-slate-500 text-sm mb-6">Select a project to view all ingested and recorded data.</p>
 
-                    <div class="mb-8 max-w-md">
-                        <label class="block text-sm font-semibold text-slate-700 mb-1">Select Project</label>
-                        <select id="explorer-project-select" onchange="loadProjectData()"
-                            class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
-                            <option value="">-- Choose a Project --</option>
-                        </select>
+                    <div class="mb-8 flex flex-col md:flex-row gap-4 items-end">
+                        <div class="flex-1">
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Select Project</label>
+                            <select id="explorer-project-select" onchange="loadProjectData()"
+                                class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="">-- Choose a Project --</option>
+                            </select>
+                        </div>
+                        <div class="flex-1">
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Search Athlete (Name or
+                                ID)</label>
+                            <div class="relative">
+                                <span class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">🔍</span>
+                                <input type="text" id="explorer-search" oninput="filterExplorerTable()"
+                                    placeholder="e.g. John Doe / 123"
+                                    class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                        </div>
                     </div>
 
                     <div id="explorer-table-container"
@@ -470,26 +482,9 @@ $it_nav_active = 'dynamic_ingestion';
                         .then(r => r.json())
                         .then(data => {
                             if (data.ok && data.results.length > 0) {
-                                // Build Header
-                                let headHtml = '<tr><th class="p-4">Athlete Name</th>';
-                                params.forEach(p => { headHtml += `<th class="p-4">${p.ParameterName}</th>`; });
-                                headHtml += '<th class="p-4">Date Recorded</th></tr>';
-                                thead.innerHTML = headHtml;
-
-                                // Build Body
-                                let bodyHtml = '';
-                                data.results.forEach(res => {
-                                    bodyHtml += `<tr class="hover:bg-slate-50 transition-colors">`;
-                                    bodyHtml += `<td class="p-4 font-bold text-[#0a192f]">${res.AthleteName}${res.AthleteEmail ? `<br><span class="text-[10px] font-normal text-slate-400">${res.AthleteEmail}</span>` : ''}</td>`;
-                                    params.forEach(p => {
-                                        const val = res.Metrics[p.ParameterName] !== undefined ? res.Metrics[p.ParameterName] : '—';
-                                        bodyHtml += `<td class="p-4 font-medium text-slate-600">${val}</td>`;
-                                    });
-                                    bodyHtml += `<td class="p-4 text-slate-400 text-xs">${res.DateRecorded}</td>`;
-                                    bodyHtml += `</tr>`;
-                                });
-                                tbody.innerHTML = bodyHtml;
-
+                                window.currentProjectResults = data.results; // Global cache for filtering
+                                window.currentProjectParams = params;
+                                renderExplorerTable(data.results, params);
                                 container.classList.remove('hidden');
                                 empty.classList.add('hidden');
                             } else {
@@ -498,6 +493,59 @@ $it_nav_active = 'dynamic_ingestion';
                             }
                         });
                 });
+        }
+
+        // Render table rows
+        function renderExplorerTable(results, params) {
+            const thead = document.getElementById('explorer-thead');
+            const tbody = document.getElementById('explorer-tbody');
+
+            // Build Header
+            let headHtml = '<tr><th class="p-4">Athlete ID</th><th class="p-4">Athlete Name</th>';
+            params.forEach(p => { headHtml += `<th class="p-4">${p.ParameterName}</th>`; });
+            headHtml += '<th class="p-4">Date Recorded</th></tr>';
+            thead.innerHTML = headHtml;
+
+            // Build Body
+            let bodyHtml = '';
+            results.forEach(res => {
+                bodyHtml += `<tr class="hover:bg-slate-50 transition-colors">`;
+                bodyHtml += `<td class="p-4 font-mono text-blue-600">ID-${String(res.AthleteID || res.ResultID).padStart(4, '0')}</td>`;
+                bodyHtml += `<td class="p-4 font-bold text-[#0a192f]">${res.AthleteName}${res.AthleteEmail ? `<br><span class="text-[10px] font-normal text-slate-400">${res.AthleteEmail}</span>` : ''}</td>`;
+
+                params.forEach(p => {
+                    const val = (res.Metrics && res.Metrics[p.ParameterName] !== undefined) ? res.Metrics[p.ParameterName] : '—';
+                    bodyHtml += `<td class="p-4 font-medium text-slate-600">${val}</td>`;
+                });
+
+                bodyHtml += `<td class="p-4 text-slate-400 text-xs">${res.DateRecorded}</td>`;
+                bodyHtml += `</tr>`;
+            });
+            tbody.innerHTML = bodyHtml;
+        }
+
+        // Filter Table by Search
+        function filterExplorerTable() {
+            const query = document.getElementById('explorer-search').value.toLowerCase().trim();
+            if (!window.currentProjectResults) return;
+
+            const filtered = window.currentProjectResults.filter(r => {
+                const nameMatch = r.AthleteName.toLowerCase().includes(query);
+                const idMatch = String(r.AthleteID || '').includes(query) || String(r.ResultID || '').includes(query);
+                return nameMatch || idMatch;
+            });
+
+            renderExplorerTable(filtered, window.currentProjectParams);
+
+            const container = document.getElementById('explorer-table-container');
+            const empty = document.getElementById('explorer-empty');
+            if (filtered.length > 0) {
+                container.classList.remove('hidden');
+                empty.classList.add('hidden');
+            } else {
+                container.classList.add('hidden');
+                empty.classList.remove('hidden');
+            }
         }
     </script>
 </body>
