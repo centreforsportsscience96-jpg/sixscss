@@ -58,8 +58,88 @@ $conn->query("CREATE TABLE IF NOT EXISTS joining_form_submissions (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 )");
 
+$conn->query("CREATE TABLE IF NOT EXISTS registration_form_registry (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(255) NOT NULL,
+  description TEXT NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+)");
+
 $success_msg = '';
 $error_msg = '';
+
+$edit_reg_form_id = isset($_GET['edit_reg_form']) ? (int)$_GET['edit_reg_form'] : 0;
+$edit_reg_form = null;
+if ($edit_reg_form_id > 0) {
+    $est = $conn->prepare("SELECT id, name, description, is_active FROM registration_form_registry WHERE id = ? LIMIT 1");
+    if ($est) {
+        $est->bind_param("i", $edit_reg_form_id);
+        $est->execute();
+        $er = $est->get_result();
+        $edit_reg_form = $er ? $er->fetch_assoc() : null;
+        $est->close();
+    }
+    if (!$edit_reg_form) {
+        $edit_reg_form_id = 0;
+    }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reg_form_create'])) {
+    $nm = trim((string)($_POST['new_reg_form_name'] ?? ''));
+    $ds = trim((string)($_POST['new_reg_form_description'] ?? ''));
+    if ($nm === '') {
+        $error_msg = 'Registration form name is required.';
+    } else {
+        $ins = $conn->prepare("INSERT INTO registration_form_registry (name, description, is_active) VALUES (?, ?, 1)");
+        if ($ins) {
+            $ins->bind_param("ss", $nm, $ds);
+            if ($ins->execute()) {
+                $success_msg = 'Registration form created.';
+            } else {
+                $error_msg = 'Could not create registration form.';
+            }
+            $ins->close();
+        }
+    }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reg_form_update'])) {
+    $rid = (int)($_POST['reg_form_id'] ?? 0);
+    $nm = trim((string)($_POST['reg_form_name'] ?? ''));
+    $ds = trim((string)($_POST['reg_form_description'] ?? ''));
+    $act = isset($_POST['reg_form_active']) ? 1 : 0;
+    if ($rid <= 0 || $nm === '') {
+        $error_msg = 'Invalid registration form update.';
+    } else {
+        $upd = $conn->prepare("UPDATE registration_form_registry SET name = ?, description = ?, is_active = ? WHERE id = ?");
+        if ($upd) {
+            $upd->bind_param("ssii", $nm, $ds, $act, $rid);
+            if ($upd->execute()) {
+                $success_msg = 'Registration form updated.';
+                header('Location: it_joining_form.php');
+                exit;
+            }
+            $error_msg = 'Could not update registration form.';
+            $upd->close();
+        }
+    }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reg_form_delete'])) {
+    $rid = (int)($_POST['reg_form_delete_id'] ?? 0);
+    if ($rid > 0) {
+        $del = $conn->prepare("DELETE FROM registration_form_registry WHERE id = ?");
+        if ($del) {
+            $del->bind_param("i", $rid);
+            if ($del->execute()) {
+                $success_msg = 'Registration form removed.';
+            }
+            $del->close();
+        }
+    }
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_sections'])) {
     $s1 = isset($_POST['section_1_enabled']) ? '1' : '0';
@@ -82,13 +162,14 @@ if ($sr && $sr->num_rows > 0) {
 }
 
 $submissions_list = $conn->query("SELECT id, full_name, joining_date, position_job_title, department, created_at FROM joining_form_submissions ORDER BY created_at DESC");
+$registration_forms_list = $conn->query("SELECT id, name, description, is_active, updated_at FROM registration_form_registry ORDER BY name ASC");
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
-    <title>Joining Form Control - IT Admin | I Lit My Sport</title>
+    <title>Forms Control - IT Admin | I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
@@ -116,8 +197,8 @@ $submissions_list = $conn->query("SELECT id, full_name, joining_date, position_j
                     </svg>
                 </button>
                 <div>
-                    <h1 class="text-2xl font-black text-[#0a192f]">Joining Form Hub</h1>
-                    <p class="text-slate-500 text-sm mt-1">Managed onboarding schemas and candidate submissions.</p>
+                    <h1 class="text-2xl font-black text-[#0a192f]">Forms Hub</h1>
+                    <p class="text-slate-500 text-sm mt-1">Joining gateway calibration, registration form registry, and candidate submissions.</p>
                 </div>
             </div>
             <a href="it_dashboard.php" class="px-5 py-2.5 bg-white/80 hover:bg-white text-slate-600 border border-slate-200 rounded-xl font-bold text-xs shadow-sm transition-all flex items-center gap-2">
@@ -129,6 +210,11 @@ $submissions_list = $conn->query("SELECT id, full_name, joining_date, position_j
             <?php if ($success_msg): ?>
                 <div class="mb-6 p-4 bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 rounded-2xl text-sm font-bold animate-in">
                     <?php echo htmlspecialchars($success_msg); ?>
+                </div>
+            <?php endif; ?>
+            <?php if ($error_msg): ?>
+                <div class="mb-6 p-4 bg-red-500/10 border border-red-500/20 text-red-600 rounded-2xl text-sm font-bold animate-in">
+                    <?php echo htmlspecialchars($error_msg); ?>
                 </div>
             <?php endif; ?>
 
@@ -154,6 +240,86 @@ $submissions_list = $conn->query("SELECT id, full_name, joining_date, position_j
 
                             <button type="submit" class="w-full px-6 py-4 bg-[#0a192f] hover:bg-slate-800 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-slate-200 transition-all active:scale-95">Update Schema</button>
                         </form>
+                    </div>
+
+                    <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl p-8 shadow-xl shadow-slate-200/50 animate-in" style="animation-delay: 0.08s">
+                        <h2 class="text-lg font-black text-[#0a192f] mb-4">Registration form</h2>
+                        <p class="text-slate-500 text-xs font-bold uppercase tracking-widest mb-6 leading-relaxed">Create, edit, or retire named registration form entries (operational registry).</p>
+
+                        <?php if ($edit_reg_form): ?>
+                            <form method="post" class="space-y-4 mb-6 p-4 bg-slate-50 border border-slate-100 rounded-2xl">
+                                <input type="hidden" name="reg_form_update" value="1">
+                                <input type="hidden" name="reg_form_id" value="<?php echo (int)$edit_reg_form['id']; ?>">
+                                <p class="text-[10px] font-black uppercase tracking-widest text-[#005af5]">Editing</p>
+                                <div>
+                                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Name</label>
+                                    <input type="text" name="reg_form_name" required value="<?php echo htmlspecialchars($edit_reg_form['name']); ?>" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-bold text-[#0a192f] focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Description</label>
+                                    <textarea name="reg_form_description" rows="2" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm text-slate-700 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 outline-none resize-y"><?php echo htmlspecialchars((string)($edit_reg_form['description'] ?? '')); ?></textarea>
+                                </div>
+                                <label class="flex items-center justify-between p-3 bg-white border border-slate-100 rounded-xl cursor-pointer">
+                                    <span class="text-xs font-bold text-slate-600">Active</span>
+                                    <input type="checkbox" name="reg_form_active" class="w-5 h-5 rounded-lg border-slate-300 text-blue-600" <?php echo !empty($edit_reg_form['is_active']) ? 'checked' : ''; ?>>
+                                </label>
+                                <div class="flex gap-2">
+                                    <button type="submit" class="flex-1 px-4 py-3 bg-[#0a192f] hover:bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest">Save</button>
+                                    <a href="it_joining_form.php" class="px-4 py-3 bg-white border border-slate-200 text-slate-600 rounded-xl text-[10px] font-black uppercase tracking-widest text-center hover:bg-slate-50">Cancel</a>
+                                </div>
+                            </form>
+                        <?php else: ?>
+                            <form method="post" class="space-y-4 mb-6">
+                                <input type="hidden" name="reg_form_create" value="1">
+                                <div>
+                                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">New form name</label>
+                                    <input type="text" name="new_reg_form_name" placeholder="e.g. Athlete intake — Q2" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-bold text-[#0a192f] placeholder:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Description <span class="text-slate-300 font-normal normal-case">(optional)</span></label>
+                                    <textarea name="new_reg_form_description" rows="2" placeholder="Internal notes for staff" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm text-slate-700 placeholder:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 outline-none resize-y"></textarea>
+                                </div>
+                                <button type="submit" class="w-full px-6 py-3 bg-[#005af5] hover:bg-blue-700 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-blue-200/50 transition-all active:scale-95">Add registration form</button>
+                            </form>
+                        <?php endif; ?>
+
+                        <div class="border-t border-slate-100 pt-6">
+                            <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Registry</p>
+                            <?php if ($registration_forms_list && $registration_forms_list->num_rows > 0): ?>
+                                <ul class="space-y-3 max-h-64 overflow-y-auto pr-1 custom-scrollbar">
+                                    <?php while ($rf = $registration_forms_list->fetch_assoc()): ?>
+                                        <li class="p-4 bg-slate-50 border border-slate-100 rounded-2xl flex flex-col gap-2">
+                                            <div class="flex items-start justify-between gap-2">
+                                                <div class="min-w-0">
+                                                    <span class="text-sm font-black text-[#0a192f] block truncate"><?php echo htmlspecialchars($rf['name']); ?></span>
+                                                    <?php if (!empty($rf['description'])): ?>
+                                                        <span class="text-xs text-slate-500 mt-1 line-clamp-2"><?php echo htmlspecialchars($rf['description']); ?></span>
+                                                    <?php endif; ?>
+                                                </div>
+                                                <span class="shrink-0 px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-wider <?php echo !empty($rf['is_active']) ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-500'; ?>">
+                                                    <?php echo !empty($rf['is_active']) ? 'Active' : 'Off'; ?>
+                                                </span>
+                                            </div>
+                                            <div class="flex flex-wrap items-center gap-2 pt-1">
+                                                <a href="it_joining_form.php?edit_reg_form=<?php echo (int)$rf['id']; ?>" class="text-[10px] font-black uppercase tracking-widest text-blue-600 hover:text-blue-800">Edit</a>
+                                                <form method="post" class="inline" onsubmit="return confirm('Delete this registration form entry?');">
+                                                    <input type="hidden" name="reg_form_delete" value="1">
+                                                    <input type="hidden" name="reg_form_delete_id" value="<?php echo (int)$rf['id']; ?>">
+                                                    <button type="submit" class="text-[10px] font-black uppercase tracking-widest text-red-500 hover:text-red-700 bg-transparent border-0 cursor-pointer p-0">Delete</button>
+                                                </form>
+                                            </div>
+                                        </li>
+                                    <?php endwhile; ?>
+                                </ul>
+                            <?php else: ?>
+                                <p class="text-sm font-bold text-slate-400 text-center py-6">No registration forms yet. Add one above.</p>
+                            <?php endif; ?>
+                        </div>
+
+                        <div class="mt-6 pt-6 border-t border-slate-100">
+                            <p class="text-xs text-slate-500 leading-relaxed mb-3">Public athlete / visitor registration lives at <strong class="text-[#0a192f]">register.html</strong>.</p>
+                            <a href="register.html" target="_blank" rel="noopener noreferrer" class="inline-block w-full text-center px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-[#0a192f] rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Open registration page &rarr;</a>
+                        </div>
                     </div>
 
                     <div class="bg-blue-600 rounded-3xl p-8 text-white shadow-xl shadow-blue-200/50 animate-in" style="animation-delay: 0.1s">
