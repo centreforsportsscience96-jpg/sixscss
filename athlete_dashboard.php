@@ -9,7 +9,7 @@ if (!isset($_SESSION['is_logged_in']) || !in_array($session_role, ['Athlete', 'V
 
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $page = $_GET['page'] ?? 'profile';
-if (!in_array($page, ['profile', 'appointments', 'reports'], true)) {
+if (!in_array($page, ['profile', 'appointments', 'scheduler', 'reports'], true)) {
     $page = 'profile';
 }
 
@@ -139,6 +139,7 @@ if ($profile_data) {
     <meta name="apple-mobile-web-app-title" content="CSS Platform">
     <title>Athlete Dashboard - I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
         ::-webkit-scrollbar { height: 6px; width: 6px; }
@@ -175,6 +176,7 @@ if ($profile_data) {
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <a href="athlete_dashboard.php?page=profile" class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'profile' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">👤 My Profile</a>
             <a href="athlete_dashboard.php?page=appointments" class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'appointments' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">📅 Appointments</a>
+            <a href="athlete_dashboard.php?page=scheduler" class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'scheduler' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">🗓️ Scheduler</a>
             <a href="athlete_dashboard.php?page=reports" class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'reports' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">📋 Reports</a>
         </nav>
         <div class="p-4 border-t border-white/50">
@@ -191,7 +193,7 @@ if ($profile_data) {
             </button>
             <div class="flex items-center justify-between flex-1">
             <div>
-                <h1 class="text-2xl font-bold text-[#0a192f]"><?php echo $page === 'profile' ? 'My Profile' : ($page === 'appointments' ? 'Appointments' : 'Reports'); ?></h1>
+                <h1 class="text-2xl font-bold text-[#0a192f]"><?php echo $page === 'profile' ? 'My Profile' : ($page === 'appointments' ? 'Appointments' : ($page === 'scheduler' ? 'Scheduler' : 'Reports')); ?></h1>
                 <p class="text-slate-500 text-sm mt-1"><?php echo htmlspecialchars($display_name); ?></p>
             </div>
         </div>
@@ -468,6 +470,76 @@ if ($profile_data) {
                             <h2 class="text-xl font-bold text-[#0a192f] mb-2">Appointments</h2>
                             <p class="text-slate-500">You have not been referred to a department yet. Please complete counselling with your specialist first; then you can book an appointment here.</p>
                         </div>
+                    <?php endif; ?>
+                </div>
+            <?php elseif ($page === 'scheduler'): ?>
+                <?php $reg_id = $profile_data ? (int)($profile_data['id'] ?? 0) : 0; ?>
+                <div class="max-w-6xl mx-auto">
+                    <?php if ($reg_id <= 0): ?>
+                        <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-12 text-center">
+                            <div class="w-20 h-20 rounded-full bg-[#005af5]/10 flex items-center justify-center text-4xl mx-auto mb-4">🗓️</div>
+                            <h2 class="text-xl font-bold text-[#0a192f] mb-2">Scheduler</h2>
+                            <p class="text-slate-500">Your scheduler will appear once your registration is linked to this login.</p>
+                        </div>
+                    <?php else: ?>
+                        <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                            <div class="p-6 border-b border-white/50">
+                                <h2 class="text-xl font-bold text-[#0a192f]">My Scheduler</h2>
+                                <p class="text-slate-500 text-sm mt-1">View your counselling sessions and specialist appointments. This view is read-only.</p>
+                                <div class="mt-4 flex flex-wrap gap-3 text-xs text-slate-600">
+                                    <span class="inline-flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-blue-600"></span> Appointment</span>
+                                    <span class="inline-flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-emerald-600"></span> Allotted session</span>
+                                    <span class="inline-flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-amber-500"></span> Counselling</span>
+                                </div>
+                            </div>
+                            <div class="p-6">
+                                <div id="athleteSchedulerCalendar" class="bg-white rounded-xl border border-slate-200 shadow-sm min-h-[680px]"></div>
+                                <p id="athleteSchedulerError" class="hidden mt-3 text-sm text-red-500"></p>
+                            </div>
+                        </div>
+                        <script>
+                        (function() {
+                            var calendarEl = document.getElementById('athleteSchedulerCalendar');
+                            var errorEl = document.getElementById('athleteSchedulerError');
+                            if (!calendarEl || typeof FullCalendar === 'undefined') return;
+                            var calendar = new FullCalendar.Calendar(calendarEl, {
+                                initialView: 'timeGridWeek',
+                                height: 'auto',
+                                nowIndicator: true,
+                                slotMinTime: '06:00:00',
+                                slotMaxTime: '22:00:00',
+                                expandRows: true,
+                                headerToolbar: { left: 'prev,next today', center: 'title', right: 'timeGridWeek,timeGridDay,dayGridMonth' },
+                                buttonText: { today: 'today', week: 'week', day: 'day', month: 'month' },
+                                events: function(fetchInfo, success, failure) {
+                                    fetch('fetch_athlete_scheduler_events.php?start=' + encodeURIComponent(fetchInfo.startStr) + '&end=' + encodeURIComponent(fetchInfo.endStr), { credentials: 'same-origin' })
+                                        .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+                                        .then(function(data) {
+                                            if (errorEl) errorEl.classList.add('hidden');
+                                            success(Array.isArray(data) ? data : []);
+                                        })
+                                        .catch(function() {
+                                            if (errorEl) {
+                                                errorEl.textContent = 'Could not load scheduler events right now.';
+                                                errorEl.classList.remove('hidden');
+                                            }
+                                            failure();
+                                        });
+                                },
+                                eventClick: function(info) {
+                                    var ep = info.event.extendedProps || {};
+                                    var details = [];
+                                    if (ep.type) details.push('Type: ' + ep.type);
+                                    if (ep.departmentName) details.push('Department: ' + ep.departmentName);
+                                    if (ep.specialistName) details.push('Specialist: ' + ep.specialistName);
+                                    if (ep.counsellorName) details.push('Counsellor: ' + ep.counsellorName);
+                                    if (ep.status) details.push('Status: ' + ep.status);
+                                    alert((info.event.title || 'Session') + (details.length ? '\n\n' + details.join('\n') : ''));
+                                }
+                            });
+                            calendar.render();
+                        })();
+                        </script>
                     <?php endif; ?>
                 </div>
             <?php else: ?>
