@@ -173,7 +173,7 @@ if (!$cc_col || $cc_col->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN counselling_completed TINYINT(1) NOT NULL DEFAULT 0");
 }
 
-// --- Tab 3: Counsellor — users assigned to this staff for counselling (not yet marked complete)
+// --- Tab 3: Counsellor — users assigned to this staff for counselling (show both pending and completed)
 $counsellor_list = [];
 if ($has_counsellor_col && $staff_id !== null) {
     $counsellor_res = $conn->query("
@@ -181,7 +181,6 @@ if ($has_counsellor_col && $staff_id !== null) {
         FROM registrations r 
         LEFT JOIN staff s ON r.counsellor_staff_id = s.staff_id 
         WHERE r.counsellor_staff_id = " . $staff_id . " 
-        AND (r.counselling_completed IS NULL OR r.counselling_completed = 0)
         ORDER BY r.reg_date DESC
     ");
     if ($counsellor_res && $counsellor_res->num_rows > 0) {
@@ -614,7 +613,14 @@ $conn->close();
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                     <div class="p-6 border-b border-white/50">
                         <h2 class="text-lg font-bold text-[#0a192f]">Assigned for Counselling</h2>
-                        <p class="text-slate-500 text-sm mt-1">Cases assigned to you from the Front Desk (counsellor_staff_id). If an athlete was just assigned to you, refresh this page to see them.</p>
+                        <p class="text-slate-500 text-sm mt-1">Cases assigned to you from the Front Desk (counsellor_staff_id). This list includes both pending and completed sessions.</p>
+                        <div class="mt-4">
+                            <input
+                                type="text"
+                                id="counsellor-search"
+                                placeholder="Search by name, category, contact, or status..."
+                                class="w-full md:w-96 bg-slate-50 border border-slate-300 text-[#0a192f] placeholder:text-slate-400 px-3 py-2 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5]">
+                        </div>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
@@ -634,15 +640,15 @@ $conn->close();
                                         $cat = ucwords(str_replace('_', ' ', trim($row['category'] ?? '')));
                                         $c_status = $row['counselling_status'] ?? '';
                                         $is_done = ($c_status === 'completed');
-                                        echo "<tr class='hover:bg-white/80 transition'>";
-                                        echo "<td class='p-4 font-medium text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</td>";
-                                        echo "<td class='p-4 text-slate-500'>" . htmlspecialchars($cat) . "</td>";
-                                        echo "<td class='p-4 text-slate-500'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
+                                        echo "<tr class='hover:bg-white/80 transition counsellor-row'>";
+                                        echo "<td class='p-4 font-medium text-[#0a192f] counsellor-name'>" . htmlspecialchars($row['full_name']) . "</td>";
+                                        echo "<td class='p-4 text-slate-500 counsellor-category'>" . htmlspecialchars($cat) . "</td>";
+                                        echo "<td class='p-4 text-slate-500 counsellor-contact'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
                                         echo "<td class='p-4'>";
                                         if ($is_done) {
-                                            echo "<span class='text-green-400 font-medium'>Completed</span>";
+                                            echo "<span class='text-green-400 font-medium counsellor-status'>Completed</span>";
                                         } else {
-                                            echo "<span class='text-[#005af5]'>Pending</span>";
+                                            echo "<span class='text-[#005af5] counsellor-status'>Pending</span>";
                                         }
                                         echo "</td>";
                                         echo "<td class='p-4 text-right'>";
@@ -1098,6 +1104,21 @@ $conn->close();
             });
         }
 
+        var counsellorSearch = document.getElementById('counsellor-search');
+        if (counsellorSearch) {
+            counsellorSearch.addEventListener('input', function() {
+                var q = (this.value || '').toLowerCase().trim();
+                document.querySelectorAll('.counsellor-row').forEach(function(row) {
+                    var name = (row.querySelector('.counsellor-name') || {}).textContent || '';
+                    var cat = (row.querySelector('.counsellor-category') || {}).textContent || '';
+                    var contact = (row.querySelector('.counsellor-contact') || {}).textContent || '';
+                    var status = (row.querySelector('.counsellor-status') || {}).textContent || '';
+                    var hay = (name + ' ' + cat + ' ' + contact + ' ' + status).toLowerCase();
+                    row.style.display = hay.indexOf(q) !== -1 ? '' : 'none';
+                });
+            });
+        }
+
         var counselMarkCompletedBtn = document.getElementById('counselMarkCompletedBtn');
         if (counselMarkCompletedBtn) {
             counselMarkCompletedBtn.addEventListener('click', function() {
@@ -1112,7 +1133,7 @@ $conn->close();
                         if (data.ok) {
                             alert(data.message || 'Session marked as Completed.');
                             closeCounselModal();
-                            window.location.reload();
+                            window.location.href = 'specialist_dashboard.php#counsellor';
                         } else {
                             alert(data.message || 'Could not mark as completed.');
                         }
