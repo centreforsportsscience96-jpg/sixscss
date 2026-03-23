@@ -74,6 +74,9 @@ $it_nav_active = 'dynamic_ingestion';
                 <button onclick="switchTab('entry')" id="btn-entry"
                     class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-white text-slate-500 border border-slate-200 hover:bg-slate-50">Data
                     Entry</button>
+                <button onclick="switchTab('explorer')" id="btn-explorer"
+                    class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-white text-slate-500 border border-slate-200 hover:bg-slate-50">Data
+                    Explorer</button>
             </div>
         </header>
 
@@ -177,6 +180,38 @@ $it_nav_active = 'dynamic_ingestion';
                 </div>
             </div>
 
+            <!-- Data Explorer Tab -->
+            <div id="tab-explorer" class="tab-content">
+                <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-8">
+                    <h2 class="text-xl font-bold mb-4">🔍 Project Data Explorer</h2>
+                    <p class="text-slate-500 text-sm mb-6">Select a project to view all ingested and recorded data.</p>
+
+                    <div class="mb-8 max-w-md">
+                        <label class="block text-sm font-semibold text-slate-700 mb-1">Select Project</label>
+                        <select id="explorer-project-select" onchange="loadProjectData()"
+                            class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                            <option value="">-- Choose a Project --</option>
+                        </select>
+                    </div>
+
+                    <div id="explorer-table-container"
+                        class="overflow-x-auto border border-slate-100 rounded-xl hidden">
+                        <table class="w-full text-left border-collapse text-sm">
+                            <thead id="explorer-thead"
+                                class="bg-slate-50 text-slate-600 uppercase tracking-wider text-[10px] font-black">
+                                <!-- Headers will be dynamic -->
+                            </thead>
+                            <tbody id="explorer-tbody" class="divide-y divide-slate-100">
+                                <!-- Data will be loaded here -->
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="explorer-empty" class="text-center py-20 text-slate-400 hidden">
+                        <p>No results found for this project.</p>
+                    </div>
+                </div>
+            </div>
+
         </div>
     </main>
 
@@ -198,6 +233,27 @@ $it_nav_active = 'dynamic_ingestion';
                 loadProjects();
                 loadAthletes();
             }
+            if (tab === 'explorer') {
+                loadExplorerProjects();
+            }
+        }
+
+        // Load Projects for Explorer
+        function loadExplorerProjects() {
+            fetch('api_dynamic_handler.php?action=get_projects')
+                .then(r => r.json())
+                .then(data => {
+                    const sel = document.getElementById('explorer-project-select');
+                    sel.innerHTML = '<option value="">-- Choose a Project --</option>';
+                    if (data.ok) {
+                        data.projects.forEach(p => {
+                            const opt = document.createElement('option');
+                            opt.value = p.ProjectID;
+                            opt.textContent = p.ProjectName;
+                            sel.appendChild(opt);
+                        });
+                    }
+                });
         }
 
         // CSV Upload
@@ -385,6 +441,62 @@ $it_nav_active = 'dynamic_ingestion';
                     } else {
                         alert(data.message);
                     }
+                });
+        }
+
+        // Load Project Data for Explorer
+        function loadProjectData() {
+            const projectId = document.getElementById('explorer-project-select').value;
+            const container = document.getElementById('explorer-table-container');
+            const empty = document.getElementById('explorer-empty');
+            const thead = document.getElementById('explorer-thead');
+            const tbody = document.getElementById('explorer-tbody');
+
+            if (!projectId) {
+                container.classList.add('hidden');
+                empty.classList.add('hidden');
+                return;
+            }
+
+            // 1. Get Parameters first to build headers
+            fetch(`api_dynamic_handler.php?action=get_project_params&projectId=${projectId}`)
+                .then(r => r.json())
+                .then(paramData => {
+                    if (!paramData.ok) return;
+                    const params = paramData.parameters;
+
+                    // 2. Get Results
+                    fetch(`api_dynamic_handler.php?action=get_project_results&projectId=${projectId}`)
+                        .then(r => r.json())
+                        .then(data => {
+                            if (data.ok && data.results.length > 0) {
+                                // Build Header
+                                let headHtml = '<tr><th class="p-4">Athlete Name</th>';
+                                params.forEach(p => { headHtml += `<th class="p-4">${p.ParameterName}</th>`; });
+                                headHtml += '<th class="p-4">Date Recorded</th></tr>';
+                                thead.innerHTML = headHtml;
+
+                                // Build Body
+                                let bodyHtml = '';
+                                data.results.forEach(res => {
+                                    bodyHtml += `<tr class="hover:bg-slate-50 transition-colors">`;
+                                    bodyHtml += `<td class="p-4 font-bold text-[#0a192f]">${res.AthleteName}${res.AthleteEmail ? `<br><span class="text-[10px] font-normal text-slate-400">${res.AthleteEmail}</span>` : ''}</td>`;
+                                    params.forEach(p => {
+                                        const val = res.Metrics[p.ParameterName] !== undefined ? res.Metrics[p.ParameterName] : '—';
+                                        bodyHtml += `<td class="p-4 font-medium text-slate-600">${val}</td>`;
+                                    });
+                                    bodyHtml += `<td class="p-4 text-slate-400 text-xs">${res.DateRecorded}</td>`;
+                                    bodyHtml += `</tr>`;
+                                });
+                                tbody.innerHTML = bodyHtml;
+
+                                container.classList.remove('hidden');
+                                empty.classList.add('hidden');
+                            } else {
+                                container.classList.add('hidden');
+                                empty.classList.remove('hidden');
+                            }
+                        });
                 });
         }
     </script>

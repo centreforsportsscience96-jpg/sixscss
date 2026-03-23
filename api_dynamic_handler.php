@@ -229,5 +229,32 @@ if ($action === 'save_manual_result') {
     exit;
 }
 
+if ($action === 'get_project_results') {
+    $projectId = (int) ($_GET['projectId'] ?? 0);
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Valid Project ID required']);
+        exit;
+    }
+
+    $stmt = $conn->prepare("
+        SELECT tr.ResultID, a.AthleteName, a.AthleteEmail, tr.Metrics, tr.DateRecorded 
+        FROM Test_Results tr
+        JOIN Athletes a ON tr.AthleteID = a.AthleteID
+        WHERE tr.ProjectID = ?
+        ORDER BY tr.DateRecorded DESC
+    ");
+    $stmt->bind_param("i", $projectId);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $list = [];
+    while ($row = $res->fetch_assoc()) {
+        $row['Metrics'] = json_decode($row['Metrics'], true);
+        $list[] = $row;
+    }
+    $stmt->close();
+    echo json_encode(['ok' => true, 'results' => $list]);
+    exit;
+}
+
 // Default error
 echo json_encode(['ok' => false, 'message' => 'Unknown action']);
