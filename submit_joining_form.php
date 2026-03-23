@@ -20,6 +20,13 @@ if ($chk && $chk->num_rows === 0) {
     $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN joining_date DATE NULL AFTER id");
 }
 
+// IT onboarding timestamp (set when credentials email is sent from info@)
+$ob = $conn->query("SHOW COLUMNS FROM joining_form_submissions LIKE 'onboarded_at'");
+if ($ob && $ob->num_rows === 0) {
+    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN onboarded_at DATETIME NULL DEFAULT NULL");
+    $conn->query("UPDATE joining_form_submissions SET onboarded_at = COALESCE(created_at, NOW()) WHERE onboarded_at IS NULL");
+}
+
 $full_name = trim($_POST['full_name'] ?? '');
 if ($full_name === '') {
     header('Location: joining_information_form.php?error=name');
@@ -110,6 +117,15 @@ $stmt->bind_param("sssssssssssssssssssssssssssss",
 
 if ($stmt->execute()) {
     $stmt->close();
+    $row_for_email = [
+        'joining_date' => $joining_date,
+        'full_name' => $full_name,
+        'email' => $email,
+        'position_job_title' => $position_job_title,
+        'department' => $department,
+    ];
+    require_once __DIR__ . '/includes/send_ilitmysport_mail.php';
+    send_joining_form_submission_confirmation_email($row_for_email);
     $conn->close();
     header('Location: joining_information_form.php?success=1');
     exit;
