@@ -57,6 +57,11 @@ $conn->query("CREATE TABLE IF NOT EXISTS joining_form_submissions (
   hr_signature_date DATE NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 )");
+$obcol = $conn->query("SHOW COLUMNS FROM joining_form_submissions LIKE 'onboarded_at'");
+if ($obcol && $obcol->num_rows === 0) {
+    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN onboarded_at DATETIME NULL DEFAULT NULL");
+    $conn->query("UPDATE joining_form_submissions SET onboarded_at = COALESCE(created_at, NOW()) WHERE onboarded_at IS NULL");
+}
 
 $conn->query("CREATE TABLE IF NOT EXISTS registration_form_registry (
   id INT AUTO_INCREMENT PRIMARY KEY,
@@ -161,7 +166,7 @@ if ($sr && $sr->num_rows > 0) {
     }
 }
 
-$submissions_list = $conn->query("SELECT id, full_name, joining_date, position_job_title, department, created_at FROM joining_form_submissions ORDER BY created_at DESC");
+$submissions_list = $conn->query("SELECT id, full_name, joining_date, position_job_title, department, created_at, onboarded_at FROM joining_form_submissions ORDER BY created_at DESC");
 $registration_forms_list = $conn->query("SELECT id, name, description, is_active, updated_at FROM registration_form_registry ORDER BY name ASC");
 ?>
 <!DOCTYPE html>
@@ -326,7 +331,7 @@ $registration_forms_list = $conn->query("SELECT id, name, description, is_active
                         <div class="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center text-xl mb-4">🔗</div>
                         <h3 class="font-black text-sm uppercase tracking-widest mb-2">Public Gateway</h3>
                         <p class="text-xs text-blue-100 leading-relaxed mb-6 font-bold">Candidates can access the self-service joining form via the public portal link.</p>
-                        <a href="joining_form.html" target="_blank" class="inline-block px-5 py-2.5 bg-white text-blue-600 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all hover:bg-blue-50">View Gateway &rarr;</a>
+                        <a href="joining_information_form.php" target="_blank" class="inline-block px-5 py-2.5 bg-white text-blue-600 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all hover:bg-blue-50">View Gateway &rarr;</a>
                     </div>
                 </div>
 
@@ -369,7 +374,18 @@ $registration_forms_list = $conn->query("SELECT id, name, description, is_active
                                                 </div>
                                             </td>
                                             <td class="p-5 text-right">
-                                                <a href="joining_form_view_print.php?id=<?php echo $row['id']; ?>" target="_blank" class="px-4 py-2 bg-white hover:bg-blue-50 text-blue-600 border border-slate-200 hover:border-blue-100 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-sm">Audit View</a>
+                                                <div class="flex flex-col items-end gap-2">
+                                                    <?php if (!empty($row['onboarded_at'])): ?>
+                                                        <span class="inline-flex px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest bg-emerald-100 text-emerald-800 border border-emerald-200">Onboarded</span>
+                                                    <?php else: ?>
+                                                        <button type="button" class="onboard-open-btn px-4 py-2 bg-[#0a192f] hover:bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-sm"
+                                                            data-onboard-id="<?php echo (int)$row['id']; ?>"
+                                                            data-candidate-name="<?php echo htmlspecialchars($row['full_name'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                                                            Onboard
+                                                        </button>
+                                                    <?php endif; ?>
+                                                    <a href="it_joining_form_view.php?id=<?php echo (int)$row['id']; ?>" target="_blank" class="px-4 py-2 bg-white hover:bg-blue-50 text-blue-600 border border-slate-200 hover:border-blue-100 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-sm">Audit View</a>
+                                                </div>
                                             </td>
                                         </tr>
                                     <?php endwhile; ?>
@@ -390,6 +406,116 @@ $registration_forms_list = $conn->query("SELECT id, name, description, is_active
             </div>
         </div>
     </main>
+
+    <!-- Onboard candidate: send credentials email (info@) -->
+    <div id="onboard-modal" class="fixed inset-0 z-[60] hidden" aria-hidden="true">
+        <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" data-onboard-dismiss></div>
+        <div class="absolute inset-0 flex items-center justify-center p-4 pointer-events-none">
+            <div class="pointer-events-auto w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden animate-in">
+                <div class="p-6 border-b border-slate-100 bg-slate-50/80">
+                    <h3 class="text-lg font-black text-[#0a192f]">Onboard candidate</h3>
+                    <p id="onboard-modal-subtitle" class="text-xs text-slate-500 mt-1 font-semibold"></p>
+                    <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-2">Credentials email is sent from info@ilitmysport.com</p>
+                </div>
+                <form id="onboard-form" class="p-6 space-y-4">
+                    <input type="hidden" name="id" id="onboard_submission_id" value="">
+                    <div>
+                        <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Username</label>
+                        <input type="text" name="username" id="onboard_username" required autocomplete="username" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-bold text-[#0a192f] focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Password</label>
+                        <input type="password" name="password" id="onboard_password" required autocomplete="new-password" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-bold text-[#0a192f] focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Role</label>
+                        <select name="role" id="onboard_role" required class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-bold text-[#0a192f] focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 outline-none bg-white"
+                            title="Must match a role on the login page (Admin/Frontdesk covers Admin, Staff, Frontdesk, Department Head)">
+                            <option value="Staff">Staff → Admin/Frontdesk login</option>
+                            <option value="IT Support">IT Support</option>
+                            <option value="Admin">Admin</option>
+                            <option value="Specialist">Specialist</option>
+                            <option value="Frontdesk">Frontdesk → Admin/Frontdesk login</option>
+                            <option value="Department Head">Department Head → Admin/Frontdesk login</option>
+                            <option value="Athlete">Athlete</option>
+                            <option value="Visitor">Visitor</option>
+                        </select>
+                    </div>
+                    <p id="onboard-form-error" class="text-sm font-bold text-red-600 hidden"></p>
+                    <div class="flex gap-2 pt-2">
+                        <button type="submit" id="onboard-send-btn" class="flex-1 px-4 py-3 bg-[#005af5] hover:bg-blue-700 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Send</button>
+                        <button type="button" class="px-4 py-3 bg-white border border-slate-200 text-slate-600 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-50" data-onboard-dismiss>Cancel</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (function () {
+        var modal = document.getElementById('onboard-modal');
+        var form = document.getElementById('onboard-form');
+        var subtitle = document.getElementById('onboard-modal-subtitle');
+        var sid = document.getElementById('onboard_submission_id');
+        var errEl = document.getElementById('onboard-form-error');
+        var sendBtn = document.getElementById('onboard-send-btn');
+
+        function openModal(id, name) {
+            form.reset();
+            sid.value = String(id);
+            subtitle.textContent = name ? name : 'Submission #' + id;
+            errEl.classList.add('hidden');
+            errEl.textContent = '';
+            modal.classList.remove('hidden');
+            document.body.classList.add('overflow-hidden');
+        }
+
+        function closeModal() {
+            modal.classList.add('hidden');
+            document.body.classList.remove('overflow-hidden');
+        }
+
+        document.querySelectorAll('.onboard-open-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                openModal(parseInt(btn.getAttribute('data-onboard-id'), 10), btn.getAttribute('data-candidate-name') || '');
+            });
+        });
+
+        var dismissers = modal.querySelectorAll('[data-onboard-dismiss]');
+        dismissers.forEach(function (el) { el.addEventListener('click', closeModal); });
+
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            errEl.classList.add('hidden');
+            errEl.textContent = '';
+            var fd = new FormData(form);
+            sendBtn.disabled = true;
+            fetch('api_send_staff_credentials_email.php', {
+                method: 'POST',
+                credentials: 'same-origin',
+                body: fd
+            })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    sendBtn.disabled = false;
+                    if (data.ok) {
+                        if (data.warning && data.message) {
+                            window.alert(data.message);
+                        }
+                        window.location.reload();
+                        return;
+                    }
+                    errEl.textContent = data.error || 'Could not send email.';
+                    errEl.classList.remove('hidden');
+                })
+                .catch(function () {
+                    sendBtn.disabled = false;
+                    errEl.textContent = 'Network error. Please try again.';
+                    errEl.classList.remove('hidden');
+                });
+        });
+    })();
+    </script>
 </body>
 </html>
 <?php $conn->close(); ?>

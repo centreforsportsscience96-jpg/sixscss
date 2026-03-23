@@ -402,4 +402,54 @@ function build_internship_certificate_email_body($full_name, $college) {
 </body>
 </html>';
 }
+
+/**
+ * Build subject + HTML for "Joining Information Form received" — sent from registrations@ilitmysport.com
+ * $row: joining_date, full_name, email, position_job_title, department (from joining_form_submissions or equivalent).
+ *
+ * @return array{subject: string, body_html: string}
+ */
+function build_joining_form_confirmation_email($row) {
+    $employee_name = trim($row['full_name'] ?? '') !== '' ? $row['full_name'] : 'Team Member';
+    $position = trim($row['position_job_title'] ?? '') !== '' ? $row['position_job_title'] : '—';
+    $department = trim($row['department'] ?? '') !== '' ? $row['department'] : '—';
+    $joining_date = $row['joining_date'] ?? '';
+    if ($joining_date !== '' && $joining_date !== null && $joining_date !== '0000-00-00') {
+        $ts = strtotime((string)$joining_date);
+        $joining_date_display = $ts ? date('F j, Y', $ts) : $joining_date;
+    } else {
+        $joining_date_display = '—';
+    }
+
+    $subject = 'Welcome to CSS! Joining Form Received 🎉';
+
+    $body_html = '<p>Dear ' . htmlspecialchars($employee_name) . ',</p>'
+        . '<p>Welcome to the Team! We have successfully received your Joining Information Form. Thank you for completing your onboarding paperwork promptly.</p>'
+        . '<p><strong>YOUR ROLE SUMMARY:</strong></p>'
+        . '<ul>'
+        . '<li><strong>Position:</strong> ' . htmlspecialchars($position) . '</li>'
+        . '<li><strong>Department:</strong> ' . htmlspecialchars($department) . '</li>'
+        . '<li><strong>Joining Date:</strong> ' . htmlspecialchars($joining_date_display) . '</li>'
+        . '</ul>'
+        . '<p><strong>WHAT HAPPENS NEXT?</strong> Our IT Team is currently reviewing your submitted details.<br>'
+        . 'If everything is in order, you will receive further instructions regarding your username and password to access your respective dashboards.</p>'
+        . '<p>We are thrilled to have you join the CSS family and look forward to working with you!</p>'
+        . '<p>Best Regards,<br><strong>IT Department</strong><br>Sports Science Engine</p>'
+        . '<hr style="border:none;border-top:1px solid #ccc;margin:1.5em 0">'
+        . '<p style="font-size:11px;color:#666">© ' . date('Y') . ' Sports Science Engine. All rights reserved.<br>Gate No 8, Sree Kanteerava Stadium, Bengaluru.<br>This is an automated confirmation. Please do not reply directly to this email.</p>';
+
+    return ['subject' => $subject, 'body_html' => $body_html];
+}
+
+/**
+ * Send joining-form receipt email (registrations@ only). Returns false if no valid email.
+ */
+function send_joining_form_submission_confirmation_email($row) {
+    $to_email = trim($row['email'] ?? '');
+    if ($to_email === '' || !filter_var($to_email, FILTER_VALIDATE_EMAIL)) {
+        return false;
+    }
+    $parts = build_joining_form_confirmation_email($row);
+    return send_ilitmysport_mail($to_email, $parts['subject'], $parts['body_html'], 'registrations', []);
+}
 ?>

@@ -157,14 +157,15 @@ $conn->close();
                                         </span>
                                     </td>
                                     <td class="p-5 text-center">
-                                        <?php 
-                                            $stStyle = "bg-slate-50 text-slate-400 border-slate-100";
-                                            if ($today === 'present') $stStyle = "bg-emerald-50 text-emerald-600 border-emerald-100 font-black";
-                                            if ($today === 'leave') $stStyle = "bg-amber-50 text-amber-600 border-amber-100 font-black";
-                                        ?>
-                                        <span class="px-3 py-1 <?php echo $stStyle; ?> rounded-lg text-[9px] font-black uppercase tracking-widest border">
-                                            <?php echo strtoupper($today); ?>
-                                        </span>
+                                        <select
+                                            class="it-daily-status w-full max-w-[11rem] mx-auto px-2 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest border border-slate-200 bg-white text-[#0a192f] shadow-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 outline-none cursor-pointer"
+                                            data-rid="<?php echo $rid; ?>"
+                                            title="Set attendance for <?php echo htmlspecialchars($selected_date); ?>"
+                                            aria-label="Daily attendance for <?php echo htmlspecialchars($intern['full_name']); ?>">
+                                            <option value="absent" <?php echo $today === 'absent' ? 'selected' : ''; ?>>Absent</option>
+                                            <option value="present" <?php echo $today === 'present' ? 'selected' : ''; ?>>Present</option>
+                                            <option value="leave" <?php echo $today === 'leave' ? 'selected' : ''; ?>>Leave</option>
+                                        </select>
                                     </td>
                                     <td class="p-5 text-center">
                                         <div class="flex flex-col items-center gap-1.5">
@@ -189,6 +190,7 @@ $conn->close();
     </main>
 
     <script>
+    var IT_INTERN_ATTENDANCE_DATE = <?php echo json_encode($selected_date); ?>;
     document.addEventListener('DOMContentLoaded', function() {
         var dateInp = document.getElementById('attendance-date');
         var searchInp = document.getElementById('intern-search');
@@ -217,6 +219,42 @@ $conn->close();
                 });
             });
         }
+
+        document.querySelectorAll('.it-daily-status').forEach(function(sel) {
+            sel.addEventListener('change', function() {
+                var rid = this.getAttribute('data-rid');
+                var status = this.value;
+                var prev = this.getAttribute('data-prev') || '';
+                var el = this;
+                sel.disabled = true;
+                var fd = new FormData();
+                fd.append('registration_id', rid);
+                fd.append('attendance_date', IT_INTERN_ATTENDANCE_DATE);
+                fd.append('status', status);
+                fetch('api_it_intern_daily_status.php', { method: 'POST', credentials: 'same-origin', body: fd })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        sel.disabled = false;
+                        if (data.ok) {
+                            el.setAttribute('data-prev', status);
+                            window.location.reload();
+                            return;
+                        }
+                        alert(data.error || 'Could not save attendance.');
+                        if (prev) {
+                            el.value = prev;
+                        } else {
+                            window.location.reload();
+                        }
+                    })
+                    .catch(function() {
+                        sel.disabled = false;
+                        alert('Network error. Please try again.');
+                        window.location.reload();
+                    });
+            });
+            sel.setAttribute('data-prev', sel.value);
+        });
     });
     </script>
 </body>
