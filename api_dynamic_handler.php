@@ -65,10 +65,19 @@ if ($action === 'upload_csv') {
 
         // 1. Get or Create Project
         if (empty($projectId)) {
-            $stmt = $conn->prepare("INSERT INTO Projects (ProjectName) VALUES (?)");
+            $stmt = $conn->prepare("SELECT ProjectID FROM Projects WHERE ProjectName = ?");
             $stmt->bind_param("s", $projectName);
             $stmt->execute();
-            $projectId = $conn->insert_id;
+            $res = $stmt->get_result();
+            if ($row = $res->fetch_assoc()) {
+                $projectId = $row['ProjectID'];
+            } else {
+                $istmt = $conn->prepare("INSERT INTO Projects (ProjectName) VALUES (?)");
+                $istmt->bind_param("s", $projectName);
+                $istmt->execute();
+                $projectId = $conn->insert_id;
+                $istmt->close();
+            }
             $stmt->close();
         } else {
             $projectId = (int)$projectId;
@@ -206,7 +215,7 @@ if ($action === 'create_manual_project') {
 }
 
 if ($action === 'get_projects') {
-    $res = $conn->query("SELECT * FROM Projects ORDER BY DateCreated DESC");
+    $res = $conn->query("SELECT MIN(ProjectID) as ProjectID, ProjectName FROM Projects GROUP BY ProjectName ORDER BY MAX(DateCreated) DESC");
     $list = [];
     while ($row = $res->fetch_assoc())
         $list[] = $row;
@@ -217,10 +226,11 @@ if ($action === 'get_projects') {
 if ($action === 'get_project_params') {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     $stmt = $conn->prepare("
-        SELECT pd.ParameterName, pd.DataType, pd.ParameterID 
+        SELECT DISTINCT pd.ParameterName, pd.DataType, pd.ParameterID 
         FROM Project_Parameters pp
         JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID
-        WHERE pp.ProjectID = ?
+        JOIN Projects p ON pp.ProjectID = p.ProjectID
+        WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?)
     ");
     $stmt->bind_param("i", $projectId);
     $stmt->execute();
@@ -287,7 +297,8 @@ if ($action === 'get_project_results') {
             FROM Test_Results tr
             JOIN Athletes a ON tr.AthleteID = a.AthleteID
             LEFT JOIN Project_Files pf ON tr.FileID = pf.FileID
-            WHERE tr.ProjectID = ?
+            JOIN Projects p ON tr.ProjectID = p.ProjectID
+            WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?)
             ORDER BY tr.DateRecorded DESC
         ");
         $stmt->bind_param("i", $projectId);
@@ -298,7 +309,8 @@ if ($action === 'get_project_results') {
             FROM Test_Results tr
             JOIN Athletes a ON tr.AthleteID = a.AthleteID
             LEFT JOIN Project_Files pf ON tr.FileID = pf.FileID
-            WHERE tr.ProjectID = ? AND tr.FileID = ?
+            JOIN Projects p ON tr.ProjectID = p.ProjectID
+            WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?) AND tr.FileID = ?
             ORDER BY tr.DateRecorded DESC
         ");
         $stmt->bind_param("ii", $projectId, $fileId);
@@ -318,7 +330,13 @@ if ($action === 'get_project_results') {
 
 if ($action === 'get_project_files') {
     $projectId = (int) ($_GET['projectId'] ?? 0);
-    $stmt = $conn->prepare("SELECT FileID, FileName, UploadedAt FROM Project_Files WHERE ProjectID = ? ORDER BY UploadedAt DESC");
+    $stmt = $conn->prepare("
+        SELECT pf.FileID, pf.FileName, pf.UploadedAt 
+        FROM Project_Files pf
+        JOIN Projects p ON pf.ProjectID = p.ProjectID
+        WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?)
+        ORDER BY pf.UploadedAt DESC
+    ");
     $stmt->bind_param("i", $projectId);
     $stmt->execute();
     $res = $stmt->get_result();
@@ -338,7 +356,7 @@ if ($action === 'delete_project_data') {
         exit;
     }
 
-    $stmt = $conn->prepare("DELETE FROM Test_Results WHERE ProjectID = ?");
+    $stmt = $conn->prepare("DELETE FROM Test_Results WHERE ProjectID IN (SELECT p2.ProjectID FROM (SELECT ProjectID FROM Projects WHERE ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?)) AS p2)");
     $stmt->bind_param("i", $projectId);
     if ($stmt->execute()) {
         echo json_encode(['ok' => true, 'message' => 'All imported data for this project has been cleared.']);
@@ -356,7 +374,7 @@ if ($action === 'delete_project') {
         exit;
     }
 
-    $stmt = $conn->prepare("DELETE FROM Projects WHERE ProjectID = ?");
+    $stmt = $conn->prepare("DELETE FROM Projects WHERE ProjectName = (SELECT p2.ProjectName FROM (SELECT ProjectName FROM Projects WHERE ProjectID = ?) AS p2)");
     $stmt->bind_param("i", $projectId);
     if ($stmt->execute()) {
         echo json_encode(['ok' => true, 'message' => 'Project and all associated data have been deleted.']);

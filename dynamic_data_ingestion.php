@@ -94,13 +94,18 @@ $it_nav_active = 'dynamic_ingestion';
 
                     <form id="csv-upload-form" class="space-y-4">
                         <input type="hidden" name="action" value="upload_csv">
-                        <div>
-                            <label class="block text-sm font-semibold text-slate-700 mb-1">Project Selection</label>
-                            <select name="project_id" id="importer-project-select" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none mb-3 transition-colors duration-200">
-                                <option value="">-- Create New Project --</option>
-                            </select>
-                            <input type="text" name="project_name" id="importer-project-name" placeholder="Or enter new project name..."
-                                class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Select Existing Project</label>
+                                <select name="project_id" id="importer-project-select" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
+                                    <option value="">-- Or Create New --</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Create New Project</label>
+                                <input type="text" name="project_name" id="importer-project-name" placeholder="Enter new project name..."
+                                    class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
+                            </div>
                         </div>
                         <div>
                             <label class="block text-sm font-semibold text-slate-700 mb-1">Select CSV File</label>
@@ -665,7 +670,7 @@ $it_nav_active = 'dynamic_ingestion';
             const tbody = document.getElementById('explorer-tbody');
 
             // Build Header
-            let headHtml = '<tr><th class="p-4">Athlete ID</th><th class="p-4">Athlete Name</th><th class="p-4 bg-indigo-50/50 text-indigo-700 border-x border-slate-200">File Source</th>';
+            let headHtml = '<tr><th class="p-4">Record ID</th><th class="p-4">Athlete Name</th><th class="p-4 bg-indigo-50/50 text-indigo-700 border-x border-slate-200">File Source</th>';
             params.forEach(p => { headHtml += `<th class="p-4">${p.ParameterName}</th>`; });
             headHtml += '<th class="p-4">Date Recorded</th></tr>';
             thead.innerHTML = headHtml;
@@ -674,7 +679,7 @@ $it_nav_active = 'dynamic_ingestion';
             let bodyHtml = '';
             results.forEach(res => {
                 bodyHtml += `<tr class="hover:bg-slate-50 transition-colors">`;
-                bodyHtml += `<td class="p-4 font-mono text-blue-600">ID-${String(res.AthleteID || res.ResultID).padStart(4, '0')}</td>`;
+                bodyHtml += `<td class="p-4 font-mono text-blue-600">REC-${String(res.ResultID).padStart(5, '0')}</td>`;
                 bodyHtml += `<td class="p-4 font-bold text-[#0a192f]">${res.AthleteName}${res.AthleteEmail ? `<br><span class="text-[10px] font-normal text-slate-400">${res.AthleteEmail}</span>` : ''}</td>`;
                 bodyHtml += `<td class="p-4 text-xs font-semibold text-indigo-600 bg-indigo-50/50 border-x border-slate-100 max-w-[150px] truncate" title="${res.FileName ? res.FileName : 'Manual Entry'}">${res.FileName ? res.FileName : 'Manual Entry'}</td>`;
 
