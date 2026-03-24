@@ -1,7 +1,7 @@
 <?php
 /**
- * Send "Joining Form Success" confirmation email to a person who submitted the joining form.
- * Called from IT Control Joining Form page. Uses from: registrations@ilitmysport.com
+ * Send "Joining Form Success" confirmation email (manual resend from IT).
+ * Uses from: registrations@ilitmysport.com
  */
 require_once __DIR__ . '/includes/session_init.php';
 header('Content-Type: application/json; charset=utf-8');
@@ -46,61 +46,10 @@ if (!$row) {
     exit;
 }
 
-$to_email = trim($row['email'] ?? '');
-if ($to_email === '' || !filter_var($to_email, FILTER_VALIDATE_EMAIL)) {
-    echo json_encode(['ok' => false, 'error' => 'No valid email address for this submission.']);
-    exit;
-}
-
-$employee_name = trim($row['full_name'] ?? '') !== '' ? $row['full_name'] : 'Team Member';
-$position = trim($row['position_job_title'] ?? '') !== '' ? $row['position_job_title'] : '—';
-$department = trim($row['department'] ?? '') !== '' ? $row['department'] : '—';
-$joining_date = $row['joining_date'] ?? '';
-if ($joining_date !== '' && $joining_date !== null && $joining_date !== '0000-00-00') {
-    $ts = strtotime($joining_date);
-    $joining_date_display = $ts ? date('F j, Y', $ts) : $joining_date;
-} else {
-    $joining_date_display = '—';
-}
-
-$subject = 'Welcome to CSS! Joining Form Received 🎉';
-
-$body_plain = "Dear {$employee_name},\n\n"
-    . "Welcome to the Team! We have successfully received your Joining Information Form. Thank you for completing your onboarding paperwork promptly.\n\n"
-    . "YOUR ROLE SUMMARY:\n"
-    . "Position: {$position}\n"
-    . "Department: {$department}\n"
-    . "Joining Date: {$joining_date_display}\n\n"
-    . "WHAT HAPPENS NEXT? Our IT Team is currently reviewing your submitted details.\n"
-    . "If everything is in order, you will receive further instructions regarding your username and password to access your respective dashboards.\n\n"
-    . "We are thrilled to have you join the CSS family and look forward to working with you!\n\n"
-    . "Best Regards,\n"
-    . "IT Department\n"
-    . "Sports Science Engine\n"
-    . "________________________________________\n"
-    . "© 2026 Sports Science Engine. All rights reserved.\n"
-    . "Gate No 8, Sree Kanteerava Stadium, Bengaluru.\n"
-    . "This is an automated confirmation. Please do not reply directly to this email.";
-
-$body_html = '<p>Dear ' . htmlspecialchars($employee_name) . ',</p>'
-    . '<p>Welcome to the Team! We have successfully received your Joining Information Form. Thank you for completing your onboarding paperwork promptly.</p>'
-    . '<p><strong>YOUR ROLE SUMMARY:</strong></p>'
-    . '<ul>'
-    . '<li><strong>Position:</strong> ' . htmlspecialchars($position) . '</li>'
-    . '<li><strong>Department:</strong> ' . htmlspecialchars($department) . '</li>'
-    . '<li><strong>Joining Date:</strong> ' . htmlspecialchars($joining_date_display) . '</li>'
-    . '</ul>'
-    . '<p><strong>WHAT HAPPENS NEXT?</strong> Our IT Team is currently reviewing your submitted details.<br>'
-    . 'If everything is in order, you will receive further instructions regarding your username and password to access your respective dashboards.</p>'
-    . '<p>We are thrilled to have you join the CSS family and look forward to working with you!</p>'
-    . '<p>Best Regards,<br><strong>IT Department</strong><br>Sports Science Engine</p>'
-    . '<hr style="border:none;border-top:1px solid #ccc;margin:1.5em 0">'
-    . '<p style="font-size:11px;color:#666">© 2026 Sports Science Engine. All rights reserved.<br>Gate No 8, Sree Kanteerava Stadium, Bengaluru.<br>This is an automated confirmation. Please do not reply directly to this email.</p>';
-
 require_once __DIR__ . '/includes/send_ilitmysport_mail.php';
 
-if (send_ilitmysport_mail($to_email, $subject, $body_html, 'registrations', [])) {
-    echo json_encode(['ok' => true, 'message' => 'Confirmation email sent to ' . $to_email]);
+if (send_joining_form_submission_confirmation_email($row)) {
+    echo json_encode(['ok' => true, 'message' => 'Confirmation email sent to ' . trim($row['email'] ?? '')]);
 } else {
-    echo json_encode(['ok' => false, 'error' => 'Failed to send email. Please try again or check server configuration.']);
+    echo json_encode(['ok' => false, 'error' => 'No valid email address for this submission, or send failed.']);
 }

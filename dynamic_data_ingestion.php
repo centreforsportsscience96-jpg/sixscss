@@ -1,0 +1,553 @@
+<?php
+require_once __DIR__ . '/includes/session_init.php';
+
+$allowed_role = ($_SESSION['role'] ?? '') === 'Super Admin' || ($_SESSION['role'] ?? '') === 'IT Support';
+if (!isset($_SESSION['is_logged_in']) || !$allowed_role) {
+    header("Location: login.html");
+    exit;
+}
+
+$it_nav_active = 'dynamic_ingestion';
+?>
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dynamic Project & Data Ingestion - IT Control</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"
+        rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        ::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 8px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 8px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+    </style>
+</head>
+
+<body
+    class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+
+    <?php include __DIR__ . '/includes/it_sidebar.php'; ?>
+
+    <main class="flex-1 flex flex-col overflow-hidden">
+        <header class="p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+                <h1 class="text-2xl font-black text-[#0a192f]">Dynamic Ingestion Engine</h1>
+                <p class="text-slate-500 text-sm mt-1">Metadata-driven CSV imports and dynamic entry forms.</p>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="switchTab('importer')" id="btn-importer"
+                    class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-[#0a192f] text-white shadow-lg">CSV
+                    Importer</button>
+                <button onclick="switchTab('setup')" id="btn-setup"
+                    class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-white text-slate-500 border border-slate-200 hover:bg-slate-50">Project
+                    Setup</button>
+                <button onclick="switchTab('entry')" id="btn-entry"
+                    class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-white text-slate-500 border border-slate-200 hover:bg-slate-50">Data
+                    Entry</button>
+                <button onclick="switchTab('explorer')" id="btn-explorer"
+                    class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-white text-slate-500 border border-slate-200 hover:bg-slate-50">Data
+                    Explorer</button>
+            </div>
+        </header>
+
+        <div class="flex-1 overflow-y-auto p-6 space-y-6">
+
+            <!-- Importer Tab -->
+            <div id="tab-importer" class="tab-content active">
+                <div class="max-w-2xl bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-8">
+                    <h2 class="text-xl font-bold mb-4">🚀 CSV Learning Engine</h2>
+                    <p class="text-slate-500 text-sm mb-6">Upload a CSV file. The system will automatically learn new
+                        metrics from the headers and create a new project with all rows.</p>
+
+                    <form id="csv-upload-form" class="space-y-4">
+                        <input type="hidden" name="action" value="upload_csv">
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Project Name</label>
+                            <input type="text" name="project_name" required placeholder="e.g. Summer Testing 2024"
+                                class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Select CSV File</label>
+                            <input type="file" name="csv_file" accept=".csv" required
+                                class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <button type="submit" id="upload-btn"
+                            class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg transition-all">Start
+                            Ingestion</button>
+                    </form>
+                    <div id="upload-status" class="mt-4 text-sm font-medium hidden"></div>
+                </div>
+            </div>
+
+            <!-- Project Setup Tab -->
+            <div id="tab-setup" class="tab-content">
+                <div class="max-w-4xl bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-8">
+                    <h2 class="text-xl font-bold mb-4">⚙️ Manual Project Setup</h2>
+                    <p class="text-slate-500 text-sm mb-6">Select from the dictionary of known parameters to create a
+                        custom testing project.</p>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">New Project Name</label>
+                                <input type="text" id="manual-project-name"
+                                    placeholder="e.g. Vertical Jump Specialist Test"
+                                    class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                            <button onclick="createManualProject()"
+                                class="w-full py-3 bg-[#0a192f] text-white font-bold rounded-xl shadow-lg hover:bg-slate-800 transition-all">Create
+                                Project with Selection</button>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-2">Available Metrics</label>
+                            <div id="parameters-list"
+                                class="space-y-2 max-h-[400px] overflow-y-auto p-4 bg-slate-50 rounded-xl border border-slate-200 shadow-inner">
+                                <!-- Parameters will be loaded here -->
+                                <p class="text-slate-400 text-center py-4">Loading dictionary...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Data Entry Tab -->
+            <div id="tab-entry" class="tab-content">
+                <div class="max-w-4xl bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-8">
+                    <h2 class="text-xl font-bold mb-4">✍️ Dynamic Data Entry</h2>
+                    <p class="text-slate-500 text-sm mb-6">Select a project to generate its specific entry form.</p>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                        <div class="md:col-span-2">
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Select Project</label>
+                            <select id="entry-project-select" onchange="loadProjectForm()"
+                                class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="">-- Choose a Project --</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Select Athlete</label>
+                            <select id="entry-athlete-select"
+                                class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="">-- Choose Athlete --</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div id="dynamic-form-container" class="hidden border-t border-slate-100 pt-8">
+                        <h3 class="font-bold text-lg mb-6 flex items-center gap-2">
+                            <span class="p-2 bg-blue-100 text-blue-600 rounded-lg">📋</span>
+                            Test Metrics for <span id="current-project-label" class="text-blue-600">...</span>
+                        </h3>
+                        <form id="manual-entry-form" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                            <!-- Dynamic inputs will go here -->
+                        </form>
+                        <div class="mt-8 flex justify-end">
+                            <button onclick="saveManualResult()"
+                                class="px-8 py-3 bg-green-600 hover:bg-green-700 text-white font-bold rounded-xl shadow-lg transition-all">Save
+                                Test Results</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Data Explorer Tab -->
+            <div id="tab-explorer" class="tab-content">
+                <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-8">
+                    <h2 class="text-xl font-bold mb-4">🔍 Project Data Explorer</h2>
+                    <p class="text-slate-500 text-sm mb-6">Select a project to view all ingested and recorded data.</p>
+
+                    <div class="mb-8 flex flex-col md:flex-row gap-4 items-end">
+                        <div class="flex-1">
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Select Project</label>
+                            <select id="explorer-project-select" onchange="loadProjectData()"
+                                class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="">-- Choose a Project --</option>
+                            </select>
+                        </div>
+                        <div class="flex-1">
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Search Athlete (Name or
+                                ID)</label>
+                            <div class="relative">
+                                <span class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">🔍</span>
+                                <input type="text" id="explorer-search" oninput="filterExplorerTable()"
+                                    placeholder="e.g. John Doe / 123"
+                                    class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="explorer-table-container"
+                        class="overflow-x-auto border border-slate-100 rounded-xl hidden">
+                        <table class="w-full text-left border-collapse text-sm">
+                            <thead id="explorer-thead"
+                                class="bg-slate-50 text-slate-600 uppercase tracking-wider text-[10px] font-black">
+                                <!-- Headers will be dynamic -->
+                            </thead>
+                            <tbody id="explorer-tbody" class="divide-y divide-slate-100">
+                                <!-- Data will be loaded here -->
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="explorer-empty" class="text-center py-20 text-slate-400 hidden">
+                        <p>No results found for this project.</p>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // Tab Switching
+        function switchTab(tab) {
+            document.querySelectorAll('.tab-btn').forEach(b => {
+                b.classList.remove('bg-[#0a192f]', 'text-white', 'shadow-lg');
+                b.classList.add('bg-white', 'text-slate-500', 'border', 'border-slate-200');
+            });
+            document.getElementById('btn-' + tab).classList.remove('bg-white', 'text-slate-500', 'border', 'border-slate-200');
+            document.getElementById('btn-' + tab).classList.add('bg-[#0a192f]', 'text-white', 'shadow-lg');
+
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            document.getElementById('tab-' + tab).classList.add('active');
+
+            if (tab === 'setup') loadParameters();
+            if (tab === 'entry') {
+                loadProjects();
+                loadAthletes();
+            }
+            if (tab === 'explorer') {
+                loadExplorerProjects();
+            }
+        }
+
+        // Load Projects for Explorer
+        function loadExplorerProjects() {
+            fetch('api_dynamic_handler.php?action=get_projects')
+                .then(r => r.json())
+                .then(data => {
+                    const sel = document.getElementById('explorer-project-select');
+                    sel.innerHTML = '<option value="">-- Choose a Project --</option>';
+                    if (data.ok) {
+                        data.projects.forEach(p => {
+                            const opt = document.createElement('option');
+                            opt.value = p.ProjectID;
+                            opt.textContent = p.ProjectName;
+                            sel.appendChild(opt);
+                        });
+                    }
+                });
+        }
+
+        // CSV Upload
+        document.getElementById('csv-upload-form').onsubmit = function (e) {
+            e.preventDefault();
+            const btn = document.getElementById('upload-btn');
+            const status = document.getElementById('upload-status');
+            btn.disabled = true;
+            btn.textContent = 'Processing...';
+            status.classList.remove('hidden', 'text-red-600', 'text-green-600');
+            status.textContent = 'Uploading and processing CSV...';
+
+            fetch('api_dynamic_handler.php', {
+                method: 'POST',
+                body: new FormData(this)
+            })
+                .then(r => r.json())
+                .then(data => {
+                    btn.disabled = false;
+                    btn.textContent = 'Start Ingestion';
+                    if (data.ok) {
+                        status.classList.add('text-green-600');
+                        status.textContent = data.message;
+                        this.reset();
+                    } else {
+                        status.classList.add('text-red-600');
+                        status.textContent = data.message;
+                    }
+                })
+                .catch(() => {
+                    btn.disabled = false;
+                    btn.textContent = 'Start Ingestion';
+                    status.classList.add('text-red-600');
+                    status.textContent = 'Network or server error.';
+                });
+        };
+
+        // Load Parameters for Setup
+        function loadParameters() {
+            fetch('api_dynamic_handler.php?action=get_all_parameters')
+                .then(r => r.json())
+                .then(data => {
+                    const list = document.getElementById('parameters-list');
+                    list.innerHTML = '';
+                    if (data.ok && data.parameters.length > 0) {
+                        data.parameters.forEach(p => {
+                            const div = document.createElement('label');
+                            div.className = 'flex items-center gap-3 p-3 bg-white rounded-xl border border-slate-100 hover:border-blue-400 cursor-pointer transition-all';
+                            div.innerHTML = `
+                            <input type="checkbox" name="param_check" value="${p.ParameterID}" class="w-4 h-4 rounded text-blue-600">
+                            <span class="text-sm font-semibold">${p.ParameterName}</span>
+                        `;
+                            list.appendChild(div);
+                        });
+                    } else {
+                        list.innerHTML = '<p class="text-slate-400 text-center py-4">No parameters found.</p>';
+                    }
+                });
+        }
+
+        // Create Manual Project
+        function createManualProject() {
+            const name = document.getElementById('manual-project-name').value;
+            const checks = document.querySelectorAll('input[name="param_check"]:checked');
+            const params = Array.from(checks).map(c => c.value);
+
+            if (!name || params.length === 0) {
+                alert('Please provide a project name and select at least one parameter.');
+                return;
+            }
+
+            const fd = new FormData();
+            fd.append('action', 'create_manual_project');
+            fd.append('project_name', name);
+            params.forEach(p => fd.append('params[]', p));
+
+            fetch('api_dynamic_handler.php', { method: 'POST', body: fd })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.ok) {
+                        alert(data.message);
+                        document.getElementById('manual-project-name').value = '';
+                        loadParameters();
+                    } else {
+                        alert(data.message);
+                    }
+                });
+        }
+
+        // Load Projects for Entry
+        function loadProjects() {
+            fetch('api_dynamic_handler.php?action=get_projects')
+                .then(r => r.json())
+                .then(data => {
+                    const sel = document.getElementById('entry-project-select');
+                    sel.innerHTML = '<option value="">-- Choose a Project --</option>';
+                    if (data.ok) {
+                        data.projects.forEach(p => {
+                            const opt = document.createElement('option');
+                            opt.value = p.ProjectID;
+                            opt.textContent = p.ProjectName;
+                            sel.appendChild(opt);
+                        });
+                    }
+                });
+        }
+
+        // Load Athletes for Entry
+        function loadAthletes() {
+            fetch('api_dynamic_handler.php?action=get_athletes')
+                .then(r => r.json())
+                .then(data => {
+                    const sel = document.getElementById('entry-athlete-select');
+                    sel.innerHTML = '<option value="">-- Choose Athlete --</option>';
+                    if (data.ok) {
+                        data.athletes.forEach(a => {
+                            const opt = document.createElement('option');
+                            opt.value = a.AthleteID;
+                            opt.textContent = a.AthleteName + (a.AthleteEmail ? ` (${a.AthleteEmail})` : '');
+                            sel.appendChild(opt);
+                        });
+                    }
+                });
+        }
+
+        // Load Project Form
+        function loadProjectForm() {
+            const projectId = document.getElementById('entry-project-select').value;
+            const container = document.getElementById('dynamic-form-container');
+            const form = document.getElementById('manual-entry-form');
+            const label = document.getElementById('current-project-label');
+
+            if (!projectId) {
+                container.classList.add('hidden');
+                return;
+            }
+
+            fetch(`api_dynamic_handler.php?action=get_project_params&projectId=${projectId}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (data.ok) {
+                        label.textContent = document.querySelector(`#entry-project-select option[value="${projectId}"]`).textContent;
+                        form.innerHTML = '';
+                        data.parameters.forEach(p => {
+                            const div = document.createElement('div');
+                            div.innerHTML = `
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">${p.ParameterName}</label>
+                            <input type="number" step="0.01" data-pname="${p.ParameterName}" class="metric-input w-full px-4 py-2 bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none shadow-sm">
+                        `;
+                            form.appendChild(div);
+                        });
+                        container.classList.remove('hidden');
+                    }
+                });
+        }
+
+        // Save Manual Result
+        function saveManualResult() {
+            const projectId = document.getElementById('entry-project-select').value;
+            const athleteId = document.getElementById('entry-athlete-select').value;
+            if (!projectId || !athleteId) {
+                alert('Select Project and Athlete.');
+                return;
+            }
+
+            const metrics = {};
+            document.querySelectorAll('.metric-input').forEach(input => {
+                metrics[input.dataset.pname] = input.value;
+            });
+
+            const fd = new FormData();
+            fd.append('action', 'save_manual_result');
+            fd.append('projectId', projectId);
+            fd.append('athleteId', athleteId);
+            for (const [key, val] of Object.entries(metrics)) {
+                fd.append(`metrics[${key}]`, val);
+            }
+
+            fetch('api_dynamic_handler.php', { method: 'POST', body: fd })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.ok) {
+                        alert('Data saved successfully!');
+                        document.getElementById('manual-entry-form').reset();
+                    } else {
+                        alert(data.message);
+                    }
+                });
+        }
+
+        // Load Project Data for Explorer
+        function loadProjectData() {
+            const projectId = document.getElementById('explorer-project-select').value;
+            const container = document.getElementById('explorer-table-container');
+            const empty = document.getElementById('explorer-empty');
+            const thead = document.getElementById('explorer-thead');
+            const tbody = document.getElementById('explorer-tbody');
+
+            if (!projectId) {
+                container.classList.add('hidden');
+                empty.classList.add('hidden');
+                return;
+            }
+
+            // 1. Get Parameters first to build headers
+            fetch(`api_dynamic_handler.php?action=get_project_params&projectId=${projectId}`)
+                .then(r => r.json())
+                .then(paramData => {
+                    if (!paramData.ok) return;
+                    const params = paramData.parameters;
+
+                    // 2. Get Results
+                    fetch(`api_dynamic_handler.php?action=get_project_results&projectId=${projectId}`)
+                        .then(r => r.json())
+                        .then(data => {
+                            if (data.ok && data.results.length > 0) {
+                                window.currentProjectResults = data.results; // Global cache for filtering
+                                window.currentProjectParams = params;
+                                renderExplorerTable(data.results, params);
+                                container.classList.remove('hidden');
+                                empty.classList.add('hidden');
+                            } else {
+                                container.classList.add('hidden');
+                                empty.classList.remove('hidden');
+                            }
+                        });
+                });
+        }
+
+        // Render table rows
+        function renderExplorerTable(results, params) {
+            const thead = document.getElementById('explorer-thead');
+            const tbody = document.getElementById('explorer-tbody');
+
+            // Build Header
+            let headHtml = '<tr><th class="p-4">Athlete ID</th><th class="p-4">Athlete Name</th>';
+            params.forEach(p => { headHtml += `<th class="p-4">${p.ParameterName}</th>`; });
+            headHtml += '<th class="p-4">Date Recorded</th></tr>';
+            thead.innerHTML = headHtml;
+
+            // Build Body
+            let bodyHtml = '';
+            results.forEach(res => {
+                bodyHtml += `<tr class="hover:bg-slate-50 transition-colors">`;
+                bodyHtml += `<td class="p-4 font-mono text-blue-600">ID-${String(res.AthleteID || res.ResultID).padStart(4, '0')}</td>`;
+                bodyHtml += `<td class="p-4 font-bold text-[#0a192f]">${res.AthleteName}${res.AthleteEmail ? `<br><span class="text-[10px] font-normal text-slate-400">${res.AthleteEmail}</span>` : ''}</td>`;
+
+                params.forEach(p => {
+                    const val = (res.Metrics && res.Metrics[p.ParameterName] !== undefined) ? res.Metrics[p.ParameterName] : '—';
+                    bodyHtml += `<td class="p-4 font-medium text-slate-600">${val}</td>`;
+                });
+
+                bodyHtml += `<td class="p-4 text-slate-400 text-xs">${res.DateRecorded}</td>`;
+                bodyHtml += `</tr>`;
+            });
+            tbody.innerHTML = bodyHtml;
+        }
+
+        // Filter Table by Search
+        function filterExplorerTable() {
+            const query = document.getElementById('explorer-search').value.toLowerCase().trim();
+            if (!window.currentProjectResults) return;
+
+            const filtered = window.currentProjectResults.filter(r => {
+                const nameMatch = r.AthleteName.toLowerCase().includes(query);
+                const idMatch = String(r.AthleteID || '').includes(query) || String(r.ResultID || '').includes(query);
+                return nameMatch || idMatch;
+            });
+
+            renderExplorerTable(filtered, window.currentProjectParams);
+
+            const container = document.getElementById('explorer-table-container');
+            const empty = document.getElementById('explorer-empty');
+            if (filtered.length > 0) {
+                container.classList.remove('hidden');
+                empty.classList.add('hidden');
+            } else {
+                container.classList.add('hidden');
+                empty.classList.remove('hidden');
+            }
+        }
+    </script>
+</body>
+
+</html>

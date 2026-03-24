@@ -114,7 +114,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
                 <a href="it_dashboard.php?tab=users" class="<?php echo $nav_link_class; ?>">👥 User &amp; Access</a>
                 <a href="it_athlete_visitors.php" class="<?php echo $nav_link_class; ?>">🏃 Athlete / Visitors</a>
                 <a href="it_interns.php" class="<?php echo $nav_link_class; ?>">🎓 Interns</a>
-                <a href="it_joining_form.php" class="<?php echo $nav_link_class; ?>">📋 Joining Form</a>
+                <a href="it_joining_form.php" class="<?php echo $nav_link_class; ?>">📋 Forms</a>
                 <a href="it_attendance.php" class="<?php echo $nav_link_class; ?>">📅 Attendance</a>
                 <a href="it_dashboard.php?tab=packages" class="<?php echo $nav_link_class; ?>">📦 Master Data</a>
                 <a href="it_dashboard.php?tab=logs" class="<?php echo $nav_link_class; ?>">📋 System Logs</a>
