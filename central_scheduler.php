@@ -5,6 +5,11 @@ if (!isset($_SESSION['is_logged_in'])) {
     exit;
 }
 $active_role = $_SESSION['role'] ?? '';
+$allowed_roles = ['Super Admin', 'Admin', 'Frontdesk', 'IT Support', 'Specialist', 'Department Head'];
+if (!in_array($active_role, $allowed_roles, true)) {
+    header("Location: login.html");
+    exit;
+}
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
