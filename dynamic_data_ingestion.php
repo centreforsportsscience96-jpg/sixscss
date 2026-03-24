@@ -643,29 +643,42 @@ $it_nav_active = 'dynamic_ingestion';
                 return;
             }
 
+            // Reset cache while loading
+            window.currentProjectResults = null;
+            window.currentProjectParams = null;
+
             // 1. Get Parameters first to build headers
             fetch(`api_dynamic_handler.php?action=get_project_params&projectId=${projectId}`)
                 .then(r => r.json())
                 .then(paramData => {
-                    if (!paramData.ok) return;
+                    if (!paramData.ok) {
+                        console.error('Failed to load params:', paramData.message);
+                        return;
+                    }
                     const params = paramData.parameters;
+                    window.currentProjectParams = params;
 
                     // 2. Get Results
                     fetch(`api_dynamic_handler.php?action=get_project_results&projectId=${projectId}&fileId=${fileId}`)
                         .then(r => r.json())
                         .then(data => {
-                            if (data.ok && data.results.length > 0) {
-                                window.currentProjectResults = data.results; // Global cache for filtering
-                                window.currentProjectParams = params;
+                            if (data.ok && data.results && data.results.length > 0) {
+                                window.currentProjectResults = data.results;
                                 renderExplorerTable(data.results, params);
                                 container.classList.remove('hidden');
                                 empty.classList.add('hidden');
                             } else {
+                                window.currentProjectResults = [];
                                 container.classList.add('hidden');
                                 empty.classList.remove('hidden');
                             }
+                        })
+                        .catch(err => {
+                            console.error('Error loading results:', err);
+                            window.currentProjectResults = [];
                         });
-                });
+                })
+                .catch(err => console.error('Error loading params:', err));
         }
 
         // Render table rows
@@ -680,8 +693,17 @@ $it_nav_active = 'dynamic_ingestion';
             thead.innerHTML = headHtml;
 
             // Build Body
-                let bodyHtml = '';
+            let bodyHtml = '';
             results.forEach(res => {
+                // Pre-clean metrics keys for faster lookup
+                const cleanMetricsMap = {};
+                if (res.Metrics) {
+                    Object.keys(res.Metrics).forEach(k => {
+                        const ck = k.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+                        cleanMetricsMap[ck] = k;
+                    });
+                }
+
                 bodyHtml += `<tr class="hover:bg-slate-50 transition-colors">`;
                 bodyHtml += `<td class="p-4 font-mono text-blue-600">REC-${String(res.ResultID).padStart(5, '0')}</td>`;
                 bodyHtml += `<td class="p-4 font-bold text-[#0a192f]">
@@ -692,7 +714,14 @@ $it_nav_active = 'dynamic_ingestion';
 
                 params.forEach(p => {
                     const paramKeyClean = p.ParameterName.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-                    const metricsKey = Object.keys(res.Metrics || {}).find(k => k.trim().toLowerCase().replace(/[^a-z0-9]/g, '') === paramKeyClean);
+                    let metricsKey = null;
+                    
+                    if (res.Metrics && res.Metrics[p.ParameterName] !== undefined) {
+                        metricsKey = p.ParameterName;
+                    } else if (cleanMetricsMap[paramKeyClean]) {
+                        metricsKey = cleanMetricsMap[paramKeyClean];
+                    }
+                    
                     const val = (metricsKey && res.Metrics[metricsKey] !== undefined && res.Metrics[metricsKey] !== '') ? res.Metrics[metricsKey] : '—';
                     bodyHtml += `<td class="p-4 font-medium text-slate-600">${val}</td>`;
                 });
@@ -710,17 +739,22 @@ $it_nav_active = 'dynamic_ingestion';
 
             const filtered = window.currentProjectResults.filter(r => {
                 const nameStr = (r.AthleteName || '').toLowerCase();
-                const nameMatch = nameStr.includes(query);
+                const emailStr = (r.AthleteEmail || '').toLowerCase();
                 
                 const recId = String(r.ResultID || '');
-                const formattedRecId = `rec-${recId.padStart(5, '0')}`;
-                const recMatch = recId.includes(query) || formattedRecId.includes(query);
+                const displayRec = `rec-${recId.padStart(5, '0')}`.toLowerCase();
                 
                 const athId = String(r.AthleteID || '');
-                const formattedAthId = `id-${athId.padStart(4, '0')}`;
-                const athMatch = athId.includes(query) || formattedAthId.includes(query);
+                const displayAth = `id: ${athId}`.toLowerCase(); // Matches the UI Display "ID: X"
+                const altAth = `id-${athId.padStart(4, '0')}`.toLowerCase(); // Matches legacy format
 
-                return nameMatch || recMatch || athMatch;
+                return nameStr.includes(query) || 
+                       emailStr.includes(query) || 
+                       recId.includes(query) || 
+                       displayRec.includes(query) || 
+                       athId.includes(query) ||
+                       displayAth.includes(query) ||
+                       altAth.includes(query);
             });
 
             renderExplorerTable(filtered, window.currentProjectParams);
