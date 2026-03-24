@@ -95,9 +95,12 @@ $it_nav_active = 'dynamic_ingestion';
                     <form id="csv-upload-form" class="space-y-4">
                         <input type="hidden" name="action" value="upload_csv">
                         <div>
-                            <label class="block text-sm font-semibold text-slate-700 mb-1">Project Name</label>
-                            <input type="text" name="project_name" required placeholder="e.g. Summer Testing 2024"
-                                class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Project Selection</label>
+                            <select name="project_id" id="importer-project-select" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none mb-3 transition-colors duration-200">
+                                <option value="">-- Create New Project --</option>
+                            </select>
+                            <input type="text" name="project_name" id="importer-project-name" placeholder="Or enter new project name..."
+                                class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
                         </div>
                         <div>
                             <label class="block text-sm font-semibold text-slate-700 mb-1">Select CSV File</label>
@@ -132,7 +135,10 @@ $it_nav_active = 'dynamic_ingestion';
                                 Project with Selection</button>
                         </div>
                         <div>
-                            <label class="block text-sm font-semibold text-slate-700 mb-2">Available Metrics</label>
+                            <label class="block text-sm font-semibold text-slate-700 mb-2 flex items-center gap-2">
+                                Available Metrics
+                                <span class="bg-blue-100 text-blue-600 px-2 py-0.5 rounded-[4px] text-[10px] tracking-wider uppercase font-black">Auto-Discovered</span>
+                            </label>
                             <div id="parameters-list"
                                 class="space-y-2 max-h-[400px] overflow-y-auto p-4 bg-slate-50 rounded-xl border border-slate-200 shadow-inner">
                                 <!-- Parameters will be loaded here -->
@@ -150,11 +156,18 @@ $it_nav_active = 'dynamic_ingestion';
                     <p class="text-slate-500 text-sm mb-6">Select a project to generate its specific entry form.</p>
 
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-                        <div class="md:col-span-2">
+                        <div>
                             <label class="block text-sm font-semibold text-slate-700 mb-1">Select Project</label>
-                            <select id="entry-project-select" onchange="loadProjectForm()"
+                            <select id="entry-project-select" onchange="loadProjectForm(); loadEntryFiles();"
                                 class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
                                 <option value="">-- Choose a Project --</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Select File / Session</label>
+                            <select id="entry-file-select"
+                                class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="">-- Manual Entry (No File) --</option>
                             </select>
                         </div>
                         <div>
@@ -189,17 +202,23 @@ $it_nav_active = 'dynamic_ingestion';
                     <h2 class="text-xl font-bold mb-4">🔍 Project Data Explorer</h2>
                     <p class="text-slate-500 text-sm mb-6">Select a project to view all ingested and recorded data.</p>
 
-                    <div class="mb-8 flex flex-col md:flex-row gap-4 items-end">
-                        <div class="flex-1">
+                    <div class="mb-8 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+                        <div>
                             <label class="block text-sm font-semibold text-slate-700 mb-1">Select Project</label>
-                            <select id="explorer-project-select" onchange="loadProjectData()"
+                            <select id="explorer-project-select" onchange="loadExplorerFiles(); loadProjectData();"
                                 class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
                                 <option value="">-- Choose a Project --</option>
                             </select>
                         </div>
-                        <div class="flex-1">
-                            <label class="block text-sm font-semibold text-slate-700 mb-1">Search Athlete (Name or
-                                ID)</label>
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Select File</label>
+                            <select id="explorer-file-select" onchange="loadProjectData()" disabled
+                                class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50">
+                                <option value="all">All Files</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Search Athlete (Name or ID)</label>
                             <div class="relative">
                                 <span class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">🔍</span>
                                 <input type="text" id="explorer-search" oninput="filterExplorerTable()"
@@ -207,6 +226,13 @@ $it_nav_active = 'dynamic_ingestion';
                                     class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
                             </div>
                         </div>
+                    </div>
+                    
+                    <div class="mb-4 flex justify-end">
+                        <button onclick="clearExplorer()" class="text-xs font-bold text-red-500 bg-red-50 px-3 py-1.5 rounded-lg hover:bg-red-100 transition-colors flex items-center gap-1 border border-red-200 shadow-sm">
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M6 18L18 6M6 6l12 12"></path></svg>
+                            Close / Reset Viewer
+                        </button>
                     </div>
 
                     <div id="explorer-table-container"
@@ -279,6 +305,7 @@ $it_nav_active = 'dynamic_ingestion';
             document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
             document.getElementById('tab-' + tab).classList.add('active');
 
+            if (tab === 'importer') loadImporterProjects(); // Added
             if (tab === 'setup') loadParameters();
             if (tab === 'entry') {
                 loadProjects();
@@ -290,6 +317,41 @@ $it_nav_active = 'dynamic_ingestion';
             if (tab === 'manage') {
                 loadManageProjects();
             }
+        }
+
+        // Initial load for active tab
+        document.addEventListener('DOMContentLoaded', () => {
+            loadImporterProjects();
+        });
+
+        // Toggle project name input based on dropdown selection
+        document.getElementById('importer-project-select').addEventListener('change', function() {
+            const nameInput = document.getElementById('importer-project-name');
+            if (this.value) {
+                nameInput.value = '';
+                nameInput.disabled = true;
+                nameInput.classList.add('bg-slate-200', 'opacity-50', 'pointer-events-none');
+            } else {
+                nameInput.disabled = false;
+                nameInput.classList.remove('bg-slate-200', 'opacity-50', 'pointer-events-none');
+            }
+        });
+
+        function loadImporterProjects() {
+            fetch('api_dynamic_handler.php?action=get_projects')
+                .then(r => r.json())
+                .then(data => {
+                    const sel = document.getElementById('importer-project-select');
+                    sel.innerHTML = '<option value="">-- Create New Project --</option>';
+                    if (data.ok) {
+                        data.projects.forEach(p => {
+                            const opt = document.createElement('option');
+                            opt.value = p.ProjectID;
+                            opt.textContent = p.ProjectName;
+                            sel.appendChild(opt);
+                        });
+                    }
+                });
         }
 
         // Load Projects for Explorer
@@ -468,6 +530,8 @@ $it_nav_active = 'dynamic_ingestion';
         function saveManualResult() {
             const projectId = document.getElementById('entry-project-select').value;
             const athleteId = document.getElementById('entry-athlete-select').value;
+            const fileId = document.getElementById('entry-file-select').value;
+            
             if (!projectId || !athleteId) {
                 alert('Select Project and Athlete.');
                 return;
@@ -482,6 +546,8 @@ $it_nav_active = 'dynamic_ingestion';
             fd.append('action', 'save_manual_result');
             fd.append('projectId', projectId);
             fd.append('athleteId', athleteId);
+            if (fileId) fd.append('fileId', fileId);
+            
             for (const [key, val] of Object.entries(metrics)) {
                 fd.append(`metrics[${key}]`, val);
             }
@@ -498,9 +564,65 @@ $it_nav_active = 'dynamic_ingestion';
                 });
         }
 
+        // Load Entry Files
+        function loadEntryFiles() {
+            const projectId = document.getElementById('entry-project-select').value;
+            const sel = document.getElementById('entry-file-select');
+            sel.innerHTML = '<option value="">-- Manual Entry (No File) --</option>';
+            if (!projectId) return;
+
+            fetch(`api_dynamic_handler.php?action=get_project_files&projectId=${projectId}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (data.ok) {
+                        data.files.forEach(f => {
+                            const opt = document.createElement('option');
+                            opt.value = f.FileID;
+                            opt.textContent = f.FileName;
+                            sel.appendChild(opt);
+                        });
+                    }
+                });
+        }
+
+        // Load Explorer Files
+        function loadExplorerFiles() {
+            const projectId = document.getElementById('explorer-project-select').value;
+            const sel = document.getElementById('explorer-file-select');
+            sel.innerHTML = '<option value="all">All Files</option>';
+            if (!projectId) {
+                sel.disabled = true;
+                return;
+            }
+            sel.disabled = false;
+            fetch(`api_dynamic_handler.php?action=get_project_files&projectId=${projectId}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (data.ok) {
+                        data.files.forEach(f => {
+                            const opt = document.createElement('option');
+                            opt.value = f.FileID;
+                            opt.textContent = f.FileName;
+                            sel.appendChild(opt);
+                        });
+                    }
+                });
+        }
+
+        // Clear Explorer Table
+        function clearExplorer() {
+            document.getElementById('explorer-project-select').value = '';
+            document.getElementById('explorer-file-select').innerHTML = '<option value="all">All Files</option>';
+            document.getElementById('explorer-file-select').disabled = true;
+            document.getElementById('explorer-search').value = '';
+            document.getElementById('explorer-table-container').classList.add('hidden');
+            document.getElementById('explorer-empty').classList.add('hidden');
+        }
+
         // Load Project Data for Explorer
         function loadProjectData() {
             const projectId = document.getElementById('explorer-project-select').value;
+            const fileId = document.getElementById('explorer-file-select').value || 'all';
             const container = document.getElementById('explorer-table-container');
             const empty = document.getElementById('explorer-empty');
             const thead = document.getElementById('explorer-thead');
@@ -520,7 +642,7 @@ $it_nav_active = 'dynamic_ingestion';
                     const params = paramData.parameters;
 
                     // 2. Get Results
-                    fetch(`api_dynamic_handler.php?action=get_project_results&projectId=${projectId}`)
+                    fetch(`api_dynamic_handler.php?action=get_project_results&projectId=${projectId}&fileId=${fileId}`)
                         .then(r => r.json())
                         .then(data => {
                             if (data.ok && data.results.length > 0) {
@@ -543,7 +665,7 @@ $it_nav_active = 'dynamic_ingestion';
             const tbody = document.getElementById('explorer-tbody');
 
             // Build Header
-            let headHtml = '<tr><th class="p-4">Athlete ID</th><th class="p-4">Athlete Name</th>';
+            let headHtml = '<tr><th class="p-4">Athlete ID</th><th class="p-4">Athlete Name</th><th class="p-4 bg-indigo-50/50 text-indigo-700 border-x border-slate-200">File Source</th>';
             params.forEach(p => { headHtml += `<th class="p-4">${p.ParameterName}</th>`; });
             headHtml += '<th class="p-4">Date Recorded</th></tr>';
             thead.innerHTML = headHtml;
@@ -554,6 +676,7 @@ $it_nav_active = 'dynamic_ingestion';
                 bodyHtml += `<tr class="hover:bg-slate-50 transition-colors">`;
                 bodyHtml += `<td class="p-4 font-mono text-blue-600">ID-${String(res.AthleteID || res.ResultID).padStart(4, '0')}</td>`;
                 bodyHtml += `<td class="p-4 font-bold text-[#0a192f]">${res.AthleteName}${res.AthleteEmail ? `<br><span class="text-[10px] font-normal text-slate-400">${res.AthleteEmail}</span>` : ''}</td>`;
+                bodyHtml += `<td class="p-4 text-xs font-semibold text-indigo-600 bg-indigo-50/50 border-x border-slate-100 max-w-[150px] truncate" title="${res.FileName ? res.FileName : 'Manual Entry'}">${res.FileName ? res.FileName : 'Manual Entry'}</td>`;
 
                 params.forEach(p => {
                     const val = (res.Metrics && res.Metrics[p.ParameterName] !== undefined) ? res.Metrics[p.ParameterName] : '—';

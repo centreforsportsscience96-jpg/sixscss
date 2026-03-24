@@ -25,18 +25,36 @@ $checkColumn = $conn->query("SHOW COLUMNS FROM Test_Results LIKE 'DateRecorded'"
 if ($checkColumn && $checkColumn->num_rows == 0) {
     $conn->query("ALTER TABLE Test_Results ADD COLUMN DateRecorded TIMESTAMP DEFAULT CURRENT_TIMESTAMP");
 }
+
+// Ensure Project_Files exists
+$conn->query("CREATE TABLE IF NOT EXISTS Project_Files (
+    FileID INT AUTO_INCREMENT PRIMARY KEY,
+    ProjectID INT NOT NULL,
+    FileName VARCHAR(255) NOT NULL,
+    UploadedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (ProjectID) REFERENCES Projects(ProjectID) ON DELETE CASCADE
+)");
+
+$checkFileColumn = $conn->query("SHOW COLUMNS FROM Test_Results LIKE 'FileID'");
+if ($checkFileColumn && $checkFileColumn->num_rows == 0) {
+    $conn->query("ALTER TABLE Test_Results ADD COLUMN FileID INT NULL");
+    $conn->query("ALTER TABLE Test_Results ADD CONSTRAINT fk_file FOREIGN KEY (FileID) REFERENCES Project_Files(FileID) ON DELETE CASCADE");
+}
 // -----------------------------------------------------------------
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 
 if ($action === 'upload_csv') {
-    if (!isset($_FILES['csv_file']) || !isset($_POST['project_name'])) {
-        echo json_encode(['ok' => false, 'message' => 'Missing file or project name']);
+    $projectId = $_POST['project_id'] ?? '';
+    $projectName = trim($_POST['project_name'] ?? '');
+
+    if (!isset($_FILES['csv_file']) || (empty($projectId) && empty($projectName))) {
+        echo json_encode(['ok' => false, 'message' => 'Missing file, project name or project ID']);
         exit;
     }
 
-    $projectName = trim($_POST['project_name']);
     $file = $_FILES['csv_file']['tmp_name'];
+    $fileNameOriginal = $_FILES['csv_file']['name'];
 
     if (($handle = fopen($file, "r")) !== FALSE) {
         $headers = fgetcsv($handle, 1000, ",");
@@ -45,12 +63,23 @@ if ($action === 'upload_csv') {
             exit;
         }
 
-        // 1. Create Project
-        $stmt = $conn->prepare("INSERT INTO Projects (ProjectName) VALUES (?)");
-        $stmt->bind_param("s", $projectName);
-        $stmt->execute();
-        $projectId = $conn->insert_id;
-        $stmt->close();
+        // 1. Get or Create Project
+        if (empty($projectId)) {
+            $stmt = $conn->prepare("INSERT INTO Projects (ProjectName) VALUES (?)");
+            $stmt->bind_param("s", $projectName);
+            $stmt->execute();
+            $projectId = $conn->insert_id;
+            $stmt->close();
+        } else {
+            $projectId = (int)$projectId;
+        }
+
+        // 1.5 Create File Record
+        $pstmt = $conn->prepare("INSERT INTO Project_Files (ProjectID, FileName) VALUES (?, ?)");
+        $pstmt->bind_param("is", $projectId, $fileNameOriginal);
+        $pstmt->execute();
+        $fileId = $conn->insert_id;
+        $pstmt->close();
 
         $parameterMap = []; // Header name -> ParameterID
         $headerIndices = [];
@@ -126,8 +155,8 @@ if ($action === 'upload_csv') {
             }
 
             $metricsJson = json_encode($metrics);
-            $rstmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics) VALUES (?, ?, ?)");
-            $rstmt->bind_param("iis", $projectId, $athleteId, $metricsJson);
+            $rstmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID) VALUES (?, ?, ?, ?)");
+            $rstmt->bind_param("iisi", $projectId, $athleteId, $metricsJson, $fileId);
             $rstmt->execute();
             $rstmt->close();
         }
@@ -216,6 +245,7 @@ if ($action === 'get_athletes') {
 if ($action === 'save_manual_result') {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     $athleteId = (int) ($_POST['athleteId'] ?? 0);
+    $fileId = $_POST['fileId'] ?? ''; // Optional
     $metrics = $_POST['metrics'] ?? []; // Associative array
 
     if ($projectId <= 0 || $athleteId <= 0) {
@@ -224,8 +254,15 @@ if ($action === 'save_manual_result') {
     }
 
     $metricsJson = json_encode($metrics);
-    $stmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics) VALUES (?, ?, ?)");
-    $stmt->bind_param("iis", $projectId, $athleteId, $metricsJson);
+    if (!empty($fileId)) {
+        $fileId = (int)$fileId;
+        $stmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID) VALUES (?, ?, ?, ?)");
+        $stmt->bind_param("iisi", $projectId, $athleteId, $metricsJson, $fileId);
+    } else {
+        $stmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics) VALUES (?, ?, ?)");
+        $stmt->bind_param("iis", $projectId, $athleteId, $metricsJson);
+    }
+
     if ($stmt->execute()) {
         echo json_encode(['ok' => true, 'message' => 'Result saved']);
     } else {
@@ -237,19 +274,36 @@ if ($action === 'save_manual_result') {
 
 if ($action === 'get_project_results') {
     $projectId = (int) ($_GET['projectId'] ?? 0);
+    $fileId = $_GET['fileId'] ?? '';
+
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Valid Project ID required']);
         exit;
     }
 
-    $stmt = $conn->prepare("
-        SELECT tr.ResultID, a.AthleteID, a.AthleteName, a.AthleteEmail, tr.Metrics, tr.DateRecorded 
-        FROM Test_Results tr
-        JOIN Athletes a ON tr.AthleteID = a.AthleteID
-        WHERE tr.ProjectID = ?
-        ORDER BY tr.DateRecorded DESC
-    ");
-    $stmt->bind_param("i", $projectId);
+    if (empty($fileId) || $fileId === 'all') {
+        $stmt = $conn->prepare("
+            SELECT tr.ResultID, a.AthleteID, a.AthleteName, a.AthleteEmail, tr.Metrics, tr.DateRecorded, pf.FileName 
+            FROM Test_Results tr
+            JOIN Athletes a ON tr.AthleteID = a.AthleteID
+            LEFT JOIN Project_Files pf ON tr.FileID = pf.FileID
+            WHERE tr.ProjectID = ?
+            ORDER BY tr.DateRecorded DESC
+        ");
+        $stmt->bind_param("i", $projectId);
+    } else {
+        $fileId = (int) $fileId;
+        $stmt = $conn->prepare("
+            SELECT tr.ResultID, a.AthleteID, a.AthleteName, a.AthleteEmail, tr.Metrics, tr.DateRecorded, pf.FileName 
+            FROM Test_Results tr
+            JOIN Athletes a ON tr.AthleteID = a.AthleteID
+            LEFT JOIN Project_Files pf ON tr.FileID = pf.FileID
+            WHERE tr.ProjectID = ? AND tr.FileID = ?
+            ORDER BY tr.DateRecorded DESC
+        ");
+        $stmt->bind_param("ii", $projectId, $fileId);
+    }
+
     $stmt->execute();
     $res = $stmt->get_result();
     $list = [];
@@ -259,6 +313,21 @@ if ($action === 'get_project_results') {
     }
     $stmt->close();
     echo json_encode(['ok' => true, 'results' => $list]);
+    exit;
+}
+
+if ($action === 'get_project_files') {
+    $projectId = (int) ($_GET['projectId'] ?? 0);
+    $stmt = $conn->prepare("SELECT FileID, FileName, UploadedAt FROM Project_Files WHERE ProjectID = ? ORDER BY UploadedAt DESC");
+    $stmt->bind_param("i", $projectId);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $list = [];
+    while ($row = $res->fetch_assoc()) {
+        $list[] = $row;
+    }
+    $stmt->close();
+    echo json_encode(['ok' => true, 'files' => $list]);
     exit;
 }
 
