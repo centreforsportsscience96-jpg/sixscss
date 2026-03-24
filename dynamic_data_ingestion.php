@@ -215,7 +215,7 @@ $it_nav_active = 'dynamic_ingestion';
                     <div class="mb-8 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
                         <div>
                             <label class="block text-sm font-semibold text-slate-700 mb-1">Select Project</label>
-                            <select id="explorer-project-select" onchange="loadExplorerFiles(); loadProjectData();"
+                            <select id="explorer-project-select" onchange="loadExplorerFiles();"
                                 class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
                                 <option value="">-- Choose a Project --</option>
                             </select>
@@ -224,7 +224,7 @@ $it_nav_active = 'dynamic_ingestion';
                             <label class="block text-sm font-semibold text-slate-700 mb-1">Select File</label>
                             <select id="explorer-file-select" onchange="loadProjectData()" disabled
                                 class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50">
-                                <option value="all">All Files</option>
+                                <option value="">-- Choose Project First --</option>
                             </select>
                         </div>
                         <div>
@@ -594,9 +594,13 @@ $it_nav_active = 'dynamic_ingestion';
         function loadExplorerFiles() {
             const projectId = document.getElementById('explorer-project-select').value;
             const sel = document.getElementById('explorer-file-select');
-            sel.innerHTML = '<option value="all">All Files</option>';
+            sel.innerHTML = '<option value="">-- Select File to View Data --</option><option value="all">All Files</option>';
+            document.getElementById('explorer-table-container').classList.add('hidden');
+            document.getElementById('explorer-empty').classList.add('hidden');
+            
             if (!projectId) {
                 sel.disabled = true;
+                sel.innerHTML = '<option value="">-- Choose Project First --</option>';
                 return;
             }
             sel.disabled = false;
@@ -617,7 +621,7 @@ $it_nav_active = 'dynamic_ingestion';
         // Clear Explorer Table
         function clearExplorer() {
             document.getElementById('explorer-project-select').value = '';
-            document.getElementById('explorer-file-select').innerHTML = '<option value="all">All Files</option>';
+            document.getElementById('explorer-file-select').innerHTML = '<option value="">-- Choose Project First --</option>';
             document.getElementById('explorer-file-select').disabled = true;
             document.getElementById('explorer-search').value = '';
             document.getElementById('explorer-table-container').classList.add('hidden');
@@ -627,13 +631,13 @@ $it_nav_active = 'dynamic_ingestion';
         // Load Project Data for Explorer
         function loadProjectData() {
             const projectId = document.getElementById('explorer-project-select').value;
-            const fileId = document.getElementById('explorer-file-select').value || 'all';
+            const fileId = document.getElementById('explorer-file-select').value;
             const container = document.getElementById('explorer-table-container');
             const empty = document.getElementById('explorer-empty');
             const thead = document.getElementById('explorer-thead');
             const tbody = document.getElementById('explorer-tbody');
 
-            if (!projectId) {
+            if (!projectId || fileId === "") {
                 container.classList.add('hidden');
                 empty.classList.add('hidden');
                 return;
@@ -676,16 +680,19 @@ $it_nav_active = 'dynamic_ingestion';
             thead.innerHTML = headHtml;
 
             // Build Body
-            let bodyHtml = '';
+                let bodyHtml = '';
             results.forEach(res => {
                 bodyHtml += `<tr class="hover:bg-slate-50 transition-colors">`;
                 bodyHtml += `<td class="p-4 font-mono text-blue-600">REC-${String(res.ResultID).padStart(5, '0')}</td>`;
-                bodyHtml += `<td class="p-4 font-bold text-[#0a192f]">${res.AthleteName}${res.AthleteEmail ? `<br><span class="text-[10px] font-normal text-slate-400">${res.AthleteEmail}</span>` : ''}</td>`;
+                bodyHtml += `<td class="p-4 font-bold text-[#0a192f]">
+                                ${res.AthleteName}
+                                <div class="text-[10px] font-normal text-slate-400 mt-0.5">ID: ${res.AthleteID}${res.AthleteEmail ? ` | ${res.AthleteEmail}` : ''}</div>
+                             </td>`;
                 bodyHtml += `<td class="p-4 text-xs font-semibold text-indigo-600 bg-indigo-50/50 border-x border-slate-100 max-w-[150px] truncate" title="${res.FileName ? res.FileName : 'Manual Entry'}">${res.FileName ? res.FileName : 'Manual Entry'}</td>`;
 
                 params.forEach(p => {
-                    const paramKeyLower = p.ParameterName.toLowerCase();
-                    const metricsKey = Object.keys(res.Metrics || {}).find(k => k.toLowerCase() === paramKeyLower);
+                    const paramKeyClean = p.ParameterName.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+                    const metricsKey = Object.keys(res.Metrics || {}).find(k => k.trim().toLowerCase().replace(/[^a-z0-9]/g, '') === paramKeyClean);
                     const val = (metricsKey && res.Metrics[metricsKey] !== undefined && res.Metrics[metricsKey] !== '') ? res.Metrics[metricsKey] : '—';
                     bodyHtml += `<td class="p-4 font-medium text-slate-600">${val}</td>`;
                 });
@@ -704,10 +711,16 @@ $it_nav_active = 'dynamic_ingestion';
             const filtered = window.currentProjectResults.filter(r => {
                 const nameStr = (r.AthleteName || '').toLowerCase();
                 const nameMatch = nameStr.includes(query);
-                const rawId = String(r.AthleteID || r.ResultID || '');
-                const formattedId = `id-${rawId.padStart(4, '0')}`;
-                const idMatch = rawId.includes(query) || formattedId.includes(query);
-                return nameMatch || idMatch;
+                
+                const recId = String(r.ResultID || '');
+                const formattedRecId = `rec-${recId.padStart(5, '0')}`;
+                const recMatch = recId.includes(query) || formattedRecId.includes(query);
+                
+                const athId = String(r.AthleteID || '');
+                const formattedAthId = `id-${athId.padStart(4, '0')}`;
+                const athMatch = athId.includes(query) || formattedAthId.includes(query);
+
+                return nameMatch || recMatch || athMatch;
             });
 
             renderExplorerTable(filtered, window.currentProjectParams);
