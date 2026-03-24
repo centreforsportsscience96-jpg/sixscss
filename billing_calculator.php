@@ -1,0 +1,727 @@
+<?php
+/**
+ * Billing & Invoice core module.
+ * Shared by Front Desk (admin_billing.php) and IT control (it_billing.php).
+ */
+
+function billing_db_connect() {
+    $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    if ($conn->connect_error) {
+        throw new Exception("Database connection failed.");
+    }
+    return $conn;
+}
+
+function default_invoice_template_html() {
+    return <<<'HTML'
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tax Invoice - Centre for Sports Science</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; color: #000; }
+        .invoice-box { border: 1px solid #000; }
+        .border-all { border: 1px solid #000; }
+        .border-b-only { border-bottom: 1px solid #000; }
+        .border-r-only { border-right: 1px solid #000; }
+        @media print { body { background-color: white; padding: 0; } .invoice-container { box-shadow: none; margin: 0; width: 100%; max-width: 100%; } }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    <div class="max-w-4xl mx-auto bg-white shadow-2xl invoice-container invoice-box text-sm">
+        <div class="text-center font-bold border-b-only py-1 uppercase tracking-widest text-base">Tax Invoice</div>
+        <div class="grid grid-cols-2 border-b-only">
+            <div class="p-4 border-r-only">
+                <div class="font-bold text-base">CENTRE FOR SPORTS SCIENCE</div>
+                <div>Sports Business Solutions Pvt. Ltd.</div>
+                <div class="text-xs leading-tight mb-1">Sri Kanteerava Outdoor Stadium, Bangalore<br>Phone: +91 97311 28396</div>
+                <div class="text-[10px] font-bold border-t border-gray-200 pt-1">GSTIN: 29AAAAA0000A1Z5</div>
+            </div>
+            <div class="grid grid-cols-2">
+                <div class="p-2 border-r-only border-b-only"><span class="block text-[10px] font-bold">Invoice No.</span><div class="font-bold">{{INVOICE_NO}}</div></div>
+                <div class="p-2 border-b-only"><span class="block text-[10px] font-bold">Dated</span><div class="font-bold">{{INVOICE_DATE}}</div></div>
+                <div class="p-2 border-r-only"><span class="block text-[10px] font-bold">Mode/Terms of Payment</span><div>{{PAYMENT_MODE}}</div></div>
+                <div class="p-2"><span class="block text-[10px] font-bold">Reference No.</span><div>{{REFERENCE_NO}}</div></div>
+            </div>
+        </div>
+        <div class="p-2 border-b-only">
+            <span class="block text-[10px] font-bold">Billed to</span>
+            <div class="font-bold">{{BILLED_NAME}}</div>
+            <div class="text-xs">{{BILLED_ADDRESS}}</div>
+        </div>
+        <table class="w-full text-left border-collapse">
+            <thead>
+                <tr class="border-b-only text-[11px] font-bold">
+                    <th class="border-r-only p-2 w-12 text-center">SI No.</th>
+                    <th class="border-r-only p-2">Description of Services</th>
+                    <th class="border-r-only p-2 w-20 text-center">HSN/SAC</th>
+                    <th class="border-r-only p-2 w-16 text-center">Quantity</th>
+                    <th class="border-r-only p-2 w-24 text-right">Rate</th>
+                    <th class="border-r-only p-2 w-16 text-center">per</th>
+                    <th class="p-2 w-28 text-right">Amount</th>
+                </tr>
+            </thead>
+            <tbody id="invoice-items">
+                {{ITEM_ROWS}}
+                <tr class="text-xs border-t border-dotted">
+                    <td class="border-r-only"></td>
+                    <td class="border-r-only p-2 text-right pr-4" colspan="4">CGST @ 5%</td>
+                    <td class="border-r-only p-2 text-center">5%</td>
+                    <td class="p-2 text-right font-semibold">{{CGST}}</td>
+                </tr>
+                <tr class="text-xs">
+                    <td class="border-r-only"></td>
+                    <td class="border-r-only p-2 text-right pr-4" colspan="4">SGST @ 5%</td>
+                    <td class="border-r-only p-2 text-center">5%</td>
+                    <td class="p-2 text-right font-semibold">{{SGST}}</td>
+                </tr>
+            </tbody>
+            <tfoot>
+                <tr class="border-all font-bold">
+                    <td colspan="6" class="text-right p-2 border-r-only">Total</td>
+                    <td class="p-2 text-right text-base">{{GRAND_TOTAL}}</td>
+                </tr>
+            </tfoot>
+        </table>
+        <div class="p-2 border-b-only"><span class="block text-[10px] font-bold">Amount Chargeable (in words):</span><span class="font-bold uppercase">{{AMOUNT_WORDS}}</span></div>
+        <div class="p-2 border-b-only"><span class="block text-[10px] font-bold">Tax Amount (in words):</span><span class="font-bold uppercase">{{TAX_WORDS}}</span></div>
+        <div class="grid grid-cols-2">
+            <div class="p-2 border-r-only border-b-only"><span class="block text-[10px] font-bold underline mb-1">Declaration</span><p class="text-[10px] leading-tight text-gray-700">We declare that this invoice shows the actual price of the services described and that all particulars are true and correct.</p></div>
+            <div class="p-2 border-b-only"><span class="block text-[10px] font-bold underline mb-1">Company's Bank Details</span><div class="text-[10px]"><p>A/c Holder's Name: <span class="font-semibold">Six Sports & Business Solutions INC</span></p><p>Bank Name: <span class="font-semibold">Canara Bank</span></p><p>A/c No.: <span class="font-semibold">0284201007444</span></p><p>Branch & IFS Code: <span class="font-semibold">CNRB0000444</span></p></div></div>
+        </div>
+        <div class="grid grid-cols-2 h-24">
+            <div class="border-r-only"></div>
+            <div class="p-2 flex flex-col justify-between items-end"><p class="text-[10px] font-bold uppercase">for CENTRE FOR SPORTS AND SCIENCE</p><div class="text-center"><div class="w-32 border-b border-gray-400 mb-1"></div><p class="text-[10px] font-bold">Authorised Signatory</p></div></div>
+        </div>
+    </div>
+</body>
+</html>
+HTML;
+}
+
+function ensure_billing_schema(mysqli $conn) {
+    $col = $conn->query("SHOW COLUMNS FROM registrations LIKE 'billing_category'");
+    if (!$col || $col->num_rows === 0) {
+        $conn->query("ALTER TABLE registrations ADD COLUMN billing_category ENUM('DYES','GETHNA','VIP','Regular') NULL DEFAULT NULL");
+    }
+
+    $conn->query("CREATE TABLE IF NOT EXISTS billing_controls (
+        control_key VARCHAR(64) PRIMARY KEY,
+        control_value VARCHAR(255) NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )");
+    $conn->query("INSERT INTO billing_controls (control_key, control_value) VALUES ('dyes_session_count', '0')
+                  ON DUPLICATE KEY UPDATE control_key = control_key");
+
+    $conn->query("CREATE TABLE IF NOT EXISTS treatment_prices (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        treatment_code VARCHAR(64) NOT NULL UNIQUE,
+        treatment_name VARCHAR(150) NOT NULL,
+        amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+        has_full_body_option TINYINT(1) NOT NULL DEFAULT 0,
+        full_body_amount DECIMAL(10,2) NULL DEFAULT NULL,
+        has_per_region_option TINYINT(1) NOT NULL DEFAULT 0,
+        per_region_amount DECIMAL(10,2) NULL DEFAULT NULL,
+        is_extra_treatment TINYINT(1) NOT NULL DEFAULT 0,
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )");
+
+    // Backward-compatible schema upgrades for existing installations.
+    $tcol = $conn->query("SHOW COLUMNS FROM treatment_prices LIKE 'has_full_body_option'");
+    if (!$tcol || $tcol->num_rows === 0) {
+        $conn->query("ALTER TABLE treatment_prices ADD COLUMN has_full_body_option TINYINT(1) NOT NULL DEFAULT 0 AFTER amount");
+    }
+    $tcol = $conn->query("SHOW COLUMNS FROM treatment_prices LIKE 'full_body_amount'");
+    if (!$tcol || $tcol->num_rows === 0) {
+        $conn->query("ALTER TABLE treatment_prices ADD COLUMN full_body_amount DECIMAL(10,2) NULL DEFAULT NULL AFTER has_full_body_option");
+    }
+    $tcol = $conn->query("SHOW COLUMNS FROM treatment_prices LIKE 'has_per_region_option'");
+    if (!$tcol || $tcol->num_rows === 0) {
+        $conn->query("ALTER TABLE treatment_prices ADD COLUMN has_per_region_option TINYINT(1) NOT NULL DEFAULT 0 AFTER full_body_amount");
+    }
+    $tcol = $conn->query("SHOW COLUMNS FROM treatment_prices LIKE 'per_region_amount'");
+    if (!$tcol || $tcol->num_rows === 0) {
+        $conn->query("ALTER TABLE treatment_prices ADD COLUMN per_region_amount DECIMAL(10,2) NULL DEFAULT NULL AFTER has_per_region_option");
+    }
+
+    $conn->query("CREATE TABLE IF NOT EXISTS invoices (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        invoice_id VARCHAR(40) NOT NULL UNIQUE,
+        athlete_id INT NOT NULL,
+        billed_to VARCHAR(50) NOT NULL,
+        total_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+        installment_plan TINYINT(1) NOT NULL DEFAULT 0,
+        number_of_installments INT NOT NULL DEFAULT 1,
+        status VARCHAR(32) NOT NULL DEFAULT 'Generated',
+        notes TEXT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_athlete_id (athlete_id),
+        INDEX idx_created_at (created_at)
+    )");
+
+    $conn->query("CREATE TABLE IF NOT EXISTS invoice_lines (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        invoice_pk INT NOT NULL,
+        description VARCHAR(255) NOT NULL,
+        amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_invoice_pk (invoice_pk),
+        CONSTRAINT fk_invoice_lines_invoice FOREIGN KEY (invoice_pk) REFERENCES invoices(id) ON DELETE CASCADE
+    )");
+    $conn->query("CREATE TABLE IF NOT EXISTS invoice_templates (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        template_name VARCHAR(120) NOT NULL,
+        template_html MEDIUMTEXT NOT NULL,
+        template_config MEDIUMTEXT NULL,
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )");
+    $tpl_cfg_col = $conn->query("SHOW COLUMNS FROM invoice_templates LIKE 'template_config'");
+    if (!$tpl_cfg_col || $tpl_cfg_col->num_rows === 0) {
+        $conn->query("ALTER TABLE invoice_templates ADD COLUMN template_config MEDIUMTEXT NULL AFTER template_html");
+    }
+    $conn->query("CREATE TABLE IF NOT EXISTS completed_bill_invoice_status (
+        registration_id INT PRIMARY KEY,
+        invoice_id VARCHAR(40) NOT NULL,
+        is_invoice_generated TINYINT(1) NOT NULL DEFAULT 1,
+        is_mail_sent TINYINT(1) NOT NULL DEFAULT 0,
+        mailed_at DATETIME NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_invoice_id (invoice_id)
+    )");
+    $tpl_count = $conn->query("SELECT COUNT(*) AS c FROM invoice_templates");
+    $tpl_needs_seed = true;
+    if ($tpl_count && ($tpl_row = $tpl_count->fetch_assoc())) {
+        $tpl_needs_seed = ((int)($tpl_row['c'] ?? 0) === 0);
+    }
+    $default_html = default_invoice_template_html();
+    if ($tpl_needs_seed) {
+        $st_tpl = $conn->prepare("INSERT INTO invoice_templates (template_name, template_html, is_active) VALUES ('Default Tax Invoice', ?, 1)");
+        if ($st_tpl) {
+            $st_tpl->bind_param("s", $default_html);
+            $st_tpl->execute();
+            $st_tpl->close();
+        }
+    } else {
+        // Migrate older basic default template to the requested rich layout.
+        $legacy = $conn->query("SELECT id, template_html FROM invoice_templates WHERE template_name='Default Tax Invoice' ORDER BY id DESC LIMIT 1");
+        if ($legacy && ($legacy_row = $legacy->fetch_assoc())) {
+            $legacy_html = (string)($legacy_row['template_html'] ?? '');
+            $looks_legacy = (strpos($legacy_html, "class='box'") !== false) || (strpos($legacy_html, 'Sports science services') !== false && strpos($legacy_html, '{{CGST}}') === false);
+            if ($looks_legacy) {
+                $tid = (int)$legacy_row['id'];
+                $up = $conn->prepare("UPDATE invoice_templates SET template_html = ? WHERE id = ?");
+                if ($up) {
+                    $up->bind_param("si", $default_html, $tid);
+                    $up->execute();
+                    $up->close();
+                }
+            }
+        }
+    }
+
+    // Seed defaults only once (when table is empty).
+    // If we seed on every request, deleted treatments will reappear.
+    $needs_seed = true;
+    $cnt = $conn->query("SELECT COUNT(*) AS c FROM treatment_prices");
+    if ($cnt && ($row = $cnt->fetch_assoc())) {
+        $needs_seed = ((int)($row['c'] ?? 0) === 0);
+    }
+    if ($needs_seed) {
+        $seed = [
+            ['PHYSIO_CONSULT', 'Physiotherapy Consultation', 500.00, 0],
+            ['SNC_SESSION', 'S&C Session', 500.00, 0],
+            ['PSYCH_SESSION', 'Psychology Session', 500.00, 0],
+            ['BIO_ASSESS', 'Biomechanics Assessment', 750.00, 1],
+            ['RECOVERY_ADDON', 'Recovery Add-on', 300.00, 1],
+        ];
+        $ins = $conn->prepare("INSERT INTO treatment_prices (treatment_code, treatment_name, amount, is_extra_treatment) VALUES (?, ?, ?, ?)");
+        if ($ins) {
+            foreach ($seed as $row) {
+                $ins->bind_param("ssdi", $row[0], $row[1], $row[2], $row[3]);
+                $ins->execute();
+            }
+            $ins->close();
+        }
+    }
+}
+
+function fetch_athlete_row(mysqli $conn, int $athlete_id) {
+    $st = $conn->prepare("SELECT id, full_name, category, COALESCE(billing_category, '') AS billing_category, COALESCE(referred_by, '') AS referred_by, COALESCE(visit_purpose, '') AS visit_purpose
+                          FROM registrations WHERE id = ? LIMIT 1");
+    $st->bind_param("i", $athlete_id);
+    $st->execute();
+    $r = $st->get_result();
+    $row = $r ? $r->fetch_assoc() : null;
+    $st->close();
+    return $row;
+}
+
+function is_vip_from_counselling(mysqli $conn, int $athlete_id) {
+    $st = $conn->prepare("SELECT form_data FROM counselling_notes WHERE registration_id = ? ORDER BY note_date DESC, id DESC LIMIT 1");
+    if (!$st) return false;
+    $st->bind_param("i", $athlete_id);
+    $st->execute();
+    $r = $st->get_result();
+    $row = $r ? $r->fetch_assoc() : null;
+    $st->close();
+    if (!$row || empty($row['form_data'])) return false;
+    $decoded = json_decode((string)$row['form_data'], true);
+    if (!is_array($decoded)) return false;
+    return (string)($decoded['vip'] ?? '') === '1';
+}
+
+function detect_billing_category(mysqli $conn, int $athlete_id) {
+    $row = fetch_athlete_row($conn, $athlete_id);
+    if (!$row) throw new Exception("Athlete not found.");
+
+    // Priority 1: explicit override from IT control.
+    $explicit = strtoupper(trim((string)($row['billing_category'] ?? '')));
+    if (in_array($explicit, ['DYES', 'GETHNA', 'VIP'], true)) {
+        return $explicit;
+    }
+    if ($explicit === 'REGULAR') return 'Regular';
+
+    // Priority 2: registration source from registrations.referred_by (as requested).
+    $referred = strtoupper(trim((string)($row['referred_by'] ?? '')));
+    if ($referred === 'DYES') return 'DYES';
+    if ($referred === 'GETHNA') return 'GETHNA';
+    if ($referred === 'VIP') return 'VIP';
+
+    // Handle common noisy values like "DYES Program", "From Gethna", etc.
+    if ($referred !== '') {
+        if (strpos($referred, 'DYES') !== false) return 'DYES';
+        if (strpos($referred, 'GETHNA') !== false) return 'GETHNA';
+        if (strpos($referred, 'VIP') !== false) return 'VIP';
+    }
+
+    // Priority 3: VIP flag from counselling notes.
+    if (is_vip_from_counselling($conn, $athlete_id)) return 'VIP';
+
+    // Default for all other referral sources/options.
+    return 'Regular';
+}
+
+function get_dyes_session_count(mysqli $conn) {
+    $r = $conn->query("SELECT control_value FROM billing_controls WHERE control_key = 'dyes_session_count' LIMIT 1");
+    if ($r && $r->num_rows > 0) {
+        $v = $r->fetch_assoc()['control_value'] ?? '0';
+        return max(0, (int)$v);
+    }
+    return 0;
+}
+
+function set_dyes_session_count(mysqli $conn, int $count) {
+    $v = max(0, $count);
+    $st = $conn->prepare("INSERT INTO billing_controls (control_key, control_value) VALUES ('dyes_session_count', ?)
+                          ON DUPLICATE KEY UPDATE control_value = VALUES(control_value)");
+    $s = (string)$v;
+    $st->bind_param("s", $s);
+    $st->execute();
+    $st->close();
+}
+
+function fetch_treatments_by_ids(mysqli $conn, array $ids) {
+    $ids = array_values(array_filter(array_map('intval', $ids), function ($x) { return $x > 0; }));
+    if (!$ids) return [];
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $types = str_repeat('i', count($ids));
+    $sql = "SELECT
+                id,
+                treatment_name,
+                amount,
+                has_full_body_option,
+                full_body_amount,
+                has_per_region_option,
+                per_region_amount,
+                CASE
+                    WHEN amount > 0 THEN amount
+                    WHEN has_full_body_option = 1 AND COALESCE(full_body_amount, 0) > 0 THEN full_body_amount
+                    WHEN has_per_region_option = 1 AND COALESCE(per_region_amount, 0) > 0 THEN per_region_amount
+                    ELSE 0
+                END AS effective_amount,
+                is_extra_treatment
+            FROM treatment_prices
+            WHERE (is_active = 1 OR is_extra_treatment = 1) AND id IN ($ph)";
+    $st = $conn->prepare($sql);
+    $st->bind_param($types, ...$ids);
+    $st->execute();
+    $r = $st->get_result();
+    $out = [];
+    while ($r && ($row = $r->fetch_assoc())) $out[] = $row;
+    $st->close();
+    return $out;
+}
+
+function fetch_extra_treatments_by_selection(mysqli $conn, array $selections) {
+    $tokens = array_values(array_filter(array_map(function ($v) {
+        return trim((string)$v);
+    }, $selections), function ($s) {
+        return $s !== '';
+    }));
+    if (!$tokens) return [];
+
+    $parsed = [];
+    $ids = [];
+    foreach ($tokens as $token) {
+        if (!preg_match('/^(\d+)\|(base|full_body|per_region)$/', $token, $m)) {
+            continue;
+        }
+        $id = (int)$m[1];
+        if ($id <= 0) continue;
+        $mode = (string)$m[2];
+        $parsed[] = ['id' => $id, 'mode' => $mode];
+        $ids[] = $id;
+    }
+    if (!$parsed) return [];
+
+    $ids = array_values(array_unique($ids));
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $types = str_repeat('i', count($ids));
+    $sql = "SELECT
+                id,
+                treatment_name,
+                amount,
+                has_full_body_option,
+                full_body_amount,
+                has_per_region_option,
+                per_region_amount,
+                is_extra_treatment
+            FROM treatment_prices
+            WHERE (is_active = 1 OR is_extra_treatment = 1) AND id IN ($ph)";
+    $st = $conn->prepare($sql);
+    $st->bind_param($types, ...$ids);
+    $st->execute();
+    $r = $st->get_result();
+    $by_id = [];
+    while ($r && ($row = $r->fetch_assoc())) {
+        $by_id[(int)$row['id']] = $row;
+    }
+    $st->close();
+
+    $out = [];
+    foreach ($parsed as $p) {
+        $id = (int)$p['id'];
+        $mode = (string)$p['mode'];
+        if (!isset($by_id[$id])) continue;
+        $row = $by_id[$id];
+        if ((int)($row['is_extra_treatment'] ?? 0) !== 1) continue;
+
+        $amount = (float)($row['amount'] ?? 0);
+        $label = (string)($row['treatment_name'] ?? 'Extra Treatment');
+        if ($mode === 'full_body' && (int)($row['has_full_body_option'] ?? 0) === 1 && (float)($row['full_body_amount'] ?? 0) > 0) {
+            $amount = (float)$row['full_body_amount'];
+            $label .= ' (Full Body)';
+        } elseif ($mode === 'per_region' && (int)($row['has_per_region_option'] ?? 0) === 1 && (float)($row['per_region_amount'] ?? 0) > 0) {
+            $amount = (float)$row['per_region_amount'];
+            $label .= ' (Per Region)';
+        } elseif ($amount <= 0 && (int)($row['has_full_body_option'] ?? 0) === 1 && (float)($row['full_body_amount'] ?? 0) > 0) {
+            $amount = (float)$row['full_body_amount'];
+        } elseif ($amount <= 0 && (int)($row['has_per_region_option'] ?? 0) === 1 && (float)($row['per_region_amount'] ?? 0) > 0) {
+            $amount = (float)$row['per_region_amount'];
+        }
+
+        $row['effective_amount'] = $amount;
+        $row['treatment_name'] = $label;
+        $out[] = $row;
+    }
+    return $out;
+}
+
+function suggested_base_treatment_ids_from_visit_purpose(mysqli $conn, $visit_purpose_raw) {
+    $visit = strtoupper(trim((string)$visit_purpose_raw));
+    if ($visit === '') return [];
+
+    // Required mapping:
+    // - Consultancy Injury => Physiotherapy
+    // - Consultancy Performance => S&C + Psychology
+    $needs_physio = (strpos($visit, 'CONSULTANCY INJURY') !== false) || (strpos($visit, 'INJURY') !== false);
+    $needs_perf = (strpos($visit, 'CONSULTANCY PERFORMANCE') !== false) || (strpos($visit, 'PERFORMANCE') !== false);
+
+    $wanted_codes = [];
+    if ($needs_physio) $wanted_codes[] = 'PHYSIO_CONSULT';
+    if ($needs_perf) {
+        $wanted_codes[] = 'SNC_SESSION';
+        $wanted_codes[] = 'PSYCH_SESSION';
+    }
+    if (!$wanted_codes) return [];
+
+    $ph = implode(',', array_fill(0, count($wanted_codes), '?'));
+    $types = str_repeat('s', count($wanted_codes));
+    $sql = "SELECT id, treatment_code FROM treatment_prices
+            WHERE is_active = 1 AND is_extra_treatment = 0 AND treatment_code IN ($ph)";
+    $st = $conn->prepare($sql);
+    if (!$st) return [];
+    $st->bind_param($types, ...$wanted_codes);
+    $st->execute();
+    $r = $st->get_result();
+    $by_code = [];
+    while ($r && ($row = $r->fetch_assoc())) {
+        $by_code[(string)$row['treatment_code']] = (int)$row['id'];
+    }
+    $st->close();
+
+    // Preserve expected order from mapping.
+    $out = [];
+    foreach ($wanted_codes as $code) {
+        if (isset($by_code[$code])) $out[] = $by_code[$code];
+    }
+    return $out;
+}
+
+function next_invoice_number() {
+    return 'INV-' . date('Ymd') . '-' . strtoupper(substr(md5(uniqid('', true)), 0, 8));
+}
+
+function get_active_invoice_template_html(mysqli $conn) {
+    $r = $conn->query("SELECT template_html FROM invoice_templates WHERE is_active = 1 ORDER BY id DESC LIMIT 1");
+    if ($r && ($row = $r->fetch_assoc())) {
+        return (string)($row['template_html'] ?? '');
+    }
+    return '';
+}
+
+function insert_invoice(mysqli $conn, array $payload) {
+    $invoice_id = next_invoice_number();
+    $athlete_id = (int)$payload['athlete_id'];
+    $billed_to = (string)$payload['billed_to'];
+    $total_amount = (float)$payload['total_amount'];
+    $installment_plan = !empty($payload['installment_plan']) ? 1 : 0;
+    $number_of_installments = max(1, (int)($payload['number_of_installments'] ?? 1));
+    $status = (string)($payload['status'] ?? 'Generated');
+    $notes = (string)($payload['notes'] ?? '');
+
+    $st = $conn->prepare("INSERT INTO invoices (invoice_id, athlete_id, billed_to, total_amount, installment_plan, number_of_installments, status, notes)
+                          VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    $st->bind_param("sisdiiss", $invoice_id, $athlete_id, $billed_to, $total_amount, $installment_plan, $number_of_installments, $status, $notes);
+    $ok = $st->execute();
+    $pk = $ok ? (int)$conn->insert_id : 0;
+    $st->close();
+    if (!$ok || $pk <= 0) throw new Exception("Failed to insert invoice.");
+
+    $lines = isset($payload['lines']) && is_array($payload['lines']) ? $payload['lines'] : [];
+    if ($lines) {
+        $li = $conn->prepare("INSERT INTO invoice_lines (invoice_pk, description, amount) VALUES (?, ?, ?)");
+        foreach ($lines as $ln) {
+            $desc = (string)($ln['description'] ?? 'Charge');
+            $amt = (float)($ln['amount'] ?? 0);
+            $li->bind_param("isd", $pk, $desc, $amt);
+            $li->execute();
+        }
+        $li->close();
+    }
+    return ['id' => $pk, 'invoice_id' => $invoice_id];
+}
+
+function calculate_and_create_invoices(mysqli $conn, array $input) {
+    ensure_billing_schema($conn);
+    $athlete_id = (int)($input['athlete_id'] ?? 0);
+    if ($athlete_id <= 0) throw new Exception("Invalid athlete.");
+
+    $ath = fetch_athlete_row($conn, $athlete_id);
+    if (!$ath) throw new Exception("Athlete not found.");
+
+    $category = (string)($input['billing_category'] ?? detect_billing_category($conn, $athlete_id));
+    $categoryNorm = strtoupper(trim($category));
+    if ($categoryNorm === 'REGULAR') $category = 'Regular';
+    elseif (in_array($categoryNorm, ['DYES', 'GETHNA', 'VIP'], true)) $category = $categoryNorm;
+    else $category = 'Regular';
+
+    $extra_treatment = !empty($input['extra_treatment']);
+    $payment_applicable = !empty($input['payment_applicable']);
+    $opted_for_installment = !empty($input['opted_for_installment']);
+    $number_of_installments = max(1, (int)($input['number_of_installments'] ?? 1));
+    $treatment_ids = is_array($input['treatment_ids'] ?? null) ? $input['treatment_ids'] : [];
+    $extra_treatment_ids = is_array($input['extra_treatment_ids'] ?? null) ? $input['extra_treatment_ids'] : [];
+
+    $treatments = fetch_treatments_by_ids($conn, $treatment_ids);
+    $extras = fetch_extra_treatments_by_selection($conn, $extra_treatment_ids);
+
+    $regular_total = 0.0;
+    foreach ($treatments as $t) $regular_total += (float)($t['effective_amount'] ?? $t['amount'] ?? 0);
+    $extra_total = 0.0;
+    foreach ($extras as $t) $extra_total += (float)($t['effective_amount'] ?? $t['amount'] ?? 0);
+
+    $created = [];
+    $preview = [
+        'athlete_id' => $athlete_id,
+        'athlete_name' => (string)$ath['full_name'],
+        'billing_category' => $category,
+        'dyes_session_count_before' => null,
+        'dyes_session_count_after' => null,
+    ];
+
+    // Strict switch statement requested by user.
+    switch ($category) {
+        case 'DYES':
+            $before = get_dyes_session_count($conn);
+            $next = $before + 1;
+            $preview['dyes_session_count_before'] = $before;
+            $preview['dyes_session_count_after'] = $next;
+            set_dyes_session_count($conn, $next);
+
+            if ($next <= 500) {
+                $created[] = insert_invoice($conn, [
+                    'athlete_id' => $athlete_id,
+                    'billed_to' => 'DYES',
+                    'total_amount' => 0,
+                    'installment_plan' => 0,
+                    'number_of_installments' => 1,
+                    'status' => 'Generated',
+                    'notes' => 'DYES free quota session (' . $next . '/500).',
+                    'lines' => [['description' => 'Base Session (Free Quota)', 'amount' => 0]],
+                ]);
+            } else {
+                $created[] = insert_invoice($conn, [
+                    'athlete_id' => $athlete_id,
+                    'billed_to' => 'DYES',
+                    'total_amount' => 500,
+                    'installment_plan' => 0,
+                    'number_of_installments' => 1,
+                    'status' => 'Generated',
+                    'notes' => 'DYES quota exceeded (session #' . $next . '). Base billed to DYES.',
+                    'lines' => [['description' => 'Base Session Charge', 'amount' => 500]],
+                ]);
+            }
+
+            if ($extra_treatment && $extra_total > 0) {
+                $created[] = insert_invoice($conn, [
+                    'athlete_id' => $athlete_id,
+                    'billed_to' => 'Athlete',
+                    'total_amount' => $extra_total,
+                    'installment_plan' => 0,
+                    'number_of_installments' => 1,
+                    'status' => 'Generated',
+                    'notes' => 'Extra treatment for DYES case; billed to athlete.',
+                    'lines' => array_map(function ($e) { return ['description' => $e['treatment_name'], 'amount' => (float)($e['effective_amount'] ?? $e['amount'] ?? 0)]; }, $extras),
+                ]);
+            }
+            break;
+
+        case 'GETHNA':
+            $created[] = insert_invoice($conn, [
+                'athlete_id' => $athlete_id,
+                'billed_to' => 'GETHNA',
+                'total_amount' => 500,
+                'installment_plan' => 0,
+                'number_of_installments' => 1,
+                'status' => 'Generated',
+                'notes' => 'Base session billed to GETHNA.',
+                'lines' => [['description' => 'Base Session Charge', 'amount' => 500]],
+            ]);
+
+            if ($extra_treatment && $extra_total > 0) {
+                $created[] = insert_invoice($conn, [
+                    'athlete_id' => $athlete_id,
+                    'billed_to' => 'Athlete',
+                    'total_amount' => $extra_total,
+                    'installment_plan' => 0,
+                    'number_of_installments' => 1,
+                    'status' => 'Generated',
+                    'notes' => 'Extra treatment for GETHNA case; billed to athlete.',
+                    'lines' => array_map(function ($e) { return ['description' => $e['treatment_name'], 'amount' => (float)($e['effective_amount'] ?? $e['amount'] ?? 0)]; }, $extras),
+                ]);
+            }
+            break;
+
+        case 'VIP':
+            if (!$payment_applicable) {
+                $created[] = insert_invoice($conn, [
+                    'athlete_id' => $athlete_id,
+                    'billed_to' => 'Athlete',
+                    'total_amount' => 0,
+                    'installment_plan' => 0,
+                    'number_of_installments' => 1,
+                    'status' => 'Generated',
+                    'notes' => 'VIP - payment not applicable.',
+                    'lines' => [['description' => 'VIP Session (No charge)', 'amount' => 0]],
+                ]);
+            } else {
+                $amount = $regular_total + (($extra_treatment && $extra_total > 0) ? $extra_total : 0);
+                $lines = [];
+                foreach ($treatments as $t) $lines[] = ['description' => $t['treatment_name'], 'amount' => (float)($t['effective_amount'] ?? $t['amount'] ?? 0)];
+                if ($extra_treatment) {
+                    foreach ($extras as $e) $lines[] = ['description' => 'Extra: ' . $e['treatment_name'], 'amount' => (float)($e['effective_amount'] ?? $e['amount'] ?? 0)];
+                }
+                if (!$lines) $lines[] = ['description' => 'VIP Standard Session', 'amount' => $amount];
+                $created[] = insert_invoice($conn, [
+                    'athlete_id' => $athlete_id,
+                    'billed_to' => 'Athlete',
+                    'total_amount' => $amount,
+                    'installment_plan' => 0,
+                    'number_of_installments' => 1,
+                    'status' => 'Generated',
+                    'notes' => 'VIP - payment applicable.',
+                    'lines' => $lines,
+                ]);
+            }
+            break;
+
+        case 'Regular':
+        default:
+            $amount = $regular_total + (($extra_treatment && $extra_total > 0) ? $extra_total : 0);
+            $lines = [];
+            foreach ($treatments as $t) $lines[] = ['description' => $t['treatment_name'], 'amount' => (float)($t['effective_amount'] ?? $t['amount'] ?? 0)];
+            if ($extra_treatment) {
+                foreach ($extras as $e) $lines[] = ['description' => 'Extra: ' . $e['treatment_name'], 'amount' => (float)($e['effective_amount'] ?? $e['amount'] ?? 0)];
+            }
+            if (!$lines) $lines[] = ['description' => 'Regular Session', 'amount' => $amount];
+
+            $created[] = insert_invoice($conn, [
+                'athlete_id' => $athlete_id,
+                'billed_to' => 'Athlete',
+                'total_amount' => $amount,
+                'installment_plan' => $opted_for_installment ? 1 : 0,
+                'number_of_installments' => $opted_for_installment ? $number_of_installments : 1,
+                'status' => 'Generated',
+                'notes' => $opted_for_installment ? ('Installment plan: ' . $number_of_installments . ' parts') : 'Standard invoice',
+                'lines' => $lines,
+            ]);
+            break;
+    }
+
+    return ['ok' => true, 'preview' => $preview, 'invoices' => $created];
+}
+
+function create_invoice_for_completed_bill(mysqli $conn, int $athlete_id, float $amount, string $payment_mode = 'Auto-Paid', string $reference = '') {
+    if ($athlete_id <= 0) throw new Exception("Invalid athlete id.");
+    if ($amount <= 0) throw new Exception("Invalid invoice amount.");
+    $ath = fetch_athlete_row($conn, $athlete_id);
+    if (!$ath) throw new Exception("Athlete not found.");
+    $ref = trim($reference);
+    if ($ref === '') $ref = 'BILL-' . strtoupper(substr(md5(uniqid('', true)), 0, 10));
+    $inv = insert_invoice($conn, [
+        'athlete_id' => $athlete_id,
+        'billed_to' => 'Athlete',
+        'total_amount' => $amount,
+        'installment_plan' => 0,
+        'number_of_installments' => 1,
+        'status' => 'Generated',
+        'notes' => 'Generated from Completed Bills. Payment mode: ' . $payment_mode . '. Ref: ' . $ref,
+        'lines' => [
+            ['description' => 'Sports science services', 'amount' => $amount],
+        ],
+    ]);
+    return $inv;
+}
+
+function upsert_completed_invoice_status(mysqli $conn, int $registration_id, string $invoice_id) {
+    $gen = 1;
+    $mail = 0;
+    $st = $conn->prepare("INSERT INTO completed_bill_invoice_status (registration_id, invoice_id, is_invoice_generated, is_mail_sent)
+                          VALUES (?, ?, ?, ?)
+                          ON DUPLICATE KEY UPDATE invoice_id = VALUES(invoice_id), is_invoice_generated = 1, updated_at = CURRENT_TIMESTAMP");
+    if (!$st) throw new Exception("Could not update invoice status.");
+    $st->bind_param("isii", $registration_id, $invoice_id, $gen, $mail);
+    $st->execute();
+    $st->close();
+}
+

@@ -22,6 +22,13 @@ if ($registration_id <= 0 || $amount_paid === '') {
     exit;
 }
 
+$amount_norm = str_replace([',', ' '], '', $amount_paid);
+if (!is_numeric($amount_norm) || (float) $amount_norm <= 0) {
+    echo json_encode(['ok' => false, 'message' => 'Enter a valid amount greater than zero.']);
+    exit;
+}
+$amount_paid = (string) $amount_norm;
+
 $servername = "localhost";
 $username = "ilitmysport_admin";
 $password = "CSSsixs@123";

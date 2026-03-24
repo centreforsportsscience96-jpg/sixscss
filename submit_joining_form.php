@@ -27,11 +27,24 @@ if ($ob && $ob->num_rows === 0) {
     $conn->query("UPDATE joining_form_submissions SET onboarded_at = COALESCE(created_at, NOW()) WHERE onboarded_at IS NULL");
 }
 
+$bgcol = $conn->query("SHOW COLUMNS FROM joining_form_submissions LIKE 'blood_group'");
+if ($bgcol && $bgcol->num_rows === 0) {
+    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN blood_group VARCHAR(20) NULL DEFAULT NULL AFTER email");
+}
+
 $full_name = trim($_POST['full_name'] ?? '');
 if ($full_name === '') {
     header('Location: joining_information_form.php?error=name');
     exit;
 }
+
+$allowed_blood = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+$blood_group_raw = isset($_POST['blood_group']) ? trim((string) $_POST['blood_group']) : '';
+if ($blood_group_raw === '' || !in_array($blood_group_raw, $allowed_blood, true)) {
+    header('Location: joining_information_form.php?error=1');
+    exit;
+}
+$blood_group = $blood_group_raw;
 
 // Duplicate contact number check: prevent same person registering twice
 $contact_number = !empty($_POST['contact_number']) ? trim($_POST['contact_number']) : null;
@@ -94,20 +107,20 @@ if (!empty($_POST['documents']) && is_array($_POST['documents'])) {
 }
 
 $stmt = $conn->prepare("INSERT INTO joining_form_submissions (
-  joining_date, full_name, dob, gender, contact_number, email,
+  joining_date, full_name, dob, gender, contact_number, email, blood_group,
   permanent_address_line1, permanent_address_line2, permanent_postal_code, permanent_city, permanent_state, permanent_country,
   present_address_line1, present_address_line2, present_postal_code, present_city, present_state, present_country,
   position_job_title, employment_type, department, documents_submitted,
   bank_name, account_holder_name, account_number, ifsc_code,
   employee_signature_date, hr_representative_name, hr_signature_date
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
 if (!$stmt) {
     $conn->close();
     header('Location: joining_information_form.php?error=1');
     exit;
 }
-$stmt->bind_param("sssssssssssssssssssssssssssss",
-    $joining_date, $full_name, $dob, $gender, $contact_number, $email,
+$stmt->bind_param("ssssssssssssssssssssssssssss",
+    $joining_date, $full_name, $dob, $gender, $contact_number, $email, $blood_group,
     $permanent_address_line1, $permanent_address_line2, $permanent_postal_code, $permanent_city, $permanent_state, $permanent_country,
     $present_address_line1, $present_address_line2, $present_postal_code, $present_city, $present_state, $present_country,
     $position_job_title, $employment_type, $department, $documents_submitted,
