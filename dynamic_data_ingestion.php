@@ -98,12 +98,17 @@ $it_nav_active = 'dynamic_ingestion';
                             <div>
                                 <label class="block text-sm font-semibold text-slate-700 mb-1">Select Existing Project</label>
                                 <select name="project_id" id="importer-project-select" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
-                                    <option value="">-- Or Create New --</option>
+                                    <option value="">-- Create New Project Instead --</option>
                                 </select>
                             </div>
                             <div>
-                                <label class="block text-sm font-semibold text-slate-700 mb-1">Create New Project</label>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Or Create New Project Name</label>
                                 <input type="text" name="project_name" id="importer-project-name" placeholder="Enter new project name..."
+                                    class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
+                            </div>
+                            <div class="md:col-span-2">
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Upload Session Name (Optional)</label>
+                                <input type="text" name="file_custom_name" placeholder="e.g., Week 1 Post-Game, Pre-Season Testing..."
                                     class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
                             </div>
                         </div>
@@ -334,11 +339,6 @@ $it_nav_active = 'dynamic_ingestion';
             const nameInput = document.getElementById('importer-project-name');
             if (this.value) {
                 nameInput.value = '';
-                nameInput.disabled = true;
-                nameInput.classList.add('bg-slate-200', 'opacity-50', 'pointer-events-none');
-            } else {
-                nameInput.disabled = false;
-                nameInput.classList.remove('bg-slate-200', 'opacity-50', 'pointer-events-none');
             }
         });
 
@@ -347,7 +347,7 @@ $it_nav_active = 'dynamic_ingestion';
                 .then(r => r.json())
                 .then(data => {
                     const sel = document.getElementById('importer-project-select');
-                    sel.innerHTML = '<option value="">-- Create New Project --</option>';
+                    sel.innerHTML = '<option value="">-- Create New Project Instead --</option>';
                     if (data.ok) {
                         data.projects.forEach(p => {
                             const opt = document.createElement('option');
@@ -684,7 +684,9 @@ $it_nav_active = 'dynamic_ingestion';
                 bodyHtml += `<td class="p-4 text-xs font-semibold text-indigo-600 bg-indigo-50/50 border-x border-slate-100 max-w-[150px] truncate" title="${res.FileName ? res.FileName : 'Manual Entry'}">${res.FileName ? res.FileName : 'Manual Entry'}</td>`;
 
                 params.forEach(p => {
-                    const val = (res.Metrics && res.Metrics[p.ParameterName] !== undefined) ? res.Metrics[p.ParameterName] : '—';
+                    const paramKeyLower = p.ParameterName.toLowerCase();
+                    const metricsKey = Object.keys(res.Metrics || {}).find(k => k.toLowerCase() === paramKeyLower);
+                    const val = (metricsKey && res.Metrics[metricsKey] !== undefined && res.Metrics[metricsKey] !== '') ? res.Metrics[metricsKey] : '—';
                     bodyHtml += `<td class="p-4 font-medium text-slate-600">${val}</td>`;
                 });
 

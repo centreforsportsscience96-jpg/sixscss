@@ -53,8 +53,9 @@ if ($action === 'upload_csv') {
         exit;
     }
 
+    $fileCustomName = trim($_POST['file_custom_name'] ?? '');
     $file = $_FILES['csv_file']['tmp_name'];
-    $fileNameOriginal = $_FILES['csv_file']['name'];
+    $fileNameOriginal = !empty($fileCustomName) ? $fileCustomName : $_FILES['csv_file']['name'];
 
     if (($handle = fopen($file, "r")) !== FALSE) {
         $headers = fgetcsv($handle, 1000, ",");
