@@ -77,6 +77,9 @@ $it_nav_active = 'dynamic_ingestion';
                 <button onclick="switchTab('explorer')" id="btn-explorer"
                     class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-white text-slate-500 border border-slate-200 hover:bg-slate-50">Data
                     Explorer</button>
+                <button onclick="switchTab('manage')" id="btn-manage"
+                    class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-white text-slate-500 border border-slate-200 hover:bg-slate-50">Manage
+                    Projects</button>
             </div>
         </header>
 
@@ -224,6 +227,42 @@ $it_nav_active = 'dynamic_ingestion';
                 </div>
             </div>
 
+            <!-- Manage Projects Tab -->
+            <div id="tab-manage" class="tab-content">
+                <div class="max-w-4xl bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-8">
+                    <h2 class="text-xl font-bold mb-4">🗑️ Manage Projects & Data</h2>
+                    <p class="text-slate-500 text-sm mb-6">Select a project to clear its imported data or delete it
+                        entirely.</p>
+
+                    <div class="mb-8">
+                        <label class="block text-sm font-semibold text-slate-700 mb-1">Select Project</label>
+                        <select id="manage-project-select"
+                            class="w-full md:w-1/2 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                            <option value="">-- Choose a Project --</option>
+                        </select>
+                    </div>
+
+                    <div class="flex flex-col md:flex-row gap-4 border-t border-slate-100 pt-8">
+                        <div class="flex-1 bg-amber-50 rounded-xl p-6 border border-amber-200">
+                            <h3 class="font-bold text-amber-800 mb-2">Clear Project Data</h3>
+                            <p class="text-sm text-amber-700 mb-4">Deletes all imported test results and metrics for
+                                this project. Athletes and the project itself will remain.</p>
+                            <button onclick="clearProjectData()"
+                                class="w-full py-3 bg-white text-amber-600 border border-amber-300 hover:bg-amber-100 font-bold rounded-xl shadow-sm transition-all shadow-lg">Clear
+                                All Data</button>
+                        </div>
+                        <div class="flex-1 bg-red-50 rounded-xl p-6 border border-red-200">
+                            <h3 class="font-bold text-red-800 mb-2">Delete Entire Project</h3>
+                            <p class="text-sm text-red-700 mb-4">Action cannot be undone. Completely removes the
+                                project, all its linked parameters, and all test results.</p>
+                            <button onclick="deleteProject()"
+                                class="w-full py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl shadow-lg transition-all">Delete
+                                Project</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
         </div>
     </main>
 
@@ -247,6 +286,9 @@ $it_nav_active = 'dynamic_ingestion';
             }
             if (tab === 'explorer') {
                 loadExplorerProjects();
+            }
+            if (tab === 'manage') {
+                loadManageProjects();
             }
         }
 
@@ -531,7 +573,9 @@ $it_nav_active = 'dynamic_ingestion';
 
             const filtered = window.currentProjectResults.filter(r => {
                 const nameMatch = r.AthleteName.toLowerCase().includes(query);
-                const idMatch = String(r.AthleteID || '').includes(query) || String(r.ResultID || '').includes(query);
+                const rawId = String(r.AthleteID || r.ResultID);
+                const formattedId = `id-${rawId.padStart(4, '0')}`;
+                const idMatch = rawId.includes(query) || formattedId.includes(query);
                 return nameMatch || idMatch;
             });
 
@@ -546,6 +590,67 @@ $it_nav_active = 'dynamic_ingestion';
                 container.classList.add('hidden');
                 empty.classList.remove('hidden');
             }
+        }
+
+        // Load Projects for Manage
+        function loadManageProjects() {
+            fetch('api_dynamic_handler.php?action=get_projects')
+                .then(r => r.json())
+                .then(data => {
+                    const sel = document.getElementById('manage-project-select');
+                    sel.innerHTML = '<option value="">-- Choose a Project --</option>';
+                    if (data.ok) {
+                        data.projects.forEach(p => {
+                            const opt = document.createElement('option');
+                            opt.value = p.ProjectID;
+                            opt.textContent = p.ProjectName;
+                            sel.appendChild(opt);
+                        });
+                    }
+                });
+        }
+
+        // Clear Project Data
+        function clearProjectData() {
+            const projectId = document.getElementById('manage-project-select').value;
+            if (!projectId) {
+                alert('Please select a project first.');
+                return;
+            }
+            if (!confirm('Are you sure you want to clear ALL imported data/results for this project? This cannot be undone.')) return;
+
+            const fd = new FormData();
+            fd.append('action', 'delete_project_data');
+            fd.append('projectId', projectId);
+
+            fetch('api_dynamic_handler.php', { method: 'POST', body: fd })
+                .then(r => r.json())
+                .then(data => {
+                    alert(data.message);
+                });
+        }
+
+        // Delete Entire Project
+        function deleteProject() {
+            const projectId = document.getElementById('manage-project-select').value;
+            if (!projectId) {
+                alert('Please select a project first.');
+                return;
+            }
+            if (!confirm('Are you absolutely sure you want to DELETE this entire project? This will remove all parameters and results linked to it.')) return;
+
+            const fd = new FormData();
+            fd.append('action', 'delete_project');
+            fd.append('projectId', projectId);
+
+            fetch('api_dynamic_handler.php', { method: 'POST', body: fd })
+                .then(r => r.json())
+                .then(data => {
+                    alert(data.message);
+                    if (data.ok) {
+                        loadManageProjects();
+                    }
+                });
         }
     </script>
 </body>

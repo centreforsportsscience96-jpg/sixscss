@@ -262,5 +262,41 @@ if ($action === 'get_project_results') {
     exit;
 }
 
+if ($action === 'delete_project_data') {
+    $projectId = (int) ($_POST['projectId'] ?? 0);
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Valid Project ID required']);
+        exit;
+    }
+
+    $stmt = $conn->prepare("DELETE FROM Test_Results WHERE ProjectID = ?");
+    $stmt->bind_param("i", $projectId);
+    if ($stmt->execute()) {
+        echo json_encode(['ok' => true, 'message' => 'All imported data for this project has been cleared.']);
+    } else {
+        echo json_encode(['ok' => false, 'message' => 'Failed to clear data.']);
+    }
+    $stmt->close();
+    exit;
+}
+
+if ($action === 'delete_project') {
+    $projectId = (int) ($_POST['projectId'] ?? 0);
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Valid Project ID required']);
+        exit;
+    }
+
+    $stmt = $conn->prepare("DELETE FROM Projects WHERE ProjectID = ?");
+    $stmt->bind_param("i", $projectId);
+    if ($stmt->execute()) {
+        echo json_encode(['ok' => true, 'message' => 'Project and all associated data have been deleted.']);
+    } else {
+        echo json_encode(['ok' => false, 'message' => 'Failed to delete project.']);
+    }
+    $stmt->close();
+    exit;
+}
+
 // Default error
 echo json_encode(['ok' => false, 'message' => 'Unknown action']);

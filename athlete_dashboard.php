@@ -7,7 +7,7 @@ if (!isset($_SESSION['is_logged_in']) || !in_array($session_role, ['Athlete', 'V
     exit;
 }
 
-$user_id = (int)($_SESSION['user_id'] ?? 0);
+$user_id = (int) ($_SESSION['user_id'] ?? 0);
 $page = $_GET['page'] ?? 'profile';
 if (!in_array($page, ['profile', 'appointments', 'reports'], true)) {
     $page = 'profile';
@@ -18,7 +18,9 @@ $username = "ilitmysport_admin";
 $password = "CSSsixs@123";
 $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
-if ($conn->connect_error) { die("Database Connection Failed."); }
+if ($conn->connect_error) {
+    die("Database Connection Failed.");
+}
 
 $user_row = null;
 $profile_data = null;
@@ -56,10 +58,11 @@ $my_booking_dept_name = null;
 if ($page === 'appointments') {
     $dept_res = $conn->query("SELECT id, name FROM departments ORDER BY name");
     if ($dept_res && $dept_res->num_rows > 0) {
-        while ($d = $dept_res->fetch_assoc()) $departments[] = $d;
+        while ($d = $dept_res->fetch_assoc())
+            $departments[] = $d;
     }
     if ($profile_data && !empty($profile_data['id'])) {
-        $aid = (int)$profile_data['id'];
+        $aid = (int) $profile_data['id'];
         $alloc = $conn->query("SELECT r.allotted_department_id, d.name FROM registrations r LEFT JOIN departments d ON d.id = r.allotted_department_id WHERE r.id = $aid AND (r.allotted_staff_id IS NULL OR r.allotted_staff_id = 0) LIMIT 1");
         if ($alloc && $alloc->num_rows > 0) {
             $arow = $alloc->fetch_assoc();
@@ -75,7 +78,7 @@ $report_package = null;
 $report_total_sessions = 0;
 $report_completed_sessions = 0;
 if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
-    $regIdForReport = (int)$profile_data['id'];
+    $regIdForReport = (int) $profile_data['id'];
 
     // Latest counselling note with form_data -> package
     $tblNotes = $conn->query("SHOW TABLES LIKE 'counselling_notes'");
@@ -92,7 +95,7 @@ if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
                     if (!empty($rowPkg['form_data'])) {
                         $fd = is_string($rowPkg['form_data']) ? json_decode($rowPkg['form_data'], true) : $rowPkg['form_data'];
                         if (is_array($fd) && !empty($fd['selected_package'])) {
-                            $report_package = (string)$fd['selected_package'];
+                            $report_package = (string) $fd['selected_package'];
                         }
                     }
                 }
@@ -131,6 +134,7 @@ if ($profile_data) {
 ?>
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
@@ -140,13 +144,30 @@ if ($profile_data) {
     <title>Athlete Dashboard - I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { font-family: 'Inter', sans-serif; }
-        ::-webkit-scrollbar { height: 6px; width: 6px; }
-        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
-        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
-        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-    
-    @supports (padding-top: env(safe-area-inset-top)) {
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        ::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 8px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 8px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        @supports (padding-top: env(safe-area-inset-top)) {
             body {
                 padding-top: env(safe-area-inset-top);
                 padding-bottom: env(safe-area-inset-bottom);
@@ -154,198 +175,258 @@ if ($profile_data) {
                 padding-right: env(safe-area-inset-right);
             }
         }
-        * { -webkit-tap-highlight-color: transparent; }
+
+        * {
+            -webkit-tap-highlight-color: transparent;
+        }
     </style>
 </head>
-<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+
+<body
+    class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
 
     <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+    <div
+        class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0">
+    </div>
+    <div
+        class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0">
+    </div>
 
     <!-- Mobile Sidebar Backdrop -->
     <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" >
+    <aside id="mobile-sidebar"
+        class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
         <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-[#005af5] text-2xl">🏃</span> Sports Science Engine
             </div>
-            <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-[#005af5] font-bold">Athlete</span></p>
+            <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-[#005af5] font-bold">Athlete</span>
+            </p>
         </div>
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="athlete_dashboard.php?page=profile" class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'profile' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">👤 My Profile</a>
-            <a href="athlete_dashboard.php?page=appointments" class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'appointments' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">📅 Appointments</a>
-            <a href="athlete_dashboard.php?page=reports" class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'reports' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">📋 Reports</a>
+            <a href="athlete_dashboard.php?page=profile"
+                class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'profile' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">👤
+                My Profile</a>
+            <a href="athlete_dashboard.php?page=appointments"
+                class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'appointments' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">📅
+                Appointments</a>
+            <a href="athlete_dashboard.php?page=reports"
+                class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'reports' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">📋
+                Reports</a>
         </nav>
         <div class="p-4 border-t border-white/50">
-            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+            <a href="login.html"
+                class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
         </div>
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-<header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
+        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
             <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16">
+                    </path>
                 </svg>
             </button>
             <div class="flex items-center justify-between flex-1">
-            <div>
-                <h1 class="text-2xl font-bold text-[#0a192f]"><?php echo $page === 'profile' ? 'My Profile' : ($page === 'appointments' ? 'Appointments' : 'Reports'); ?></h1>
-                <p class="text-slate-500 text-sm mt-1"><?php echo htmlspecialchars($display_name); ?></p>
+                <div>
+                    <h1 class="text-2xl font-bold text-[#0a192f]">
+                        <?php echo $page === 'profile' ? 'My Profile' : ($page === 'appointments' ? 'Appointments' : 'Reports'); ?>
+                    </h1>
+                    <p class="text-slate-500 text-sm mt-1"><?php echo htmlspecialchars($display_name); ?></p>
+                </div>
             </div>
-        </div>
-</header>
+        </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
             <?php if ($page === 'profile'): ?>
                 <div class="max-w-4xl mx-auto">
                     <?php if ($user_row): ?>
-                        <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl shadow-xl overflow-hidden">
+                        <div
+                            class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl shadow-xl overflow-hidden">
                             <div class="p-8 flex flex-col md:flex-row items-center gap-8 border-b border-white/50">
                                 <?php
                                 $photo_path = $profile_data ? trim($profile_data['photo_path'] ?? '') : '';
                                 $initial = $display_name ? strtoupper(substr($display_name, 0, 1)) : 'A';
                                 ?>
-                                <div class="w-32 h-32 rounded-full bg-slate-50 border-4 border-slate-300 flex items-center justify-center text-4xl text-slate-500 flex-shrink-0 overflow-hidden relative">
+                                <div
+                                    class="w-32 h-32 rounded-full bg-slate-50 border-4 border-slate-300 flex items-center justify-center text-4xl text-slate-500 flex-shrink-0 overflow-hidden relative">
                                     <?php if ($photo_path): ?>
-                                    <img src="<?php echo htmlspecialchars($photo_path); ?>" alt="Profile" class="w-full h-full object-cover" onerror="this.style.display='none'; var s=this.nextElementSibling; if(s) s.style.display='flex';">
-                                    <span class="absolute inset-0 rounded-full bg-slate-50 flex items-center justify-center text-4xl text-slate-500" style="display:none;"><?php echo $initial; ?></span>
+                                        <img src="<?php echo htmlspecialchars($photo_path); ?>" alt="Profile"
+                                            class="w-full h-full object-cover"
+                                            onerror="this.style.display='none'; var s=this.nextElementSibling; if(s) s.style.display='flex';">
+                                        <span
+                                            class="absolute inset-0 rounded-full bg-slate-50 flex items-center justify-center text-4xl text-slate-500"
+                                            style="display:none;"><?php echo $initial; ?></span>
                                     <?php else: ?>
-                                    <span><?php echo $initial; ?></span>
+                                        <span><?php echo $initial; ?></span>
                                     <?php endif; ?>
                                 </div>
                                 <div class="flex-1 text-center md:text-left">
-                                    <h2 class="text-2xl font-bold text-[#0a192f]"><?php echo htmlspecialchars($display_name); ?></h2>
+                                    <h2 class="text-2xl font-bold text-[#0a192f]"><?php echo htmlspecialchars($display_name); ?>
+                                    </h2>
                                     <p class="text-[#005af5] font-medium mt-1">Athlete</p>
-                                    <p class="text-slate-500 text-sm mt-2">✉️ <?php echo htmlspecialchars($user_row['username']); ?></p>
-                                    <p class="text-slate-500 text-xs mt-1">Account created: <?php echo date('M j, Y', strtotime($user_row['created_at'])); ?></p>
+                                    <p class="text-slate-500 text-sm mt-2">✉️
+                                        <?php echo htmlspecialchars($user_row['username']); ?></p>
+                                    <p class="text-slate-500 text-xs mt-1">Account created:
+                                        <?php echo date('M j, Y', strtotime($user_row['created_at'])); ?></p>
                                 </div>
                             </div>
                             <div class="p-8 grid grid-cols-1 md:grid-cols-2 gap-8">
                                 <?php if ($profile_data): ?>
                                     <div>
-                                        <h3 class="text-lg font-bold border-b border-white/50 pb-2 mb-4 text-[#005af5]">👤 Personal Details</h3>
+                                        <h3 class="text-lg font-bold border-b border-white/50 pb-2 mb-4 text-[#005af5]">👤 Personal
+                                            Details</h3>
                                         <dl class="space-y-3 text-sm">
                                             <?php if (!empty($profile_data['phone'])): ?>
-                                            <div class="flex justify-between border-b border-white/50 pb-2">
-                                                <span class="text-slate-500">Phone</span>
-                                                <span class="text-white"><?php echo htmlspecialchars($profile_data['phone']); ?></span>
-                                            </div>
+                                                <div class="flex justify-between border-b border-white/50 pb-2">
+                                                    <span class="text-slate-500">Phone</span>
+                                                    <span
+                                                        class="text-white"><?php echo htmlspecialchars($profile_data['phone']); ?></span>
+                                                </div>
                                             <?php endif; ?>
                                             <?php if (!empty($profile_data['dob'])): ?>
-                                            <div class="flex justify-between border-b border-white/50 pb-2">
-                                                <span class="text-slate-500">Date of Birth</span>
-                                                <span class="text-white"><?php echo date('M j, Y', strtotime($profile_data['dob'])); ?></span>
-                                            </div>
+                                                <div class="flex justify-between border-b border-white/50 pb-2">
+                                                    <span class="text-slate-500">Date of Birth</span>
+                                                    <span
+                                                        class="text-white"><?php echo date('M j, Y', strtotime($profile_data['dob'])); ?></span>
+                                                </div>
                                             <?php endif; ?>
                                             <?php if (!empty($profile_data['gender'])): ?>
-                                            <div class="flex justify-between border-b border-white/50 pb-2">
-                                                <span class="text-slate-500">Gender</span>
-                                                <span class="text-white"><?php echo htmlspecialchars($profile_data['gender']); ?></span>
-                                            </div>
+                                                <div class="flex justify-between border-b border-white/50 pb-2">
+                                                    <span class="text-slate-500">Gender</span>
+                                                    <span
+                                                        class="text-white"><?php echo htmlspecialchars($profile_data['gender']); ?></span>
+                                                </div>
                                             <?php endif; ?>
                                             <?php if (!empty($profile_data['address'])): ?>
-                                            <div class="border-b border-white/50 pb-2">
-                                                <span class="text-slate-500 block mb-1">Address</span>
-                                                <span class="text-white"><?php echo nl2br(htmlspecialchars($profile_data['address'])); ?></span>
-                                                <?php if (!empty($profile_data['state']) || !empty($profile_data['postal_code'])): ?>
-                                                <span class="text-slate-500 text-xs block mt-1"><?php echo htmlspecialchars(trim(($profile_data['state'] ?? '') . ' ' . ($profile_data['postal_code'] ?? ''))); ?></span>
-                                                <?php endif; ?>
-                                            </div>
+                                                <div class="border-b border-white/50 pb-2">
+                                                    <span class="text-slate-500 block mb-1">Address</span>
+                                                    <span
+                                                        class="text-white"><?php echo nl2br(htmlspecialchars($profile_data['address'])); ?></span>
+                                                    <?php if (!empty($profile_data['state']) || !empty($profile_data['postal_code'])): ?>
+                                                        <span
+                                                            class="text-slate-500 text-xs block mt-1"><?php echo htmlspecialchars(trim(($profile_data['state'] ?? '') . ' ' . ($profile_data['postal_code'] ?? ''))); ?></span>
+                                                    <?php endif; ?>
+                                                </div>
                                             <?php endif; ?>
                                         </dl>
                                     </div>
                                     <div>
-                                        <h3 class="text-lg font-bold border-b border-white/50 pb-2 mb-4 text-[#005af5]">🎯 Visit Information</h3>
+                                        <h3 class="text-lg font-bold border-b border-white/50 pb-2 mb-4 text-[#005af5]">🎯 Visit
+                                            Information</h3>
                                         <dl class="space-y-3 text-sm">
                                             <?php if (!empty($profile_data['sport_type'])): ?>
-                                            <div class="flex justify-between border-b border-white/50 pb-2">
-                                                <span class="text-slate-500">Sport</span>
-                                                <span class="text-white"><?php echo htmlspecialchars($profile_data['sport_type']); ?></span>
-                                            </div>
+                                                <div class="flex justify-between border-b border-white/50 pb-2">
+                                                    <span class="text-slate-500">Sport</span>
+                                                    <span
+                                                        class="text-white"><?php echo htmlspecialchars($profile_data['sport_type']); ?></span>
+                                                </div>
                                             <?php endif; ?>
                                             <?php if (!empty($profile_data['visit_purpose'])): ?>
-                                            <div class="flex justify-between border-b border-white/50 pb-2">
-                                                <span class="text-slate-500">Visit Purpose</span>
-                                                <span class="text-white"><?php echo htmlspecialchars($profile_data['visit_purpose']); ?></span>
-                                            </div>
+                                                <div class="flex justify-between border-b border-white/50 pb-2">
+                                                    <span class="text-slate-500">Visit Purpose</span>
+                                                    <span
+                                                        class="text-white"><?php echo htmlspecialchars($profile_data['visit_purpose']); ?></span>
+                                                </div>
                                             <?php endif; ?>
                                             <?php if (!empty($profile_data['reg_date'])): ?>
-                                            <div class="flex justify-between border-b border-white/50 pb-2">
-                                                <span class="text-slate-500">Registered On</span>
-                                                <span class="text-white"><?php echo date('M j, Y', strtotime($profile_data['reg_date'])); ?></span>
-                                            </div>
+                                                <div class="flex justify-between border-b border-white/50 pb-2">
+                                                    <span class="text-slate-500">Registered On</span>
+                                                    <span
+                                                        class="text-white"><?php echo date('M j, Y', strtotime($profile_data['reg_date'])); ?></span>
+                                                </div>
                                             <?php endif; ?>
                                             <?php if (!empty($profile_data['category'])): ?>
-                                            <div class="flex justify-between border-b border-white/50 pb-2">
-                                                <span class="text-slate-500">Category</span>
-                                                <span class="text-white"><?php echo htmlspecialchars(ucwords(str_replace('_', ' ', $profile_data['category']))); ?></span>
-                                            </div>
+                                                <div class="flex justify-between border-b border-white/50 pb-2">
+                                                    <span class="text-slate-500">Category</span>
+                                                    <span
+                                                        class="text-white"><?php echo htmlspecialchars(ucwords(str_replace('_', ' ', $profile_data['category']))); ?></span>
+                                                </div>
                                             <?php endif; ?>
                                         </dl>
                                     </div>
                                 <?php else: ?>
                                     <div class="md:col-span-2">
-                                        <p class="text-slate-500">Profile details will appear here when your registration (athlete/special athlete) is linked to this account email.</p>
-                                        <p class="text-slate-500 text-sm mt-2">Login ID: <strong class="text-white"><?php echo htmlspecialchars($user_row['username']); ?></strong></p>
+                                        <p class="text-slate-500">Profile details will appear here when your registration
+                                            (athlete/special athlete) is linked to this account email.</p>
+                                        <p class="text-slate-500 text-sm mt-2">Login ID: <strong
+                                                class="text-white"><?php echo htmlspecialchars($user_row['username']); ?></strong>
+                                        </p>
                                     </div>
                                 <?php endif; ?>
                             </div>
                         </div>
-                        <div class="mt-6 bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl shadow-xl overflow-hidden">
+                        <div
+                            class="mt-6 bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl shadow-xl overflow-hidden">
                             <div class="p-8">
-                                <h3 class="text-lg font-bold border-b border-white/50 pb-2 mb-4 text-[#005af5]">🔒 Change / Reset password</h3>
-                                <p class="text-slate-500 text-sm mb-4">You can change your login password here at any time. After resetting, use your new password on the next login.</p>
+                                <h3 class="text-lg font-bold border-b border-white/50 pb-2 mb-4 text-[#005af5]">🔒 Change /
+                                    Reset password</h3>
+                                <p class="text-slate-500 text-sm mb-4">You can change your login password here at any time.
+                                    After resetting, use your new password on the next login.</p>
                                 <form id="changePasswordForm" class="space-y-4 max-w-md">
                                     <div>
-                                        <label for="currentPassword" class="block text-slate-500 text-sm font-semibold mb-1">Current password</label>
-                                        <input type="password" id="currentPassword" name="current_password" required class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-4 py-2 rounded-lg focus:ring-2 focus:ring-[#005af5]" placeholder="Current password">
+                                        <label for="currentPassword"
+                                            class="block text-slate-500 text-sm font-semibold mb-1">Current password</label>
+                                        <input type="password" id="currentPassword" name="current_password" required
+                                            class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-4 py-2 rounded-lg focus:ring-2 focus:ring-[#005af5]"
+                                            placeholder="Current password">
                                     </div>
                                     <div>
-                                        <label for="newPassword" class="block text-slate-500 text-sm font-semibold mb-1">New password</label>
-                                        <input type="password" id="newPassword" name="new_password" required minlength="6" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-4 py-2 rounded-lg focus:ring-2 focus:ring-[#005af5]" placeholder="At least 6 characters">
+                                        <label for="newPassword" class="block text-slate-500 text-sm font-semibold mb-1">New
+                                            password</label>
+                                        <input type="password" id="newPassword" name="new_password" required minlength="6"
+                                            class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-4 py-2 rounded-lg focus:ring-2 focus:ring-[#005af5]"
+                                            placeholder="At least 6 characters">
                                     </div>
                                     <div>
-                                        <label for="confirmPassword" class="block text-slate-500 text-sm font-semibold mb-1">Confirm new password</label>
-                                        <input type="password" id="confirmPassword" name="confirm_password" required minlength="6" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-4 py-2 rounded-lg focus:ring-2 focus:ring-[#005af5]" placeholder="Confirm new password">
+                                        <label for="confirmPassword"
+                                            class="block text-slate-500 text-sm font-semibold mb-1">Confirm new password</label>
+                                        <input type="password" id="confirmPassword" name="confirm_password" required
+                                            minlength="6"
+                                            class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-4 py-2 rounded-lg focus:ring-2 focus:ring-[#005af5]"
+                                            placeholder="Confirm new password">
                                     </div>
-                                    <button type="submit" class="px-6 py-2 bg-[#005af5] hover:bg-blue-700 text-[#0a192f] font-medium rounded-lg transition">Change password</button>
+                                    <button type="submit"
+                                        class="px-6 py-2 bg-[#005af5] hover:bg-blue-700 text-[#0a192f] font-medium rounded-lg transition">Change
+                                        password</button>
                                     <span id="changePasswordMessage" class="ml-3 text-sm"></span>
                                 </form>
                             </div>
                         </div>
                         <script>
-                        (function() {
-                            var form = document.getElementById('changePasswordForm');
-                            if (!form) return;
-                            form.addEventListener('submit', function(e) {
-                                e.preventDefault();
-                                var msgEl = document.getElementById('changePasswordMessage');
-                                var fd = new FormData(form);
-                                msgEl.textContent = 'Updating…';
-                                msgEl.className = 'ml-3 text-sm text-slate-500';
-                                fetch('api_athlete_change_password.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                                    .then(function(r) { return r.json(); })
-                                    .then(function(d) {
-                                        msgEl.textContent = d.message || '';
-                                        msgEl.className = 'ml-3 text-sm ' + (d.ok ? 'text-green-400' : 'text-red-400');
-                                        if (d.ok) { form.reset(); }
-                                    })
-                                    .catch(function() { msgEl.textContent = 'Request failed.'; msgEl.className = 'ml-3 text-sm text-red-400'; });
-                            });
-                        })();
+                            (function () {
+                                var form = document.getElementById('changePasswordForm');
+                                if (!form) return;
+                                form.addEventListener('submit', function (e) {
+                                    e.preventDefault();
+                                    var msgEl = document.getElementById('changePasswordMessage');
+                                    var fd = new FormData(form);
+                                    msgEl.textContent = 'Updating…';
+                                    msgEl.className = 'ml-3 text-sm text-slate-500';
+                                    fetch('api_athlete_change_password.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                                        .then(function (r) { return r.json(); })
+                                        .then(function (d) {
+                                            msgEl.textContent = d.message || '';
+                                            msgEl.className = 'ml-3 text-sm ' + (d.ok ? 'text-green-400' : 'text-red-400');
+                                            if (d.ok) { form.reset(); }
+                                        })
+                                        .catch(function () { msgEl.textContent = 'Request failed.'; msgEl.className = 'ml-3 text-sm text-red-400'; });
+                                });
+                            })();
                         </script>
                     <?php else: ?>
-                        <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-10 text-center text-slate-500">
+                        <div
+                            class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-10 text-center text-slate-500">
                             <p>Unable to load profile. Please try again later.</p>
                         </div>
                     <?php endif; ?>
                 </div>
             <?php elseif ($page === 'appointments'): ?>
                 <?php
-                $reg_id = $profile_data ? (int)($profile_data['id'] ?? 0) : 0;
-                $referred_dept_id = $profile_data ? (int)($profile_data['referred_to_department_id'] ?? 0) : 0;
+                $reg_id = $profile_data ? (int) ($profile_data['id'] ?? 0) : 0;
+                $referred_dept_id = $profile_data ? (int) ($profile_data['referred_to_department_id'] ?? 0) : 0;
                 $referred_dept_name = $profile_data ? trim($profile_data['referred_to_department'] ?? '') : '';
                 ?>
                 <div class="max-w-2xl mx-auto">
@@ -353,30 +434,40 @@ if ($profile_data) {
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                             <div class="p-6 border-b border-white/50">
                                 <h2 class="text-xl font-bold text-[#0a192f]">Book an appointment</h2>
-                                <p class="text-slate-500 text-sm mt-1">You can only book with the department you were referred to by your counsellor.</p>
+                                <p class="text-slate-500 text-sm mt-1">You can only book with the department you were referred
+                                    to by your counsellor.</p>
                             </div>
                             <div class="p-6 space-y-6">
                                 <div>
                                     <label class="block text-slate-500 text-sm font-semibold mb-1">Referred department</label>
-                                    <p class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($referred_dept_name); ?></p>
+                                    <p class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($referred_dept_name); ?>
+                                    </p>
                                 </div>
                                 <form id="appointmentRequestForm">
                                     <input type="hidden" name="registration_id" value="<?php echo $reg_id; ?>">
                                     <input type="hidden" name="department_id" value="<?php echo $referred_dept_id; ?>">
                                     <div class="space-y-4">
                                         <div>
-                                            <label for="apptDate" class="block text-slate-500 text-sm font-semibold mb-1">Select date</label>
-                                            <input type="date" id="apptDate" name="requested_date" min="<?php echo date('Y-m-d'); ?>" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-4 py-2.5 rounded-lg focus:ring-2 focus:ring-[#005af5] focus:border-[#005af5]" required>
+                                            <label for="apptDate" class="block text-slate-500 text-sm font-semibold mb-1">Select
+                                                date</label>
+                                            <input type="date" id="apptDate" name="requested_date"
+                                                min="<?php echo date('Y-m-d'); ?>"
+                                                class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-4 py-2.5 rounded-lg focus:ring-2 focus:ring-[#005af5] focus:border-[#005af5]"
+                                                required>
                                         </div>
                                         <div id="slotSection" class="hidden">
-                                            <label for="apptSlot" class="block text-slate-500 text-sm font-semibold mb-1">Select time slot</label>
-                                            <select id="apptSlot" name="slot" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-4 py-2.5 rounded-lg focus:ring-2 focus:ring-[#005af5]">
+                                            <label for="apptSlot" class="block text-slate-500 text-sm font-semibold mb-1">Select
+                                                time slot</label>
+                                            <select id="apptSlot" name="slot"
+                                                class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-4 py-2.5 rounded-lg focus:ring-2 focus:ring-[#005af5]">
                                                 <option value="">— Choose time —</option>
                                             </select>
                                             <p id="slotHint" class="text-slate-500 text-xs mt-1"></p>
                                         </div>
                                         <div class="pt-2">
-                                            <button type="submit" id="apptSubmitBtn" class="w-full bg-[#005af5] hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg transition disabled:opacity-50" disabled>Submit request</button>
+                                            <button type="submit" id="apptSubmitBtn"
+                                                class="w-full bg-[#005af5] hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg transition disabled:opacity-50"
+                                                disabled>Submit request</button>
                                         </div>
                                     </div>
                                 </form>
@@ -385,117 +476,131 @@ if ($profile_data) {
                         </div>
                         <div class="mt-6 bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6">
                             <h3 class="font-bold text-[#0a192f] mb-2">Your appointment requests</h3>
-                            <p class="text-slate-500 text-sm">After you submit a request, the department HOD will assign a specialist. You can view your allotted appointment in your profile once it is confirmed.</p>
+                            <p class="text-slate-500 text-sm">After you submit a request, the department HOD will assign a
+                                specialist. You can view your allotted appointment in your profile once it is confirmed.</p>
                         </div>
                         <script>
-                        (function() {
-                            var form = document.getElementById('appointmentRequestForm');
-                            var dateInput = document.getElementById('apptDate');
-                            var slotSelect = document.getElementById('apptSlot');
-                            var slotSection = document.getElementById('slotSection');
-                            var slotHint = document.getElementById('slotHint');
-                            var submitBtn = document.getElementById('apptSubmitBtn');
-                            var msgEl = document.getElementById('apptMessage');
-                            var deptId = form.querySelector('input[name="department_id"]').value;
-                            var regId = form.querySelector('input[name="registration_id"]').value;
+                            (function () {
+                                var form = document.getElementById('appointmentRequestForm');
+                                var dateInput = document.getElementById('apptDate');
+                                var slotSelect = document.getElementById('apptSlot');
+                                var slotSection = document.getElementById('slotSection');
+                                var slotHint = document.getElementById('slotHint');
+                                var submitBtn = document.getElementById('apptSubmitBtn');
+                                var msgEl = document.getElementById('apptMessage');
+                                var deptId = form.querySelector('input[name="department_id"]').value;
+                                var regId = form.querySelector('input[name="registration_id"]').value;
 
-                            function showMsg(text, isError) {
-                                msgEl.textContent = text;
-                                msgEl.className = 'text-sm ' + (isError ? 'text-red-400' : 'text-green-400');
-                                msgEl.classList.remove('hidden');
-                            }
+                                function showMsg(text, isError) {
+                                    msgEl.textContent = text;
+                                    msgEl.className = 'text-sm ' + (isError ? 'text-red-400' : 'text-green-400');
+                                    msgEl.classList.remove('hidden');
+                                }
 
-                            dateInput.addEventListener('change', function() {
-                                var d = this.value;
-                                if (!d) { slotSection.classList.add('hidden'); slotSelect.innerHTML = '<option value="">— Choose time —</option>'; submitBtn.disabled = true; return; }
-                                slotSelect.innerHTML = '<option value="">Loading…</option>';
-                                slotSection.classList.remove('hidden');
-                                fetch('get_appointment_slots.php?date=' + encodeURIComponent(d) + '&department_id=' + encodeURIComponent(deptId))
-                                    .then(function(r) { return r.json(); })
-                                    .then(function(data) {
-                                        slotSelect.innerHTML = '<option value="">— Choose time —</option>';
-                                        if (data.ok && data.slots && data.slots.length) {
-                                            data.slots.forEach(function(s) {
-                                                var opt = document.createElement('option');
-                                                opt.value = s.start + '|' + s.end;
-                                                opt.textContent = s.label;
-                                                slotSelect.appendChild(opt);
-                                            });
-                                            if (data.department && data.department.toLowerCase().indexOf('strength') !== -1) slotHint.textContent = '1-hour slots with 5-minute break (Strength & Conditioning).';
-                                            else slotHint.textContent = '30-minute slots with 5-minute break.';
-                                        } else {
-                                            slotSelect.innerHTML = '<option value="">No slots available</option>';
-                                        }
-                                        submitBtn.disabled = slotSelect.value === '';
-                                    })
-                                    .catch(function() { slotSelect.innerHTML = '<option value="">Error loading slots</option>'; submitBtn.disabled = true; });
-                            });
-
-                            slotSelect.addEventListener('change', function() { submitBtn.disabled = !this.value; });
-
-                            form.addEventListener('submit', function(e) {
-                                e.preventDefault();
-                                var slotVal = slotSelect.value;
-                                if (!slotVal) return;
-                                var parts = slotVal.split('|');
-                                var fd = new FormData();
-                                fd.append('registration_id', regId);
-                                fd.append('department_id', deptId);
-                                fd.append('requested_date', dateInput.value);
-                                fd.append('slot_start', parts[0]);
-                                fd.append('slot_end', parts[1] || parts[0]);
-                                submitBtn.disabled = true;
-                                fetch('submit_appointment_request.php', { method: 'POST', body: fd })
-                                    .then(function(r) { return r.json(); })
-                                    .then(function(data) {
-                                        if (data.ok) {
-                                            showMsg(data.message, false);
-                                            form.reset();
-                                            slotSection.classList.add('hidden');
+                                dateInput.addEventListener('change', function () {
+                                    var d = this.value;
+                                    if (!d) { slotSection.classList.add('hidden'); slotSelect.innerHTML = '<option value="">— Choose time —</option>'; submitBtn.disabled = true; return; }
+                                    slotSelect.innerHTML = '<option value="">Loading…</option>';
+                                    slotSection.classList.remove('hidden');
+                                    fetch('get_appointment_slots.php?date=' + encodeURIComponent(d) + '&department_id=' + encodeURIComponent(deptId))
+                                        .then(function (r) { return r.json(); })
+                                        .then(function (data) {
                                             slotSelect.innerHTML = '<option value="">— Choose time —</option>';
-                                        } else {
-                                            showMsg(data.message || 'Request failed.', true);
-                                        }
-                                        submitBtn.disabled = false;
-                                    })
-                                    .catch(function() { showMsg('Request failed.', true); submitBtn.disabled = false; });
-                            });
-                        })();
+                                            if (data.ok && data.slots && data.slots.length) {
+                                                data.slots.forEach(function (s) {
+                                                    var opt = document.createElement('option');
+                                                    opt.value = s.start + '|' + s.end;
+                                                    opt.textContent = s.label;
+                                                    slotSelect.appendChild(opt);
+                                                });
+                                                if (data.department && data.department.toLowerCase().indexOf('strength') !== -1) slotHint.textContent = '1-hour slots with 5-minute break (Strength & Conditioning).';
+                                                else slotHint.textContent = '30-minute slots with 5-minute break.';
+                                            } else {
+                                                slotSelect.innerHTML = '<option value="">No slots available</option>';
+                                            }
+                                            submitBtn.disabled = slotSelect.value === '';
+                                        })
+                                        .catch(function () { slotSelect.innerHTML = '<option value="">Error loading slots</option>'; submitBtn.disabled = true; });
+                                });
+
+                                slotSelect.addEventListener('change', function () { submitBtn.disabled = !this.value; });
+
+                                form.addEventListener('submit', function (e) {
+                                    e.preventDefault();
+                                    var slotVal = slotSelect.value;
+                                    if (!slotVal) return;
+                                    var parts = slotVal.split('|');
+                                    var fd = new FormData();
+                                    fd.append('registration_id', regId);
+                                    fd.append('department_id', deptId);
+                                    fd.append('requested_date', dateInput.value);
+                                    fd.append('slot_start', parts[0]);
+                                    fd.append('slot_end', parts[1] || parts[0]);
+                                    submitBtn.disabled = true;
+                                    fetch('submit_appointment_request.php', { method: 'POST', body: fd })
+                                        .then(function (r) { return r.json(); })
+                                        .then(function (data) {
+                                            if (data.ok) {
+                                                showMsg(data.message, false);
+                                                form.reset();
+                                                slotSection.classList.add('hidden');
+                                                slotSelect.innerHTML = '<option value="">— Choose time —</option>';
+                                            } else {
+                                                showMsg(data.message || 'Request failed.', true);
+                                            }
+                                            submitBtn.disabled = false;
+                                        })
+                                        .catch(function () { showMsg('Request failed.', true); submitBtn.disabled = false; });
+                                });
+                            })();
                         </script>
                     <?php else: ?>
-                        <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-12 text-center">
-                            <div class="w-20 h-20 rounded-full bg-[#005af5]/10 flex items-center justify-center text-4xl mx-auto mb-4">📅</div>
+                        <div
+                            class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-12 text-center">
+                            <div
+                                class="w-20 h-20 rounded-full bg-[#005af5]/10 flex items-center justify-center text-4xl mx-auto mb-4">
+                                📅</div>
                             <h2 class="text-xl font-bold text-[#0a192f] mb-2">Appointments</h2>
-                            <p class="text-slate-500">You have not been referred to a department yet. Please complete counselling with your specialist first; then you can book an appointment here.</p>
+                            <p class="text-slate-500">You have not been referred to a department yet. Please complete
+                                counselling with your specialist first; then you can book an appointment here.</p>
                         </div>
                     <?php endif; ?>
                 </div>
             <?php else: ?>
                 <div class="max-w-3xl mx-auto">
                     <?php if (!$profile_data || empty($profile_data['id'])): ?>
-                        <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-12 text-center">
-                            <div class="w-20 h-20 rounded-full bg-[#005af5]/10 flex items-center justify-center text-4xl mx-auto mb-4">📋</div>
+                        <div
+                            class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-12 text-center">
+                            <div
+                                class="w-20 h-20 rounded-full bg-[#005af5]/10 flex items-center justify-center text-4xl mx-auto mb-4">
+                                📋</div>
                             <h2 class="text-xl font-bold text-[#0a192f] mb-2">Reports</h2>
-                            <p class="text-slate-500">Your reports will appear here once your registration is linked to this login.</p>
+                            <p class="text-slate-500">Your reports will appear here once your registration is linked to this
+                                login.</p>
                         </div>
                     <?php else: ?>
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-8 space-y-6">
                             <div class="flex items-center justify-between gap-4 border-b border-white/50 pb-4">
                                 <div>
                                     <h2 class="text-xl font-bold text-[#0a192f]">Package & sessions</h2>
-                                    <p class="text-slate-500 text-sm">This summary is based on your counselling package and completed appointments.</p>
+                                    <p class="text-slate-500 text-sm">This summary is based on your counselling package and
+                                        completed appointments.</p>
                                 </div>
-                                <div class="w-14 h-14 rounded-full bg-[#005af5]/10 flex items-center justify-center text-2xl">📋</div>
+                                <div class="w-14 h-14 rounded-full bg-[#005af5]/10 flex items-center justify-center text-2xl">📋
+                                </div>
                             </div>
 
                             <div class="space-y-4">
                                 <div class="p-4 rounded-xl border border-[#005af5]/40 bg-amber-900/20">
-                                    <div class="text-amber-300 text-xs font-semibold tracking-wider uppercase mb 1">Recommended package</div>
+                                    <div class="text-amber-300 text-xs font-semibold tracking-wider uppercase mb 1">Recommended
+                                        package</div>
                                     <?php if ($report_package): ?>
                                         <?php $pkgDisplay = str_replace('_', ' ', $report_package); ?>
-                                        <div class="text-white font-semibold text-lg"><?php echo htmlspecialchars($pkgDisplay); ?></div>
+                                        <div class="text-white font-semibold text-lg"><?php echo htmlspecialchars($pkgDisplay); ?>
+                                        </div>
                                     <?php else: ?>
-                                        <div class="text-slate-500 text-sm">Your counselling package will appear here after your counsellor submits the form.</div>
+                                        <div class="text-slate-500 text-sm">Your counselling package will appear here after your
+                                            counsellor submits the form.</div>
                                     <?php endif; ?>
                                 </div>
 
@@ -504,26 +609,32 @@ if ($profile_data) {
                                         <div class="flex items-center justify-between mb-3 text-sm">
                                             <span class="text-slate-600">Session progress</span>
                                             <span class="text-[#005af5] font-semibold">
-                                                <?php echo $report_completed_sessions; ?> / <?php echo $report_total_sessions; ?> completed
+                                                <?php echo $report_completed_sessions; ?> / <?php echo $report_total_sessions; ?>
+                                                completed
                                             </span>
                                         </div>
                                         <?php
-                                        $pct = $report_total_sessions > 0 ? min(100, max(0, (int)round(($report_completed_sessions / $report_total_sessions) * 100))) : 0;
+                                        $pct = $report_total_sessions > 0 ? min(100, max(0, (int) round(($report_completed_sessions / $report_total_sessions) * 100))) : 0;
                                         ?>
-                                        <div class="w-full h-2 rounded-full bg-white/90 backdrop-blur-2xl shadow-sm mb-4 overflow-hidden">
+                                        <div
+                                            class="w-full h-2 rounded-full bg-white/90 backdrop-blur-2xl shadow-sm mb-4 overflow-hidden">
                                             <div class="h-full bg-orange-500" style="width: <?php echo $pct; ?>%;"></div>
                                         </div>
                                         <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-sm">
                                             <?php for ($i = 1; $i <= $report_total_sessions; $i++): ?>
                                                 <?php $done = $i <= $report_completed_sessions; ?>
-                                                <label class="flex items-center gap-2 text-xs cursor-default select-none <?php echo $done ? 'text-green-400' : 'text-slate-500'; ?>">
-                                                    <input type="checkbox" class="h-3 w-3 rounded border-slate-200 bg-white/90 backdrop-blur-2xl shadow-sm" <?php echo $done ? 'checked' : ''; ?> disabled>
+                                                <label
+                                                    class="flex items-center gap-2 text-xs cursor-default select-none <?php echo $done ? 'text-green-400' : 'text-slate-500'; ?>">
+                                                    <input type="checkbox"
+                                                        class="h-3 w-3 rounded border-slate-200 bg-white/90 backdrop-blur-2xl shadow-sm"
+                                                        <?php echo $done ? 'checked' : ''; ?> disabled>
                                                     <span>Session <?php echo $i; ?></span>
                                                 </label>
                                             <?php endfor; ?>
                                         </div>
                                     <?php else: ?>
-                                        <p class="text-slate-500 text-sm">Once your appointments are booked, you will see the total number of sessions here along with how many you have completed.</p>
+                                        <p class="text-slate-500 text-sm">Once your appointments are booked, you will see the total
+                                            number of sessions here along with how many you have completed.</p>
                                     <?php endif; ?>
                                 </div>
                             </div>
@@ -536,11 +647,11 @@ if ($profile_data) {
 
     <!-- Mobile Sidebar Toggle Script -->
     <script>
-        document.addEventListener('DOMContentLoaded', function() {
+        document.addEventListener('DOMContentLoaded', function () {
             var mobileMenuBtn = document.getElementById('mobile-menu-btn');
             var mobileSidebar = document.getElementById('mobile-sidebar');
             var sidebarBackdrop = document.getElementById('sidebar-backdrop');
-            
+
             if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
                 mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
                 function toggleSidebar() {
@@ -553,16 +664,12 @@ if ($profile_data) {
                         sidebarBackdrop.classList.add('hidden');
                     }
                 }
-                
+
                 mobileMenuBtn.addEventListener('click', toggleSidebar);
                 sidebarBackdrop.addEventListener('click', toggleSidebar);
             }
         });
     </script>
 </body>
+
 </html>
-
-
-
-
-
