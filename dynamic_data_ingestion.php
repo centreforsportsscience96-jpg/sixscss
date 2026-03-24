@@ -572,8 +572,9 @@ $it_nav_active = 'dynamic_ingestion';
             if (!window.currentProjectResults) return;
 
             const filtered = window.currentProjectResults.filter(r => {
-                const nameMatch = r.AthleteName.toLowerCase().includes(query);
-                const rawId = String(r.AthleteID || r.ResultID);
+                const nameStr = (r.AthleteName || '').toLowerCase();
+                const nameMatch = nameStr.includes(query);
+                const rawId = String(r.AthleteID || r.ResultID || '');
                 const formattedId = `id-${rawId.padStart(4, '0')}`;
                 const idMatch = rawId.includes(query) || formattedId.includes(query);
                 return nameMatch || idMatch;
