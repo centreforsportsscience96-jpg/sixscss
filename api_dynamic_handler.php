@@ -46,6 +46,8 @@ $checkCatColumn = $conn->query("SHOW COLUMNS FROM Parameters_Dictionary LIKE 'Ca
 if ($checkCatColumn && $checkCatColumn->num_rows == 0) {
     $conn->query("ALTER TABLE Parameters_Dictionary ADD COLUMN Category VARCHAR(50) DEFAULT 'Physical'");
 }
+// Ensure existing NULL values are categorized properly
+$conn->query("UPDATE Parameters_Dictionary SET Category = 'Physical' WHERE Category IS NULL");
 // -----------------------------------------------------------------
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
@@ -194,7 +196,7 @@ if ($action === 'upload_csv') {
 if ($action === 'get_all_parameters') {
     $cat = $_GET['category'] ?? '';
     if (!empty($cat)) {
-        $stmt = $conn->prepare("SELECT * FROM Parameters_Dictionary WHERE Category = ? ORDER BY ParameterName");
+        $stmt = $conn->prepare("SELECT * FROM Parameters_Dictionary WHERE LOWER(IFNULL(Category, 'physical')) = LOWER(?) ORDER BY ParameterName");
         $stmt->bind_param("s", $cat);
         $stmt->execute();
         $res = $stmt->get_result();
