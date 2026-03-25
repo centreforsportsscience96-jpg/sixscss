@@ -175,12 +175,13 @@ if ($is_intern) {
     </style>
 </head>
 <body class="p-4 md:p-8">
-    <div class="max-w-4xl mx-auto bg-white shadow-2xl invoice-container invoice-box text-[10px]">
+    <div class="max-w-4xl mx-auto bg-white shadow-2xl invoice-container invoice-box text-[10px] relative">
         <div class="text-center font-bold border-b-only py-1 uppercase tracking-widest text-base bg-slate-50">
             Tax Invoice (Internship Program)
         </div>
         <div class="grid grid-cols-2 border-b-only">
             <div class="p-4 border-r-only flex gap-4">
+                {{COMPANY_LOGO}}
                 <div class="flex-1">
                     <div class="font-bold text-base">{{COMPANY_NAME}}</div>
                     <div class="block">{{COMPANY_SUBTITLE}}</div>
@@ -328,6 +329,7 @@ HTML;
         '{{COMPANY_PHONE}}' => htmlspecialchars($intern_tpl_cfg_p['company_phone'] ?? '+91 97311 28396'),
         '{{COMPANY_GSTIN}}' => htmlspecialchars($intern_tpl_cfg_p['company_gstin'] ?? '29AAAAA0000A1Z5'),
         '{{BANK_DETAILS}}' => $bank_html,
+        '{{COMPANY_LOGO}}' => !empty($intern_tpl_cfg_p['logo_path']) ? '<div class="w-20 h-20 -ml-1 -mt-1 flex items-center justify-center bg-white p-1 mb-2 border border-slate-100 rounded self-start flex-shrink-0"><img src="'.htmlspecialchars($intern_tpl_cfg_p['logo_path']).'" alt="Logo" class="max-w-full max-h-full object-contain"></div>' : '',
     ]);
     echo $rendered;
     exit;

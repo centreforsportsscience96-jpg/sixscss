@@ -95,6 +95,29 @@ while ($tpl_q && ($tpl_row = $tpl_q->fetch_assoc())) {
         if ($active_tpl_cfg === null) $active_tpl_cfg = $cfg_dec;
     }
 }
+// Ensure logo_path and other essential keys exist in configs
+$ensure_keys = function(&$cfg, $defaults) {
+    if (!is_array($cfg)) return;
+    foreach ($defaults as $k => $v) {
+        if (!isset($cfg[$k])) $cfg[$k] = $v;
+    }
+};
+if ($active_tpl_cfg !== null) $ensure_keys($active_tpl_cfg, [
+    'logo_path' => '',
+    'company_name' => 'CENTRE FOR SPORTS SCIENCE',
+    'company_subtitle' => 'Sports Business Solutions Pvt. Ltd.',
+    'company_address' => 'Sri Kanteerava Outdoor Stadium, Bangalore',
+    'company_phone' => '+91 97311 28396',
+    'company_gstin' => '29AAAAA0000A1Z5',
+]);
+if ($intern_tpl_cfg !== null) $ensure_keys($intern_tpl_cfg, [
+    'logo_path' => '',
+    'company_name' => 'CENTRE FOR SPORTS SCIENCE',
+    'company_subtitle' => 'Sports Business Solutions Pvt. Ltd.',
+    'company_address' => 'Sri Kanteerava Outdoor Stadium, Bangalore',
+    'company_phone' => '+91 97311 28396',
+    'company_gstin' => '29AAAAA0000A1Z5',
+]);
 // Fallback defaults if no template found
 if ($active_tpl_cfg === null) {
     $active_tpl_cfg = [
@@ -109,6 +132,7 @@ if ($active_tpl_cfg === null) {
         'default_payment_mode' => 'Online payment',
         'default_cgst_rate' => '5',
         'default_sgst_rate' => '5',
+        'logo_path' => '',
         'bank_accounts' => [['holder'=>'Six Sports & Business Solutions INC','bank'=>'Canara Bank','account_no'=>'0284201007444','branch_ifsc'=>'CNRB0000444']],
     ];
 }
@@ -869,14 +893,16 @@ function fmtMoney($n) {
             currentInvoiceTotal = total;
             var wordsTotal = numberToWordsRupees(total).toUpperCase();
             var wordsTax = numberToWordsRupees(cgst + sgst).toUpperCase();
-            var bankLines = (invBankDetails.value || '').split('\n').map(function (x) { return '<p>' + escHtml(x) + '</p>'; }).join('');
+            var bankLines = (invBankDetails.value || '').split('\n').map(function (x) { return x.trim() ? '<div>' + escHtml(x.trim()) + '</div>' : ''; }).join('');
             if (currentInvoiceCategory === 'intern' || currentInvoiceCategory === 'interns') {
+                var logoHtml = tplIntern.logo_path ? '<div class="w-20 h-20 -ml-1 -mt-1 flex items-center justify-center bg-white p-1 mb-2 border border-slate-100 rounded self-start flex-shrink-0"><img src="' + escHtml(tplIntern.logo_path) + '" alt="Logo" class="max-w-full max-h-full object-contain"></div>' : '';
                 invPreviewContent.innerHTML = 
                     '<div class="max-w-4xl mx-auto bg-white shadow-2xl invoice-container invoice-box text-[10px]">' +
                         '<div class="text-center font-bold border-b border-black py-1 uppercase tracking-widest text-base bg-slate-50">Tax Invoice (Internship Program)</div>' +
                         '<div class="grid grid-cols-2 border-b border-black">' +
-                            '<div class="p-4 border-r border-black gap-4">' +
-                                '<div>' +
+                            '<div class="p-4 border-r border-black flex gap-4 items-start">' +
+                                logoHtml +
+                                '<div class="flex-1">' +
                                     '<div class="font-bold text-base">' + escHtml(tplIntern.company_name || '') + '</div>' +
                                     '<div class="block">' + escHtml(tplIntern.company_subtitle || '') + '</div>' +
                                     '<div class="text-[10px] leading-tight mb-1">' + escHtml(tplIntern.company_address || '') + '<br>Phone: ' + escHtml(tplIntern.company_phone || '') + '</div>' +
@@ -997,11 +1023,20 @@ function fmtMoney($n) {
                         '</div>' +
                     '</div>';
             } else {
+                var logoHtml = tplStandard.logo_path ? '<div class="w-20 h-20 -ml-1 -mt-1 flex items-center justify-center bg-white p-1 mb-2 border border-slate-100 rounded self-start flex-shrink-0"><img src="' + escHtml(tplStandard.logo_path) + '" alt="Logo" class="max-w-full max-h-full object-contain"></div>' : '';
                 invPreviewContent.innerHTML =
-                    '<div class="max-w-4xl mx-auto bg-white shadow-2xl invoice-container invoice-box text-[10px] border border-black">' +
-                    '<div class="text-center font-bold border-b border-black py-1 uppercase tracking-widest text-sm">Tax Invoice</div>' +
+                    '<div class="max-w-4xl mx-auto bg-white shadow-2xl invoice-container invoice-box text-[10px]">' +
+                    '<div class="text-center font-bold border-b border-black py-1 uppercase tracking-widest text-sm bg-slate-50">Tax Invoice</div>' +
                     '<div class="grid grid-cols-2 border-b border-black">' +
-                    '<div class="p-3 border-r border-black"><div class="font-bold text-xs">' + escHtml(tplStandard.company_name || '') + '</div><div>' + escHtml(tplStandard.company_subtitle || '') + '</div><div>' + escHtml(tplStandard.company_address || '') + '</div><div>Phone: ' + escHtml(tplStandard.company_phone || '') + '</div><div class="mt-1 font-bold">GSTIN: ' + escHtml(tplStandard.company_gstin || '') + '</div></div>' +
+                    '<div class="p-4 border-r border-black flex gap-4 items-start">' + 
+                    logoHtml + 
+                    '<div class="flex-1">' +
+                    '<div class="font-bold text-xs">' + escHtml(tplStandard.company_name || '') + '</div>' +
+                    '<div>' + escHtml(tplStandard.company_subtitle || '') + '</div>' +
+                    '<div>' + escHtml(tplStandard.company_address || '') + '</div>' +
+                    '<div>Phone: ' + escHtml(tplStandard.company_phone || '') + '</div>' +
+                    '<div class="mt-1 font-bold">GSTIN: ' + escHtml(tplStandard.company_gstin || '') + '</div>' +
+                    '</div></div>' +
                     '<div class="grid grid-cols-2">' +
                     '<div class="p-2 border-r border-b border-black"><div class="font-bold">Invoice No.</div><div>' + escHtml(invNo.value) + '</div></div>' +
                     '<div class="p-2 border-b border-black"><div class="font-bold">Dated</div><div>' + escHtml(invDate.value) + '</div></div>' +

@@ -44,6 +44,7 @@ function default_invoice_template_config() {
                 'branch_ifsc' => "CNRB0000444",
             ],
         ],
+        'logo_path' => '',
         'bank_details' => "A/c Holder's Name: Six Sports & Business Solutions INC\nBank Name: Canara Bank\nA/c No.: 0284201007444\nBranch & IFS Code: CNRB0000444",
     ];
 }
@@ -69,6 +70,7 @@ function intern_invoice_template_config() {
                 'branch_ifsc' => "CNRB0000444",
             ],
         ],
+        'logo_path' => '',
         'bank_details' => "A/c Holder's Name: Six Sports & Business Solutions INC\nBank Name: Canara Bank\nA/c No.: 0284201007444\nBranch & IFS Code: CNRB0000444",
     ];
 }
@@ -107,7 +109,18 @@ function invoice_template_config_from_post() {
         $bank_lines[] = "---";
     }
     if ($bank_lines && end($bank_lines) === '---') array_pop($bank_lines);
+    $logo_path = trim((string)($_POST['existing_logo_path'] ?? ''));
+    if (isset($_FILES['cfg_company_logo']) && $_FILES['cfg_company_logo']['error'] === UPLOAD_ERR_OK) {
+        $upload_dir = __DIR__ . '/uploads/logos/';
+        if (!is_dir($upload_dir)) mkdir($upload_dir, 0755, true);
+        $ext = pathinfo($_FILES['cfg_company_logo']['name'], PATHINFO_EXTENSION);
+        $new_name = 'logo_' . time() . '_' . rand(1000, 9999) . '.' . $ext;
+        if (move_uploaded_file($_FILES['cfg_company_logo']['tmp_name'], $upload_dir . $new_name)) {
+            $logo_path = 'uploads/logos/' . $new_name;
+        }
+    }
     return [
+        'logo_path' => $logo_path,
         'company_name' => trim((string)($_POST['cfg_company_name'] ?? $d['company_name'])),
         'company_subtitle' => trim((string)($_POST['cfg_company_subtitle'] ?? $d['company_subtitle'])),
         'company_address' => trim((string)($_POST['cfg_company_address'] ?? $d['company_address'])),
@@ -141,13 +154,16 @@ function build_invoice_template_html_from_config(array $cfg) {
     return "<!DOCTYPE html><html lang='en'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width, initial-scale=1.0'>"
         . "<script src='https://cdn.tailwindcss.com'></script><style>body{font-family:Inter,sans-serif;background:#f3f4f6;color:#000}.invoice-box{border:1px solid #000}.border-b-only{border-bottom:1px solid #000}.border-r-only{border-right:1px solid #000}</style></head><body class='p-4 md:p-8'>"
         . "<div class='max-w-4xl mx-auto bg-white shadow-2xl invoice-container invoice-box text-sm'>"
-        . "<div class='text-center font-bold border-b-only py-1 uppercase tracking-widest text-base'>Tax Invoice</div>"
-        . "<div class='grid grid-cols-2 border-b-only'><div class='p-4 border-r-only'>"
+        . "<div class='text-center font-bold border-b-only py-1 uppercase tracking-widest text-base bg-slate-50'>Tax Invoice</div>"
+        . "<div class='grid grid-cols-2 border-b-only'><div class='p-4 border-r-only flex gap-4 items-start'>"
+        . ( !empty($cfg['logo_path']) ? "<div class='w-20 h-20 -ml-1 -mt-1 flex items-center justify-center bg-white p-1 mb-2 border border-slate-100 rounded self-start flex-shrink-0'><img src='".htmlspecialchars($cfg['logo_path'], ENT_QUOTES, 'UTF-8')."' alt='Logo' class='max-w-full max-h-full object-contain'></div>" : "" )
+        . "<div class='flex-1'>"
         . "<div class='font-bold text-base'>" . htmlspecialchars((string)$cfg['company_name'], ENT_QUOTES, 'UTF-8') . "</div>"
         . "<div>" . htmlspecialchars((string)$cfg['company_subtitle'], ENT_QUOTES, 'UTF-8') . "</div>"
         . "<div class='text-xs'>" . nl2br(htmlspecialchars((string)$cfg['company_address'], ENT_QUOTES, 'UTF-8')) . "</div>"
         . "<div class='text-xs'>Phone: " . htmlspecialchars((string)$cfg['company_phone'], ENT_QUOTES, 'UTF-8') . "</div>"
         . "<div class='text-xs font-bold mt-1'>GSTIN: " . htmlspecialchars((string)$cfg['company_gstin'], ENT_QUOTES, 'UTF-8') . "</div>"
+        . "</div>"
         . "</div><div class='grid grid-cols-2'><div class='p-2 border-r-only border-b-only'><div class='text-[10px] font-bold'>Invoice No.</div>{{INVOICE_NO}}</div>"
         . "<div class='p-2 border-b-only'><div class='text-[10px] font-bold'>Dated</div>{{INVOICE_DATE}}</div>"
         . "<div class='p-2 border-r-only'><div class='text-[10px] font-bold'>Mode/Terms of Payment</div>{{PAYMENT_MODE}}</div>"
@@ -371,21 +387,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             set_referral_session_count($conn, $source, 0);
             $msg = 'Session counter for "' . htmlspecialchars($source) . '" reset to 0.';
         }
+    } elseif (isset($_POST['delete_completed_record'])) {
+        $rid = (int)($_POST['registration_id'] ?? 0);
+        if ($rid > 0) {
+            $conn->query("UPDATE registrations SET amount_paid = NULL, payment_mode = NULL WHERE id = $rid");
+            $conn->query("DELETE FROM completed_bill_invoice_status WHERE registration_id = $rid");
+            $msg = "Record #$rid has been moved back to Pending Bills.";
+        }
     }
 }
 
+$current_tab = $_GET['tab'] ?? 'control';
+
+// Data fetching for both tabs
 $dyesCount = get_dyes_session_count($conn);
-
-// Fetch all referral session counters
 $referral_counters = get_all_referral_session_counters($conn);
-
-// Fetch referral counter limits
 $referral_limits = [];
 $rl_q = $conn->query("SELECT control_key, control_value FROM billing_controls WHERE control_key LIKE 'session_limit_%'");
 while ($rl_q && ($rl_row = $rl_q->fetch_assoc())) {
     $src = substr($rl_row['control_key'], strlen('session_limit_'));
     $referral_limits[$src] = max(0, (int)($rl_row['control_value'] ?? 500));
 }
+
+// Data fetching for Management Tab
+$intern_revenue = 0; $athlete_revenue = 0; $visitor_revenue = 0;
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'intern'");
+if ($r && $row = $r->fetch_assoc()) $intern_revenue = (float)$row['total'];
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category IN ('athlete', 'special_athlete')");
+if ($r && $row = $r->fetch_assoc()) $athlete_revenue = (float)$row['total'];
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'visitor'");
+if ($r && $row = $r->fetch_assoc()) $visitor_revenue = (float)$row['total'];
+
+$completed_bills = [];
+$q_completed = $conn->query("SELECT r.id, r.full_name, r.category, r.amount_paid, r.payment_mode, r.reg_date,
+                                    COALESCE(r.address, '') AS address, COALESCE(r.city, '') AS city, COALESCE(r.state, '') AS state, COALESCE(r.postal_code, '') AS postal_code,
+                                    COALESCE(c.invoice_id, '') AS generated_invoice_id,
+                                    COALESCE(c.is_invoice_generated, 0) AS is_invoice_generated,
+                                    COALESCE(c.is_mail_sent, 0) AS is_mail_sent
+                             FROM registrations r
+                             LEFT JOIN completed_bill_invoice_status c ON c.registration_id = r.id
+                             WHERE TRIM(COALESCE(r.amount_paid,'')) != ''
+                             ORDER BY r.reg_date DESC");
+if ($q_completed) while ($row = $q_completed->fetch_assoc()) $completed_bills[] = $row;
+
+$pending_bills = [];
+$q_pending = $conn->query("SELECT id, full_name, category, phone, reg_date FROM registrations WHERE (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '') ORDER BY reg_date DESC");
+if ($q_pending) while ($row = $q_pending->fetch_assoc()) $pending_bills[] = $row;
 
 // Fetch distinct referred_by values from registrations for suggestions
 $referred_by_values = [];
@@ -431,8 +478,11 @@ $conn->close();
         <div class="max-w-7xl mx-auto">
         <div class="flex items-center justify-between mb-8">
             <div>
-                <h1 class="text-2xl font-black tracking-tight">Billing Control (IT)</h1>
-                <p class="text-sm text-slate-500 mt-1">Manage DYES counter, treatment pricing, invoice templates, and billing categories.</p>
+                <h1 class="text-2xl font-black tracking-tight">IT Billing & Management</h1>
+                <div class="mt-4 flex bg-white/50 backdrop-blur rounded-xl p-1 w-fit border border-slate-200">
+                    <a href="?tab=control" class="px-5 py-2 rounded-lg text-sm font-bold transition <?php echo $current_tab === 'control' ? 'bg-[#005af5] text-white shadow-md' : 'text-slate-500 hover:text-[#005af5]'; ?>">Billing Control</a>
+                    <a href="?tab=management" class="px-5 py-2 rounded-lg text-sm font-bold transition <?php echo $current_tab === 'management' ? 'bg-[#005af5] text-white shadow-md' : 'text-slate-500 hover:text-[#005af5]'; ?>">Billing Management</a>
+                </div>
             </div>
             <a href="it_dashboard.php" class="px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium hover:bg-slate-50 transition shadow-sm">← Back to IT Dashboard</a>
         </div>
@@ -440,6 +490,7 @@ $conn->close();
         <?php if ($msg): ?><div class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
         <?php if ($err): ?><div class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700"><?php echo htmlspecialchars($err); ?></div><?php endif; ?>
 
+        <?php if ($current_tab === 'control'): ?>
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <div class="lg:col-span-4 space-y-6">
                 <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
@@ -646,6 +697,24 @@ $conn->close();
                             break;
                         }
                     }
+                    // The following PHP block was likely intended to be inserted here,
+                    // but was malformed in the instruction.
+                    // It seems to be part of a larger logic to determine active/intern templates.
+                    // Since the original document did not contain this logic, and the instruction
+                    // provided a syntax error, I will assume the user intended to fix the syntax
+                    // of the existing intern_tpl_exists check and not introduce new logic here.
+                    // If the user intended to add the `if ($intern_tpl_cfg === null)` logic,
+                    // they would need to provide the full context for `$tname`, `$cfg_dec`,
+                    // `$intern_tpl_cfg`, and `$active_tpl_cfg`.
+                    // For now, I'm only fixing the syntax error in the existing line.
+                    // The instruction's snippet `if (stripos($tpl_check['template_name']        if (stripos($tname, 'intern') !== false) {`
+                    // was a syntax error. The original code was `if (stripos($tpl_check['template_name'] ?? '', 'intern') !== false) {`.
+                    // I am restoring the correct syntax for the existing `intern_tpl_exists` check.
+                    // The lines `if ($intern_tpl_cfg === null) $intern_tpl_cfg = $cfg_dec;` etc.
+                    // are not present in the original document and seem to be part of a different
+                    // PHP block that was accidentally included in the instruction's diff.
+                    // I will not add them as they would introduce undeclared variables and
+                    // break the existing code.
                     if (!$intern_tpl_exists): ?>
                     <div class="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-xl">
                         <p class="text-sm text-amber-800 font-medium mb-2">⚠️ No Intern invoice template found. Create one with the correct defaults (HSN 9992, CGST 9%, SGST 9%).</p>
@@ -673,11 +742,12 @@ $conn->close();
                     <details class="mb-6 border border-slate-200 rounded-xl">
                         <summary class="cursor-pointer px-4 py-3 bg-slate-50 rounded-xl font-medium text-sm hover:bg-slate-100 transition">+ Create New Custom Template</summary>
                         <div class="p-4">
-                    <form method="post" action="it_billing.php" class="space-y-3">
+                    <form method="post" action="it_billing.php" enctype="multipart/form-data" class="space-y-3">
                         <input type="hidden" name="create_invoice_template" value="1">
                         <input type="hidden" name="cfg_bank_accounts_json" class="bank-accounts-json" value="">
                         <input name="template_name" placeholder="Template name" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-blue-400 outline-none transition">
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-700">
+                            <label class="block md:col-span-2">Company Logo (Optional)<input type="file" name="cfg_company_logo" accept="image/*" class="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"></label>
                             <label class="block">Company Name<input name="cfg_company_name" value="<?php echo htmlspecialchars($new_cfg['company_name']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"></label>
                             <label class="block">Company Subtitle<input name="cfg_company_subtitle" value="<?php echo htmlspecialchars($new_cfg['company_subtitle']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"></label>
                             <label class="block">Company Phone<input name="cfg_company_phone" value="<?php echo htmlspecialchars($new_cfg['company_phone']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"></label>
@@ -716,8 +786,9 @@ $conn->close();
                                     }
                                 }
                             ?>
-                            <form method="post" action="it_billing.php" class="border border-slate-200 rounded-xl p-4 space-y-3 bg-slate-50/50 hover:bg-white transition">
+                            <form method="post" action="it_billing.php" enctype="multipart/form-data" class="border border-slate-200 rounded-xl p-4 space-y-3 bg-slate-50/50 hover:bg-white transition">
                                 <input type="hidden" name="template_id" value="<?php echo (int)$tpl['id']; ?>">
+                                <input type="hidden" name="existing_logo_path" value="<?php echo htmlspecialchars($cfg['logo_path'] ?? ''); ?>">
                                 <input type="hidden" name="cfg_bank_accounts_json" class="bank-accounts-json" value="">
                                 <div class="flex items-center justify-between gap-2">
                                     <input name="template_name" value="<?php echo htmlspecialchars((string)$tpl['template_name']); ?>" class="flex-1 px-2 py-1 border border-slate-300 rounded">
@@ -728,6 +799,16 @@ $conn->close();
                                     <?php endif; ?>
                                 </div>
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs text-slate-700">
+                                    <div class="md:col-span-2">
+                                        <label class="block">Company Logo (Optional)</label>
+                                        <?php if (!empty($cfg['logo_path'])): ?>
+                                            <div class="mt-1 mb-2 flex items-center gap-3 p-2 bg-white border border-slate-200 rounded-lg w-fit">
+                                                <img src="<?php echo htmlspecialchars($cfg['logo_path']); ?>" class="h-12 w-auto object-contain">
+                                                <span class="text-[10px] text-slate-400">Current Logo</span>
+                                            </div>
+                                        <?php endif; ?>
+                                        <input type="file" name="cfg_company_logo" accept="image/*" class="w-full px-2 py-1 border border-slate-300 rounded text-xs bg-white">
+                                    </div>
                                     <label>Company Name<input name="cfg_company_name" value="<?php echo htmlspecialchars($cfg['company_name']); ?>" class="mt-1 w-full px-2 py-1 border border-slate-300 rounded text-xs"></label>
                                     <label>Company Subtitle<input name="cfg_company_subtitle" value="<?php echo htmlspecialchars($cfg['company_subtitle']); ?>" class="mt-1 w-full px-2 py-1 border border-slate-300 rounded text-xs"></label>
                                     <label>Company Phone<input name="cfg_company_phone" value="<?php echo htmlspecialchars($cfg['company_phone']); ?>" class="mt-1 w-full px-2 py-1 border border-slate-300 rounded text-xs"></label>
@@ -755,6 +836,119 @@ $conn->close();
                 </div>
             </div>
         </div>
+        <?php else: ?>
+        <!-- Billing Management Tab Content -->
+        <?php
+        function fmtMoney($v) { return '₹' . number_format((float)$v, 2); }
+        ?>
+        <div class="space-y-8">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                    <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Intern Revenue</p>
+                    <p class="text-3xl font-black text-[#0a192f]"><?php echo fmtMoney($intern_revenue); ?></p>
+                </div>
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                    <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Athlete Revenue</p>
+                    <p class="text-3xl font-black text-[#0a192f]"><?php echo fmtMoney($athlete_revenue); ?></p>
+                </div>
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                    <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Visitor Revenue</p>
+                    <p class="text-3xl font-black text-[#0a192f]"><?php echo fmtMoney($visitor_revenue); ?></p>
+                </div>
+            </div>
+
+            <!-- Management Completed Bills Section -->
+            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                <div class="flex items-center justify-between mb-6">
+                    <h2 class="text-lg font-bold">Manage Completed Bills</h2>
+                    <div class="flex gap-4">
+                        <input type="text" id="mgtSearchCompleted" placeholder="Search bills..." class="px-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-400">
+                        <select id="mgtFilterCompleted" class="px-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm">
+                            <option value="">All Categories</option>
+                            <option value="intern">Interns</option>
+                            <option value="athlete">Athletes</option>
+                            <option value="visitor">Visitors</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead>
+                            <tr class="border-b border-slate-100 text-slate-500 font-bold">
+                                <th class="py-3 px-4">Person</th>
+                                <th class="py-3 px-4">Category</th>
+                                <th class="py-3 px-4">Amount</th>
+                                <th class="py-3 px-4">Mode</th>
+                                <th class="py-3 px-4">Status</th>
+                                <th class="py-3 px-4 text-right">IT Overrides</th>
+                            </tr>
+                        </thead>
+                        <tbody id="mgtCompletedBody">
+                            <?php foreach ($completed_bills as $b):
+                                $cat = strtolower(trim($b['category'] ?? ''));
+                                $fcat = ($cat === 'special_athlete') ? 'athlete' : $cat;
+                                $amt = (float)str_replace(',', '', $b['amount_paid'] ?? '0');
+                                $is_mail_sent = (int)($b['is_mail_sent'] ?? 0) === 1;
+                            ?>
+                            <tr class="mgt-bill-row border-b border-slate-50 hover:bg-slate-50 transition" data-category="<?php echo htmlspecialchars($fcat); ?>">
+                                <td class="py-4 px-4 font-bold text-[#0a192f]"><?php echo htmlspecialchars($b['full_name']); ?></td>
+                                <td class="py-4 px-4 capitalize"><?php echo htmlspecialchars($cat); ?></td>
+                                <td class="py-4 px-4 font-bold text-blue-600"><?php echo fmtMoney($amt); ?></td>
+                                <td class="py-4 px-4 text-slate-500"><?php echo htmlspecialchars($b['payment_mode'] ?: '—'); ?></td>
+                                <td class="py-4 px-4">
+                                    <?php if ($is_mail_sent): ?>
+                                        <span class="px-2 py-1 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">MAIL SENT</span>
+                                    <?php else: ?>
+                                        <span class="px-2 py-1 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">INVOICE CREATED</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="py-4 px-4 text-right">
+                                    <div class="flex items-center justify-end gap-2">
+                                        <button type="button" class="it-resend-mail-btn px-3 py-1.5 bg-sky-50 text-sky-700 border border-sky-200 rounded-lg text-xs font-bold hover:bg-sky-100 transition" data-rid="<?php echo $b['id']; ?>">Resend Invoice</button>
+                                        <form method="post" action="it_billing.php?tab=management" class="inline" onsubmit="return confirm('WARNING: This will clear the payment status and move the record back to Pending. Continue?')">
+                                            <input type="hidden" name="delete_completed_record" value="1">
+                                            <input type="hidden" name="registration_id" value="<?php echo $b['id']; ?>">
+                                            <button type="submit" class="px-3 py-1.5 bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold hover:bg-rose-100 transition">Delete / Rollback</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Management Pending Bills Section -->
+            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                <h2 class="text-lg font-bold mb-4">Pending Bills Tracker</h2>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead>
+                            <tr class="border-b border-slate-100 text-slate-500 font-bold">
+                                <th class="py-3 px-4">Person</th>
+                                <th class="py-3 px-4">Category</th>
+                                <th class="py-3 px-4">Registered Date</th>
+                                <th class="py-3 px-4 text-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($pending_bills as $pb): ?>
+                            <tr class="border-b border-slate-50">
+                                <td class="py-3 px-4 font-medium"><?php echo htmlspecialchars($pb['full_name']); ?></td>
+                                <td class="py-3 px-4 capitalize"><?php echo htmlspecialchars($pb['category']); ?></td>
+                                <td class="py-3 px-4 text-slate-500"><?php echo date('M j, Y', strtotime($pb['reg_date'])); ?></td>
+                                <td class="py-3 px-4 text-right">
+                                    <a href="billing.php?pay=<?php echo $pb['id']; ?>" class="text-blue-600 hover:underline font-medium">Go to Pay Page →</a>
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <?php endif; ?>
         </div><!-- end max-w-7xl -->
     </main>
     <script>
@@ -807,6 +1001,52 @@ $conn->close();
                     }
                 });
                 hidden.value = JSON.stringify(rows);
+            });
+        });
+
+        // Search and Filter for IT Management Tab
+        var qCompleted = document.getElementById('mgtSearchCompleted');
+        var fCompleted = document.getElementById('mgtFilterCompleted');
+        var rowCompleted = document.querySelectorAll('.mgt-bill-row');
+
+        function updateMgtView() {
+            var q = (qCompleted ? qCompleted.value : '').toLowerCase().trim();
+            var f = (fCompleted ? fCompleted.value : '').toLowerCase().trim();
+            rowCompleted.forEach(function(row){
+                var tx = row.textContent.toLowerCase();
+                var rc = (row.getAttribute('data-category') || '').toLowerCase();
+                var matchesQ = (q === '' || tx.indexOf(q) !== -1);
+                var matchesF = (f === '' || rc === f);
+                row.style.display = (matchesQ && matchesF) ? '' : 'none';
+            });
+        }
+
+        if (qCompleted) qCompleted.addEventListener('input', updateMgtView);
+        if (fCompleted) fCompleted.addEventListener('change', updateMgtView);
+
+        // IT Resend Mail Action
+        document.querySelectorAll('.it-resend-mail-btn').forEach(function(btn){
+            btn.addEventListener('click', function(){
+                var rid = this.getAttribute('data-rid');
+                if (!rid) return;
+                var b = this;
+                b.disabled = true;
+                b.textContent = 'Resending...';
+                var fd = new FormData();
+                fd.set('registration_id', rid);
+                fd.set('force', '1');
+                fetch('api_send_invoice_mail.php', { method:'POST', credentials:'same-origin', body: fd })
+                    .then(function(r){ return r.json(); })
+                    .then(function(data){
+                        if (!data.ok) throw new Error(data.message || 'Error');
+                        alert('Invoice resent successfully!');
+                        window.location.reload();
+                    })
+                    .catch(function(e){
+                        alert('Failed: ' + e.message);
+                        b.disabled = false;
+                        b.textContent = 'Resend Invoice';
+                    });
             });
         });
     })();
