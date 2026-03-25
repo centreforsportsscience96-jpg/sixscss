@@ -686,6 +686,29 @@ $it_nav_active = 'dynamic_ingestion';
             const thead = document.getElementById('explorer-thead');
             const tbody = document.getElementById('explorer-tbody');
 
+            // Filter params to only include those that have at least one valid entry in the current results
+            const activeParams = params.filter(p => {
+                const paramName = p.ParameterName;
+                const paramKeyClean = paramName.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+                
+                return results.some(res => {
+                    if (!res.Metrics) return false;
+                    const cleanMetricsMap = {};
+                    Object.keys(res.Metrics).forEach(k => {
+                        const ck = k.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+                        cleanMetricsMap[ck] = k;
+                    });
+                    
+                    let metricsKey = null;
+                    if (res.Metrics[paramName] !== undefined) {
+                        metricsKey = paramName;
+                    } else if (cleanMetricsMap[paramKeyClean]) {
+                        metricsKey = cleanMetricsMap[paramKeyClean];
+                    }
+                    return metricsKey !== null && res.Metrics[metricsKey] !== undefined && res.Metrics[metricsKey] !== '';
+                });
+            });
+
             // Build Header
             let headHtml = '<tr>';
             
@@ -699,7 +722,7 @@ $it_nav_active = 'dynamic_ingestion';
                 headHtml += '<th class="p-4">Athlete Email</th>';
             }
 
-            params.forEach(p => { headHtml += `<th class="p-4">${p.ParameterName}</th>`; });
+            activeParams.forEach(p => { headHtml += `<th class="p-4">${p.ParameterName}</th>`; });
             headHtml += '</tr>';
             thead.innerHTML = headHtml;
 
@@ -725,7 +748,7 @@ $it_nav_active = 'dynamic_ingestion';
                     bodyHtml += `<td class="p-4 text-slate-600">${res.AthleteEmail ? res.AthleteEmail : '—'}</td>`;
                 }
 
-                params.forEach(p => {
+                activeParams.forEach(p => {
                     const paramKeyClean = p.ParameterName.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
                     let metricsKey = null;
                     
@@ -752,21 +775,18 @@ $it_nav_active = 'dynamic_ingestion';
             const filtered = window.currentProjectResults.filter(r => {
                 const nameStr = (r.AthleteName || '').toLowerCase();
                 const emailStr = (r.AthleteEmail || '').toLowerCase();
-                
-                const recId = String(r.ResultID || '');
-                const displayRec = `rec-${recId.padStart(5, '0')}`.toLowerCase();
-                
-                const athId = String(r.AthleteID || '');
-                const displayAth = `id: ${athId}`.toLowerCase(); // Matches the UI Display "ID: X"
-                const altAth = `id-${athId.padStart(4, '0')}`.toLowerCase(); // Matches legacy format
+                const athId = String(r.AthleteID || '').toLowerCase();
 
-                return nameStr.includes(query) || 
-                       emailStr.includes(query) || 
-                       recId.includes(query) || 
-                       displayRec.includes(query) || 
-                       athId.includes(query) ||
-                       displayAth.includes(query) ||
-                       altAth.includes(query);
+                let match = nameStr.includes(query) || emailStr.includes(query) || athId.includes(query);
+                
+                if (!match && r.Metrics) {
+                    // search through all metrics values
+                    match = Object.values(r.Metrics).some(val => 
+                        String(val).toLowerCase().includes(query)
+                    );
+                }
+                
+                return match;
             });
 
             renderExplorerTable(filtered, window.currentProjectParams);
