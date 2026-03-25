@@ -95,16 +95,22 @@ $it_nav_active = 'dynamic_ingestion';
                     <form id="csv-upload-form" class="space-y-4">
                         <input type="hidden" name="action" value="upload_csv">
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
-                                <label class="block text-sm font-semibold text-slate-700 mb-1">Select Existing Project</label>
-                                <select name="project_id" id="importer-project-select" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
-                                    <option value="">-- Create New Project Instead --</option>
-                                </select>
+                            <div class="md:col-span-2 mb-2 flex gap-4">
+                                <button type="button" onclick="toggleProjectType('new')" id="btn-new-project" class="flex-1 py-3 rounded-xl text-sm font-bold bg-blue-600 text-white shadow-md transition-all">Create New Project</button>
+                                <button type="button" onclick="toggleProjectType('existing')" id="btn-existing-project" class="flex-1 py-3 rounded-xl text-sm font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all">Use Existing Project</button>
                             </div>
-                            <div>
-                                <label class="block text-sm font-semibold text-slate-700 mb-1">Or Create New Project Name</label>
+                            
+                            <div id="container-new-project" class="md:col-span-2">
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Create New Project Name</label>
                                 <input type="text" name="project_name" id="importer-project-name" placeholder="Enter new project name..."
                                     class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
+                            </div>
+
+                            <div id="container-existing-project" class="md:col-span-2 hidden">
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Select Existing Project</label>
+                                <select name="project_id" id="importer-project-select" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
+                                    <option value="">-- Select Project --</option>
+                                </select>
                             </div>
                             <div class="md:col-span-2">
                                 <label class="block text-sm font-semibold text-slate-700 mb-1">Parameter Category (For ANY new CSV headers)</label>
@@ -352,20 +358,49 @@ $it_nav_active = 'dynamic_ingestion';
             loadImporterProjects();
         });
 
-        // Toggle project name input based on dropdown selection
-        document.getElementById('importer-project-select').addEventListener('change', function() {
-            const nameInput = document.getElementById('importer-project-name');
-            if (this.value) {
-                nameInput.value = '';
+        function toggleProjectType(type) {
+            const containerExisting = document.getElementById('container-existing-project');
+            const containerNew = document.getElementById('container-new-project');
+            const btnExisting = document.getElementById('btn-existing-project');
+            const btnNew = document.getElementById('btn-new-project');
+            const projectSelect = document.getElementById('importer-project-select');
+            const newProjectInput = document.getElementById('importer-project-name');
+
+            if (type === 'existing') {
+                containerExisting.classList.remove('hidden');
+                containerNew.classList.add('hidden');
+                
+                btnExisting.classList.replace('bg-slate-100', 'bg-blue-600');
+                btnExisting.classList.replace('text-slate-600', 'text-white');
+                btnExisting.classList.add('shadow-md');
+                
+                btnNew.classList.replace('bg-blue-600', 'bg-slate-100');
+                btnNew.classList.replace('text-white', 'text-slate-600');
+                btnNew.classList.remove('shadow-md');
+                
+                newProjectInput.value = ''; // clear hidden field
+            } else {
+                containerExisting.classList.add('hidden');
+                containerNew.classList.remove('hidden');
+                
+                btnNew.classList.replace('bg-slate-100', 'bg-blue-600');
+                btnNew.classList.replace('text-slate-600', 'text-white');
+                btnNew.classList.add('shadow-md');
+                
+                btnExisting.classList.replace('bg-blue-600', 'bg-slate-100');
+                btnExisting.classList.replace('text-white', 'text-slate-600');
+                btnExisting.classList.remove('shadow-md');
+                
+                projectSelect.value = ''; // clear hidden field
             }
-        });
+        }
 
         function loadImporterProjects() {
             fetch('api_dynamic_handler.php?action=get_projects')
                 .then(r => r.json())
                 .then(data => {
                     const sel = document.getElementById('importer-project-select');
-                    sel.innerHTML = '<option value="">-- Create New Project Instead --</option>';
+                    sel.innerHTML = '<option value="">-- Select Project --</option>';
                     if (data.ok) {
                         data.projects.forEach(p => {
                             const opt = document.createElement('option');
