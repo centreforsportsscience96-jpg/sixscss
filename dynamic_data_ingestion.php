@@ -153,6 +153,16 @@ $it_nav_active = 'dynamic_ingestion';
                                 Project with Selection</button>
                         </div>
                         <div>
+                            <div class="mb-4">
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Filter by Category</label>
+                                <select id="setup-category-select" onchange="loadParameters()" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
+                                    <option value="">All Categories</option>
+                                    <option value="Physical">Physical</option>
+                                    <option value="Cognitive">Cognitive</option>
+                                    <option value="Nutritional">Nutritional</option>
+                                </select>
+                            </div>
+
                             <label class="block text-sm font-semibold text-slate-700 mb-2 flex items-center gap-2">
                                 Available Metrics
                                 <span class="bg-blue-100 text-blue-600 px-2 py-0.5 rounded-[4px] text-[10px] tracking-wider uppercase font-black">Auto-Discovered</span>
@@ -422,7 +432,13 @@ $it_nav_active = 'dynamic_ingestion';
 
         // Load Parameters for Setup
         function loadParameters() {
-            fetch('api_dynamic_handler.php?action=get_all_parameters')
+            const catSelect = document.getElementById('setup-category-select');
+            let query = 'api_dynamic_handler.php?action=get_all_parameters';
+            if (catSelect && catSelect.value) {
+                query += '&category=' + encodeURIComponent(catSelect.value);
+            }
+
+            fetch(query)
                 .then(r => r.json())
                 .then(data => {
                     const list = document.getElementById('parameters-list');
