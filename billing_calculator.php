@@ -737,7 +737,7 @@ function calculate_and_create_invoices(mysqli $conn, array $input) {
 
 function create_invoice_for_completed_bill(mysqli $conn, int $athlete_id, float $amount, string $payment_mode = 'Auto-Paid', string $reference = '') {
     if ($athlete_id <= 0) throw new Exception("Invalid athlete id.");
-    if ($amount <= 0) throw new Exception("Invalid invoice amount.");
+    if ($amount < 0) throw new Exception("Invalid invoice amount.");
     $ath = fetch_athlete_row($conn, $athlete_id);
     if (!$ath) throw new Exception("Athlete not found.");
     $ref = trim($reference);
