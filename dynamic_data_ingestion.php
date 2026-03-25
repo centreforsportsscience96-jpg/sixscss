@@ -107,6 +107,14 @@ $it_nav_active = 'dynamic_ingestion';
                                     class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
                             </div>
                             <div class="md:col-span-2">
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Parameter Category (For ANY new CSV headers)</label>
+                                <select name="parameter_category" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
+                                    <option value="Physical">Physical</option>
+                                    <option value="Cognitive">Cognitive</option>
+                                    <option value="Nutritional">Nutritional</option>
+                                </select>
+                            </div>
+                            <div class="md:col-span-2">
                                 <label class="block text-sm font-semibold text-slate-700 mb-1">Upload Session Name (Optional)</label>
                                 <input type="text" name="file_custom_name" placeholder="e.g., Week 1 Post-Game, Pre-Season Testing..."
                                     class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">

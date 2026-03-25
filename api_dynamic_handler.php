@@ -40,9 +40,20 @@ if ($checkFileColumn && $checkFileColumn->num_rows == 0) {
     $conn->query("ALTER TABLE Test_Results ADD COLUMN FileID INT NULL");
     $conn->query("ALTER TABLE Test_Results ADD CONSTRAINT fk_file FOREIGN KEY (FileID) REFERENCES Project_Files(FileID) ON DELETE CASCADE");
 }
+
+// --- SELF-MIGRATION: Ensure Category exists in Parameters_Dictionary ---
+$checkCatColumn = $conn->query("SHOW COLUMNS FROM Parameters_Dictionary LIKE 'Category'");
+if ($checkCatColumn && $checkCatColumn->num_rows == 0) {
+    $conn->query("ALTER TABLE Parameters_Dictionary ADD COLUMN Category VARCHAR(50) DEFAULT 'Physical'");
+}
 // -----------------------------------------------------------------
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
+
+// API Route extension for Global Parameter Search
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && strpos($_SERVER['REQUEST_URI'], '/parameters') !== false && !isset($_GET['action'])) {
+    $action = 'search_global_parameters';
+}
 
 if ($action === 'upload_csv') {
     $projectId = $_POST['project_id'] ?? '';
@@ -54,6 +65,7 @@ if ($action === 'upload_csv') {
     }
 
     $fileCustomName = trim($_POST['file_custom_name'] ?? '');
+    $categoryUpload = $_POST['parameter_category'] ?? 'Physical';
     $file = $_FILES['csv_file']['tmp_name'];
     $fileNameOriginal = !empty($fileCustomName) ? $fileCustomName : $_FILES['csv_file']['name'];
 
@@ -113,8 +125,8 @@ if ($action === 'upload_csv') {
                 $paramId = $row['ParameterID'];
             } else {
                 // Learn new parameter
-                $istmt = $conn->prepare("INSERT INTO Parameters_Dictionary (ParameterName) VALUES (?)");
-                $istmt->bind_param("s", $header);
+                $istmt = $conn->prepare("INSERT INTO Parameters_Dictionary (ParameterName, Category) VALUES (?, ?)");
+                $istmt->bind_param("ss", $header, $categoryUpload);
                 $istmt->execute();
                 $paramId = $conn->insert_id;
                 $istmt->close();
