@@ -158,9 +158,9 @@ foreach ($row as $col => $val) {
             </p>
 
             <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden divide-y divide-white/50">
-                <div class="px-6 py-4">
-                    <h2 class="text-sm font-bold text-slate-500 uppercase tracking-wider mb-3">Final Score</h2>
-                    <p class="text-2xl font-bold text-yellow-400"><?php echo $row['final_score'] !== null ? htmlspecialchars($row['final_score']) : '—'; ?></p>
+                <div class="px-6 py-6 bg-slate-800 border-b border-slate-700">
+                    <h2 class="text-[0.65rem] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Final Score</h2>
+                    <p class="text-4xl font-black text-emerald-400"><?php echo $row['final_score'] !== null ? htmlspecialchars($row['final_score']) : '—'; ?></p>
                 </div>
 
                 <?php if (!empty($rating_cols)): ?>

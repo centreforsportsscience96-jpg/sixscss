@@ -95,16 +95,30 @@ $it_nav_active = 'dynamic_ingestion';
                     <form id="csv-upload-form" class="space-y-4">
                         <input type="hidden" name="action" value="upload_csv">
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
-                                <label class="block text-sm font-semibold text-slate-700 mb-1">Select Existing Project</label>
-                                <select name="project_id" id="importer-project-select" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
-                                    <option value="">-- Create New Project Instead --</option>
-                                </select>
+                            <div class="md:col-span-2 mb-2 flex gap-4">
+                                <button type="button" onclick="toggleProjectType('new')" id="btn-new-project" class="flex-1 py-3 rounded-xl text-sm font-bold bg-blue-600 text-white shadow-md transition-all">Create New Project</button>
+                                <button type="button" onclick="toggleProjectType('existing')" id="btn-existing-project" class="flex-1 py-3 rounded-xl text-sm font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all">Use Existing Project</button>
                             </div>
-                            <div>
-                                <label class="block text-sm font-semibold text-slate-700 mb-1">Or Create New Project Name</label>
+                            
+                            <div id="container-new-project" class="md:col-span-2">
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Create New Project Name</label>
                                 <input type="text" name="project_name" id="importer-project-name" placeholder="Enter new project name..."
                                     class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
+                            </div>
+
+                            <div id="container-existing-project" class="md:col-span-2 hidden">
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Select Existing Project</label>
+                                <select name="project_id" id="importer-project-select" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
+                                    <option value="">-- Select Project --</option>
+                                </select>
+                            </div>
+                            <div class="md:col-span-2">
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Parameter Category (For ANY new CSV headers)</label>
+                                <select name="parameter_category" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
+                                    <option value="Physical">Physical</option>
+                                    <option value="Cognitive">Cognitive</option>
+                                    <option value="Nutritional">Nutritional</option>
+                                </select>
                             </div>
                             <div class="md:col-span-2">
                                 <label class="block text-sm font-semibold text-slate-700 mb-1">Upload Session Name (Optional)</label>
@@ -145,6 +159,16 @@ $it_nav_active = 'dynamic_ingestion';
                                 Project with Selection</button>
                         </div>
                         <div>
+                            <div class="mb-4">
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Filter by Category</label>
+                                <select id="setup-category-select" onchange="loadParameters()" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
+                                    <option value="">All Categories</option>
+                                    <option value="Physical">Physical</option>
+                                    <option value="Cognitive">Cognitive</option>
+                                    <option value="Nutritional">Nutritional</option>
+                                </select>
+                            </div>
+
                             <label class="block text-sm font-semibold text-slate-700 mb-2 flex items-center gap-2">
                                 Available Metrics
                                 <span class="bg-blue-100 text-blue-600 px-2 py-0.5 rounded-[4px] text-[10px] tracking-wider uppercase font-black">Auto-Discovered</span>
@@ -334,20 +358,49 @@ $it_nav_active = 'dynamic_ingestion';
             loadImporterProjects();
         });
 
-        // Toggle project name input based on dropdown selection
-        document.getElementById('importer-project-select').addEventListener('change', function() {
-            const nameInput = document.getElementById('importer-project-name');
-            if (this.value) {
-                nameInput.value = '';
+        function toggleProjectType(type) {
+            const containerExisting = document.getElementById('container-existing-project');
+            const containerNew = document.getElementById('container-new-project');
+            const btnExisting = document.getElementById('btn-existing-project');
+            const btnNew = document.getElementById('btn-new-project');
+            const projectSelect = document.getElementById('importer-project-select');
+            const newProjectInput = document.getElementById('importer-project-name');
+
+            if (type === 'existing') {
+                containerExisting.classList.remove('hidden');
+                containerNew.classList.add('hidden');
+                
+                btnExisting.classList.replace('bg-slate-100', 'bg-blue-600');
+                btnExisting.classList.replace('text-slate-600', 'text-white');
+                btnExisting.classList.add('shadow-md');
+                
+                btnNew.classList.replace('bg-blue-600', 'bg-slate-100');
+                btnNew.classList.replace('text-white', 'text-slate-600');
+                btnNew.classList.remove('shadow-md');
+                
+                newProjectInput.value = ''; // clear hidden field
+            } else {
+                containerExisting.classList.add('hidden');
+                containerNew.classList.remove('hidden');
+                
+                btnNew.classList.replace('bg-slate-100', 'bg-blue-600');
+                btnNew.classList.replace('text-slate-600', 'text-white');
+                btnNew.classList.add('shadow-md');
+                
+                btnExisting.classList.replace('bg-blue-600', 'bg-slate-100');
+                btnExisting.classList.replace('text-white', 'text-slate-600');
+                btnExisting.classList.remove('shadow-md');
+                
+                projectSelect.value = ''; // clear hidden field
             }
-        });
+        }
 
         function loadImporterProjects() {
             fetch('api_dynamic_handler.php?action=get_projects')
                 .then(r => r.json())
                 .then(data => {
                     const sel = document.getElementById('importer-project-select');
-                    sel.innerHTML = '<option value="">-- Create New Project Instead --</option>';
+                    sel.innerHTML = '<option value="">-- Select Project --</option>';
                     if (data.ok) {
                         data.projects.forEach(p => {
                             const opt = document.createElement('option');
@@ -414,7 +467,13 @@ $it_nav_active = 'dynamic_ingestion';
 
         // Load Parameters for Setup
         function loadParameters() {
-            fetch('api_dynamic_handler.php?action=get_all_parameters')
+            const catSelect = document.getElementById('setup-category-select');
+            let query = 'api_dynamic_handler.php?action=get_all_parameters';
+            if (catSelect && catSelect.value) {
+                query += '&category=' + encodeURIComponent(catSelect.value);
+            }
+
+            fetch(query)
                 .then(r => r.json())
                 .then(data => {
                     const list = document.getElementById('parameters-list');
@@ -686,10 +745,44 @@ $it_nav_active = 'dynamic_ingestion';
             const thead = document.getElementById('explorer-thead');
             const tbody = document.getElementById('explorer-tbody');
 
+            // Filter params to only include those that have at least one valid entry in the current results
+            const activeParams = params.filter(p => {
+                const paramName = p.ParameterName;
+                const paramKeyClean = paramName.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+                
+                return results.some(res => {
+                    if (!res.Metrics) return false;
+                    const cleanMetricsMap = {};
+                    Object.keys(res.Metrics).forEach(k => {
+                        const ck = k.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+                        cleanMetricsMap[ck] = k;
+                    });
+                    
+                    let metricsKey = null;
+                    if (res.Metrics[paramName] !== undefined) {
+                        metricsKey = paramName;
+                    } else if (cleanMetricsMap[paramKeyClean]) {
+                        metricsKey = cleanMetricsMap[paramKeyClean];
+                    }
+                    return metricsKey !== null && res.Metrics[metricsKey] !== undefined && res.Metrics[metricsKey] !== '';
+                });
+            });
+
             // Build Header
-            let headHtml = '<tr><th class="p-4">Record ID</th><th class="p-4">Athlete Name</th><th class="p-4 bg-indigo-50/50 text-indigo-700 border-x border-slate-200">File Source</th>';
-            params.forEach(p => { headHtml += `<th class="p-4">${p.ParameterName}</th>`; });
-            headHtml += '<th class="p-4">Date Recorded</th></tr>';
+            let headHtml = '<tr>';
+            
+            let hasAthlete = results.some(r => r.AthleteName && r.AthleteName !== 'Unknown');
+            if (hasAthlete) {
+                headHtml += '<th class="p-4">Athlete Name</th>';
+            }
+            
+            let hasEmail = results.some(r => r.AthleteEmail && r.AthleteEmail !== '');
+            if (hasEmail) {
+                headHtml += '<th class="p-4">Athlete Email</th>';
+            }
+
+            activeParams.forEach(p => { headHtml += `<th class="p-4">${p.ParameterName}</th>`; });
+            headHtml += '</tr>';
             thead.innerHTML = headHtml;
 
             // Build Body
@@ -705,14 +798,16 @@ $it_nav_active = 'dynamic_ingestion';
                 }
 
                 bodyHtml += `<tr class="hover:bg-slate-50 transition-colors">`;
-                bodyHtml += `<td class="p-4 font-mono text-blue-600">REC-${String(res.ResultID).padStart(5, '0')}</td>`;
-                bodyHtml += `<td class="p-4 font-bold text-[#0a192f]">
-                                ${res.AthleteName}
-                                <div class="text-[10px] font-normal text-slate-400 mt-0.5">ID: ${res.AthleteID}${res.AthleteEmail ? ` | ${res.AthleteEmail}` : ''}</div>
-                             </td>`;
-                bodyHtml += `<td class="p-4 text-xs font-semibold text-indigo-600 bg-indigo-50/50 border-x border-slate-100 max-w-[150px] truncate" title="${res.FileName ? res.FileName : 'Manual Entry'}">${res.FileName ? res.FileName : 'Manual Entry'}</td>`;
+                
+                if (hasAthlete) {
+                    bodyHtml += `<td class="p-4 font-bold text-[#0a192f]">${res.AthleteName !== 'Unknown' ? res.AthleteName : '—'}</td>`;
+                }
+                
+                if (hasEmail) {
+                    bodyHtml += `<td class="p-4 text-slate-600">${res.AthleteEmail ? res.AthleteEmail : '—'}</td>`;
+                }
 
-                params.forEach(p => {
+                activeParams.forEach(p => {
                     const paramKeyClean = p.ParameterName.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
                     let metricsKey = null;
                     
@@ -726,7 +821,6 @@ $it_nav_active = 'dynamic_ingestion';
                     bodyHtml += `<td class="p-4 font-medium text-slate-600">${val}</td>`;
                 });
 
-                bodyHtml += `<td class="p-4 text-slate-400 text-xs">${res.DateRecorded}</td>`;
                 bodyHtml += `</tr>`;
             });
             tbody.innerHTML = bodyHtml;
@@ -740,21 +834,18 @@ $it_nav_active = 'dynamic_ingestion';
             const filtered = window.currentProjectResults.filter(r => {
                 const nameStr = (r.AthleteName || '').toLowerCase();
                 const emailStr = (r.AthleteEmail || '').toLowerCase();
-                
-                const recId = String(r.ResultID || '');
-                const displayRec = `rec-${recId.padStart(5, '0')}`.toLowerCase();
-                
-                const athId = String(r.AthleteID || '');
-                const displayAth = `id: ${athId}`.toLowerCase(); // Matches the UI Display "ID: X"
-                const altAth = `id-${athId.padStart(4, '0')}`.toLowerCase(); // Matches legacy format
+                const athId = String(r.AthleteID || '').toLowerCase();
 
-                return nameStr.includes(query) || 
-                       emailStr.includes(query) || 
-                       recId.includes(query) || 
-                       displayRec.includes(query) || 
-                       athId.includes(query) ||
-                       displayAth.includes(query) ||
-                       altAth.includes(query);
+                let match = nameStr.includes(query) || emailStr.includes(query) || athId.includes(query);
+                
+                if (!match && r.Metrics) {
+                    // search through all metrics values
+                    match = Object.values(r.Metrics).some(val => 
+                        String(val).toLowerCase().includes(query)
+                    );
+                }
+                
+                return match;
             });
 
             renderExplorerTable(filtered, window.currentProjectParams);
