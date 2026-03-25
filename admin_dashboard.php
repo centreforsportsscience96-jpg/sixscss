@@ -79,6 +79,56 @@ if (!$cr_ref2 || $cr_ref2->num_rows === 0) {
 // 4. FETCH RECENT REGISTRATIONS
 $recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern' ORDER BY COALESCE(counselling_completed, 0) DESC, reg_date DESC LIMIT 20");
 
+// --- Group Sessions (Frontdesk) ---
+// Create group session tables if missing.
+$conn->query("CREATE TABLE IF NOT EXISTS group_sessions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    group_name VARCHAR(160) NOT NULL,
+    scheduled_date DATE NOT NULL,
+    created_by INT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    assigned_staff_id INT NULL DEFAULT NULL,
+    assigned_at TIMESTAMP NULL DEFAULT NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'created'
+)");
+$conn->query("CREATE TABLE IF NOT EXISTS group_session_members (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    group_session_id INT NOT NULL,
+    registration_id INT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_group_session (group_session_id),
+    INDEX idx_registration (registration_id)
+)");
+
+// Athlete candidates for creating a group (keep it lightweight).
+$group_athlete_candidates = $conn->query("
+    SELECT id, full_name, category
+    FROM registrations
+    WHERE LOWER(TRIM(COALESCE(category,''))) IN ('athlete','special_athlete')
+    ORDER BY reg_date DESC
+    LIMIT 50
+");
+
+// Recent group sessions for this frontdesk account.
+$group_sessions = $conn->query("
+    SELECT
+        gs.id,
+        gs.group_name,
+        gs.scheduled_date,
+        gs.assigned_staff_id,
+        st.full_name AS specialist_name,
+        COUNT(gsm.registration_id) AS athlete_count,
+        GROUP_CONCAT(DISTINCT r.full_name ORDER BY r.full_name SEPARATOR ', ') AS athlete_names
+    FROM group_sessions gs
+    LEFT JOIN group_session_members gsm ON gsm.group_session_id = gs.id
+    LEFT JOIN registrations r ON r.id = gsm.registration_id
+    LEFT JOIN staff st ON st.staff_id = gs.assigned_staff_id
+    WHERE gs.created_by = " . (int)$admin_user_id . "
+    GROUP BY gs.id
+    ORDER BY gs.created_at DESC
+    LIMIT 10
+");
+
 $admin_has_internship_coordinator = false;
 if ($admin_user_id > 0) {
     $ap = $conn->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . $admin_user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
@@ -100,6 +150,11 @@ $counsellor_staff_list = $conn->query("
     WHERE s.user_id IS NOT NULL
     ORDER BY s.department, s.full_name
 ");
+
+$counsellor_staff_rows = [];
+if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
+    while ($r = $counsellor_staff_list->fetch_assoc()) $counsellor_staff_rows[] = $r;
+}
 ?>
 
 <!DOCTYPE html>
@@ -335,6 +390,128 @@ $counsellor_staff_list = $conn->query("
                 </div>
             </div>
 
+            <!-- Group Sessions (Frontdesk) -->
+            <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden mt-6">
+                <div class="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-lg font-bold text-[#0a192f]">👥 Group Sessions</h2>
+                        <p class="text-xs text-slate-500">Create a group (name + athletes + date), then assign all of them to one specialist.</p>
+                    </div>
+                    <button type="button" onclick="openGroupSessionsModal()" class="px-4 py-2 rounded-lg bg-[#005af5] hover:bg-blue-700 text-white font-semibold transition">
+                        + Group Sessions
+                    </button>
+                </div>
+
+                <div class="p-6">
+                    <div class="space-y-4">
+                        <?php if ($group_sessions && $group_sessions->num_rows > 0): ?>
+                            <?php while ($gs = $group_sessions->fetch_assoc()): ?>
+                                <?php
+                                    $gs_id = (int)($gs['id'] ?? 0);
+                                    $gs_name = (string)($gs['group_name'] ?? '');
+                                    $gs_date = (string)($gs['scheduled_date'] ?? '');
+                                    $athlete_names = (string)($gs['athlete_names'] ?? '');
+                                    $athlete_count = (int)($gs['athlete_count'] ?? 0);
+                                    $spec_name = (string)($gs['specialist_name'] ?? '');
+                                    if (mb_strlen($athlete_names) > 90) $athlete_names = mb_substr($athlete_names, 0, 90) . '…';
+                                ?>
+                                <div class="p-4 rounded-xl border border-white/50 bg-white/60 backdrop-blur-sm">
+                                    <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
+                                        <div>
+                                            <p class="text-xs font-bold text-slate-500 uppercase tracking-widest">Group</p>
+                                            <p class="text-[#0a192f] font-bold"><?php echo htmlspecialchars($gs_name); ?></p>
+                                            <p class="text-slate-600 text-sm mt-1">
+                                                Date: <span class="font-semibold"><?php echo htmlspecialchars($gs_date); ?></span> · Athletes: <span class="font-semibold"><?php echo (int)$athlete_count; ?></span>
+                                            </p>
+                                            <p class="text-slate-500 text-xs mt-2"><?php echo htmlspecialchars($athlete_names); ?></p>
+                                        </div>
+                                        <div class="w-full md:w-auto">
+                                            <?php if (!empty($gs['assigned_staff_id'])): ?>
+                                                <div class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 text-sm font-semibold">
+                                                    ✅ Assigned to <?php echo htmlspecialchars($spec_name ?: 'specialist'); ?>
+                                                </div>
+                                            <?php else: ?>
+                                                <div class="flex flex-col sm:flex-row gap-2 sm:items-center">
+                                                    <select id="groupAssignStaffId-<?php echo (int)$gs_id; ?>" class="w-full sm:w-64 bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none text-sm">
+                                                        <option value="">— Choose specialist —</option>
+                                                        <?php foreach ($counsellor_staff_rows as $srow): ?>
+                                                            <option value="<?php echo (int)($srow['staff_id'] ?? 0); ?>">
+                                                                <?php echo htmlspecialchars($srow['full_name'] ?? ''); ?> (<?php echo htmlspecialchars($srow['department'] ?? ''); ?>)
+                                                            </option>
+                                                        <?php endforeach; ?>
+                                                    </select>
+                                                    <button type="button" onclick="assignGroupSession(<?php echo (int)$gs_id; ?>)" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition text-sm">
+                                                        Assign
+                                                    </button>
+                                                </div>
+                                                <p class="text-amber-400 text-xs mt-2">Note: Specialists listed are those marked in office today.</p>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
+                                </div>
+                            <?php endwhile; ?>
+                        <?php else: ?>
+                            <div class="p-6 text-center text-slate-500 text-sm bg-slate-50 rounded-lg border border-white/50">
+                                No group sessions yet.
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Create Group Sessions Modal -->
+            <div id="groupSessionsModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true" aria-label="Create group sessions">
+                <div class="flex min-h-full items-center justify-center p-4">
+                    <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeGroupSessionsModal()"></div>
+                    <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+                        <div class="p-6 border-b border-white/50 flex justify-between items-start gap-3">
+                            <div>
+                                <h3 class="text-xl font-bold">Group Sessions</h3>
+                                <p class="text-slate-500 text-sm mt-1">Select group name, athletes, and a date. Front desk will assign the group to one specialist next.</p>
+                            </div>
+                            <button type="button" onclick="closeGroupSessionsModal()" class="text-slate-500 hover:text-white p-1 rounded">✕</button>
+                        </div>
+
+                        <div class="p-6 space-y-4 overflow-y-auto flex-1">
+                            <div class="space-y-1">
+                                <label class="block text-sm font-medium text-slate-500 mb-1">Group name</label>
+                                <input id="groupSessionName" type="text" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" placeholder="e.g. Rehab Group A" />
+                            </div>
+                            <div class="space-y-1">
+                                <label class="block text-sm font-medium text-slate-500 mb-1">Date</label>
+                                <input id="groupSessionDate" type="date" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" />
+                                <p class="text-slate-400 text-xs mt-1">Group session events are scheduled at a fixed time slot (10:00 AM) for now.</p>
+                            </div>
+
+                            <div class="space-y-2">
+                                <label class="block text-sm font-medium text-slate-500">Athletes</label>
+                                <div id="groupAthletesList" class="max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white/60 p-3">
+                                    <?php if ($group_athlete_candidates && $group_athlete_candidates->num_rows > 0): ?>
+                                        <?php while ($a = $group_athlete_candidates->fetch_assoc()): ?>
+                                            <?php $aid = (int)($a['id'] ?? 0); ?>
+                                            <label class="flex items-center gap-2 text-sm text-slate-700 py-1">
+                                                <input type="checkbox" name="athlete_ids[]" value="<?php echo (int)$aid; ?>" class="h-4 w-4 rounded border-slate-200" />
+                                                <span class="font-medium"><?php echo htmlspecialchars($a['full_name'] ?? ''); ?></span>
+                                            </label>
+                                        <?php endwhile; ?>
+                                    <?php else: ?>
+                                        <p class="text-slate-500 text-sm">No athlete candidates found.</p>
+                                    <?php endif; ?>
+                                </div>
+                                <p id="groupAthletesNoneHint" class="text-amber-400 text-xs hidden">Please select at least one athlete.</p>
+                            </div>
+                        </div>
+
+                        <div class="p-6 border-t border-white/50 flex justify-end gap-2">
+                            <button type="button" onclick="closeGroupSessionsModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+                            <button type="button" onclick="createGroupSession()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold transition">
+                                Create Group
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
         </div>
 
         <div id="scheduleModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
@@ -476,6 +653,98 @@ $counsellor_staff_list = $conn->query("
     </main>
 
     <script>
+    // --- Group Sessions (Frontdesk) ---
+    function openGroupSessionsModal() {
+        var modal = document.getElementById('groupSessionsModal');
+        if (!modal) return;
+        var nameEl = document.getElementById('groupSessionName');
+        var dateEl = document.getElementById('groupSessionDate');
+        var hintEl = document.getElementById('groupAthletesNoneHint');
+        if (nameEl) nameEl.value = '';
+        if (dateEl) {
+            var d = new Date();
+            var yyyy = d.getFullYear();
+            var mm = String(d.getMonth() + 1).padStart(2, '0');
+            var dd = String(d.getDate()).padStart(2, '0');
+            dateEl.value = yyyy + '-' + mm + '-' + dd;
+        }
+        if (hintEl) hintEl.classList.add('hidden');
+        var checks = document.querySelectorAll('#groupAthletesList input[type="checkbox"]');
+        checks.forEach(function(c) { c.checked = false; });
+        modal.classList.remove('hidden');
+    }
+
+    function closeGroupSessionsModal() {
+        var modal = document.getElementById('groupSessionsModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function createGroupSession() {
+        var nameEl = document.getElementById('groupSessionName');
+        var dateEl = document.getElementById('groupSessionDate');
+        var hintEl = document.getElementById('groupAthletesNoneHint');
+        var name = nameEl ? String(nameEl.value || '').trim() : '';
+        var scheduled_date = dateEl ? String(dateEl.value || '').trim() : '';
+        var selected = [];
+        document.querySelectorAll('#groupAthletesList input[type="checkbox"]:checked').forEach(function(cb) {
+            selected.push(cb.value);
+        });
+
+        if (!name) { alert('Please enter group name.'); return; }
+        if (!scheduled_date) { alert('Please select date.'); return; }
+        if (!selected.length) {
+            if (hintEl) hintEl.classList.remove('hidden');
+            alert('Please select at least one athlete.');
+            return;
+        }
+
+        var fd = new FormData();
+        fd.append('group_name', name);
+        fd.append('scheduled_date', scheduled_date);
+        selected.forEach(function(rid) { fd.append('athlete_ids[]', rid); });
+
+        fetch('create_group_session.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (!data || !data.ok) {
+                    alert((data && data.message) ? data.message : 'Could not create group.');
+                    return;
+                }
+                closeGroupSessionsModal();
+                window.location.reload();
+            })
+            .catch(function() {
+                alert('Request failed while creating group.');
+            });
+    }
+
+    function assignGroupSession(groupSessionId) {
+        var select = document.getElementById('groupAssignStaffId-' + groupSessionId);
+        if (!select) return;
+        var staff_id = select.value ? parseInt(select.value, 10) : 0;
+        if (!staff_id) {
+            alert('Please choose a specialist.');
+            return;
+        }
+
+        var fd = new FormData();
+        fd.append('group_session_id', groupSessionId);
+        fd.append('staff_id', staff_id);
+
+        fetch('assign_group_session.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (!data || !data.ok) {
+                    alert((data && data.message) ? data.message : 'Could not assign group.');
+                    return;
+                }
+                window.location.reload();
+            })
+            .catch(function() {
+                alert('Request failed while assigning group.');
+            });
+    }
+
     var scheduleRegId = 0;
     var counsellorRegId = 0;
     var scheduleStaffId = 0;
