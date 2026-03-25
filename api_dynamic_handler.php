@@ -192,11 +192,22 @@ if ($action === 'upload_csv') {
 }
 
 if ($action === 'get_all_parameters') {
-    $res = $conn->query("SELECT * FROM Parameters_Dictionary ORDER BY ParameterName");
-    $list = [];
-    while ($row = $res->fetch_assoc())
-        $list[] = $row;
-    echo json_encode(['ok' => true, 'parameters' => $list]);
+    $cat = $_GET['category'] ?? '';
+    if (!empty($cat)) {
+        $stmt = $conn->prepare("SELECT * FROM Parameters_Dictionary WHERE Category = ? ORDER BY ParameterName");
+        $stmt->bind_param("s", $cat);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $list = [];
+        while ($row = $res->fetch_assoc()) $list[] = $row;
+        $stmt->close();
+        echo json_encode(['ok' => true, 'parameters' => $list]);
+    } else {
+        $res = $conn->query("SELECT * FROM Parameters_Dictionary ORDER BY ParameterName");
+        $list = [];
+        while ($row = $res->fetch_assoc()) $list[] = $row;
+        echo json_encode(['ok' => true, 'parameters' => $list]);
+    }
     exit;
 }
 
