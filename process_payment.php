@@ -23,8 +23,8 @@ if ($registration_id <= 0 || $amount_paid === '') {
 }
 
 $amount_norm = str_replace([',', ' '], '', $amount_paid);
-if (!is_numeric($amount_norm) || (float) $amount_norm <= 0) {
-    echo json_encode(['ok' => false, 'message' => 'Enter a valid amount greater than zero.']);
+if (!is_numeric($amount_norm) || (float) $amount_norm < 0) {
+    echo json_encode(['ok' => false, 'message' => 'Enter a valid amount (0 or greater).']);
     exit;
 }
 $amount_paid = (string) $amount_norm;

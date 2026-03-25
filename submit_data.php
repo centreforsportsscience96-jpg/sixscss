@@ -24,6 +24,7 @@ $gender = $_POST['gender'] ?? '';
 $phone = $_POST['phone'] ?? '';
 $email = $_POST['email'] ?? '';
 $address = $_POST['address'] ?? '';
+$city = $_POST['city'] ?? '';
 $state = $_POST['state'] ?? '';
 $postal_code = $_POST['postalCode'] ?? '';
 $category = $_POST['category'] ?? '';
@@ -149,10 +150,10 @@ if (strlen($phone_normalized) >= 10) {
 }
 
 // --- 2. INSERT REGISTRATION (with optional athlete/visitor columns if present) ---
-$cols = "full_name, dob, gender, phone, email, address, state, postal_code, category, sport_type, visit_purpose, college, course_type, degree_year, coord_name, coord_phone, coord_email, strong_area_1, strong_area_2, strong_area_3, referred_by, coach_name, coach_phone, coach_email, payment_mode, utr_no";
-$placeholders = "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?";
-$params = [$full_name, $dob, $gender, $phone, $email, $address, $state, $postal_code, $category, $sport_type, $visit_purpose, $college, $course_type, $degree_year, $coord_name, $coord_phone, $coord_email, $strong_area_1, $strong_area_2, $strong_area_3, $referred_by, $coach_name, $coach_phone, $coach_email, $payment_mode, $utr_no];
-$types = "ssssssssssssssssssssssssss";
+$cols = "full_name, dob, gender, phone, email, address, city, state, postal_code, category, sport_type, visit_purpose, college, course_type, degree_year, coord_name, coord_phone, coord_email, strong_area_1, strong_area_2, strong_area_3, referred_by, coach_name, coach_phone, coach_email, payment_mode, utr_no";
+$placeholders = "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?";
+$params = [$full_name, $dob, $gender, $phone, $email, $address, $city, $state, $postal_code, $category, $sport_type, $visit_purpose, $college, $course_type, $degree_year, $coord_name, $coord_phone, $coord_email, $strong_area_1, $strong_area_2, $strong_area_3, $referred_by, $coach_name, $coach_phone, $coach_email, $payment_mode, $utr_no];
+$types = "sssssssssssssssssssssssssss";
 
 $extra_cols = ['level', 'current_role', 'dominant_side', 'how_know_css', 'preferred_date', 'preferred_time_slot', 'blood_group', 'specialization', 'degree_completion_date'];
 $extra_vals = [$level, $current_role, $dominant_side, $how_know_css, $preferred_date, $preferred_time_slot, $blood_group, $specialization, $degree_completion_date];

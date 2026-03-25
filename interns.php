@@ -211,6 +211,7 @@ if ($admin_user_id > 0) {
                     <table class="w-full text-left border-collapse min-w-[900px]">
                         <thead class="sticky top-0 bg-white/90 backdrop-blur-sm z-10 shadow-sm">
                             <tr class="bg-slate-50/50 text-slate-500 text-xs backdrop-blur-sm border-b border-white/50 uppercase tracking-wider">
+                                <th class="p-4 font-medium whitespace-nowrap">Sl.No</th>
                                 <th class="p-4 font-medium whitespace-nowrap">Batch</th>
                                 <th class="p-4 font-medium whitespace-nowrap">Batch code</th>
                                 <th class="p-4 font-medium whitespace-nowrap">Name</th>
@@ -227,6 +228,7 @@ if ($admin_user_id > 0) {
                         <tbody class="divide-y divide-white/50 text-sm">
                             <?php
                             if ($interns && $interns->num_rows > 0) {
+                                $sl_no = 1;
                                 while ($row = $interns->fetch_assoc()) {
                                     $college = $row['college'] ?? '—';
                                     $course = ($row['course_type'] ?? '') . ($row['degree_year'] ? ' / ' . $row['degree_year'] : '');
@@ -251,6 +253,7 @@ if ($admin_user_id > 0) {
                                     $reg_date_raw = isset($row['reg_date']) ? date('Y-m-d', strtotime($row['reg_date'])) : '';
                                     $search_text = strtolower(($row['full_name'] ?? '') . ' ' . $reg_date_display . ' ' . $reg_date_raw);
                                     echo "<tr class='hover:bg-slate-50 transition intern-row' data-search='" . htmlspecialchars($search_text, ENT_QUOTES) . "'>";
+                                    echo "<td class='p-4 text-slate-500'>" . $sl_no++ . "</td>";
                                     echo "<td class='p-4 font-medium text-slate-800'>" . ($batch_num ? 'Batch ' . $batch_num : '—') . "</td>";
                                     echo "<td class='p-4 font-mono font-semibold text-amber-600'>" . htmlspecialchars($row['batch_code'] ?? '—') . "</td>";
                                     echo "<td class='p-4 font-bold'><a href='view_profile.php?id=" . (int)$row['id'] . "' class='block text-[#0a192f] hover:text-[#005af5] transition'>" . $adm_avatar . "</a></td>";
@@ -265,7 +268,7 @@ if ($admin_user_id > 0) {
                                     echo "</tr>";
                                 }
                             } else {
-                                echo "<tr><td colspan='11' class='p-8 text-center text-slate-500'>No intern registrations yet.</td></tr>";
+                                echo "<tr><td colspan='12' class='p-8 text-center text-slate-500'>No intern registrations yet.</td></tr>";
                             }
                             ?>
                         </tbody>

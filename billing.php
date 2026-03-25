@@ -28,32 +28,33 @@ $intern_revenue = 0;
 $athlete_revenue = 0;
 $visitor_revenue = 0;
 
-$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(TRIM(COALESCE(amount_paid,'')),'') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'intern'");
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'intern'");
 if ($r && $row = $r->fetch_assoc()) $intern_revenue = (float)($row['total'] ?? 0);
 
-$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(TRIM(COALESCE(amount_paid,'')),'') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category IN ('athlete', 'special_athlete')");
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category IN ('athlete', 'special_athlete')");
 if ($r && $row = $r->fetch_assoc()) $athlete_revenue = (float)($row['total'] ?? 0);
 
-$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(TRIM(COALESCE(amount_paid,'')),'') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'visitor'");
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'visitor'");
 if ($r && $row = $r->fetch_assoc()) $visitor_revenue = (float)($row['total'] ?? 0);
 
-// Completed bills: has amount_paid set and > 0
+// Completed bills: has amount_paid set
 $completed_bills = [];
 $q_completed = $conn->query("SELECT r.id, r.full_name, r.category, r.amount_paid, r.payment_mode, r.reg_date,
+                                    COALESCE(r.address, '') AS address, COALESCE(r.city, '') AS city, COALESCE(r.state, '') AS state, COALESCE(r.postal_code, '') AS postal_code,
                                     COALESCE(c.invoice_id, '') AS generated_invoice_id,
                                     COALESCE(c.is_invoice_generated, 0) AS is_invoice_generated,
                                     COALESCE(c.is_mail_sent, 0) AS is_mail_sent
                              FROM registrations r
                              LEFT JOIN completed_bill_invoice_status c ON c.registration_id = r.id
-                             WHERE TRIM(COALESCE(r.amount_paid,'')) != '' AND CAST(NULLIF(TRIM(r.amount_paid),'') AS DECIMAL(10,2)) > 0
+                             WHERE TRIM(COALESCE(r.amount_paid,'')) != ''
                              ORDER BY r.reg_date DESC");
 if ($q_completed) {
     while ($row = $q_completed->fetch_assoc()) $completed_bills[] = $row;
 }
 
-// Pending bills: no amount_paid or zero
+// Pending bills: no amount_paid 
 $pending_bills = [];
-$q_pending = $conn->query("SELECT id, full_name, category, phone, reg_date FROM registrations WHERE (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '' OR CAST(NULLIF(TRIM(amount_paid),'') AS DECIMAL(10,2)) = 0) ORDER BY reg_date DESC");
+$q_pending = $conn->query("SELECT id, full_name, category, phone, reg_date FROM registrations WHERE (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '') ORDER BY reg_date DESC");
 if ($q_pending) {
     while ($row = $q_pending->fetch_assoc()) $pending_bills[] = $row;
 }
@@ -78,6 +79,71 @@ if ($admin_user_id > 0) {
     $ap = $conn->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . $admin_user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
     if ($ap && $ap->num_rows > 0) $admin_has_internship_coordinator = true;
 }
+
+// Fetch active invoice template configs from DB for the invoice preview
+$active_tpl_cfg = null;
+$intern_tpl_cfg = null;
+$tpl_q = $conn->query("SELECT template_name, template_config FROM invoice_templates ORDER BY is_active DESC, updated_at DESC, id DESC");
+while ($tpl_q && ($tpl_row = $tpl_q->fetch_assoc())) {
+    $tname = strtolower(trim($tpl_row['template_name'] ?? ''));
+    $cfg_raw = $tpl_row['template_config'] ?? '';
+    $cfg_dec = $cfg_raw !== '' ? json_decode($cfg_raw, true) : null;
+    if (!is_array($cfg_dec)) continue;
+    if (stripos($tname, 'intern') !== false) {
+        if ($intern_tpl_cfg === null) $intern_tpl_cfg = $cfg_dec;
+    } else {
+        if ($active_tpl_cfg === null) $active_tpl_cfg = $cfg_dec;
+    }
+}
+// Fallback defaults if no template found
+if ($active_tpl_cfg === null) {
+    $active_tpl_cfg = [
+        'company_name' => 'CENTRE FOR SPORTS SCIENCE',
+        'company_subtitle' => 'Sports Business Solutions Pvt. Ltd.',
+        'company_address' => 'Sri Kanteerava Outdoor Stadium, Bangalore',
+        'company_phone' => '+91 97311 28396',
+        'company_gstin' => '29AAAAA0000A1Z5',
+        'default_city' => 'Bangalore',
+        'default_description' => 'Physiotherapy / Strength & Conditioning Sessions',
+        'default_hsn' => '9993',
+        'default_payment_mode' => 'Online payment',
+        'default_cgst_rate' => '5',
+        'default_sgst_rate' => '5',
+        'bank_accounts' => [['holder'=>'Six Sports & Business Solutions INC','bank'=>'Canara Bank','account_no'=>'0284201007444','branch_ifsc'=>'CNRB0000444']],
+    ];
+}
+if ($intern_tpl_cfg === null) {
+    $intern_tpl_cfg = [
+        'company_name' => 'CENTRE FOR SPORTS SCIENCE',
+        'company_subtitle' => 'Sports Business Solutions Pvt. Ltd.',
+        'company_address' => 'Sri Kanteerava Outdoor Stadium, Bangalore',
+        'company_phone' => '+91 97311 28396',
+        'company_gstin' => '29AAAAA0000A1Z5',
+        'default_city' => 'Bangalore',
+        'default_description' => 'Internship Program',
+        'default_hsn' => '9992',
+        'default_payment_mode' => 'Online payment',
+        'default_cgst_rate' => '9',
+        'default_sgst_rate' => '9',
+        'bank_accounts' => [['holder'=>'Six Sports & Business Solutions INC','bank'=>'Canara Bank','account_no'=>'0284201007444','branch_ifsc'=>'CNRB0000444']],
+    ];
+}
+// Build bank details text from bank_accounts array
+function bank_accounts_to_text($cfg) {
+    $lines = [];
+    if (!empty($cfg['bank_accounts']) && is_array($cfg['bank_accounts'])) {
+        foreach ($cfg['bank_accounts'] as $acc) {
+            $lines[] = "A/c Holder's Name: " . ($acc['holder'] ?? '');
+            $lines[] = "Bank Name: " . ($acc['bank'] ?? '');
+            $lines[] = "A/c No.: " . ($acc['account_no'] ?? '');
+            $lines[] = "Branch & IFS Code: " . ($acc['branch_ifsc'] ?? '');
+        }
+    }
+    return implode("\n", $lines);
+}
+$active_tpl_cfg['bank_details_text'] = bank_accounts_to_text($active_tpl_cfg);
+$intern_tpl_cfg['bank_details_text'] = bank_accounts_to_text($intern_tpl_cfg);
+
 $conn->close();
 
 function fmtMoney($n) {
@@ -248,7 +314,7 @@ function fmtMoney($n) {
                                     $is_mail_sent = (int)($b['is_mail_sent'] ?? 0) === 1;
                                     $invoice_id = (string)($b['generated_invoice_id'] ?? '');
                                     if (!$is_generated) {
-                                        echo "<td class='py-3'><button type='button' class='billing-invoice-btn px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-sm rounded-lg border border-amber-600 transition' data-reg-id='" . $rid . "' data-name=\"" . htmlspecialchars($b['full_name'] ?? '', ENT_QUOTES) . "\" data-amount=\"" . htmlspecialchars($amount_raw, ENT_QUOTES) . "\" data-payment-mode=\"" . htmlspecialchars($mode, ENT_QUOTES) . "\">Invoice</button></td>";
+                                        echo "<td class='py-3'><button type='button' class='billing-invoice-btn px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-sm rounded-lg border border-amber-600 transition' data-reg-id='" . $rid . "' data-name=\"" . htmlspecialchars($b['full_name'] ?? '', ENT_QUOTES) . "\" data-amount=\"" . htmlspecialchars($amount_raw, ENT_QUOTES) . "\" data-payment-mode=\"" . htmlspecialchars($mode, ENT_QUOTES) . "\" data-category=\"" . htmlspecialchars($cat, ENT_QUOTES) . "\" data-address=\"" . htmlspecialchars($b['address'] ?? '', ENT_QUOTES) . "\" data-city=\"" . htmlspecialchars($b['city'] ?? '', ENT_QUOTES) . "\" data-state=\"" . htmlspecialchars($b['state'] ?? '', ENT_QUOTES) . "\" data-postal=\"" . htmlspecialchars($b['postal_code'] ?? '', ENT_QUOTES) . "\">Invoice</button></td>";
                                     } elseif ($is_mail_sent) {
                                         echo "<td class='py-3'><span class='inline-flex items-center px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-sm font-medium'>Mail Sent</span></td>";
                                     } else {
@@ -479,10 +545,7 @@ function fmtMoney($n) {
                             </div>
                             <div>
                                 <label class="block text-xs text-slate-600 mb-1">Company's Bank Details</label>
-                                <textarea id="invBankDetails" class="w-full border border-slate-300 rounded px-3 py-2 text-sm" rows="3">A/c Holder's Name: Six Sports & Business Solutions INC
-Bank Name: Canara Bank
-A/c No.: 0284201007444
-Branch & IFS Code: CNRB0000444</textarea>
+                                <textarea id="invBankDetails" class="w-full border border-slate-300 rounded px-3 py-2 text-sm" rows="3"><?php echo htmlspecialchars($active_tpl_cfg['bank_details_text']); ?></textarea>
                             </div>
                         </div>
                         <div class="bg-white border border-slate-200 rounded-lg p-3">
@@ -704,8 +767,8 @@ Branch & IFS Code: CNRB0000444</textarea>
             var amountNum = parseFloat(amountRaw.replace(/,/g, ''));
             var mode = (receiptPaymentMode.value || '').trim() || 'Cash';
             var utr = (receiptUtr.value || '').trim();
-            if (!regId || amountRaw === '' || isNaN(amountNum) || amountNum <= 0) {
-                alert('Please enter a valid amount greater than zero.');
+            if (!regId || amountRaw === '' || isNaN(amountNum) || amountNum < 0) {
+                alert('Please enter a valid amount (0 or greater).');
                 return;
             }
             var fd = new FormData();
@@ -785,6 +848,12 @@ Branch & IFS Code: CNRB0000444</textarea>
         var invGenerateBtn = document.getElementById('taxInvoiceGenerateBtn');
         var currentInvoiceRegId = 0;
         var currentInvoiceTotal = 0;
+        var currentInvoiceCategory = '';
+        var tplStandard = <?php echo json_encode($active_tpl_cfg, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>;
+        var tplIntern = <?php echo json_encode($intern_tpl_cfg, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>;
+        function getTpl() {
+            return (currentInvoiceCategory === 'intern' || currentInvoiceCategory === 'interns') ? tplIntern : tplStandard;
+        }
         function escHtml(s) {
             return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         }
@@ -801,27 +870,156 @@ Branch & IFS Code: CNRB0000444</textarea>
             var wordsTotal = numberToWordsRupees(total).toUpperCase();
             var wordsTax = numberToWordsRupees(cgst + sgst).toUpperCase();
             var bankLines = (invBankDetails.value || '').split('\n').map(function (x) { return '<p>' + escHtml(x) + '</p>'; }).join('');
-            invPreviewContent.innerHTML =
-                '<div class="max-w-4xl mx-auto bg-white shadow-2xl invoice-container invoice-box text-[10px] border border-black">' +
-                '<div class="text-center font-bold border-b border-black py-1 uppercase tracking-widest text-sm">Tax Invoice</div>' +
-                '<div class="grid grid-cols-2 border-b border-black">' +
-                '<div class="p-3 border-r border-black"><div class="font-bold text-xs">CENTRE FOR SPORTS SCIENCE</div><div>Sports Business Solutions Pvt. Ltd.</div><div>Sri Kanteerava Outdoor Stadium, Bangalore</div><div>Phone: +91 97311 28396</div><div class="mt-1 font-bold">GSTIN: 29AAAAA0000A1Z5</div></div>' +
-                '<div class="grid grid-cols-2">' +
-                '<div class="p-2 border-r border-b border-black"><div class="font-bold">Invoice No.</div><div>' + escHtml(invNo.value) + '</div></div>' +
-                '<div class="p-2 border-b border-black"><div class="font-bold">Dated</div><div>' + escHtml(invDate.value) + '</div></div>' +
-                '<div class="p-2 border-r border-black"><div class="font-bold">Mode/Terms of Payment</div><div>' + escHtml(invPaymentMode.value) + '</div></div>' +
-                '<div class="p-2"><div class="font-bold">Reference No.</div><div>' + escHtml(invRef.value) + '</div></div></div></div>' +
-                '<div class="p-2 border-b border-black"><div class="font-bold">Billed to</div><div class="font-semibold">' + escHtml(invBilledName.value) + '</div><div>' + escHtml(invBilledAddr.value) + '</div><div>' + escHtml(invCity.value) + '</div></div>' +
-                '<table class="w-full border-collapse"><thead><tr class="border-b border-black font-bold"><th class="border-r border-black p-1">SI No.</th><th class="border-r border-black p-1">Description of Services</th><th class="border-r border-black p-1">HSN/SAC</th><th class="border-r border-black p-1">Quantity</th><th class="border-r border-black p-1">Rate</th><th class="border-r border-black p-1">per</th><th class="p-1">Amount</th></tr></thead>' +
-                '<tbody><tr><td class="border-r border-black p-1 text-center">1</td><td class="border-r border-black p-1">' + escHtml(invDesc.value) + '</td><td class="border-r border-black p-1 text-center">' + escHtml(invHsn.value) + '</td><td class="border-r border-black p-1 text-center">1</td><td class="border-r border-black p-1 text-right">' + amt.toFixed(2) + '</td><td class="border-r border-black p-1 text-center">Session</td><td class="p-1 text-right">' + amt.toFixed(2) + '</td></tr>' +
-                '<tr><td class="border-r border-black p-1"></td><td class="border-r border-black p-1 text-right" colspan="4">CGST @ ' + cgstRate.toFixed(2) + '%</td><td class="border-r border-black p-1 text-center">' + cgstRate.toFixed(2) + '%</td><td class="p-1 text-right">' + cgst.toFixed(2) + '</td></tr>' +
-                '<tr><td class="border-r border-black p-1"></td><td class="border-r border-black p-1 text-right" colspan="4">SGST @ ' + sgstRate.toFixed(2) + '%</td><td class="border-r border-black p-1 text-center">' + sgstRate.toFixed(2) + '%</td><td class="p-1 text-right">' + sgst.toFixed(2) + '</td></tr></tbody>' +
-                '<tfoot><tr class="border-t border-black font-bold"><td class="border-r border-black p-1 text-right" colspan="6">Total</td><td class="p-1 text-right">' + total.toFixed(2) + '</td></tr></tfoot></table>' +
-                '<div class="p-2 border-t border-black"><div class="font-bold">Amount Chargeable (in words):</div><div class="font-semibold">' + escHtml(wordsTotal) + '</div></div>' +
-                '<div class="p-2 border-t border-black"><div class="font-bold">Tax Amount (in words):</div><div class="font-semibold">' + escHtml(wordsTax) + '</div></div>' +
-                '<div class="grid grid-cols-2 border-t border-black"><div class="p-2 border-r border-black"><div class="font-bold underline">Declaration</div><p>We declare that this invoice shows the actual price of the services described and that all particulars are true and correct.</p></div><div class="p-2"><div class="font-bold underline">Company\'s Bank Details</div>' + bankLines + '</div></div>' +
-                '<div class="grid grid-cols-2 border-t border-black h-20"><div class="border-r border-black"></div><div class="p-2 text-right"><div class="font-bold">FOR CENTRE FOR SPORTS AND SCIENCE</div><div class="mt-8 font-bold">Authorised Signatory</div></div></div>' +
-                '</div>';
+            if (currentInvoiceCategory === 'intern' || currentInvoiceCategory === 'interns') {
+                invPreviewContent.innerHTML = 
+                    '<div class="max-w-4xl mx-auto bg-white shadow-2xl invoice-container invoice-box text-[10px]">' +
+                        '<div class="text-center font-bold border-b border-black py-1 uppercase tracking-widest text-base bg-slate-50">Tax Invoice (Internship Program)</div>' +
+                        '<div class="grid grid-cols-2 border-b border-black">' +
+                            '<div class="p-4 border-r border-black gap-4">' +
+                                '<div>' +
+                                    '<div class="font-bold text-base">' + escHtml(tplIntern.company_name || '') + '</div>' +
+                                    '<div class="block">' + escHtml(tplIntern.company_subtitle || '') + '</div>' +
+                                    '<div class="text-[10px] leading-tight mb-1">' + escHtml(tplIntern.company_address || '') + '<br>Phone: ' + escHtml(tplIntern.company_phone || '') + '</div>' +
+                                    '<div class="flex items-center text-[10px] font-bold border-t border-gray-200 mt-2 pt-1">' +
+                                        '<span class="mr-1">GSTIN:</span><span class="uppercase">' + escHtml(tplIntern.company_gstin || '') + '</span>' +
+                                    '</div>' +
+                                '</div>' +
+                            '</div>' +
+                            '<div class="grid grid-cols-2">' +
+                                '<div class="p-2 border-r border-b border-black"><span class="block text-[10px] font-bold">Invoice No.</span><div class="font-bold">' + escHtml(invNo.value) + '</div></div>' +
+                                '<div class="p-2 border-b border-black"><span class="block text-[10px] font-bold">Dated</span><div class="font-bold">' + escHtml(invDate.value) + '</div></div>' +
+                                '<div class="p-2 border-r border-black"><span class="block text-[10px] font-bold">Mode</span><div>' + escHtml(invPaymentMode.value) + '</div></div>' +
+                                '<div class="p-2"><span class="block text-[10px] font-bold">Reference No.</span><div>' + escHtml(invRef.value) + '</div></div>' +
+                            '</div>' +
+                        '</div>' +
+                        '<div class="p-2 border-b border-black">' +
+                            '<span class="block text-[10px] font-bold text-slate-500">Intern Details</span>' +
+                            '<div class="font-bold text-base">' + escHtml(invBilledName.value) + '</div>' +
+                            '<div class="text-xs">' + escHtml(invBilledAddr.value) + '</div>' +
+                        '</div>' +
+                        '<table class="w-full text-left border-collapse">' +
+                            '<thead>' +
+                                '<tr class="border-b border-black text-[11px] font-bold">' +
+                                    '<th class="border-r border-black p-2 w-12 text-center bg-slate-50">SI No.</th>' +
+                                    '<th class="border-r border-black p-2 bg-slate-50">Description of Services</th>' +
+                                    '<th class="border-r border-black p-2 w-20 text-center bg-slate-50">HSN/SAC</th>' +
+                                    '<th class="border-r border-black p-2 w-16 text-center bg-slate-50">Qty</th>' +
+                                    '<th class="border-r border-black p-2 w-24 text-right bg-slate-50">Rate</th>' +
+                                    '<th class="border-r border-black p-2 w-16 text-center bg-slate-50">per</th>' +
+                                    '<th class="p-2 w-28 text-right bg-slate-50">Amount</th>' +
+                                '</tr>' +
+                            '</thead>' +
+                            '<tbody>' +
+                                '<tr class="text-xs align-top">' +
+                                    '<td class="border-r border-black p-2 text-center">1</td>' +
+                                    '<td class="border-r border-black p-2"><div class="font-semibold">' + escHtml(invDesc.value) + '</div></td>' +
+                                    '<td class="border-r border-black p-2 text-center">' + escHtml(invHsn.value) + '</td>' +
+                                    '<td class="border-r border-black p-2 text-center">1</td>' +
+                                    '<td class="border-r border-black p-2 text-right">' + amt.toFixed(2) + '</td>' +
+                                    '<td class="border-r border-black p-2 text-center">Nos</td>' +
+                                    '<td class="p-2 text-right font-bold"><span class="item-amount">' + amt.toFixed(2) + '</span></td>' +
+                                '</tr>' +
+                                '<tr style="height: 120px;">' +
+                                    '<td class="border-r border-black"></td><td class="border-r border-black"></td><td class="border-r border-black"></td><td class="border-r border-black"></td><td class="border-r border-black"></td><td class="border-r border-black"></td><td></td>' +
+                                '</tr>' +
+                                '<tr class="text-xs border-t border-dotted">' +
+                                    '<td class="border-r border-black"></td>' +
+                                    '<td class="border-r border-black p-2 text-right pr-4" colspan="4">IGST @ ' + (cgstRate + sgstRate).toFixed(2) + '%</td>' +
+                                    '<td class="border-r border-black p-2 text-center">' + (cgstRate + sgstRate).toFixed(2) + '%</td>' +
+                                    '<td class="p-2 text-right font-semibold"><span>' + (cgst + sgst).toFixed(2) + '</span></td>' +
+                                '</tr>' +
+                            '</tbody>' +
+                            '<tfoot>' +
+                                '<tr class="border-y border-black font-bold">' +
+                                    '<td colspan="6" class="text-right p-2 border-r border-black">Total</td>' +
+                                    '<td class="p-2 text-right text-base"><span>' + total.toFixed(2) + '</span></td>' +
+                                '</tr>' +
+                            '</tfoot>' +
+                        '</table>' +
+                        '<div class="p-2 border-b border-black">' +
+                            '<span class="block text-[10px] font-bold">Amount Chargeable (in words):</span>' +
+                            '<span class="font-bold uppercase">' + escHtml(wordsTotal) + '</span>' +
+                        '</div>' +
+                        '<div class="p-2">' +
+                            '<table class="w-full text-[10px] border border-black text-center">' +
+                                '<thead class="bg-gray-50 border-b border-black font-bold">' +
+                                    '<tr>' +
+                                        '<th class="border-r border-black p-2">HSN/SAC</th>' +
+                                        '<th class="border-r border-black p-2">Taxable Value</th>' +
+                                        '<th class="border-r border-black p-2">GST Rate</th>' +
+                                        '<th class="border-r border-black p-2">GST Amount</th>' +
+                                        '<th class="p-1">Total Tax Amount</th>' +
+                                    '</tr>' +
+                                '</thead>' +
+                                '<tbody>' +
+                                    '<tr class="border-b border-black">' +
+                                        '<td class="border-r border-black p-2">' + escHtml(invHsn.value) + '</td>' +
+                                        '<td class="border-r border-black p-2">' + amt.toFixed(2) + '</td>' +
+                                        '<td class="border-r border-black p-2">' + (cgstRate + sgstRate).toFixed(2) + '%</td>' +
+                                        '<td class="border-r border-black p-2">' + (cgst + sgst).toFixed(2) + '</td>' +
+                                        '<td class="p-1 font-bold p-2">' + (cgst + sgst).toFixed(2) + '</td>' +
+                                    '</tr>' +
+                                '</tbody>' +
+                                '<tfoot class="font-bold bg-slate-50">' +
+                                    '<tr>' +
+                                        '<td class="border-r border-black p-2 text-right">Total</td>' +
+                                        '<td class="border-r border-black p-2">' + amt.toFixed(2) + '</td>' +
+                                        '<td class="border-r border-black p-2"></td>' +
+                                        '<td class="border-r border-black p-2">' + (cgst + sgst).toFixed(2) + '</td>' +
+                                        '<td class="p-1">' + (cgst + sgst).toFixed(2) + '</td>' +
+                                    '</tr>' +
+                                '</tfoot>' +
+                            '</table>' +
+                        '</div>' +
+                        '<div class="p-2 border-b border-black border-t">' +
+                            '<span class="block text-[10px] font-bold">Tax Amount (in words):</span>' +
+                            '<span class="font-bold uppercase">' + escHtml(wordsTax) + '</span>' +
+                        '</div>' +
+                        '<div class="grid grid-cols-2">' +
+                            '<div class="p-2 border-r border-b border-black">' +
+                                '<span class="block text-[10px] font-bold underline mb-1">Declaration</span>' +
+                                '<p class="text-[10px] leading-tight text-gray-700">We declare that this invoice shows the actual price of the internship program described and that all particulars are true and correct.</p>' +
+                            '</div>' +
+                            '<div class="p-2 border-b border-black">' +
+                                '<span class="block text-[10px] font-bold underline mb-1">Company\'s Bank Details</span>' +
+                                '<div class="text-[10px]">' + bankLines + '</div>' + 
+                            '</div>' +
+                        '</div>' +
+                        '<div class="grid grid-cols-2 h-24">' +
+                            '<div class="border-r border-black"></div>' +
+                            '<div class="p-2 flex flex-col justify-between items-end">' +
+                                '<p class="text-[10px] font-bold uppercase">for ' + escHtml(tplIntern.company_name || 'CENTRE FOR SPORTS AND SCIENCE') + '</p>' +
+                                '<div class="text-center">' +
+                                    '<div class="w-32 border-b border-gray-400 mb-1 mt-8"></div>' +
+                                    '<p class="text-[10px] font-bold">Authorised Signatory</p>' +
+                                '</div>' +
+                            '</div>' +
+                        '</div>' +
+                    '</div>';
+            } else {
+                invPreviewContent.innerHTML =
+                    '<div class="max-w-4xl mx-auto bg-white shadow-2xl invoice-container invoice-box text-[10px] border border-black">' +
+                    '<div class="text-center font-bold border-b border-black py-1 uppercase tracking-widest text-sm">Tax Invoice</div>' +
+                    '<div class="grid grid-cols-2 border-b border-black">' +
+                    '<div class="p-3 border-r border-black"><div class="font-bold text-xs">' + escHtml(tplStandard.company_name || '') + '</div><div>' + escHtml(tplStandard.company_subtitle || '') + '</div><div>' + escHtml(tplStandard.company_address || '') + '</div><div>Phone: ' + escHtml(tplStandard.company_phone || '') + '</div><div class="mt-1 font-bold">GSTIN: ' + escHtml(tplStandard.company_gstin || '') + '</div></div>' +
+                    '<div class="grid grid-cols-2">' +
+                    '<div class="p-2 border-r border-b border-black"><div class="font-bold">Invoice No.</div><div>' + escHtml(invNo.value) + '</div></div>' +
+                    '<div class="p-2 border-b border-black"><div class="font-bold">Dated</div><div>' + escHtml(invDate.value) + '</div></div>' +
+                    '<div class="p-2 border-r border-black"><div class="font-bold">Mode/Terms of Payment</div><div>' + escHtml(invPaymentMode.value) + '</div></div>' +
+                    '<div class="p-2"><div class="font-bold">Reference No.</div><div>' + escHtml(invRef.value) + '</div></div></div></div>' +
+                    '<div class="p-2 border-b border-black"><div class="font-bold">Billed to</div><div class="font-semibold">' + escHtml(invBilledName.value) + '</div><div>' + escHtml(invBilledAddr.value) + '</div><div>' + escHtml(invCity.value) + '</div></div>' +
+                    '<table class="w-full border-collapse"><thead><tr class="border-b border-black font-bold"><th class="border-r border-black p-1">SI No.</th><th class="border-r border-black p-1">Description of Services</th><th class="border-r border-black p-1">HSN/SAC</th><th class="border-r border-black p-1">Quantity</th><th class="border-r border-black p-1">Rate</th><th class="border-r border-black p-1">per</th><th class="p-1">Amount</th></tr></thead>' +
+                    '<tbody><tr><td class="border-r border-black p-1 text-center">1</td><td class="border-r border-black p-1">' + escHtml(invDesc.value) + '</td><td class="border-r border-black p-1 text-center">' + escHtml(invHsn.value) + '</td><td class="border-r border-black p-1 text-center">1</td><td class="border-r border-black p-1 text-right">' + amt.toFixed(2) + '</td><td class="border-r border-black p-1 text-center">Session</td><td class="p-1 text-right">' + amt.toFixed(2) + '</td></tr>' +
+                    '<tr><td class="border-r border-black p-1"></td><td class="border-r border-black p-1 text-right" colspan="4">CGST @ ' + cgstRate.toFixed(2) + '%</td><td class="border-r border-black p-1 text-center">' + cgstRate.toFixed(2) + '%</td><td class="p-1 text-right">' + cgst.toFixed(2) + '</td></tr>' +
+                    '<tr><td class="border-r border-black p-1"></td><td class="border-r border-black p-1 text-right" colspan="4">SGST @ ' + sgstRate.toFixed(2) + '%</td><td class="border-r border-black p-1 text-center">' + sgstRate.toFixed(2) + '%</td><td class="p-1 text-right">' + sgst.toFixed(2) + '</td></tr></tbody>' +
+                    '<tfoot><tr class="border-t border-black font-bold"><td class="border-r border-black p-1 text-right" colspan="6">Total</td><td class="p-1 text-right">' + total.toFixed(2) + '</td></tr></tfoot></table>' +
+                    '<div class="p-2 border-t border-black"><div class="font-bold">Amount Chargeable (in words):</div><div class="font-semibold">' + escHtml(wordsTotal) + '</div></div>' +
+                    '<div class="p-2 border-t border-black"><div class="font-bold">Tax Amount (in words):</div><div class="font-semibold">' + escHtml(wordsTax) + '</div></div>' +
+                    '<div class="grid grid-cols-2 border-t border-black"><div class="p-2 border-r border-black"><div class="font-bold underline">Declaration</div><p>We declare that this invoice shows the actual price of the services described and that all particulars are true and correct.</p></div><div class="p-2"><div class="font-bold underline">Company\'s Bank Details</div>' + bankLines + '</div></div>' +
+                    '<div class="grid grid-cols-2 border-t border-black h-20"><div class="border-r border-black"></div><div class="p-2 text-right"><div class="font-bold">FOR ' + escHtml(tplStandard.company_name || 'CENTRE FOR SPORTS AND SCIENCE') + '</div><div class="mt-8 font-bold">Authorised Signatory</div></div></div>' +
+                    '</div>';
+            }
+
         }
         [invNo, invDate, invPaymentMode, invRef, invBilledName, invBilledAddr, invCity, invRate, invDesc, invHsn, invCgstRate, invSgstRate, invBankDetails].forEach(function(el){
             if (el) el.addEventListener('input', updateInvoiceTotals);
@@ -830,22 +1028,43 @@ Branch & IFS Code: CNRB0000444</textarea>
         document.querySelectorAll('.billing-invoice-btn').forEach(function(btn) {
             btn.addEventListener('click', function() {
                 currentInvoiceRegId = parseInt(this.getAttribute('data-reg-id') || '0', 10);
+                currentInvoiceCategory = (this.getAttribute('data-category') || '').trim().toLowerCase();
                 var amount = this.getAttribute('data-amount') || '';
                 var paymentMode = this.getAttribute('data-payment-mode') || 'Auto-Paid';
                 var referenceNo = 'BILL-APT' + Date.now();
                 invBilledName.value = this.getAttribute('data-name') || '';
-                invBilledAddr.value = 'Bangalore';
-                invCity.value = 'Bangalore';
+                var regAddr = (this.getAttribute('data-address') || '').trim();
+                var regCity = (this.getAttribute('data-city') || '').trim();
+                var regState = (this.getAttribute('data-state') || '').trim();
+                var regPostal = (this.getAttribute('data-postal') || '').trim();
+                var addrParts = [regAddr, regCity, regState].filter(function(p) { return p !== ''; });
+                var fullAddr = addrParts.join(', ');
+                if (regPostal) fullAddr += (fullAddr ? ' - ' : '') + regPostal;
+                invBilledAddr.value = fullAddr || 'Bangalore';
+                invCity.value = regCity || 'Bangalore';
                 invDate.value = new Date().toISOString().slice(0, 10);
                 invNo.value = 'BILL-APT' + Date.now();
                 invRef.value = referenceNo;
                 invPaymentMode.value = paymentMode;
-                var amountNum = parseFloat(String(amount).replace(/,/g, '')) || 0;
-                invRate.value = amountNum > 0 ? amountNum.toFixed(2) : '500.00';
-                invDesc.value = 'Physiotherapy / Strength & Conditioning Sessions';
-                invHsn.value = '9993';
-                invCgstRate.value = '5';
-                invSgstRate.value = '5';
+                var amountStr = String(amount).replace(/,/g, '').trim();
+                var amountNum = parseFloat(amountStr);
+                if (isNaN(amountNum) || amountStr === 'N/A' || amountStr === '') {
+                    amountNum = 0;
+                }
+                invRate.value = amountNum.toFixed(2);
+                if (currentInvoiceCategory === 'intern' || currentInvoiceCategory === 'interns') {
+                    invDesc.value = tplIntern.default_description || 'Internship Program';
+                    invHsn.value = tplIntern.default_hsn || '9992';
+                    invCgstRate.value = tplIntern.default_cgst_rate || '9';
+                    invSgstRate.value = tplIntern.default_sgst_rate || '9';
+                    invBankDetails.value = tplIntern.bank_details_text || invBankDetails.value;
+                } else {
+                    invDesc.value = tplStandard.default_description || 'Physiotherapy / Strength & Conditioning Sessions';
+                    invHsn.value = tplStandard.default_hsn || '9993';
+                    invCgstRate.value = tplStandard.default_cgst_rate || '5';
+                    invSgstRate.value = tplStandard.default_sgst_rate || '5';
+                    invBankDetails.value = tplStandard.bank_details_text || invBankDetails.value;
+                }
                 updateInvoiceTotals();
                 invModal.classList.remove('hidden');
             });
