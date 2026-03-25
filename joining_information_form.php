@@ -134,6 +134,21 @@ if (!$conn->connect_error) {
                     </div>
 
                     <div>
+                        <label class="block text-sm font-semibold mb-1">Blood Group <span class="text-red-500">*</span></label>
+                        <select name="blood_group" required class="w-full border-b border-gray-300 py-2 focus:border-blue-500 transition-colors bg-transparent">
+                            <option value="">Select blood group</option>
+                            <option value="A+">A+</option>
+                            <option value="A-">A-</option>
+                            <option value="B+">B+</option>
+                            <option value="B-">B-</option>
+                            <option value="AB+">AB+</option>
+                            <option value="AB-">AB-</option>
+                            <option value="O+">O+</option>
+                            <option value="O-">O-</option>
+                        </select>
+                    </div>
+
+                    <div>
                         <label class="block text-sm font-semibold mb-2">Permanent Address <span class="text-red-500">*</span></label>
                         <div class="space-y-4">
                             <div>

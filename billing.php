@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/billing_calculator.php';
 
 // Prevent browser caching so DB changes are always reflected
 header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
@@ -20,6 +21,7 @@ $password = "CSSsixs@123";
 $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
+ensure_billing_schema($conn);
 
 // Revenue = sum of amount_paid per category (amount_paid is VARCHAR; cast to numeric for sum)
 $intern_revenue = 0;
@@ -37,7 +39,14 @@ if ($r && $row = $r->fetch_assoc()) $visitor_revenue = (float)($row['total'] ?? 
 
 // Completed bills: has amount_paid set and > 0
 $completed_bills = [];
-$q_completed = $conn->query("SELECT id, full_name, category, amount_paid, payment_mode, reg_date FROM registrations WHERE TRIM(COALESCE(amount_paid,'')) != '' AND CAST(NULLIF(TRIM(amount_paid),'') AS DECIMAL(10,2)) > 0 ORDER BY reg_date DESC");
+$q_completed = $conn->query("SELECT r.id, r.full_name, r.category, r.amount_paid, r.payment_mode, r.reg_date,
+                                    COALESCE(c.invoice_id, '') AS generated_invoice_id,
+                                    COALESCE(c.is_invoice_generated, 0) AS is_invoice_generated,
+                                    COALESCE(c.is_mail_sent, 0) AS is_mail_sent
+                             FROM registrations r
+                             LEFT JOIN completed_bill_invoice_status c ON c.registration_id = r.id
+                             WHERE TRIM(COALESCE(r.amount_paid,'')) != '' AND CAST(NULLIF(TRIM(r.amount_paid),'') AS DECIMAL(10,2)) > 0
+                             ORDER BY r.reg_date DESC");
 if ($q_completed) {
     while ($row = $q_completed->fetch_assoc()) $completed_bills[] = $row;
 }
@@ -47,6 +56,20 @@ $pending_bills = [];
 $q_pending = $conn->query("SELECT id, full_name, category, phone, reg_date FROM registrations WHERE (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '' OR CAST(NULLIF(TRIM(amount_paid),'') AS DECIMAL(10,2)) = 0) ORDER BY reg_date DESC");
 if ($q_pending) {
     while ($row = $q_pending->fetch_assoc()) $pending_bills[] = $row;
+}
+
+// Front Desk deep link: billing.php?pay=REG_ID — server confirms pending so modal can open without relying on DOM queries
+$auto_open_pay_id = 0;
+$auto_open_pay_name = '';
+if (isset($_GET['pay']) && preg_match('/^\d+$/', trim((string) $_GET['pay']))) {
+    $want_pay = (int) $_GET['pay'];
+    foreach ($pending_bills as $b) {
+        if ((int) ($b['id'] ?? 0) === $want_pay) {
+            $auto_open_pay_id = $want_pay;
+            $auto_open_pay_name = (string) ($b['full_name'] ?? '');
+            break;
+        }
+    }
 }
 
 $admin_user_id = (int)($_SESSION['user_id'] ?? 0);
@@ -136,7 +159,7 @@ function fmtMoney($n) {
             <a href="admin_dashboard.php" class="bg-white hover:bg-slate-50 text-[#0a192f] border border-slate-200 shadow-sm px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
         </header>
 
-        <div class="flex-1 overflow-y-auto p-6 md:p-8">
+        <div class="flex-1 overflow-y-auto p-6 md:p-8 flex flex-col">
             <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div class="bg-white/90 backdrop-blur-2xl border border-white/50 p-6 rounded-2xl shadow-lg flex items-center justify-between">
                     <div>
@@ -169,7 +192,7 @@ function fmtMoney($n) {
             </div>
 
             <!-- Completed Bills -->
-            <div class="mt-8 bg-white/90 backdrop-blur-2xl border border-white/50 p-6 rounded-2xl">
+            <div class="order-2 mt-8 bg-white/90 backdrop-blur-2xl border border-white/50 p-6 rounded-2xl">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/50 pb-2 mb-3">
                     <h2 class="text-lg font-bold text-[#0a192f]">Completed Bills</h2>
                     <div class="flex flex-wrap items-center gap-3">
@@ -196,28 +219,41 @@ function fmtMoney($n) {
                                 <th class="pb-3 pr-4">Category</th>
                                 <th class="pb-3 pr-4">Amount paid</th>
                                 <th class="pb-3 pr-4">Payment mode</th>
-                                <th class="pb-3">Date</th>
+                                <th class="pb-3 pr-4">Date</th>
+                                <th class="pb-3">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php
                             if (count($completed_bills) === 0) {
-                                echo "<tr id=\"completedEmpty\" data-bill-category=\"\"><td colspan='5' class='py-6 text-center text-slate-500'>No completed bills yet.</td></tr>";
+                                echo "<tr id=\"completedEmpty\" data-bill-category=\"\"><td colspan='6' class='py-6 text-center text-slate-500'>No completed bills yet.</td></tr>";
                             } else {
-                                echo "<tr id=\"completedNoMatch\" class=\"hidden\" data-bill-category=\"\"><td colspan='5' class='py-6 text-center text-slate-500'>No completed bills for this filter.</td></tr>";
+                                echo "<tr id=\"completedNoMatch\" class=\"hidden\" data-bill-category=\"\"><td colspan='6' class='py-6 text-center text-slate-500'>No completed bills for this filter.</td></tr>";
                                 foreach ($completed_bills as $b) {
                                     $cat = strtolower(trim($b['category'] ?? ''));
                                     $filter_cat = ($cat === 'special_athlete') ? 'athlete' : $cat;
                                     $cat_display = ucwords(str_replace('_', ' ', $b['category'] ?? ''));
                                     $amt = isset($b['amount_paid']) && trim((string)$b['amount_paid']) !== '' ? fmtMoney((float)str_replace(',', '', $b['amount_paid'])) : '—';
+                                    $amount_raw = isset($b['amount_paid']) ? (string)$b['amount_paid'] : '';
                                     $mode = trim($b['payment_mode'] ?? '') ?: '—';
                                     $date = !empty($b['reg_date']) ? date('M j, Y', strtotime($b['reg_date'])) : '—';
+                                    $rid = (int)($b['id'] ?? 0);
                                     echo "<tr class='bill-row completed-row border-b border-white/50 hover:bg-slate-50' data-bill-category=\"" . htmlspecialchars($filter_cat) . "\">";
                                     echo "<td class='py-3 pr-4 font-medium text-[#0a192f]'>" . htmlspecialchars($b['full_name'] ?? '') . "</td>";
                                     echo "<td class='py-3 pr-4 text-[#0a192f]'>" . htmlspecialchars($cat_display) . "</td>";
                                     echo "<td class='py-3 pr-4 text-green-400 font-medium'>" . $amt . "</td>";
                                     echo "<td class='py-3 pr-4 text-slate-500'>" . htmlspecialchars($mode) . "</td>";
-                                    echo "<td class='py-3 text-slate-500'>" . $date . "</td>";
+                                    echo "<td class='py-3 pr-4 text-slate-500'>" . $date . "</td>";
+                                    $is_generated = (int)($b['is_invoice_generated'] ?? 0) === 1;
+                                    $is_mail_sent = (int)($b['is_mail_sent'] ?? 0) === 1;
+                                    $invoice_id = (string)($b['generated_invoice_id'] ?? '');
+                                    if (!$is_generated) {
+                                        echo "<td class='py-3'><button type='button' class='billing-invoice-btn px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-sm rounded-lg border border-amber-600 transition' data-reg-id='" . $rid . "' data-name=\"" . htmlspecialchars($b['full_name'] ?? '', ENT_QUOTES) . "\" data-amount=\"" . htmlspecialchars($amount_raw, ENT_QUOTES) . "\" data-payment-mode=\"" . htmlspecialchars($mode, ENT_QUOTES) . "\">Invoice</button></td>";
+                                    } elseif ($is_mail_sent) {
+                                        echo "<td class='py-3'><span class='inline-flex items-center px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-sm font-medium'>Mail Sent</span></td>";
+                                    } else {
+                                        echo "<td class='py-3'><div class='flex flex-wrap items-center gap-2'><span class='inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 text-sm font-medium'>Invoice Generated</span><button type='button' class='billing-send-mail-btn px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-sm rounded-lg border border-blue-600 transition' data-reg-id='" . $rid . "' data-invoice-id=\"" . htmlspecialchars($invoice_id, ENT_QUOTES) . "\">Send Mail</button></div></td>";
+                                    }
                                     echo "</tr>";
                                 }
                             }
@@ -228,7 +264,7 @@ function fmtMoney($n) {
             </div>
 
             <!-- Pending Bills -->
-            <div class="mt-8 bg-white/90 backdrop-blur-2xl border border-white/50 p-6 rounded-2xl">
+            <div id="pending-bills-section" class="order-1 mt-8 bg-white/90 backdrop-blur-2xl border border-white/50 p-6 rounded-2xl" data-auto-pay-reg-id="<?php echo $auto_open_pay_id ? (int) $auto_open_pay_id : ''; ?>" data-auto-pay-name="<?php echo htmlspecialchars($auto_open_pay_name, ENT_QUOTES, 'UTF-8'); ?>">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/50 pb-2 mb-3">
                     <h2 class="text-lg font-bold text-[#0a192f]">Pending Bills</h2>
                     <div class="flex flex-wrap items-center gap-3">
@@ -277,7 +313,7 @@ function fmtMoney($n) {
                                     echo "<td class='py-3 pr-4 text-[#0a192f]'>" . htmlspecialchars($cat_display) . "</td>";
                                     echo "<td class='py-3 pr-4 text-slate-500'>" . $pphone . "</td>";
                                     echo "<td class='py-3 pr-4 text-slate-500'>" . $date . "</td>";
-                                    echo "<td class='py-3'><div class='flex flex-wrap gap-2'><button type='button' class='billing-pay-btn px-3 py-1.5 bg-green-600 hover:bg-green-500 text-white text-sm rounded-lg border border-green-600 transition' data-reg-id='" . $rid . "' data-name=\"" . htmlspecialchars($b['full_name'] ?? '', ENT_QUOTES) . "\">Pay</button><button type='button' class='billing-invoice-btn px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-sm rounded-lg border border-amber-600 transition' data-reg-id='" . $rid . "' data-name=\"" . htmlspecialchars($b['full_name'] ?? '', ENT_QUOTES) . "\">Invoice</button></div></td>";
+                                    echo "<td class='py-3'><div class='flex flex-wrap gap-2'><button type='button' class='billing-pay-btn px-3 py-1.5 bg-green-600 hover:bg-green-500 text-white text-sm rounded-lg border border-green-600 transition' data-reg-id='" . $rid . "' data-name=\"" . htmlspecialchars($b['full_name'] ?? '', ENT_QUOTES) . "\">Pay</button></div></td>";
                                     echo "</tr>";
                                 }
                             }
@@ -378,117 +414,106 @@ function fmtMoney($n) {
     <div id="taxInvoiceModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
         <div class="flex min-h-full items-center justify-center p-4">
             <div class="fixed inset-0 bg-black/60" id="taxInvoiceBackdrop"></div>
-            <div class="relative bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl shadow-xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
-                <div class="p-4 border-b border-white/50 flex justify-between items-center">
-                    <h3 class="text-lg font-bold">Tax Invoice</h3>
-                    <button type="button" id="taxInvoiceCloseBtn" class="text-slate-500 hover:text-white p-1 rounded">✕</button>
+            <div class="relative bg-[#f8fafc] border border-slate-200 rounded-2xl shadow-xl w-full max-w-7xl max-h-[95vh] overflow-hidden flex flex-col">
+                <div class="p-4 border-b border-slate-200 flex justify-between items-center">
+                    <h3 class="text-lg font-bold">Invoice Preview & Edit</h3>
+                    <button type="button" id="taxInvoiceCloseBtn" class="text-slate-500 hover:text-slate-700 p-1 rounded">✕</button>
                 </div>
-                <div class="p-6 overflow-y-auto flex-1">
-                    <div id="taxInvoiceContent" class="bg-white text-black p-8 rounded-lg mx-auto" style="font-family: sans-serif; max-width: 700px;">
-                        <h2 class="text-center text-xl font-bold mb-6">TAX INVOICE</h2>
-                        <div class="grid grid-cols-2 gap-6 mb-6">
+                <div class="p-4 overflow-y-auto flex-1">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <div class="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+                            <h4 class="font-semibold text-sm">Edit Invoice Details</h4>
                             <div>
-                                <p class="font-bold">Sports Science Engine</p>
-                                <p class="text-sm">Sports Business Solutions Pvt. Ltd.</p>
-                                <p class="text-sm">Sri Kanteerava Outdoor Stadium, Bangalore</p>
-                                <p class="text-sm">+91 97311 28396</p>
-                                <p class="text-sm">GST No.: 29ADZFS3168H1Z6</p>
+                                <label class="block text-xs text-slate-600 mb-1">Invoice Number</label>
+                                <input type="text" id="invNo" class="w-full border border-slate-300 rounded px-3 py-2 text-sm">
                             </div>
-                            <div class="text-right text-sm">
-                                <p>Invoice No. <input type="text" id="invNo" class="border border-gray-300 px-2 py-1 w-48" placeholder="BILL-APT..."></p>
-                                <p class="mt-1">Dated <input type="date" id="invDate" class="border border-gray-300 px-2 py-1"></p>
-                                <p class="mt-1">Mode/Terms of Payment <input type="text" id="invPaymentMode" class="border border-gray-300 px-2 py-1 w-32" placeholder="Auto-Paid"></p>
-                                <p class="mt-1">Reference No. <input type="text" id="invRef" class="border border-gray-300 px-2 py-1 w-40" placeholder="Same as Invoice No."></p>
-                            </div>
-                        </div>
-                        <div class="border border-gray-300 rounded p-3 mb-4">
-                            <p class="text-sm font-medium text-gray-600">Billed to</p>
-                            <p><input type="text" id="invBilledName" class="border border-gray-300 px-2 py-1 w-full" placeholder="Client Name"></p>
-                            <p class="mt-1"><input type="text" id="invBilledAddr" class="border border-gray-300 px-2 py-1 w-full" placeholder="Address"></p>
-                        </div>
-                        <table class="w-full border-collapse border border-gray-300 text-sm mb-4">
-                            <thead>
-                                <tr class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased">
-                                    <th class="border border-gray-300 p-2">Sl No.</th>
-                                    <th class="border border-gray-300 p-2">Description of Services</th>
-                                    <th class="border border-gray-300 p-2">HSN/SAC</th>
-                                    <th class="border border-gray-300 p-2">Quantity</th>
-                                    <th class="border border-gray-300 p-2">Rate</th>
-                                    <th class="border border-gray-300 p-2">per</th>
-                                    <th class="border border-gray-300 p-2">Amount</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td class="border border-gray-300 p-2">1</td>
-                                    <td class="border border-gray-300 p-2"><input type="text" id="invDesc" class="border border-gray-300 px-2 py-1 w-full" value="Physiotherapy / Strength & Conditioning Sessions"></td>
-                                    <td class="border border-gray-300 p-2">9993</td>
-                                    <td class="border border-gray-300 p-2"><input type="number" id="invQty" class="border border-gray-300 px-2 py-1 w-16" value="1" min="1"></td>
-                                    <td class="border border-gray-300 p-2"><input type="number" id="invRate" class="border border-gray-300 px-2 py-1 w-24" value="500" min="0" step="0.01"></td>
-                                    <td class="border border-gray-300 p-2">Session</td>
-                                    <td class="border border-gray-300 p-2" id="invAmountCell">500.00</td>
-                                </tr>
-                                <tr class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased">
-                                    <td class="border border-gray-300 p-2" colspan="2">CGST @ 5%</td>
-                                    <td class="border border-gray-300 p-2" colspan="3">5%</td>
-                                    <td class="border border-gray-300 p-2" id="invCgstCell">25.00</td>
-                                </tr>
-                                <tr class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased">
-                                    <td class="border border-gray-300 p-2" colspan="2">SGST @ 5%</td>
-                                    <td class="border border-gray-300 p-2" colspan="3">5%</td>
-                                    <td class="border border-gray-300 p-2" id="invSgstCell">25.00</td>
-                                </tr>
-                                <tr class="font-bold">
-                                    <td class="border border-gray-300 p-2" colspan="6">Total</td>
-                                    <td class="border border-gray-300 p-2" id="invTotalCell">550.00</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                        <p class="text-sm mb-4">Amount Chargeable (in words): <strong id="invWords">FIVE HUNDRED FIFTY RUPEES ONLY</strong></p>
-                        <table class="w-full border-collapse border border-gray-300 text-sm mb-4">
-                            <thead>
-                                <tr class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased">
-                                    <th class="border border-gray-300 p-2">HSN/SAC</th>
-                                    <th class="border border-gray-300 p-2">Taxable Value</th>
-                                    <th class="border border-gray-300 p-2">CGST Rate</th>
-                                    <th class="border border-gray-300 p-2">CGST Amount</th>
-                                    <th class="border border-gray-300 p-2">SGST Rate</th>
-                                    <th class="border border-gray-300 p-2">SGST Amount</th>
-                                    <th class="border border-gray-300 p-2">Total Tax</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td class="border border-gray-300 p-2">9993</td>
-                                    <td class="border border-gray-300 p-2" id="invTaxableCell">500.00</td>
-                                    <td class="border border-gray-300 p-2">5%</td>
-                                    <td class="border border-gray-300 p-2" id="invCgstAmountCell">25.00</td>
-                                    <td class="border border-gray-300 p-2">5%</td>
-                                    <td class="border border-gray-300 p-2" id="invSgstAmountCell">25.00</td>
-                                    <td class="border border-gray-300 p-2" id="invTaxTotalCell">50.00</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                        <p class="text-sm mb-4">Tax Amount (In words): <strong id="invTaxWords">FIFTY RUPEES ONLY</strong></p>
-                        <div class="grid grid-cols-2 gap-4 text-sm">
                             <div>
-                                <p class="font-medium">Declaration:</p>
-                                <p>We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.</p>
+                                <label class="block text-xs text-slate-600 mb-1">Invoice Date</label>
+                                <input type="date" id="invDate" class="w-full border border-slate-300 rounded px-3 py-2 text-sm">
                             </div>
-                            <div class="text-right">
-                                <p class="font-medium">Company's Bank Details</p>
-                                <p>A/c Holder: Six Sports & Business Solutions INC</p>
-                                <p>Bank: Canara Bank</p>
-                                <p>A/c No.: 0284201007444</p>
-                                <p>Branch & IFS Code: CNRB0000444</p>
+                            <div>
+                                <label class="block text-xs text-slate-600 mb-1">Patient Name</label>
+                                <input type="text" id="invBilledName" class="w-full border border-slate-300 rounded px-3 py-2 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-600 mb-1">Patient Address</label>
+                                <textarea id="invBilledAddr" class="w-full border border-slate-300 rounded px-3 py-2 text-sm" rows="2"></textarea>
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-600 mb-1">City</label>
+                                <input type="text" id="invCity" class="w-full border border-slate-300 rounded px-3 py-2 text-sm" value="Bangalore">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-600 mb-1">Amount (Taxable Value)</label>
+                                <input type="number" id="invRate" class="w-full border border-slate-300 rounded px-3 py-2 text-sm" min="0" step="0.01">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-600 mb-1">Description</label>
+                                <input type="text" id="invDesc" class="w-full border border-slate-300 rounded px-3 py-2 text-sm" value="Physiotherapy / Strength & Conditioning Sessions">
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs text-slate-600 mb-1">HSN/SAC</label>
+                                    <input type="text" id="invHsn" class="w-full border border-slate-300 rounded px-3 py-2 text-sm" value="9993">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-slate-600 mb-1">Payment Mode</label>
+                                    <select id="invPaymentMode" class="w-full border border-slate-300 rounded px-3 py-2 text-sm">
+                                        <option>Cash</option><option>Online payment</option><option>Card</option><option>UPI</option><option>Auto-Paid</option><option>Other</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs text-slate-600 mb-1">CGST Tax Rate (%)</label>
+                                    <input type="number" id="invCgstRate" class="w-full border border-slate-300 rounded px-3 py-2 text-sm" min="0" step="0.01" value="5">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-slate-600 mb-1">SGST Tax Rate (%)</label>
+                                    <input type="number" id="invSgstRate" class="w-full border border-slate-300 rounded px-3 py-2 text-sm" min="0" step="0.01" value="5">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-600 mb-1">Reference Number</label>
+                                <input type="text" id="invRef" class="w-full border border-slate-300 rounded px-3 py-2 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-600 mb-1">Company's Bank Details</label>
+                                <textarea id="invBankDetails" class="w-full border border-slate-300 rounded px-3 py-2 text-sm" rows="3">A/c Holder's Name: Six Sports & Business Solutions INC
+Bank Name: Canara Bank
+A/c No.: 0284201007444
+Branch & IFS Code: CNRB0000444</textarea>
                             </div>
                         </div>
-                        <p class="text-right text-sm mt-6">for Sports Science Engine<br>Authorised Signatory</p>
-                    </div>
-                    <div class="mt-6 flex justify-end gap-2">
-                        <button type="button" id="taxInvoicePrintBtn" class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition">Print Invoice</button>
+                        <div class="bg-white border border-slate-200 rounded-lg p-3">
+                            <h4 class="font-semibold text-sm mb-2">Invoice Preview</h4>
+                            <div id="taxInvoicePreviewWrap" class="border border-slate-300 rounded bg-slate-50 overflow-auto h-[690px]">
+                                <div id="taxInvoiceContent" class="origin-top-left"></div>
+                            </div>
+                        </div>
                     </div>
                 </div>
+                <div class="p-3 border-t border-slate-200 flex justify-end gap-2 bg-white">
+                    <button type="button" id="taxInvoiceCancelBtn" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100">Cancel</button>
+                    <button type="button" id="taxInvoiceGenerateBtn" class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition">Generate Invoice</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Inline Billing Module window (opens admin_billing.php inside Billing page) -->
+    <div id="inlineBillingWindow" class="fixed inset-0 z-[70] hidden" aria-modal="true">
+        <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" id="inlineBillingBackdrop"></div>
+        <div class="absolute inset-0 p-4 md:p-8 flex items-center justify-center">
+            <div class="w-full h-[90vh] max-w-6xl bg-white rounded-2xl shadow-2xl border border-white/50 overflow-hidden flex flex-col">
+                <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                    <div>
+                        <h3 class="font-bold text-[#0a192f]">Billing & Invoice Module</h3>
+                        <p id="inlineBillingTitle" class="text-xs text-slate-500">Processing payment…</p>
+                    </div>
+                    <button type="button" id="inlineBillingCloseBtn" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-sm">Close</button>
+                </div>
+                <iframe id="inlineBillingIframe" class="w-full flex-1 bg-white" src="about:blank" title="Billing and Invoice Module"></iframe>
             </div>
         </div>
     </div>
@@ -586,35 +611,121 @@ function fmtMoney($n) {
         }
         function closeReceiptModal() {
             receiptModal.classList.add('hidden');
+            // Avoid reload with ?pay= still in the URL — that re-runs auto-open and asks for payment again
+            try {
+                var url = new URL(window.location.href);
+                if (url.searchParams.has('pay')) {
+                    url.searchParams.delete('pay');
+                    var qs = url.searchParams.toString();
+                    window.location.replace(url.pathname + (qs ? '?' + qs : '') + url.hash);
+                    return;
+                }
+            } catch (e) {}
             window.location.reload();
         }
+        var inlineBillingWindow = document.getElementById('inlineBillingWindow');
+        var inlineBillingIframe = document.getElementById('inlineBillingIframe');
+        var inlineBillingTitle = document.getElementById('inlineBillingTitle');
+        var inlineBillingCloseBtn = document.getElementById('inlineBillingCloseBtn');
+        var inlineBillingBackdrop = document.getElementById('inlineBillingBackdrop');
+
+        function openInlineBillingWindow(regId, regName) {
+            if (!inlineBillingWindow || !inlineBillingIframe) return;
+            var rid = (regId || '').toString().trim();
+            if (!rid) return;
+            inlineBillingTitle.textContent = 'Selected: ' + (regName || ('Registration #' + rid));
+            inlineBillingIframe.src = 'admin_billing.php?athlete_id=' + encodeURIComponent(rid) + '&embed=1';
+            inlineBillingWindow.classList.remove('hidden');
+            document.body.classList.add('overflow-hidden');
+        }
+
+        function closeInlineBillingWindow() {
+            if (!inlineBillingWindow || !inlineBillingIframe) return;
+            inlineBillingWindow.classList.add('hidden');
+            inlineBillingIframe.src = 'about:blank';
+            document.body.classList.remove('overflow-hidden');
+            // Refresh so paid person moves Pending -> Completed immediately.
+            window.location.reload();
+        }
+
+        if (inlineBillingCloseBtn) inlineBillingCloseBtn.addEventListener('click', closeInlineBillingWindow);
+        if (inlineBillingBackdrop) inlineBillingBackdrop.addEventListener('click', closeInlineBillingWindow);
+        window.addEventListener('message', function(ev) {
+            var data = ev && ev.data ? ev.data : null;
+            if (data && data.type === 'billing_saved') {
+                closeInlineBillingWindow();
+            }
+        });
+
         document.querySelectorAll('.billing-pay-btn').forEach(function(btn) {
             btn.addEventListener('click', function() {
-                openReceiptModal(this.getAttribute('data-reg-id'), this.getAttribute('data-name'));
+                var rid = this.getAttribute('data-reg-id');
+                var rname = this.getAttribute('data-name');
+                openInlineBillingWindow(rid, rname);
             });
         });
+        // Deep link from Front Desk: admin_dashboard.php "Proceed to pay" → billing.php?pay=REG_ID
+        function openPayFromQuery() {
+            var params = new URLSearchParams(window.location.search);
+            var qPay = (params.get('pay') || '').trim();
+            if (!qPay || !/^\d+$/.test(qPay)) return;
+            var pendingSec = document.getElementById('pending-bills-section');
+            if (!pendingSec) return;
+            var srvId = (pendingSec.getAttribute('data-auto-pay-reg-id') || '').trim();
+            var srvName = pendingSec.getAttribute('data-auto-pay-name') || '';
+            if (srvId === qPay && srvId !== '') {
+                openInlineBillingWindow(srvId, srvName);
+                setTimeout(function() {
+                    pendingSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }, 100);
+                return;
+            }
+            var btn = document.querySelector('.billing-pay-btn[data-reg-id="' + qPay + '"]');
+            if (btn) {
+                openInlineBillingWindow(btn.getAttribute('data-reg-id'), btn.getAttribute('data-name'));
+                setTimeout(function() {
+                    pendingSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }, 100);
+                return;
+            }
+            alert('This person is not in Pending Bills (payment may already be completed).');
+        }
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', openPayFromQuery);
+        } else {
+            setTimeout(openPayFromQuery, 0);
+        }
         document.getElementById('receiptCloseBtn').addEventListener('click', closeReceiptModal);
         document.getElementById('paymentReceiptBackdrop').addEventListener('click', closeReceiptModal);
         document.getElementById('receiptCancelBtn').addEventListener('click', closeReceiptModal);
         document.getElementById('receiptCompleteBtn').addEventListener('click', function() {
             var regId = receiptRegId.value;
-            var amount = (receiptAmount.value || '').trim();
+            var amountRaw = (receiptAmount.value || '').trim();
+            var amountNum = parseFloat(amountRaw.replace(/,/g, ''));
             var mode = (receiptPaymentMode.value || '').trim() || 'Cash';
             var utr = (receiptUtr.value || '').trim();
-            if (!regId || !amount || isNaN(parseFloat(amount))) {
-                alert('Please enter a valid amount.');
+            if (!regId || amountRaw === '' || isNaN(amountNum) || amountNum <= 0) {
+                alert('Please enter a valid amount greater than zero.');
                 return;
             }
             var fd = new FormData();
             fd.append('registration_id', regId);
-            fd.append('amount_paid', amount);
+            fd.append('amount_paid', String(amountNum));
             fd.append('payment_mode', mode);
             fd.append('utr_no', utr);
             fetch('process_payment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                 .then(function(r) { return r.json(); })
                 .then(function(data) {
                     if (data && data.ok) {
-                        showReceiptView(amount, mode, utr || null, receiptRegName.textContent.replace('Registration: ', ''));
+                        try {
+                            var url = new URL(window.location.href);
+                            if (url.searchParams.has('pay')) {
+                                url.searchParams.delete('pay');
+                                var q = url.searchParams.toString();
+                                history.replaceState({}, '', url.pathname + (q ? '?' + q : '') + url.hash);
+                            }
+                        } catch (e) {}
+                        showReceiptView(amountNum, mode, utr || null, receiptRegName.textContent.replace('Registration: ', ''));
                     } else {
                         alert(data && data.message ? data.message : 'Payment could not be recorded.');
                     }
@@ -663,81 +774,143 @@ function fmtMoney($n) {
         var invRef = document.getElementById('invRef');
         var invBilledName = document.getElementById('invBilledName');
         var invBilledAddr = document.getElementById('invBilledAddr');
-        var invQty = document.getElementById('invQty');
         var invRate = document.getElementById('invRate');
-        var invAmountCell = document.getElementById('invAmountCell');
-        var invCgstCell = document.getElementById('invCgstCell');
-        var invSgstCell = document.getElementById('invSgstCell');
-        var invTotalCell = document.getElementById('invTotalCell');
-        var invWords = document.getElementById('invWords');
-        var invTaxableCell = document.getElementById('invTaxableCell');
-        var invCgstAmountCell = document.getElementById('invCgstAmountCell');
-        var invSgstAmountCell = document.getElementById('invSgstAmountCell');
-        var invTaxTotalCell = document.getElementById('invTaxTotalCell');
-        var invTaxWords = document.getElementById('invTaxWords');
-        function updateInvoiceTotals() {
-            var qty = Math.max(0, parseFloat(invQty.value) || 0);
-            var rate = Math.max(0, parseFloat(invRate.value) || 0);
-            var amt = Math.round(qty * rate * 100) / 100;
-            var cgst = Math.round(amt * 5) / 100;
-            var sgst = Math.round(amt * 5) / 100;
-            var total = amt + cgst + sgst;
-            invAmountCell.textContent = amt.toFixed(2);
-            invCgstCell.textContent = cgst.toFixed(2);
-            invSgstCell.textContent = sgst.toFixed(2);
-            invTotalCell.textContent = total.toFixed(2);
-            invTaxableCell.textContent = amt.toFixed(2);
-            invCgstAmountCell.textContent = cgst.toFixed(2);
-            invSgstAmountCell.textContent = sgst.toFixed(2);
-            invTaxTotalCell.textContent = (cgst + sgst).toFixed(2);
-            invWords.textContent = numberToWordsRupees(total).toUpperCase();
-            invTaxWords.textContent = numberToWordsRupees(cgst + sgst).toUpperCase();
+        var invCity = document.getElementById('invCity');
+        var invDesc = document.getElementById('invDesc');
+        var invHsn = document.getElementById('invHsn');
+        var invCgstRate = document.getElementById('invCgstRate');
+        var invSgstRate = document.getElementById('invSgstRate');
+        var invBankDetails = document.getElementById('invBankDetails');
+        var invPreviewContent = document.getElementById('taxInvoiceContent');
+        var invGenerateBtn = document.getElementById('taxInvoiceGenerateBtn');
+        var currentInvoiceRegId = 0;
+        var currentInvoiceTotal = 0;
+        function escHtml(s) {
+            return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         }
-        invQty.addEventListener('input', updateInvoiceTotals);
-        invRate.addEventListener('input', updateInvoiceTotals);
+        function updateInvoiceTotals() {
+            var qty = 1;
+            var rate = Math.max(0, parseFloat(invRate.value) || 0);
+            var cgstRate = Math.max(0, parseFloat(invCgstRate.value) || 0);
+            var sgstRate = Math.max(0, parseFloat(invSgstRate.value) || 0);
+            var amt = Math.round(qty * rate * 100) / 100;
+            var cgst = Math.round(amt * cgstRate) / 100;
+            var sgst = Math.round(amt * sgstRate) / 100;
+            var total = amt + cgst + sgst;
+            currentInvoiceTotal = total;
+            var wordsTotal = numberToWordsRupees(total).toUpperCase();
+            var wordsTax = numberToWordsRupees(cgst + sgst).toUpperCase();
+            var bankLines = (invBankDetails.value || '').split('\n').map(function (x) { return '<p>' + escHtml(x) + '</p>'; }).join('');
+            invPreviewContent.innerHTML =
+                '<div class="max-w-4xl mx-auto bg-white shadow-2xl invoice-container invoice-box text-[10px] border border-black">' +
+                '<div class="text-center font-bold border-b border-black py-1 uppercase tracking-widest text-sm">Tax Invoice</div>' +
+                '<div class="grid grid-cols-2 border-b border-black">' +
+                '<div class="p-3 border-r border-black"><div class="font-bold text-xs">CENTRE FOR SPORTS SCIENCE</div><div>Sports Business Solutions Pvt. Ltd.</div><div>Sri Kanteerava Outdoor Stadium, Bangalore</div><div>Phone: +91 97311 28396</div><div class="mt-1 font-bold">GSTIN: 29AAAAA0000A1Z5</div></div>' +
+                '<div class="grid grid-cols-2">' +
+                '<div class="p-2 border-r border-b border-black"><div class="font-bold">Invoice No.</div><div>' + escHtml(invNo.value) + '</div></div>' +
+                '<div class="p-2 border-b border-black"><div class="font-bold">Dated</div><div>' + escHtml(invDate.value) + '</div></div>' +
+                '<div class="p-2 border-r border-black"><div class="font-bold">Mode/Terms of Payment</div><div>' + escHtml(invPaymentMode.value) + '</div></div>' +
+                '<div class="p-2"><div class="font-bold">Reference No.</div><div>' + escHtml(invRef.value) + '</div></div></div></div>' +
+                '<div class="p-2 border-b border-black"><div class="font-bold">Billed to</div><div class="font-semibold">' + escHtml(invBilledName.value) + '</div><div>' + escHtml(invBilledAddr.value) + '</div><div>' + escHtml(invCity.value) + '</div></div>' +
+                '<table class="w-full border-collapse"><thead><tr class="border-b border-black font-bold"><th class="border-r border-black p-1">SI No.</th><th class="border-r border-black p-1">Description of Services</th><th class="border-r border-black p-1">HSN/SAC</th><th class="border-r border-black p-1">Quantity</th><th class="border-r border-black p-1">Rate</th><th class="border-r border-black p-1">per</th><th class="p-1">Amount</th></tr></thead>' +
+                '<tbody><tr><td class="border-r border-black p-1 text-center">1</td><td class="border-r border-black p-1">' + escHtml(invDesc.value) + '</td><td class="border-r border-black p-1 text-center">' + escHtml(invHsn.value) + '</td><td class="border-r border-black p-1 text-center">1</td><td class="border-r border-black p-1 text-right">' + amt.toFixed(2) + '</td><td class="border-r border-black p-1 text-center">Session</td><td class="p-1 text-right">' + amt.toFixed(2) + '</td></tr>' +
+                '<tr><td class="border-r border-black p-1"></td><td class="border-r border-black p-1 text-right" colspan="4">CGST @ ' + cgstRate.toFixed(2) + '%</td><td class="border-r border-black p-1 text-center">' + cgstRate.toFixed(2) + '%</td><td class="p-1 text-right">' + cgst.toFixed(2) + '</td></tr>' +
+                '<tr><td class="border-r border-black p-1"></td><td class="border-r border-black p-1 text-right" colspan="4">SGST @ ' + sgstRate.toFixed(2) + '%</td><td class="border-r border-black p-1 text-center">' + sgstRate.toFixed(2) + '%</td><td class="p-1 text-right">' + sgst.toFixed(2) + '</td></tr></tbody>' +
+                '<tfoot><tr class="border-t border-black font-bold"><td class="border-r border-black p-1 text-right" colspan="6">Total</td><td class="p-1 text-right">' + total.toFixed(2) + '</td></tr></tfoot></table>' +
+                '<div class="p-2 border-t border-black"><div class="font-bold">Amount Chargeable (in words):</div><div class="font-semibold">' + escHtml(wordsTotal) + '</div></div>' +
+                '<div class="p-2 border-t border-black"><div class="font-bold">Tax Amount (in words):</div><div class="font-semibold">' + escHtml(wordsTax) + '</div></div>' +
+                '<div class="grid grid-cols-2 border-t border-black"><div class="p-2 border-r border-black"><div class="font-bold underline">Declaration</div><p>We declare that this invoice shows the actual price of the services described and that all particulars are true and correct.</p></div><div class="p-2"><div class="font-bold underline">Company\'s Bank Details</div>' + bankLines + '</div></div>' +
+                '<div class="grid grid-cols-2 border-t border-black h-20"><div class="border-r border-black"></div><div class="p-2 text-right"><div class="font-bold">FOR CENTRE FOR SPORTS AND SCIENCE</div><div class="mt-8 font-bold">Authorised Signatory</div></div></div>' +
+                '</div>';
+        }
+        [invNo, invDate, invPaymentMode, invRef, invBilledName, invBilledAddr, invCity, invRate, invDesc, invHsn, invCgstRate, invSgstRate, invBankDetails].forEach(function(el){
+            if (el) el.addEventListener('input', updateInvoiceTotals);
+            if (el && el.tagName === 'SELECT') el.addEventListener('change', updateInvoiceTotals);
+        });
         document.querySelectorAll('.billing-invoice-btn').forEach(function(btn) {
             btn.addEventListener('click', function() {
+                currentInvoiceRegId = parseInt(this.getAttribute('data-reg-id') || '0', 10);
+                var amount = this.getAttribute('data-amount') || '';
+                var paymentMode = this.getAttribute('data-payment-mode') || 'Auto-Paid';
+                var referenceNo = 'BILL-APT' + Date.now();
                 invBilledName.value = this.getAttribute('data-name') || '';
-                invBilledAddr.value = '';
+                invBilledAddr.value = 'Bangalore';
+                invCity.value = 'Bangalore';
                 invDate.value = new Date().toISOString().slice(0, 10);
                 invNo.value = 'BILL-APT' + Date.now();
-                invRef.value = invNo.value;
-                invPaymentMode.value = 'Auto-Paid';
-                invQty.value = '1';
-                invRate.value = '500';
+                invRef.value = referenceNo;
+                invPaymentMode.value = paymentMode;
+                var amountNum = parseFloat(String(amount).replace(/,/g, '')) || 0;
+                invRate.value = amountNum > 0 ? amountNum.toFixed(2) : '500.00';
+                invDesc.value = 'Physiotherapy / Strength & Conditioning Sessions';
+                invHsn.value = '9993';
+                invCgstRate.value = '5';
+                invSgstRate.value = '5';
                 updateInvoiceTotals();
                 invModal.classList.remove('hidden');
             });
         });
+        if (invGenerateBtn) {
+            invGenerateBtn.addEventListener('click', function() {
+                if (!currentInvoiceRegId) {
+                    alert('Invalid registration selected.');
+                    return;
+                }
+                invGenerateBtn.disabled = true;
+                invGenerateBtn.textContent = 'Generating...';
+                var fd = new FormData();
+                fd.set('athlete_id', String(currentInvoiceRegId));
+                fd.set('amount_paid', String((parseFloat(currentInvoiceTotal || 0) || 0).toFixed(2)));
+                fd.set('payment_mode', invPaymentMode.value || 'Auto-Paid');
+                fd.set('reference_no', invRef.value || '');
+                fd.set('display_invoice_no', invNo.value || '');
+                fd.set('invoice_date', invDate.value || '');
+                fd.set('billed_address', ((invBilledAddr.value || '') + ', ' + (invCity.value || '')).replace(/^,\s*/, ''));
+                fd.set('description', invDesc.value || 'Sports science services');
+                fd.set('qty', '1');
+                fd.set('rate', invRate.value || '0');
+                fetch('api_generate_completed_invoice.php', { method: 'POST', credentials: 'same-origin', body: fd })
+                    .then(function(r){ return r.json(); })
+                    .then(function(data){
+                        if (!data.ok) throw new Error(data.message || 'Failed to generate invoice.');
+                        var u = data.print_url || ('invoice_print.php?invoice_id=' + encodeURIComponent(data.invoice_id || ''));
+                        window.open(u, '_blank');
+                        window.location.reload();
+                    })
+                    .catch(function(e){
+                        alert(e.message || 'Failed to generate invoice.');
+                    })
+                    .finally(function(){
+                        invGenerateBtn.disabled = false;
+                        invGenerateBtn.textContent = 'Generate Invoice';
+                    });
+            });
+        }
+        document.querySelectorAll('.billing-send-mail-btn').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var regId = this.getAttribute('data-reg-id') || '';
+                if (!regId) return;
+                var b = this;
+                b.disabled = true;
+                b.textContent = 'Sending...';
+                var fd = new FormData();
+                fd.set('registration_id', regId);
+                fetch('api_send_invoice_mail.php', { method: 'POST', credentials: 'same-origin', body: fd })
+                    .then(function(r){ return r.json(); })
+                    .then(function(data){
+                        if (!data.ok) throw new Error(data.message || 'Failed to send mail.');
+                        window.location.reload();
+                    })
+                    .catch(function(e){
+                        alert(e.message || 'Failed to send mail.');
+                        b.disabled = false;
+                        b.textContent = 'Send Mail';
+                    });
+            });
+        });
         document.getElementById('taxInvoiceCloseBtn').addEventListener('click', function() { invModal.classList.add('hidden'); });
         document.getElementById('taxInvoiceBackdrop').addEventListener('click', function() { invModal.classList.add('hidden'); });
-        document.getElementById('taxInvoicePrintBtn').addEventListener('click', function() {
-            var content = document.getElementById('taxInvoiceContent');
-            var win = window.open('', '_blank');
-            win.document.write(`<html><head><title>Tax Invoice</title><style>body{ margin:0; padding:16px; font-family:sans-serif; } input{border:none; border-bottom:1px solid #ccc; background:transparent;}
-    @supports (padding-top: env(safe-area-inset-top)) {
-            body {
-                padding-top: env(safe-area-inset-top);
-                padding-bottom: env(safe-area-inset-bottom);
-                padding-left: env(safe-area-inset-left);
-                padding-right: env(safe-area-inset-right);
-            }
-        }
-        * { -webkit-tap-highlight-color: transparent; }
-    </style></head><body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased relative">
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-    <!-- Mobile Sidebar Backdrop -->
-    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" >
-` + content.innerHTML + `</body></html>`);
-            win.document.close();
-            win.focus();
-            setTimeout(function() { win.print(); win.close(); }, 300);
-        });
+        document.getElementById('taxInvoiceCancelBtn').addEventListener('click', function() { invModal.classList.add('hidden'); });
     })();
     </script>
 

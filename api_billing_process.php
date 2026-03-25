@@ -1,0 +1,93 @@
+<?php
+require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/billing_calculator.php';
+header('Content-Type: application/json; charset=utf-8');
+
+if (!isset($_SESSION['is_logged_in'])) {
+    echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
+    exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    echo json_encode(['ok' => false, 'message' => 'Invalid method']);
+    exit;
+}
+
+function parse_ids($val) {
+    if (is_array($val)) return array_map('intval', $val);
+    $s = trim((string)$val);
+    if ($s === '') return [];
+    $arr = explode(',', $s);
+    return array_values(array_filter(array_map('intval', $arr), function ($x) { return $x > 0; }));
+}
+function parse_extra_selections($val) {
+    $raw = [];
+    if (is_array($val)) {
+        $raw = array_map('strval', $val);
+    } else {
+        $s = trim((string)$val);
+        if ($s === '') return [];
+        $raw = explode(',', $s);
+    }
+    $out = [];
+    foreach ($raw as $token) {
+        $token = trim((string)$token);
+        if ($token === '') continue;
+        if (preg_match('/^(\d+)$/', $token, $m)) {
+            $out[] = $m[1] . '|base';
+            continue;
+        }
+        if (preg_match('/^(\d+)\|(base|full_body|per_region)$/', $token, $m)) {
+            $out[] = $m[1] . '|' . $m[2];
+        }
+    }
+    return $out;
+}
+
+try {
+    $athlete_id = (int)($_POST['athlete_id'] ?? 0);
+    $billing_category = trim((string)($_POST['billing_category'] ?? ''));
+    $extra_treatment = !empty($_POST['extra_treatment']) && $_POST['extra_treatment'] !== '0';
+    $payment_applicable = !empty($_POST['payment_applicable']) && $_POST['payment_applicable'] !== '0';
+    $opted_for_installment = !empty($_POST['opted_for_installment']) && $_POST['opted_for_installment'] !== '0';
+    $number_of_installments = (int)($_POST['number_of_installments'] ?? 1);
+    if ($number_of_installments <= 0) $number_of_installments = 1;
+
+    $treatment_ids = parse_ids($_POST['treatment_ids'] ?? []);
+    $extra_treatment_ids = parse_extra_selections($_POST['extra_treatment_ids'] ?? []);
+
+    $conn = billing_db_connect();
+    $conn->begin_transaction();
+    $result = calculate_and_create_invoices($conn, [
+        'athlete_id' => $athlete_id,
+        'billing_category' => $billing_category,
+        'extra_treatment' => $extra_treatment,
+        'payment_applicable' => $payment_applicable,
+        'opted_for_installment' => $opted_for_installment,
+        'number_of_installments' => $number_of_installments,
+        'treatment_ids' => $treatment_ids,
+        'extra_treatment_ids' => $extra_treatment_ids,
+    ]);
+    $conn->commit();
+    $conn->close();
+
+    $print_urls = [];
+    foreach ($result['invoices'] as $inv) {
+        $print_urls[] = 'invoice_print.php?invoice_id=' . urlencode($inv['invoice_id']);
+    }
+
+    echo json_encode([
+        'ok' => true,
+        'message' => 'Invoice(s) generated successfully.',
+        'preview' => $result['preview'],
+        'invoices' => $result['invoices'],
+        'print_urls' => $print_urls,
+    ]);
+} catch (Throwable $e) {
+    if (isset($conn) && $conn instanceof mysqli) {
+        $conn->rollback();
+        $conn->close();
+    }
+    echo json_encode(['ok' => false, 'message' => $e->getMessage()]);
+}
+

@@ -118,6 +118,10 @@ function esc($v) { return $v !== null && $v !== '' ? htmlspecialchars($v) : '—
                             <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Electronic Host (Email)</p>
                             <p class="text-sm font-bold text-[#0a192f] lowercase"><?php echo esc($row['email']); ?></p>
                         </div>
+                        <div class="space-y-1 md:col-span-2">
+                            <p class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Blood Group</p>
+                            <p class="text-sm font-bold text-[#0a192f]"><?php echo esc($row['blood_group'] ?? ''); ?></p>
+                        </div>
                     </div>
                     <div class="mt-8 grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-6 pt-6 border-t border-slate-100">
                         <div class="space-y-1">
