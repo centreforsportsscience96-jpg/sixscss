@@ -687,9 +687,20 @@ $it_nav_active = 'dynamic_ingestion';
             const tbody = document.getElementById('explorer-tbody');
 
             // Build Header
-            let headHtml = '<tr><th class="p-4">Record ID</th><th class="p-4">Athlete Name</th><th class="p-4 bg-indigo-50/50 text-indigo-700 border-x border-slate-200">File Source</th>';
+            let headHtml = '<tr>';
+            
+            let hasAthlete = results.some(r => r.AthleteName && r.AthleteName !== 'Unknown');
+            if (hasAthlete) {
+                headHtml += '<th class="p-4">Athlete Name</th>';
+            }
+            
+            let hasEmail = results.some(r => r.AthleteEmail && r.AthleteEmail !== '');
+            if (hasEmail) {
+                headHtml += '<th class="p-4">Athlete Email</th>';
+            }
+
             params.forEach(p => { headHtml += `<th class="p-4">${p.ParameterName}</th>`; });
-            headHtml += '<th class="p-4">Date Recorded</th></tr>';
+            headHtml += '</tr>';
             thead.innerHTML = headHtml;
 
             // Build Body
@@ -705,12 +716,14 @@ $it_nav_active = 'dynamic_ingestion';
                 }
 
                 bodyHtml += `<tr class="hover:bg-slate-50 transition-colors">`;
-                bodyHtml += `<td class="p-4 font-mono text-blue-600">REC-${String(res.ResultID).padStart(5, '0')}</td>`;
-                bodyHtml += `<td class="p-4 font-bold text-[#0a192f]">
-                                ${res.AthleteName}
-                                <div class="text-[10px] font-normal text-slate-400 mt-0.5">ID: ${res.AthleteID}${res.AthleteEmail ? ` | ${res.AthleteEmail}` : ''}</div>
-                             </td>`;
-                bodyHtml += `<td class="p-4 text-xs font-semibold text-indigo-600 bg-indigo-50/50 border-x border-slate-100 max-w-[150px] truncate" title="${res.FileName ? res.FileName : 'Manual Entry'}">${res.FileName ? res.FileName : 'Manual Entry'}</td>`;
+                
+                if (hasAthlete) {
+                    bodyHtml += `<td class="p-4 font-bold text-[#0a192f]">${res.AthleteName !== 'Unknown' ? res.AthleteName : '—'}</td>`;
+                }
+                
+                if (hasEmail) {
+                    bodyHtml += `<td class="p-4 text-slate-600">${res.AthleteEmail ? res.AthleteEmail : '—'}</td>`;
+                }
 
                 params.forEach(p => {
                     const paramKeyClean = p.ParameterName.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -726,7 +739,6 @@ $it_nav_active = 'dynamic_ingestion';
                     bodyHtml += `<td class="p-4 font-medium text-slate-600">${val}</td>`;
                 });
 
-                bodyHtml += `<td class="p-4 text-slate-400 text-xs">${res.DateRecorded}</td>`;
                 bodyHtml += `</tr>`;
             });
             tbody.innerHTML = bodyHtml;
