@@ -329,6 +329,50 @@ function set_dyes_session_count(mysqli $conn, int $count) {
     $st->close();
 }
 
+/**
+ * Generic session counter functions for any referral source.
+ * Uses billing_controls table with key format: session_count_{SOURCE}
+ */
+function get_referral_session_count(mysqli $conn, string $source) {
+    $key = 'session_count_' . strtolower(trim($source));
+    $st = $conn->prepare("SELECT control_value FROM billing_controls WHERE control_key = ? LIMIT 1");
+    $st->bind_param("s", $key);
+    $st->execute();
+    $r = $st->get_result();
+    $row = $r ? $r->fetch_assoc() : null;
+    $st->close();
+    if ($row) return max(0, (int)($row['control_value'] ?? '0'));
+    return 0;
+}
+
+function set_referral_session_count(mysqli $conn, string $source, int $count) {
+    $key = 'session_count_' . strtolower(trim($source));
+    $v = (string)max(0, $count);
+    $st = $conn->prepare("INSERT INTO billing_controls (control_key, control_value) VALUES (?, ?)
+                          ON DUPLICATE KEY UPDATE control_value = VALUES(control_value)");
+    $st->bind_param("ss", $key, $v);
+    $st->execute();
+    $st->close();
+}
+
+function delete_referral_session_counter(mysqli $conn, string $source) {
+    $key = 'session_count_' . strtolower(trim($source));
+    $st = $conn->prepare("DELETE FROM billing_controls WHERE control_key = ?");
+    $st->bind_param("s", $key);
+    $st->execute();
+    $st->close();
+}
+
+function get_all_referral_session_counters(mysqli $conn) {
+    $r = $conn->query("SELECT control_key, control_value FROM billing_controls WHERE control_key LIKE 'session_count_%' ORDER BY control_key ASC");
+    $out = [];
+    while ($r && ($row = $r->fetch_assoc())) {
+        $source = substr($row['control_key'], strlen('session_count_'));
+        $out[$source] = max(0, (int)($row['control_value'] ?? 0));
+    }
+    return $out;
+}
+
 function fetch_treatments_by_ids(mysqli $conn, array $ids) {
     $ids = array_values(array_filter(array_map('intval', $ids), function ($x) { return $x > 0; }));
     if (!$ids) return [];

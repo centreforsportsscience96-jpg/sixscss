@@ -28,7 +28,7 @@ try {
     $rate = is_numeric(str_replace([',', ' '], '', $rate_raw)) ? (float)str_replace([',', ' '], '', $rate_raw) : $amount;
 
     if ($athlete_id <= 0) throw new Exception('Invalid athlete id.');
-    if ($amount <= 0) throw new Exception('Amount must be greater than zero.');
+    if ($amount < 0) throw new Exception('Amount cannot be negative.');
 
     $conn = billing_db_connect();
     ensure_billing_schema($conn);

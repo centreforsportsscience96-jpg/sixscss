@@ -48,6 +48,31 @@ function default_invoice_template_config() {
     ];
 }
 
+function intern_invoice_template_config() {
+    return [
+        'company_name' => 'CENTRE FOR SPORTS SCIENCE',
+        'company_subtitle' => 'Sports Business Solutions Pvt. Ltd.',
+        'company_address' => "Sri Kanteerava Outdoor Stadium, Bangalore",
+        'company_phone' => '+91 97311 28396',
+        'company_gstin' => '29AAAAA0000A1Z5',
+        'default_city' => 'Bangalore',
+        'default_description' => 'Internship Program',
+        'default_hsn' => '9992',
+        'default_payment_mode' => 'Online payment',
+        'default_cgst_rate' => '9',
+        'default_sgst_rate' => '9',
+        'bank_accounts' => [
+            [
+                'holder' => "Six Sports & Business Solutions INC",
+                'bank' => "Canara Bank",
+                'account_no' => "0284201007444",
+                'branch_ifsc' => "CNRB0000444",
+            ],
+        ],
+        'bank_details' => "A/c Holder's Name: Six Sports & Business Solutions INC\nBank Name: Canara Bank\nA/c No.: 0284201007444\nBranch & IFS Code: CNRB0000444",
+    ];
+}
+
 function invoice_template_config_from_post() {
     $d = default_invoice_template_config();
     $accounts = $d['bank_accounts'];
@@ -298,10 +323,77 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $err = 'Could not activate template (prepare failed: ' . $conn->error . ').';
             }
         }
+    } elseif (isset($_POST['set_referral_counter'])) {
+        $source = trim((string)($_POST['referral_source'] ?? ''));
+        $count = max(0, (int)($_POST['referral_count'] ?? 0));
+        if ($source === '') {
+            $err = 'Referral source name is required.';
+        } else {
+            set_referral_session_count($conn, $source, $count);
+            $msg = 'Session counter for "' . htmlspecialchars($source) . '" updated to ' . $count . '.';
+        }
+    } elseif (isset($_POST['create_referral_counter'])) {
+        $source = trim((string)($_POST['new_referral_source'] ?? ''));
+        $limit = max(0, (int)($_POST['new_referral_limit'] ?? 500));
+        if ($source === '') {
+            $err = 'Referral source name is required.';
+        } else {
+            set_referral_session_count($conn, $source, 0);
+            // Store the limit as a separate key
+            $limit_key = 'session_limit_' . strtolower(trim($source));
+            $limit_val = (string)$limit;
+            $st = $conn->prepare("INSERT INTO billing_controls (control_key, control_value) VALUES (?, ?)
+                                  ON DUPLICATE KEY UPDATE control_value = VALUES(control_value)");
+            if ($st) {
+                $st->bind_param("ss", $limit_key, $limit_val);
+                $st->execute();
+                $st->close();
+            }
+            $msg = 'Session counter for "' . htmlspecialchars($source) . '" created with limit ' . $limit . '.';
+        }
+    } elseif (isset($_POST['delete_referral_counter'])) {
+        $source = trim((string)($_POST['referral_source'] ?? ''));
+        if ($source !== '') {
+            delete_referral_session_counter($conn, $source);
+            // Also delete the limit
+            $limit_key = 'session_limit_' . strtolower(trim($source));
+            $st = $conn->prepare("DELETE FROM billing_controls WHERE control_key = ?");
+            if ($st) {
+                $st->bind_param("s", $limit_key);
+                $st->execute();
+                $st->close();
+            }
+            $msg = 'Session counter for "' . htmlspecialchars($source) . '" deleted.';
+        }
+    } elseif (isset($_POST['reset_referral_counter'])) {
+        $source = trim((string)($_POST['referral_source'] ?? ''));
+        if ($source !== '') {
+            set_referral_session_count($conn, $source, 0);
+            $msg = 'Session counter for "' . htmlspecialchars($source) . '" reset to 0.';
+        }
     }
 }
 
 $dyesCount = get_dyes_session_count($conn);
+
+// Fetch all referral session counters
+$referral_counters = get_all_referral_session_counters($conn);
+
+// Fetch referral counter limits
+$referral_limits = [];
+$rl_q = $conn->query("SELECT control_key, control_value FROM billing_controls WHERE control_key LIKE 'session_limit_%'");
+while ($rl_q && ($rl_row = $rl_q->fetch_assoc())) {
+    $src = substr($rl_row['control_key'], strlen('session_limit_'));
+    $referral_limits[$src] = max(0, (int)($rl_row['control_value'] ?? 500));
+}
+
+// Fetch distinct referred_by values from registrations for suggestions
+$referred_by_values = [];
+$rb_q = $conn->query("SELECT DISTINCT TRIM(referred_by) AS rb FROM registrations WHERE referred_by IS NOT NULL AND TRIM(referred_by) != '' ORDER BY rb ASC");
+while ($rb_q && ($rb_row = $rb_q->fetch_assoc())) {
+    $referred_by_values[] = $rb_row['rb'];
+}
+
 $treatments = [];
 $tr = $conn->query("SELECT
     id, treatment_code, treatment_name, amount,
@@ -335,55 +427,128 @@ $conn->close();
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
     <?php $it_nav_active = 'it_billing'; include __DIR__ . '/includes/it_sidebar.php'; ?>
-    <main class="flex-1 overflow-y-auto p-6 md:p-8">
-        <div class="flex items-center justify-between mb-6">
+    <main class="flex-1 overflow-y-auto p-6 md:p-10">
+        <div class="max-w-7xl mx-auto">
+        <div class="flex items-center justify-between mb-8">
             <div>
-                <h1 class="text-2xl font-black">Billing Control (IT)</h1>
-                <p class="text-sm text-slate-500">Manage DYES counter, treatment pricing, and billing categories.</p>
+                <h1 class="text-2xl font-black tracking-tight">Billing Control (IT)</h1>
+                <p class="text-sm text-slate-500 mt-1">Manage DYES counter, treatment pricing, invoice templates, and billing categories.</p>
             </div>
-            <a href="it_dashboard.php" class="px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm">Back to IT Dashboard</a>
+            <a href="it_dashboard.php" class="px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium hover:bg-slate-50 transition shadow-sm">← Back to IT Dashboard</a>
         </div>
 
         <?php if ($msg): ?><div class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
         <?php if ($err): ?><div class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700"><?php echo htmlspecialchars($err); ?></div><?php endif; ?>
 
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <div class="lg:col-span-4 space-y-6">
-                <div class="bg-white/90 border border-white/50 rounded-2xl shadow p-5">
-                    <h2 class="font-bold mb-2">DYES Session Counter</h2>
-                    <p class="text-sm text-slate-500 mb-3">Current: <span class="font-bold"><?php echo (int)$dyesCount; ?></span> / 500</p>
-                    <form method="post" action="it_billing.php" class="space-y-2">
+                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
+                    <h2 class="font-bold text-base mb-1 flex items-center gap-2"><span class="text-blue-500">🔢</span> DYES Session Counter</h2>
+                    <p class="text-sm text-slate-500 mb-4">Current: <span class="font-bold text-[#0a192f]"><?php echo (int)$dyesCount; ?></span> / 500</p>
+                    <form method="post" action="it_billing.php" class="space-y-3">
                         <input type="hidden" name="set_dyes_counter" value="1">
-                        <input type="number" min="0" name="dyes_session_count" value="<?php echo (int)$dyesCount; ?>" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
-                        <button class="w-full px-3 py-2 bg-blue-600 text-white rounded-lg">Save Counter</button>
+                        <input type="number" min="0" name="dyes_session_count" value="<?php echo (int)$dyesCount; ?>" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-blue-400 focus:ring-1 focus:ring-blue-400 outline-none transition">
+                        <button class="w-full px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition">Save Counter</button>
                     </form>
-                    <form method="post" action="it_billing.php" class="mt-2">
+                    <form method="post" action="it_billing.php" class="mt-3">
                         <input type="hidden" name="reset_dyes_counter" value="1">
-                        <button class="w-full px-3 py-2 bg-rose-600 text-white rounded-lg" onclick="return confirm('Reset counter to 0?')">Reset/Delete Counter</button>
+                        <button class="w-full px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-medium transition" onclick="return confirm('Reset counter to 0?')">Reset / Delete Counter</button>
                     </form>
                 </div>
 
-                <div class="bg-white/90 border border-white/50 rounded-2xl shadow p-5">
-                    <h2 class="font-bold mb-3">Create Treatment</h2>
-                    <form method="post" action="it_billing.php" class="space-y-2">
+                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
+                    <h2 class="font-bold text-base mb-4 flex items-center gap-2"><span class="text-orange-500">📊</span> Referral Session Counters</h2>
+                    <p class="text-xs text-slate-500 mb-4">Track session counts for each referral source (from the "Referred By" field in registrations). Similar to DYES but for any source.</p>
+
+                    <?php if (empty($referral_counters)): ?>
+                        <p class="text-sm text-slate-400 italic mb-4">No referral counters created yet.</p>
+                    <?php else: ?>
+                        <div class="space-y-3 mb-5">
+                            <?php foreach ($referral_counters as $src => $cnt):
+                                $limit = $referral_limits[$src] ?? 500;
+                                $pct = $limit > 0 ? min(100, round(($cnt / $limit) * 100)) : 0;
+                                $bar_color = $pct >= 100 ? 'bg-rose-500' : ($pct >= 75 ? 'bg-amber-500' : 'bg-blue-500');
+                            ?>
+                                <div class="border border-slate-100 rounded-xl p-4 bg-slate-50/50">
+                                    <div class="flex items-center justify-between mb-2">
+                                        <div>
+                                            <span class="font-semibold text-sm capitalize"><?php echo htmlspecialchars($src); ?></span>
+                                            <span class="text-xs text-slate-500 ml-2"><?php echo $cnt; ?> / <?php echo $limit; ?></span>
+                                        </div>
+                                        <span class="text-xs font-medium px-2 py-0.5 rounded-full <?php echo $pct >= 100 ? 'bg-rose-100 text-rose-700' : 'bg-blue-50 text-blue-700'; ?>"><?php echo $pct; ?>%</span>
+                                    </div>
+                                    <div class="w-full bg-slate-200 rounded-full h-1.5 mb-3">
+                                        <div class="<?php echo $bar_color; ?> h-1.5 rounded-full transition-all" style="width:<?php echo $pct; ?>%"></div>
+                                    </div>
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <form method="post" action="it_billing.php" class="flex items-center gap-2">
+                                            <input type="hidden" name="set_referral_counter" value="1">
+                                            <input type="hidden" name="referral_source" value="<?php echo htmlspecialchars($src); ?>">
+                                            <input type="number" min="0" name="referral_count" value="<?php echo $cnt; ?>" class="w-20 px-2 py-1 border border-slate-200 rounded-lg text-sm focus:border-blue-400 outline-none">
+                                            <button class="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-medium transition">Save</button>
+                                        </form>
+                                        <form method="post" action="it_billing.php">
+                                            <input type="hidden" name="reset_referral_counter" value="1">
+                                            <input type="hidden" name="referral_source" value="<?php echo htmlspecialchars($src); ?>">
+                                            <button class="px-2 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-xs font-medium transition" onclick="return confirm('Reset counter for <?php echo htmlspecialchars($src); ?> to 0?')">Reset</button>
+                                        </form>
+                                        <form method="post" action="it_billing.php">
+                                            <input type="hidden" name="delete_referral_counter" value="1">
+                                            <input type="hidden" name="referral_source" value="<?php echo htmlspecialchars($src); ?>">
+                                            <button class="px-2 py-1 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-lg text-xs font-medium transition" onclick="return confirm('Delete counter for <?php echo htmlspecialchars($src); ?>? This cannot be undone.')">Delete</button>
+                                        </form>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+
+                    <details class="border border-slate-200 rounded-xl">
+                        <summary class="cursor-pointer px-4 py-3 bg-slate-50 rounded-xl font-medium text-sm hover:bg-slate-100 transition">+ Create New Session Counter</summary>
+                        <div class="p-4">
+                            <form method="post" action="it_billing.php" class="space-y-3">
+                                <input type="hidden" name="create_referral_counter" value="1">
+                                <div>
+                                    <label class="block text-xs text-slate-600 font-medium mb-1">Referral Source Name</label>
+                                    <input name="new_referral_source" list="referred_by_suggestions" placeholder="e.g. DYES, GETHNA, VIP..." required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-blue-400 outline-none transition text-sm">
+                                    <datalist id="referred_by_suggestions">
+                                        <?php foreach ($referred_by_values as $rbv): ?>
+                                            <option value="<?php echo htmlspecialchars($rbv); ?>">
+                                        <?php endforeach; ?>
+                                    </datalist>
+                                    <p class="text-[10px] text-slate-400 mt-1">Select from existing "Referred By" values or type a new one.</p>
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-slate-600 font-medium mb-1">Session Limit (Free Quota)</label>
+                                    <input type="number" min="1" name="new_referral_limit" value="500" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-blue-400 outline-none transition text-sm">
+                                </div>
+                                <button class="w-full px-3 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-lg font-medium transition text-sm">Create Counter</button>
+                            </form>
+                        </div>
+                    </details>
+                </div>
+
+                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
+                    <h2 class="font-bold text-base mb-4 flex items-center gap-2"><span class="text-emerald-500">💊</span> Create Treatment</h2>
+                    <form method="post" action="it_billing.php" class="space-y-3">
                         <input type="hidden" name="create_treatment" value="1">
-                        <input name="treatment_code" placeholder="Code (e.g. PHYSIO_1)" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
-                        <input name="treatment_name" placeholder="Treatment name" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
-                        <input type="number" step="0.01" min="0" name="amount" placeholder="Amount" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
-                        <label class="inline-flex items-center gap-2 text-sm"><input type="checkbox" name="has_full_body_option" value="1"> Full Body option</label>
-                        <input type="number" step="0.01" min="0" name="full_body_amount" placeholder="Full Body amount" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
-                        <label class="inline-flex items-center gap-2 text-sm"><input type="checkbox" name="has_per_region_option" value="1"> Per Region option</label>
-                        <input type="number" step="0.01" min="0" name="per_region_amount" placeholder="Per Region amount" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
-                        <label class="inline-flex items-center gap-2 text-sm"><input type="checkbox" name="is_extra_treatment" value="1"> Extra treatment</label>
-                        <button class="w-full px-3 py-2 bg-[#0a192f] text-white rounded-lg">Add</button>
+                        <input name="treatment_code" placeholder="Code (e.g. PHYSIO_1)" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-blue-400 outline-none transition">
+                        <input name="treatment_name" placeholder="Treatment name" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-blue-400 outline-none transition">
+                        <input type="number" step="0.01" min="0" name="amount" placeholder="Amount (₹)" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-blue-400 outline-none transition">
+                        <label class="inline-flex items-center gap-2 text-sm"><input type="checkbox" name="has_full_body_option" value="1" class="rounded"> Full Body option</label>
+                        <input type="number" step="0.01" min="0" name="full_body_amount" placeholder="Full Body amount" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-blue-400 outline-none transition">
+                        <label class="inline-flex items-center gap-2 text-sm"><input type="checkbox" name="has_per_region_option" value="1" class="rounded"> Per Region option</label>
+                        <input type="number" step="0.01" min="0" name="per_region_amount" placeholder="Per Region amount" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-blue-400 outline-none transition">
+                        <label class="inline-flex items-center gap-2 text-sm"><input type="checkbox" name="is_extra_treatment" value="1" class="rounded"> Extra treatment</label>
+                        <button class="w-full px-3 py-2 bg-[#0a192f] hover:bg-[#112240] text-white rounded-lg font-medium transition">+ Add Treatment</button>
                     </form>
                 </div>
             </div>
 
-            <div class="lg:col-span-8 space-y-6">
-                <div class="bg-white/90 border border-white/50 rounded-2xl shadow p-5">
-                    <h2 class="font-bold mb-3">Treatment Price Master</h2>
-                    <div class="overflow-auto max-h-[320px]">
+            <div class="lg:col-span-8 space-y-8">
+                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
+                    <h2 class="font-bold text-base mb-4 flex items-center gap-2"><span class="text-amber-500">💰</span> Treatment Price Master</h2>
+                    <div class="overflow-auto max-h-[340px] border border-slate-100 rounded-lg">
                         <table class="w-full text-sm">
                             <thead class="sticky top-0 bg-white">
                                 <tr class="border-b text-slate-500">
@@ -428,8 +593,8 @@ $conn->close();
                     </div>
                 </div>
 
-                <div class="bg-white/90 border border-white/50 rounded-2xl shadow p-5">
-                    <h2 class="font-bold mb-3">Registration Billing Category Control</h2>
+                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
+                    <h2 class="font-bold text-base mb-4 flex items-center gap-2"><span class="text-purple-500">🏷️</span> Registration Billing Category Control</h2>
                     <div class="overflow-auto max-h-[300px]">
                         <table class="w-full text-sm">
                             <thead class="sticky top-0 bg-white">
@@ -468,34 +633,73 @@ $conn->close();
                     </div>
                 </div>
 
-                <div class="bg-white/90 border border-white/50 rounded-2xl shadow p-5">
-                    <h2 class="font-bold mb-3">Invoice Templates</h2>
+                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
+                    <h2 class="font-bold text-base mb-4 flex items-center gap-2"><span class="text-blue-500">📄</span> Invoice Templates</h2>
+
+                    <!-- Quick-create Intern Template -->
+                    <?php
+                    $intern_cfg = intern_invoice_template_config();
+                    $intern_tpl_exists = false;
+                    foreach ($invoice_templates as $tpl_check) {
+                        if (stripos($tpl_check['template_name'] ?? '', 'intern') !== false) {
+                            $intern_tpl_exists = true;
+                            break;
+                        }
+                    }
+                    if (!$intern_tpl_exists): ?>
+                    <div class="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-xl">
+                        <p class="text-sm text-amber-800 font-medium mb-2">⚠️ No Intern invoice template found. Create one with the correct defaults (HSN 9992, CGST 9%, SGST 9%).</p>
+                        <form method="post" action="it_billing.php">
+                            <input type="hidden" name="create_invoice_template" value="1">
+                            <input type="hidden" name="template_name" value="Intern Tax Invoice">
+                            <input type="hidden" name="cfg_company_name" value="<?php echo htmlspecialchars($intern_cfg['company_name']); ?>">
+                            <input type="hidden" name="cfg_company_subtitle" value="<?php echo htmlspecialchars($intern_cfg['company_subtitle']); ?>">
+                            <input type="hidden" name="cfg_company_phone" value="<?php echo htmlspecialchars($intern_cfg['company_phone']); ?>">
+                            <input type="hidden" name="cfg_company_gstin" value="<?php echo htmlspecialchars($intern_cfg['company_gstin']); ?>">
+                            <input type="hidden" name="cfg_default_city" value="<?php echo htmlspecialchars($intern_cfg['default_city']); ?>">
+                            <input type="hidden" name="cfg_default_hsn" value="<?php echo htmlspecialchars($intern_cfg['default_hsn']); ?>">
+                            <input type="hidden" name="cfg_default_description" value="<?php echo htmlspecialchars($intern_cfg['default_description']); ?>">
+                            <input type="hidden" name="cfg_default_payment_mode" value="<?php echo htmlspecialchars($intern_cfg['default_payment_mode']); ?>">
+                            <input type="hidden" name="cfg_default_cgst_rate" value="<?php echo htmlspecialchars($intern_cfg['default_cgst_rate']); ?>">
+                            <input type="hidden" name="cfg_default_sgst_rate" value="<?php echo htmlspecialchars($intern_cfg['default_sgst_rate']); ?>">
+                            <input type="hidden" name="cfg_company_address" value="<?php echo htmlspecialchars($intern_cfg['company_address']); ?>">
+                            <input type="hidden" name="cfg_bank_accounts_json" value='<?php echo htmlspecialchars(json_encode($intern_cfg['bank_accounts']), ENT_QUOTES, "UTF-8"); ?>'>
+                            <button class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-medium transition">🎓 Create Intern Tax Invoice Template</button>
+                        </form>
+                    </div>
+                    <?php endif; ?>
+
                     <?php $new_cfg = default_invoice_template_config(); ?>
-                    <form method="post" action="it_billing.php" class="space-y-2 mb-4">
+                    <details class="mb-6 border border-slate-200 rounded-xl">
+                        <summary class="cursor-pointer px-4 py-3 bg-slate-50 rounded-xl font-medium text-sm hover:bg-slate-100 transition">+ Create New Custom Template</summary>
+                        <div class="p-4">
+                    <form method="post" action="it_billing.php" class="space-y-3">
                         <input type="hidden" name="create_invoice_template" value="1">
                         <input type="hidden" name="cfg_bank_accounts_json" class="bank-accounts-json" value="">
-                        <input name="template_name" placeholder="Template name" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs text-slate-700">
-                            <label>Company Name<input name="cfg_company_name" value="<?php echo htmlspecialchars($new_cfg['company_name']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></label>
-                            <label>Company Subtitle<input name="cfg_company_subtitle" value="<?php echo htmlspecialchars($new_cfg['company_subtitle']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></label>
-                            <label>Company Phone<input name="cfg_company_phone" value="<?php echo htmlspecialchars($new_cfg['company_phone']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></label>
-                            <label>Company GSTIN<input name="cfg_company_gstin" value="<?php echo htmlspecialchars($new_cfg['company_gstin']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></label>
-                            <label>Default City<input name="cfg_default_city" value="<?php echo htmlspecialchars($new_cfg['default_city']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></label>
-                            <label>Default HSN/SAC<input name="cfg_default_hsn" value="<?php echo htmlspecialchars($new_cfg['default_hsn']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></label>
-                            <label class="md:col-span-2">Default Description<input name="cfg_default_description" value="<?php echo htmlspecialchars($new_cfg['default_description']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></label>
-                            <label>Default Payment Mode<input name="cfg_default_payment_mode" value="<?php echo htmlspecialchars($new_cfg['default_payment_mode']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></label>
-                            <label>CGST Rate (%)<input name="cfg_default_cgst_rate" value="<?php echo htmlspecialchars($new_cfg['default_cgst_rate']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></label>
-                            <label>SGST Rate (%)<input name="cfg_default_sgst_rate" value="<?php echo htmlspecialchars($new_cfg['default_sgst_rate']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></label>
-                            <label class="md:col-span-2">Company Address<textarea name="cfg_company_address" rows="2" class="mt-1 w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"><?php echo htmlspecialchars($new_cfg['company_address']); ?></textarea></label>
+                        <input name="template_name" placeholder="Template name" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:border-blue-400 outline-none transition">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-700">
+                            <label class="block">Company Name<input name="cfg_company_name" value="<?php echo htmlspecialchars($new_cfg['company_name']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"></label>
+                            <label class="block">Company Subtitle<input name="cfg_company_subtitle" value="<?php echo htmlspecialchars($new_cfg['company_subtitle']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"></label>
+                            <label class="block">Company Phone<input name="cfg_company_phone" value="<?php echo htmlspecialchars($new_cfg['company_phone']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"></label>
+                            <label class="block">Company GSTIN<input name="cfg_company_gstin" value="<?php echo htmlspecialchars($new_cfg['company_gstin']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"></label>
+                            <label class="block">Default City<input name="cfg_default_city" value="<?php echo htmlspecialchars($new_cfg['default_city']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"></label>
+                            <label class="block">Default HSN/SAC<input name="cfg_default_hsn" value="<?php echo htmlspecialchars($new_cfg['default_hsn']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"></label>
+                            <label class="block md:col-span-2">Default Description<input name="cfg_default_description" value="<?php echo htmlspecialchars($new_cfg['default_description']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"></label>
+                            <label class="block">Default Payment Mode<input name="cfg_default_payment_mode" value="<?php echo htmlspecialchars($new_cfg['default_payment_mode']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"></label>
+                            <label class="block">CGST Rate (%)<input name="cfg_default_cgst_rate" value="<?php echo htmlspecialchars($new_cfg['default_cgst_rate']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"></label>
+                            <label class="block">SGST Rate (%)<input name="cfg_default_sgst_rate" value="<?php echo htmlspecialchars($new_cfg['default_sgst_rate']); ?>" class="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"></label>
+                            <label class="block md:col-span-2">Company Address<textarea name="cfg_company_address" rows="2" class="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"><?php echo htmlspecialchars($new_cfg['company_address']); ?></textarea></label>
                             <div class="md:col-span-2">
-                                <div class="text-xs text-slate-700 mb-1">Company Bank Details (Multiple Accounts)</div>
+                                <div class="text-xs text-slate-700 mb-1 font-medium">Company Bank Details (Multiple Accounts)</div>
                                 <div class="bank-accounts-editor space-y-2" data-existing='<?php echo htmlspecialchars(json_encode($new_cfg['bank_accounts'] ?? []), ENT_QUOTES, "UTF-8"); ?>'></div>
-                                <button type="button" class="add-bank-account-btn mt-1 px-2 py-1 text-xs bg-slate-100 border border-slate-300 rounded">+ Add Bank Account</button>
+                                <button type="button" class="add-bank-account-btn mt-2 px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition">+ Add Bank Account</button>
                             </div>
                         </div>
-                        <button class="px-3 py-2 bg-[#0a192f] text-white rounded-lg text-sm">Create Template</button>
+                        <button class="px-4 py-2 bg-[#0a192f] hover:bg-[#112240] text-white rounded-lg text-sm font-medium transition">Create Template</button>
                     </form>
-                    <div class="space-y-3 max-h-[420px] overflow-auto">
+                        </div>
+                    </details>
+                    <div class="space-y-4 max-h-[500px] overflow-auto">
                         <?php foreach ($invoice_templates as $tpl): ?>
                             <?php
                                 $cfg = default_invoice_template_config();
@@ -512,7 +716,7 @@ $conn->close();
                                     }
                                 }
                             ?>
-                            <form method="post" action="it_billing.php" class="border border-slate-200 rounded-lg p-3 space-y-2">
+                            <form method="post" action="it_billing.php" class="border border-slate-200 rounded-xl p-4 space-y-3 bg-slate-50/50 hover:bg-white transition">
                                 <input type="hidden" name="template_id" value="<?php echo (int)$tpl['id']; ?>">
                                 <input type="hidden" name="cfg_bank_accounts_json" class="bank-accounts-json" value="">
                                 <div class="flex items-center justify-between gap-2">
@@ -551,6 +755,7 @@ $conn->close();
                 </div>
             </div>
         </div>
+        </div><!-- end max-w-7xl -->
     </main>
     <script>
     (function(){
