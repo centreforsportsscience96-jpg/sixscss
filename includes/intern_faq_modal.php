@@ -47,7 +47,6 @@ if (!isset($intern_faq_data)) {
         'What does the "Hire Plan" pathway mean?' => 'It means the intern is being considered or offered a full-time employment opportunity.',
         'What is the "Further Internship" pathway?' => 'It is an extension of their current program, allowing them to gain more advanced experience.',
         'What does it mean if an intern is put on the "Wait List"?' => 'They have successfully passed the program and are eligible, but will be contacted when a suitable role or advanced internship opens up.',
-        'What happens to interns who pass but are not shortlisted for these specific pathways?' => 'Their internship cycle officially concludes after they receive their certification.',
         'How does the system ensure continuous learning?' => 'It enforces a "Continuous Learning Loop" through constant weekly classes, mentor assignments, practical exposure, and real-time evaluation feedback.',
         'Does the Intern Dashboard facilitate this learning loop?' => 'Yes, by providing continuous access to pre-evaluations, current assessments, and progress reports.',
         'Why is the 6th-day test placed before the final assessment?' => 'It ensures that knowledge retention is tested consistently throughout the learning loop.',
@@ -55,41 +54,85 @@ if (!isset($intern_faq_data)) {
 }
 ?>
 <!-- Floating FAQ button -->
-<button type="button" id="internFaqBtn" class="fixed bottom-6 right-6 z-40 w-14 h-14 rounded-full bg-amber-500 hover:bg-amber-400 text-gray-900 font-bold shadow-lg hover:shadow-xl transition flex items-center justify-center text-lg" title="FAQ">❓</button>
+<button type="button" id="internFaqBtn" class="fixed bottom-6 right-6 z-40 w-14 h-14 rounded-2xl bg-slate-900 border border-slate-800 text-white font-bold shadow-2xl hover:bg-slate-800 transition-all flex items-center justify-center group" title="Open FAQ Hub">
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="text-blue-500 group-hover:scale-110 transition-transform"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+</button>
 
 <!-- FAQ modal -->
 <div id="internFaqModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-hidden="true">
-    <div class="fixed inset-0 bg-black/70 transition-opacity" id="internFaqBackdrop"></div>
+    <div class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm transition-opacity" id="internFaqBackdrop"></div>
     <div class="flex min-h-full items-center justify-center p-4">
-        <div class="relative w-full max-w-3xl max-h-[90vh] flex flex-col bg-gray-800 border border-gray-700 rounded-2xl shadow-xl">
-            <div class="flex items-center justify-between p-4 border-b border-gray-700 shrink-0">
-                <h2 class="text-xl font-bold text-white">Frequently Asked Questions</h2>
-                <button type="button" id="internFaqClose" class="p-2 rounded-lg text-gray-400 hover:text-white hover:bg-gray-700 transition" aria-label="Close">✕</button>
+        <div class="relative w-full max-w-2xl max-h-[85vh] flex flex-col bg-white rounded-[2.5rem] shadow-2xl overflow-hidden border border-slate-200">
+            <!-- Modal Header -->
+            <div class="flex items-center justify-between px-8 py-6 border-b border-slate-100 shrink-0 bg-slate-50/50">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-lg shadow-blue-200">
+                        <i data-lucide="help-circle" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-black text-slate-800 tracking-tight uppercase">FAQ Hub</h2>
+                        <p class="text-[0.65rem] font-bold text-slate-400 tracking-widest uppercase">Answers & Guidance</p>
+                    </div>
+                </div>
+                <button type="button" id="internFaqClose" class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-white transition-all border border-transparent hover:border-slate-200" aria-label="Close">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
             </div>
-            <div class="p-4 overflow-y-auto flex-1 space-y-4">
+            
+            <!-- Modal Body -->
+            <div class="p-6 md:p-8 overflow-y-auto flex-1 space-y-4 custom-scrollbar bg-white">
                 <?php $n = 1; foreach ($intern_faq_data as $q => $a): ?>
-                <div class="bg-gray-700/50 border border-gray-600 rounded-xl p-4">
-                    <p class="text-amber-400 font-semibold text-sm mb-1">Q<?php echo $n; ?></p>
-                    <p class="text-white font-medium mb-2"><?php echo htmlspecialchars($q); ?></p>
-                    <p class="text-slate-500 text-sm"><span class="text-gray-500">Ans:</span> <?php echo nl2br(htmlspecialchars($a)); ?></p>
+                <div class="group p-5 rounded-2xl bg-white border border-slate-100 hover:border-blue-200 transition-all duration-300">
+                    <div class="flex gap-4">
+                        <span class="text-[0.65rem] font-black text-blue-600/40 uppercase tracking-widest pt-1">Q<?php echo $n; ?></span>
+                        <div class="flex-1">
+                            <h4 class="text-sm font-black text-slate-800 leading-snug mb-2 group-hover:text-blue-600 transition-colors"><?php echo htmlspecialchars($q); ?></h4>
+                            <div class="p-4 rounded-xl bg-slate-50 border border-slate-50 text-xs font-bold text-slate-500 leading-relaxed italic">
+                                "<?php echo nl2br(htmlspecialchars($a)); ?>"
+                            </div>
+                        </div>
+                    </div>
                 </div>
                 <?php $n++; endforeach; ?>
+                
+                <div class="pt-6 text-center border-t border-slate-50">
+                    <a href="intern_faq.php" class="inline-flex items-center gap-2 px-6 py-3 bg-slate-900 text-white rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-xl shadow-slate-200 hover:bg-slate-800 transition-all">
+                        Open Full FAQ Page <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                    </a>
+                </div>
             </div>
         </div>
     </div>
 </div>
+
 <script>
 (function() {
+    // Re-initialize icons if they aren't loaded yet
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+    
     var btn = document.getElementById('internFaqBtn');
     var modal = document.getElementById('internFaqModal');
     var backdrop = document.getElementById('internFaqBackdrop');
     var closeBtn = document.getElementById('internFaqClose');
+    
     if (!btn || !modal) return;
-    function openFaq() { modal.classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
-    function closeFaq() { modal.classList.add('hidden'); document.body.style.overflow = ''; }
+    
+    function openFaq() { 
+        modal.classList.remove('hidden'); 
+        document.body.style.overflow = 'hidden';
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+    function closeFaq() { 
+        modal.classList.add('hidden'); 
+        document.body.style.overflow = ''; 
+    }
+    
     btn.addEventListener('click', openFaq);
     if (closeBtn) closeBtn.addEventListener('click', closeFaq);
     if (backdrop) backdrop.addEventListener('click', closeFaq);
-    modal.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeFaq(); });
+    
+    document.addEventListener('keydown', function(e) { 
+        if (e.key === 'Escape' && !modal.classList.contains('hidden')) closeFaq(); 
+    });
 })();
 </script>

@@ -90,8 +90,8 @@ if (($_SESSION['intern_attendance_visited_date'] ?? '') !== $today) {
                 <ul class="space-y-3 list-disc list-inside pl-2">
                     <li>Interns must maintain personal and workplace hygiene at all times.</li>
                     <li>Replace all equipment (mats, bands, weights, electrodes etc.) to their designated place after every use.</li>
-                    <li><strong class="text-white">Report on time as per the assigned schedule.</strong> Maximum reporting time: 9:30 am. Late arrivals beyond 10 minutes require prior intimation; otherwise 1 day of extension.</li>
-                    <li>Students are eligible to take <strong class="text-white">1 Sick Leave and 1 Casual Leave</strong> in the period of internship. Extension will be at the end of their internship only if more than 2 days of leave.</li>
+                    <li><strong class="text-slate-900">Report on time as per the assigned schedule.</strong> Maximum reporting time: 9:30 am. Late arrivals beyond 10 minutes require prior intimation; otherwise 1 day of extension.</li>
+                    <li>Students are eligible to take <strong class="text-slate-900">1 Sick Leave and 1 Casual Leave</strong> in the period of internship. Extension will be at the end of their internship only if more than 2 days of leave.</li>
                     <li>Attendance will be recorded daily and considered for completion certificate eligibility.</li>
                     <li>Maintain professional behavior with clients, staff, and athletes.</li>
                     <li>Use polite language and maintain confidentiality of patient information.</li>
@@ -110,15 +110,15 @@ if (($_SESSION['intern_attendance_visited_date'] ?? '') !== $today) {
                     <li>Never operate electrical or mechanical equipment without prior instruction.</li>
                     <li>Maintain daily patient records in prescribed formats.</li>
                     <li>Submit reports or assignments by the given deadlines.</li>
-                    <li><strong class="text-amber-400">Any violation of rules, misconduct, or negligence may lead to termination of internship.</strong></li>
+                    <li><strong class="text-red-600">Any violation of rules, misconduct, or negligence may lead to termination of internship.</strong></li>
                     <li>Certificate completion: 3 months.</li>
-                    <li><strong class="text-white">No photos &amp; videos of patients</strong> to be taken without written consent from Centre &amp; Athlete.</li>
+                    <li><strong class="text-slate-900">No photos &amp; videos of patients</strong> to be taken without written consent from Centre &amp; Athlete.</li>
                 </ul>
 
                 <div class="pt-6 mt-6 border-t border-white/50">
                     <p class="text-slate-500 font-semibold mb-2">Any information regarding internship, contact:</p>
-                    <p class="text-yellow-400 font-medium">Dr. Gayatri / Dr. Pravallika</p>
-                    <p class="text-white mt-1">+91 9730324664 / 7286906307</p>
+                    <p class="text-blue-600 font-medium">Dr. Gayatri / Dr. Pravallika</p>
+                    <p class="text-slate-700 mt-1">+91 9730324664 / 7286906307</p>
                 </div>
             </div>
         </div>
@@ -153,4 +153,3 @@ if (($_SESSION['intern_attendance_visited_date'] ?? '') !== $today) {
     </script>
 </body>
 </html>
-

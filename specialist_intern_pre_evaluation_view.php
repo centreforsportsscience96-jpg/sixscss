@@ -109,8 +109,12 @@ $nav_active = 'interns';
         </header>
 
         <div class="flex-1 overflow-y-auto overflow-x-hidden p-6 md:p-8 max-w-3xl min-w-0">
-            <div class="mb-6 p-4 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-xl">
-                <p class="text-xl font-bold text-yellow-400">Marks: <?php echo (int)$submission['total_marks']; ?> / 20</p>
+            <div class="mb-6 p-6 bg-slate-800 border border-slate-700 rounded-2xl shadow-xl">
+                <p class="text-xs font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Evaluation Marks</p>
+                <div class="flex items-center gap-3">
+                    <span class="text-4xl font-black text-emerald-400"><?php echo (int)$submission['total_marks']; ?></span>
+                    <span class="text-xl font-bold text-slate-500">/ 20</span>
+                </div>
             </div>
             <div class="space-y-6">
                 <?php foreach ($sections as $sec): ?>
