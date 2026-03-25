@@ -14,6 +14,11 @@ if (!isset($_SESSION['is_logged_in'])) {
 $role = trim((string)($_SESSION['role'] ?? ''));
 /** Lowercase role for tolerant matching (sidebar/UI may differ from DB casing). */
 $roleNorm = strtolower($role);
+$allowed_role_norms = ['super admin', 'admin', 'frontdesk', 'it support', 'specialist', 'department head'];
+if (!in_array($roleNorm, $allowed_role_norms, true)) {
+    echo json_encode([]);
+    exit;
+}
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $view = trim($_GET['view'] ?? 'master');
 $filter_staff_id = isset($_GET['staff_id']) ? (int)$_GET['staff_id'] : null;

@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 require_once __DIR__ . '/includes/session_init.php';
 
 $session_role = $_SESSION['role'] ?? '';
@@ -233,13 +233,17 @@ if ($profile_data) {
                     </path>
                 </svg>
             </button>
-            <div class="flex items-center justify-between flex-1">
+            <div class="flex items-center justify-between flex-1 gap-3">
                 <div>
                     <h1 class="text-2xl font-bold text-[#0a192f]">
                         <?php echo $page === 'profile' ? 'My Profile' : ($page === 'appointments' ? 'Appointments' : ($page === 'scheduler' ? 'Scheduler' : 'Reports')); ?>
                     </h1>
                     <p class="text-slate-500 text-sm mt-1"><?php echo htmlspecialchars($display_name); ?></p>
                 </div>
+                <a href="athlete_dashboard.php?page=scheduler"
+                    class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#005af5]/20 bg-white text-[#005af5] hover:bg-[#005af5] hover:text-white text-sm font-semibold transition">
+                    🗓️ Scheduler
+                </a>
             </div>
         </header>
 

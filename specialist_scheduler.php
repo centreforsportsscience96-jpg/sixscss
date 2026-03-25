@@ -27,6 +27,22 @@ if ($user_id > 0) {
                 if ($row['name'] === 'internship_coordinator') $has_internship_coordinator_permission = true;
             }
         }
+        
+        $is_hod = false;
+        $hod_department_name = '';
+        $stmt = $conn->prepare("SELECT u.is_hod, d.name AS dept_name FROM users u LEFT JOIN departments d ON u.department_id = d.id WHERE u.id = ?");
+        if ($stmt) {
+            $stmt->bind_param("i", $user_id);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            if ($res && $row = $res->fetch_assoc()) {
+                $is_hod = !empty($row['is_hod']);
+                if ($is_hod && !empty($row['dept_name'])) {
+                    $hod_department_name = $row['dept_name'];
+                }
+            }
+            $stmt->close();
+        }
         $conn->close();
     }
 }
@@ -69,17 +85,27 @@ if ($user_id > 0) {
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
         <!-- Header -->
-        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
+        <header class="bg-transparent z-10 relative p-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
             <div class="flex items-center">
                 <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
                 </button>
                 <div>
                     <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">My Schedule</h1>
-                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Clinic blocks &amp; availability</p>
+                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">
+                        Clinic blocks &amp; availability <?php if ($is_hod): ?> <span class="text-blue-600 ml-1 font-black">(<?php echo htmlspecialchars($hod_department_name); ?> HOD)</span><?php endif; ?>
+                    </p>
                 </div>
             </div>
-            <a href="specialist_dashboard.php" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">&#8592; Workspace</a>
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full sm:w-auto">
+                <?php if ($is_hod): ?>
+                <div class="relative w-full sm:w-64">
+                    <input type="text" id="patientFilter" placeholder="Filter by athlete name..." class="pl-9 pr-4 py-2 w-full rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:border-blue-500 bg-white shadow-sm" autocomplete="off">
+                    <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                </div>
+                <?php endif; ?>
+                <a href="specialist_dashboard.php" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center justify-center gap-2 flex-shrink-0">&#8592; Workspace</a>
+            </div>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
@@ -174,6 +200,8 @@ if ($user_id > 0) {
             });
 
             var calendarEl = document.getElementById('calendar');
+            var allEventsCache = null;
+            
             var calendar = new FullCalendar.Calendar(calendarEl, {
                 initialView: 'timeGridWeek',
                 headerToolbar: {
@@ -187,7 +215,29 @@ if ($user_id > 0) {
                 nowIndicator: true,
                 height: 'auto',
                 contentHeight: 680,
-                events: 'fetch_events_specialist.php',
+                events: function(info, successCallback, failureCallback) {
+                    function applyFilter(data) {
+                        var patientFilter = document.getElementById('patientFilter') ? document.getElementById('patientFilter').value.toLowerCase().trim() : '';
+                        if (!patientFilter) return data;
+                        return data.filter(function(e) {
+                            return e.title && e.title.toLowerCase().includes(patientFilter);
+                        });
+                    }
+                    if (allEventsCache !== null) {
+                        successCallback(applyFilter(allEventsCache));
+                    } else {
+                        fetch('fetch_events_specialist.php')
+                            .then(function(r) { return r.json(); })
+                            .then(function(data) {
+                                allEventsCache = data;
+                                successCallback(applyFilter(data));
+                            })
+                            .catch(function(e) {
+                                console.error('Error fetching events', e);
+                                failureCallback(e);
+                            });
+                    }
+                },
                 eventClick: function(info) {
                     info.jsEvent.preventDefault();
                     var ep = info.event.extendedProps || {};
@@ -230,6 +280,13 @@ if ($user_id > 0) {
             });
             calendar.render();
             window.calendarRef = calendar;
+            
+            var pcFilter = document.getElementById('patientFilter');
+            if (pcFilter) {
+                pcFilter.addEventListener('input', function() {
+                    calendar.refetchEvents();
+                });
+            }
         });
     </script>
 

@@ -68,33 +68,41 @@ if ($staff_id === null) {
     exit;
 }
 
-// Ensure counselling_status column exists
+// Ensure counselling_status + counselling_completed columns exist
 $cr2 = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_status'");
 if (!$cr2 || $cr2->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN counselling_status VARCHAR(32) NULL DEFAULT NULL");
 }
+$cr3 = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_completed'");
+if (!$cr3 || $cr3->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN counselling_completed TINYINT(1) NOT NULL DEFAULT 0");
+}
 
 // Only the assigned counsellor can mark as completed
-$check = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND counsellor_staff_id = ?");
+$check = $conn->prepare("SELECT id, counselling_status, counselling_completed FROM registrations WHERE id = ? AND counsellor_staff_id = ?");
 $check->bind_param("ii", $registration_id, $staff_id);
 $check->execute();
 $res = $check->get_result();
-if (!$res || $res->num_rows === 0) {
-    $check->close();
+$row = $res ? $res->fetch_assoc() : null;
+$check->close();
+if (!$row) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'You are not the assigned counsellor for this registration.']);
     exit;
 }
-$check->close();
 
-$stmt = $conn->prepare("UPDATE registrations SET counselling_status = 'completed' WHERE id = ? AND counsellor_staff_id = ?");
+$stmt = $conn->prepare("UPDATE registrations SET counselling_status = 'completed', counselling_completed = 1 WHERE id = ? AND counsellor_staff_id = ?");
 $stmt->bind_param("ii", $registration_id, $staff_id);
-$done = $stmt->execute() && $stmt->affected_rows > 0;
+$stmt->execute();
+$affected = $stmt->affected_rows;
 $stmt->close();
-$conn->close();
 
-if (!$done) {
+// Idempotent: if already completed, still succeed
+$already = (strtolower(trim((string)($row['counselling_status'] ?? ''))) === 'completed') || !empty($row['counselling_completed']);
+if ($affected <= 0 && !$already) {
+    $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Update failed']);
     exit;
 }
+$conn->close();
 echo json_encode(['ok' => true, 'message' => 'Session marked as Completed. Front Desk will see the status and can process payment.']);

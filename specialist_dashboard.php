@@ -638,21 +638,26 @@ $conn->close();
                                 if (!empty($counsellor_list)) {
                                     foreach ($counsellor_list as $row) {
                                         $cat = ucwords(str_replace('_', ' ', trim($row['category'] ?? '')));
-                                        $c_status = $row['counselling_status'] ?? '';
-                                        $is_done = ($c_status === 'completed');
+                                        $c_status = strtolower(trim((string)($row['counselling_status'] ?? '')));
+                                        $cc_flag = !empty($row['counselling_completed']);
+                                        $is_done = ($c_status === 'completed') || $cc_flag;
                                         echo "<tr class='hover:bg-white/80 transition counsellor-row'>";
                                         echo "<td class='p-4 font-medium text-[#0a192f] counsellor-name'>" . htmlspecialchars($row['full_name']) . "</td>";
                                         echo "<td class='p-4 text-slate-500 counsellor-category'>" . htmlspecialchars($cat) . "</td>";
                                         echo "<td class='p-4 text-slate-500 counsellor-contact'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
                                         echo "<td class='p-4'>";
                                         if ($is_done) {
-                                            echo "<span class='text-green-400 font-medium counsellor-status'>Completed</span>";
+                                            echo "<span class='text-green-600 font-semibold counsellor-status'>Completed</span>";
                                         } else {
                                             echo "<span class='text-[#005af5] counsellor-status'>Pending</span>";
                                         }
                                         echo "</td>";
                                         echo "<td class='p-4 text-right'>";
-                                        echo "<a href='view_profile.php?id=" . (int)$row['id'] . "' class='inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition'>View Profile &amp; Counsel</a>";
+                                        if ($is_done) {
+                                            echo "<a href='counselling_notes_view.php?registration_id=" . (int)$row['id'] . "' class='inline-block bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded border border-emerald-600 text-xs font-semibold transition'>Counselling notes</a>";
+                                        } else {
+                                            echo "<a href='view_profile.php?id=" . (int)$row['id'] . "' class='inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition'>View Profile &amp; Counsel</a>";
+                                        }
                                         echo "</td></tr>";
                                     }
                                 } else {

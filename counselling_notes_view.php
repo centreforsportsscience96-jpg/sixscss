@@ -58,7 +58,16 @@ if ($conn->connect_error) {
 
 function esc($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 function nl2($s) { return nl2br(esc($s)); }
-$back_url = isset($_SERVER['HTTP_REFERER']) && strpos($_SERVER['HTTP_REFERER'], 'central_scheduler') !== false ? 'central_scheduler.php' : (in_array($_SESSION['role'] ?? '', ['Admin', 'Super Admin', 'IT Support', 'Frontdesk'], true) ? 'admin_dashboard.php' : 'central_scheduler.php');
+$role_sess = $_SESSION['role'] ?? '';
+if ($role_sess === 'Specialist' || $role_sess === 'Department Head') {
+    $back_url = 'specialist_dashboard.php#counsellor';
+} elseif (isset($_SERVER['HTTP_REFERER']) && strpos($_SERVER['HTTP_REFERER'], 'central_scheduler') !== false) {
+    $back_url = 'central_scheduler.php';
+} elseif (in_array($role_sess, ['Admin', 'Super Admin', 'IT Support', 'Frontdesk'], true)) {
+    $back_url = 'admin_dashboard.php';
+} else {
+    $back_url = 'central_scheduler.php';
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">

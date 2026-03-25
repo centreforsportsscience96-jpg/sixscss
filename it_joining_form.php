@@ -32,6 +32,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS joining_form_submissions (
   gender VARCHAR(20) NULL,
   contact_number VARCHAR(50) NULL,
   email VARCHAR(255) NULL,
+  blood_group VARCHAR(20) NULL,
   permanent_address_line1 VARCHAR(500) NULL,
   permanent_address_line2 VARCHAR(500) NULL,
   permanent_postal_code VARCHAR(20) NULL,
@@ -61,6 +62,10 @@ $obcol = $conn->query("SHOW COLUMNS FROM joining_form_submissions LIKE 'onboarde
 if ($obcol && $obcol->num_rows === 0) {
     $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN onboarded_at DATETIME NULL DEFAULT NULL");
     $conn->query("UPDATE joining_form_submissions SET onboarded_at = COALESCE(created_at, NOW()) WHERE onboarded_at IS NULL");
+}
+$bgcol = $conn->query("SHOW COLUMNS FROM joining_form_submissions LIKE 'blood_group'");
+if ($bgcol && $bgcol->num_rows === 0) {
+    $conn->query("ALTER TABLE joining_form_submissions ADD COLUMN blood_group VARCHAR(20) NULL DEFAULT NULL AFTER email");
 }
 
 $conn->query("CREATE TABLE IF NOT EXISTS registration_form_registry (
@@ -167,6 +172,7 @@ if ($sr && $sr->num_rows > 0) {
 }
 
 $submissions_list = $conn->query("SELECT id, full_name, joining_date, position_job_title, department, created_at, onboarded_at FROM joining_form_submissions ORDER BY created_at DESC");
+$submission_count = ($submissions_list && $submissions_list->num_rows > 0) ? (int) $submissions_list->num_rows : 0;
 $registration_forms_list = $conn->query("SELECT id, name, description, is_active, updated_at FROM registration_form_registry ORDER BY name ASC");
 ?>
 <!DOCTYPE html>
@@ -338,8 +344,18 @@ $registration_forms_list = $conn->query("SELECT id, name, description, is_active
                 <!-- Submissions Table (Right) -->
                 <div class="lg:col-span-8 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in" style="animation-delay: 0.2s">
                     <div class="p-8 border-b border-slate-100">
-                        <h2 class="text-lg font-black text-[#0a192f]">Registry Submissions</h2>
-                        <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">Full-service lifecycle logs • Managed entries</p>
+                        <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                            <div>
+                                <h2 class="text-lg font-black text-[#0a192f]">Registry Submissions</h2>
+                                <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">Full-service lifecycle logs • Managed entries</p>
+                            </div>
+                            <?php if ($submission_count > 0): ?>
+                                <label class="w-full sm:max-w-xs shrink-0">
+                                    <span class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Search</span>
+                                    <input type="search" id="registry-submissions-search" autocomplete="off" placeholder="Name, role, department…" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-bold text-[#0a192f] placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 outline-none bg-white">
+                                </label>
+                            <?php endif; ?>
+                        </div>
                     </div>
 
                     <div class="overflow-x-auto">
@@ -355,7 +371,7 @@ $registration_forms_list = $conn->query("SELECT id, name, description, is_active
                             <tbody class="divide-y divide-slate-100">
                                 <?php if ($submissions_list && $submissions_list->num_rows > 0): ?>
                                     <?php while ($row = $submissions_list->fetch_assoc()): ?>
-                                        <tr class="hover:bg-slate-50/50 transition-colors">
+                                        <tr class="submission-registry-row hover:bg-slate-50/50 transition-colors">
                                             <td class="p-5">
                                                 <div class="flex flex-col">
                                                     <span class="text-sm font-black text-[#0a192f]"><?php echo htmlspecialchars($row['full_name']); ?></span>
@@ -389,6 +405,9 @@ $registration_forms_list = $conn->query("SELECT id, name, description, is_active
                                             </td>
                                         </tr>
                                     <?php endwhile; ?>
+                                    <tr id="registry-submissions-no-match" class="hidden">
+                                        <td colspan="4" class="p-10 text-center text-sm font-bold text-slate-400">No submissions match your search.</td>
+                                    </tr>
                                 <?php else: ?>
                                     <tr>
                                         <td colspan="4" class="p-20 text-center">
@@ -514,6 +533,27 @@ $registration_forms_list = $conn->query("SELECT id, name, description, is_active
                     errEl.classList.remove('hidden');
                 });
         });
+    })();
+
+    (function () {
+        var input = document.getElementById('registry-submissions-search');
+        if (!input) return;
+        var rows = document.querySelectorAll('tr.submission-registry-row');
+        var noMatch = document.getElementById('registry-submissions-no-match');
+        function filterRegistry() {
+            var q = (input.value || '').toLowerCase().trim();
+            var visible = 0;
+            rows.forEach(function (tr) {
+                var text = (tr.textContent || '').toLowerCase();
+                var show = !q || text.indexOf(q) !== -1;
+                tr.classList.toggle('hidden', !show);
+                if (show) visible++;
+            });
+            if (noMatch) {
+                noMatch.classList.toggle('hidden', !(visible === 0 && q !== ''));
+            }
+        }
+        input.addEventListener('input', filterRegistry);
     })();
     </script>
 </body>

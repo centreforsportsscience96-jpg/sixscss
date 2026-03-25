@@ -27,6 +27,22 @@ $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 
+/**
+ * Must match billing.php: "Completed" only when amount_paid parses to a number > 0.
+ * A non-empty string like "0" or a value MySQL casts to 0 still counts as pending on Billing.
+ */
+function registration_payment_completed_for_billing($amount_paid) {
+    $s = trim((string) ($amount_paid ?? ''));
+    if ($s === '') {
+        return false;
+    }
+    $normalized = str_replace(',', '', $s);
+    if ($normalized === '' || !is_numeric($normalized)) {
+        return false;
+    }
+    return (float) $normalized > 0;
+}
+
 // Ensure counselling_status column exists for Front Desk flow
 $cr_cs = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_status'");
 if (!$cr_cs || $cr_cs->num_rows === 0) {
@@ -288,9 +304,9 @@ $counsellor_staff_list = $conn->query("
                                     
                                     // Row actions based on status
                                     if (!empty($row['counselling_completed'])) {
-                                        $has_payment = isset($row['amount_paid']) && trim((string)($row['amount_paid'] ?? '')) !== '';
+                                        $has_payment = registration_payment_completed_for_billing($row['amount_paid'] ?? null);
                                         if (!$has_payment) {
-                                            echo "<button type='button' onclick='openPaymentModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition shadow font-medium mr-2'>Proceed to pay</button>";
+                                            echo "<a href='billing.php?pay=" . (int)$row['id'] . "' class='inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition shadow font-medium mr-2'>Proceed to pay</a>";
                                         } else {
                                             echo "<span class='inline-block bg-slate-100 text-slate-500 focus:outline-none px-3 py-2 rounded border border-slate-200 text-xs shadow-sm font-medium mr-2'>Payment completed</span>";
                                         }
@@ -406,27 +422,6 @@ $counsellor_staff_list = $conn->query("
                     <div class="p-6 border-t border-white/50 flex justify-end gap-2">
                         <button type="button" onclick="closeCounsellorModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
                         <button type="button" id="assignCounsellorBtn" onclick="assignCounsellor()" class="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 transition disabled:opacity-50 disabled:cursor-not-allowed" disabled>Assign</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div id="paymentModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
-            <div class="flex min-h-full items-center justify-center p-4">
-                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closePaymentModal()"></div>
-                <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-md">
-                    <div class="p-6 border-b border-white/50">
-                        <h3 class="text-xl font-bold">Complete payment</h3>
-                        <p id="paymentModalRegName" class="text-slate-500 text-sm mt-1"></p>
-                    </div>
-                    <div class="p-6">
-                        <label class="block text-sm font-medium text-slate-500 mb-2">Amount</label>
-                        <input type="text" id="paymentAmount" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm placeholder-slate-400 focus:border-green-500 outline-none" placeholder="e.g. 500" inputmode="decimal">
-                        <p class="text-slate-500 text-xs mt-2">Enter amount and click Complete.</p>
-                    </div>
-                    <div class="p-6 border-t border-white/50 flex justify-end gap-2">
-                        <button type="button" onclick="closePaymentModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
-                        <button type="button" id="completePaymentBtn" onclick="submitPayment()" class="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-500 transition">Complete</button>
                     </div>
                 </div>
             </div>
@@ -849,46 +844,6 @@ $counsellor_staff_list = $conn->query("
                 if (data.ok) {
                     alert(data.message || 'Assigned.');
                     closeCounsellorModal();
-                    window.location.reload();
-                } else {
-                    alert(data.message || 'Failed.');
-                }
-            })
-            .catch(function() { alert('Request failed.'); });
-    }
-
-    // Payment Processing
-    var paymentRegId = 0;
-    function openPaymentModal(regId, regName) {
-        paymentRegId = regId;
-        document.getElementById('paymentModalRegName').textContent = regName || ('Registration #' + regId);
-        document.getElementById('paymentAmount').value = '';
-        document.getElementById('paymentModal').classList.remove('hidden');
-    }
-    
-    function closePaymentModal() {
-        document.getElementById('paymentModal').classList.add('hidden');
-    }
-
-    function submitPayment() {
-        var amount = (document.getElementById('paymentAmount').value || '').trim();
-        if (!amount || paymentRegId <= 0) {
-            alert('Please enter amount.');
-            return;
-        }
-        if (!/^\d+(\.\d{1,2})?$/.test(amount)) {
-            alert('Enter a valid amount (e.g. 500 or 500.00).');
-            return;
-        }
-        var fd = new FormData();
-        fd.append('registration_id', paymentRegId);
-        fd.append('amount', amount);
-        fetch('complete_payment.php', { method: 'POST', body: fd })
-            .then(function(r) { return r.json(); })
-            .then(function(data) {
-                if (data.ok) {
-                    alert(data.message || 'Payment completed.');
-                    closePaymentModal();
                     window.location.reload();
                 } else {
                     alert(data.message || 'Failed.');
