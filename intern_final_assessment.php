@@ -23,6 +23,22 @@ if ($conn->connect_error) {
     die("Database Connection Failed.");
 }
 
+/**
+ * MySQL DATETIME (no timezone info) is usually stored in server/DB timezone.
+ * In this project it appears to be UTC while PHP `strtotime()` interprets as local,
+ * which makes the timer start counting down from an extra timezone offset.
+ * We parse as UTC explicitly to keep countdown accurate.
+ */
+function css_parse_mysql_datetime_utc_timestamp($dt_str) {
+    $s = trim((string)($dt_str ?? ''));
+    if ($s === '') return null;
+    // Normalize to "Y-m-d H:i:s" (strip fractions/timezone suffix if any).
+    $s = substr($s, 0, 19);
+    $dt = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $s, new DateTimeZone('UTC'));
+    if (!$dt) return null;
+    return (int)$dt->getTimestamp();
+}
+
 $conn->query("CREATE TABLE IF NOT EXISTS intern_final_assessment (
     id INT AUTO_INCREMENT PRIMARY KEY,
     registration_id INT NOT NULL UNIQUE,
@@ -114,7 +130,8 @@ if ($sel) {
 
 // Auto-submit on page load if timer expired and not submitted.
 if ($attempt && !empty($attempt['started_at']) && empty($attempt['submitted_at'])) {
-    $started_ts = strtotime((string)$attempt['started_at']);
+    $started_ts = css_parse_mysql_datetime_utc_timestamp($attempt['started_at']);
+    if ($started_ts === null) $started_ts = strtotime((string)$attempt['started_at']);
     if ($started_ts !== false && ($now_ts - $started_ts) >= $duration_seconds) {
         $saved = json_decode((string)($attempt['answers_json'] ?? '{}'), true);
         if (!is_array($saved)) $saved = [];
@@ -171,7 +188,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $started_ts = $now_ts;
         } else {
-            $started_ts = !empty($attempt['started_at']) ? strtotime((string)$attempt['started_at']) : $now_ts;
+            $started_ts = css_parse_mysql_datetime_utc_timestamp($attempt['started_at'] ?? null);
+            if ($started_ts === null) {
+                $started_ts = !empty($attempt['started_at']) ? strtotime((string)$attempt['started_at']) : $now_ts;
+            }
             $upd = $conn->prepare("UPDATE intern_final_assessment SET answers_json = ? WHERE registration_id = ?");
             if ($upd) {
                 $json = json_encode($answers);
@@ -208,7 +228,11 @@ $conn->close();
 
 $submitted = ($attempt && !empty($attempt['submitted_at']));
 $started = ($attempt && !empty($attempt['started_at']) && !$submitted);
-$started_ts = $started ? strtotime((string)$attempt['started_at']) : null;
+$started_ts = null;
+if ($started) {
+    $started_ts = css_parse_mysql_datetime_utc_timestamp($attempt['started_at']);
+    if ($started_ts === null) $started_ts = strtotime((string)$attempt['started_at']);
+}
 $remaining = $started && $started_ts ? max(0, $duration_seconds - ($now_ts - $started_ts)) : 0;
 $saved_answers = $attempt ? json_decode((string)($attempt['answers_json'] ?? '{}'), true) : [];
 if (!is_array($saved_answers)) $saved_answers = [];

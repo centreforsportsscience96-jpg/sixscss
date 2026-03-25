@@ -69,7 +69,7 @@ function it_nav_tab($label, $tab_id, $is_active, $icon = '') {
         <?php it_nav_link('Scheduler', 'central_scheduler.php', $it_nav_active === 'calendar', '📅'); ?>
 
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mt-6 mb-2">Registries</p>
-        <?php it_nav_link('Athlete / Visitors', 'it_athlete_visitors.php', $it_nav_active === 'athlete_visitors', '🏃'); ?>
+        <?php it_nav_link('Onboard', 'it_athlete_visitors.php', $it_nav_active === 'athlete_visitors', '🏃'); ?>
         <?php it_nav_link('Interns', 'it_interns.php', $it_nav_active === 'interns', '🎓'); ?>
         <?php it_nav_link('Dynamic Ingestion', 'dynamic_data_ingestion.php', $it_nav_active === 'dynamic_ingestion', '📊'); ?>
         <?php it_nav_link('Forms', 'it_joining_form.php', $it_nav_active === 'joining_form', '📋'); ?>

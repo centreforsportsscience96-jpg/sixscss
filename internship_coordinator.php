@@ -61,6 +61,93 @@ if ($res && $res->num_rows > 0) {
     }
 }
 
+// Split interns into active vs past (certificate issued)
+$interns_past = array_values(array_filter($interns, function ($i) {
+    return ((int)($i['certificate_issued'] ?? 0)) === 1;
+}));
+$interns_active = array_values(array_filter($interns, function ($i) {
+    return ((int)($i['certificate_issued'] ?? 0)) === 0;
+}));
+$interns = $interns_active;
+
+// For the All Interns view: show final assessment score + completed weekly assessments.
+$final_assessments = [];
+$has_final_assessment = $conn->query("SHOW TABLES LIKE 'intern_final_assessment'")->num_rows > 0;
+if ($has_final_assessment && !empty($interns)) {
+    $ids = array_map(function ($i) { return (int)$i['id']; }, $interns);
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = $conn->prepare("SELECT registration_id, score, total_questions, submitted_at FROM intern_final_assessment WHERE registration_id IN ($placeholders)");
+    if ($stmt) {
+        $stmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $rid = (int)$row['registration_id'];
+            $final_assessments[$rid] = [
+                'submitted' => !empty($row['submitted_at']),
+                'score' => $row['score'] !== null ? (int)$row['score'] : null,
+                'total' => $row['total_questions'] !== null ? (int)$row['total_questions'] : 20,
+            ];
+        }
+        $stmt->close();
+    }
+}
+
+foreach ($interns as &$i) {
+    $rid = (int)($i['id'] ?? 0);
+    $fa = $final_assessments[$rid] ?? null;
+    $i['final_score'] = ($fa && !empty($fa['submitted'])) ? ($fa['score'] ?? null) : null;
+    $i['final_total_questions'] = $fa ? (int)($fa['total'] ?? 20) : 20;
+}
+unset($i);
+
+$weekly_completion = []; // [registration_id][week_num] => true
+if (!empty($interns)) {
+    $ids = array_map(function ($i) { return (int)$i['id']; }, $interns);
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+
+    $weekly_eval_tables = [
+        'specialist_sports_science_weekly_eval',
+        'specialist_sports_physio_weekly_eval',
+        'specialist_clinical_physio_weekly_eval',
+        'specialist_snc_weekly_eval',
+    ];
+    $week_in_list = "'1','2','3','4','Week 1','Week 2','Week 3','Week 4'";
+
+    foreach ($weekly_eval_tables as $tbl) {
+        $tbl_safe = $conn->real_escape_string($tbl);
+        $exists = $conn->query("SHOW TABLES LIKE '{$tbl_safe}'");
+        if (!$exists || $exists->num_rows === 0) continue;
+
+        $sqlw = "SELECT registration_id, week_number
+                 FROM `{$tbl_safe}`
+                 WHERE registration_id IN ($placeholders)
+                   AND final_score IS NOT NULL
+                   AND week_number IN ($week_in_list)
+                 GROUP BY registration_id, week_number";
+        $stmt = $conn->prepare($sqlw);
+        if (!$stmt) continue;
+        $stmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $rid = (int)$row['registration_id'];
+            $wn = trim((string)($row['week_number'] ?? ''));
+            $weekNum = 0;
+            if ($wn !== '' && ctype_digit($wn)) {
+                $weekNum = (int)$wn;
+            } else if (preg_match('/(\\d+)/', $wn, $m)) {
+                $weekNum = (int)$m[1];
+            }
+            if ($weekNum >= 1 && $weekNum <= 4) {
+                if (!isset($weekly_completion[$rid])) $weekly_completion[$rid] = [];
+                $weekly_completion[$rid][$weekNum] = true;
+            }
+        }
+        $stmt->close();
+    }
+}
+
 // Attendance (Days Present) from Intern's My Attendance page (intern_self_attendance: one row per day)
 $attendance_counts = [];
 if ($has_self_attendance && !empty($interns)) {
@@ -126,7 +213,8 @@ if ($mar && $mar->num_rows > 0) {
     }
 }
 
-$coord_view = isset($_GET['view']) && $_GET['view'] === 'mentor' ? 'mentor' : 'interns';
+$view = $_GET['view'] ?? '';
+$coord_view = $view === 'mentor' ? 'mentor' : ($view === 'past' ? 'past' : 'interns');
 $dashboard_url = ($role === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashboard.php';
 $conn->close();
 ?>
@@ -176,6 +264,7 @@ $conn->close();
         <nav class="p-4 space-y-2 flex-1 overflow-y-auto w-full">
             <a href="internship_coordinator.php" class="block px-4 py-3 rounded-lg text-sm transition <?php echo $coord_view === 'interns' ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm' : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50'; ?>">🎓 Internship Coordinator</a>
             <a href="internship_coordinator.php?view=mentor" class="block px-4 py-3 rounded-lg text-sm transition <?php echo $coord_view === 'mentor' ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm' : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50'; ?>">👥 Mentor Management</a>
+            <a href="internship_coordinator.php?view=past" class="block px-4 py-3 rounded-lg text-sm transition <?php echo $coord_view === 'past' ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm' : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50'; ?>">📜 Past Interns</a>
             <a href="batch_link.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">🔗 Batch Link</a>
             <a href="internship_assessments.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">📝 Assessments</a>
             <a href="manage_holidays.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">📅 Manage Holidays</a>
@@ -202,6 +291,7 @@ $conn->close();
         </header>
         <div class="px-6 pt-6 flex gap-2 border-b border-slate-200 bg-white/80 backdrop-blur-md">
             <a href="internship_coordinator.php" class="px-5 py-3 rounded-t-xl font-semibold text-sm transition <?php echo $coord_view === 'interns' ? 'bg-white border text-amber-600 border-x-slate-200 border-t-slate-200 border-b-transparent relative top-[1px]' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'; ?>">All Interns</a>
+            <a href="internship_coordinator.php?view=past" class="px-5 py-3 rounded-t-xl font-semibold text-sm transition <?php echo $coord_view === 'past' ? 'bg-white border text-amber-600 border-x-slate-200 border-t-slate-200 border-b-transparent relative top-[1px]' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'; ?>">Past Interns</a>
             <a href="internship_coordinator.php?view=mentor" class="px-5 py-3 rounded-t-xl font-semibold text-sm transition <?php echo $coord_view === 'mentor' ? 'bg-white border text-amber-600 border-x-slate-200 border-t-slate-200 border-b-transparent relative top-[1px]' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'; ?>">Mentor Management</a>
         </div>
         <div class="flex-1 overflow-auto p-6 bg-slate-50/50">
@@ -346,6 +436,81 @@ $conn->close();
                 });
             })();
             </script>
+            <?php elseif ($coord_view === 'past'): ?>
+            <div class="bg-white border border-slate-200 shadow-sm rounded-2xl overflow-hidden">
+                <div class="p-5 border-b border-slate-100 bg-slate-50/50">
+                    <h2 class="text-lg font-bold text-slate-800">Past Interns</h2>
+                    <p class="text-slate-500 text-sm mt-1">Interns whose internship certificates have already been issued.</p>
+                    <div class="mt-4 relative max-w-sm">
+                        <label class="sr-only" for="coordPastSearch">Search past interns</label>
+                        <span class="absolute inset-y-0 left-3 flex items-center text-slate-400">🔍</span>
+                        <input type="text" id="coordPastSearch" placeholder="Search by name, email, phone, or college..." class="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 text-slate-800 rounded-lg text-sm focus:border-amber-500 focus:ring-1 focus:ring-amber-500 outline-none transition-shadow shadow-sm">
+                    </div>
+                </div>
+                <div class="overflow-x-auto max-h-[calc(100vh-20rem)] overflow-y-auto w-full custom-scrollbar block">
+                    <table class="w-full text-left text-sm whitespace-nowrap">
+                        <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 sticky top-0 z-10 shadow-sm">
+                            <tr>
+                                <th class="p-4">Sl.no</th>
+                                <th class="p-4">Intern Name &amp; Contact</th>
+                                <th class="p-4">Batch</th>
+                                <th class="p-4">Certificate</th>
+                                <th class="p-4 text-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <?php foreach ($interns_past as $idx => $i):
+                                $sl = $idx + 1;
+                                $rid = (int)($i['id'] ?? 0);
+                                $batch_code = trim($i['batch_code'] ?? '');
+                                $batch_number = trim($i['batch_number'] ?? '');
+                                $college = $i['college'] ?? '';
+                                $searchText = strtolower(($i['full_name'] ?? '') . ' ' . ($i['email'] ?? '') . ' ' . ($i['phone'] ?? '') . ' ' . ($college ?? '') . ' ' . ($batch_code ?? ''));
+                            ?>
+                            <tr class="hover:bg-slate-50 transition-colors coord-past-intern-row" data-search="<?php echo htmlspecialchars($searchText, ENT_QUOTES); ?>">
+                                <td class="p-4 text-slate-500 font-medium"><?php echo $sl; ?></td>
+                                <td class="p-4">
+                                    <span class="font-bold text-slate-800"><?php echo htmlspecialchars($i['full_name'] ?? ''); ?></span>
+                                    <br><span class="text-slate-500 text-xs"><?php echo htmlspecialchars($i['email'] ?? ''); ?></span>
+                                    <?php if (!empty($i['phone'])): ?>
+                                        <br><span class="text-slate-500 text-xs"><?php echo htmlspecialchars($i['phone']); ?></span>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="p-4 text-slate-700 font-medium">
+                                    <?php
+                                        $batch_disp = $batch_code !== '' ? $batch_code : '—';
+                                        if ($batch_number !== '' && $batch_number !== $batch_code) {
+                                            echo htmlspecialchars($batch_disp);
+                                        } else {
+                                            echo htmlspecialchars($batch_disp);
+                                        }
+                                    ?>
+                                </td>
+                                <td class="p-4">
+                                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-600 border border-emerald-200 shadow-sm">Sent</span>
+                                </td>
+                                <td class="p-4 text-right whitespace-nowrap">
+                                    <a href="internship_certificate_preview.php?registration_id=<?php echo $rid; ?>" class="inline-block px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 transition-colors shadow-sm">
+                                        View certificate
+                                    </a>
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+
+                            <?php if (empty($interns_past)): ?>
+                                <tr id="coordNoPastInternsRow">
+                                    <td colspan="5" class="p-8 text-center text-slate-500 font-medium bg-slate-50/50">No past interns found.</td>
+                                </tr>
+                            <?php endif; ?>
+                            <?php if (!empty($interns_past)): ?>
+                                <tr id="coordNoPastMatchRow" class="hidden">
+                                    <td colspan="5" class="p-8 text-center text-slate-500 font-medium bg-slate-50/50">No matching past interns.</td>
+                                </tr>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
             <?php else: ?>
             <div class="bg-white border border-slate-200 shadow-sm rounded-2xl overflow-hidden">
                 <div class="p-5 border-b border-slate-100 bg-slate-50/50">
@@ -365,8 +530,8 @@ $conn->close();
                                 <th class="p-4">Intern Name &amp; Contact</th>
                                 <th class="p-4">Registration Date</th>
                                 <th class="p-4">Attendance (Days Present)</th>
-                                <th class="p-4">Pre-Evaluation Score</th>
-                                <th class="p-4">Weekly Assessment Reports</th>
+                                <th class="p-4">Assessment Result</th>
+                                <th class="p-4">Completed Weekly Assessments</th>
                                 <th class="p-4 text-right">Action</th>
                             </tr>
                         </thead>
@@ -380,9 +545,17 @@ $conn->close();
                                 $cert_done = !empty($i['certificate_issued']);
                                 $can_issue = ($progress['days_elapsed'] >= $total_days && !$cert_done);
                                 $present_days = (int)($attendance_counts[$rid] ?? 0);
-                                $batch_code = trim($i['batch_code'] ?? '');
-                                $weekly_status = $has_batch_assessments && $batch_code !== '' ? ($batch_status[$batch_code] ?? '—') : '—';
                                 $pre_marks = isset($i['pre_eval_marks']) && $i['pre_eval_marks'] !== null ? (int)$i['pre_eval_marks'] . ' / 20' : '—';
+                                $final_score = $i['final_score'] ?? null;
+                                $final_total = isset($i['final_total_questions']) ? (int)$i['final_total_questions'] : 20;
+                                $final_marks = $final_score !== null ? ((int)$final_score) . ' / ' . $final_total : '—';
+
+                                $completedWeeks = $weekly_completion[$rid] ?? [];
+                                $week_labels = [];
+                                for ($w = 1; $w <= 4; $w++) {
+                                    if (!empty($completedWeeks[$w])) $week_labels[] = 'W' . $w;
+                                }
+                                $weekly_completed_text = !empty($week_labels) ? implode(', ', $week_labels) : '—';
                             ?>
                             <tr class="hover:bg-slate-50 transition-colors coord-intern-row" data-search="<?php echo htmlspecialchars(strtolower(($i['full_name'] ?? '') . ' ' . ($i['email'] ?? '') . ' ' . ($i['phone'] ?? '')), ENT_QUOTES); ?>">
                                 <td class="p-4 text-slate-500 font-medium"><?php echo $sl; ?></td>
@@ -393,8 +566,11 @@ $conn->close();
                                 </td>
                                 <td class="p-4 text-slate-700 font-medium"><?php echo $i['reg_date'] ? date('M j, Y', strtotime($i['reg_date'])) : '—'; ?></td>
                                 <td class="p-4 text-slate-700 font-medium"><?php echo $has_self_attendance ? $present_days . ' / ' . $total_attendance_days : '—'; ?></td>
-                                <td class="p-4 text-slate-700 font-medium"><?php echo $pre_marks; ?></td>
-                                <td class="p-4 text-slate-700 font-medium"><?php echo htmlspecialchars($weekly_status); ?></td>
+                                <td class="p-4 text-slate-700 font-medium">
+                                    <div>Pre: <?php echo htmlspecialchars($pre_marks); ?></div>
+                                    <div class="text-slate-500 text-xs mt-1">Final: <?php echo htmlspecialchars($final_marks); ?></div>
+                                </td>
+                                <td class="p-4 text-slate-700 font-medium"><?php echo htmlspecialchars($weekly_completed_text); ?></td>
                                 <td class="p-4 text-right whitespace-nowrap">
                                     <?php if ($cert_done): ?>
                                     <a href="internship_certificate_preview.php?registration_id=<?php echo $rid; ?>" class="inline-block px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 transition-colors shadow-sm mr-2">View certificate</a>
@@ -422,10 +598,11 @@ $conn->close();
     </main>
     <script>
     (function() {
-        var searchEl = document.getElementById('coordInternSearch');
-        var rows = document.querySelectorAll('.coord-intern-row');
-        var noMatchRow = document.getElementById('coordNoMatchRow');
-        if (searchEl && rows.length > 0) {
+        function wireSearch(searchId, rowClass, noMatchId) {
+            var searchEl = document.getElementById(searchId);
+            var rows = document.querySelectorAll(rowClass);
+            var noMatchRow = document.getElementById(noMatchId);
+            if (!searchEl || rows.length === 0) return;
             searchEl.addEventListener('input', function() {
                 var q = (this.value || '').trim().toLowerCase();
                 var visible = 0;
@@ -438,6 +615,9 @@ $conn->close();
                 if (noMatchRow) noMatchRow.classList.toggle('hidden', visible > 0 || q === '');
             });
         }
+
+        wireSearch('coordInternSearch', '.coord-intern-row', 'coordNoMatchRow');
+        wireSearch('coordPastSearch', '.coord-past-intern-row', 'coordNoPastMatchRow');
     })();
     </script>
 
