@@ -15,16 +15,17 @@ if ($reg_id <= 0) {
 
 $err = [];
 $data = null;
-{
-    $cx = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
-    if (!$cx->connect_error) {
-        $data = internship_assessment_get($cx, 'pre_evaluation');
-        $cx->close();
-    }
+$cx = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+if (!$cx->connect_error) {
+    $data = internship_assessment_get($cx, 'pre_evaluation');
+} else {
+    die("Database Connection Failed.");
 }
+
 if (!is_array($data) || !isset($data['correct'], $data['sections'])) {
     $data = @include __DIR__ . '/intern_pre_evaluation_data.php';
 }
+
 if (!is_array($data) || !isset($data['correct'], $data['sections'])) {
     $err[] = 'Pre-evaluation data could not be loaded. Please contact support.';
     $correct = [];
@@ -36,27 +37,30 @@ if (!is_array($data) || !isset($data['correct'], $data['sections'])) {
     $subjective = $data['subjective'] ?? [21 => 'Question 21', 22 => 'Question 22'];
 }
 
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
-$conn = new mysqli($servername, $username, $password, $dbname);
-if ($conn->connect_error) { die("Database Connection Failed."); }
-
-// Ensure table exists (single-line SQL for compatibility)
-$create_sql = "CREATE TABLE IF NOT EXISTS intern_pre_evaluation (id INT AUTO_INCREMENT PRIMARY KEY, registration_id INT NOT NULL, q1 CHAR(1) NULL, q2 CHAR(1) NULL, q3 CHAR(1) NULL, q4 CHAR(1) NULL, q5 CHAR(1) NULL, q6 CHAR(1) NULL, q7 CHAR(1) NULL, q8 CHAR(1) NULL, q9 CHAR(1) NULL, q10 CHAR(1) NULL, q11 CHAR(1) NULL, q12 CHAR(1) NULL, q13 CHAR(1) NULL, q14 CHAR(1) NULL, q15 CHAR(1) NULL, q16 CHAR(1) NULL, q17 CHAR(1) NULL, q18 CHAR(1) NULL, q19 CHAR(1) NULL, q20 CHAR(1) NULL, q21_text TEXT NULL, q22_text TEXT NULL, total_marks INT NOT NULL DEFAULT 0, submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY unique_registration (registration_id), KEY idx_registration (registration_id))";
-$conn->query($create_sql);
+// Ensure table exists
+$create_sql = "CREATE TABLE IF NOT EXISTS intern_pre_evaluation (
+    id INT AUTO_INCREMENT PRIMARY KEY, 
+    registration_id INT NOT NULL, 
+    q1 CHAR(1) NULL, q2 CHAR(1) NULL, q3 CHAR(1) NULL, q4 CHAR(1) NULL, q5 CHAR(1) NULL, 
+    q6 CHAR(1) NULL, q7 CHAR(1) NULL, q8 CHAR(1) NULL, q9 CHAR(1) NULL, q10 CHAR(1) NULL, 
+    q11 CHAR(1) NULL, q12 CHAR(1) NULL, q13 CHAR(1) NULL, q14 CHAR(1) NULL, q15 CHAR(1) NULL, 
+    q16 CHAR(1) NULL, q17 CHAR(1) NULL, q18 CHAR(1) NULL, q19 CHAR(1) NULL, q20 CHAR(1) NULL, 
+    q21_text TEXT NULL, q22_text TEXT NULL, 
+    total_marks INT NOT NULL DEFAULT 0, 
+    submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, 
+    UNIQUE KEY unique_registration (registration_id), 
+    KEY idx_registration (registration_id)
+)";
+$cx->query($create_sql);
 
 $submission = null;
-$stmt = $conn->prepare("SELECT * FROM intern_pre_evaluation WHERE registration_id = ?");
+$stmt = $cx->prepare("SELECT * FROM intern_pre_evaluation WHERE registration_id = ?");
 if ($stmt) {
     $stmt->bind_param("i", $reg_id);
     $stmt->execute();
     $res = $stmt->get_result();
     if ($res && $res->num_rows > 0) $submission = $res->fetch_assoc();
     $stmt->close();
-} else {
-    $err[] = 'Pre-evaluation table is not set up. Please run create_intern_pre_evaluation_table.sql on your database.';
 }
 
 // Handle POST (submit form) — only if not already submitted
@@ -74,11 +78,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $submission === null) {
     }
     $q21 = trim($_POST['q21_text'] ?? '');
     $q22 = trim($_POST['q22_text'] ?? '');
+    
     if (!$auto_submit) {
         if ($q21 === '') $err[] = 'Question 21 is required.';
         if ($q22 === '') $err[] = 'Question 22 is required.';
-    }
-    if ($auto_submit) {
+    } else {
         if ($q21 === '') $q21 = '— (Time expired)';
         if ($q22 === '') $q22 = '— (Time expired)';
     }
@@ -89,41 +93,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $submission === null) {
             if (isset($correct[(string)$i]) && $q[$i] === $correct[(string)$i]) $marks++;
         }
         
-        // THE BUG WAS HERE: Added the missing 24th question mark placeholder!
-        $ins = $conn->prepare("INSERT INTO intern_pre_evaluation (registration_id, q1,q2,q3,q4,q5,q6,q7,q8,q9,q10,q11,q12,q13,q14,q15,q16,q17,q18,q19,q20, q21_text, q22_text, total_marks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $ins = $cx->prepare("INSERT INTO intern_pre_evaluation (registration_id, q1,q2,q3,q4,q5,q6,q7,q8,q9,q10,q11,q12,q13,q14,q15,q16,q17,q18,q19,q20, q21_text, q22_text, total_marks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         
         if ($ins) {
             $ins->bind_param("issssssssssssssssssssssi", $reg_id, $q[1],$q[2],$q[3],$q[4],$q[5],$q[6],$q[7],$q[8],$q[9],$q[10],$q[11],$q[12],$q[13],$q[14],$q[15],$q[16],$q[17],$q[18],$q[19],$q[20], $q21, $q22, $marks);
             if ($ins->execute()) {
                 $ins->close();
-                // Show results in the same request instead of redirecting, so session is not lost
-                // (redirect after timer auto-submit could hit expired session and log the user out)
-                $res = $conn->query("SELECT * FROM intern_pre_evaluation WHERE registration_id = " . (int)$reg_id . " LIMIT 1");
+                $res = $cx->query("SELECT * FROM intern_pre_evaluation WHERE registration_id = " . (int)$reg_id . " LIMIT 1");
                 if ($res && $res->num_rows > 0) {
                     $submission = $res->fetch_assoc();
                 }
-                // fall through to render results; do not redirect
             } else {
                 $ins->close();
                 $err[] = 'Could not save. Please try again.';
             }
-        } else {
-            $err[] = 'Database error. Please ensure the pre-evaluation table exists.';
         }
     }
 }
-
-if (!$submission) {
-    $stmt = $conn->prepare("SELECT * FROM intern_pre_evaluation WHERE registration_id = ?");
-    if ($stmt) {
-        $stmt->bind_param("i", $reg_id);
-        $stmt->execute();
-        $res = $stmt->get_result();
-        if ($res && $res->num_rows > 0) $submission = $res->fetch_assoc();
-        $stmt->close();
-    }
-}
-$conn->close();
+$cx->close();
 
 $show_form = ($submission === null);
 ?>
@@ -153,151 +140,16 @@ $show_form = ($submission === null);
             -webkit-backdrop-filter: blur(12px);
             border: 1px solid rgba(255, 255, 255, 0.3);
         }
-    </style>
-</head>
-<?php
-require_once __DIR__ . '/includes/session_init.php';
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Interns') {
-    header("Location: login.html");
-    exit;
-}
-
-$reg_id = (int)($_SESSION['registration_id'] ?? 0);
-if ($reg_id <= 0) {
-    header("Location: intern_dashboard.php");
-    exit;
-}
-
-$err = [];
-$data = @include __DIR__ . '/intern_pre_evaluation_data.php';
-if (!is_array($data) || !isset($data['correct'], $data['sections'], $data['subjective'])) {
-    $err[] = 'Pre-evaluation data could not be loaded. Please contact support.';
-    $correct = [];
-    $sections = [];
-    $subjective = [21 => 'Question 21', 22 => 'Question 22'];
-} else {
-    $correct = $data['correct'];
-    $sections = $data['sections'];
-    $subjective = $data['subjective'];
-}
-
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
-$conn = new mysqli($servername, $username, $password, $dbname);
-if ($conn->connect_error) { die("Database Connection Failed."); }
-
-// Ensure table exists (single-line SQL for compatibility)
-$create_sql = "CREATE TABLE IF NOT EXISTS intern_pre_evaluation (id INT AUTO_INCREMENT PRIMARY KEY, registration_id INT NOT NULL, q1 CHAR(1) NULL, q2 CHAR(1) NULL, q3 CHAR(1) NULL, q4 CHAR(1) NULL, q5 CHAR(1) NULL, q6 CHAR(1) NULL, q7 CHAR(1) NULL, q8 CHAR(1) NULL, q9 CHAR(1) NULL, q10 CHAR(1) NULL, q11 CHAR(1) NULL, q12 CHAR(1) NULL, q13 CHAR(1) NULL, q14 CHAR(1) NULL, q15 CHAR(1) NULL, q16 CHAR(1) NULL, q17 CHAR(1) NULL, q18 CHAR(1) NULL, q19 CHAR(1) NULL, q20 CHAR(1) NULL, q21_text TEXT NULL, q22_text TEXT NULL, total_marks INT NOT NULL DEFAULT 0, submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY unique_registration (registration_id), KEY idx_registration (registration_id))";
-$conn->query($create_sql);
-
-$submission = null;
-$stmt = $conn->prepare("SELECT * FROM intern_pre_evaluation WHERE registration_id = ?");
-if ($stmt) {
-    $stmt->bind_param("i", $reg_id);
-    $stmt->execute();
-    $res = $stmt->get_result();
-    if ($res && $res->num_rows > 0) $submission = $res->fetch_assoc();
-    $stmt->close();
-} else {
-    $err[] = 'Pre-evaluation table is not set up. Please run create_intern_pre_evaluation_table.sql on your database.';
-}
-
-// Handle POST (submit form) — only if not already submitted
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $submission === null) {
-    $err = [];
-    $q = [];
-    $auto_submit = !empty($_POST['auto_submit']);
-    for ($i = 1; $i <= 20; $i++) {
-        $v = strtoupper(trim($_POST['q' . $i] ?? ''));
-        if (!in_array($v, ['A','B','C','D'], true)) {
-            if (!$auto_submit) $err[] = "Question $i: Please select an option.";
-            $v = '';
+        /* Visible Score Section Enhancements */
+        .score-box {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
         }
-        $q[$i] = $v;
-    }
-    $q21 = trim($_POST['q21_text'] ?? '');
-    $q22 = trim($_POST['q22_text'] ?? '');
-    if (!$auto_submit) {
-        if ($q21 === '') $err[] = 'Question 21 is required.';
-        if ($q22 === '') $err[] = 'Question 22 is required.';
-    }
-    if ($auto_submit) {
-        if ($q21 === '') $q21 = '— (Time expired)';
-        if ($q22 === '') $q22 = '— (Time expired)';
-    }
-
-    if (empty($err)) {
-        $marks = 0;
-        for ($i = 1; $i <= 20; $i++) {
-            if (isset($correct[(string)$i]) && $q[$i] === $correct[(string)$i]) $marks++;
-        }
-        
-        // THE BUG WAS HERE: Added the missing 24th question mark placeholder!
-        $ins = $conn->prepare("INSERT INTO intern_pre_evaluation (registration_id, q1,q2,q3,q4,q5,q6,q7,q8,q9,q10,q11,q12,q13,q14,q15,q16,q17,q18,q19,q20, q21_text, q22_text, total_marks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-        
-        if ($ins) {
-            $ins->bind_param("issssssssssssssssssssssi", $reg_id, $q[1],$q[2],$q[3],$q[4],$q[5],$q[6],$q[7],$q[8],$q[9],$q[10],$q[11],$q[12],$q[13],$q[14],$q[15],$q[16],$q[17],$q[18],$q[19],$q[20], $q21, $q22, $marks);
-            if ($ins->execute()) {
-                $ins->close();
-                // Show results in the same request instead of redirecting, so session is not lost
-                // (redirect after timer auto-submit could hit expired session and log the user out)
-                $res = $conn->query("SELECT * FROM intern_pre_evaluation WHERE registration_id = " . (int)$reg_id . " LIMIT 1");
-                if ($res && $res->num_rows > 0) {
-                    $submission = $res->fetch_assoc();
-                }
-                // fall through to render results; do not redirect
-            } else {
-                $ins->close();
-                $err[] = 'Could not save. Please try again.';
-            }
-        } else {
-            $err[] = 'Database error. Please ensure the pre-evaluation table exists.';
-        }
-    }
-}
-
-if (!$submission) {
-    $stmt = $conn->prepare("SELECT * FROM intern_pre_evaluation WHERE registration_id = ?");
-    if ($stmt) {
-        $stmt->bind_param("i", $reg_id);
-        $stmt->execute();
-        $res = $stmt->get_result();
-        if ($res && $res->num_rows > 0) $submission = $res->fetch_assoc();
-        $stmt->close();
-    }
-}
-$conn->close();
-
-$show_form = ($submission === null);
-?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Pre-Evaluation | Sports Science Engine</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <script src="https://unpkg.com/lucide@latest"></script>
-    <style>
-        body { font-family: 'Inter', sans-serif; }
-        .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-        .animate-in { animation: fade-in 0.4s ease-out forwards; }
-        .slide-up { animation: slide-up 0.4s ease-out forwards; }
-        @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-        @keyframes slide-up { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
-        
-        .glass {
-            background: rgba(255, 255, 255, 0.7);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border: 1px solid rgba(255, 255, 255, 0.3);
+        .score-highlight {
+            color: #10b981; /* Emerald 500 */
+            text-shadow: 0 0 20px rgba(16, 185, 129, 0.3);
         }
     </style>
 </head>
@@ -381,8 +233,11 @@ $show_form = ($submission === null);
                                 <h3 class="text-xl font-black text-blue-600 mb-6 flex items-center gap-3">
                                     Ready to Begin?
                                 </h3>
-                                <p class="text-slate-500 font-medium text-sm leading-relaxed mb-6">
+                                <p class="text-slate-500 font-medium text-sm leading-relaxed mb-4">
                                     This evaluation consists of 20 MCQ questions and 2 subjective questions. You have exactly 15 minutes to complete it.
+                                </p>
+                                <p class="text-slate-400 text-xs font-bold uppercase tracking-wider mb-8">
+                                    Questions 1–20 carry 1 mark each. Questions 21–22 are mandatory (no marks). You can submit only once.
                                 </p>
                                 <button id="start_eval_btn" class="bg-blue-600 text-white px-8 py-3 rounded-xl font-black text-xs uppercase tracking-widest shadow-xl shadow-blue-500/20 hover:bg-blue-700 transition-all flex items-center gap-2 w-fit">
                                     Start Evaluation <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
@@ -443,49 +298,85 @@ $show_form = ($submission === null);
                         </div>
 
                     <?php else: ?>
-                        <!-- VIEW: RESULT -->
+                        <!-- VIEW: RESULT (Visible & Professional) -->
                         <div class="space-y-8 animate-in slide-up pb-20">
-                            <div class="bg-emerald-50/50 backdrop-blur-xl border border-emerald-100 rounded-[2.5rem] p-12 text-center shadow-sm relative overflow-hidden">
-                                <i data-lucide="check-circle" class="w-12 h-12 text-emerald-500 mx-auto mb-6"></i>
-                                <h2 class="text-3xl font-black text-emerald-900 mb-2">Evaluation Review</h2>
-                                <div class="text-6xl font-black text-emerald-600 mt-4">
-                                    <?php echo (int)$submission['total_marks']; ?><span class="text-xl opacity-40">/20</span>
-                                </div>
-                                <p class="text-xs font-bold text-slate-400 mt-8 uppercase tracking-widest">
-                                    Submitted: <?php echo date('M j, Y g:i A', strtotime($submission['submitted_at'])); ?>
-                                </p>
+                            <div class="mb-4">
+                                <h1 class="text-3xl font-black text-slate-800 tracking-tight">Pre-Evaluation Result</h1>
+                                <p class="text-slate-400 font-bold text-xs uppercase tracking-widest mt-2">Questions 1–20 carry 1 mark each. Questions 21–22 are mandatory (no marks).</p>
                             </div>
 
-                            <div class="bg-white rounded-[2.5rem] p-8 md:p-10 border border-slate-100 shadow-sm space-y-6">
-                                <h3 class="text-lg font-black text-slate-800 border-b border-slate-50 pb-4">MCQ Response Breakdown</h3>
-                                <?php foreach ($sections as $sec): ?>
-                                    <?php foreach ($sec['questions'] as $num => $q): 
-                                        $ans = $submission['q' . $num] ?? '';
-                                        $right = isset($correct[(string)$num]) && $ans === $correct[(string)$num];
-                                    ?>
-                                        <div class="flex items-center justify-between p-4 bg-slate-50/50 rounded-2xl border border-slate-100">
-                                            <p class="text-sm font-bold text-slate-600 truncate max-w-md"><?php echo $num; ?>. <?php echo htmlspecialchars($q['text']); ?></p>
-                                            <div class="px-3 py-1 rounded-full text-[0.6rem] font-black uppercase tracking-widest <?php echo $right ? 'bg-emerald-100 text-emerald-600' : 'bg-red-100 text-red-600'; ?>">
-                                                <?php echo $right ? 'Correct' : 'Wrong (' . ($ans ?: 'N/A') . ')'; ?>
-                                            </div>
+                            <div class="score-box rounded-[2rem] p-8 md:p-10 text-center relative overflow-hidden">
+                                <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-emerald-500 to-transparent opacity-50"></div>
+                                <div class="relative z-10">
+                                    <div class="inline-flex items-center justify-center w-14 h-14 rounded-full bg-emerald-500/10 mb-5">
+                                        <i data-lucide="award" class="w-7 h-7 text-emerald-500"></i>
+                                    </div>
+                                    <h2 class="text-white text-[0.7rem] font-bold opacity-60 uppercase tracking-[0.2em] mb-3">Your Overall Score</h2>
+                                    <div class="flex items-center justify-center gap-3">
+                                        <span class="text-5xl font-black score-highlight"><?php echo (int)$submission['total_marks']; ?></span>
+                                        <span class="text-2xl font-bold text-slate-500">/ 20</span>
+                                    </div>
+                                    <div class="mt-8 pt-6 border-t border-white/5 flex flex-col md:flex-row items-center justify-center gap-5">
+                                        <div class="flex items-center gap-2.5 text-slate-400">
+                                            <i data-lucide="calendar" class="w-3.5 h-3.5"></i>
+                                            <span class="text-[0.6rem] font-bold uppercase tracking-widest">Submitted on: <?php echo date('M j, Y g:i A', strtotime($submission['submitted_at'])); ?></span>
                                         </div>
-                                    <?php endforeach; ?>
-                                <?php endforeach; ?>
-                            </div>
-
-                            <div class="bg-white rounded-[2.5rem] p-8 md:p-10 border border-slate-100 shadow-sm space-y-8">
-                                <h3 class="text-lg font-black text-slate-800 border-b border-slate-50 pb-4">Subjective Responses</h3>
-                                <div class="space-y-6">
-                                    <div>
-                                        <p class="text-xs font-black text-slate-400 uppercase tracking-widest mb-2">#21. <?php echo htmlspecialchars($subjective[21]); ?></p>
-                                        <div class="bg-slate-50/50 p-6 rounded-2xl border border-slate-100 text-sm font-bold text-slate-700 italic leading-relaxed">
-                                            "<?php echo nl2br(htmlspecialchars($submission['q21_text'] ?? '—')); ?>"
+                                        <div class="px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-[0.6rem] font-black text-slate-400 uppercase tracking-widest">
+                                            This form cannot be edited
                                         </div>
                                     </div>
-                                    <div>
-                                        <p class="text-xs font-black text-slate-400 uppercase tracking-widest mb-2">#22. <?php echo htmlspecialchars($subjective[22]); ?></p>
-                                        <div class="bg-slate-50/50 p-6 rounded-2xl border border-slate-100 text-sm font-bold text-slate-700 italic leading-relaxed">
-                                            "<?php echo nl2br(htmlspecialchars($submission['q22_text'] ?? '—')); ?>"
+                                </div>
+                                <!-- Decorative background element -->
+                                <div class="absolute -bottom-24 -right-24 w-64 h-64 bg-emerald-500/5 rounded-full blur-3xl"></div>
+                            </div>
+
+                            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                                <div class="lg:col-span-2 space-y-6">
+                                    <div class="bg-white rounded-[2.5rem] p-8 md:p-10 border border-slate-100 shadow-sm space-y-6">
+                                        <h3 class="text-lg font-black text-slate-800 border-b border-slate-50 pb-4 flex items-center gap-2">
+                                            <i data-lucide="list-checks" class="w-5 h-5 text-blue-500"></i> MCQ Breakdown
+                                        </h3>
+                                        <div class="grid grid-cols-1 gap-3">
+                                            <?php foreach ($sections as $sec): ?>
+                                                <?php foreach ($sec['questions'] as $num => $q): 
+                                                    $ans = $submission['q' . $num] ?? '';
+                                                    $right = isset($correct[(string)$num]) && $ans === $correct[(string)$num];
+                                                ?>
+                                                    <div class="flex items-center justify-between p-4 bg-slate-50/50 rounded-2xl border border-slate-100 group hover:border-blue-100 transition-colors">
+                                                        <div class="flex items-center gap-4 overflow-hidden">
+                                                            <span class="text-xs font-black text-slate-300">#<?php echo $num; ?></span>
+                                                            <p class="text-sm font-bold text-slate-600 truncate"><?php echo htmlspecialchars($q['text']); ?></p>
+                                                        </div>
+                                                        <div class="px-3 py-1 rounded-full text-[0.6rem] font-black uppercase tracking-widest flex-shrink-0 <?php echo $right ? 'bg-emerald-100 text-emerald-600 border border-emerald-200' : 'bg-red-100 text-red-600 border border-red-200'; ?>">
+                                                            <?php echo $right ? 'Correct' : 'Wrong (' . ($ans ?: 'N/A') . ')'; ?>
+                                                        </div>
+                                                    </div>
+                                                <?php endforeach; ?>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="space-y-6">
+                                    <div class="bg-white rounded-[2.5rem] p-8 border border-slate-100 shadow-sm">
+                                        <h3 class="text-lg font-black text-slate-800 border-b border-slate-50 pb-4 mb-6">Subjective</h3>
+                                        <div class="space-y-8">
+                                            <div>
+                                                <p class="text-[0.6rem] font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> #21 <?php echo htmlspecialchars($subjective[21]); ?>
+                                                </p>
+                                                <div class="bg-blue-50/30 p-5 rounded-2xl border border-blue-50/50 text-xs font-bold text-slate-700 italic leading-relaxed">
+                                                    "<?php echo nl2br(htmlspecialchars($submission['q21_text'] ?? '—')); ?>"
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <p class="text-[0.6rem] font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> #22 <?php echo htmlspecialchars($subjective[22]); ?>
+                                                </p>
+                                                <div class="bg-blue-50/30 p-5 rounded-2xl border border-blue-50/50 text-xs font-bold text-slate-700 italic leading-relaxed">
+                                                    "<?php echo nl2br(htmlspecialchars($submission['q22_text'] ?? '—')); ?>"
+                                                </div>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -594,7 +485,5 @@ $show_form = ($submission === null);
             }
         })();
     </script>
-    <?php include __DIR__ . '/includes/intern_rules_modal.php'; ?>
-    <?php include __DIR__ . '/includes/intern_faq_modal.php'; ?>
 </body>
 </html>

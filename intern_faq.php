@@ -59,7 +59,6 @@ $faq = [
     'What does the "Hire Plan" pathway mean?' => 'It means the intern is being considered or offered a full-time employment opportunity.',
     'What is the "Further Internship" pathway?' => 'It is an extension of their current program, allowing them to gain more advanced experience.',
     'What does it mean if an intern is put on the "Wait List"?' => 'They have successfully passed the program and are eligible, but will be contacted when a suitable role or advanced internship opens up.',
-    'What happens to interns who pass but are not shortlisted for these specific pathways?' => 'Their internship cycle officially concludes after they receive their certification.',
     'How does the system ensure continuous learning?' => 'It enforces a "Continuous Learning Loop" through constant weekly classes, mentor assignments, practical exposure, and real-time evaluation feedback.',
     'Does the Intern Dashboard facilitate this learning loop?' => 'Yes, by providing continuous access to pre-evaluations, current assessments, and progress reports.',
     'Why is the 6th-day test placed before the final assessment?' => 'It ensures that knowledge retention is tested consistently throughout the learning loop.',
@@ -73,109 +72,125 @@ $faq = [
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="CSS Platform">
-    <title>FAQ | Intern</title>
+    <title>FAQ | Interns</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
         ::-webkit-scrollbar { height: 6px; width: 6px; }
         ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-    
-    @supports (padding-top: env(safe-area-inset-top)) {
-            body {
-                padding-top: env(safe-area-inset-top);
-                padding-bottom: env(safe-area-inset-bottom);
-                padding-left: env(safe-area-inset-left);
-                padding-right: env(safe-area-inset-right);
-            }
+        
+        .glass {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.4);
         }
-        * { -webkit-tap-highlight-color: transparent; }
+        
+        .faq-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .faq-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 20px -5px rgba(0, 0, 0, 0.05);
+            border-color: rgba(59, 130, 246, 0.2);
+        }
     </style>
 </head>
-<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+<body class="bg-[#f8fafc] text-[#0f172a] antialiased overflow-hidden selection:bg-blue-100 flex h-screen">
 
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+    <!-- Decorative background elements -->
+    <div class="fixed top-[-10%] left-[-5%] w-[60vw] h-[60vw] rounded-full bg-blue-50 opacity-[0.4] blur-[120px] pointer-events-none -z-10"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[50vw] h-[50vw] rounded-full bg-indigo-50 opacity-[0.3] blur-[120px] pointer-events-none -z-10"></div>
 
-    <!-- Mobile Sidebar Backdrop -->
-    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" >
-        <div class="p-6 border-b border-white/50">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-blue-500 text-2xl">⚡</span> Sports Science Engine
+    <?php 
+    $intern_nav_active = 'faq';
+    require_once __DIR__ . '/includes/intern_sidebar.php'; 
+    ?>
+
+    <main class="flex-1 flex flex-col relative overflow-hidden">
+        <header class="h-20 flex items-center justify-between px-8 border-b border-slate-200/60 bg-white/50 backdrop-blur-md z-20 shrink-0">
+            <div class="flex items-center gap-4">
+                <button id="mobile-menu-btn" class="md:hidden p-2 rounded-lg hover:bg-slate-100 text-slate-500 transition-colors">
+                    <i data-lucide="menu" class="w-6 h-6"></i>
+                </button>
+                <div>
+                    <h1 class="text-xl font-black text-slate-900 tracking-tight flex items-center gap-2 uppercase">
+                        <span class="text-blue-600">FAQ</span> Hub
+                    </h1>
+                </div>
             </div>
-            <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-yellow-400 font-bold">Intern</span></p>
-        </div>
-        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="intern_dashboard.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏠 Dashboard</a>
-            <a href="intern_attendance.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📋 My Attendance</a>
-            <a href="intern_internship_program.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📅 Internship Program</a>
-        </nav>
-        <div class="p-4 border-t border-white/50">
-            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
-        </div>
-    </aside>
-
-    <main class="flex-1 flex flex-col overflow-hidden">
-<header class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border-b border-white/50 p-4 flex justify-between items-center">
-            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                </svg>
-            </button>
-            <div class="flex items-center justify-between flex-1">
-            <div class="flex items-center gap-2">
-                <span class="text-blue-500 text-2xl">⚡</span>
-                <span class="font-bold">Frequently Asked Questions</span>
+            <div class="flex items-center gap-3">
+                <a href="intern_dashboard.php" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-all flex items-center gap-2">
+                    <i data-lucide="arrow-left" class="w-4 h-4"></i> BACK
+                </a>
             </div>
-            <a href="intern_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition text-sm">← Back to Dashboard</a>
         </header>
 
-        <div class="flex-1 overflow-y-auto p-6 md:p-8 max-w-4xl">
-            <h1 class="text-2xl font-bold text-[#0a192f] mb-2">FAQ</h1>
-            <p class="text-slate-500 text-sm mb-6">Common questions about the internship program, dashboard, evaluations, and certification.</p>
-
-            <div class="space-y-6">
-                <?php $num = 1; foreach ($faq as $question => $answer): ?>
-                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-xl p-4 md:p-5">
-                    <p class="font-semibold text-yellow-400 text-sm mb-1">Q<?php echo $num; ?></p>
-                    <p class="font-medium text-white mb-2"><?php echo htmlspecialchars($question); ?></p>
-                    <p class="text-sm text-slate-500 mb-0"><span class="text-slate-500">Ans:</span> <?php echo nl2br(htmlspecialchars($answer)); ?></p>
+        <div class="flex-1 overflow-y-auto p-6 md:p-10 custom-scrollbar">
+            <div class="max-w-4xl mx-auto space-y-10">
+                <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                    <div>
+                        <h2 class="text-3xl font-black text-slate-900 tracking-tight">Got Questions?</h2>
+                        <p class="text-slate-500 font-medium mt-2">Comprehensive answers to common internship queries.</p>
+                    </div>
                 </div>
-                <?php $num++; endforeach; ?>
+
+                <div class="grid grid-cols-1 gap-4">
+                    <?php $n = 1; foreach ($faq as $question => $answer): ?>
+                    <div class="faq-card glass rounded-3xl p-6 md:p-8 flex flex-col gap-4">
+                        <div class="flex items-start gap-4">
+                            <div class="shrink-0 w-10 h-10 rounded-2xl bg-blue-600 flex items-center justify-center font-black text-white text-xs shadow-lg shadow-blue-200">
+                                Q<?php echo $n; ?>
+                            </div>
+                            <div class="flex-1 pt-1.5">
+                                <h3 class="text-lg font-black text-slate-900 leading-tight mb-4"><?php echo htmlspecialchars($question); ?></h3>
+                                <div class="p-5 rounded-2xl bg-slate-50/80 border border-slate-100 text-slate-600 leading-relaxed font-medium text-sm">
+                                    <span class="text-blue-600 font-black uppercase text-[0.65rem] tracking-widest block mb-2 opacity-60">Answer</span>
+                                    <?php echo nl2br(htmlspecialchars($answer)); ?>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <?php $n++; endforeach; ?>
+                </div>
+
+                <div class="pt-10 border-t border-slate-200 flex flex-col items-center text-center pb-12">
+                     <div class="w-16 h-16 rounded-full bg-blue-50 flex items-center justify-center mb-4">
+                        <i data-lucide="help-circle" class="w-8 h-8 text-blue-600"></i>
+                     </div>
+                     <p class="text-slate-500 font-bold max-w-sm lowercase">Cannot find what you are looking for? Please contact reaching out to your internship coordinator.</p>
+                </div>
             </div>
         </div>
     </main>
-<?php $intern_faq_data = $faq; include __DIR__ . '/includes/intern_faq_modal.php'; ?>
-<?php include __DIR__ . '/includes/intern_rules_modal.php'; ?>
 
-    <!-- Mobile Sidebar Toggle Script -->
     <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
-            var mobileSidebar = document.getElementById('mobile-sidebar');
-            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
-            
-            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
-                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
-                function toggleSidebar() {
-                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
-                    if (isClosed) {
-                        mobileSidebar.classList.remove('-translate-x-full');
-                        sidebarBackdrop.classList.remove('hidden');
-                    } else {
-                        mobileSidebar.classList.add('-translate-x-full');
-                        sidebarBackdrop.classList.add('hidden');
-                    }
+        lucide.createIcons();
+        
+        // Mobile Sidebar Toggle
+        const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+        const sidebar = document.getElementById('sidebar');
+        const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+        
+        if (mobileMenuBtn && sidebar && sidebarBackdrop) {
+            function toggleSidebar() {
+                const isHidden = sidebar.classList.contains('hidden');
+                if (isHidden) {
+                    sidebar.classList.remove('hidden');
+                    sidebar.classList.add('fixed', 'inset-y-0', 'left-0', 'shadow-2xl');
+                    sidebarBackdrop.classList.remove('hidden');
+                } else {
+                    sidebar.classList.add('hidden');
+                    sidebar.classList.remove('fixed', 'inset-y-0', 'left-0', 'shadow-2xl');
+                    sidebarBackdrop.classList.add('hidden');
                 }
-                
-                mobileMenuBtn.addEventListener('click', toggleSidebar);
-                sidebarBackdrop.addEventListener('click', toggleSidebar);
             }
-        });
+            mobileMenuBtn.addEventListener('click', toggleSidebar);
+            sidebarBackdrop.addEventListener('click', toggleSidebar);
+        }
     </script>
 </body>
 </html>
-
