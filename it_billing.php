@@ -889,6 +889,8 @@ $conn->close();
                                 $fcat = ($cat === 'special_athlete') ? 'athlete' : $cat;
                                 $amt = (float)str_replace(',', '', $b['amount_paid'] ?? '0');
                                 $is_mail_sent = (int)($b['is_mail_sent'] ?? 0) === 1;
+                                $is_generated = (int)($b['is_invoice_generated'] ?? 0) === 1;
+                                $invoice_id = (string)($b['generated_invoice_id'] ?? '');
                             ?>
                             <tr class="mgt-bill-row border-b border-slate-50 hover:bg-slate-50 transition" data-category="<?php echo htmlspecialchars($fcat); ?>">
                                 <td class="py-4 px-4 font-bold text-[#0a192f]"><?php echo htmlspecialchars($b['full_name']); ?></td>
@@ -898,17 +900,24 @@ $conn->close();
                                 <td class="py-4 px-4">
                                     <?php if ($is_mail_sent): ?>
                                         <span class="px-2 py-1 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">MAIL SENT</span>
+                                    <?php elseif ($is_generated): ?>
+                                        <span class="px-2 py-1 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold">GENERATED</span>
                                     <?php else: ?>
-                                        <span class="px-2 py-1 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">INVOICE CREATED</span>
+                                        <span class="px-2 py-1 rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold">PENDING INVOICE</span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="py-4 px-4 text-right">
                                     <div class="flex items-center justify-end gap-2">
-                                        <button type="button" class="it-resend-mail-btn px-3 py-1.5 bg-sky-50 text-sky-700 border border-sky-200 rounded-lg text-xs font-bold hover:bg-sky-100 transition" data-rid="<?php echo $b['id']; ?>">Resend Invoice</button>
+                                        <?php if ($is_generated): ?>
+                                            <a href="invoice_print.php?invoice_id=<?php echo urlencode($invoice_id); ?>" target="_blank" class="px-3 py-1.5 bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-bold hover:bg-slate-100 transition">View Invoice</a>
+                                            <button type="button" class="it-resend-mail-btn px-3 py-1.5 bg-sky-50 text-sky-700 border border-sky-200 rounded-lg text-xs font-bold hover:bg-sky-100 transition" data-rid="<?php echo $b['id']; ?>">Resend Mail</button>
+                                        <?php else: ?>
+                                            <a href="billing.php" class="px-3 py-1.5 bg-amber-50 text-amber-700 border border-amber-200 rounded-lg text-xs font-bold hover:bg-amber-100 transition">Create Invoice →</a>
+                                        <?php endif; ?>
                                         <form method="post" action="it_billing.php?tab=management" class="inline" onsubmit="return confirm('WARNING: This will clear the payment status and move the record back to Pending. Continue?')">
                                             <input type="hidden" name="delete_completed_record" value="1">
                                             <input type="hidden" name="registration_id" value="<?php echo $b['id']; ?>">
-                                            <button type="submit" class="px-3 py-1.5 bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold hover:bg-rose-100 transition">Delete / Rollback</button>
+                                            <button type="submit" class="px-3 py-1.5 bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold hover:bg-rose-100 transition">Rollback</button>
                                         </form>
                                     </div>
                                 </td>
