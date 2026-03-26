@@ -119,13 +119,20 @@ $upd->execute();
 $upd->close();
 
 if (!empty($_POST['mark_counselling_complete'])) {
+    $cs = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_status'");
+    if (!$cs || $cs->num_rows === 0) {
+        $conn->query("ALTER TABLE registrations ADD COLUMN counselling_status VARCHAR(32) NULL DEFAULT NULL");
+    }
     $cc = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_completed'");
     if ($cc && $cc->num_rows > 0) {
-        $conn->query("UPDATE registrations SET counselling_completed = 1 WHERE id = " . (int)$registration_id);
+        $conn->query("UPDATE registrations SET counselling_completed = 1, counselling_status = 'completed' WHERE id = " . (int)$registration_id);
     }
 }
 
 $conn->close();
-
-header("Location: view_profile.php?id=" . $registration_id . "&saved=1");
+if (!empty($_POST['mark_counselling_complete'])) {
+    header("Location: specialist_dashboard.php#counsellor");
+} else {
+    header("Location: view_profile.php?id=" . $registration_id . "&saved=1");
+}
 exit;
