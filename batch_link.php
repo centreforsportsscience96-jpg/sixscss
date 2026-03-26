@@ -30,6 +30,12 @@ $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database connection failed."); }
 
+// Ensure certificate_issued exists (Past interns should not count toward batch capacity)
+$cr_cert = $conn->query("SHOW COLUMNS FROM registrations LIKE 'certificate_issued'");
+if (!$cr_cert || $cr_cert->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN certificate_issued TINYINT(1) NOT NULL DEFAULT 0");
+}
+
 // Table for batch program start date (day 1 for all interns in that batch)
 $conn->query("CREATE TABLE IF NOT EXISTS batch_start_dates (
     batch_code VARCHAR(20) PRIMARY KEY,
@@ -77,7 +83,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['start_date'])) {
 
 // List batch link registrations: batches in format 001/MM/YY (3 digits + / + MM/YY)
 $batch_counts = [];
-$rr = $conn->query("SELECT batch_code, COUNT(*) AS c FROM registrations WHERE category = 'intern' AND batch_code LIKE '___/__/__' AND LENGTH(batch_code) = 9 GROUP BY batch_code ORDER BY batch_code");
+$rr = $conn->query("SELECT batch_code, COUNT(*) AS c
+                     FROM registrations
+                     WHERE category = 'intern'
+                       AND COALESCE(certificate_issued, 0) = 0
+                       AND batch_code LIKE '___/__/__'
+                       AND LENGTH(batch_code) = 9
+                     GROUP BY batch_code
+                     ORDER BY batch_code");
 if ($rr && $rr->num_rows > 0) {
     while ($r = $rr->fetch_assoc()) {
         $batch_counts[$r['batch_code']] = (int)$r['c'];
