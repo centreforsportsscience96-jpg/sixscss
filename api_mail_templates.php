@@ -57,7 +57,8 @@ if ($method === 'GET') {
         $stmt->close();
         if ($row['trigger_config']) {
             $row['trigger_config'] = json_decode($row['trigger_config'], true) ?: [];
-        } else {
+        }
+        else {
             $row['trigger_config'] = [];
         }
         echo json_encode(['ok' => true, 'template' => $row]);
@@ -108,7 +109,8 @@ if ($method === 'POST') {
     if (!empty($_POST['trigger_config'])) {
         if (is_string($_POST['trigger_config'])) {
             $trigger_config = json_decode($_POST['trigger_config'], true) ?: [];
-        } else {
+        }
+        else {
             $trigger_config = is_array($_POST['trigger_config']) ? $_POST['trigger_config'] : [];
         }
     }
@@ -136,16 +138,19 @@ if ($method === 'POST') {
         $stmt->bind_param("sssssssii", $name, $description, $subject, $body_html, $trigger_event, $trigger_config_json, $from_type, $is_active, $id);
         if ($stmt->execute()) {
             echo json_encode(['ok' => true, 'message' => 'Template updated.', 'id' => $id]);
-        } else {
+        }
+        else {
             echo json_encode(['ok' => false, 'error' => 'Update failed.']);
         }
         $stmt->close();
-    } else {
+    }
+    else {
         $stmt = $conn->prepare("INSERT INTO mail_templates (name, description, subject, body_html, trigger_event, trigger_config, from_type, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
         $stmt->bind_param("sssssssi", $name, $description, $subject, $body_html, $trigger_event, $trigger_config_json, $from_type, $is_active);
         if ($stmt->execute()) {
             echo json_encode(['ok' => true, 'message' => 'Template created.', 'id' => (int)$conn->insert_id]);
-        } else {
+        }
+        else {
             echo json_encode(['ok' => false, 'error' => 'Create failed.']);
         }
         $stmt->close();
