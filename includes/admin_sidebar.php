@@ -80,7 +80,8 @@ if (!isset($admin_has_internship_coordinator) && $admin_user_id > 0) {
         var mobileSidebar = document.getElementById('mobile-sidebar');
         var sidebarBackdrop = document.getElementById('sidebar-backdrop');
         
-        if (mobileMenuBtn && mobileSidebar && sidebarBackdrop) {
+        if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
+            mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
             function toggleSidebar() {
                 var isClosed = mobileSidebar.classList.contains('-translate-x-full');
                 if (isClosed) {

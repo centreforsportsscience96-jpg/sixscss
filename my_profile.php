@@ -228,37 +228,7 @@ if (!empty($profile['date_of_joining'])) {
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
     <?php if ($role === 'Admin'): ?>
-    <!-- Mobile Sidebar Backdrop -->
-    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-    <!-- Sidebar -->
-    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
-        <!-- Header -->
-        <div class="p-6 border-b border-white/50">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-blue-500 text-2xl">&#9889;</span> Sports Science Engine
-            </div>
-            <p class="text-xs text-slate-500 mt-2">
-                Logged in as: <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($role); ?></span>
-            </p>
-        </div>
-        <!-- Navigation -->
-        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <?php if ($admin_has_internship_coordinator): ?>
-            <a href="internship_coordinator.php" class="block px-4 py-3 text-amber-600 hover:text-amber-700 hover:bg-amber-50 rounded-lg border border-amber-200 transition">&#127891; Internship Coordinator</a>
-            <?php endif; ?>
-            <a href="admin_dashboard.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">&#127968; Dashboard Hub</a>
-            <a href="internal_messages.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">&#128424; Messages &amp; Notifications</a>
-            <a href="admin_attendance.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">&#128203; My Attendance</a>
-            <a href="my_profile.php" class="block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold rounded-lg transition">&#128100; My Profile</a>
-            <a href="central_scheduler.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">&#128197; Scheduler</a>
-            <a href="interns.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">&#127891; Interns</a>
-            <a href="billing.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">&#128176; Billing</a>
-        </nav>
-        <!-- Footer -->
-        <div class="p-4 border-t border-white/50">
-            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
-        </div>
-    </aside>
+    <?php $nav_active = 'profile'; include __DIR__ . '/includes/admin_sidebar.php'; ?>
     <?php else: ?>
     <!-- Super Admin Sidebar -->
     <?php if ($role === 'Super Admin'): ?>
@@ -319,7 +289,7 @@ if (!empty($profile['date_of_joining'])) {
                     <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Manage your account</p>
                 </div>
             </div>
-            <a href="specialist_dashboard.php" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">&#8592; Workspace</a>
+            <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">&#8592; Workspace</a>
         </header>
 
         <div class="flex-1 overflow-y-auto py-8 px-4 md:p-8 custom-scrollbar">
