@@ -100,6 +100,11 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
         $nav_active = 'messages';
         require __DIR__ . '/includes/specialist_sidebar.php';
         ?>
+    <?php elseif ($role === 'Admin'): ?>
+        <?php
+        $nav_active = 'messages';
+        require __DIR__ . '/includes/admin_sidebar.php';
+        ?>
     <?php else: ?>
     <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
     <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
@@ -112,7 +117,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <?php
             $is_it = ($role === 'IT Support' || $role === 'Super Admin');
-            $is_admin = ($role === 'Admin' || $role === 'Super Admin');
+            $is_admin = ($role === 'Admin');
             $is_super_admin = ($role === 'Super Admin');
             $is_it_support = ($role === 'IT Support');
 
