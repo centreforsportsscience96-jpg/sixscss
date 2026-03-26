@@ -234,7 +234,7 @@ if ($action === 'upload_csv') {
 
             $metricsJson = json_encode($metrics);
             $rstmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID) VALUES (?, ?, ?, ?, ?)");
-            $rstmt->bind_param("iisii", $sysAthleteUID, $sysAthleteUID, $metricsJson, $fileId, $sysAthleteUID);
+            $rstmt->bind_param("iisii", $projectId, $sysAthleteUID, $metricsJson, $fileId, $sysAthleteUID);
             $rstmt->execute();
             $rstmt->close();
         }
