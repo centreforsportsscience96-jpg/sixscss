@@ -195,7 +195,7 @@ $it_nav_active = 'dynamic_ingestion';
                     <h2 class="text-xl font-bold mb-4">✍️ Dynamic Data Entry</h2>
                     <p class="text-slate-500 text-sm mb-6">Select a project to generate its specific entry form.</p>
 
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
                         <div>
                             <label class="block text-sm font-semibold text-slate-700 mb-1">Select Project</label>
                             <select id="entry-project-select" onchange="loadProjectForm(); loadEntryFiles();"
@@ -215,6 +215,16 @@ $it_nav_active = 'dynamic_ingestion';
                             <select id="entry-athlete-select"
                                 class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
                                 <option value="">-- Choose Athlete --</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Filter parameters</label>
+                            <select id="entry-category-select" onchange="renderEntryForm()"
+                                class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="">-- All Categories --</option>
+                                <option value="Physical">Physical</option>
+                                <option value="Cognitive">Cognitive</option>
+                                <option value="Nutritional">Nutritional</option>
                             </select>
                         </div>
                     </div>
@@ -634,15 +644,18 @@ $it_nav_active = 'dynamic_ingestion';
                 });
         }
 
+        let currentEntryParams = [];
+
         // Load Project Form
         function loadProjectForm() {
             const projectId = document.getElementById('entry-project-select').value;
             const container = document.getElementById('dynamic-form-container');
-            const form = document.getElementById('manual-entry-form');
             const label = document.getElementById('current-project-label');
+            const catSelect = document.getElementById('entry-category-select');
 
             if (!projectId) {
                 container.classList.add('hidden');
+                currentEntryParams = [];
                 return;
             }
 
@@ -651,18 +664,41 @@ $it_nav_active = 'dynamic_ingestion';
                 .then(data => {
                     if (data.ok) {
                         label.textContent = document.querySelector(`#entry-project-select option[value="${projectId}"]`).textContent;
-                        form.innerHTML = '';
-                        data.parameters.forEach(p => {
-                            const div = document.createElement('div');
-                            div.innerHTML = `
-                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">${p.ParameterName}</label>
-                            <input type="number" step="0.01" data-pname="${p.ParameterName}" class="metric-input w-full px-4 py-2 bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none shadow-sm">
-                        `;
-                            form.appendChild(div);
-                        });
+                        currentEntryParams = data.parameters;
+                        if (catSelect) catSelect.value = ''; // Clear filter on new project
+                        renderEntryForm();
                         container.classList.remove('hidden');
                     }
                 });
+        }
+
+        // Render Entry Form based on Category mapping
+        function renderEntryForm() {
+            const form = document.getElementById('manual-entry-form');
+            const catSelect = document.getElementById('entry-category-select');
+            const selectedCategory = catSelect ? catSelect.value.toLowerCase() : '';
+            
+            form.innerHTML = '';
+            
+            const filteredParams = currentEntryParams.filter(p => {
+                if (!selectedCategory) return true;
+                const pCat = (p.Category || 'Physical').toLowerCase();
+                return pCat === selectedCategory;
+            });
+            
+            if (filteredParams.length === 0) {
+                form.innerHTML = '<p class="col-span-full py-4 text-center text-slate-400 font-medium tracking-wide">No metrics map to this context.</p>';
+                return;
+            }
+
+            filteredParams.forEach(p => {
+                const div = document.createElement('div');
+                div.innerHTML = `
+                <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">${p.ParameterName}</label>
+                <input type="number" step="any" data-pname="${p.ParameterName}" class="metric-input w-full px-4 py-2 bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none shadow-sm transition-all duration-200">
+                `;
+                form.appendChild(div);
+            });
         }
 
         // Save Manual Result

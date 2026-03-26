@@ -300,7 +300,7 @@ if ($action === 'get_projects') {
 if ($action === 'get_project_params') {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     $stmt = $conn->prepare("
-        SELECT DISTINCT pd.ParameterName, pd.DataType, pd.ParameterID 
+        SELECT DISTINCT pd.ParameterName, pd.DataType, pd.ParameterID, pd.Category 
         FROM Project_Parameters pp
         JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID
         JOIN Projects p ON pp.ProjectID = p.ProjectID
