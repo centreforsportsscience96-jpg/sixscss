@@ -41,6 +41,21 @@ if ($user_id > 0 && ($role === 'Admin' || $role === 'Super Admin')) {
     $ap = $conn->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . (int)$user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
     if ($ap && $ap->num_rows > 0) $admin_has_internship_coordinator = true;
 }
+$can_mentor = false;
+$has_internship_coordinator_permission = false;
+if ($user_id > 0 && $role === 'Specialist') {
+    $conn_perm = new mysqli($servername, $username, $password, $dbname);
+    if (!$conn_perm->connect_error) {
+        $perm_res = $conn_perm->query("SELECT p.name FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . (int)$user_id);
+        if ($perm_res) {
+            while ($row_p = $perm_res->fetch_assoc()) {
+                if (($row_p['name'] ?? '') === 'mentor') $can_mentor = true;
+                if (($row_p['name'] ?? '') === 'internship_coordinator') $has_internship_coordinator_permission = true;
+            }
+        }
+        $conn_perm->close();
+    }
+}
 $conn->close();
 
 $back_url = 'it_dashboard.php';
@@ -80,6 +95,12 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+    <?php if ($role === 'Specialist'): ?>
+        <?php
+        $nav_active = 'messages';
+        require __DIR__ . '/includes/specialist_sidebar.php';
+        ?>
+    <?php else: ?>
     <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
     <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
         <div class="p-6 border-b border-white/50">
@@ -92,7 +113,6 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
             <?php
             $is_it = ($role === 'IT Support' || $role === 'Super Admin');
             $is_admin = ($role === 'Admin' || $role === 'Super Admin');
-            $is_specialist = ($role === 'Specialist');
             $is_super_admin = ($role === 'Super Admin');
             $is_it_support = ($role === 'IT Support');
 
@@ -128,13 +148,6 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
                 <a href="central_scheduler.php" class="<?php echo $nav_link_class; ?>">📅 Scheduler</a>
                 <a href="interns.php" class="<?php echo $nav_link_class; ?>">🎓 Interns</a>
                 <a href="billing.php" class="<?php echo $nav_link_class; ?>">💰 Billing</a>
-            <?php elseif ($is_specialist): ?>
-                <a href="specialist_dashboard.php" class="<?php echo $nav_link_class; ?>">🏠 My Workspace</a>
-                <a href="internal_messages.php" class="<?php echo $nav_active_class; ?>">📨 Messages &amp; Notifications</a>
-                <a href="my_profile.php" class="<?php echo $nav_link_class; ?>">👤 My Profile</a>
-                <a href="specialist_attendance.php" class="<?php echo $nav_link_class; ?>">📋 My Attendance</a>
-                <a href="specialist_scheduler.php" class="<?php echo $nav_link_class; ?>">📅 My Schedule</a>
-                <a href="specialist_interns.php" class="<?php echo $nav_link_class; ?>">👥 Interns</a>
             <?php else: ?>
                 <a href="<?php echo htmlspecialchars($back_url); ?>" class="<?php echo $nav_link_class; ?>">← Back to Dashboard</a>
             <?php endif; ?>
@@ -143,6 +156,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
             <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
         </div>
     </aside>
+    <?php endif; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
         <header class="bg-transparent z-10 relative px-4 sm:px-6 py-4 flex-shrink-0 flex flex-wrap items-center justify-between gap-3">

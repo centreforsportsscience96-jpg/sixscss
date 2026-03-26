@@ -48,14 +48,18 @@ $has_internship_coordinator_permission = $has_internship_coordinator_permission 
             <span class="text-lg">📅</span> My Schedule
         </a>
 
-        <?php if ($can_mentor ?? false): ?>
+        <a href="internal_messages.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'messages' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+            <span class="text-lg">📨</span> Messages
+        </a>
+
+        <?php if (($can_mentor ?? false) || ($has_internship_coordinator_permission ?? false)): ?>
         <a href="specialist_interns.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'interns' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             <span class="text-lg">🎓</span> Mentorship
         </a>
         <?php endif; ?>
 
         <?php if ($can_mentor || $has_internship_coordinator_permission): ?>
-        <a href="intern_feedback_responses.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
+        <a href="intern_feedback_responses.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'intern_feedback' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             <span class="text-lg">💬</span> Intern feedback
         </a>
         <?php endif; ?>
