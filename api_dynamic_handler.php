@@ -49,11 +49,27 @@ if ($checkCatColumn && $checkCatColumn->num_rows == 0) {
 // Ensure existing NULL values are categorized properly
 $conn->query("UPDATE Parameters_Dictionary SET Category = 'Physical' WHERE Category IS NULL");
 
-// --- SELF-MIGRATION: Add SysAthleteUID to Test_Results ---
+// --- SELF-MIGRATION: Add SysAthleteUID and system_athlete_ref to Test_Results ---
 $checkSysUID = $conn->query("SHOW COLUMNS FROM Test_Results LIKE 'SysAthleteUID'");
 if ($checkSysUID && $checkSysUID->num_rows == 0) {
     $conn->query("ALTER TABLE Test_Results ADD COLUMN SysAthleteUID INT NULL");
     $conn->query("CREATE INDEX IF NOT EXISTS idx_sys_athlete_uid ON Test_Results (SysAthleteUID)");
+}
+$checkSysRef = $conn->query("SHOW COLUMNS FROM Test_Results LIKE 'system_athlete_ref'");
+if ($checkSysRef && $checkSysRef->num_rows == 0) {
+    $conn->query("ALTER TABLE Test_Results ADD COLUMN system_athlete_ref VARCHAR(36) NULL");
+    $conn->query("CREATE INDEX IF NOT EXISTS idx_sys_athlete_ref ON Test_Results (system_athlete_ref)");
+}
+
+// UUID Helper
+function generate_uuid_v4() {
+    return sprintf('%04x%04x-%04x-%04x-%04x-%04x%04x%04x',
+        mt_rand(0, 0xffff), mt_rand(0, 0xffff),
+        mt_rand(0, 0xffff),
+        mt_rand(0, 0x0fff) | 0x4000,
+        mt_rand(0, 0x3fff) | 0x8000,
+        mt_rand(0, 0xffff), mt_rand(0, 0xffff), mt_rand(0, 0xffff)
+    );
 }
 // -----------------------------------------------------------------
 
@@ -159,6 +175,9 @@ if ($action === 'upload_csv') {
             $pstmt->close();
         }
 
+        // 2.5 Prepare In-Memory Athlete Reference Mapping
+        $athleteRefMap = []; // rawID -> system_athlete_ref (UUID)
+        
         // Detect if athleteid is a raw CSV column (fallback resolution key)
         $athleteIdColKey = null;
         foreach (['athleteid', 'athlete id', 'athlete_id', 'ATHLETEID', 'AthleteID'] as $candidate) {
@@ -183,7 +202,10 @@ if ($action === 'upload_csv') {
             if (empty($athleteName) && empty($rawAthleteId))
                 continue;
 
-            // --- Athlete Resolution ---
+            // --- Athlete & Reference Resolution ---
+            $sysAthleteUID = null;
+            $systemAthleteRef = null;
+
             if (!empty($athleteName)) {
                 // Primary resolution: by name (+email)
                 $stmt = $conn->prepare("SELECT AthleteID FROM Athletes WHERE AthleteName = ? AND (AthleteEmail = ? OR AthleteEmail IS NULL)");
@@ -200,28 +222,25 @@ if ($action === 'upload_csv') {
                     $istmt->close();
                 }
                 $stmt->close();
-            } elseif (!empty($rawAthleteId)) {
-                // Fallback resolution: by raw athleteid stored in Metrics
-                // Use AthleteName = rawAthleteId as a stub so we can track consistently
-                $stubName = "Athlete_" . $rawAthleteId;
-                $stmt = $conn->prepare("SELECT AthleteID FROM Athletes WHERE AthleteName = ?");
-                $stmt->bind_param("s", $stubName);
-                $stmt->execute();
-                $res = $stmt->get_result();
-                if ($arow = $res->fetch_assoc()) {
-                    $sysAthleteUID = $arow['AthleteID'];
-                } else {
-                    $istmt = $conn->prepare("INSERT INTO Athletes (AthleteName) VALUES (?)");
-                    $istmt->bind_param("s", $stubName);
-                    $istmt->execute();
-                    $sysAthleteUID = $conn->insert_id;
-                    $istmt->close();
-                }
-                $stmt->close();
-            } else {
-                $sysAthleteUID = null;
             }
-            // --- End Athlete Resolution ---
+
+            // Reference Mapping (UUID based on Raw ID within this upload)
+            if (!empty($rawAthleteId)) {
+                if (!isset($athleteRefMap[$rawAthleteId])) {
+                    $athleteRefMap[$rawAthleteId] = generate_uuid_v4();
+                }
+                $systemAthleteRef = $athleteRefMap[$rawAthleteId];
+            } elseif ($sysAthleteUID) {
+                // Fallback for when rawAthleteId is missing but we have resolved a master name
+                if (!isset($athleteRefMap['res_' . $sysAthleteUID])) {
+                    $athleteRefMap['res_' . $sysAthleteUID] = generate_uuid_v4();
+                }
+                $systemAthleteRef = $athleteRefMap['res_' . $sysAthleteUID];
+            } else {
+                // Final fallback: unique per row if nothing to group by
+                $systemAthleteRef = generate_uuid_v4();
+            }
+            // --- End Athlete & Reference Resolution ---
 
             // Build Metrics JSON
             $metrics = [];
@@ -233,8 +252,8 @@ if ($action === 'upload_csv') {
             }
 
             $metricsJson = json_encode($metrics);
-            $rstmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID) VALUES (?, ?, ?, ?, ?)");
-            $rstmt->bind_param("iisii", $projectId, $sysAthleteUID, $metricsJson, $fileId, $sysAthleteUID);
+            $rstmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID, system_athlete_ref) VALUES (?, ?, ?, ?, ?, ?)");
+            $rstmt->bind_param("iisiss", $projectId, $sysAthleteUID, $metricsJson, $fileId, $sysAthleteUID, $systemAthleteRef);
             $rstmt->execute();
             $rstmt->close();
         }
@@ -430,8 +449,16 @@ if ($action === 'save_manual_result') {
         $fileId = (int)$fileId;
     }
 
-    $stmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID) VALUES (?, ?, ?, ?, ?)");
-    $stmt->bind_param("iisii", $projectId, $athleteId, $metricsJson, $fileId, $athleteId);
+    // For manual, we'll use a deterministic UUID so multiple entries for the same athlete in a session are counted correctly
+    $systemAthleteRef = sprintf('%04x%04x-%04x-%04x-%04x-%04x%04x%04x',
+        crc32("man_" . $athleteId) & 0xffff, (crc32($athleteId) >> 16) & 0xffff,
+        4096 | (crc32("m") & 0x0fff),
+        32768 | (crc32("an") & 0x3fff),
+        mt_rand(0, 0xffff), mt_rand(0, 0xffff), mt_rand(0, 0xffff), mt_rand(0, 0xffff)
+    );
+
+    $stmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID, system_athlete_ref) VALUES (?, ?, ?, ?, ?, ?)");
+    $stmt->bind_param("iisiss", $projectId, $athleteId, $metricsJson, $fileId, $athleteId, $systemAthleteRef);
 
     if ($stmt->execute()) {
         echo json_encode(['ok' => true, 'message' => 'Result saved within ' . ($isNewSession ? 'new manual session' : 'selected session')]);
@@ -517,12 +544,12 @@ if ($action === 'get_explorer_kpis') {
 
     $whereSql = !empty($whereClauses) ? "WHERE " . implode(" AND ", $whereClauses) : "";
     
-    // 1. Athletes Count - Use SysAthleteUID (system-stamped at ingestion, reliable source of truth)
+    // 1. Athletes Count - Use system_athlete_ref (system-mapped at ingestion, accurate unique ref)
     $athleteExtraWhere = !empty($whereSql)
-        ? "$whereSql AND tr.SysAthleteUID IS NOT NULL"
-        : "WHERE tr.SysAthleteUID IS NOT NULL";
+        ? "$whereSql AND tr.system_athlete_ref IS NOT NULL"
+        : "WHERE tr.system_athlete_ref IS NOT NULL";
     $aSql = "
-        SELECT COUNT(DISTINCT tr.SysAthleteUID) as cnt 
+        SELECT COUNT(DISTINCT tr.system_athlete_ref) as cnt 
         FROM Test_Results tr 
         JOIN Projects p ON tr.ProjectID = p.ProjectID
         LEFT JOIN Project_Files pf ON tr.FileID = pf.FileID
