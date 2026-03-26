@@ -4,6 +4,8 @@
  * Usage: <?php $nav_active = 'dashboard'; include __DIR__ . '/includes/specialist_sidebar.php'; ?>
  */
 $nav_active = $nav_active ?? '';
+$can_mentor = $can_mentor ?? false;
+$has_internship_coordinator_permission = $has_internship_coordinator_permission ?? false;
 ?>
 
 <!-- Sidebar Backdrop (Mobile) -->
@@ -49,6 +51,12 @@ $nav_active = $nav_active ?? '';
         <?php if ($can_mentor ?? false): ?>
         <a href="specialist_interns.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'interns' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             <span class="text-lg">🎓</span> Mentorship
+        </a>
+        <?php endif; ?>
+
+        <?php if ($can_mentor || $has_internship_coordinator_permission): ?>
+        <a href="intern_feedback_responses.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
+            <span class="text-lg">💬</span> Intern feedback
         </a>
         <?php endif; ?>
     </nav>

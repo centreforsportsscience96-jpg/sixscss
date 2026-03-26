@@ -267,6 +267,7 @@ $conn->close();
             <a href="internship_coordinator.php?view=past" class="block px-4 py-3 rounded-lg text-sm transition <?php echo $coord_view === 'past' ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm' : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50'; ?>">📜 Past Interns</a>
             <a href="batch_link.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">🔗 Batch Link</a>
             <a href="internship_assessments.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">📝 Assessments</a>
+            <a href="intern_feedback_responses.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">💬 Intern feedback</a>
             <a href="manage_holidays.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">📅 Manage Holidays</a>
             <a href="manage_colleges.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">🏫 College</a>
             <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">← Back to Dashboard</a>

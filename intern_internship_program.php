@@ -23,8 +23,18 @@ if ($reg_id <= 0) {
 $pre_eval_submitted = false;
 $weekly_scores = []; // [weekNum][type] => ['id' => int, 'final_score' => string|float]
 $final_assessment = ['eligible' => false, 'submitted' => false, 'score' => null, 'total' => 20];
+$intern_feedback_published_form = null;
+$intern_feedback_submitted = false;
+$intern_feedback_questions = [];
+$feedback_flash = isset($_GET['feedback']) ? (string)$_GET['feedback'] : '';
+/** Expand feedback accordion when returning from submit or validation errors */
+$feedback_section_open = (
+    $feedback_flash === 'ok' ||
+    in_array($feedback_flash, ['required', 'invalid', 'error', 'already', 'closed', 'denied'], true)
+);
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if (!$conn->connect_error) {
+    $conn->set_charset('utf8mb4');
     require_once __DIR__ . '/includes/internship_holidays_helper.php';
     $r = $conn->prepare("SELECT reg_date FROM registrations WHERE id = ? LIMIT 1");
     if ($r) {
@@ -92,6 +102,24 @@ if (!$conn->connect_error) {
             $fa->close();
         }
     }
+    require_once __DIR__ . '/includes/intern_feedback_db.php';
+    intern_feedback_ensure_tables($conn);
+    $pf = $conn->query("SELECT id, title, description, questions_json FROM intern_feedback_forms WHERE is_published = 1 ORDER BY id DESC LIMIT 1");
+    if ($pf && $pf->num_rows > 0) {
+        $intern_feedback_published_form = $pf->fetch_assoc();
+        $intern_feedback_questions = json_decode($intern_feedback_published_form['questions_json'] ?? '[]', true);
+        if (!is_array($intern_feedback_questions)) {
+            $intern_feedback_questions = [];
+        }
+        $chkfb = $conn->prepare("SELECT id FROM intern_feedback_submissions WHERE form_id = ? AND registration_id = ? LIMIT 1");
+        if ($chkfb) {
+            $fb_fid = (int)$intern_feedback_published_form['id'];
+            $chkfb->bind_param('ii', $fb_fid, $reg_id);
+            $chkfb->execute();
+            $intern_feedback_submitted = $chkfb->get_result()->num_rows > 0;
+            $chkfb->close();
+        }
+    }
     $conn->close();
 }
 
@@ -156,6 +184,9 @@ $schedule = [
             }
         }
         * { -webkit-tap-highlight-color: transparent; }
+        details#intern-program-feedback-section summary .hint-open { display: none; }
+        details#intern-program-feedback-section[open] summary .hint-open { display: inline; }
+        details#intern-program-feedback-section[open] summary .hint-closed { display: none; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -274,11 +305,113 @@ $schedule = [
                     <?php endif; ?>
                 </div>
             </div>
+
+            <?php if (!empty($intern_feedback_published_form)): ?>
+            <div id="feedback" class="mt-8 scroll-mt-6">
+                <details id="intern-program-feedback-section" class="rounded-2xl overflow-hidden shadow-sm border border-violet-200 bg-[#f3edf7]" <?php echo $feedback_section_open ? 'open' : ''; ?>>
+                    <summary class="bg-[#673ab7] text-white px-6 py-4 cursor-pointer list-none flex flex-wrap items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+                        <div class="min-w-0">
+                            <h2 class="text-lg font-bold"><?php echo htmlspecialchars($intern_feedback_published_form['title'] ?: 'Program feedback'); ?></h2>
+                            <?php if (!empty($intern_feedback_published_form['description'])): ?>
+                                <p class="text-sm text-violet-100 mt-1"><?php echo nl2br(htmlspecialchars((string)$intern_feedback_published_form['description'])); ?></p>
+                            <?php endif; ?>
+                        </div>
+                        <span class="hint-closed shrink-0 text-sm font-semibold text-violet-100">Tap to open</span>
+                        <span class="hint-open shrink-0 text-sm font-semibold text-violet-100">Tap to collapse</span>
+                    </summary>
+                    <div class="bg-white p-6 border-t border-violet-100">
+                        <?php if ($feedback_flash === 'ok'): ?>
+                            <p class="text-green-600 font-medium mb-4">Thank you — your feedback was submitted.</p>
+                        <?php elseif ($feedback_flash === 'already' || $intern_feedback_submitted): ?>
+                            <p class="text-green-600 font-medium mb-4">✓ Feedback submitted — thank you.</p>
+                        <?php elseif (in_array($feedback_flash, ['required', 'invalid'], true)): ?>
+                            <p class="text-amber-600 font-medium mb-4">Please complete all required questions and try again.</p>
+                        <?php elseif ($feedback_flash !== ''): ?>
+                            <p class="text-amber-600 font-medium mb-4">Something went wrong. Please try again.</p>
+                        <?php endif; ?>
+
+                        <?php if (!$intern_feedback_submitted && $feedback_flash !== 'ok'): ?>
+                            <form method="post" action="intern_feedback_submit.php" accept-charset="UTF-8" class="space-y-6">
+                                <input type="hidden" name="form_id" value="<?php echo (int)$intern_feedback_published_form['id']; ?>">
+                                <?php foreach ($intern_feedback_questions as $fq): ?>
+                                    <?php if (!is_array($fq) || empty($fq['id'])) { continue; } ?>
+                                    <?php
+                                    $qidRaw = (string)$fq['id'];
+                                    if (!preg_match('/^[a-zA-Z0-9_\-]+$/', $qidRaw)) {
+                                        continue;
+                                    }
+                                    $qlabel = trim((string)($fq['title'] ?? 'Question'));
+                                    $qtype = (string)($fq['type'] ?? 'short');
+                                    $qreq = !empty($fq['required']);
+                                    ?>
+                                    <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/50">
+                                        <label class="block text-sm font-bold text-[#0a192f] mb-2">
+                                            <?php echo htmlspecialchars($qlabel !== '' ? $qlabel : 'Question'); ?>
+                                            <?php if ($qreq): ?><span class="text-red-500">*</span><?php endif; ?>
+                                        </label>
+                                        <?php if ($qtype === 'paragraph'): ?>
+                                            <textarea name="answers[<?php echo htmlspecialchars($qidRaw, ENT_QUOTES, 'UTF-8'); ?>]" rows="4" <?php echo $qreq ? 'required' : ''; ?> class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"></textarea>
+                                        <?php elseif ($qtype === 'multiple_choice'): ?>
+                                            <?php $opts = isset($fq['options']) && is_array($fq['options']) ? $fq['options'] : []; ?>
+                                            <div class="space-y-2">
+                                                <?php foreach ($opts as $oi => $opt): ?>
+                                                    <?php $opt = trim((string)$opt); if ($opt === '') { continue; } ?>
+                                                    <label class="flex items-center gap-2 text-sm cursor-pointer">
+                                                        <input type="radio" name="answers[<?php echo htmlspecialchars($qidRaw, ENT_QUOTES, 'UTF-8'); ?>]" value="<?php echo htmlspecialchars($opt); ?>" <?php echo $qreq ? 'required' : ''; ?> class="text-[#673ab7]">
+                                                        <span><?php echo htmlspecialchars($opt); ?></span>
+                                                    </label>
+                                                <?php endforeach; ?>
+                                            </div>
+                                        <?php elseif ($qtype === 'checkboxes'): ?>
+                                            <?php $opts = isset($fq['options']) && is_array($fq['options']) ? $fq['options'] : []; ?>
+                                            <div class="space-y-2">
+                                                <?php foreach ($opts as $opt): ?>
+                                                    <?php $opt = trim((string)$opt); if ($opt === '') { continue; } ?>
+                                                    <label class="flex items-center gap-2 text-sm cursor-pointer">
+                                                        <input type="checkbox" name="answers[<?php echo htmlspecialchars($qidRaw, ENT_QUOTES, 'UTF-8'); ?>][]" value="<?php echo htmlspecialchars($opt); ?>" class="rounded text-[#673ab7]">
+                                                        <span><?php echo htmlspecialchars($opt); ?></span>
+                                                    </label>
+                                                <?php endforeach; ?>
+                                            </div>
+                                            <?php if ($qreq): ?><p class="text-xs text-slate-400 mt-1">Select at least one option.</p><?php endif; ?>
+                                        <?php elseif ($qtype === 'linear_scale'): ?>
+                                            <div class="flex flex-wrap gap-3 items-center">
+                                                <?php for ($s = 1; $s <= 5; $s++): ?>
+                                                    <label class="inline-flex flex-col items-center gap-1 text-xs font-bold text-slate-600 cursor-pointer">
+                                                        <input type="radio" name="answers[<?php echo htmlspecialchars($qidRaw, ENT_QUOTES, 'UTF-8'); ?>]" value="<?php echo $s; ?>" <?php echo $qreq ? 'required' : ''; ?> class="text-[#673ab7]">
+                                                        <?php echo $s; ?>
+                                                    </label>
+                                                <?php endfor; ?>
+                                            </div>
+                                            <p class="text-xs text-slate-400 mt-1">1 = lowest, 5 = highest</p>
+                                        <?php else: ?>
+                                            <input type="text" name="answers[<?php echo htmlspecialchars($qidRaw, ENT_QUOTES, 'UTF-8'); ?>]" <?php echo $qreq ? 'required' : ''; ?> class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm">
+                                        <?php endif; ?>
+                                    </div>
+                                <?php endforeach; ?>
+                                <button type="submit" class="px-6 py-3 bg-[#673ab7] hover:bg-[#5e35b1] text-white rounded-lg font-bold text-sm shadow">Submit feedback</button>
+                            </form>
+                        <?php endif; ?>
+                    </div>
+                </details>
+            </div>
+            <?php endif; ?>
         </div>
     </main>
 <?php include __DIR__ . '/includes/intern_faq_modal.php'; ?>
 <?php include __DIR__ . '/includes/intern_rules_modal.php'; ?>
-
+<script>
+(function () {
+    var d = document.getElementById('intern-program-feedback-section');
+    if (!d) return;
+    if (location.hash === '#feedback') {
+        d.open = true;
+        requestAnimationFrame(function () {
+            d.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+    }
+})();
+</script>
 </body>
 </html>
 
