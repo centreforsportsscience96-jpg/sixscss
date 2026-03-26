@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/intern_batch_month_helper.php';
 
 header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
 header("Cache-Control: post-check=0, pre-check=0", false);
@@ -34,6 +35,40 @@ $password = "CSSsixs@123";
 $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database connection failed."); }
+$conn->set_charset('utf8mb4');
+
+$cert_settings_saved = isset($_GET['cert_saved']) && $_GET['cert_saved'] === '1';
+$cert_settings_error = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['internship_cert_settings_save'])) {
+    require_once __DIR__ . '/includes/internship_certificate_settings.php';
+    $raw = (string)($_POST['internship_cert_program_options'] ?? '');
+    $lines = preg_split('/\r\n|\r|\n/', $raw);
+    $opts = [];
+    foreach ($lines as $line) {
+        $t = trim((string)$line);
+        if ($t !== '') {
+            $opts[] = $t;
+        }
+    }
+    $general = [
+        'coordinator_name' => trim((string)($_POST['cert_general_coordinator'] ?? '')),
+        'director_name' => trim((string)($_POST['cert_general_director'] ?? '')),
+    ];
+    if (internship_cert_save_global_settings($conn, $opts, $general)) {
+        $batch_redir = resolveInternCohortBatch(isset($_GET['batch']) ? (string)$_GET['batch'] : null, getActiveBatchMonth());
+        header('Location: internship_coordinator.php?view=certificate&batch=' . rawurlencode($batch_redir) . '&cert_saved=1');
+        exit;
+    }
+    $cert_settings_error = 'Could not save certificate settings.';
+}
+
+$active_batch_default = getActiveBatchMonth();
+$selected_batch = resolveInternCohortBatch(isset($_GET['batch']) ? (string) $_GET['batch'] : null, $active_batch_default);
+$batch_month_options = fetchInternCohortMonthOptions($conn);
+$batch_month_options[$selected_batch] = formatInternCohortMonthLabel($selected_batch);
+uksort($batch_month_options, function ($a, $b) {
+    return strcmp($b, $a);
+});
 
 $cr_cert = $conn->query("SHOW COLUMNS FROM registrations LIKE 'certificate_issued'");
 if (!$cr_cert || $cr_cert->num_rows === 0) {
@@ -53,15 +88,25 @@ $sql = "SELECT r.id, r.full_name, r.email, r.phone, r.reg_date, r.batch_code, r.
         FROM registrations r
         LEFT JOIN intern_pre_evaluation e ON e.registration_id = r.id
         WHERE LOWER(TRIM(COALESCE(r.category,''))) = 'intern'
+        AND DATE_FORMAT(r.reg_date, '%Y-%m') = ?
         ORDER BY r.batch_number ASC, r.full_name";
-$res = $conn->query($sql);
-if ($res && $res->num_rows > 0) {
-    while ($row = $res->fetch_assoc()) {
-        $interns[] = $row;
+$st_interns = $conn->prepare($sql);
+if ($st_interns) {
+    $st_interns->bind_param('s', $selected_batch);
+    $st_interns->execute();
+    $res = $st_interns->get_result();
+    if ($res && $res->num_rows > 0) {
+        while ($row = $res->fetch_assoc()) {
+            $interns[] = $row;
+        }
     }
+    $st_interns->close();
 }
 
-// Split interns into active vs past (certificate issued)
+$cohort_total_count = count($interns);
+$show_cohort_visibility_empty = shouldShowCohortVisibilityEmptyMessage($selected_batch, $cohort_total_count);
+
+// Split cohort interns into active vs past (certificate issued) — All Interns + Mentor views
 $interns_past = array_values(array_filter($interns, function ($i) {
     return ((int)($i['certificate_issued'] ?? 0)) === 1;
 }));
@@ -69,6 +114,24 @@ $interns_active = array_values(array_filter($interns, function ($i) {
     return ((int)($i['certificate_issued'] ?? 0)) === 0;
 }));
 $interns = $interns_active;
+
+// Past Interns tab: all certificate-issued interns (not limited by cohort)
+$interns_past = [];
+$sql_past_all = "SELECT r.id, r.full_name, r.email, r.phone, r.reg_date, r.batch_code, r.batch_number, r.college,
+        COALESCE(r.certificate_issued, 0) AS certificate_issued,
+        DATEDIFF(CURRENT_DATE(), r.reg_date) AS days_since_reg,
+        e.total_marks AS pre_eval_marks, e.submitted_at AS pre_eval_submitted
+        FROM registrations r
+        LEFT JOIN intern_pre_evaluation e ON e.registration_id = r.id
+        WHERE LOWER(TRIM(COALESCE(r.category,''))) = 'intern'
+        AND COALESCE(r.certificate_issued, 0) = 1
+        ORDER BY r.reg_date DESC, r.full_name";
+$res_past = $conn->query($sql_past_all);
+if ($res_past && $res_past->num_rows > 0) {
+    while ($row = $res_past->fetch_assoc()) {
+        $interns_past[] = $row;
+    }
+}
 
 // For the All Interns view: show final assessment score + completed weekly assessments.
 $final_assessments = [];
@@ -214,8 +277,16 @@ if ($mar && $mar->num_rows > 0) {
 }
 
 $view = $_GET['view'] ?? '';
-$coord_view = $view === 'mentor' ? 'mentor' : ($view === 'past' ? 'past' : 'interns');
+$coord_view = $view === 'mentor' ? 'mentor' : ($view === 'past' ? 'past' : ($view === 'certificate' ? 'certificate' : 'interns'));
 $dashboard_url = ($role === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashboard.php';
+
+$cohort_has_only_completed = ($cohort_total_count > 0 && empty($interns));
+
+require_once __DIR__ . '/includes/internship_certificate_settings.php';
+$cert_program_options = internship_cert_get_program_options($conn);
+$cert_general_defaults = internship_cert_get_general_defaults($conn);
+$cert_options_textarea = implode("\n", $cert_program_options);
+
 $conn->close();
 ?>
 <!DOCTYPE html>
@@ -262,8 +333,9 @@ $conn->close();
             <p class="text-xs text-slate-500 mt-2 font-medium">Internship Coordinator</p>
         </div>
         <nav class="p-4 space-y-2 flex-1 overflow-y-auto w-full">
-            <a href="internship_coordinator.php" class="block px-4 py-3 rounded-lg text-sm transition <?php echo $coord_view === 'interns' ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm' : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50'; ?>">🎓 Internship Coordinator</a>
-            <a href="internship_coordinator.php?view=mentor" class="block px-4 py-3 rounded-lg text-sm transition <?php echo $coord_view === 'mentor' ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm' : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50'; ?>">👥 Mentor Management</a>
+            <a href="internship_coordinator.php?<?php echo htmlspecialchars(http_build_query(['batch' => $selected_batch]), ENT_QUOTES, 'UTF-8'); ?>" class="block px-4 py-3 rounded-lg text-sm transition <?php echo $coord_view === 'interns' ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm' : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50'; ?>">🎓 Internship Coordinator</a>
+            <a href="internship_coordinator.php?<?php echo htmlspecialchars(http_build_query(['view' => 'mentor', 'batch' => $selected_batch]), ENT_QUOTES, 'UTF-8'); ?>" class="block px-4 py-3 rounded-lg text-sm transition <?php echo $coord_view === 'mentor' ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm' : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50'; ?>">👥 Mentor Management</a>
+            <a href="internship_coordinator.php?<?php echo htmlspecialchars(http_build_query(['view' => 'certificate', 'batch' => $selected_batch]), ENT_QUOTES, 'UTF-8'); ?>" class="block px-4 py-3 rounded-lg text-sm transition <?php echo $coord_view === 'certificate' ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm' : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50'; ?>">📄 Certificate</a>
             <a href="internship_coordinator.php?view=past" class="block px-4 py-3 rounded-lg text-sm transition <?php echo $coord_view === 'past' ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm' : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50'; ?>">📜 Past Interns</a>
             <a href="batch_link.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">🔗 Batch Link</a>
             <a href="internship_assessments.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">📝 Assessments</a>
@@ -291,16 +363,64 @@ $conn->close();
             </div>
         </header>
         <div class="px-6 pt-6 flex gap-2 border-b border-slate-200 bg-white/80 backdrop-blur-md">
-            <a href="internship_coordinator.php" class="px-5 py-3 rounded-t-xl font-semibold text-sm transition <?php echo $coord_view === 'interns' ? 'bg-white border text-amber-600 border-x-slate-200 border-t-slate-200 border-b-transparent relative top-[1px]' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'; ?>">All Interns</a>
-            <a href="internship_coordinator.php?view=past" class="px-5 py-3 rounded-t-xl font-semibold text-sm transition <?php echo $coord_view === 'past' ? 'bg-white border text-amber-600 border-x-slate-200 border-t-slate-200 border-b-transparent relative top-[1px]' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'; ?>">Past Interns</a>
-            <a href="internship_coordinator.php?view=mentor" class="px-5 py-3 rounded-t-xl font-semibold text-sm transition <?php echo $coord_view === 'mentor' ? 'bg-white border text-amber-600 border-x-slate-200 border-t-slate-200 border-b-transparent relative top-[1px]' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'; ?>">Mentor Management</a>
+            <a href="internship_coordinator.php?<?php echo htmlspecialchars(http_build_query(['batch' => $selected_batch]), ENT_QUOTES, 'UTF-8'); ?>" class="px-5 py-3 rounded-t-xl font-semibold text-sm transition <?php echo $coord_view === 'interns' ? 'bg-white border text-amber-600 border-x-slate-200 border-t-slate-200 border-b-transparent relative top-[1px]' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'; ?>">All Interns</a>
+            <a href="internship_coordinator.php?<?php echo htmlspecialchars(http_build_query(['view' => 'past', 'batch' => $selected_batch]), ENT_QUOTES, 'UTF-8'); ?>" class="px-5 py-3 rounded-t-xl font-semibold text-sm transition <?php echo $coord_view === 'past' ? 'bg-white border text-amber-600 border-x-slate-200 border-t-slate-200 border-b-transparent relative top-[1px]' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'; ?>">Past Interns</a>
+            <a href="internship_coordinator.php?<?php echo htmlspecialchars(http_build_query(['view' => 'mentor', 'batch' => $selected_batch]), ENT_QUOTES, 'UTF-8'); ?>" class="px-5 py-3 rounded-t-xl font-semibold text-sm transition <?php echo $coord_view === 'mentor' ? 'bg-white border text-amber-600 border-x-slate-200 border-t-slate-200 border-b-transparent relative top-[1px]' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'; ?>">Mentor Management</a>
+            <a href="internship_coordinator.php?<?php echo htmlspecialchars(http_build_query(['view' => 'certificate', 'batch' => $selected_batch]), ENT_QUOTES, 'UTF-8'); ?>" class="px-5 py-3 rounded-t-xl font-semibold text-sm transition <?php echo $coord_view === 'certificate' ? 'bg-white border text-amber-600 border-x-slate-200 border-t-slate-200 border-b-transparent relative top-[1px]' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent'; ?>">Certificate</a>
         </div>
         <div class="flex-1 overflow-auto p-6 bg-slate-50/50">
-            <?php if ($coord_view === 'mentor'): ?>
+            <?php if ($coord_view === 'certificate'): ?>
+            <div class="max-w-3xl mx-auto bg-white border border-slate-200 shadow-sm rounded-2xl overflow-hidden">
+                <div class="p-6 border-b border-slate-100 bg-slate-50/50">
+                    <h2 class="text-lg font-bold text-slate-800">Certificate</h2>
+                    <p class="text-slate-500 text-sm mt-1">Edit the general internship certificate defaults. Options listed below appear in the <strong>Internship program</strong> dropdown when editing or issuing a certificate.</p>
+                </div>
+                <div class="p-6 space-y-6">
+                    <?php if ($cert_settings_saved): ?>
+                        <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-semibold">Certificate settings saved. They apply to all new certificate previews and emails.</div>
+                    <?php endif; ?>
+                    <?php if ($cert_settings_error !== ''): ?>
+                        <div class="p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm font-semibold"><?php echo htmlspecialchars($cert_settings_error); ?></div>
+                    <?php endif; ?>
+                    <form method="post" action="internship_coordinator.php?<?php echo htmlspecialchars(http_build_query(['view' => 'certificate', 'batch' => $selected_batch]), ENT_QUOTES, 'UTF-8'); ?>" class="space-y-6">
+                        <input type="hidden" name="internship_cert_settings_save" value="1">
+                        <div>
+                            <label for="internship_cert_program_options" class="block text-sm font-bold text-slate-700 mb-2">Internship program — dropdown options</label>
+                            <p class="text-xs text-slate-500 mb-2">One option per line. The first line is the default option for new certificates.</p>
+                            <textarea name="internship_cert_program_options" id="internship_cert_program_options" rows="8" class="w-full px-4 py-3 text-sm border border-slate-200 rounded-xl font-mono focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none"><?php echo htmlspecialchars($cert_options_textarea); ?></textarea>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label for="cert_general_coordinator" class="block text-sm font-bold text-slate-700 mb-2">Default coordinator name</label>
+                                <input type="text" name="cert_general_coordinator" id="cert_general_coordinator" value="<?php echo htmlspecialchars($cert_general_defaults['coordinator_name']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                            </div>
+                            <div>
+                                <label for="cert_general_director" class="block text-sm font-bold text-slate-700 mb-2">Default director name</label>
+                                <input type="text" name="cert_general_director" id="cert_general_director" value="<?php echo htmlspecialchars($cert_general_defaults['director_name']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap gap-3 items-center">
+                            <button type="submit" class="px-6 py-3 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-sm shadow-sm transition">Save certificate settings</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            <?php elseif ($coord_view === 'mentor'): ?>
             <div class="bg-white border border-slate-200 shadow-sm rounded-2xl overflow-hidden">
                 <div class="p-5 border-b border-slate-100 bg-slate-50/50">
                     <h2 class="text-lg font-bold text-slate-800">Mentor Management</h2>
                     <p class="text-slate-500 text-sm mt-1">Assign a mentor (Specialist) for each 6-working-day block. Interns have 4 blocks (Days 1-6, 7-12, 13-18, 19-24). Use Auto-Rotate to fill 4 different specialists for an intern, then Save Schedule.</p>
+                    <form method="get" action="internship_coordinator.php" class="mt-4 flex flex-wrap items-end gap-4">
+                        <input type="hidden" name="view" value="mentor">
+                        <div class="min-w-[200px]">
+                            <label for="cohortBatchMentor" class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Monthly cohort</label>
+                            <select name="batch" id="cohortBatchMentor" onchange="this.form.submit()" class="w-full bg-white border border-slate-200 text-slate-800 rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                <?php foreach ($batch_month_options as $ym => $label): ?>
+                                    <option value="<?php echo htmlspecialchars($ym, ENT_QUOTES, 'UTF-8'); ?>"<?php echo $ym === $selected_batch ? ' selected' : ''; ?>><?php echo htmlspecialchars($label, ENT_QUOTES, 'UTF-8'); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    </form>
                     <div class="mt-4 relative max-w-sm">
                         <label class="sr-only" for="mentorSearch">Search interns</label>
                         <span class="absolute inset-y-0 left-3 flex items-center text-slate-400">🔍</span>
@@ -366,7 +486,20 @@ $conn->close();
                             </tr>
                             <?php endforeach; ?>
                             <?php if (empty($interns)): ?>
-                            <tr><td colspan="7" class="p-8 text-center text-slate-500 font-medium bg-slate-50/50">No interns registered yet.</td></tr>
+                            <tr>
+                                <td colspan="7" class="p-12 text-center bg-slate-50/50">
+                                    <?php if ($show_cohort_visibility_empty): ?>
+                                        <div class="max-w-md mx-auto rounded-2xl border border-amber-200 bg-amber-50/80 px-6 py-8">
+                                            <p class="text-slate-800 font-bold text-base">The intern batch for <span class="text-amber-700"><?php echo htmlspecialchars(formatInternCohortMonthLabel($selected_batch)); ?></span> will be visible starting on the 1st Monday of the month.</p>
+                                            <p class="text-slate-600 text-sm mt-3">Cohort visibility begins <?php echo htmlspecialchars(formatFirstMondayOfCohortMonth($selected_batch)); ?>.</p>
+                                        </div>
+                                    <?php elseif ($cohort_has_only_completed): ?>
+                                        <p class="text-slate-600 font-medium">No active interns in this cohort — all registered interns for this month have already received their certificate.</p>
+                                    <?php else: ?>
+                                        <p class="text-slate-500 font-medium">No interns registered for this cohort month.</p>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
                             <?php endif; ?>
                             <tr id="mentorNoMatchRow" class="hidden"><td colspan="7" class="p-8 text-center text-slate-500 font-medium bg-slate-50/50">No matching interns.</td></tr>
                         </tbody>
@@ -517,6 +650,16 @@ $conn->close();
                 <div class="p-5 border-b border-slate-100 bg-slate-50/50">
                     <h2 class="text-lg font-bold text-slate-800">All Interns</h2>
                     <p class="text-slate-500 text-sm mt-1">Certificate can be issued after 24 working days from each intern&apos;s <strong>registration date</strong> (Sundays excluded). Coordinator-declared holidays count as working days toward the 24. Certificate is sent by email.</p>
+                    <form method="get" action="internship_coordinator.php" class="mt-4 flex flex-wrap items-end gap-4">
+                        <div class="min-w-[200px]">
+                            <label for="cohortBatchInterns" class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Monthly cohort</label>
+                            <select name="batch" id="cohortBatchInterns" onchange="this.form.submit()" class="w-full bg-white border border-slate-200 text-slate-800 rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                <?php foreach ($batch_month_options as $ym => $label): ?>
+                                    <option value="<?php echo htmlspecialchars($ym, ENT_QUOTES, 'UTF-8'); ?>"<?php echo $ym === $selected_batch ? ' selected' : ''; ?>><?php echo htmlspecialchars($label, ENT_QUOTES, 'UTF-8'); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    </form>
                     <div class="mt-4 relative max-w-sm">
                         <label class="sr-only" for="coordInternSearch">Search interns</label>
                         <span class="absolute inset-y-0 left-3 flex items-center text-slate-400">🔍</span>
@@ -585,7 +728,20 @@ $conn->close();
                             </tr>
                             <?php endforeach; ?>
                             <?php if (empty($interns)): ?>
-                            <tr id="coordNoInternsRow"><td colspan="7" class="p-8 text-center text-slate-500 font-medium bg-slate-50/50">No interns registered yet.</td></tr>
+                            <tr id="coordNoInternsRow">
+                                <td colspan="7" class="p-12 text-center bg-slate-50/50">
+                                    <?php if ($show_cohort_visibility_empty): ?>
+                                        <div class="max-w-md mx-auto rounded-2xl border border-amber-200 bg-amber-50/80 px-6 py-8">
+                                            <p class="text-slate-800 font-bold text-base">The intern batch for <span class="text-amber-700"><?php echo htmlspecialchars(formatInternCohortMonthLabel($selected_batch)); ?></span> will be visible starting on the 1st Monday of the month.</p>
+                                            <p class="text-slate-600 text-sm mt-3">Cohort visibility begins <?php echo htmlspecialchars(formatFirstMondayOfCohortMonth($selected_batch)); ?>.</p>
+                                        </div>
+                                    <?php elseif ($cohort_has_only_completed): ?>
+                                        <p class="text-slate-600 font-medium">No active interns in this cohort — all registered interns for this month have already received their certificate.</p>
+                                    <?php else: ?>
+                                        <p class="text-slate-500 font-medium">No interns registered for this cohort month.</p>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
                             <?php endif; ?>
                             <?php if (!empty($interns)): ?>
                             <tr id="coordNoMatchRow" class="hidden"><td colspan="7" class="p-8 text-center text-slate-500 font-medium bg-slate-50/50">No matching interns.</td></tr>

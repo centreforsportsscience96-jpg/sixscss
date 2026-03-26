@@ -1,0 +1,108 @@
+<?php
+/**
+ * Global internship certificate settings (coordinator-managed): program dropdown options + default names.
+ * Stored in app_settings (same table as mentor_management_enabled).
+ */
+
+function internship_cert_settings_ensure_table(mysqli $conn): void
+{
+    $conn->query("CREATE TABLE IF NOT EXISTS app_settings (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        setting_key VARCHAR(100) NOT NULL,
+        setting_value TEXT,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uk_setting_key (setting_key)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+}
+
+/**
+ * @return list<string>
+ */
+function internship_cert_get_program_options(mysqli $conn): array
+{
+    internship_cert_settings_ensure_table($conn);
+    $r = $conn->query("SELECT setting_value FROM app_settings WHERE setting_key = 'internship_cert_program_options' LIMIT 1");
+    if ($r && $r->num_rows > 0) {
+        $row = $r->fetch_assoc();
+        $decoded = json_decode((string)($row['setting_value'] ?? '[]'), true);
+        if (is_array($decoded)) {
+            $out = [];
+            foreach ($decoded as $line) {
+                $t = trim((string)$line);
+                if ($t !== '') {
+                    $out[] = $t;
+                }
+            }
+            if (!empty($out)) {
+                return array_values(array_unique($out));
+            }
+        }
+    }
+    return ['Internship Program'];
+}
+
+/**
+ * @return array{coordinator_name: string, director_name: string}
+ */
+function internship_cert_get_general_defaults(mysqli $conn): array
+{
+    internship_cert_settings_ensure_table($conn);
+    $defaults = ['coordinator_name' => 'Gayatri', 'director_name' => 'Antony Chacko'];
+    $r = $conn->query("SELECT setting_value FROM app_settings WHERE setting_key = 'internship_cert_general' LIMIT 1");
+    if ($r && $r->num_rows > 0) {
+        $row = $r->fetch_assoc();
+        $decoded = json_decode((string)($row['setting_value'] ?? '{}'), true);
+        if (is_array($decoded)) {
+            if (!empty($decoded['coordinator_name'])) {
+                $defaults['coordinator_name'] = trim((string)$decoded['coordinator_name']);
+            }
+            if (!empty($decoded['director_name'])) {
+                $defaults['director_name'] = trim((string)$decoded['director_name']);
+            }
+        }
+    }
+    return $defaults;
+}
+
+/**
+ * @param list<string> $options
+ * @param array{coordinator_name?: string, director_name?: string} $general
+ */
+function internship_cert_save_global_settings(mysqli $conn, array $options, array $general): bool
+{
+    internship_cert_settings_ensure_table($conn);
+    $options = array_values(array_unique(array_filter(array_map('trim', $options), function ($s) {
+        return $s !== '';
+    })));
+    if (empty($options)) {
+        $options = ['Internship Program'];
+    }
+    $jsonOpts = json_encode($options, JSON_UNESCAPED_UNICODE);
+    $gen = [
+        'coordinator_name' => trim((string)($general['coordinator_name'] ?? 'Gayatri')) ?: 'Gayatri',
+        'director_name' => trim((string)($general['director_name'] ?? 'Antony Chacko')) ?: 'Antony Chacko',
+    ];
+    $jsonGen = json_encode($gen, JSON_UNESCAPED_UNICODE);
+
+    $st = $conn->prepare('INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)');
+    if (!$st) {
+        return false;
+    }
+    $k1 = 'internship_cert_program_options';
+    $st->bind_param('ss', $k1, $jsonOpts);
+    if (!$st->execute()) {
+        $st->close();
+        return false;
+    }
+    $st->close();
+
+    $st2 = $conn->prepare('INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)');
+    if (!$st2) {
+        return false;
+    }
+    $k2 = 'internship_cert_general';
+    $st2->bind_param('ss', $k2, $jsonGen);
+    $ok = $st2->execute();
+    $st2->close();
+    return $ok;
+}

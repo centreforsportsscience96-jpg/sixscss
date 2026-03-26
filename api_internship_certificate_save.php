@@ -43,11 +43,18 @@ $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport
 if ($conn->connect_error) cert_json_err('Database error');
 
 require_once __DIR__ . '/includes/internship_certificate_data.php';
+require_once __DIR__ . '/includes/internship_certificate_settings.php';
 internship_cert_ensure_table($conn);
 
-$stmt = $conn->prepare("INSERT INTO internship_certificate_saved (registration_id, full_name, date_from, date_to, issued_on, coordinator_name, director_name, m_pre, m_w1, m_w2, m_w3, m_w4, m_final) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
-    ON DUPLICATE KEY UPDATE full_name=VALUES(full_name), date_from=VALUES(date_from), date_to=VALUES(date_to), issued_on=VALUES(issued_on), coordinator_name=VALUES(coordinator_name), director_name=VALUES(director_name), m_pre=VALUES(m_pre), m_w1=VALUES(m_w1), m_w2=VALUES(m_w2), m_w3=VALUES(m_w3), m_w4=VALUES(m_w4), m_final=VALUES(m_final)");
-$stmt->bind_param("issssssiiiiii", $reg_id, $full_name, $date_from, $date_to, $issued_on, $coordinator_name, $director_name, $m_pre, $m_w1, $m_w2, $m_w3, $m_w4, $m_final);
+$allowed_programs = internship_cert_get_program_options($conn);
+$program_title = trim($_POST['program_title'] ?? '');
+if ($program_title === '' || !in_array($program_title, $allowed_programs, true)) {
+    $program_title = $allowed_programs[0] ?? 'Internship Program';
+}
+
+$stmt = $conn->prepare("INSERT INTO internship_certificate_saved (registration_id, full_name, date_from, date_to, issued_on, coordinator_name, director_name, program_title, m_pre, m_w1, m_w2, m_w3, m_w4, m_final) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    ON DUPLICATE KEY UPDATE full_name=VALUES(full_name), date_from=VALUES(date_from), date_to=VALUES(date_to), issued_on=VALUES(issued_on), coordinator_name=VALUES(coordinator_name), director_name=VALUES(director_name), program_title=VALUES(program_title), m_pre=VALUES(m_pre), m_w1=VALUES(m_w1), m_w2=VALUES(m_w2), m_w3=VALUES(m_w3), m_w4=VALUES(m_w4), m_final=VALUES(m_final)");
+$stmt->bind_param("issssssiiiiii", $reg_id, $full_name, $date_from, $date_to, $issued_on, $coordinator_name, $director_name, $program_title, $m_pre, $m_w1, $m_w2, $m_w3, $m_w4, $m_final);
 if (!$stmt->execute()) {
     $stmt->close();
     $conn->close();

@@ -11,6 +11,7 @@ function internship_cert_ensure_table(mysqli $conn) {
         issued_on VARCHAR(120) NULL,
         coordinator_name VARCHAR(255) NULL,
         director_name VARCHAR(255) NULL,
+        program_title VARCHAR(500) NULL,
         m_pre TINYINT(1) NOT NULL DEFAULT 1,
         m_w1 TINYINT(1) NOT NULL DEFAULT 1,
         m_w2 TINYINT(1) NOT NULL DEFAULT 1,
@@ -19,6 +20,10 @@ function internship_cert_ensure_table(mysqli $conn) {
         m_final TINYINT(1) NOT NULL DEFAULT 1,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     )");
+    $col = $conn->query("SHOW COLUMNS FROM internship_certificate_saved LIKE 'program_title'");
+    if (!$col || $col->num_rows === 0) {
+        $conn->query("ALTER TABLE internship_certificate_saved ADD COLUMN program_title VARCHAR(500) NULL");
+    }
 }
 
 function internship_cert_milestones_from_db(mysqli $conn, $reg_id) {
@@ -43,6 +48,7 @@ function internship_cert_milestones_from_db(mysqli $conn, $reg_id) {
 
 function internship_cert_defaults(mysqli $conn, array $intern) {
     require_once __DIR__ . '/internship_holidays_helper.php';
+    require_once __DIR__ . '/internship_certificate_settings.php';
     $cert_start = get_intern_certificate_period_start_date($intern['reg_date'] ?? date('Y-m-d'));
     $prog = get_intern_progress_excluding_sundays_only($cert_start);
     $from_ts = strtotime($cert_start);
@@ -51,13 +57,17 @@ function internship_cert_defaults(mysqli $conn, array $intern) {
     $date_to = $to_ts ? date('jS \o\f F, Y', $to_ts) : '';
     $issued = date('F j, Y');
     $milestones = internship_cert_milestones_from_db($conn, (int)$intern['id']);
+    $gen = internship_cert_get_general_defaults($conn);
+    $opts = internship_cert_get_program_options($conn);
+    $program_default = $opts[0] ?? 'Internship Program';
     return [
         'full_name' => trim($intern['full_name'] ?? ''),
         'date_from' => $date_from,
         'date_to' => $date_to,
         'issued_on' => $issued,
-        'coordinator_name' => 'Gayatri',
-        'director_name' => 'Antony Chacko',
+        'coordinator_name' => $gen['coordinator_name'],
+        'director_name' => $gen['director_name'],
+        'program_title' => $program_default,
         'm_pre' => $milestones['m_pre'],
         'm_w1' => $milestones['m_w1'],
         'm_w2' => $milestones['m_w2'],
@@ -79,6 +89,7 @@ function internship_cert_load_saved(mysqli $conn, $reg_id) {
             'issued_on' => $row['issued_on'] ?? '',
             'coordinator_name' => $row['coordinator_name'] ?? '',
             'director_name' => $row['director_name'] ?? '',
+            'program_title' => $row['program_title'] ?? '',
             'm_pre' => (int)($row['m_pre'] ?? 0) === 1,
             'm_w1' => (int)($row['m_w1'] ?? 0) === 1,
             'm_w2' => (int)($row['m_w2'] ?? 0) === 1,
@@ -92,7 +103,7 @@ function internship_cert_load_saved(mysqli $conn, $reg_id) {
 
 function internship_cert_merge(array $defaults, ?array $saved) {
     if (!$saved) return $defaults;
-    foreach (['full_name', 'date_from', 'date_to', 'issued_on', 'coordinator_name', 'director_name'] as $k) {
+    foreach (['full_name', 'date_from', 'date_to', 'issued_on', 'coordinator_name', 'director_name', 'program_title'] as $k) {
         if (isset($saved[$k]) && $saved[$k] !== '') $defaults[$k] = $saved[$k];
     }
     foreach (['m_pre', 'm_w1', 'm_w2', 'm_w3', 'm_w4', 'm_final'] as $k) {

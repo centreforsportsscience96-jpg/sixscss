@@ -1,7 +1,7 @@
 <?php
 /**
  * Render internship certificate HTML (browser preview) and email-safe HTML.
- * @param array $d keys: full_name, date_from, date_to, issued_on, coordinator_name, director_name, m_pre..m_final bool
+ * @param array $d keys: full_name, date_from, date_to, issued_on, coordinator_name, director_name, program_title, m_pre..m_final bool
  */
 function internship_cert_cell($ok) {
     return $ok ? '<td style="text-align:center;font-weight:bold;color:#022041;">✓</td>' : '<td style="text-align:center;color:#94a3b8;">—</td>';
@@ -14,6 +14,7 @@ function internship_cert_render_preview_html(array $d) {
     $io = htmlspecialchars($d['issued_on'] ?? '');
     $cn = htmlspecialchars($d['coordinator_name'] ?? '');
     $dn = htmlspecialchars($d['director_name'] ?? '');
+    $pt = htmlspecialchars($d['program_title'] ?? 'Internship Program');
     ob_start();
     ?>
 <!DOCTYPE html>
@@ -75,7 +76,7 @@ function internship_cert_render_preview_html(array $d) {
                 </div>
                 <div class="text-center mt-5">
                     <p class="text-base text-gray-700">for the successful completion of the</p>
-                    <h4 class="text-xl font-bold navy-text mt-1 uppercase tracking-wider">Internship Program</h4>
+                    <h4 class="text-xl font-bold navy-text mt-1 uppercase tracking-wider"><?php echo $pt; ?></h4>
                     <p class="text-base mt-1 italic text-gray-600">held from <strong><?php echo $df; ?></strong> to <strong><?php echo $dt; ?></strong></p>
                 </div>
                 <div class="mt-5">
@@ -129,6 +130,7 @@ function internship_cert_render_email_html(array $d) {
     $io = htmlspecialchars($d['issued_on'] ?? '');
     $cn = htmlspecialchars($d['coordinator_name'] ?? '');
     $dn = htmlspecialchars($d['director_name'] ?? '');
+    $pt = htmlspecialchars($d['program_title'] ?? 'Internship Program');
     $rows = [
         ['Pre - Evaluation', !empty($d['m_pre'])],
         ['Weekly Assessment - 1', !empty($d['m_w1'])],
@@ -155,7 +157,7 @@ function internship_cert_render_email_html(array $d) {
         . '<p style="text-align:center;font-size:32px;font-weight:bold;color:#022041;margin:0 0 8px;">' . $n . '</p>'
         . '<div style="width:280px;height:4px;background:#B8860B;margin:0 auto 20px;"></div>'
         . '<p style="text-align:center;color:#334155;margin:0 0 8px;">for the successful completion of the</p>'
-        . '<p style="text-align:center;font-size:18px;font-weight:bold;color:#022041;margin:0 0 8px;">INTERNSHIP PROGRAM</p>'
+        . '<p style="text-align:center;font-size:18px;font-weight:bold;color:#022041;margin:0 0 8px;text-transform:uppercase;">' . $pt . '</p>'
         . '<p style="text-align:center;color:#64748b;font-style:italic;margin:0 0 24px;">held from <strong>' . $df . '</strong> to <strong>' . $dt . '</strong></p>'
         . '<table style="border-collapse:collapse;width:100%;max-width:360px;margin:0 auto 32px;">'
         . '<tr><th style="background:#f8fafc;border:1px solid #e2e8f0;padding:8px;font-size:10px;text-transform:uppercase;">Assessment Milestones</th>'
