@@ -68,7 +68,7 @@ $it_nav_active = 'dynamic_ingestion';
                 <button onclick="switchTab('importer')" id="btn-importer"
                     class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-[#0a192f] text-white shadow-lg">CSV
                     Importer</button>
-                <button onclick="switchTab('setup')" id="btn-setup"
+                <button onclick="resetSetupMode(); switchTab('setup');" id="btn-setup"
                     class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-white text-slate-500 border border-slate-200 hover:bg-slate-50">Project
                     Setup</button>
                 <button onclick="switchTab('entry')" id="btn-entry"
@@ -152,9 +152,9 @@ $it_nav_active = 'dynamic_ingestion';
                                 <label class="block text-sm font-semibold text-slate-700 mb-1">New Project Name</label>
                                 <input type="text" id="manual-project-name"
                                     placeholder="e.g. Vertical Jump Specialist Test"
-                                    class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                    class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed outline-none">
                             </div>
-                            <button onclick="createManualProject()"
+                            <button id="btn-create-manual" onclick="createManualProject()"
                                 class="w-full py-3 bg-[#0a192f] text-white font-bold rounded-xl shadow-lg hover:bg-slate-800 transition-all">Create
                                 Project with Selection</button>
                         </div>
@@ -252,12 +252,22 @@ $it_nav_active = 'dynamic_ingestion';
                     <h2 class="text-xl font-bold mb-4">🔍 Project Data Explorer</h2>
                     <p class="text-slate-500 text-sm mb-6">Select a project to view all ingested and recorded data.</p>
 
-                    <div class="mb-8 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+                    <div class="mb-8 grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
                         <div>
                             <label class="block text-sm font-semibold text-slate-700 mb-1">Select Project</label>
                             <select id="explorer-project-select" onchange="loadExplorerFiles(); loadExplorerKPIs();"
                                 class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
                                 <option value="">-- Choose a Project --</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Select Category</label>
+                            <select id="explorer-category-select" onchange="loadExplorerKPIs();"
+                                class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="">-- All Categories --</option>
+                                <option value="Physical">Physical</option>
+                                <option value="Cognitive">Cognitive</option>
+                                <option value="Nutritional">Nutritional</option>
                             </select>
                         </div>
                         <div>
@@ -338,10 +348,16 @@ $it_nav_active = 'dynamic_ingestion';
                     <div class="mb-8 grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                             <label class="block text-sm font-semibold text-slate-700 mb-1">Select Project</label>
-                            <select id="manage-project-select" onchange="loadManageFiles()"
-                                class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
-                                <option value="">-- Choose a Project --</option>
-                            </select>
+                            <div class="flex gap-2">
+                                <select id="manage-project-select" onchange="loadManageFiles()"
+                                    class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="">-- Choose a Project --</option>
+                                </select>
+                                <button onclick="editProjectTemplate()" id="btn-edit-template" disabled
+                                    class="whitespace-nowrap px-4 py-3 bg-slate-100 text-slate-600 font-bold rounded-xl border border-slate-200 hover:bg-slate-200 transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+                                    ✏️ Edit Template
+                                </button>
+                            </div>
                         </div>
                         <div>
                             <label class="block text-sm font-semibold text-slate-700 mb-1">Select File / Session</label>
@@ -586,10 +602,58 @@ $it_nav_active = 'dynamic_ingestion';
                             </div>
                         `;
                     }
+                    
+                    if (editModeProjectId) {
+                        setupEditModeUI();
+                    }
                 })
                 .catch(err => {
                     console.error('Fetch error:', err);
                     list.innerHTML = '<p class="text-red-500 text-center py-4 font-bold">Failed to load dictionary.</p>';
+                });
+        }
+
+        let editModeProjectId = null;
+
+        function resetSetupMode() {
+            editModeProjectId = null;
+            document.getElementById('manual-project-name').value = '';
+            document.getElementById('manual-project-name').disabled = false; 
+            
+            const btn = document.getElementById('btn-create-manual');
+            if (btn) {
+                btn.textContent = 'Create Project with Selection';
+                btn.setAttribute('onclick', `createManualProject()`);
+                btn.classList.add('bg-[#0a192f]', 'hover:bg-slate-800');
+                btn.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+            }
+        }
+
+        function setupEditModeUI() {
+            const projectId = editModeProjectId;
+            const selectEl = document.getElementById('manage-project-select');
+            const projectName = selectEl.options[selectEl.selectedIndex].text;
+
+            document.getElementById('manual-project-name').value = projectName;
+            document.getElementById('manual-project-name').disabled = true; 
+            
+            const btn = document.getElementById('btn-create-manual');
+            btn.textContent = 'Update Project Schema';
+            btn.setAttribute('onclick', `updateManualProject(${projectId})`);
+            btn.classList.add('bg-blue-600', 'hover:bg-blue-700');
+            btn.classList.remove('bg-[#0a192f]', 'hover:bg-slate-800');
+
+            fetch(`api_dynamic_handler.php?action=get_project_params&projectId=${projectId}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (data.ok) {
+                        const paramIds = data.parameters.map(p => p.ParameterID.toString());
+                        document.querySelectorAll('input[name="param_check"]').forEach(c => {
+                            if (paramIds.includes(c.value.toString())) {
+                                c.checked = true;
+                            }
+                        });
+                    }
                 });
         }
 
@@ -615,6 +679,33 @@ $it_nav_active = 'dynamic_ingestion';
                     if (data.ok) {
                         alert(data.message);
                         document.getElementById('manual-project-name').value = '';
+                        loadParameters();
+                    } else {
+                        alert(data.message);
+                    }
+                });
+        }
+
+        function updateManualProject(projectId) {
+            const checks = document.querySelectorAll('input[name="param_check"]:checked');
+            const params = Array.from(checks).map(c => c.value);
+
+            if (params.length === 0) {
+                alert('Please select at least one parameter for the project schema.');
+                return;
+            }
+
+            const fd = new FormData();
+            fd.append('action', 'update_manual_project');
+            fd.append('projectId', projectId);
+            params.forEach(p => fd.append('params[]', p));
+
+            fetch('api_dynamic_handler.php', { method: 'POST', body: fd })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.ok) {
+                        alert(data.message);
+                        resetSetupMode();
                         loadParameters();
                     } else {
                         alert(data.message);
@@ -839,6 +930,8 @@ $it_nav_active = 'dynamic_ingestion';
         // Clear Explorer Table
         function clearExplorer() {
             document.getElementById('explorer-project-select').value = '';
+            const catSelect = document.getElementById('explorer-category-select');
+            if (catSelect) catSelect.value = '';
             document.getElementById('explorer-file-select').innerHTML = '<option value="">-- Choose Project First --</option>';
             document.getElementById('explorer-file-select').disabled = true;
             document.getElementById('explorer-search').value = '';
@@ -850,7 +943,12 @@ $it_nav_active = 'dynamic_ingestion';
         // Load Explorer KPIs
         function loadExplorerKPIs() {
             const projectId = document.getElementById('explorer-project-select').value;
-            const url = projectId ? `api_dynamic_handler.php?action=get_explorer_kpis&projectId=${projectId}` : `api_dynamic_handler.php?action=get_explorer_kpis`;
+            const categorySelect = document.getElementById('explorer-category-select');
+            const categoryId = categorySelect ? categorySelect.value : '';
+            
+            let url = `api_dynamic_handler.php?action=get_explorer_kpis`;
+            if (projectId) url += `&projectId=${projectId}`;
+            if (categoryId) url += `&categoryId=${categoryId}`;
             
             fetch(url)
                 .then(r => r.json())
@@ -1062,13 +1160,16 @@ $it_nav_active = 'dynamic_ingestion';
             const sel = document.getElementById('manage-file-select');
             
             document.getElementById('btn-delete-file').disabled = true;
+            const editBtn = document.getElementById('btn-edit-template');
             
             if (!projectId) {
                 sel.disabled = true;
                 sel.innerHTML = '<option value="">-- Choose Project First --</option>';
+                if (editBtn) editBtn.disabled = true;
                 return;
             }
             
+            if (editBtn) editBtn.disabled = false;
             sel.disabled = false;
             sel.innerHTML = '<option value="">-- Select File (Optional) --</option>';
             
@@ -1121,6 +1222,13 @@ $it_nav_active = 'dynamic_ingestion';
                         }
                     });
             }
+        }
+
+        function editProjectTemplate() {
+            const projectId = document.getElementById('manage-project-select').value;
+            if (!projectId) return;
+            editModeProjectId = projectId;
+            switchTab('setup');
         }
 
         // Clear Project Data
