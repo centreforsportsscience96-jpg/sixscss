@@ -2,12 +2,14 @@
 require_once __DIR__ . '/includes/session_init.php';
 header('Content-Type: application/json; charset=utf-8');
 
-function cert_send_err($msg) {
+function cert_send_err($msg)
+{
     echo json_encode(['ok' => false, 'error' => $msg]);
     exit;
 }
 
-if (!isset($_SESSION['is_logged_in'])) cert_send_err('Not logged in');
+if (!isset($_SESSION['is_logged_in']))
+    cert_send_err('Not logged in');
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $role = $_SESSION['role'] ?? '';
 $ok_role = ($role === 'Super Admin');
@@ -15,19 +17,24 @@ if (!$ok_role && $user_id > 0) {
     $c = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
     if (!$c->connect_error) {
         $p = $c->query("SELECT 1 FROM user_permissions up INNER JOIN permissions perm ON perm.id = up.permission_id WHERE up.user_id = $user_id AND perm.name = 'internship_coordinator' LIMIT 1");
-        if ($p && $p->num_rows > 0) $ok_role = true;
+        if ($p && $p->num_rows > 0)
+            $ok_role = true;
         $c->close();
     }
 }
-if (!$ok_role) cert_send_err('Permission denied');
+if (!$ok_role)
+    cert_send_err('Permission denied');
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') cert_send_err('Invalid method');
+if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+    cert_send_err('Invalid method');
 
 $reg_id = (int)($_POST['registration_id'] ?? 0);
-if ($reg_id <= 0) cert_send_err('Invalid registration');
+if ($reg_id <= 0)
+    cert_send_err('Invalid registration');
 
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
-if ($conn->connect_error) cert_send_err('Database error');
+if ($conn->connect_error)
+    cert_send_err('Database error');
 
 $stmt = $conn->prepare("SELECT id, full_name, email, reg_date, batch_code FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern' LIMIT 1");
 $stmt->bind_param("i", $reg_id);
@@ -70,12 +77,18 @@ $saved = internship_cert_load_saved($conn, $reg_id);
 $data = internship_cert_merge($defaults, $saved);
 
 // Override from POST (current form values when sending)
-if (isset($_POST['full_name'])) $data['full_name'] = trim($_POST['full_name']) ?: $data['full_name'];
-if (isset($_POST['date_from'])) $data['date_from'] = trim($_POST['date_from']) ?: $data['date_from'];
-if (isset($_POST['date_to'])) $data['date_to'] = trim($_POST['date_to']) ?: $data['date_to'];
-if (isset($_POST['issued_on'])) $data['issued_on'] = trim($_POST['issued_on']) ?: $data['issued_on'];
-if (isset($_POST['coordinator_name'])) $data['coordinator_name'] = trim($_POST['coordinator_name']) ?: $data['coordinator_name'];
-if (isset($_POST['director_name'])) $data['director_name'] = trim($_POST['director_name']) ?: $data['director_name'];
+if (isset($_POST['full_name']))
+    $data['full_name'] = trim($_POST['full_name']) ?: $data['full_name'];
+if (isset($_POST['date_from']))
+    $data['date_from'] = trim($_POST['date_from']) ?: $data['date_from'];
+if (isset($_POST['date_to']))
+    $data['date_to'] = trim($_POST['date_to']) ?: $data['date_to'];
+if (isset($_POST['issued_on']))
+    $data['issued_on'] = trim($_POST['issued_on']) ?: $data['issued_on'];
+if (isset($_POST['coordinator_name']))
+    $data['coordinator_name'] = trim($_POST['coordinator_name']) ?: $data['coordinator_name'];
+if (isset($_POST['director_name']))
+    $data['director_name'] = trim($_POST['director_name']) ?: $data['director_name'];
 $data['m_pre'] = isset($_POST['m_pre']) && $_POST['m_pre'] !== '' && $_POST['m_pre'] !== '0';
 $data['m_w1'] = isset($_POST['m_w1']) && $_POST['m_w1'] !== '' && $_POST['m_w1'] !== '0';
 $data['m_w2'] = isset($_POST['m_w2']) && $_POST['m_w2'] !== '' && $_POST['m_w2'] !== '0';

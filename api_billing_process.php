@@ -13,26 +13,35 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-function parse_ids($val) {
-    if (is_array($val)) return array_map('intval', $val);
+function parse_ids($val)
+{
+    if (is_array($val))
+        return array_map('intval', $val);
     $s = trim((string)$val);
-    if ($s === '') return [];
+    if ($s === '')
+        return [];
     $arr = explode(',', $s);
-    return array_values(array_filter(array_map('intval', $arr), function ($x) { return $x > 0; }));
+    return array_values(array_filter(array_map('intval', $arr), function ($x) {
+        return $x > 0;
+    }));
 }
-function parse_extra_selections($val) {
+function parse_extra_selections($val)
+{
     $raw = [];
     if (is_array($val)) {
         $raw = array_map('strval', $val);
-    } else {
+    }
+    else {
         $s = trim((string)$val);
-        if ($s === '') return [];
+        if ($s === '')
+            return [];
         $raw = explode(',', $s);
     }
     $out = [];
     foreach ($raw as $token) {
         $token = trim((string)$token);
-        if ($token === '') continue;
+        if ($token === '')
+            continue;
         if (preg_match('/^(\d+)$/', $token, $m)) {
             $out[] = $m[1] . '|base';
             continue;
@@ -51,7 +60,8 @@ try {
     $payment_applicable = !empty($_POST['payment_applicable']) && $_POST['payment_applicable'] !== '0';
     $opted_for_installment = !empty($_POST['opted_for_installment']) && $_POST['opted_for_installment'] !== '0';
     $number_of_installments = (int)($_POST['number_of_installments'] ?? 1);
-    if ($number_of_installments <= 0) $number_of_installments = 1;
+    if ($number_of_installments <= 0)
+        $number_of_installments = 1;
 
     $treatment_ids = parse_ids($_POST['treatment_ids'] ?? []);
     $extra_treatment_ids = parse_extra_selections($_POST['extra_treatment_ids'] ?? []);
@@ -83,11 +93,11 @@ try {
         'invoices' => $result['invoices'],
         'print_urls' => $print_urls,
     ]);
-} catch (Throwable $e) {
+}
+catch (Throwable $e) {
     if (isset($conn) && $conn instanceof mysqli) {
         $conn->rollback();
         $conn->close();
     }
     echo json_encode(['ok' => false, 'message' => $e->getMessage()]);
 }
-
