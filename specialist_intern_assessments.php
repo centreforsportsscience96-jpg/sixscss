@@ -45,6 +45,10 @@ $assessment_types = [
 
 $type = isset($_GET['type']) ? trim($_GET['type']) : '';
 $valid_type = isset($assessment_types[$type]);
+$back_to = trim((string)($_GET['back_to'] ?? ''));
+if ($back_to === '' || strpos($back_to, 'specialist_interns.php') !== 0) {
+    $back_to = 'specialist_interns.php?filter=interns-list#interns-list';
+}
 
 // Check if pre-evaluation submission exists (for Pre-evaluation link)
 $has_pre_eval = false;
@@ -280,7 +284,7 @@ $active_role = 'Specialist';
                 <h1 class="text-xl font-bold">Assessments – <?php echo htmlspecialchars($intern['full_name']); ?></h1>
                 <p class="text-slate-500 text-sm"><?php echo htmlspecialchars($intern['batch_code'] ?? ''); ?></p>
             </div>
-            <a href="<?php echo $valid_type ? 'specialist_intern_assessments.php?registration_id=' . $reg_id : 'specialist_interns.php'; ?>" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition text-sm"><?php echo $valid_type ? '← Back to options' : '← Interns'; ?></a>
+            <a href="<?php echo htmlspecialchars($back_to, ENT_QUOTES, 'UTF-8'); ?>" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition text-sm">← Back to Interns List</a>
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 max-w-3xl">

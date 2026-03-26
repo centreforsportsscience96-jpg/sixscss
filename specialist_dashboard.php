@@ -876,11 +876,11 @@ else {
         }
 
         if (tabSpecialist) tabSpecialist.addEventListener('click', function() { setActiveRole('specialist'); });
-        if (tabMentor) tabMentor.addEventListener('click', function() { window.location.href = 'specialist_interns.php'; return; });
+        if (tabMentor) tabMentor.addEventListener('click', function() { window.location.href = 'specialist_interns.php?filter=interns-list#interns-list'; return; });
         if (tabCounsellor) tabCounsellor.addEventListener('click', function() { setActiveRole('counsellor'); });
 
         var hash = (window.location.hash || '').replace('#', '');
-        if (hash === 'mentor' && tabMentor) { window.location.href = 'specialist_interns.php'; return; }
+        if (hash === 'mentor' && tabMentor) { window.location.href = 'specialist_interns.php?filter=interns-list#interns-list'; return; }
         if (hash === 'counsellor' && tabCounsellor) setActiveRole('counsellor');
         else setActiveRole('specialist');
 
