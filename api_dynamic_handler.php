@@ -430,8 +430,8 @@ if ($action === 'save_manual_result') {
         $fileId = (int)$fileId;
     }
 
-    $stmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID) VALUES (?, ?, ?, ?)");
-    $stmt->bind_param("iisi", $projectId, $athleteId, $metricsJson, $fileId);
+    $stmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID) VALUES (?, ?, ?, ?, ?)");
+    $stmt->bind_param("iisii", $projectId, $athleteId, $metricsJson, $fileId, $athleteId);
 
     if ($stmt->execute()) {
         echo json_encode(['ok' => true, 'message' => 'Result saved within ' . ($isNewSession ? 'new manual session' : 'selected session')]);
