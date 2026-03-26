@@ -48,6 +48,13 @@ if ($checkCatColumn && $checkCatColumn->num_rows == 0) {
 }
 // Ensure existing NULL values are categorized properly
 $conn->query("UPDATE Parameters_Dictionary SET Category = 'Physical' WHERE Category IS NULL");
+
+// --- SELF-MIGRATION: Add SysAthleteUID to Test_Results ---
+$checkSysUID = $conn->query("SHOW COLUMNS FROM Test_Results LIKE 'SysAthleteUID'");
+if ($checkSysUID && $checkSysUID->num_rows == 0) {
+    $conn->query("ALTER TABLE Test_Results ADD COLUMN SysAthleteUID INT NULL");
+    $conn->query("CREATE INDEX IF NOT EXISTS idx_sys_athlete_uid ON Test_Results (SysAthleteUID)");
+}
 // -----------------------------------------------------------------
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
@@ -152,29 +159,69 @@ if ($action === 'upload_csv') {
             $pstmt->close();
         }
 
+        // Detect if athleteid is a raw CSV column (fallback resolution key)
+        $athleteIdColKey = null;
+        foreach (['athleteid', 'athlete id', 'athlete_id', 'ATHLETEID', 'AthleteID'] as $candidate) {
+            if (isset($headerIndices[strtolower($candidate)])) {
+                $athleteIdColKey = strtolower($candidate);
+                break;
+            }
+        }
+
         // 3. Process Rows
         while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
-            $athleteName = isset($headerIndices['athlete name']) ? trim($data[$headerIndices['athlete name']]) : 'Unknown';
+            $athleteName = isset($headerIndices['athlete name']) ? trim($data[$headerIndices['athlete name']]) : '';
             $athleteEmail = isset($headerIndices['athlete email']) ? trim($data[$headerIndices['athlete email']]) : null;
+            
+            // Fallback: use raw athleteid column if no athlete name column
+            $rawAthleteId = null;
+            if ($athleteIdColKey && isset($headerIndices[$athleteIdColKey])) {
+                $rawAthleteId = trim($data[$headerIndices[$athleteIdColKey]]);
+            }
 
-            if (empty($athleteName))
+            // Skip completely empty rows
+            if (empty($athleteName) && empty($rawAthleteId))
                 continue;
 
-            // Get or Create Athlete
-            $stmt = $conn->prepare("SELECT AthleteID FROM Athletes WHERE AthleteName = ? AND (AthleteEmail = ? OR AthleteEmail IS NULL)");
-            $stmt->bind_param("ss", $athleteName, $athleteEmail);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            if ($row = $res->fetch_assoc()) {
-                $athleteId = $row['AthleteID'];
+            // --- Athlete Resolution ---
+            if (!empty($athleteName)) {
+                // Primary resolution: by name (+email)
+                $stmt = $conn->prepare("SELECT AthleteID FROM Athletes WHERE AthleteName = ? AND (AthleteEmail = ? OR AthleteEmail IS NULL)");
+                $stmt->bind_param("ss", $athleteName, $athleteEmail);
+                $stmt->execute();
+                $res = $stmt->get_result();
+                if ($arow = $res->fetch_assoc()) {
+                    $sysAthleteUID = $arow['AthleteID'];
+                } else {
+                    $istmt = $conn->prepare("INSERT INTO Athletes (AthleteName, AthleteEmail) VALUES (?, ?)");
+                    $istmt->bind_param("ss", $athleteName, $athleteEmail);
+                    $istmt->execute();
+                    $sysAthleteUID = $conn->insert_id;
+                    $istmt->close();
+                }
+                $stmt->close();
+            } elseif (!empty($rawAthleteId)) {
+                // Fallback resolution: by raw athleteid stored in Metrics
+                // Use AthleteName = rawAthleteId as a stub so we can track consistently
+                $stubName = "Athlete_" . $rawAthleteId;
+                $stmt = $conn->prepare("SELECT AthleteID FROM Athletes WHERE AthleteName = ?");
+                $stmt->bind_param("s", $stubName);
+                $stmt->execute();
+                $res = $stmt->get_result();
+                if ($arow = $res->fetch_assoc()) {
+                    $sysAthleteUID = $arow['AthleteID'];
+                } else {
+                    $istmt = $conn->prepare("INSERT INTO Athletes (AthleteName) VALUES (?)");
+                    $istmt->bind_param("s", $stubName);
+                    $istmt->execute();
+                    $sysAthleteUID = $conn->insert_id;
+                    $istmt->close();
+                }
+                $stmt->close();
             } else {
-                $istmt = $conn->prepare("INSERT INTO Athletes (AthleteName, AthleteEmail) VALUES (?, ?)");
-                $istmt->bind_param("ss", $athleteName, $athleteEmail);
-                $istmt->execute();
-                $athleteId = $conn->insert_id;
-                $istmt->close();
+                $sysAthleteUID = null;
             }
-            $stmt->close();
+            // --- End Athlete Resolution ---
 
             // Build Metrics JSON
             $metrics = [];
@@ -186,8 +233,8 @@ if ($action === 'upload_csv') {
             }
 
             $metricsJson = json_encode($metrics);
-            $rstmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID) VALUES (?, ?, ?, ?)");
-            $rstmt->bind_param("iisi", $projectId, $athleteId, $metricsJson, $fileId);
+            $rstmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID) VALUES (?, ?, ?, ?, ?)");
+            $rstmt->bind_param("iisii", $sysAthleteUID, $sysAthleteUID, $metricsJson, $fileId, $sysAthleteUID);
             $rstmt->execute();
             $rstmt->close();
         }
@@ -406,9 +453,9 @@ if ($action === 'get_project_results') {
 
     if (empty($fileId) || $fileId === 'all') {
         $stmt = $conn->prepare("
-            SELECT tr.ResultID, a.AthleteID, a.AthleteName, a.AthleteEmail, tr.Metrics, tr.DateRecorded, pf.FileName 
+            SELECT tr.ResultID, a.AthleteID, a.AthleteName, a.AthleteEmail, tr.Metrics, tr.DateRecorded, pf.FileName, tr.SysAthleteUID
             FROM Test_Results tr
-            LEFT JOIN Athletes a ON tr.AthleteID = a.AthleteID
+            LEFT JOIN Athletes a ON tr.SysAthleteUID = a.AthleteID
             LEFT JOIN Project_Files pf ON tr.FileID = pf.FileID
             JOIN Projects p ON tr.ProjectID = p.ProjectID
             WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?)
@@ -418,9 +465,9 @@ if ($action === 'get_project_results') {
     } else {
         $fileId = (int) $fileId;
         $stmt = $conn->prepare("
-            SELECT tr.ResultID, a.AthleteID, a.AthleteName, a.AthleteEmail, tr.Metrics, tr.DateRecorded, pf.FileName 
+            SELECT tr.ResultID, a.AthleteID, a.AthleteName, a.AthleteEmail, tr.Metrics, tr.DateRecorded, pf.FileName, tr.SysAthleteUID
             FROM Test_Results tr
-            LEFT JOIN Athletes a ON tr.AthleteID = a.AthleteID
+            LEFT JOIN Athletes a ON tr.SysAthleteUID = a.AthleteID
             LEFT JOIN Project_Files pf ON tr.FileID = pf.FileID
             JOIN Projects p ON tr.ProjectID = p.ProjectID
             WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?) AND tr.FileID = ?
@@ -470,13 +517,12 @@ if ($action === 'get_explorer_kpis') {
 
     $whereSql = !empty($whereClauses) ? "WHERE " . implode(" AND ", $whereClauses) : "";
     
-    // 1. Athletes Count - Read athleteid from Metrics JSON (where CSV data is stored)
-    //    Use JSON_UNQUOTE(JSON_EXTRACT(...)) to extract athleteid from the Metrics blob
+    // 1. Athletes Count - Use SysAthleteUID (system-stamped at ingestion, reliable source of truth)
     $athleteExtraWhere = !empty($whereSql)
-        ? "$whereSql AND JSON_UNQUOTE(JSON_EXTRACT(tr.Metrics, '$.athleteid')) IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(tr.Metrics, '$.athleteid')) != ''"
-        : "WHERE JSON_UNQUOTE(JSON_EXTRACT(tr.Metrics, '$.athleteid')) IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(tr.Metrics, '$.athleteid')) != ''";
+        ? "$whereSql AND tr.SysAthleteUID IS NOT NULL"
+        : "WHERE tr.SysAthleteUID IS NOT NULL";
     $aSql = "
-        SELECT COUNT(DISTINCT JSON_UNQUOTE(JSON_EXTRACT(tr.Metrics, '$.athleteid'))) as cnt 
+        SELECT COUNT(DISTINCT tr.SysAthleteUID) as cnt 
         FROM Test_Results tr 
         JOIN Projects p ON tr.ProjectID = p.ProjectID
         LEFT JOIN Project_Files pf ON tr.FileID = pf.FileID

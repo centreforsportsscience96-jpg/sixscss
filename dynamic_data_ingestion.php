@@ -1024,13 +1024,10 @@ $it_nav_active = 'dynamic_ingestion';
             const tbody = document.getElementById('explorer-tbody');
 
             // Client-side Unique Athlete Counting Failsafe
-            // athleteid is stored inside the Metrics JSON blob, not as a top-level DB column
+            // SysAthleteUID is stamped at ingestion — reliable source of truth
             const uniqueAthletes = new Set(
                 results
-                    .map(r => {
-                        const m = r.Metrics || {};
-                        return m.athleteid || m.AthleteID || m.ATHLETEID || m.athlete_id || r.AthleteID;
-                    })
+                    .map(r => r.SysAthleteUID)
                     .filter(id => id !== null && id !== undefined && String(id).trim() !== '')
             ).size;
             const kpiAthletes = document.getElementById('kpi-athletes');
@@ -1139,13 +1136,10 @@ $it_nav_active = 'dynamic_ingestion';
                 return match;
             });
             
-            // Update KPI count for filtered view
+            // Update KPI count for filtered view — use SysAthleteUID
             const uniqueAthletes = new Set(
                 filtered
-                    .map(r => {
-                        const m = r.Metrics || {};
-                        return m.athleteid || m.AthleteID || m.ATHLETEID || m.athlete_id || r.AthleteID;
-                    })
+                    .map(r => r.SysAthleteUID)
                     .filter(id => id !== null && id !== undefined && String(id).trim() !== '')
             ).size;
             const kpiAthletes = document.getElementById('kpi-athletes');
