@@ -89,6 +89,23 @@ if (!function_exists('generate_uuid_v4')) {
         );
     }
 }
+
+if (!function_exists('clean_csv_header')) {
+    function clean_csv_header($value) {
+        $value = is_string($value) ? $value : '';
+        // Strip UTF-8 BOM when present on first header cell.
+        $value = preg_replace('/^\xEF\xBB\xBF/', '', $value);
+        return trim($value);
+    }
+}
+
+if (!function_exists('normalize_header_key')) {
+    function normalize_header_key($value) {
+        $value = strtolower(clean_csv_header($value));
+        // Loose key: case-insensitive and separator-insensitive.
+        return preg_replace('/[^a-z0-9]+/', '', $value);
+    }
+}
 // -----------------------------------------------------------------
 // -----------------------------------------------------------------
 
@@ -120,6 +137,7 @@ if ($action === 'upload_csv') {
             echo json_encode(['ok' => false, 'message' => 'Empty CSV']);
             exit;
         }
+        $headers = array_map('clean_csv_header', $headers);
 
         // 1. Get or Create Project
         if (empty($projectId)) {
@@ -149,21 +167,26 @@ if ($action === 'upload_csv') {
         $pstmt->close();
 
         $parameterMap = []; // Normalized Header name -> ParameterID
-        $headerIndices = [];
+        $headerIndices = []; // loose key -> index
+        $rawHeadersFound = $headers;
+        $nameHeaderKeys = ['athletename'];
+        $emailHeaderKeys = ['athleteemail'];
+        $idHeaderKeys = ['athleteid', 'id', 'athleteidref', 'athleteref', 'athleteno'];
 
         // 2. Parse Headers & Learn Parameters
         foreach ($headers as $index => $header) {
-            $header = trim($header);
+            $header = clean_csv_header($header);
             $normalizedHeader = strtolower($header);
+            $normalizedHeaderKey = normalize_header_key($header);
+            $headerIndices[$normalizedHeaderKey] = $index;
 
-            if ($normalizedHeader === 'athlete name' || $normalizedHeader === 'athlete email') {
-                $headerIndices[$normalizedHeader] = $index;
+            if (in_array($normalizedHeaderKey, $nameHeaderKeys, true) || in_array($normalizedHeaderKey, $emailHeaderKeys, true) || in_array($normalizedHeaderKey, $idHeaderKeys, true)) {
                 continue;
             }
 
             // Check if parameter exists (Case-Insensitive Matching)
-            $stmt = $conn->prepare("SELECT ParameterID, Category, ParameterName FROM Parameters_Dictionary WHERE LOWER(ParameterName) = ?");
-            $stmt->bind_param("s", $normalizedHeader);
+            $stmt = $conn->prepare("SELECT ParameterID, Category, ParameterName FROM Parameters_Dictionary WHERE LOWER(REPLACE(REPLACE(REPLACE(REPLACE(ParameterName, ' ', ''), '_', ''), '-', ''), '.', '')) = ?");
+            $stmt->bind_param("s", $normalizedHeaderKey);
             $stmt->execute();
             $res = $stmt->get_result();
             if ($row = $res->fetch_assoc()) {
@@ -186,7 +209,6 @@ if ($action === 'upload_csv') {
             $stmt->close();
 
             $parameterMap[$normalizedHeader] = $paramId;
-            $headerIndices[$normalizedHeader] = $index;
 
             // Link to Project
             $pstmt = $conn->prepare("INSERT IGNORE INTO Project_Parameters (ProjectID, ParameterID) VALUES (?, ?)");
@@ -200,10 +222,23 @@ if ($action === 'upload_csv') {
         
         // Detect if athleteid is a raw CSV column (fallback resolution key)
         $athleteIdColKey = null;
-        $idVariants = ['athleteid', 'athlete id', 'athlete_id', 'athleteid_ref', 'athlete_ref', 'id', 'athlete_no', 'athlete no'];
-        foreach ($idVariants as $candidate) {
-            if (isset($headerIndices[strtolower($candidate)])) {
-                $athleteIdColKey = strtolower($candidate);
+        foreach ($idHeaderKeys as $candidate) {
+            if (isset($headerIndices[$candidate])) {
+                $athleteIdColKey = $candidate;
+                break;
+            }
+        }
+        $athleteNameColKey = null;
+        foreach ($nameHeaderKeys as $candidate) {
+            if (isset($headerIndices[$candidate])) {
+                $athleteNameColKey = $candidate;
+                break;
+            }
+        }
+        $athleteEmailColKey = null;
+        foreach ($emailHeaderKeys as $candidate) {
+            if (isset($headerIndices[$candidate])) {
+                $athleteEmailColKey = $candidate;
                 break;
             }
         }
@@ -211,27 +246,49 @@ if ($action === 'upload_csv') {
         // 3. Process Rows
         $successCount = 0;
         $skippedCount = 0;
+        $rowNumber = 1;
         
         while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
+            $rowNumber++;
             // Check if the entire row is empty
             if (empty(array_filter($data, function($val) { return trim($val) !== ''; }))) {
                 $skippedCount++;
                 continue;
             }
 
-            $athleteName = isset($headerIndices['athlete name']) ? trim($data[$headerIndices['athlete name']]) : '';
-            $athleteEmail = isset($headerIndices['athlete email']) ? trim($data[$headerIndices['athlete email']]) : null;
+            $athleteName = ($athleteNameColKey !== null && isset($headerIndices[$athleteNameColKey]) && isset($data[$headerIndices[$athleteNameColKey]])) ? trim($data[$headerIndices[$athleteNameColKey]]) : '';
+            $athleteEmail = ($athleteEmailColKey !== null && isset($headerIndices[$athleteEmailColKey]) && isset($data[$headerIndices[$athleteEmailColKey]])) ? trim($data[$headerIndices[$athleteEmailColKey]]) : null;
             
             // Fallback: use raw athleteid column if no athlete name column
             $rawAthleteId = null;
-            if ($athleteIdColKey && isset($headerIndices[$athleteIdColKey])) {
+            if ($athleteIdColKey && isset($headerIndices[$athleteIdColKey]) && isset($data[$headerIndices[$athleteIdColKey]])) {
                 $rawAthleteId = trim($data[$headerIndices[$athleteIdColKey]]);
             }
 
-            // Skip row if it has no name and no raw ID to resolve identity
-            if (empty($athleteName) && empty($rawAthleteId)) {
+            // Build Metrics JSON (before identity checks for intelligent fallback decisions)
+            $metrics = [];
+            $hasValidMetrics = false;
+            foreach ($parameterMap as $pName => $pId) {
+                $metricHeaderKey = normalize_header_key($pName);
+                if (isset($headerIndices[$metricHeaderKey]) && isset($data[$headerIndices[$metricHeaderKey]])) {
+                    $val = trim($data[$headerIndices[$metricHeaderKey]]);
+                    $metrics[$pName] = is_numeric($val) ? (float) $val : $val;
+                    if ($val !== '') {
+                        $hasValidMetrics = true;
+                    }
+                }
+            }
+
+            // Skip row only when it has no identity and no meaningful metric data.
+            if (empty($athleteName) && empty($rawAthleteId) && !$hasValidMetrics) {
                 $skippedCount++;
                 continue;
+            }
+
+            // Missing ID/name but has valid metrics -> assign deterministic placeholder for this CSV row.
+            if (empty($athleteName) && empty($rawAthleteId) && $hasValidMetrics) {
+                $rawAthleteId = "Unknown_Athlete_Row_" . $rowNumber;
+                $athleteName = $rawAthleteId;
             }
 
             // --- Athlete & Reference Resolution ---
@@ -284,15 +341,6 @@ if ($action === 'upload_csv') {
                 continue;
             }
 
-            // Build Metrics JSON
-            $metrics = [];
-            foreach ($parameterMap as $pName => $pId) {
-                if (isset($headerIndices[$pName])) {
-                    $val = trim($data[$headerIndices[$pName]]);
-                    $metrics[$pName] = is_numeric($val) ? (float) $val : $val;
-                }
-            }
-
             $metricsJson = json_encode($metrics);
             $rstmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID, system_athlete_ref) VALUES (?, ?, ?, ?, ?, ?)");
             $rstmt->bind_param("iisiis", $projectId, $sysAthleteUID, $metricsJson, $fileId, $sysAthleteUID, $systemAthleteRef);
@@ -304,7 +352,9 @@ if ($action === 'upload_csv') {
         fclose($handle);
         $message = "CSV imported successfully. $successCount rows added.";
         if ($skippedCount > 0) {
-            $message .= " Skipped $skippedCount rows due to missing IDs or empty data.";
+            $foundHeadersLog = implode(', ', array_filter($rawHeadersFound, function($h) { return $h !== ''; }));
+            $expectedHeadersLog = 'AthleteID, Athlete ID, athlete_id, id';
+            $message .= " Skipped $skippedCount rows due to missing IDs or empty data. Found headers: [" . $foundHeadersLog . "]. Expected one of: [" . $expectedHeadersLog . "].";
         }
         echo json_encode(['ok' => true, 'message' => $message, 'projectId' => $projectId]);
       } catch (Exception $e) {
