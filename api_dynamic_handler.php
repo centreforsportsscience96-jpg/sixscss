@@ -105,38 +105,45 @@ if ($action === 'upload_csv') {
         $fileId = $conn->insert_id;
         $pstmt->close();
 
-        $parameterMap = []; // Header name -> ParameterID
+        $parameterMap = []; // Normalized Header name -> ParameterID
         $headerIndices = [];
 
         // 2. Parse Headers & Learn Parameters
         foreach ($headers as $index => $header) {
             $header = trim($header);
-            $lowerHeader = strtolower($header);
+            $normalizedHeader = strtolower($header);
 
-            if ($lowerHeader === 'athlete name' || $lowerHeader === 'athlete email') {
-                $headerIndices[$lowerHeader] = $index;
+            if ($normalizedHeader === 'athlete name' || $normalizedHeader === 'athlete email') {
+                $headerIndices[$normalizedHeader] = $index;
                 continue;
             }
 
-            // Check if parameter exists
-            $stmt = $conn->prepare("SELECT ParameterID FROM Parameters_Dictionary WHERE ParameterName = ?");
-            $stmt->bind_param("s", $header);
+            // Check if parameter exists (Case-Insensitive Matching)
+            $stmt = $conn->prepare("SELECT ParameterID, Category, ParameterName FROM Parameters_Dictionary WHERE LOWER(ParameterName) = ?");
+            $stmt->bind_param("s", $normalizedHeader);
             $stmt->execute();
             $res = $stmt->get_result();
             if ($row = $res->fetch_assoc()) {
                 $paramId = $row['ParameterID'];
+                // Override Logic: Update the existing parameter's name to the normalized one, and update category
+                if ($row['ParameterName'] !== $normalizedHeader || $row['Category'] !== $categoryUpload) {
+                    $ustmt = $conn->prepare("UPDATE Parameters_Dictionary SET ParameterName = ?, Category = ? WHERE ParameterID = ?");
+                    $ustmt->bind_param("ssi", $normalizedHeader, $categoryUpload, $paramId);
+                    $ustmt->execute();
+                    $ustmt->close();
+                }
             } else {
                 // Learn new parameter
                 $istmt = $conn->prepare("INSERT INTO Parameters_Dictionary (ParameterName, Category) VALUES (?, ?)");
-                $istmt->bind_param("ss", $header, $categoryUpload);
+                $istmt->bind_param("ss", $normalizedHeader, $categoryUpload);
                 $istmt->execute();
                 $paramId = $conn->insert_id;
                 $istmt->close();
             }
             $stmt->close();
 
-            $parameterMap[$header] = $paramId;
-            $headerIndices[$header] = $index;
+            $parameterMap[$normalizedHeader] = $paramId;
+            $headerIndices[$normalizedHeader] = $index;
 
             // Link to Project
             $pstmt = $conn->prepare("INSERT IGNORE INTO Project_Parameters (ProjectID, ParameterID) VALUES (?, ?)");
@@ -203,13 +210,28 @@ if ($action === 'get_all_parameters') {
         $list = [];
         while ($row = $res->fetch_assoc()) $list[] = $row;
         $stmt->close();
-        echo json_encode(['ok' => true, 'parameters' => $list]);
     } else {
         $res = $conn->query("SELECT * FROM Parameters_Dictionary ORDER BY ParameterName");
         $list = [];
         while ($row = $res->fetch_assoc()) $list[] = $row;
-        echo json_encode(['ok' => true, 'parameters' => $list]);
     }
+
+    // Deduplication Logic: Normalize Input, Structural Cleaning, Compare and Resolve
+    $final_list = [];
+    $seen = [];
+    foreach ($list as $row) {
+        $raw_name = $row['ParameterName'];
+        // Convert to lowercase, strip leading/trailing whitespace, and remove all standard separators
+        $clean_key = preg_replace('/[\s\-\_.,]+/', '', strtolower(trim($raw_name)));
+        
+        // Use clean_key for comparison, display exactly once
+        if (!isset($seen[$clean_key])) {
+            $seen[$clean_key] = true;
+            $final_list[] = $row;
+        }
+    }
+
+    echo json_encode(['ok' => true, 'parameters' => $final_list]);
     exit;
 }
 
@@ -237,6 +259,32 @@ if ($action === 'create_manual_project') {
     }
 
     echo json_encode(['ok' => true, 'message' => 'Project created', 'projectId' => $projectId]);
+    exit;
+}
+
+if ($action === 'delete_parameters') {
+    $params = $_POST['params'] ?? [];
+    if (empty($params)) {
+        echo json_encode(['ok' => false, 'message' => 'No parameters provided']);
+        exit;
+    }
+
+    $stmt1 = $conn->prepare("DELETE FROM Project_Parameters WHERE ParameterID = ?");
+    $stmt2 = $conn->prepare("DELETE FROM Parameters_Dictionary WHERE ParameterID = ?");
+    
+    foreach ($params as $pid) {
+        $pid = (int)$pid;
+        $stmt1->bind_param("i", $pid);
+        $stmt1->execute();
+        
+        $stmt2->bind_param("i", $pid);
+        $stmt2->execute();
+    }
+    
+    $stmt1->close();
+    $stmt2->close();
+    
+    echo json_encode(['ok' => true, 'message' => 'Parameters deleted successfully.']);
     exit;
 }
 
@@ -289,7 +337,12 @@ if ($action === 'save_manual_result') {
         exit;
     }
 
-    $metricsJson = json_encode($metrics);
+    $normalizedMetrics = [];
+    foreach ($metrics as $key => $val) {
+        $normalizedMetrics[strtolower($key)] = is_numeric($val) ? (float) $val : $val;
+    }
+    
+    $metricsJson = json_encode($normalizedMetrics);
     if (!empty($fileId)) {
         $fileId = (int)$fileId;
         $stmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID) VALUES (?, ?, ?, ?)");
