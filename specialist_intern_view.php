@@ -66,30 +66,8 @@ $nav_active = ($role === 'Specialist') ? 'interns' : '';
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-    <?php if ($role === 'Super Admin'): ?>
-
-    <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-
-    <!-- Mobile Sidebar Backdrop -->
-    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-    <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden" >
-        <div class="p-6 border-b border-white/50">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-purple-500 text-2xl">⚡</span> Super Admin
-            </div>
-            <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-purple-400 font-bold">Super Admin</span></p>
-        </div>
-        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="super_admin_dashboard.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏠 Dashboard</a>
-            <a href="super_admin_interns.php" class="block px-4 py-3 bg-purple-600/20 border border-purple-500/50 text-purple-400 rounded-lg font-medium transition">🎓 Interns</a>
-        </nav>
-        <div class="p-4 border-t border-white/50">
-            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
-        </div>
-    </aside>
-    <?php else: ?>
+    <?php if ($role === 'Super Admin') { $nav_active = 'interns'; include __DIR__ . '/includes/super_admin_sidebar.php'; } else { $nav_active = 'interns'; $can_mentor = true; include __DIR__ . '/includes/specialist_sidebar.php'; } ?>
+    <main class="flex-1 flex flex-col overflow-hidden">
 <header class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border-b border-white/50 p-6 flex flex-wrap justify-between items-center gap-4">
             <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -212,7 +190,6 @@ $nav_active = ($role === 'Specialist') ? 'interns' : '';
             <?php endif; ?>
         </div>
     </main>
-    <?php endif; ?>
     <?php if ($intern && $intern_user !== null): ?>
     <script>
     (function() {

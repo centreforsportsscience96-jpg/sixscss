@@ -246,7 +246,11 @@ if ($tab === 'feedback') {
                                                     <?php endif; ?>
                                                 </div>
                                                 <div class="flex flex-col">
-                                                    <span class="text-sm font-black text-[#0a192f] line-clamp-1"><?php echo htmlspecialchars($display_name); ?></span>
+                                                    <?php if ($reg_id > 0): ?>
+                                                        <a href="specialist_intern_view.php?id=<?php echo $reg_id; ?>" class="text-sm font-black text-[#0a192f] line-clamp-1 hover:text-blue-600 transition"><?php echo htmlspecialchars($display_name); ?></a>
+                                                    <?php else: ?>
+                                                        <span class="text-sm font-black text-[#0a192f] line-clamp-1"><?php echo htmlspecialchars($display_name); ?></span>
+                                                    <?php endif; ?>
                                                     <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($row['username']); ?></span>
                                                 </div>
                                             </div>
@@ -259,9 +263,6 @@ if ($tab === 'feedback') {
                                         <td class="p-5 text-center">
                                             <div class="flex flex-col items-center">
                                                 <span class="text-xs font-bold text-slate-600"><?php echo date('M j, Y', strtotime($row['created_at'])); ?></span>
-                                                <?php if ($reg_id > 0): ?>
-                                                    <a href="specialist_intern_view.php?id=<?php echo $reg_id; ?>" class="text-[9px] font-black text-blue-600 uppercase tracking-widest mt-1 hover:underline">View File &rarr;</a>
-                                                <?php endif; ?>
                                             </div>
                                         </td>
                                         <td class="p-5 text-right">

@@ -292,7 +292,28 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             </div>
             <?php endif; ?>
 
-            <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+            <div class="mb-4">
+                <div class="inline-flex bg-white/90 backdrop-blur-2xl border border-white/50 rounded-xl p-1 gap-1">
+                    <button
+                        type="button"
+                        id="frontdeskTabWalkinsBtn"
+                        data-tab="walkins"
+                        class="frontdesk-tab-btn px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider bg-[#005af5] text-white shadow-sm"
+                    >
+                        Recent Walk-ins & Registrations
+                    </button>
+                    <button
+                        type="button"
+                        id="frontdeskTabGroupsBtn"
+                        data-tab="groups"
+                        class="frontdesk-tab-btn px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-slate-600 hover:text-[#005af5] hover:bg-white/80 transition"
+                    >
+                        Group Sessions
+                    </button>
+                </div>
+            </div>
+
+            <div id="frontdeskWalkinsPanel" class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                 <div class="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-2">
                     <h2 class="text-lg font-bold text-[#0a192f]">Recent Walk-ins & Registrations</h2>
                     <p class="text-xs text-slate-500">1) Use <strong class="text-indigo-400">Assign for counselling</strong> first. 2) After counselling complete, use <strong class="text-green-400">Proceed to pay</strong>. 3) After payment, <strong class="text-amber-400">Send to Department</strong>.</p>
@@ -391,7 +412,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             </div>
 
             <!-- Group Sessions (Frontdesk) -->
-            <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden mt-6">
+            <div id="frontdeskGroupsPanel" class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden mt-6 hidden">
                 <div class="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h2 class="text-lg font-bold text-[#0a192f]">👥 Group Sessions</h2>
@@ -1251,6 +1272,38 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         var d = new Date(str);
         return isNaN(d.getTime()) ? str : d.toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' });
     }
+
+    // Frontdesk tabs: Walk-ins vs Group Sessions
+    (function() {
+        var tabButtons = document.querySelectorAll('.frontdesk-tab-btn');
+        var walkinsPanel = document.getElementById('frontdeskWalkinsPanel');
+        var groupsPanel = document.getElementById('frontdeskGroupsPanel');
+        if (!tabButtons.length || !walkinsPanel || !groupsPanel) return;
+
+        function setActiveTab(tab) {
+            var showWalkins = tab !== 'groups';
+            walkinsPanel.classList.toggle('hidden', !showWalkins);
+            groupsPanel.classList.toggle('hidden', showWalkins);
+
+            tabButtons.forEach(function(btn) {
+                var isActive = btn.getAttribute('data-tab') === (showWalkins ? 'walkins' : 'groups');
+                btn.classList.toggle('bg-[#005af5]', isActive);
+                btn.classList.toggle('text-white', isActive);
+                btn.classList.toggle('shadow-sm', isActive);
+                btn.classList.toggle('text-slate-600', !isActive);
+                btn.classList.toggle('hover:text-[#005af5]', !isActive);
+                btn.classList.toggle('hover:bg-white/80', !isActive);
+            });
+        }
+
+        tabButtons.forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                setActiveTab(btn.getAttribute('data-tab') || 'walkins');
+            });
+        });
+
+        setActiveTab('walkins');
+    })();
     </script>
 
 

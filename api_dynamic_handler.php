@@ -262,6 +262,32 @@ if ($action === 'create_manual_project') {
     exit;
 }
 
+if ($action === 'update_manual_project') {
+    $projectId = (int) ($_POST['projectId'] ?? 0);
+    $params = $_POST['params'] ?? []; // Array of parameter IDs
+
+    if ($projectId <= 0 || empty($params)) {
+        echo json_encode(['ok' => false, 'message' => 'Project ID and parameters required']);
+        exit;
+    }
+
+    $dstmt = $conn->prepare("DELETE FROM Project_Parameters WHERE ProjectID = ?");
+    $dstmt->bind_param("i", $projectId);
+    $dstmt->execute();
+    $dstmt->close();
+
+    foreach ($params as $pid) {
+        $pid = (int) $pid;
+        $pstmt = $conn->prepare("INSERT INTO Project_Parameters (ProjectID, ParameterID) VALUES (?, ?)");
+        $pstmt->bind_param("ii", $projectId, $pid);
+        $pstmt->execute();
+        $pstmt->close();
+    }
+
+    echo json_encode(['ok' => true, 'message' => 'Project schema updated successfully.']);
+    exit;
+}
+
 if ($action === 'delete_parameters') {
     $params = $_POST['params'] ?? [];
     if (empty($params)) {
@@ -343,17 +369,25 @@ if ($action === 'save_manual_result') {
     }
     
     $metricsJson = json_encode($normalizedMetrics);
-    if (!empty($fileId)) {
-        $fileId = (int)$fileId;
-        $stmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID) VALUES (?, ?, ?, ?)");
-        $stmt->bind_param("iisi", $projectId, $athleteId, $metricsJson, $fileId);
+    
+    $isNewSession = false;
+    if (empty($fileId)) {
+        $sessionName = "Manual Session - " . date("Y-m-d H:i:s");
+        $istmt = $conn->prepare("INSERT INTO Project_Files (ProjectID, FileName) VALUES (?, ?)");
+        $istmt->bind_param("is", $projectId, $sessionName);
+        $istmt->execute();
+        $fileId = $conn->insert_id;
+        $istmt->close();
+        $isNewSession = true;
     } else {
-        $stmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics) VALUES (?, ?, ?)");
-        $stmt->bind_param("iis", $projectId, $athleteId, $metricsJson);
+        $fileId = (int)$fileId;
     }
 
+    $stmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID) VALUES (?, ?, ?, ?)");
+    $stmt->bind_param("iisi", $projectId, $athleteId, $metricsJson, $fileId);
+
     if ($stmt->execute()) {
-        echo json_encode(['ok' => true, 'message' => 'Result saved']);
+        echo json_encode(['ok' => true, 'message' => 'Result saved within ' . ($isNewSession ? 'new manual session' : 'selected session')]);
     } else {
         echo json_encode(['ok' => false, 'message' => 'Save failed']);
     }
@@ -409,9 +443,56 @@ if ($action === 'get_project_results') {
 
 if ($action === 'get_explorer_kpis') {
     $projectId = (int) ($_GET['projectId'] ?? 0);
+    $categoryId = $_GET['categoryId'] ?? '';
 
-    if ($projectId > 0) {
-        $astmt = $conn->prepare("SELECT COUNT(DISTINCT tr.AthleteID) as cnt FROM Test_Results tr JOIN Projects p ON tr.ProjectID = p.ProjectID WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?)");
+    if ($projectId > 0 && !empty($categoryId)) {
+        // Both Project and Category
+        $astmt = $conn->prepare("
+            SELECT COUNT(DISTINCT tr.AthleteID) as cnt 
+            FROM Test_Results tr 
+            JOIN Project_Parameters pp ON tr.ProjectID = pp.ProjectID
+            JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID
+            JOIN Projects p ON tr.ProjectID = p.ProjectID 
+            WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?) 
+            AND pd.Category = ?
+            AND tr.AthleteID IS NOT NULL AND tr.AthleteID != ''
+        ");
+        $astmt->bind_param("is", $projectId, $categoryId);
+        $astmt->execute();
+        $athletes = $astmt->get_result()->fetch_assoc()['cnt'] ?? 0;
+        $astmt->close();
+
+        $fstmt = $conn->prepare("
+            SELECT COUNT(DISTINCT pf.FileID) as cnt 
+            FROM Project_Files pf 
+            JOIN Project_Parameters pp ON pf.ProjectID = pp.ProjectID
+            JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID
+            JOIN Projects p ON pf.ProjectID = p.ProjectID 
+            WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?) 
+            AND pd.Category = ?
+        ");
+        $fstmt->bind_param("is", $projectId, $categoryId);
+        $fstmt->execute();
+        $files = $fstmt->get_result()->fetch_assoc()['cnt'] ?? 0;
+        $fstmt->close();
+
+        $rstmt = $conn->prepare("
+            SELECT COUNT(*) as cnt 
+            FROM Test_Results tr 
+            JOIN Project_Parameters pp ON tr.ProjectID = pp.ProjectID
+            JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID
+            JOIN Projects p ON tr.ProjectID = p.ProjectID 
+            WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?) 
+            AND pd.Category = ?
+            AND tr.AthleteID IS NOT NULL AND tr.AthleteID != ''
+        ");
+        $rstmt->bind_param("is", $projectId, $categoryId);
+        $rstmt->execute();
+        $rows = $rstmt->get_result()->fetch_assoc()['cnt'] ?? 0;
+        $rstmt->close();
+
+    } elseif ($projectId > 0) {
+        $astmt = $conn->prepare("SELECT COUNT(DISTINCT tr.AthleteID) as cnt FROM Test_Results tr JOIN Projects p ON tr.ProjectID = p.ProjectID WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?) AND tr.AthleteID IS NOT NULL AND tr.AthleteID != ''");
         $astmt->bind_param("i", $projectId);
         $astmt->execute();
         $athletes = $astmt->get_result()->fetch_assoc()['cnt'] ?? 0;
@@ -428,8 +509,48 @@ if ($action === 'get_explorer_kpis') {
         $rstmt->execute();
         $rows = $rstmt->get_result()->fetch_assoc()['cnt'] ?? 0;
         $rstmt->close();
+    } elseif (!empty($categoryId)) {
+        // Only Category Selected (Global Filter)
+        $astmt = $conn->prepare("
+            SELECT COUNT(DISTINCT tr.AthleteID) as cnt 
+            FROM Test_Results tr 
+            JOIN Project_Parameters pp ON tr.ProjectID = pp.ProjectID
+            JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID
+            WHERE pd.Category = ?
+            AND tr.AthleteID IS NOT NULL AND tr.AthleteID != ''
+        ");
+        $astmt->bind_param("s", $categoryId);
+        $astmt->execute();
+        $athletes = $astmt->get_result()->fetch_assoc()['cnt'] ?? 0;
+        $astmt->close();
+
+        $fstmt = $conn->prepare("
+            SELECT COUNT(DISTINCT pf.FileID) as cnt 
+            FROM Project_Files pf 
+            JOIN Project_Parameters pp ON pf.ProjectID = pp.ProjectID
+            JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID
+            WHERE pd.Category = ?
+        ");
+        $fstmt->bind_param("s", $categoryId);
+        $fstmt->execute();
+        $files = $fstmt->get_result()->fetch_assoc()['cnt'] ?? 0;
+        $fstmt->close();
+
+        $rstmt = $conn->prepare("
+            SELECT COUNT(*) as cnt 
+            FROM Test_Results tr 
+            JOIN Project_Parameters pp ON tr.ProjectID = pp.ProjectID
+            JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID
+            WHERE pd.Category = ?
+            AND tr.AthleteID IS NOT NULL AND tr.AthleteID != ''
+        ");
+        $rstmt->bind_param("s", $categoryId);
+        $rstmt->execute();
+        $rows = $rstmt->get_result()->fetch_assoc()['cnt'] ?? 0;
+        $rstmt->close();
     } else {
-        $resA = $conn->query("SELECT COUNT(*) as cnt FROM Athletes");
+        // Global count completely empty filters
+        $resA = $conn->query("SELECT COUNT(DISTINCT AthleteID) as cnt FROM Test_Results WHERE AthleteID IS NOT NULL AND AthleteID != ''");
         $athletes = $resA->fetch_assoc()['cnt'] ?? 0;
 
         $resF = $conn->query("SELECT COUNT(*) as cnt FROM Project_Files");
