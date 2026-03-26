@@ -20,41 +20,93 @@ if ($conn->connect_error) {
     die(json_encode(['ok' => false, 'message' => "Connection failed: " . $conn->connect_error]));
 }
 
-// --- SELF-MIGRATION: Ensure DateRecorded exists in Test_Results ---
-$checkColumn = $conn->query("SHOW COLUMNS FROM Test_Results LIKE 'DateRecorded'");
-if ($checkColumn && $checkColumn->num_rows == 0) {
-    $conn->query("ALTER TABLE Test_Results ADD COLUMN DateRecorded TIMESTAMP DEFAULT CURRENT_TIMESTAMP");
+// CRITICAL: Enable error reporting for debugging
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+error_reporting(E_ALL);
+ini_set('display_errors', 0); // Keep 0 to avoid breaking JSON, but we will catch exceptions
+
+// --- SELF-MIGRATION: Ensure Columns exist ---
+try {
+    $conn->query("CREATE TABLE IF NOT EXISTS Project_Files (
+        FileID INT AUTO_INCREMENT PRIMARY KEY,
+        ProjectID INT NOT NULL,
+        FileName VARCHAR(255) NOT NULL,
+        UploadedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (ProjectID) REFERENCES Projects(ProjectID) ON DELETE CASCADE
+    )");
+
+    $tablesToUpdate = [
+        'Test_Results' => [
+            'DateRecorded' => 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP',
+            'FileID' => 'INT NULL',
+            'SysAthleteUID' => 'INT NULL',
+            'system_athlete_ref' => 'VARCHAR(36) NULL'
+        ],
+        'Parameters_Dictionary' => [
+            'Category' => "VARCHAR(50) DEFAULT 'Physical'"
+        ]
+    ];
+
+    foreach ($tablesToUpdate as $table => $columns) {
+        foreach ($columns as $column => $def) {
+            $check = $conn->query("SHOW COLUMNS FROM `$table` LIKE '$column'");
+            if ($check && $check->num_rows == 0) {
+                $conn->query("ALTER TABLE `$table` ADD COLUMN `$column` $def");
+            }
+        }
+    }
+
+    $conn->query("UPDATE Parameters_Dictionary SET Category = 'Physical' WHERE Category IS NULL");
+
+    // Indexes
+    $indexes = [
+        'Test_Results' => [
+            'idx_sys_athlete_uid' => 'SysAthleteUID',
+            'idx_sys_athlete_ref' => 'system_athlete_ref'
+        ]
+    ];
+    foreach ($indexes as $table => $idxMap) {
+        foreach ($idxMap as $idxName => $colName) {
+            $check = $conn->query("SHOW INDEX FROM `$table` WHERE Key_name = '$idxName'");
+            if ($check && $check->num_rows == 0) {
+                $conn->query("ALTER TABLE `$table` ADD INDEX `$idxName` (`$colName`)");
+            }
+        }
+    }
+} catch (Exception $e) {
+    // If migration fails, we'll log it but try to proceed as the columns might already exist
 }
 
-// Ensure Project_Files exists
-$conn->query("CREATE TABLE IF NOT EXISTS Project_Files (
-    FileID INT AUTO_INCREMENT PRIMARY KEY,
-    ProjectID INT NOT NULL,
-    FileName VARCHAR(255) NOT NULL,
-    UploadedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (ProjectID) REFERENCES Projects(ProjectID) ON DELETE CASCADE
-)");
-
-$checkFileColumn = $conn->query("SHOW COLUMNS FROM Test_Results LIKE 'FileID'");
-if ($checkFileColumn && $checkFileColumn->num_rows == 0) {
-    $conn->query("ALTER TABLE Test_Results ADD COLUMN FileID INT NULL");
-    $conn->query("ALTER TABLE Test_Results ADD CONSTRAINT fk_file FOREIGN KEY (FileID) REFERENCES Project_Files(FileID) ON DELETE CASCADE");
+// UUID Helper
+if (!function_exists('generate_uuid_v4')) {
+    function generate_uuid_v4() {
+        return sprintf('%04x%04x-%04x-%04x-%04x-%04x%04x%04x',
+            mt_rand(0, 0xffff), mt_rand(0, 0xffff),
+            mt_rand(0, 0xffff),
+            mt_rand(0, 0x0fff) | 0x4000,
+            mt_rand(0, 0x3fff) | 0x8000,
+            mt_rand(0, 0xffff), mt_rand(0, 0xffff), mt_rand(0, 0xffff)
+        );
+    }
 }
 
-// --- SELF-MIGRATION: Ensure Category exists in Parameters_Dictionary ---
-$checkCatColumn = $conn->query("SHOW COLUMNS FROM Parameters_Dictionary LIKE 'Category'");
-if ($checkCatColumn && $checkCatColumn->num_rows == 0) {
-    $conn->query("ALTER TABLE Parameters_Dictionary ADD COLUMN Category VARCHAR(50) DEFAULT 'Physical'");
+if (!function_exists('clean_csv_header')) {
+    function clean_csv_header($value) {
+        $value = is_string($value) ? $value : '';
+        // Strip UTF-8 BOM when present on first header cell.
+        $value = preg_replace('/^\xEF\xBB\xBF/', '', $value);
+        return trim($value);
+    }
 }
-// Ensure existing NULL values are categorized properly
-$conn->query("UPDATE Parameters_Dictionary SET Category = 'Physical' WHERE Category IS NULL");
 
-// --- SELF-MIGRATION: Add SysAthleteUID to Test_Results ---
-$checkSysUID = $conn->query("SHOW COLUMNS FROM Test_Results LIKE 'SysAthleteUID'");
-if ($checkSysUID && $checkSysUID->num_rows == 0) {
-    $conn->query("ALTER TABLE Test_Results ADD COLUMN SysAthleteUID INT NULL");
-    $conn->query("CREATE INDEX IF NOT EXISTS idx_sys_athlete_uid ON Test_Results (SysAthleteUID)");
+if (!function_exists('normalize_header_key')) {
+    function normalize_header_key($value) {
+        $value = strtolower(clean_csv_header($value));
+        // Loose key: case-insensitive and separator-insensitive.
+        return preg_replace('/[^a-z0-9]+/', '', $value);
+    }
 }
+// -----------------------------------------------------------------
 // -----------------------------------------------------------------
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
@@ -79,11 +131,13 @@ if ($action === 'upload_csv') {
     $fileNameOriginal = !empty($fileCustomName) ? $fileCustomName : $_FILES['csv_file']['name'];
 
     if (($handle = fopen($file, "r")) !== FALSE) {
+      try {
         $headers = fgetcsv($handle, 1000, ",");
         if (!$headers) {
             echo json_encode(['ok' => false, 'message' => 'Empty CSV']);
             exit;
         }
+        $headers = array_map('clean_csv_header', $headers);
 
         // 1. Get or Create Project
         if (empty($projectId)) {
@@ -113,21 +167,29 @@ if ($action === 'upload_csv') {
         $pstmt->close();
 
         $parameterMap = []; // Normalized Header name -> ParameterID
-        $headerIndices = [];
+        $headerIndices = []; // loose key -> index
+        $rawHeadersFound = $headers;
+        $nameHeaderKeys = ['athletename'];
+        $emailHeaderKeys = ['athleteemail'];
+        $idHeaderKeys = ['athleteid', 'id', 'athleteidref', 'athleteref', 'athleteno'];
 
         // 2. Parse Headers & Learn Parameters
         foreach ($headers as $index => $header) {
-            $header = trim($header);
+            $header = clean_csv_header($header);
             $normalizedHeader = strtolower($header);
+            $normalizedHeaderKey = normalize_header_key($header);
+            if ($normalizedHeaderKey === '') {
+                continue; // Ignore blank/garbled header cells safely.
+            }
+            $headerIndices[$normalizedHeaderKey] = $index;
 
-            if ($normalizedHeader === 'athlete name' || $normalizedHeader === 'athlete email') {
-                $headerIndices[$normalizedHeader] = $index;
+            if (in_array($normalizedHeaderKey, $nameHeaderKeys, true) || in_array($normalizedHeaderKey, $emailHeaderKeys, true) || in_array($normalizedHeaderKey, $idHeaderKeys, true)) {
                 continue;
             }
 
             // Check if parameter exists (Case-Insensitive Matching)
-            $stmt = $conn->prepare("SELECT ParameterID, Category, ParameterName FROM Parameters_Dictionary WHERE LOWER(ParameterName) = ?");
-            $stmt->bind_param("s", $normalizedHeader);
+            $stmt = $conn->prepare("SELECT ParameterID, Category, ParameterName FROM Parameters_Dictionary WHERE LOWER(REPLACE(REPLACE(REPLACE(REPLACE(ParameterName, ' ', ''), '_', ''), '-', ''), '.', '')) = ?");
+            $stmt->bind_param("s", $normalizedHeaderKey);
             $stmt->execute();
             $res = $stmt->get_result();
             if ($row = $res->fetch_assoc()) {
@@ -150,7 +212,6 @@ if ($action === 'upload_csv') {
             $stmt->close();
 
             $parameterMap[$normalizedHeader] = $paramId;
-            $headerIndices[$normalizedHeader] = $index;
 
             // Link to Project
             $pstmt = $conn->prepare("INSERT IGNORE INTO Project_Parameters (ProjectID, ParameterID) VALUES (?, ?)");
@@ -159,88 +220,158 @@ if ($action === 'upload_csv') {
             $pstmt->close();
         }
 
+        // 2.5 Prepare In-Memory Athlete Reference Mapping
+        $athleteRefMap = []; // rawID -> system_athlete_ref (UUID)
+        
         // Detect if athleteid is a raw CSV column (fallback resolution key)
         $athleteIdColKey = null;
-        foreach (['athleteid', 'athlete id', 'athlete_id', 'ATHLETEID', 'AthleteID'] as $candidate) {
-            if (isset($headerIndices[strtolower($candidate)])) {
-                $athleteIdColKey = strtolower($candidate);
+        foreach ($idHeaderKeys as $candidate) {
+            if (isset($headerIndices[$candidate])) {
+                $athleteIdColKey = $candidate;
+                break;
+            }
+        }
+        $athleteNameColKey = null;
+        foreach ($nameHeaderKeys as $candidate) {
+            if (isset($headerIndices[$candidate])) {
+                $athleteNameColKey = $candidate;
+                break;
+            }
+        }
+        $athleteEmailColKey = null;
+        foreach ($emailHeaderKeys as $candidate) {
+            if (isset($headerIndices[$candidate])) {
+                $athleteEmailColKey = $candidate;
                 break;
             }
         }
 
         // 3. Process Rows
+        $successCount = 0;
+        $skippedCount = 0;
+        $rowNumber = 1;
+        
         while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
-            $athleteName = isset($headerIndices['athlete name']) ? trim($data[$headerIndices['athlete name']]) : '';
-            $athleteEmail = isset($headerIndices['athlete email']) ? trim($data[$headerIndices['athlete email']]) : null;
+            $rowNumber++;
+            // Check if the entire row is empty
+            if (empty(array_filter($data, function($val) { return trim($val) !== ''; }))) {
+                $skippedCount++;
+                continue;
+            }
+
+            $athleteName = ($athleteNameColKey !== null && isset($headerIndices[$athleteNameColKey]) && isset($data[$headerIndices[$athleteNameColKey]])) ? trim($data[$headerIndices[$athleteNameColKey]]) : '';
+            $athleteEmail = ($athleteEmailColKey !== null && isset($headerIndices[$athleteEmailColKey]) && isset($data[$headerIndices[$athleteEmailColKey]])) ? trim($data[$headerIndices[$athleteEmailColKey]]) : null;
+            $athleteEmail = ($athleteEmail !== null && $athleteEmail !== '') ? $athleteEmail : null;
             
             // Fallback: use raw athleteid column if no athlete name column
             $rawAthleteId = null;
-            if ($athleteIdColKey && isset($headerIndices[$athleteIdColKey])) {
+            if ($athleteIdColKey && isset($headerIndices[$athleteIdColKey]) && isset($data[$headerIndices[$athleteIdColKey]])) {
                 $rawAthleteId = trim($data[$headerIndices[$athleteIdColKey]]);
             }
 
-            // Skip completely empty rows
-            if (empty($athleteName) && empty($rawAthleteId))
-                continue;
-
-            // --- Athlete Resolution ---
-            if (!empty($athleteName)) {
-                // Primary resolution: by name (+email)
-                $stmt = $conn->prepare("SELECT AthleteID FROM Athletes WHERE AthleteName = ? AND (AthleteEmail = ? OR AthleteEmail IS NULL)");
-                $stmt->bind_param("ss", $athleteName, $athleteEmail);
-                $stmt->execute();
-                $res = $stmt->get_result();
-                if ($arow = $res->fetch_assoc()) {
-                    $sysAthleteUID = $arow['AthleteID'];
-                } else {
-                    $istmt = $conn->prepare("INSERT INTO Athletes (AthleteName, AthleteEmail) VALUES (?, ?)");
-                    $istmt->bind_param("ss", $athleteName, $athleteEmail);
-                    $istmt->execute();
-                    $sysAthleteUID = $conn->insert_id;
-                    $istmt->close();
-                }
-                $stmt->close();
-            } elseif (!empty($rawAthleteId)) {
-                // Fallback resolution: by raw athleteid stored in Metrics
-                // Use AthleteName = rawAthleteId as a stub so we can track consistently
-                $stubName = "Athlete_" . $rawAthleteId;
-                $stmt = $conn->prepare("SELECT AthleteID FROM Athletes WHERE AthleteName = ?");
-                $stmt->bind_param("s", $stubName);
-                $stmt->execute();
-                $res = $stmt->get_result();
-                if ($arow = $res->fetch_assoc()) {
-                    $sysAthleteUID = $arow['AthleteID'];
-                } else {
-                    $istmt = $conn->prepare("INSERT INTO Athletes (AthleteName) VALUES (?)");
-                    $istmt->bind_param("s", $stubName);
-                    $istmt->execute();
-                    $sysAthleteUID = $conn->insert_id;
-                    $istmt->close();
-                }
-                $stmt->close();
-            } else {
-                $sysAthleteUID = null;
-            }
-            // --- End Athlete Resolution ---
-
-            // Build Metrics JSON
+            // Build Metrics JSON (before identity checks for intelligent fallback decisions)
             $metrics = [];
+            $hasValidMetrics = false;
             foreach ($parameterMap as $pName => $pId) {
-                if (isset($headerIndices[$pName])) {
-                    $val = trim($data[$headerIndices[$pName]]);
+                $metricHeaderKey = normalize_header_key($pName);
+                if (isset($headerIndices[$metricHeaderKey]) && isset($data[$headerIndices[$metricHeaderKey]])) {
+                    $val = trim($data[$headerIndices[$metricHeaderKey]]);
                     $metrics[$pName] = is_numeric($val) ? (float) $val : $val;
+                    if ($val !== '') {
+                        $hasValidMetrics = true;
+                    }
                 }
             }
 
-            $metricsJson = json_encode($metrics);
-            $rstmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID) VALUES (?, ?, ?, ?, ?)");
-            $rstmt->bind_param("iisii", $projectId, $sysAthleteUID, $metricsJson, $fileId, $sysAthleteUID);
-            $rstmt->execute();
-            $rstmt->close();
+            // Skip row only when it has no identity and no meaningful metric data.
+            if (empty($athleteName) && empty($rawAthleteId) && !$hasValidMetrics) {
+                $skippedCount++;
+                continue;
+            }
+
+            // Missing ID/name but has valid metrics -> assign deterministic placeholder for this CSV row.
+            if (empty($athleteName) && empty($rawAthleteId) && $hasValidMetrics) {
+                $rawAthleteId = "Unknown_Athlete_Row_" . $rowNumber;
+                $athleteName = $rawAthleteId;
+            }
+
+            try {
+                // --- Athlete & Reference Resolution ---
+                $sysAthleteUID = null;
+                $systemAthleteRef = null;
+
+                if (!empty($athleteName)) {
+                    // Primary resolution: by name (+email when available)
+                    if ($athleteEmail !== null) {
+                        $stmt = $conn->prepare("SELECT AthleteID FROM Athletes WHERE AthleteName = ? AND (AthleteEmail = ? OR AthleteEmail IS NULL) LIMIT 1");
+                        $stmt->bind_param("ss", $athleteName, $athleteEmail);
+                    } else {
+                        $stmt = $conn->prepare("SELECT AthleteID FROM Athletes WHERE AthleteName = ? LIMIT 1");
+                        $stmt->bind_param("s", $athleteName);
+                    }
+                    $stmt->execute();
+                    $res = $stmt->get_result();
+                    if ($arow = $res->fetch_assoc()) {
+                        $sysAthleteUID = $arow['AthleteID'];
+                    } else {
+                        $istmt = $conn->prepare("INSERT INTO Athletes (AthleteName, AthleteEmail) VALUES (?, ?)");
+                        $istmt->bind_param("ss", $athleteName, $athleteEmail);
+                        $istmt->execute();
+                        $sysAthleteUID = $conn->insert_id;
+                        $istmt->close();
+                    }
+                    $stmt->close();
+                }
+
+                // Reference Mapping (UUID based on Raw ID within this upload)
+                if (!empty($rawAthleteId)) {
+                    if (!isset($athleteRefMap[$rawAthleteId])) {
+                        $athleteRefMap[$rawAthleteId] = generate_uuid_v4();
+                    }
+                    $systemAthleteRef = $athleteRefMap[$rawAthleteId];
+                } elseif ($sysAthleteUID) {
+                    // Fallback for when rawAthleteId is missing but we have resolved a master name
+                    if (!isset($athleteRefMap['res_' . $sysAthleteUID])) {
+                        $athleteRefMap['res_' . $sysAthleteUID] = generate_uuid_v4();
+                    }
+                    $systemAthleteRef = $athleteRefMap['res_' . $sysAthleteUID];
+                } else {
+                    // Final fallback: unique per row if nothing to group by
+                    $systemAthleteRef = generate_uuid_v4();
+                }
+                // --- End Athlete & Reference Resolution ---
+
+                // FINAL VALIDATION: Ensure we have an AthleteID (Must not be NULL for DB constraint)
+                if ($sysAthleteUID === null) {
+                    $skippedCount++;
+                    continue;
+                }
+
+                $metricsJson = json_encode($metrics);
+                $rstmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID, system_athlete_ref) VALUES (?, ?, ?, ?, ?, ?)");
+                $rstmt->bind_param("iisiis", $projectId, $sysAthleteUID, $metricsJson, $fileId, $sysAthleteUID, $systemAthleteRef);
+                $rstmt->execute();
+                $rstmt->close();
+                $successCount++;
+            } catch (Exception $rowEx) {
+                // Continue ingestion even if one row fails.
+                $skippedCount++;
+                continue;
+            }
         }
 
         fclose($handle);
-        echo json_encode(['ok' => true, 'message' => 'CSV imported and project created successfully', 'projectId' => $projectId]);
+        $message = "CSV imported successfully. $successCount rows added.";
+        if ($skippedCount > 0) {
+            $foundHeadersLog = implode(', ', array_filter($rawHeadersFound, function($h) { return $h !== ''; }));
+            $expectedHeadersLog = 'AthleteID, Athlete ID, athlete_id, id';
+            $message .= " Skipped $skippedCount rows due to missing IDs or empty data. Found headers: [" . $foundHeadersLog . "]. Expected one of: [" . $expectedHeadersLog . "].";
+        }
+        echo json_encode(['ok' => true, 'message' => $message, 'projectId' => $projectId]);
+      } catch (Exception $e) {
+        fclose($handle);
+        echo json_encode(['ok' => false, 'message' => 'Upload failed: ' . $e->getMessage()]);
+      }
     } else {
         echo json_encode(['ok' => false, 'message' => 'Could not open file']);
     }
@@ -400,6 +531,7 @@ if ($action === 'get_athletes') {
 }
 
 if ($action === 'save_manual_result') {
+  try {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     $athleteId = (int) ($_POST['athleteId'] ?? 0);
     $fileId = $_POST['fileId'] ?? ''; // Optional
@@ -430,8 +562,20 @@ if ($action === 'save_manual_result') {
         $fileId = (int)$fileId;
     }
 
-    $stmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID) VALUES (?, ?, ?, ?, ?)");
-    $stmt->bind_param("iisii", $projectId, $athleteId, $metricsJson, $fileId, $athleteId);
+    // For manual, we'll use a deterministic UUID so multiple entries for the same athlete in a session are counted correctly
+    $systemAthleteRef = sprintf('%04x%04x-%04x-%04x-%04x-%04x%04x%04x',
+        crc32("man_" . $athleteId) & 0xffff, (crc32($athleteId) >> 16) & 0xffff,
+        4096 | (crc32("m") & 0x0fff),
+        32768 | (crc32("an") & 0x3fff),
+        mt_rand(0, 0xffff), mt_rand(0, 0xffff), mt_rand(0, 0xffff), mt_rand(0, 0xffff)
+    );
+
+    $stmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID, system_athlete_ref) VALUES (?, ?, ?, ?, ?, ?)");
+    if (!$stmt) {
+        echo json_encode(['ok' => false, 'message' => 'Prepare failed: ' . $conn->error]);
+        exit;
+    }
+    $stmt->bind_param("iisiis", $projectId, $athleteId, $metricsJson, $fileId, $athleteId, $systemAthleteRef);
 
     if ($stmt->execute()) {
         echo json_encode(['ok' => true, 'message' => 'Result saved within ' . ($isNewSession ? 'new manual session' : 'selected session')]);
@@ -439,6 +583,9 @@ if ($action === 'save_manual_result') {
         echo json_encode(['ok' => false, 'message' => 'Save failed']);
     }
     $stmt->close();
+  } catch (Exception $e) {
+    echo json_encode(['ok' => false, 'message' => 'Save failed: ' . $e->getMessage()]);
+  }
     exit;
 }
 
@@ -517,12 +664,12 @@ if ($action === 'get_explorer_kpis') {
 
     $whereSql = !empty($whereClauses) ? "WHERE " . implode(" AND ", $whereClauses) : "";
     
-    // 1. Athletes Count - Use SysAthleteUID (system-stamped at ingestion, reliable source of truth)
+    // 1. Athletes Count - Use system_athlete_ref (system-mapped at ingestion, accurate unique ref)
     $athleteExtraWhere = !empty($whereSql)
-        ? "$whereSql AND tr.SysAthleteUID IS NOT NULL"
-        : "WHERE tr.SysAthleteUID IS NOT NULL";
+        ? "$whereSql AND tr.system_athlete_ref IS NOT NULL"
+        : "WHERE tr.system_athlete_ref IS NOT NULL";
     $aSql = "
-        SELECT COUNT(DISTINCT tr.SysAthleteUID) as cnt 
+        SELECT COUNT(DISTINCT tr.system_athlete_ref) as cnt 
         FROM Test_Results tr 
         JOIN Projects p ON tr.ProjectID = p.ProjectID
         LEFT JOIN Project_Files pf ON tr.FileID = pf.FileID

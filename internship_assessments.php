@@ -114,27 +114,10 @@ $dashboard_url = ($role === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashb
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-    <aside id="mobile-sidebar" class="w-64 bg-white border-r border-slate-200 shadow-sm z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 transition duration-300 flex flex-col min-h-0">
-        <div class="p-6 border-b border-slate-100">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2 text-slate-800">
-                <span class="text-amber-500 text-2xl">⚡</span> Sports Science Engine
-            </div>
-            <p class="text-xs text-slate-500 mt-2 font-medium">Internship Coordinator</p>
-        </div>
-        <nav class="p-4 space-y-2 flex-1 overflow-y-auto w-full">
-            <a href="internship_coordinator.php" class="block px-4 py-3 rounded-lg text-sm transition text-slate-600 hover:text-blue-600 hover:bg-blue-50">🎓 Internship Coordinator</a>
-            <a href="internship_coordinator.php?view=mentor" class="block px-4 py-3 rounded-lg text-sm transition text-slate-600 hover:text-blue-600 hover:bg-blue-50">👥 Mentor Management</a>
-            <a href="batch_link.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">🔗 Batch Link</a>
-            <a href="internship_assessments.php" class="block px-4 py-3 rounded-lg text-sm transition bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm">📝 Assessments</a>
-            <a href="manage_holidays.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">📅 Manage Holidays</a>
-            <a href="manage_colleges.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">🏫 College</a>
-            <a href="<?php echo htmlspecialchars($dashboard_url); ?>" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">← Back to Dashboard</a>
-        </nav>
-        <div class="p-4 border-t border-slate-100">
-            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-50 text-red-600 hover:bg-red-600 hover:text-white border border-red-200 rounded-lg transition font-medium text-sm">Logout</a>
-        </div>
-    </aside>
+    <?php
+    $coord_nav_active = 'assessments';
+    require __DIR__ . '/includes/internship_coordinator_sidebar.php';
+    ?>
 
     <main class="flex-1 flex flex-col h-screen overflow-hidden">
         <header class="bg-white/50 backdrop-blur-md z-10 relative p-6 flex justify-between items-center border-b border-slate-200 shadow-sm">

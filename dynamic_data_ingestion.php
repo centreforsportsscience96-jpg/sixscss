@@ -1059,16 +1059,6 @@ $it_nav_active = 'dynamic_ingestion';
             // Build Header
             let headHtml = '<tr>';
             
-            let hasAthlete = results.some(r => r.AthleteName && r.AthleteName !== 'Unknown');
-            if (hasAthlete) {
-                headHtml += '<th class="p-4">Athlete Name</th>';
-            }
-            
-            let hasEmail = results.some(r => r.AthleteEmail && r.AthleteEmail !== '');
-            if (hasEmail) {
-                headHtml += '<th class="p-4">Athlete Email</th>';
-            }
-
             activeParams.forEach(p => { headHtml += `<th class="p-4">${p.ParameterName}</th>`; });
             headHtml += '</tr>';
             thead.innerHTML = headHtml;
@@ -1087,14 +1077,6 @@ $it_nav_active = 'dynamic_ingestion';
 
                 bodyHtml += `<tr class="hover:bg-slate-50 transition-colors">`;
                 
-                if (hasAthlete) {
-                    bodyHtml += `<td class="p-4 font-bold text-[#0a192f]">${res.AthleteName !== 'Unknown' ? res.AthleteName : '—'}</td>`;
-                }
-                
-                if (hasEmail) {
-                    bodyHtml += `<td class="p-4 text-slate-600">${res.AthleteEmail ? res.AthleteEmail : '—'}</td>`;
-                }
-
                 activeParams.forEach(p => {
                     const paramKeyClean = p.ParameterName.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
                     let metricsKey = null;

@@ -29,6 +29,7 @@ if ($conn->connect_error) {
 // Resolve staff_id and HOD status for this Specialist
 $staff_id = null;
 $is_physio_specialist = false;
+$is_snc_specialist = false;
 if ($user_id > 0) {
     $cr = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
     if ($cr && $cr->num_rows > 0) {
@@ -70,6 +71,13 @@ if ($user_id > 0) {
             if ($dr && ($drow = $dr->fetch_assoc())) {
                 $dept_name = strtolower(trim((string)($drow['dept_name'] ?? '')));
                 $is_physio_specialist = (strpos($dept_name, 'physio') !== false);
+                $is_snc_specialist = (
+                    strpos($dept_name, 'strength') !== false
+                    || strpos($dept_name, 'conditioning') !== false
+                    || strpos($dept_name, 's&c') !== false
+                    || strpos($dept_name, 'snc') !== false
+                    || $dept_name === 's and c'
+                );
             }
             $st_dept->close();
         }
@@ -508,9 +516,13 @@ if (!empty($specialist_list)) {
             $purpose .= $session_info;
         $reg_id = (int)($row['id'] ?? 0);
         $is_physio = (strpos($dept, 'physio') !== false);
-        $fill_report_url = $is_physio_specialist
-            ? ("specialist_clinical_workspace.php?registration_id=" . $reg_id . "&source=dashboard")
-            : ("view_profile.php?id=" . $reg_id);
+        if ($is_physio_specialist) {
+            $fill_report_url = "specialist_clinical_workspace.php?registration_id=" . $reg_id . "&source=dashboard";
+        } elseif ($is_snc_specialist) {
+            $fill_report_url = "snc_session_report.php?registration_id=" . $reg_id . "&source=dashboard";
+        } else {
+            $fill_report_url = "view_profile.php?id=" . $reg_id;
+        }
         $can_extend_now = false;
         if ($is_physio && !empty($row['appointment_date']) && !empty($row['appointment_time']) && empty($session_extended_by_registration[$reg_id])) {
             $raw_time = trim((string)$row['appointment_time']);

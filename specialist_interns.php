@@ -22,6 +22,31 @@ $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 $conn->set_charset('utf8mb4');
+$specialist_user_id = (int)($_SESSION['user_id'] ?? 0);
+
+if (!$is_it_access && $specialist_user_id > 0) {
+    $has_user_permissions_table = false;
+    $has_permissions_table = false;
+    $tbl_user_permissions = $conn->query("SHOW TABLES LIKE 'user_permissions'");
+    if ($tbl_user_permissions && $tbl_user_permissions->num_rows > 0) {
+        $has_user_permissions_table = true;
+    }
+    $tbl_permissions = $conn->query("SHOW TABLES LIKE 'permissions'");
+    if ($tbl_permissions && $tbl_permissions->num_rows > 0) {
+        $has_permissions_table = true;
+    }
+    if ($has_user_permissions_table && $has_permissions_table) {
+        $perm_res = $conn->query("SELECT p.name FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . $specialist_user_id);
+        if ($perm_res) {
+            while ($perm_row = $perm_res->fetch_assoc()) {
+                if (($perm_row['name'] ?? '') === 'internship_coordinator') {
+                    $has_internship_coordinator_permission = true;
+                    break;
+                }
+            }
+        }
+    }
+}
 
 require_once __DIR__ . '/includes/internship_holidays_helper.php';
 
@@ -32,8 +57,6 @@ $batch_month_options[$selected_batch] = formatInternCohortMonthLabel($selected_b
 uksort($batch_month_options, function ($a, $b) {
     return strcmp($b, $a);
 });
-
-$specialist_user_id = (int)($_SESSION['user_id'] ?? 0);
 
 $intern_list = [];
 $sql = "SELECT id, full_name, batch_code, batch_number, college, photo_path, reg_date FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND DATE_FORMAT(reg_date, '%Y-%m') = ? ORDER BY batch_number ASC, full_name";

@@ -45,8 +45,10 @@ CREATE TABLE IF NOT EXISTS Test_Results (
     DateRecorded TIMESTAMP DEFAULT CURRENT_TIMESTAMP,  -- Added via self-migration
     FileID INT NULL,                               -- Added via self-migration
     SysAthleteUID INT NULL,                        -- Added via self-migration; system source-of-truth for athlete identity
+    system_athlete_ref VARCHAR(36) NULL,           -- Added via self-migration; grouping ref generated during ingestion
     FOREIGN KEY (ProjectID) REFERENCES Projects(ProjectID) ON DELETE CASCADE,
     FOREIGN KEY (AthleteID) REFERENCES Athletes(AthleteID) ON DELETE CASCADE,
     FOREIGN KEY (FileID) REFERENCES Project_Files(FileID) ON DELETE CASCADE,
-    INDEX idx_sys_athlete_uid (SysAthleteUID)
+    INDEX idx_sys_athlete_uid (SysAthleteUID),
+    INDEX idx_sys_athlete_ref (system_athlete_ref)
 );
