@@ -247,6 +247,32 @@ if ($action === 'create_manual_project') {
     exit;
 }
 
+if ($action === 'delete_parameters') {
+    $params = $_POST['params'] ?? [];
+    if (empty($params)) {
+        echo json_encode(['ok' => false, 'message' => 'No parameters provided']);
+        exit;
+    }
+
+    $stmt1 = $conn->prepare("DELETE FROM Project_Parameters WHERE ParameterID = ?");
+    $stmt2 = $conn->prepare("DELETE FROM Parameters_Dictionary WHERE ParameterID = ?");
+    
+    foreach ($params as $pid) {
+        $pid = (int)$pid;
+        $stmt1->bind_param("i", $pid);
+        $stmt1->execute();
+        
+        $stmt2->bind_param("i", $pid);
+        $stmt2->execute();
+    }
+    
+    $stmt1->close();
+    $stmt2->close();
+    
+    echo json_encode(['ok' => true, 'message' => 'Parameters deleted successfully.']);
+    exit;
+}
+
 if ($action === 'get_projects') {
     $res = $conn->query("SELECT MIN(ProjectID) as ProjectID, ProjectName FROM Projects GROUP BY ProjectName ORDER BY MAX(DateCreated) DESC");
     $list = [];

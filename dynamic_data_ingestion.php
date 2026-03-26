@@ -169,10 +169,16 @@ $it_nav_active = 'dynamic_ingestion';
                                 </select>
                             </div>
 
-                            <label class="block text-sm font-semibold text-slate-700 mb-2 flex items-center gap-2">
-                                Available Metrics
-                                <span class="bg-blue-100 text-blue-600 px-2 py-0.5 rounded-[4px] text-[10px] tracking-wider uppercase font-black">Auto-Discovered</span>
-                            </label>
+                            <div class="flex justify-between items-center mb-2">
+                                <label class="block text-sm font-semibold text-slate-700 flex items-center gap-2">
+                                    Available Metrics
+                                    <span class="bg-blue-100 text-blue-600 px-2 py-0.5 rounded-[4px] text-[10px] tracking-wider uppercase font-black">Auto-Discovered</span>
+                                </label>
+                                <button onclick="deleteDisplayedParameters()" class="text-xs font-bold text-red-500 bg-red-50 px-3 py-1.5 rounded-lg hover:bg-red-100 transition-colors flex items-center gap-1 border border-red-200 shadow-sm">
+                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                    Delete Displayed
+                                </button>
+                            </div>
                             <div id="parameters-list"
                                 class="space-y-2 max-h-[400px] overflow-y-auto p-4 bg-slate-50 rounded-xl border border-slate-200 shadow-inner">
                                 <!-- Parameters will be loaded here -->
@@ -555,6 +561,40 @@ $it_nav_active = 'dynamic_ingestion';
                     } else {
                         alert(data.message);
                     }
+                });
+        }
+
+        // Delete Displayed Parameters
+        function deleteDisplayedParameters() {
+            const checks = document.querySelectorAll('input[name="param_check"]');
+            const params = Array.from(checks).map(c => c.value);
+
+            if (params.length === 0) {
+                alert('No metrics displayed to delete.');
+                return;
+            }
+
+            if (!confirm(`WARNING: You are about to permanently delete ${params.length} parameters from the global dictionary. This will also remove them from any associated projects. Test results will not be modified. Are you sure?`)) {
+                return;
+            }
+
+            const fd = new FormData();
+            fd.append('action', 'delete_parameters');
+            params.forEach(p => fd.append('params[]', p));
+
+            fetch('api_dynamic_handler.php', { method: 'POST', body: fd })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.ok) {
+                        alert(data.message);
+                        loadParameters();
+                    } else {
+                        alert(data.message);
+                    }
+                })
+                .catch(err => {
+                    console.error('Fetch error:', err);
+                    alert('Failed to delete parameters.');
                 });
         }
 
