@@ -44,6 +44,7 @@ if (!$intern) {
 
 require_once __DIR__ . '/includes/internship_holidays_helper.php';
 require_once __DIR__ . '/includes/internship_certificate_data.php';
+require_once __DIR__ . '/includes/internship_certificate_settings.php';
 require_once __DIR__ . '/includes/internship_certificate_render.php';
 
 $cert_period_start = get_intern_certificate_period_start_date($intern['reg_date'] ?? date('Y-m-d'));
@@ -60,6 +61,11 @@ if (!$already_sent && !$can_issue) {
 $defaults = internship_cert_defaults($conn, $intern);
 $saved = internship_cert_load_saved($conn, $reg_id);
 $data = internship_cert_merge($defaults, $saved);
+$cert_program_options = internship_cert_get_program_options($conn);
+$cur_pt = (string)($data['program_title'] ?? '');
+if ($cur_pt !== '' && !in_array($cur_pt, $cert_program_options, true)) {
+    $cert_program_options[] = $cur_pt;
+}
 $conn->close();
 
 if ($embed) {
@@ -112,6 +118,13 @@ $d = $data;
                 <input type="text" id="f_coordinator_name" value="<?php echo htmlspecialchars($d['coordinator_name']); ?>" class="w-full mt-1 px-3 py-2 bg-slate-700 border border-slate-600 rounded text-white"></label>
             <label class="block"><span class="text-slate-400">Director name</span>
                 <input type="text" id="f_director_name" value="<?php echo htmlspecialchars($d['director_name']); ?>" class="w-full mt-1 px-3 py-2 bg-slate-700 border border-slate-600 rounded text-white"></label>
+            <label class="block md:col-span-2"><span class="text-slate-400">Internship program</span>
+                <select id="f_program_title" class="w-full mt-1 px-3 py-2 bg-slate-700 border border-slate-600 rounded text-white">
+                    <?php foreach ($cert_program_options as $opt): ?>
+                        <option value="<?php echo htmlspecialchars($opt, ENT_QUOTES, 'UTF-8'); ?>"<?php echo ($opt === ($d['program_title'] ?? '')) ? ' selected' : ''; ?>><?php echo htmlspecialchars($opt); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
         </div>
         <div class="mt-4 flex flex-wrap gap-4 text-sm">
             <label class="flex items-center gap-2"><input type="checkbox" id="m_pre" class="rounded" <?php echo !empty($d['m_pre']) ? 'checked' : ''; ?>> Pre-Evaluation</label>
@@ -149,6 +162,8 @@ $d = $data;
             fd.append('issued_on', document.getElementById('f_issued_on').value.trim());
             fd.append('coordinator_name', document.getElementById('f_coordinator_name').value.trim());
             fd.append('director_name', document.getElementById('f_director_name').value.trim());
+            var ps = document.getElementById('f_program_title');
+            fd.append('program_title', ps ? ps.value : '');
             ['m_pre','m_w1','m_w2','m_w3','m_w4','m_final'].forEach(function(k) {
                 fd.append(k, document.getElementById(k).checked ? '1' : '0');
             });
@@ -188,7 +203,7 @@ $d = $data;
                 .finally(function() { btnSave.disabled = false; });
         });
 
-        ['f_full_name','f_date_from','f_date_to','f_issued_on','f_coordinator_name','f_director_name','m_pre','m_w1','m_w2','m_w3','m_w4','m_final'].forEach(function(id) {
+        ['f_full_name','f_date_from','f_date_to','f_issued_on','f_coordinator_name','f_director_name','f_program_title','m_pre','m_w1','m_w2','m_w3','m_w4','m_final'].forEach(function(id) {
             var el = document.getElementById(id);
             if (el) el.addEventListener('change', function() { refreshPreview(); });
             if (el && el.type === 'text') el.addEventListener('input', function() {

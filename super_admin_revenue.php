@@ -15,7 +15,7 @@ $r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(TRIM(COALESCE(amount_paid,'')
 if ($r && $row = $r->fetch_assoc()) $intern_revenue = (float)($row['total'] ?? 0);
 
 $intern_payments = [];
-$q = $conn->query("SELECT id, full_name, amount_paid, payment_mode, payment_bank, reg_date FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND TRIM(COALESCE(amount_paid,'')) != '' AND CAST(NULLIF(TRIM(amount_paid),'') AS DECIMAL(10,2)) > 0 ORDER BY reg_date DESC");
+$q = $conn->query("SELECT id, full_name, category, amount_paid, payment_mode, payment_bank, reg_date FROM registrations WHERE TRIM(COALESCE(amount_paid,'')) != '' AND CAST(NULLIF(TRIM(amount_paid),'') AS DECIMAL(10,2)) > 0 ORDER BY reg_date DESC");
 if ($q && $q->num_rows > 0) {
     while ($row = $q->fetch_assoc()) $intern_payments[] = $row;
 }
@@ -101,6 +101,42 @@ function fmtMoney($n) {
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                         </button>
                     </div>
+                    <div class="p-4 md:p-6 border-b border-slate-100">
+                        <div class="flex flex-col md:flex-row md:items-center gap-3">
+                            <div class="w-full md:w-56">
+                                <select
+                                    id="auditTrailTypeFilter"
+                                    class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3 px-4 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-200 transition-all"
+                                >
+                                    <option value="">All Registration Types</option>
+                                    <option value="intern">Intern</option>
+                                    <option value="athlete">Athlete</option>
+                                    <option value="special_athlete">Special Athlete</option>
+                                    <option value="visitor">Visitor</option>
+                                </select>
+                            </div>
+                            <div class="flex-1 relative">
+                                <input
+                                    type="text"
+                                    id="auditTrailSearch"
+                                    placeholder="Search by name, bank, amount, stamp..."
+                                    class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3 px-5 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-200 transition-all placeholder:text-slate-300"
+                                />
+                                <div class="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 pointer-events-none">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                                    </svg>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                id="auditTrailClearBtn"
+                                class="px-4 py-3 bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all"
+                            >
+                                Clear
+                            </button>
+                        </div>
+                    </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left">
                             <thead>
@@ -111,13 +147,25 @@ function fmtMoney($n) {
                                     <th class="p-5 text-right">Credit Amount</th>
                                 </tr>
                             </thead>
-                             <tbody class="divide-y divide-slate-100">
+                             <tbody class="divide-y divide-slate-100" id="auditTrailTbody">
                                 <?php foreach (array_slice($intern_payments, 0, 50) as $p): ?>
-                                <tr class="hover:bg-slate-50/50 transition-colors">
+                                <?php
+                                    $category = strtolower(trim((string)($p['category'] ?? '')));
+                                    $search_blob = strtolower(
+                                        trim(($p['full_name'] ?? '') . ' ' .
+                                        ($p['id'] ?? '') . ' ' .
+                                        ($p['category'] ?? '') . ' ' .
+                                        ($p['payment_mode'] ?? '') . ' ' .
+                                        ($p['payment_bank'] ?? '') . ' ' .
+                                        ($p['reg_date'] ?? '') . ' ' .
+                                        (string)($p['amount_paid'] ?? ''))
+                                    );
+                                ?>
+                                <tr class="hover:bg-slate-50/50 transition-colors" data-search="<?php echo htmlspecialchars($search_blob, ENT_QUOTES, 'UTF-8'); ?>" data-type="<?php echo htmlspecialchars($category, ENT_QUOTES, 'UTF-8'); ?>">
                                     <td class="p-5">
                                         <div class="flex flex-col">
                                             <span class="text-sm font-bold text-[#0a192f] uppercase tracking-tight"><?php echo htmlspecialchars($p['full_name']); ?></span>
-                                            <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">ENTITY_ID: #<?php echo str_pad($p['id'], 4, '0', STR_PAD_LEFT); ?></span>
+                                            <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">ENTITY_ID: #<?php echo str_pad($p['id'], 4, '0', STR_PAD_LEFT); ?> · <?php echo htmlspecialchars(str_replace('_', ' ', $category ?: 'unknown')); ?></span>
                                         </div>
                                     </td>
                                     <td class="p-5 text-center">
@@ -134,6 +182,9 @@ function fmtMoney($n) {
                                     </td>
                                 </tr>
                                 <?php endforeach; ?>
+                                <tr id="auditNoMatchRow" class="hidden">
+                                    <td colspan="4" class="p-20 text-center text-slate-400 text-sm font-bold">No matching transactions found.</td>
+                                </tr>
                             </tbody>
                         </table>
                     </div>
@@ -157,6 +208,43 @@ function fmtMoney($n) {
         if (card && list) {
             card.addEventListener('click', function() { list.classList.toggle('hidden'); });
             card.addEventListener('keydown', function(e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); list.classList.toggle('hidden'); } });
+        }
+
+        var searchEl = document.getElementById('auditTrailSearch');
+        var typeEl = document.getElementById('auditTrailTypeFilter');
+        var clearBtn = document.getElementById('auditTrailClearBtn');
+        var tbody = document.getElementById('auditTrailTbody');
+        var noMatchRow = document.getElementById('auditNoMatchRow');
+
+        if (tbody) {
+            var rows = tbody.querySelectorAll('tr[data-search]');
+            var applyAuditFilters = function() {
+                var q = searchEl ? (searchEl.value || '').trim().toLowerCase() : '';
+                var selectedType = typeEl ? (typeEl.value || '').trim().toLowerCase() : '';
+                var visible = 0;
+                rows.forEach(function(tr) {
+                    var text = (tr.getAttribute('data-search') || '');
+                    var rowType = (tr.getAttribute('data-type') || '').toLowerCase();
+                    var searchMatch = q === '' || text.indexOf(q) !== -1;
+                    var typeMatch = selectedType === '' || rowType === selectedType;
+                    var show = searchMatch && typeMatch;
+                    tr.style.display = show ? '' : 'none';
+                    if (show) visible++;
+                });
+                if (noMatchRow) noMatchRow.classList.toggle('hidden', visible > 0);
+            };
+            if (searchEl) searchEl.addEventListener('input', applyAuditFilters);
+            if (typeEl) typeEl.addEventListener('change', applyAuditFilters);
+            applyAuditFilters();
+        }
+
+        if (clearBtn && searchEl) {
+            clearBtn.addEventListener('click', function() {
+                searchEl.value = '';
+                if (typeEl) typeEl.value = '';
+                searchEl.dispatchEvent(new Event('input', { bubbles: true }));
+                searchEl.focus();
+            });
         }
     })();
     </script>

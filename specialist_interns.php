@@ -2,6 +2,7 @@
 ini_set('display_errors', 1);
 error_reporting(E_ALL);
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/intern_batch_month_helper.php';
 
 $role = $_SESSION['role'] ?? '';
 $allowed_roles = ['Specialist', 'IT Support', 'Super Admin'];
@@ -20,15 +21,37 @@ $password = "CSSsixs@123";
 $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
+$conn->set_charset('utf8mb4');
 
 require_once __DIR__ . '/includes/internship_holidays_helper.php';
+
+$active_batch_default = getActiveBatchMonth();
+$selected_batch = resolveInternCohortBatch(isset($_GET['batch']) ? (string) $_GET['batch'] : null, $active_batch_default);
+$batch_month_options = fetchInternCohortMonthOptions($conn);
+$batch_month_options[$selected_batch] = formatInternCohortMonthLabel($selected_batch);
+uksort($batch_month_options, function ($a, $b) {
+    return strcmp($b, $a);
+});
 
 $specialist_user_id = (int)($_SESSION['user_id'] ?? 0);
 
 $intern_list = [];
-$sql = "SELECT id, full_name, batch_code, batch_number, college, photo_path, reg_date FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' ORDER BY batch_number ASC, full_name";
-$interns = $conn->query($sql);
-if ($interns && $interns->num_rows > 0) while ($r = $interns->fetch_assoc()) $intern_list[] = $r;
+$sql = "SELECT id, full_name, batch_code, batch_number, college, photo_path, reg_date FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND DATE_FORMAT(reg_date, '%Y-%m') = ? ORDER BY batch_number ASC, full_name";
+$st_il = $conn->prepare($sql);
+if ($st_il) {
+    $st_il->bind_param('s', $selected_batch);
+    $st_il->execute();
+    $interns = $st_il->get_result();
+    if ($interns && $interns->num_rows > 0) {
+        while ($r = $interns->fetch_assoc()) {
+            $intern_list[] = $r;
+        }
+    }
+    $st_il->close();
+}
+
+$cohort_total_count = count($intern_list);
+$show_cohort_visibility_empty = shouldShowCohortVisibilityEmptyMessage($selected_batch, $cohort_total_count);
 
 $mentor_assignments = [];
 $t_mentor = $conn->query("SHOW TABLES LIKE 'intern_mentor_assignments'");
@@ -118,31 +141,39 @@ if ($has_self) {
 
 // Pre-evaluation list (for Interns List section); when Specialist, only interns assigned to them this week
 $pre_eval_list = [];
-$pre_sql = "SELECT r.id AS registration_id, r.full_name, r.batch_code, r.batch_number, r.college, r.photo_path, r.reg_date, e.total_marks, e.submitted_at FROM registrations r LEFT JOIN intern_pre_evaluation e ON e.registration_id = r.id WHERE LOWER(TRIM(COALESCE(r.category,''))) = 'intern' ORDER BY r.batch_number ASC, r.full_name";
-$pre_res = $conn->query($pre_sql);
-if ($pre_res && $pre_res->num_rows > 0) {
-    while ($row = $pre_res->fetch_assoc()) {
-        if ($is_it_access) {
-            $pre_eval_list[] = $row;
-        } else if ($has_mentor_table && $specialist_user_id > 0 && $mentor_management_enabled) {
-            $rid = (int)$row['registration_id'];
-            $ma = $mentor_assignments[$rid] ?? null;
-            if (!$ma) continue;
-            $program_start = get_intern_program_start_date($conn, $row['batch_code'] ?? null, $row['reg_date'] ?? date('Y-m-d'));
-            $batch_num = isset($row['batch_number']) && $row['batch_number'] !== null && $row['batch_number'] !== '' ? (int)$row['batch_number'] : null;
-            $week_info = getCurrentInternWeek($conn, $program_start, $batch_num);
-            $col = 'week_' . $week_info['week'] . '_mentor_id';
-            $assigned_mentor_id = isset($ma[$col]) ? (int)$ma[$col] : 0;
-            if ($assigned_mentor_id === $specialist_user_id) {
+$pre_sql = "SELECT r.id AS registration_id, r.full_name, r.batch_code, r.batch_number, r.college, r.photo_path, r.reg_date, e.total_marks, e.submitted_at FROM registrations r LEFT JOIN intern_pre_evaluation e ON e.registration_id = r.id WHERE LOWER(TRIM(COALESCE(r.category,''))) = 'intern' AND DATE_FORMAT(r.reg_date, '%Y-%m') = ? ORDER BY r.batch_number ASC, r.full_name";
+$st_pre = $conn->prepare($pre_sql);
+if ($st_pre) {
+    $st_pre->bind_param('s', $selected_batch);
+    $st_pre->execute();
+    $pre_res = $st_pre->get_result();
+    if ($pre_res && $pre_res->num_rows > 0) {
+        while ($row = $pre_res->fetch_assoc()) {
+            if ($is_it_access) {
                 $pre_eval_list[] = $row;
-                if (!isset($current_phase_badge[$rid])) {
-                    $current_phase_badge[$rid] = 'Week ' . $week_info['week'] . ' (Days ' . $week_info['day_start'] . '-' . $week_info['day_end'] . ')';
+            } elseif ($has_mentor_table && $specialist_user_id > 0 && $mentor_management_enabled) {
+                $rid = (int)$row['registration_id'];
+                $ma = $mentor_assignments[$rid] ?? null;
+                if (!$ma) {
+                    continue;
                 }
+                $program_start = get_intern_program_start_date($conn, $row['batch_code'] ?? null, $row['reg_date'] ?? date('Y-m-d'));
+                $batch_num = isset($row['batch_number']) && $row['batch_number'] !== null && $row['batch_number'] !== '' ? (int)$row['batch_number'] : null;
+                $week_info = getCurrentInternWeek($conn, $program_start, $batch_num);
+                $col = 'week_' . $week_info['week'] . '_mentor_id';
+                $assigned_mentor_id = isset($ma[$col]) ? (int)$ma[$col] : 0;
+                if ($assigned_mentor_id === $specialist_user_id) {
+                    $pre_eval_list[] = $row;
+                    if (!isset($current_phase_badge[$rid])) {
+                        $current_phase_badge[$rid] = 'Week ' . $week_info['week'] . ' (Days ' . $week_info['day_start'] . '-' . $week_info['day_end'] . ')';
+                    }
+                }
+            } else {
+                $pre_eval_list[] = $row;
             }
-        } else {
-            $pre_eval_list[] = $row;
         }
     }
+    $st_pre->close();
 }
 
 // Assessment status per intern: Pre-eval (intern), Weekly (specialist) — which types done, Final (intern/specialist)
@@ -198,6 +229,8 @@ if (!empty($pre_eval_list)) {
         $st->close();
     }
 }
+
+$specialist_mentor_filtered_empty = (!$is_it_access && !empty($mentor_management_enabled) && $cohort_total_count > 0 && empty($pre_eval_list));
 
 $conn->close();
 ?>
@@ -267,9 +300,20 @@ $conn->close();
             <section class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl shadow-lg overflow-hidden">
                 <div class="p-6 border-b border-white/50">
                     <div class="flex flex-wrap items-start justify-between gap-4">
-                        <div>
+                        <div class="min-w-0 flex-1">
                             <h2 class="text-lg font-bold text-[#0a192f]">Interns List</h2>
                             <p class="text-slate-500 text-sm mt-1">Pre-evaluation marks. Use the weekly assessment buttons to open each assessment; green = completed, red = not completed.</p>
+                            <form method="get" action="specialist_interns.php" class="mt-4 flex flex-wrap items-end gap-3">
+                                <input type="hidden" name="date" value="<?php echo htmlspecialchars($selected_date, ENT_QUOTES, 'UTF-8'); ?>">
+                                <div class="min-w-[200px]">
+                                    <label for="cohortBatchSpec" class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Monthly cohort</label>
+                                    <select name="batch" id="cohortBatchSpec" onchange="this.form.submit()" class="w-full bg-slate-50 border border-slate-200 text-slate-800 rounded-xl px-4 py-2.5 text-sm font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none">
+                                        <?php foreach ($batch_month_options as $ym => $label): ?>
+                                            <option value="<?php echo htmlspecialchars($ym, ENT_QUOTES, 'UTF-8'); ?>"<?php echo $ym === $selected_batch ? ' selected' : ''; ?>><?php echo htmlspecialchars($label, ENT_QUOTES, 'UTF-8'); ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                            </form>
                         </div>
                         <div class="flex-shrink-0 w-full sm:w-72">
                             <label for="internsSearch" class="sr-only">Search interns</label>
@@ -340,6 +384,22 @@ $conn->close();
                                 </td>
                             </tr>
                             <?php endforeach; ?>
+                            <?php if (empty($pre_eval_list)): ?>
+                            <tr class="intern-empty-cohort">
+                                <td colspan="6" class="p-12 text-center">
+                                    <?php if ($show_cohort_visibility_empty && $cohort_total_count === 0): ?>
+                                        <div class="max-w-md mx-auto rounded-2xl border border-amber-200 bg-amber-50/90 px-6 py-8">
+                                            <p class="text-slate-800 font-bold text-base">The intern batch for <span class="text-amber-800"><?php echo htmlspecialchars(formatInternCohortMonthLabel($selected_batch)); ?></span> will be visible starting on the 1st Monday of the month.</p>
+                                            <p class="text-slate-600 text-sm mt-3">Cohort visibility begins <?php echo htmlspecialchars(formatFirstMondayOfCohortMonth($selected_batch)); ?>.</p>
+                                        </div>
+                                    <?php elseif ($specialist_mentor_filtered_empty): ?>
+                                        <p class="text-slate-600 font-medium">No interns in this cohort are assigned to you as mentor for the current week.</p>
+                                    <?php else: ?>
+                                        <p class="text-slate-500 font-medium">No interns found for this cohort month.</p>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                            <?php endif; ?>
                             <tr id="interns-no-results" class="hidden">
                                 <td colspan="6" class="p-8 text-center text-slate-500">No interns match your search.</td>
                             </tr>
@@ -360,6 +420,14 @@ $conn->close();
                 <div class="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-4">
                     <h2 class="text-lg font-bold text-[#0a192f]">Attendance</h2>
                     <div class="flex flex-wrap items-center gap-3">
+                        <div class="flex flex-col gap-1">
+                            <label for="cohortBatchAttendance" class="text-slate-500 text-sm">Monthly cohort</label>
+                            <select id="cohortBatchAttendance" class="bg-slate-50 border border-slate-200 text-slate-700 px-3 py-2 rounded-xl text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/20 min-w-[180px]">
+                                <?php foreach ($batch_month_options as $ym => $label): ?>
+                                    <option value="<?php echo htmlspecialchars($ym, ENT_QUOTES, 'UTF-8'); ?>"<?php echo $ym === $selected_batch ? ' selected' : ''; ?>><?php echo htmlspecialchars($label, ENT_QUOTES, 'UTF-8'); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
                         <div class="flex items-center gap-2">
                             <label for="date" class="text-slate-500 text-sm">Date</label>
                             <input type="date" id="date" value="<?php echo htmlspecialchars($selected_date); ?>" class="bg-slate-50 border border-slate-200 text-slate-700 px-3 py-2 rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-500/20">
@@ -579,11 +647,15 @@ document.addEventListener('DOMContentLoaded', function() {
     if (batchTab2) batchTab2.addEventListener('click', function() { showBatchTab(2); });
 
     var dateEl = document.getElementById('date');
+    var cohortBatchAttendance = document.getElementById('cohortBatchAttendance');
+    var cohortBatchDefault = <?php echo json_encode($selected_batch, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     function buildUrl() {
         var date = dateEl ? dateEl.value : '';
-        return 'specialist_interns.php?date=' + encodeURIComponent(date);
+        var batch = cohortBatchAttendance ? cohortBatchAttendance.value : cohortBatchDefault;
+        return 'specialist_interns.php?date=' + encodeURIComponent(date) + '&batch=' + encodeURIComponent(batch);
     }
     if (dateEl) dateEl.addEventListener('change', function() { window.location = buildUrl(); });
+    if (cohortBatchAttendance) cohortBatchAttendance.addEventListener('change', function() { window.location = buildUrl(); });
 
     // Export Excel dropdown
     var exportBtn = document.getElementById('exportExcelBtn');

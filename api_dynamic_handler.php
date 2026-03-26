@@ -210,13 +210,28 @@ if ($action === 'get_all_parameters') {
         $list = [];
         while ($row = $res->fetch_assoc()) $list[] = $row;
         $stmt->close();
-        echo json_encode(['ok' => true, 'parameters' => $list]);
     } else {
         $res = $conn->query("SELECT * FROM Parameters_Dictionary ORDER BY ParameterName");
         $list = [];
         while ($row = $res->fetch_assoc()) $list[] = $row;
-        echo json_encode(['ok' => true, 'parameters' => $list]);
     }
+
+    // Deduplication Logic: Normalize Input, Structural Cleaning, Compare and Resolve
+    $final_list = [];
+    $seen = [];
+    foreach ($list as $row) {
+        $raw_name = $row['ParameterName'];
+        // Convert to lowercase, strip leading/trailing whitespace, and remove all standard separators
+        $clean_key = preg_replace('/[\s\-\_.,]+/', '', strtolower(trim($raw_name)));
+        
+        // Use clean_key for comparison, display exactly once
+        if (!isset($seen[$clean_key])) {
+            $seen[$clean_key] = true;
+            $final_list[] = $row;
+        }
+    }
+
+    echo json_encode(['ok' => true, 'parameters' => $final_list]);
     exit;
 }
 
@@ -244,6 +259,32 @@ if ($action === 'create_manual_project') {
     }
 
     echo json_encode(['ok' => true, 'message' => 'Project created', 'projectId' => $projectId]);
+    exit;
+}
+
+if ($action === 'update_manual_project') {
+    $projectId = (int) ($_POST['projectId'] ?? 0);
+    $params = $_POST['params'] ?? []; // Array of parameter IDs
+
+    if ($projectId <= 0 || empty($params)) {
+        echo json_encode(['ok' => false, 'message' => 'Project ID and parameters required']);
+        exit;
+    }
+
+    $dstmt = $conn->prepare("DELETE FROM Project_Parameters WHERE ProjectID = ?");
+    $dstmt->bind_param("i", $projectId);
+    $dstmt->execute();
+    $dstmt->close();
+
+    foreach ($params as $pid) {
+        $pid = (int) $pid;
+        $pstmt = $conn->prepare("INSERT INTO Project_Parameters (ProjectID, ParameterID) VALUES (?, ?)");
+        $pstmt->bind_param("ii", $projectId, $pid);
+        $pstmt->execute();
+        $pstmt->close();
+    }
+
+    echo json_encode(['ok' => true, 'message' => 'Project schema updated successfully.']);
     exit;
 }
 
@@ -285,7 +326,7 @@ if ($action === 'get_projects') {
 if ($action === 'get_project_params') {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     $stmt = $conn->prepare("
-        SELECT DISTINCT pd.ParameterName, pd.DataType, pd.ParameterID 
+        SELECT DISTINCT pd.ParameterName, pd.DataType, pd.ParameterID, pd.Category 
         FROM Project_Parameters pp
         JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID
         JOIN Projects p ON pp.ProjectID = p.ProjectID
@@ -328,17 +369,25 @@ if ($action === 'save_manual_result') {
     }
     
     $metricsJson = json_encode($normalizedMetrics);
-    if (!empty($fileId)) {
-        $fileId = (int)$fileId;
-        $stmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID) VALUES (?, ?, ?, ?)");
-        $stmt->bind_param("iisi", $projectId, $athleteId, $metricsJson, $fileId);
+    
+    $isNewSession = false;
+    if (empty($fileId)) {
+        $sessionName = "Manual Session - " . date("Y-m-d H:i:s");
+        $istmt = $conn->prepare("INSERT INTO Project_Files (ProjectID, FileName) VALUES (?, ?)");
+        $istmt->bind_param("is", $projectId, $sessionName);
+        $istmt->execute();
+        $fileId = $conn->insert_id;
+        $istmt->close();
+        $isNewSession = true;
     } else {
-        $stmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics) VALUES (?, ?, ?)");
-        $stmt->bind_param("iis", $projectId, $athleteId, $metricsJson);
+        $fileId = (int)$fileId;
     }
 
+    $stmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID) VALUES (?, ?, ?, ?)");
+    $stmt->bind_param("iisi", $projectId, $athleteId, $metricsJson, $fileId);
+
     if ($stmt->execute()) {
-        echo json_encode(['ok' => true, 'message' => 'Result saved']);
+        echo json_encode(['ok' => true, 'message' => 'Result saved within ' . ($isNewSession ? 'new manual session' : 'selected session')]);
     } else {
         echo json_encode(['ok' => false, 'message' => 'Save failed']);
     }
@@ -392,6 +441,87 @@ if ($action === 'get_project_results') {
     exit;
 }
 
+if ($action === 'get_explorer_kpis') {
+    $projectId = (int) ($_GET['projectId'] ?? 0);
+    $categoryId = $_GET['categoryId'] ?? '';
+    $fileId = (int) ($_GET['fileId'] ?? 0);
+
+    // Dynamic WHERE and JOINS
+    $whereClauses = [];
+    $params = [];
+    $types = "";
+
+    // Base filters
+    if ($projectId > 0) {
+        $whereClauses[] = "p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?)";
+        $params[] = $projectId;
+        $types .= "i";
+    }
+    if (!empty($categoryId)) {
+        $whereClauses[] = "pd.Category = ?";
+        $params[] = $categoryId;
+        $types .= "s";
+    }
+    if ($fileId > 0) {
+        $whereClauses[] = "pf.FileID = ?";
+        $params[] = $fileId;
+        $types .= "i";
+    }
+
+    $whereSql = !empty($whereClauses) ? "WHERE " . implode(" AND ", $whereClauses) : "";
+    
+    // 1. Athletes Count (Ensure AthleteID is not null or empty)
+    $athleteWhere = !empty($whereSql) ? "$whereSql AND tr.AthleteID IS NOT NULL AND tr.AthleteID != ''" : "WHERE tr.AthleteID IS NOT NULL AND tr.AthleteID != ''";
+    $aSql = "
+        SELECT COUNT(DISTINCT tr.AthleteID) as cnt 
+        FROM Test_Results tr 
+        JOIN Projects p ON tr.ProjectID = p.ProjectID
+        LEFT JOIN Project_Files pf ON tr.FileID = pf.FileID
+    ";
+    if (!empty($categoryId)) {
+        $aSql .= " JOIN Project_Parameters pp ON tr.ProjectID = pp.ProjectID JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID ";
+    }
+    $astmt = $conn->prepare("$aSql $athleteWhere");
+    if (!empty($params)) $astmt->bind_param($types, ...$params);
+    $astmt->execute();
+    $athletes = $astmt->get_result()->fetch_assoc()['cnt'] ?? 0;
+    $astmt->close();
+
+    // 2. Files/Sessions Count
+    $fSql = "
+        SELECT COUNT(DISTINCT pf.FileID) as cnt 
+        FROM Project_Files pf 
+        JOIN Projects p ON pf.ProjectID = p.ProjectID
+    ";
+    if (!empty($categoryId)) {
+        $fSql .= " JOIN Project_Parameters pp ON pf.ProjectID = pp.ProjectID JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID ";
+    }
+    $fstmt = $conn->prepare("$fSql $whereSql");
+    if (!empty($params)) $fstmt->bind_param($types, ...$params);
+    $fstmt->execute();
+    $files = $fstmt->get_result()->fetch_assoc()['cnt'] ?? 0;
+    $fstmt->close();
+
+    // 3. Rows/Data Points Count
+    $rSql = "
+        SELECT COUNT(*) as cnt 
+        FROM Test_Results tr 
+        JOIN Projects p ON tr.ProjectID = p.ProjectID
+        LEFT JOIN Project_Files pf ON tr.FileID = pf.FileID
+    ";
+    if (!empty($categoryId)) {
+        $rSql .= " JOIN Project_Parameters pp ON tr.ProjectID = pp.ProjectID JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID ";
+    }
+    $rstmt = $conn->prepare("$rSql $whereSql");
+    if (!empty($params)) $rstmt->bind_param($types, ...$params);
+    $rstmt->execute();
+    $rows = $rstmt->get_result()->fetch_assoc()['cnt'] ?? 0;
+    $rstmt->close();
+
+    echo json_encode(['ok' => true, 'athletes' => $athletes, 'files' => $files, 'rows' => $rows]);
+    exit;
+}
+
 if ($action === 'get_project_files') {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     $stmt = $conn->prepare("
@@ -410,6 +540,32 @@ if ($action === 'get_project_files') {
     }
     $stmt->close();
     echo json_encode(['ok' => true, 'files' => $list]);
+    exit;
+}
+
+if ($action === 'delete_project_file') {
+    $projectId = (int) ($_POST['projectId'] ?? 0);
+    $fileId = (int) ($_POST['fileId'] ?? 0);
+
+    if ($projectId <= 0 || $fileId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Valid Project ID and File ID required']);
+        exit;
+    }
+
+    $stmt = $conn->prepare("DELETE FROM Test_Results WHERE FileID = ?");
+    $stmt->bind_param("i", $fileId);
+    
+    if ($stmt->execute()) {
+        $fstmt = $conn->prepare("DELETE FROM Project_Files WHERE FileID = ?");
+        $fstmt->bind_param("i", $fileId);
+        $fstmt->execute();
+        $fstmt->close();
+        
+        echo json_encode(['ok' => true, 'message' => 'Test data for the selected file has been deleted.']);
+    } else {
+        echo json_encode(['ok' => false, 'message' => 'Failed to delete file data.']);
+    }
+    $stmt->close();
     exit;
 }
 

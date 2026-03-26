@@ -57,6 +57,13 @@ if (!$chk->get_result()->fetch_row()) {
     exit;
 }
 $chk->close();
+
+require_once __DIR__ . '/includes/internship_certificate_settings.php';
+$allowed_programs = internship_cert_get_program_options($conn);
+$program_title = trim($_POST['program_title'] ?? '');
+if ($program_title === '' || !in_array($program_title, $allowed_programs, true)) {
+    $program_title = $allowed_programs[0] ?? 'Internship Program';
+}
 $conn->close();
 
 $d = [
@@ -66,6 +73,7 @@ $d = [
     'issued_on' => trim($_POST['issued_on'] ?? ''),
     'coordinator_name' => trim($_POST['coordinator_name'] ?? ''),
     'director_name' => trim($_POST['director_name'] ?? ''),
+    'program_title' => $program_title,
     'm_pre' => !empty($_POST['m_pre']),
     'm_w1' => !empty($_POST['m_w1']),
     'm_w2' => !empty($_POST['m_w2']),

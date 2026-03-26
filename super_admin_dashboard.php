@@ -136,8 +136,8 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                 <div class="mb-6 p-4 bg-red-100 border border-red-200 text-red-700 rounded-2xl text-xs font-bold animate-in"><?php echo htmlspecialchars($error_msg); ?></div>
             <?php endif; ?>
 
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8 items-start">
-                <div class="lg:col-span-1 space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6 items-start">
+                <div>
                     <!-- Create User Card -->
                     <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl p-8 shadow-xl shadow-slate-200/50 animate-in">
                         <h2 class="text-lg font-black text-[#0a192f] mb-2">Provision Access</h2>
@@ -168,8 +168,9 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                             <button type="submit" name="create_user" class="w-full px-6 py-4 bg-[#0a192f] hover:bg-slate-800 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-slate-200 transition-all active:scale-95">Authorize Identity</button>
                         </form>
                     </div>
+                </div>
 
-                    <?php if ($intern_reg_count > 0 && !empty($batch_counts)): ?>
+                <div>
                     <div class="bg-blue-600 rounded-3xl p-8 text-white shadow-xl shadow-blue-200 animate-in">
                         <div class="flex items-center gap-3 mb-4">
                             <div class="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center text-white">🎓</div>
@@ -177,18 +178,22 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                         </div>
                         <p class="text-xs text-blue-100 font-bold mb-6">Active registration cycle diagnostics.</p>
                         <div class="space-y-3">
+                            <?php if ($intern_reg_count > 0 && !empty($batch_counts)): ?>
                             <?php foreach ($batch_counts as $bn => $cnt): ?>
                                 <div class="flex items-center justify-between p-3 bg-white/10 border border-white/10 rounded-xl">
                                     <span class="text-[10px] font-black uppercase tracking-widest">Cluster <?php echo (int)$bn; ?></span>
                                     <span class="text-xs font-black"><?php echo (int)$cnt; ?>/<?php echo $cap_per_batch; ?></span>
                                 </div>
                             <?php endforeach; ?>
+                            <?php else: ?>
+                                <div class="p-3 bg-white/10 border border-white/10 rounded-xl text-xs font-bold text-blue-100">No intern cluster data available.</div>
+                            <?php endif; ?>
                         </div>
                     </div>
-                    <?php endif; ?>
                 </div>
+            </div>
 
-                <div class="lg:col-span-2 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
+            <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
                     <div class="p-8 border-b border-slate-100 flex items-center justify-between">
                         <div>
                             <h2 class="text-lg font-black text-[#0a192f]">Authorized Users</h2>
@@ -261,7 +266,6 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                             </tbody>
                         </table>
                     </div>
-                </div>
             </div>
         </div>
     </main>

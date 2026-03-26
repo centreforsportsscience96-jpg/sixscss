@@ -83,6 +83,14 @@ $data['m_w3'] = isset($_POST['m_w3']) && $_POST['m_w3'] !== '' && $_POST['m_w3']
 $data['m_w4'] = isset($_POST['m_w4']) && $_POST['m_w4'] !== '' && $_POST['m_w4'] !== '0';
 $data['m_final'] = isset($_POST['m_final']) && $_POST['m_final'] !== '' && $_POST['m_final'] !== '0';
 
+require_once __DIR__ . '/includes/internship_certificate_settings.php';
+$allowed_programs = internship_cert_get_program_options($conn);
+$pt = trim($_POST['program_title'] ?? '');
+if ($pt === '' || !in_array($pt, $allowed_programs, true)) {
+    $pt = $allowed_programs[0] ?? ($data['program_title'] ?? 'Internship Program');
+}
+$data['program_title'] = $pt;
+
 $body_html = internship_cert_render_email_html($data);
 $subject = 'Your Internship Completion Certificate – Sports Science Engine';
 
