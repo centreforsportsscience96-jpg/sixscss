@@ -22,7 +22,9 @@ $username = "ilitmysport_admin";
 $password = "CSSsixs@123";
 $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
-if ($conn->connect_error) { die("Database Connection Failed."); }
+if ($conn->connect_error) {
+    die("Database Connection Failed.");
+}
 
 // Resolve staff_id and HOD status for this Specialist
 $staff_id = null;
@@ -90,8 +92,10 @@ if ($user_id > 0) {
             $st->execute();
             $r = $st->get_result();
             if ($r && $row = $r->fetch_assoc()) {
-                if (!empty(trim($row['full_name'] ?? ''))) $current_user_name = trim($row['full_name']);
-                if (!empty(trim($row['photo_path'] ?? ''))) $current_user_photo = trim($row['photo_path']);
+                if (!empty(trim($row['full_name'] ?? '')))
+                    $current_user_name = trim($row['full_name']);
+                if (!empty(trim($row['photo_path'] ?? '')))
+                    $current_user_photo = trim($row['photo_path']);
             }
             $st->close();
         }
@@ -104,14 +108,17 @@ if ($user_id > 0) {
             $r = $st->get_result();
             if ($r && $row = $r->fetch_assoc()) {
                 $fn = trim($row['full_name'] ?? '');
-                if ($fn !== '' && strpos($fn, '@') === false) $current_user_name = $fn;
-                elseif ($current_user_name === '' && !empty($row['username'])) $current_user_name = $row['username'];
+                if ($fn !== '' && strpos($fn, '@') === false)
+                    $current_user_name = $fn;
+                elseif ($current_user_name === '' && !empty($row['username']))
+                    $current_user_name = $row['username'];
             }
             $st->close();
         }
     }
 }
-if ($current_user_name === '') $current_user_name = 'Specialist';
+if ($current_user_name === '')
+    $current_user_name = 'Specialist';
 
 $has_internship_coordinator_permission = false;
 $can_mentor = false;
@@ -120,11 +127,13 @@ $can_people_dept = false;
 $can_appt_requests = false;
 if ($user_id > 0) {
     $perm_coord = $conn->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . (int)$user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
-    if ($perm_coord && $perm_coord->num_rows > 0) $has_internship_coordinator_permission = true;
+    if ($perm_coord && $perm_coord->num_rows > 0)
+        $has_internship_coordinator_permission = true;
     $perm_names = [];
     $pr = $conn->query("SELECT p.name FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . (int)$user_id);
     if ($pr && $pr->num_rows > 0) {
-        while ($row = $pr->fetch_assoc()) $perm_names[$row['name']] = true;
+        while ($row = $pr->fetch_assoc())
+            $perm_names[$row['name']] = true;
     }
     $can_mentor = !empty($perm_names['mentor']);
     $can_counsellor = !empty($perm_names['counsellor']);
@@ -133,7 +142,8 @@ if ($user_id > 0) {
 }
 $has_counsellor_col = false;
 $cr2 = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counsellor_staff_id'");
-if ($cr2 && $cr2->num_rows > 0) $has_counsellor_col = true;
+if ($cr2 && $cr2->num_rows > 0)
+    $has_counsellor_col = true;
 $cr_cs = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_status'");
 if (!$cr_cs || $cr_cs->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN counselling_status VARCHAR(32) NULL DEFAULT NULL");
@@ -160,7 +170,8 @@ $my_patients = $conn->query("
 ");
 $specialist_list = [];
 if ($my_patients && $my_patients->num_rows > 0) {
-    while ($row = $my_patients->fetch_assoc()) $specialist_list[] = $row;
+    while ($row = $my_patients->fetch_assoc())
+        $specialist_list[] = $row;
 }
 $allotted_count = count($specialist_list);
 $completed_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE appointment_status='Completed' AND LOWER(TRIM(COALESCE(category,''))) != 'intern'")->fetch_row()[0] ?? 0;
@@ -184,10 +195,12 @@ if ($has_counsellor_col && $staff_id !== null) {
         ORDER BY r.reg_date DESC
     ");
     if ($counsellor_res && $counsellor_res->num_rows > 0) {
-        while ($row = $counsellor_res->fetch_assoc()) $counsellor_list[] = $row;
+        while ($row = $counsellor_res->fetch_assoc())
+            $counsellor_list[] = $row;
     }
-} else {
-    // No column or no staff_id: show empty list (Super Admin can assign later)
+}
+else {
+// No column or no staff_id: show empty list (Super Admin can assign later)
 }
 
 // --- HOD only: "Allocated to the Department" — only when Front desk has sent the athlete here (after payment)
@@ -206,7 +219,8 @@ if ($is_hod && $hod_department_id > 0) {
         ORDER BY r.reg_date DESC
     ");
     if ($dept_alloc && $dept_alloc->num_rows > 0) {
-        while ($r = $dept_alloc->fetch_assoc()) $dept_allocated_list[] = $r;
+        while ($r = $dept_alloc->fetch_assoc())
+            $dept_allocated_list[] = $r;
     }
     // Specialists in this department who are In Office today (for HOD assign dropdown)
     // Start from users + attendance so we include everyone in office even if staff.user_id was not set
@@ -222,7 +236,8 @@ if ($is_hod && $hod_department_id > 0) {
             WHERE (u.role = 'Specialist' OR u.role = 'Department Head') AND u.department_id = " . $hod_department_id . "
             ORDER BY u.is_hod ASC, u.full_name ASC, u.username ASC
         ");
-    } else {
+    }
+    else {
         $hod_users = $conn->query("
             SELECT u.id AS user_id, u.username, u.full_name, COALESCE(d.name, '') AS dept_name
             FROM users u
@@ -240,7 +255,8 @@ if ($is_hod && $hod_department_id > 0) {
                 $at = strpos($un, '@');
                 $name = ($at !== false) ? ucfirst(strtolower(substr($un, 0, $at))) : $un;
             }
-            if ($name === '') $name = 'Staff #' . $uid;
+            if ($name === '')
+                $name = 'Staff #' . $uid;
             $dept_name = trim($urow['dept_name'] ?? '') ?: $hod_department_name;
             $staff_row = $conn->query("SELECT staff_id, full_name, department FROM staff WHERE user_id = $uid LIMIT 1");
             if ($staff_row && $staff_row->num_rows > 0) {
@@ -250,7 +266,8 @@ if ($is_hod && $hod_department_id > 0) {
                     'full_name' => trim($s['full_name'] ?? '') !== '' && strpos($s['full_name'], '@') === false ? $s['full_name'] : $name,
                     'department' => $s['department'] ?? $dept_name,
                 ];
-            } else {
+            }
+            else {
                 $ins = $conn->prepare("INSERT INTO staff (full_name, role, department, user_id) VALUES (?, 'Specialist', ?, ?)");
                 if ($ins) {
                     $ins->bind_param("ssi", $name, $dept_name, $uid);
@@ -279,10 +296,12 @@ if ($is_hod && $hod_department_id > 0) {
             ORDER BY ar.requested_date ASC, ar.slot_start_time ASC
         ");
         if ($ar_res && $ar_res->num_rows > 0) {
-            while ($row = $ar_res->fetch_assoc()) $appointment_requests_list[] = $row;
+            while ($row = $ar_res->fetch_assoc())
+                $appointment_requests_list[] = $row;
         }
     }
-} else {
+}
+else {
     $appointment_requests_list = [];
 }
 
@@ -320,7 +339,8 @@ $conn->close();
     <!-- Decorative background blobs -->
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-    <?php $nav_active = 'dashboard'; include __DIR__ . '/includes/specialist_sidebar.php'; ?>
+    <?php $nav_active = 'dashboard';
+include __DIR__ . '/includes/specialist_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
         <!-- Header -->
@@ -331,7 +351,8 @@ $conn->close();
                 </button>
                 <div>
                     <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Clinical Workspace</h1>
-                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Specialist<?php if ($is_hod): ?> <span class="text-blue-600 font-black">(HOD)</span><?php endif; ?></p>
+                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Specialist<?php if ($is_hod): ?> <span class="text-blue-600 font-black">(HOD)</span><?php
+endif; ?></p>
                 </div>
             </div>
             
@@ -340,25 +361,30 @@ $conn->close();
                     <p class="text-xs font-black text-slate-800 tracking-tight leading-tight"><?php echo htmlspecialchars($current_user_name); ?></p>
                     <?php if ($hod_department_name !== ''): ?>
                     <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1"><?php echo htmlspecialchars($hod_department_name); ?></p>
-                    <?php endif; ?>
+                    <?php
+endif; ?>
                 </div>
                 <?php if ($current_user_photo !== ''): ?>
                 <div class="w-10 h-10 rounded-full bg-white border-2 border-white shadow-sm overflow-hidden flex-shrink-0">
                     <img src="<?php echo htmlspecialchars($current_user_photo, ENT_QUOTES, 'UTF-8'); ?>" alt="" class="w-full h-full object-cover">
                 </div>
-                <?php else: ?>
+                <?php
+else: ?>
                 <div class="w-10 h-10 rounded-full bg-blue-600 border-2 border-white shadow-sm flex items-center justify-center text-sm font-black text-white flex-shrink-0">
                     <?php echo htmlspecialchars(strtoupper(substr($current_user_name, 0, 1))); ?>
                 </div>
-                <?php endif; ?>
+                <?php
+endif; ?>
             </div>
         </header>
 
         <!-- Tab bar -->
         <div class="flex gap-1 px-6 pt-4 pb-0 border-b border-white/50 bg-white/90 backdrop-blur-2xl shadow-sm/50 flex-shrink-0">
             <button type="button" id="tabSpecialist" class="role-tab px-5 py-3 rounded-t-lg font-medium transition bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold" data-role="specialist">Specialist</button>
-            <?php if ($can_mentor): ?><button type="button" id="tabMentor" class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-role="mentor">Mentor</button><?php endif; ?>
-            <?php if ($can_counsellor): ?><button type="button" id="tabCounsellor" class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-role="counsellor">Counsellor</button><?php endif; ?>
+            <?php if ($can_mentor): ?><button type="button" id="tabMentor" class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-role="mentor">Mentor</button><?php
+endif; ?>
+            <?php if ($can_counsellor): ?><button type="button" id="tabCounsellor" class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-role="counsellor">Counsellor</button><?php
+endif; ?>
         </div>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
@@ -396,7 +422,8 @@ $conn->close();
                     <button type="button" id="patientTabDept" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-list="dept">People Allocated to the Department</button>
                     <button type="button" id="patientTabApptRequests" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-list="appt_requests">Appointment Requests</button>
                 </div>
-                <?php endif; ?>
+                <?php
+endif; ?>
                 <div id="patientListAllotted" class="patient-list-panel">
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                     <div class="p-6 border-b border-white/50 flex justify-between items-center">
@@ -415,34 +442,39 @@ $conn->close();
                             </thead>
                             <tbody class="divide-y divide-white/50 text-sm">
                                 <?php
-                                if (!empty($specialist_list)) {
-                                    foreach ($specialist_list as $row) {
-                                        $purpose = $row['visit_purpose'] ?? '';
-                                        if (!empty($row['sport_type'])) $purpose = $row['sport_type'] . ' – ' . $purpose;
-                                        $dept = strtolower(trim($row['department'] ?? ''));
-                                        $session_info = '';
-                                        if (!empty($row['physio_total']) || !empty($row['snc_total']) || !empty($row['psych_total'])) {
-                                            if (strpos($dept, 'physio') !== false && (int)($row['physio_total'] ?? 0) > 0) {
-                                                $session_info = ' (Session ' . ((int)($row['physio_used'] ?? 0) + 1) . ' of ' . (int)$row['physio_total'] . ')';
-                                            } elseif ((strpos($dept, 'strength') !== false || strpos($dept, 'conditioning') !== false || $dept === 's and c') && (int)($row['snc_total'] ?? 0) > 0) {
-                                                $session_info = ' (Session ' . ((int)($row['snc_used'] ?? 0) + 1) . ' of ' . (int)$row['snc_total'] . ')';
-                                            } elseif (strpos($dept, 'psych') !== false && (int)($row['psych_total'] ?? 0) > 0) {
-                                                $session_info = ' (Session ' . ((int)($row['psych_used'] ?? 0) + 1) . ' of ' . (int)$row['psych_total'] . ')';
-                                            }
-                                        }
-                                        if ($session_info !== '') $purpose .= $session_info;
-                                        echo "<tr class='hover:bg-white/80 transition'>";
-                                        echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</td>";
-                                        echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($purpose) . "</td>";
-                                        echo "<td class='p-4 text-blue-400 font-medium'>" . htmlspecialchars($row['specialist_name'] ?? '—') . "</td>";
-                                        echo "<td class='p-4 text-slate-500'><span class='bg-slate-50 px-2 py-1 rounded text-xs'>" . htmlspecialchars($row['department'] ?? '—') . "</span></td>";
-                                        echo "<td class='p-4 text-right'><a href='view_profile.php?id=" . (int)$row['id'] . "' class='inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition'>Start Session</a></td>";
-                                        echo "</tr>";
-                                    }
-                                } else {
-                                    echo "<tr><td colspan='5' class='p-8 text-center text-slate-500'>No athletes currently allotted to you. " . ($staff_id === null ? "Link your account to a staff record (users.staff_id) to see your list." : "") . "</td></tr>";
-                                }
-                                ?>
+if (!empty($specialist_list)) {
+    foreach ($specialist_list as $row) {
+        $purpose = $row['visit_purpose'] ?? '';
+        if (!empty($row['sport_type']))
+            $purpose = $row['sport_type'] . ' – ' . $purpose;
+        $dept = strtolower(trim($row['department'] ?? ''));
+        $session_info = '';
+        if (!empty($row['physio_total']) || !empty($row['snc_total']) || !empty($row['psych_total'])) {
+            if (strpos($dept, 'physio') !== false && (int)($row['physio_total'] ?? 0) > 0) {
+                $session_info = ' (Session ' . ((int)($row['physio_used'] ?? 0) + 1) . ' of ' . (int)$row['physio_total'] . ')';
+            }
+            elseif ((strpos($dept, 'strength') !== false || strpos($dept, 'conditioning') !== false || $dept === 's and c') && (int)($row['snc_total'] ?? 0) > 0) {
+                $session_info = ' (Session ' . ((int)($row['snc_used'] ?? 0) + 1) . ' of ' . (int)$row['snc_total'] . ')';
+            }
+            elseif (strpos($dept, 'psych') !== false && (int)($row['psych_total'] ?? 0) > 0) {
+                $session_info = ' (Session ' . ((int)($row['psych_used'] ?? 0) + 1) . ' of ' . (int)$row['psych_total'] . ')';
+            }
+        }
+        if ($session_info !== '')
+            $purpose .= $session_info;
+        echo "<tr class='hover:bg-white/80 transition'>";
+        echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</td>";
+        echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($purpose) . "</td>";
+        echo "<td class='p-4 text-blue-400 font-medium'>" . htmlspecialchars($row['specialist_name'] ?? '—') . "</td>";
+        echo "<td class='p-4 text-slate-500'><span class='bg-slate-50 px-2 py-1 rounded text-xs'>" . htmlspecialchars($row['department'] ?? '—') . "</span></td>";
+        echo "<td class='p-4 text-right'><a href='view_profile.php?id=" . (int)$row['id'] . "' class='inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition'>Start Session</a></td>";
+        echo "</tr>";
+    }
+}
+else {
+    echo "<tr><td colspan='5' class='p-8 text-center text-slate-500'>No athletes currently allotted to you. " . ($staff_id === null ? "Link your account to a staff record (users.staff_id) to see your list." : "") . "</td></tr>";
+}
+?>
                             </tbody>
                         </table>
                     </div>
@@ -469,44 +501,50 @@ $conn->close();
                             </thead>
                             <tbody class="divide-y divide-white/50 text-sm">
                                 <?php
-                                if (!empty($dept_allocated_list)) {
-                                    foreach ($dept_allocated_list as $row) {
-                                        $purpose = $row['visit_purpose'] ?? '';
-                                        if (!empty($row['sport_type'])) $purpose = $row['sport_type'] . ' – ' . $purpose;
-                                        $rid = (int)$row['id'];
-                                        echo "<tr class='hover:bg-white/80 transition' data-reg-id='" . $rid . "'>";
-                                        echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</td>";
-                                        echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($purpose) . "</td>";
-                                        echo "<td class='p-4 text-slate-500'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
-                                        echo "<td class='p-4'>";
-                                        echo "<select class='assign-specialist-select w-full max-w-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm' data-reg-id='" . $rid . "'>";
-                                        echo "<option value=''>— Select specialist —</option>";
-                                        foreach ($hod_department_specialists as $spec) {
-                                            echo "<option value='" . (int)$spec['staff_id'] . "'>" . htmlspecialchars($spec['full_name']) . "</option>";
-                                        }
-                                        echo "</select>";
-                                        echo "</td>";
-                                        echo "<td class='p-4 text-right'><button type='button' class='assign-patient-btn bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-reg-id='" . $rid . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "'>Assign</button></td>";
-                                        echo "</tr>";
-                                    }
-                                } else {
-                                    echo "<tr><td colspan='5' class='p-8 text-center text-slate-500'>No patients allocated to the department. Front desk sends athletes here after payment using &quot;Send to Department&quot; on the dashboard.</td></tr>";
-                                }
-                                ?>
+        if (!empty($dept_allocated_list)) {
+            foreach ($dept_allocated_list as $row) {
+                $purpose = $row['visit_purpose'] ?? '';
+                if (!empty($row['sport_type']))
+                    $purpose = $row['sport_type'] . ' – ' . $purpose;
+                $rid = (int)$row['id'];
+                echo "<tr class='hover:bg-white/80 transition' data-reg-id='" . $rid . "'>";
+                echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</td>";
+                echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($purpose) . "</td>";
+                echo "<td class='p-4 text-slate-500'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
+                echo "<td class='p-4'>";
+                echo "<select class='assign-specialist-select w-full max-w-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm' data-reg-id='" . $rid . "'>";
+                echo "<option value=''>— Select specialist —</option>";
+                foreach ($hod_department_specialists as $spec) {
+                    echo "<option value='" . (int)$spec['staff_id'] . "'>" . htmlspecialchars($spec['full_name']) . "</option>";
+                }
+                echo "</select>";
+                echo "</td>";
+                echo "<td class='p-4 text-right'><button type='button' class='assign-patient-btn bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-reg-id='" . $rid . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "'>Assign</button></td>";
+                echo "</tr>";
+            }
+        }
+        else {
+            echo "<tr><td colspan='5' class='p-8 text-center text-slate-500'>No patients allocated to the department. Front desk sends athletes here after payment using &quot;Send to Department&quot; on the dashboard.</td></tr>";
+        }
+?>
                             </tbody>
                         </table>
                     </div>
                 </div>
-                <?php else: ?>
+                <?php
+    else: ?>
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden"><div class="p-8 text-center text-slate-500">You do not have permission to view this section. Contact your administrator for access.</div></div>
-                <?php endif; ?>
+                <?php
+    endif; ?>
                 </div>
                 <div id="patientListApptRequests" class="patient-list-panel hidden">
                 <?php if ($can_people_dept): ?>
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                     <div class="p-6 border-b border-white/50">
                         <h2 class="text-lg font-bold text-[#0a192f]">Appointment Requests</h2>
-                        <p class="text-slate-500 text-sm mt-1">Athletes have requested appointments for <?php echo $is_hod && $hod_department_name !== '' ? htmlspecialchars($hod_department_name) : 'this department'; ?>. <?php if ($is_hod): ?>Assign each request to a specialist below.<?php else: ?>Only HOD can assign these requests.<?php endif; ?></p>
+                        <p class="text-slate-500 text-sm mt-1">Athletes have requested appointments for <?php echo $is_hod && $hod_department_name !== '' ? htmlspecialchars($hod_department_name) : 'this department'; ?>. <?php if ($is_hod): ?>Assign each request to a specialist below.<?php
+        else: ?>Only HOD can assign these requests.<?php
+        endif; ?></p>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
@@ -522,43 +560,49 @@ $conn->close();
                             </thead>
                             <tbody class="divide-y divide-white/50 text-sm">
                                 <?php
-                                if (!empty($appointment_requests_list)) {
-                                    foreach ($appointment_requests_list as $ar) {
-                                        $req_id = (int)$ar['request_id'];
-                                        $slot_start = $ar['slot_start_time'];
-                                        $slot_end = $ar['slot_end_time'];
-                                        if (is_string($slot_start) && strlen($slot_start) > 5) $slot_start = substr($slot_start, 0, 5);
-                                        if (is_string($slot_end) && strlen($slot_end) > 5) $slot_end = substr($slot_end, 0, 5);
-                                        $slot_label = $slot_start . ' – ' . $slot_end;
-                                        echo "<tr class='hover:bg-white/80 transition' data-request-id='" . $req_id . "'>";
-                                        echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($ar['full_name']) . "</td>";
-                                        echo "<td class='p-4 text-slate-500'>" . htmlspecialchars($ar['phone'] ?? $ar['email'] ?? '—') . "</td>";
-                                        echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($ar['requested_date']) . "</td>";
-                                        echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($slot_label) . "</td>";
-                                        echo "<td class='p-4'>";
-                                        echo "<select class='assign-request-specialist-select w-full max-w-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm' data-request-id='" . $req_id . "'>";
-                                        echo "<option value=''>— Select specialist —</option>";
-                                        foreach ($hod_department_specialists as $spec) {
-                                            echo "<option value='" . (int)$spec['staff_id'] . "'>" . htmlspecialchars($spec['full_name']) . "</option>";
-                                        }
-                                        echo "</select>";
-                                        echo "</td>";
-                                        echo "<td class='p-4 text-right'><button type='button' class='assign-request-btn bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-request-id='" . $req_id . "' data-name='" . htmlspecialchars($ar['full_name'], ENT_QUOTES) . "'>Assign</button></td>";
-                                        echo "</tr>";
-                                    }
-                                } else {
-                                    echo "<tr><td colspan='6' class='p-8 text-center text-slate-500'>No pending appointment requests. Athletes will appear here when they book from their dashboard.</td></tr>";
-                                }
-                                ?>
+        if (!empty($appointment_requests_list)) {
+            foreach ($appointment_requests_list as $ar) {
+                $req_id = (int)$ar['request_id'];
+                $slot_start = $ar['slot_start_time'];
+                $slot_end = $ar['slot_end_time'];
+                if (is_string($slot_start) && strlen($slot_start) > 5)
+                    $slot_start = substr($slot_start, 0, 5);
+                if (is_string($slot_end) && strlen($slot_end) > 5)
+                    $slot_end = substr($slot_end, 0, 5);
+                $slot_label = $slot_start . ' – ' . $slot_end;
+                echo "<tr class='hover:bg-white/80 transition' data-request-id='" . $req_id . "'>";
+                echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($ar['full_name']) . "</td>";
+                echo "<td class='p-4 text-slate-500'>" . htmlspecialchars($ar['phone'] ?? $ar['email'] ?? '—') . "</td>";
+                echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($ar['requested_date']) . "</td>";
+                echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($slot_label) . "</td>";
+                echo "<td class='p-4'>";
+                echo "<select class='assign-request-specialist-select w-full max-w-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm' data-request-id='" . $req_id . "'>";
+                echo "<option value=''>— Select specialist —</option>";
+                foreach ($hod_department_specialists as $spec) {
+                    echo "<option value='" . (int)$spec['staff_id'] . "'>" . htmlspecialchars($spec['full_name']) . "</option>";
+                }
+                echo "</select>";
+                echo "</td>";
+                echo "<td class='p-4 text-right'><button type='button' class='assign-request-btn bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-request-id='" . $req_id . "' data-name='" . htmlspecialchars($ar['full_name'], ENT_QUOTES) . "'>Assign</button></td>";
+                echo "</tr>";
+            }
+        }
+        else {
+            echo "<tr><td colspan='6' class='p-8 text-center text-slate-500'>No pending appointment requests. Athletes will appear here when they book from their dashboard.</td></tr>";
+        }
+?>
                             </tbody>
                         </table>
                     </div>
                 </div>
-                <?php else: ?>
+                <?php
+    else: ?>
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden"><div class="p-8 text-center text-slate-500">You do not have permission to view this section. Contact your administrator for access.</div></div>
-                <?php endif; ?>
+                <?php
+    endif; ?>
                 </div>
-                <?php endif; ?>
+                <?php
+endif; ?>
             </div>
 
             <!-- HOD: Assign patient modal (date + time slot) -->
@@ -635,41 +679,45 @@ $conn->close();
                             </thead>
                             <tbody class="divide-y divide-white/50 text-sm">
                                 <?php
-                                if (!empty($counsellor_list)) {
-                                    foreach ($counsellor_list as $row) {
-                                        $cat = ucwords(str_replace('_', ' ', trim($row['category'] ?? '')));
-                                        $c_status = strtolower(trim((string)($row['counselling_status'] ?? '')));
-                                        $cc_flag = !empty($row['counselling_completed']);
-                                        $is_done = ($c_status === 'completed') || $cc_flag;
-                                        echo "<tr class='hover:bg-white/80 transition counsellor-row'>";
-                                        echo "<td class='p-4 font-medium text-[#0a192f] counsellor-name'>" . htmlspecialchars($row['full_name']) . "</td>";
-                                        echo "<td class='p-4 text-slate-500 counsellor-category'>" . htmlspecialchars($cat) . "</td>";
-                                        echo "<td class='p-4 text-slate-500 counsellor-contact'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
-                                        echo "<td class='p-4'>";
-                                        if ($is_done) {
-                                            echo "<span class='text-green-600 font-semibold counsellor-status'>Completed</span>";
-                                        } else {
-                                            echo "<span class='text-[#005af5] counsellor-status'>Pending</span>";
-                                        }
-                                        echo "</td>";
-                                        echo "<td class='p-4 text-right'>";
-                                        if ($is_done) {
-                                            echo "<a href='counselling_notes_view.php?registration_id=" . (int)$row['id'] . "' class='inline-block bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded border border-emerald-600 text-xs font-semibold transition'>Counselling notes</a>";
-                                        } else {
-                                            echo "<a href='view_profile.php?id=" . (int)$row['id'] . "' class='inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition'>View Profile &amp; Counsel</a>";
-                                        }
-                                        echo "</td></tr>";
-                                    }
-                                } else {
-                                    $msg = 'No athletes assigned to you for counselling.';
-                                    if (!$has_counsellor_col) {
-                                        $msg .= ' (Add counsellor_staff_id to registrations and assign athletes to your staff_id.)';
-                                    } elseif ($staff_id === null) {
-                                        $msg .= ' Your login is not linked to a staff profile. Ask an admin to link your account in <strong>Manage Staff</strong> (Link to login) so assigned athletes appear here.';
-                                    }
-                                    echo "<tr><td colspan='5' class='p-8 text-center text-slate-500'>" . $msg . "</td></tr>";
-                                }
-                                ?>
+if (!empty($counsellor_list)) {
+    foreach ($counsellor_list as $row) {
+        $cat = ucwords(str_replace('_', ' ', trim($row['category'] ?? '')));
+        $c_status = strtolower(trim((string)($row['counselling_status'] ?? '')));
+        $cc_flag = !empty($row['counselling_completed']);
+        $is_done = ($c_status === 'completed') || $cc_flag;
+        echo "<tr class='hover:bg-white/80 transition counsellor-row'>";
+        echo "<td class='p-4 font-medium text-[#0a192f] counsellor-name'>" . htmlspecialchars($row['full_name']) . "</td>";
+        echo "<td class='p-4 text-slate-500 counsellor-category'>" . htmlspecialchars($cat) . "</td>";
+        echo "<td class='p-4 text-slate-500 counsellor-contact'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
+        echo "<td class='p-4'>";
+        if ($is_done) {
+            echo "<span class='text-green-600 font-semibold counsellor-status'>Completed</span>";
+        }
+        else {
+            echo "<span class='text-[#005af5] counsellor-status'>Pending</span>";
+        }
+        echo "</td>";
+        echo "<td class='p-4 text-right'>";
+        if ($is_done) {
+            echo "<a href='counselling_notes_view.php?registration_id=" . (int)$row['id'] . "' class='inline-block bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded border border-emerald-600 text-xs font-semibold transition'>Counselling notes</a>";
+        }
+        else {
+            echo "<a href='view_profile.php?id=" . (int)$row['id'] . "' class='inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition'>View Profile &amp; Counsel</a>";
+        }
+        echo "</td></tr>";
+    }
+}
+else {
+    $msg = 'No athletes assigned to you for counselling.';
+    if (!$has_counsellor_col) {
+        $msg .= ' (Add counsellor_staff_id to registrations and assign athletes to your staff_id.)';
+    }
+    elseif ($staff_id === null) {
+        $msg .= ' Your login is not linked to a staff profile. Ask an admin to link your account in <strong>Manage Staff</strong> (Link to login) so assigned athletes appear here.';
+    }
+    echo "<tr><td colspan='5' class='p-8 text-center text-slate-500'>" . $msg . "</td></tr>";
+}
+?>
                             </tbody>
                         </table>
                     </div>

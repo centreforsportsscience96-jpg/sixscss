@@ -210,13 +210,28 @@ if ($action === 'get_all_parameters') {
         $list = [];
         while ($row = $res->fetch_assoc()) $list[] = $row;
         $stmt->close();
-        echo json_encode(['ok' => true, 'parameters' => $list]);
     } else {
         $res = $conn->query("SELECT * FROM Parameters_Dictionary ORDER BY ParameterName");
         $list = [];
         while ($row = $res->fetch_assoc()) $list[] = $row;
-        echo json_encode(['ok' => true, 'parameters' => $list]);
     }
+
+    // Deduplication Logic: Normalize Input, Structural Cleaning, Compare and Resolve
+    $final_list = [];
+    $seen = [];
+    foreach ($list as $row) {
+        $raw_name = $row['ParameterName'];
+        // Convert to lowercase, strip leading/trailing whitespace, and remove all standard separators
+        $clean_key = preg_replace('/[\s\-\_.,]+/', '', strtolower(trim($raw_name)));
+        
+        // Use clean_key for comparison, display exactly once
+        if (!isset($seen[$clean_key])) {
+            $seen[$clean_key] = true;
+            $final_list[] = $row;
+        }
+    }
+
+    echo json_encode(['ok' => true, 'parameters' => $final_list]);
     exit;
 }
 
