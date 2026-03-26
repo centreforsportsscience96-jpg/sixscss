@@ -377,7 +377,7 @@ $conn->close();
                                     <?php endif; ?>
                                 </td>
                                 <td class="p-4 font-medium">
-                                    <a href="specialist_intern_view.php?id=<?php echo (int)$row['registration_id']; ?>" class="text-slate-800 hover:text-blue-600 font-semibold underline underline-offset-2 transition"><?php echo htmlspecialchars($row['full_name']); ?></a>
+                                    <a href="specialist_intern_view.php?id=<?php echo (int)$row['registration_id']; ?>" class="intern-nav-link text-slate-800 hover:text-blue-600 font-semibold underline underline-offset-2 transition"><?php echo htmlspecialchars($row['full_name']); ?></a>
                                     <?php if (!$is_it_access && isset($current_phase_badge[$row['registration_id']])): ?>
                                     <span class="ml-2 inline-block px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-600 border border-blue-100">Current Phase: <?php echo htmlspecialchars($current_phase_badge[$row['registration_id']]); ?></span>
                                     <?php endif; ?>
@@ -401,7 +401,7 @@ $conn->close();
                                             $done = in_array($wlabel, $weekly_done, true) || ($wlabel === 'Strength & Cond.' && in_array('Strength & Conditioning', $weekly_done, true));
                                             $btnClass = $done ? 'bg-green-600 hover:bg-green-500 border-green-600' : 'bg-red-600 hover:bg-red-500 border-red-600';
                                         ?>
-                                        <a href="specialist_intern_assessments.php?registration_id=<?php echo $rid; ?>&type=<?php echo htmlspecialchars($wtype); ?>" class="inline-block <?php echo $btnClass; ?> text-white px-3 py-1.5 rounded border text-xs font-medium transition" title="<?php echo $done ? 'Completed' : 'Not completed'; ?>"><?php echo htmlspecialchars($wlabel); ?></a>
+                                        <a href="specialist_intern_assessments.php?registration_id=<?php echo $rid; ?>&type=<?php echo htmlspecialchars($wtype); ?>&back_to=<?php echo urlencode('specialist_interns.php?filter=interns-list&batch=' . urlencode($selected_batch) . '&date=' . urlencode($selected_date) . '&restore_scroll=1#interns-list'); ?>" class="intern-nav-link inline-block <?php echo $btnClass; ?> text-white px-3 py-1.5 rounded border text-xs font-medium transition" title="<?php echo $done ? 'Completed' : 'Not completed'; ?>"><?php echo htmlspecialchars($wlabel); ?></a>
                                         <?php endforeach; ?>
                                     </div>
                                 </td>
@@ -592,6 +592,27 @@ $conn->close();
 
     <script>
 document.addEventListener('DOMContentLoaded', function() {
+    var scrollKey = 'interns_list_scroll_y';
+    var currentParams = new URLSearchParams(window.location.search || '');
+    if (currentParams.get('restore_scroll') === '1') {
+        var savedY = parseInt(sessionStorage.getItem(scrollKey) || '', 10);
+        if (!isNaN(savedY) && savedY >= 0) {
+            setTimeout(function() { window.scrollTo(0, savedY); }, 0);
+        }
+        sessionStorage.removeItem(scrollKey);
+        currentParams.delete('restore_scroll');
+        var newQuery = currentParams.toString();
+        var newUrl = window.location.pathname + (newQuery ? ('?' + newQuery) : '') + (window.location.hash || '');
+        if (window.history && window.history.replaceState) {
+            window.history.replaceState({}, '', newUrl);
+        }
+    }
+    document.querySelectorAll('a.intern-nav-link').forEach(function(link) {
+        link.addEventListener('click', function() {
+            sessionStorage.setItem(scrollKey, String(window.scrollY || window.pageYOffset || 0));
+        });
+    });
+
     var tabInternsList = document.getElementById('tab-interns-list');
     var tabAttendance = document.getElementById('tab-attendance');
     var btnInternsList = document.getElementById('tabBtnInternsList');
