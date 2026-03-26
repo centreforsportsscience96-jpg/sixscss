@@ -178,6 +178,9 @@ if ($action === 'upload_csv') {
             $header = clean_csv_header($header);
             $normalizedHeader = strtolower($header);
             $normalizedHeaderKey = normalize_header_key($header);
+            if ($normalizedHeaderKey === '') {
+                continue; // Ignore blank/garbled header cells safely.
+            }
             $headerIndices[$normalizedHeaderKey] = $index;
 
             if (in_array($normalizedHeaderKey, $nameHeaderKeys, true) || in_array($normalizedHeaderKey, $emailHeaderKeys, true) || in_array($normalizedHeaderKey, $idHeaderKeys, true)) {
@@ -258,6 +261,7 @@ if ($action === 'upload_csv') {
 
             $athleteName = ($athleteNameColKey !== null && isset($headerIndices[$athleteNameColKey]) && isset($data[$headerIndices[$athleteNameColKey]])) ? trim($data[$headerIndices[$athleteNameColKey]]) : '';
             $athleteEmail = ($athleteEmailColKey !== null && isset($headerIndices[$athleteEmailColKey]) && isset($data[$headerIndices[$athleteEmailColKey]])) ? trim($data[$headerIndices[$athleteEmailColKey]]) : null;
+            $athleteEmail = ($athleteEmail !== null && $athleteEmail !== '') ? $athleteEmail : null;
             
             // Fallback: use raw athleteid column if no athlete name column
             $rawAthleteId = null;
@@ -291,62 +295,69 @@ if ($action === 'upload_csv') {
                 $athleteName = $rawAthleteId;
             }
 
-            // --- Athlete & Reference Resolution ---
-            $sysAthleteUID = null;
-            $systemAthleteRef = null;
+            try {
+                // --- Athlete & Reference Resolution ---
+                $sysAthleteUID = null;
+                $systemAthleteRef = null;
 
-            if (!empty($athleteName)) {
-                // Primary resolution: by name (+email)
-                $stmt = $conn->prepare("SELECT AthleteID FROM Athletes WHERE AthleteName = ? AND (AthleteEmail = ? OR AthleteEmail IS NULL)");
-                $stmt->bind_param("ss", $athleteName, $athleteEmail);
-                $stmt->execute();
-                $res = $stmt->get_result();
-                if ($arow = $res->fetch_assoc()) {
-                    $sysAthleteUID = $arow['AthleteID'];
+                if (!empty($athleteName)) {
+                    // Primary resolution: by name (+email when available)
+                    if ($athleteEmail !== null) {
+                        $stmt = $conn->prepare("SELECT AthleteID FROM Athletes WHERE AthleteName = ? AND (AthleteEmail = ? OR AthleteEmail IS NULL) LIMIT 1");
+                        $stmt->bind_param("ss", $athleteName, $athleteEmail);
+                    } else {
+                        $stmt = $conn->prepare("SELECT AthleteID FROM Athletes WHERE AthleteName = ? LIMIT 1");
+                        $stmt->bind_param("s", $athleteName);
+                    }
+                    $stmt->execute();
+                    $res = $stmt->get_result();
+                    if ($arow = $res->fetch_assoc()) {
+                        $sysAthleteUID = $arow['AthleteID'];
+                    } else {
+                        $istmt = $conn->prepare("INSERT INTO Athletes (AthleteName, AthleteEmail) VALUES (?, ?)");
+                        $istmt->bind_param("ss", $athleteName, $athleteEmail);
+                        $istmt->execute();
+                        $sysAthleteUID = $conn->insert_id;
+                        $istmt->close();
+                    }
+                    $stmt->close();
+                }
+
+                // Reference Mapping (UUID based on Raw ID within this upload)
+                if (!empty($rawAthleteId)) {
+                    if (!isset($athleteRefMap[$rawAthleteId])) {
+                        $athleteRefMap[$rawAthleteId] = generate_uuid_v4();
+                    }
+                    $systemAthleteRef = $athleteRefMap[$rawAthleteId];
+                } elseif ($sysAthleteUID) {
+                    // Fallback for when rawAthleteId is missing but we have resolved a master name
+                    if (!isset($athleteRefMap['res_' . $sysAthleteUID])) {
+                        $athleteRefMap['res_' . $sysAthleteUID] = generate_uuid_v4();
+                    }
+                    $systemAthleteRef = $athleteRefMap['res_' . $sysAthleteUID];
                 } else {
-                    $istmt = $conn->prepare("INSERT INTO Athletes (AthleteName, AthleteEmail) VALUES (?, ?)");
-                    $istmt->bind_param("ss", $athleteName, $athleteEmail);
-                    $istmt->execute();
-                    $sysAthleteUID = $conn->insert_id;
-                    $istmt->close();
+                    // Final fallback: unique per row if nothing to group by
+                    $systemAthleteRef = generate_uuid_v4();
                 }
-                $stmt->close();
-            }
+                // --- End Athlete & Reference Resolution ---
 
-            // Reference Mapping (UUID based on Raw ID within this upload)
-            if (!empty($rawAthleteId)) {
-                if (!isset($athleteRefMap[$rawAthleteId])) {
-                    $athleteRefMap[$rawAthleteId] = generate_uuid_v4();
+                // FINAL VALIDATION: Ensure we have an AthleteID (Must not be NULL for DB constraint)
+                if ($sysAthleteUID === null) {
+                    $skippedCount++;
+                    continue;
                 }
-                $systemAthleteRef = $athleteRefMap[$rawAthleteId];
-            } elseif ($sysAthleteUID) {
-                // Fallback for when rawAthleteId is missing but we have resolved a master name
-                if (!isset($athleteRefMap['res_' . $sysAthleteUID])) {
-                    $athleteRefMap['res_' . $sysAthleteUID] = generate_uuid_v4();
-                }
-                $systemAthleteRef = $athleteRefMap['res_' . $sysAthleteUID];
-            } else {
-                // Final fallback: unique per row if nothing to group by
-                $systemAthleteRef = generate_uuid_v4();
-            }
-            // --- End Athlete & Reference Resolution ---
 
-            // FINAL VALIDATION: Ensure we have an AthleteID (Must not be NULL for DB constraint)
-            // If both sysAthleteUID (master) and rawAthleteId are missing, we cannot insert.
-            if ($sysAthleteUID === null) {
-                // If it's still null, it means no athlete name was resolved.
-                // If we have a systemAthleteRef but NO sysAthleteUID, we might still fail if AthleteID is NOT NULL.
-                // We MUST skip to avoid SQL constraint error "Column 'AthleteID' cannot be null".
+                $metricsJson = json_encode($metrics);
+                $rstmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID, system_athlete_ref) VALUES (?, ?, ?, ?, ?, ?)");
+                $rstmt->bind_param("iisiis", $projectId, $sysAthleteUID, $metricsJson, $fileId, $sysAthleteUID, $systemAthleteRef);
+                $rstmt->execute();
+                $rstmt->close();
+                $successCount++;
+            } catch (Exception $rowEx) {
+                // Continue ingestion even if one row fails.
                 $skippedCount++;
                 continue;
             }
-
-            $metricsJson = json_encode($metrics);
-            $rstmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID, system_athlete_ref) VALUES (?, ?, ?, ?, ?, ?)");
-            $rstmt->bind_param("iisiis", $projectId, $sysAthleteUID, $metricsJson, $fileId, $sysAthleteUID, $systemAthleteRef);
-            $rstmt->execute();
-            $rstmt->close();
-            $successCount++;
         }
 
         fclose($handle);
