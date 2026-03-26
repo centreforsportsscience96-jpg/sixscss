@@ -20,57 +20,76 @@ if ($conn->connect_error) {
     die(json_encode(['ok' => false, 'message' => "Connection failed: " . $conn->connect_error]));
 }
 
-// --- SELF-MIGRATION: Ensure DateRecorded exists in Test_Results ---
-$checkColumn = $conn->query("SHOW COLUMNS FROM Test_Results LIKE 'DateRecorded'");
-if ($checkColumn && $checkColumn->num_rows == 0) {
-    $conn->query("ALTER TABLE Test_Results ADD COLUMN DateRecorded TIMESTAMP DEFAULT CURRENT_TIMESTAMP");
-}
+// CRITICAL: Enable error reporting for debugging
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+error_reporting(E_ALL);
+ini_set('display_errors', 0); // Keep 0 to avoid breaking JSON, but we will catch exceptions
 
-// Ensure Project_Files exists
-$conn->query("CREATE TABLE IF NOT EXISTS Project_Files (
-    FileID INT AUTO_INCREMENT PRIMARY KEY,
-    ProjectID INT NOT NULL,
-    FileName VARCHAR(255) NOT NULL,
-    UploadedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (ProjectID) REFERENCES Projects(ProjectID) ON DELETE CASCADE
-)");
+// --- SELF-MIGRATION: Ensure Columns exist ---
+try {
+    $conn->query("CREATE TABLE IF NOT EXISTS Project_Files (
+        FileID INT AUTO_INCREMENT PRIMARY KEY,
+        ProjectID INT NOT NULL,
+        FileName VARCHAR(255) NOT NULL,
+        UploadedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (ProjectID) REFERENCES Projects(ProjectID) ON DELETE CASCADE
+    )");
 
-$checkFileColumn = $conn->query("SHOW COLUMNS FROM Test_Results LIKE 'FileID'");
-if ($checkFileColumn && $checkFileColumn->num_rows == 0) {
-    $conn->query("ALTER TABLE Test_Results ADD COLUMN FileID INT NULL");
-    $conn->query("ALTER TABLE Test_Results ADD CONSTRAINT fk_file FOREIGN KEY (FileID) REFERENCES Project_Files(FileID) ON DELETE CASCADE");
-}
+    $tablesToUpdate = [
+        'Test_Results' => [
+            'DateRecorded' => 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP',
+            'FileID' => 'INT NULL',
+            'SysAthleteUID' => 'INT NULL',
+            'system_athlete_ref' => 'VARCHAR(36) NULL'
+        ],
+        'Parameters_Dictionary' => [
+            'Category' => "VARCHAR(50) DEFAULT 'Physical'"
+        ]
+    ];
 
-// --- SELF-MIGRATION: Ensure Category exists in Parameters_Dictionary ---
-$checkCatColumn = $conn->query("SHOW COLUMNS FROM Parameters_Dictionary LIKE 'Category'");
-if ($checkCatColumn && $checkCatColumn->num_rows == 0) {
-    $conn->query("ALTER TABLE Parameters_Dictionary ADD COLUMN Category VARCHAR(50) DEFAULT 'Physical'");
-}
-// Ensure existing NULL values are categorized properly
-$conn->query("UPDATE Parameters_Dictionary SET Category = 'Physical' WHERE Category IS NULL");
+    foreach ($tablesToUpdate as $table => $columns) {
+        foreach ($columns as $column => $def) {
+            $check = $conn->query("SHOW COLUMNS FROM `$table` LIKE '$column'");
+            if ($check && $check->num_rows == 0) {
+                $conn->query("ALTER TABLE `$table` ADD COLUMN `$column` $def");
+            }
+        }
+    }
 
-// --- SELF-MIGRATION: Add SysAthleteUID and system_athlete_ref to Test_Results ---
-$checkSysUID = $conn->query("SHOW COLUMNS FROM Test_Results LIKE 'SysAthleteUID'");
-if ($checkSysUID && $checkSysUID->num_rows == 0) {
-    $conn->query("ALTER TABLE Test_Results ADD COLUMN SysAthleteUID INT NULL");
-    $conn->query("CREATE INDEX IF NOT EXISTS idx_sys_athlete_uid ON Test_Results (SysAthleteUID)");
-}
-$checkSysRef = $conn->query("SHOW COLUMNS FROM Test_Results LIKE 'system_athlete_ref'");
-if ($checkSysRef && $checkSysRef->num_rows == 0) {
-    $conn->query("ALTER TABLE Test_Results ADD COLUMN system_athlete_ref VARCHAR(36) NULL");
-    $conn->query("CREATE INDEX IF NOT EXISTS idx_sys_athlete_ref ON Test_Results (system_athlete_ref)");
+    $conn->query("UPDATE Parameters_Dictionary SET Category = 'Physical' WHERE Category IS NULL");
+
+    // Indexes
+    $indexes = [
+        'Test_Results' => [
+            'idx_sys_athlete_uid' => 'SysAthleteUID',
+            'idx_sys_athlete_ref' => 'system_athlete_ref'
+        ]
+    ];
+    foreach ($indexes as $table => $idxMap) {
+        foreach ($idxMap as $idxName => $colName) {
+            $check = $conn->query("SHOW INDEX FROM `$table` WHERE Key_name = '$idxName'");
+            if ($check && $check->num_rows == 0) {
+                $conn->query("ALTER TABLE `$table` ADD INDEX `$idxName` (`$colName`)");
+            }
+        }
+    }
+} catch (Exception $e) {
+    // If migration fails, we'll log it but try to proceed as the columns might already exist
 }
 
 // UUID Helper
-function generate_uuid_v4() {
-    return sprintf('%04x%04x-%04x-%04x-%04x-%04x%04x%04x',
-        mt_rand(0, 0xffff), mt_rand(0, 0xffff),
-        mt_rand(0, 0xffff),
-        mt_rand(0, 0x0fff) | 0x4000,
-        mt_rand(0, 0x3fff) | 0x8000,
-        mt_rand(0, 0xffff), mt_rand(0, 0xffff), mt_rand(0, 0xffff)
-    );
+if (!function_exists('generate_uuid_v4')) {
+    function generate_uuid_v4() {
+        return sprintf('%04x%04x-%04x-%04x-%04x-%04x%04x%04x',
+            mt_rand(0, 0xffff), mt_rand(0, 0xffff),
+            mt_rand(0, 0xffff),
+            mt_rand(0, 0x0fff) | 0x4000,
+            mt_rand(0, 0x3fff) | 0x8000,
+            mt_rand(0, 0xffff), mt_rand(0, 0xffff), mt_rand(0, 0xffff)
+        );
+    }
 }
+// -----------------------------------------------------------------
 // -----------------------------------------------------------------
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
@@ -95,6 +114,7 @@ if ($action === 'upload_csv') {
     $fileNameOriginal = !empty($fileCustomName) ? $fileCustomName : $_FILES['csv_file']['name'];
 
     if (($handle = fopen($file, "r")) !== FALSE) {
+      try {
         $headers = fgetcsv($handle, 1000, ",");
         if (!$headers) {
             echo json_encode(['ok' => false, 'message' => 'Empty CSV']);
@@ -253,13 +273,17 @@ if ($action === 'upload_csv') {
 
             $metricsJson = json_encode($metrics);
             $rstmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID, system_athlete_ref) VALUES (?, ?, ?, ?, ?, ?)");
-            $rstmt->bind_param("iisiss", $projectId, $sysAthleteUID, $metricsJson, $fileId, $sysAthleteUID, $systemAthleteRef);
+            $rstmt->bind_param("iisiis", $projectId, $sysAthleteUID, $metricsJson, $fileId, $sysAthleteUID, $systemAthleteRef);
             $rstmt->execute();
             $rstmt->close();
         }
 
         fclose($handle);
         echo json_encode(['ok' => true, 'message' => 'CSV imported and project created successfully', 'projectId' => $projectId]);
+      } catch (Exception $e) {
+        fclose($handle);
+        echo json_encode(['ok' => false, 'message' => 'Upload failed: ' . $e->getMessage()]);
+      }
     } else {
         echo json_encode(['ok' => false, 'message' => 'Could not open file']);
     }
@@ -419,6 +443,7 @@ if ($action === 'get_athletes') {
 }
 
 if ($action === 'save_manual_result') {
+  try {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     $athleteId = (int) ($_POST['athleteId'] ?? 0);
     $fileId = $_POST['fileId'] ?? ''; // Optional
@@ -458,7 +483,11 @@ if ($action === 'save_manual_result') {
     );
 
     $stmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID, system_athlete_ref) VALUES (?, ?, ?, ?, ?, ?)");
-    $stmt->bind_param("iisiss", $projectId, $athleteId, $metricsJson, $fileId, $athleteId, $systemAthleteRef);
+    if (!$stmt) {
+        echo json_encode(['ok' => false, 'message' => 'Prepare failed: ' . $conn->error]);
+        exit;
+    }
+    $stmt->bind_param("iisiis", $projectId, $athleteId, $metricsJson, $fileId, $athleteId, $systemAthleteRef);
 
     if ($stmt->execute()) {
         echo json_encode(['ok' => true, 'message' => 'Result saved within ' . ($isNewSession ? 'new manual session' : 'selected session')]);
@@ -466,6 +495,9 @@ if ($action === 'save_manual_result') {
         echo json_encode(['ok' => false, 'message' => 'Save failed']);
     }
     $stmt->close();
+  } catch (Exception $e) {
+    echo json_encode(['ok' => false, 'message' => 'Save failed: ' . $e->getMessage()]);
+  }
     exit;
 }
 

@@ -165,6 +165,26 @@ $ifb_rows = $rows;
 $ifb_detail = $detail;
 
 $ifb_base_url = 'intern_feedback_responses.php';
+$can_mentor = false;
+$has_internship_coordinator_permission = false;
+if (($role === 'Specialist' || $role === 'Admin' || $role === 'Super Admin') && isset($_SESSION['user_id'])) {
+    $perm_uid = (int)($_SESSION['user_id'] ?? 0);
+    if ($perm_uid > 0) {
+        $conn_perm = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+        if (!$conn_perm->connect_error) {
+            $perm_res = $conn_perm->query("SELECT p.name FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . $perm_uid);
+            if ($perm_res) {
+                while ($perm = $perm_res->fetch_assoc()) {
+                    if (($perm['name'] ?? '') === 'mentor') $can_mentor = true;
+                    if (($perm['name'] ?? '') === 'internship_coordinator') $has_internship_coordinator_permission = true;
+                }
+            }
+            $conn_perm->close();
+        }
+    }
+}
+
+$use_coordinator_sidebar = $has_internship_coordinator_permission && in_array($role, ['Specialist', 'Admin'], true);
 
 
 
@@ -186,7 +206,67 @@ $ifb_base_url = 'intern_feedback_responses.php';
 
 </head>
 
-<body class="bg-slate-50 text-[#0a192f] min-h-screen">
+<body class="<?php echo ($role === 'Specialist' || $use_coordinator_sidebar) ? 'bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative' : 'bg-slate-50 text-[#0a192f] min-h-screen'; ?>">
+
+    <?php if ($role === 'Specialist' || $use_coordinator_sidebar): ?>
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+    <?php endif; ?>
+
+    <?php if ($use_coordinator_sidebar): ?>
+    <?php
+    $coord_nav_active = 'feedback';
+    $dashboard_url = ($role === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashboard.php';
+    require __DIR__ . '/includes/internship_coordinator_sidebar.php';
+    ?>
+    <?php elseif ($role === 'Specialist'): ?>
+    <?php
+    $nav_active = 'intern_feedback';
+    require __DIR__ . '/includes/specialist_sidebar.php';
+    ?>
+    <?php endif; ?>
+
+    <?php if ($use_coordinator_sidebar): ?>
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
+        <header class="bg-transparent z-10 relative p-6 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center">
+                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                </button>
+                <div>
+                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Intern Feedback</h1>
+                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Submissions from the internship program</p>
+                </div>
+            </div>
+            <a href="internship_coordinator.php" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">&#8592; Coordinator</a>
+        </header>
+        <div class="flex-1 overflow-y-auto p-6 md:p-8">
+            <div class="max-w-5xl mx-auto">
+                <?php include __DIR__ . '/includes/intern_feedback_responses_panel.php'; ?>
+            </div>
+        </div>
+    </main>
+    <?php elseif ($role === 'Specialist'): ?>
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
+        <header class="bg-transparent z-10 relative p-6 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center">
+                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                </button>
+                <div>
+                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Intern Feedback</h1>
+                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Submissions from the internship program</p>
+                </div>
+            </div>
+            <a href="specialist_dashboard.php" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">&#8592; Workspace</a>
+        </header>
+        <div class="flex-1 overflow-y-auto p-6 md:p-8">
+            <div class="max-w-5xl mx-auto">
+                <?php include __DIR__ . '/includes/intern_feedback_responses_panel.php'; ?>
+            </div>
+        </div>
+    </main>
+    <?php else: ?>
 
     <header class="bg-white border-b border-slate-200 px-6 py-4 flex flex-wrap items-center justify-between gap-3">
 
@@ -221,6 +301,7 @@ $ifb_base_url = 'intern_feedback_responses.php';
         <?php include __DIR__ . '/includes/intern_feedback_responses_panel.php'; ?>
 
     </main>
+    <?php endif; ?>
 
 </body>
 
