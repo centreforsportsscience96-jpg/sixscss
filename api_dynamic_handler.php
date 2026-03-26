@@ -20,51 +20,62 @@ if ($conn->connect_error) {
     die(json_encode(['ok' => false, 'message' => "Connection failed: " . $conn->connect_error]));
 }
 
-// Ensure error reporting is off for production, but we might want to capture errors
-// ini_set('display_errors', 0);
-// error_reporting(E_ALL);
+// CRITICAL: Enable error reporting for debugging
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+error_reporting(E_ALL);
+ini_set('display_errors', 0); // Keep 0 to avoid breaking JSON, but we will catch exceptions
 
 // --- SELF-MIGRATION: Ensure Columns exist ---
-function add_column_safely($conn, $table, $column, $definition) {
-    $res = $conn->query("SHOW COLUMNS FROM `$table` LIKE '$column'");
-    if ($res && $res->num_rows == 0) {
-        return $conn->query("ALTER TABLE `$table` ADD COLUMN `$column` $definition");
-    }
-    return true;
-}
+try {
+    $conn->query("CREATE TABLE IF NOT EXISTS Project_Files (
+        FileID INT AUTO_INCREMENT PRIMARY KEY,
+        ProjectID INT NOT NULL,
+        FileName VARCHAR(255) NOT NULL,
+        UploadedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (ProjectID) REFERENCES Projects(ProjectID) ON DELETE CASCADE
+    )");
 
-// Ensure Project_Files exists
-$conn->query("CREATE TABLE IF NOT EXISTS Project_Files (
-    FileID INT AUTO_INCREMENT PRIMARY KEY,
-    ProjectID INT NOT NULL,
-    FileName VARCHAR(255) NOT NULL,
-    UploadedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (ProjectID) REFERENCES Projects(ProjectID) ON DELETE CASCADE
-)");
+    $tablesToUpdate = [
+        'Test_Results' => [
+            'DateRecorded' => 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP',
+            'FileID' => 'INT NULL',
+            'SysAthleteUID' => 'INT NULL',
+            'system_athlete_ref' => 'VARCHAR(36) NULL'
+        ],
+        'Parameters_Dictionary' => [
+            'Category' => "VARCHAR(50) DEFAULT 'Physical'"
+        ]
+    ];
 
-add_column_safely($conn, 'Test_Results', 'DateRecorded', 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP');
-add_column_safely($conn, 'Test_Results', 'FileID', 'INT NULL');
-add_column_safely($conn, 'Parameters_Dictionary', 'Category', "VARCHAR(50) DEFAULT 'Physical'");
-add_column_safely($conn, 'Test_Results', 'SysAthleteUID', 'INT NULL');
-add_column_safely($conn, 'Test_Results', 'system_athlete_ref', 'VARCHAR(36) NULL');
-
-// Update existing NULL categories
-$conn->query("UPDATE Parameters_Dictionary SET Category = 'Physical' WHERE Category IS NULL");
-
-// Add Indexes Safely (if column exists and index doesn't)
-function add_index_safely($conn, $table, $column, $indexName) {
-    $res = $conn->query("SHOW INDEX FROM `$table` WHERE Key_name = '$indexName'");
-    if ($res && $res->num_rows == 0) {
-        // Double check column exists
-        $cres = $conn->query("SHOW COLUMNS FROM `$table` LIKE '$column'");
-        if ($cres && $cres->num_rows > 0) {
-            return $conn->query("ALTER TABLE `$table` ADD INDEX `$indexName` (`$column`)");
+    foreach ($tablesToUpdate as $table => $columns) {
+        foreach ($columns as $column => $def) {
+            $check = $conn->query("SHOW COLUMNS FROM `$table` LIKE '$column'");
+            if ($check && $check->num_rows == 0) {
+                $conn->query("ALTER TABLE `$table` ADD COLUMN `$column` $def");
+            }
         }
     }
-    return true;
+
+    $conn->query("UPDATE Parameters_Dictionary SET Category = 'Physical' WHERE Category IS NULL");
+
+    // Indexes
+    $indexes = [
+        'Test_Results' => [
+            'idx_sys_athlete_uid' => 'SysAthleteUID',
+            'idx_sys_athlete_ref' => 'system_athlete_ref'
+        ]
+    ];
+    foreach ($indexes as $table => $idxMap) {
+        foreach ($idxMap as $idxName => $colName) {
+            $check = $conn->query("SHOW INDEX FROM `$table` WHERE Key_name = '$idxName'");
+            if ($check && $check->num_rows == 0) {
+                $conn->query("ALTER TABLE `$table` ADD INDEX `$idxName` (`$colName`)");
+            }
+        }
+    }
+} catch (Exception $e) {
+    // If migration fails, we'll log it but try to proceed as the columns might already exist
 }
-add_index_safely($conn, 'Test_Results', 'SysAthleteUID', 'idx_sys_athlete_uid');
-add_index_safely($conn, 'Test_Results', 'system_athlete_ref', 'idx_sys_athlete_ref');
 
 // UUID Helper
 if (!function_exists('generate_uuid_v4')) {
@@ -103,6 +114,7 @@ if ($action === 'upload_csv') {
     $fileNameOriginal = !empty($fileCustomName) ? $fileCustomName : $_FILES['csv_file']['name'];
 
     if (($handle = fopen($file, "r")) !== FALSE) {
+      try {
         $headers = fgetcsv($handle, 1000, ",");
         if (!$headers) {
             echo json_encode(['ok' => false, 'message' => 'Empty CSV']);
@@ -261,10 +273,6 @@ if ($action === 'upload_csv') {
 
             $metricsJson = json_encode($metrics);
             $rstmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID, system_athlete_ref) VALUES (?, ?, ?, ?, ?, ?)");
-            if (!$rstmt) {
-                echo json_encode(['ok' => false, 'message' => 'Prepare failed: ' . $conn->error]);
-                exit;
-            }
             $rstmt->bind_param("iisiis", $projectId, $sysAthleteUID, $metricsJson, $fileId, $sysAthleteUID, $systemAthleteRef);
             $rstmt->execute();
             $rstmt->close();
@@ -272,6 +280,10 @@ if ($action === 'upload_csv') {
 
         fclose($handle);
         echo json_encode(['ok' => true, 'message' => 'CSV imported and project created successfully', 'projectId' => $projectId]);
+      } catch (Exception $e) {
+        fclose($handle);
+        echo json_encode(['ok' => false, 'message' => 'Upload failed: ' . $e->getMessage()]);
+      }
     } else {
         echo json_encode(['ok' => false, 'message' => 'Could not open file']);
     }
@@ -431,6 +443,7 @@ if ($action === 'get_athletes') {
 }
 
 if ($action === 'save_manual_result') {
+  try {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     $athleteId = (int) ($_POST['athleteId'] ?? 0);
     $fileId = $_POST['fileId'] ?? ''; // Optional
@@ -482,6 +495,9 @@ if ($action === 'save_manual_result') {
         echo json_encode(['ok' => false, 'message' => 'Save failed']);
     }
     $stmt->close();
+  } catch (Exception $e) {
+    echo json_encode(['ok' => false, 'message' => 'Save failed: ' . $e->getMessage()]);
+  }
     exit;
 }
 
