@@ -262,7 +262,7 @@ $it_nav_active = 'dynamic_ingestion';
                         </div>
                         <div>
                             <label class="block text-sm font-semibold text-slate-700 mb-1">Select Category</label>
-                            <select id="explorer-category-select" onchange="loadExplorerKPIs();"
+                            <select id="explorer-category-select" onchange="loadProjectData(); loadExplorerKPIs();"
                                 class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
                                 <option value="">-- All Categories --</option>
                                 <option value="Physical">Physical</option>
@@ -272,7 +272,7 @@ $it_nav_active = 'dynamic_ingestion';
                         </div>
                         <div>
                             <label class="block text-sm font-semibold text-slate-700 mb-1">Select File</label>
-                            <select id="explorer-file-select" onchange="loadProjectData()" disabled
+                            <select id="explorer-file-select" onchange="loadProjectData(); loadExplorerKPIs();" disabled
                                 class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50">
                                 <option value="">-- Choose Project First --</option>
                             </select>
@@ -945,10 +945,13 @@ $it_nav_active = 'dynamic_ingestion';
             const projectId = document.getElementById('explorer-project-select').value;
             const categorySelect = document.getElementById('explorer-category-select');
             const categoryId = categorySelect ? categorySelect.value : '';
+            const fileSelect = document.getElementById('explorer-file-select');
+            const fileId = fileSelect ? fileSelect.value : '';
             
             let url = `api_dynamic_handler.php?action=get_explorer_kpis`;
             if (projectId) url += `&projectId=${projectId}`;
             if (categoryId) url += `&categoryId=${categoryId}`;
+            if (fileId && fileId !== 'all') url += `&fileId=${fileId}`;
             
             fetch(url)
                 .then(r => r.json())
@@ -1019,6 +1022,19 @@ $it_nav_active = 'dynamic_ingestion';
         function renderExplorerTable(results, params) {
             const thead = document.getElementById('explorer-thead');
             const tbody = document.getElementById('explorer-tbody');
+
+            // Client-side Unique Athlete Counting Failsafe
+            // athleteid is stored inside the Metrics JSON blob, not as a top-level DB column
+            const uniqueAthletes = new Set(
+                results
+                    .map(r => {
+                        const m = r.Metrics || {};
+                        return m.athleteid || m.AthleteID || m.ATHLETEID || m.athlete_id || r.AthleteID;
+                    })
+                    .filter(id => id !== null && id !== undefined && String(id).trim() !== '')
+            ).size;
+            const kpiAthletes = document.getElementById('kpi-athletes');
+            if (kpiAthletes) kpiAthletes.innerText = uniqueAthletes;
 
             // Filter params to only include those that have at least one valid entry in the current results
             const activeParams = params.filter(p => {
@@ -1122,6 +1138,18 @@ $it_nav_active = 'dynamic_ingestion';
                 
                 return match;
             });
+            
+            // Update KPI count for filtered view
+            const uniqueAthletes = new Set(
+                filtered
+                    .map(r => {
+                        const m = r.Metrics || {};
+                        return m.athleteid || m.AthleteID || m.ATHLETEID || m.athlete_id || r.AthleteID;
+                    })
+                    .filter(id => id !== null && id !== undefined && String(id).trim() !== '')
+            ).size;
+            const kpiAthletes = document.getElementById('kpi-athletes');
+            if (kpiAthletes) kpiAthletes.innerText = uniqueAthletes;
 
             renderExplorerTable(filtered, window.currentProjectParams);
 

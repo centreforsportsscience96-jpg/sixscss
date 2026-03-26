@@ -1071,6 +1071,30 @@ else {
             });
         });
 
+        // HOD: Remove from department allocation list
+        document.querySelectorAll('.remove-dept-allocation-btn').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var regId = this.getAttribute('data-reg-id');
+                var name = this.getAttribute('data-name') || 'this patient';
+                if (!regId) return;
+                if (!confirm('Remove ' + name + ' from People Allocated to the Department?')) return;
+                var fd = new FormData();
+                fd.append('registration_id', regId);
+                fetch('remove_department_allocation.php', { method: 'POST', body: fd })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        if (data.ok) {
+                            var row = btn.closest('tr');
+                            if (row) row.remove();
+                            alert(data.message || 'Removed from department allocation.');
+                        } else {
+                            alert(data.message || 'Could not remove allocation.');
+                        }
+                    })
+                    .catch(function() { alert('Request failed.'); });
+            });
+        });
+
         // HOD: Assign appointment request to specialist
         document.querySelectorAll('.assign-request-btn').forEach(function(btn) {
             btn.addEventListener('click', function() {

@@ -119,8 +119,14 @@ if ($user_id > 0) {
     <div id="allocationModal" class="fixed inset-0 z-[100] hidden flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
         <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200">
             <h3 id="allocationModalTitle" class="text-lg font-bold text-slate-800">Session</h3>
+            <div class="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1.5 text-sm text-slate-700">
+                <p><span class="font-semibold text-slate-800">Athlete:</span> <span id="allocationAthleteName">—</span></p>
+                <p><span class="font-semibold text-slate-800">Assigned Specialist:</span> <span id="allocationSpecialistName">—</span></p>
+                <p><span class="font-semibold text-slate-800">Department:</span> <span id="allocationDepartmentName">—</span></p>
+                <p><span class="font-semibold text-slate-800">Slot Date:</span> <span id="allocationSlotDate">—</span></p>
+                <p><span class="font-semibold text-slate-800">Slot Time:</span> <span id="allocationSlotTime">—</span></p>
+            </div>
             <p id="allocationModalMeta" class="text-sm text-slate-600 mt-2"></p>
-            <p id="allocationModalRule" class="text-xs text-slate-500 mt-3 leading-relaxed">You may cancel on or before <strong id="allocationDeadlineLabel">—</strong> (<?php echo (int) (defined('CANCELLATION_CUTOFF_MINS_BEFORE_START') ? CANCELLATION_CUTOFF_MINS_BEFORE_START : 51); ?> minutes before session start). The X−1−20 buffer rule is also checked on the server.</p>
             <p id="allocationModalExpired" class="text-xs text-red-600 mt-2 hidden"></p>
             <div class="mt-6 flex flex-wrap gap-2 justify-end">
                 <button type="button" id="allocationModalClose" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 font-semibold text-sm hover:bg-slate-50">Close</button>
@@ -165,6 +171,11 @@ if ($user_id > 0) {
             var allocationDeadlineLabel = document.getElementById('allocationDeadlineLabel');
             var allocationModalCancel = document.getElementById('allocationModalCancel');
             var allocationModalClose = document.getElementById('allocationModalClose');
+            var allocationAthleteName = document.getElementById('allocationAthleteName');
+            var allocationSpecialistName = document.getElementById('allocationSpecialistName');
+            var allocationDepartmentName = document.getElementById('allocationDepartmentName');
+            var allocationSlotDate = document.getElementById('allocationSlotDate');
+            var allocationSlotTime = document.getElementById('allocationSlotTime');
             var pendingAllocation = null;
 
             function closeAllocationModal() {
@@ -260,6 +271,23 @@ if ($user_id > 0) {
                                 }
                             }
                             allocationModalMeta.textContent = range || 'Allotted session';
+                        }
+                        if (allocationAthleteName) allocationAthleteName.textContent = ep.patientName || info.event.title || '—';
+                        if (allocationSpecialistName) allocationSpecialistName.textContent = ep.specialistName || '—';
+                        if (allocationDepartmentName) allocationDepartmentName.textContent = ep.departmentName || '—';
+                        if (allocationSlotDate || allocationSlotTime) {
+                            var sDate = info.event.start ? new Date(info.event.start) : null;
+                            var eDate = info.event.end ? new Date(info.event.end) : null;
+                            if (allocationSlotDate) allocationSlotDate.textContent = (sDate && !isNaN(sDate.getTime())) ? sDate.toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+                            if (allocationSlotTime) {
+                                if (sDate && !isNaN(sDate.getTime())) {
+                                    var startLabel = sDate.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+                                    var endLabel = (eDate && !isNaN(eDate.getTime())) ? eDate.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '';
+                                    allocationSlotTime.textContent = endLabel ? (startLabel + ' – ' + endLabel) : startLabel;
+                                } else {
+                                    allocationSlotTime.textContent = '—';
+                                }
+                            }
                         }
                         if (allocationDeadlineLabel) allocationDeadlineLabel.textContent = formatDeadline(startD);
                         if (allocationModalExpired) {
