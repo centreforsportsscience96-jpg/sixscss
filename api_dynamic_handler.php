@@ -187,27 +187,53 @@ if ($action === 'upload_csv') {
                 continue;
             }
 
-            // Check if parameter exists (Case-Insensitive Matching)
-            $stmt = $conn->prepare("SELECT ParameterID, Category, ParameterName FROM Parameters_Dictionary WHERE LOWER(REPLACE(REPLACE(REPLACE(REPLACE(ParameterName, ' ', ''), '_', ''), '-', ''), '.', '')) = ?");
-            $stmt->bind_param("s", $normalizedHeaderKey);
+            // Check if parameter exists (case-insensitive + trim + loose separator-insensitive)
+            $stmt = $conn->prepare("
+                SELECT ParameterID, Category, ParameterName
+                FROM Parameters_Dictionary
+                WHERE LOWER(TRIM(ParameterName)) = ?
+                   OR LOWER(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(ParameterName), ' ', ''), '_', ''), '-', ''), '.', ''), '/', ''), '(', ''), ')', '')) = ?
+                LIMIT 1
+            ");
+            $stmt->bind_param("ss", $normalizedHeader, $normalizedHeaderKey);
             $stmt->execute();
             $res = $stmt->get_result();
             if ($row = $res->fetch_assoc()) {
                 $paramId = $row['ParameterID'];
-                // Override Logic: Update the existing parameter's name to the normalized one, and update category
-                if ($row['ParameterName'] !== $normalizedHeader || $row['Category'] !== $categoryUpload) {
-                    $ustmt = $conn->prepare("UPDATE Parameters_Dictionary SET ParameterName = ?, Category = ? WHERE ParameterID = ?");
-                    $ustmt->bind_param("ssi", $normalizedHeader, $categoryUpload, $paramId);
+                // Keep canonical existing ParameterName; only refresh category if needed.
+                if ($row['Category'] !== $categoryUpload) {
+                    $ustmt = $conn->prepare("UPDATE Parameters_Dictionary SET Category = ? WHERE ParameterID = ?");
+                    $ustmt->bind_param("si", $categoryUpload, $paramId);
                     $ustmt->execute();
                     $ustmt->close();
                 }
             } else {
-                // Learn new parameter
-                $istmt = $conn->prepare("INSERT INTO Parameters_Dictionary (ParameterName, Category) VALUES (?, ?)");
-                $istmt->bind_param("ss", $normalizedHeader, $categoryUpload);
-                $istmt->execute();
-                $paramId = $conn->insert_id;
-                $istmt->close();
+                // Learn new parameter; tolerate race/legacy duplicates gracefully.
+                try {
+                    $istmt = $conn->prepare("INSERT INTO Parameters_Dictionary (ParameterName, Category) VALUES (?, ?)");
+                    $istmt->bind_param("ss", $normalizedHeader, $categoryUpload);
+                    $istmt->execute();
+                    $paramId = $conn->insert_id;
+                    $istmt->close();
+                } catch (Exception $paramEx) {
+                    // If duplicate-key happened, resolve by fetching the existing row and continue upload.
+                    $fstmt = $conn->prepare("
+                        SELECT ParameterID
+                        FROM Parameters_Dictionary
+                        WHERE LOWER(TRIM(ParameterName)) = ?
+                           OR LOWER(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(ParameterName), ' ', ''), '_', ''), '-', ''), '.', ''), '/', ''), '(', ''), ')', '')) = ?
+                        LIMIT 1
+                    ");
+                    $fstmt->bind_param("ss", $normalizedHeader, $normalizedHeaderKey);
+                    $fstmt->execute();
+                    $fres = $fstmt->get_result();
+                    if ($frow = $fres->fetch_assoc()) {
+                        $paramId = (int)$frow['ParameterID'];
+                    } else {
+                        throw $paramEx;
+                    }
+                    $fstmt->close();
+                }
             }
             $stmt->close();
 
