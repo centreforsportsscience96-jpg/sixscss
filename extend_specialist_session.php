@@ -1,0 +1,211 @@
+<?php
+require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/scheduling_buffer_rules.php';
+header('Content-Type: application/json; charset=utf-8');
+
+if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
+    echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
+    exit;
+}
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    echo json_encode(['ok' => false, 'message' => 'Invalid method']);
+    exit;
+}
+
+$registration_id = (int)($_POST['registration_id'] ?? 0);
+if ($registration_id <= 0) {
+    echo json_encode(['ok' => false, 'message' => 'Invalid registration']);
+    exit;
+}
+
+$user_id = (int)($_SESSION['user_id'] ?? 0);
+$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+if ($conn->connect_error) {
+    echo json_encode(['ok' => false, 'message' => 'Database error']);
+    exit;
+}
+
+$staff_id = null;
+$cr_staff_col = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
+if ($cr_staff_col && $cr_staff_col->num_rows > 0) {
+    $st = $conn->prepare("SELECT staff_id FROM users WHERE id = ? AND role = 'Specialist' LIMIT 1");
+    if ($st) {
+        $st->bind_param("i", $user_id);
+        $st->execute();
+        $sr = $st->get_result();
+        if ($sr && ($u = $sr->fetch_assoc()) && !empty($u['staff_id'])) {
+            $staff_id = (int)$u['staff_id'];
+        }
+        $st->close();
+    }
+}
+if ($staff_id === null) {
+    $st = $conn->prepare("SELECT staff_id FROM staff WHERE user_id = ? LIMIT 1");
+    if ($st) {
+        $st->bind_param("i", $user_id);
+        $st->execute();
+        $sr = $st->get_result();
+        if ($sr && ($u = $sr->fetch_assoc())) {
+            $staff_id = (int)$u['staff_id'];
+        }
+        $st->close();
+    }
+}
+if ($staff_id === null || $staff_id <= 0) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Your account is not linked to a staff profile.']);
+    exit;
+}
+
+$q = $conn->prepare("
+    SELECT r.id, r.appointment_date, r.appointment_time, COALESCE(s.department, '') AS department_name
+    FROM registrations r
+    INNER JOIN staff s ON s.staff_id = r.allotted_staff_id
+    WHERE r.id = ? AND r.allotted_staff_id = ? AND r.appointment_date IS NOT NULL AND r.appointment_time IS NOT NULL
+    LIMIT 1
+");
+$q->bind_param("ii", $registration_id, $staff_id);
+$q->execute();
+$res = $q->get_result();
+$row = $res ? $res->fetch_assoc() : null;
+$q->close();
+if (!$row) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Session not found for this specialist.']);
+    exit;
+}
+
+$dept_name = strtolower(trim((string)$row['department_name']));
+if (strpos($dept_name, 'physio') === false) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Extend session is available only for Physiotherapy specialist sessions.']);
+    exit;
+}
+
+$apt_time = trim((string)$row['appointment_time']);
+if (preg_match('/^\d{1,2}:\d{2}/', $apt_time, $tm)) {
+    $apt_time = $tm[0] . ':00';
+}
+$start_ts = strtotime((string)$row['appointment_date'] . ' ' . $apt_time);
+if (!$start_ts) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Invalid appointment time.']);
+    exit;
+}
+
+$now_ts = time();
+$window_end = $start_ts + (25 * 60);
+if ($now_ts < $start_ts || $now_ts > $window_end) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Extend session is allowed only in the first 25 minutes after session start.']);
+    exit;
+}
+
+$duration_min = 30;
+if ((strpos($dept_name, 'strength') !== false && strpos($dept_name, 'conditioning') !== false) || strpos($dept_name, 's&c') !== false || $dept_name === 's and c') {
+    $duration_min = 60;
+} elseif (strpos($dept_name, 'psych') !== false) {
+    $duration_min = 45;
+} elseif (strpos($dept_name, 'biomech') !== false) {
+    $duration_min = 60;
+}
+$current_end_ts = $start_ts + ($duration_min * 60);
+$extended_start_ts = $current_end_ts + ((int)BOOKING_BUFFER_MINUTES * 60);
+$extended_end_ts = $extended_start_ts + ($duration_min * 60);
+
+$ext_tbl = $conn->query("SHOW TABLES LIKE 'session_extensions'");
+if (!$ext_tbl || $ext_tbl->num_rows === 0) {
+    $conn->query("CREATE TABLE IF NOT EXISTS session_extensions (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        registration_id INT NOT NULL,
+        staff_id INT NOT NULL,
+        original_start DATETIME NOT NULL,
+        original_end DATETIME NOT NULL,
+        extended_start DATETIME NOT NULL,
+        extended_end DATETIME NOT NULL,
+        department_name VARCHAR(120) NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_ext_staff (staff_id, extended_start),
+        INDEX idx_ext_reg (registration_id)
+    )");
+}
+
+$dup = $conn->prepare("SELECT id FROM session_extensions WHERE registration_id = ? AND staff_id = ? AND original_start = ? LIMIT 1");
+$orig_start_sql = date('Y-m-d H:i:s', $start_ts);
+$dup->bind_param("iis", $registration_id, $staff_id, $orig_start_sql);
+$dup->execute();
+$dup_res = $dup->get_result();
+$dup_row = $dup_res ? $dup_res->fetch_assoc() : null;
+$dup->close();
+if ($dup_row) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'This session is already extended.']);
+    exit;
+}
+
+// If there is any appointment after the current session for this specialist, extension is blocked.
+$next_reg = $conn->prepare("
+    SELECT id
+    FROM registrations
+    WHERE allotted_staff_id = ?
+      AND id != ?
+      AND appointment_date IS NOT NULL
+      AND appointment_time IS NOT NULL
+      AND LOWER(TRIM(COALESCE(appointment_status,''))) != 'cancelled'
+      AND STR_TO_DATE(CONCAT(appointment_date, ' ', appointment_time), '%Y-%m-%d %H:%i:%s') > ?
+    ORDER BY appointment_date ASC, appointment_time ASC
+    LIMIT 1
+");
+$curr_start_sql = date('Y-m-d H:i:s', $start_ts);
+$next_reg->bind_param("iis", $staff_id, $registration_id, $curr_start_sql);
+$next_reg->execute();
+$nrr = $next_reg->get_result();
+$next_reg_row = $nrr ? $nrr->fetch_assoc() : null;
+$next_reg->close();
+if ($next_reg_row) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'You already have another appointment.']);
+    exit;
+}
+
+$next_appt = $conn->prepare("
+    SELECT id
+    FROM appointments
+    WHERE staff_id = ?
+      AND status != 'Cancelled'
+      AND start_time > ?
+    ORDER BY start_time ASC
+    LIMIT 1
+");
+$next_appt->bind_param("is", $staff_id, $curr_start_sql);
+$next_appt->execute();
+$nar = $next_appt->get_result();
+$next_appt_row = $nar ? $nar->fetch_assoc() : null;
+$next_appt->close();
+if ($next_appt_row) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'You already have another appointment.']);
+    exit;
+}
+
+$ins = $conn->prepare("
+    INSERT INTO session_extensions
+    (registration_id, staff_id, original_start, original_end, extended_start, extended_end, department_name)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+");
+$orig_end_sql = date('Y-m-d H:i:s', $current_end_ts);
+$ext_start_sql = date('Y-m-d H:i:s', $extended_start_ts);
+$ext_end_sql = date('Y-m-d H:i:s', $extended_end_ts);
+$dept_raw = (string)$row['department_name'];
+$ins->bind_param("iisssss", $registration_id, $staff_id, $orig_start_sql, $orig_end_sql, $ext_start_sql, $ext_end_sql, $dept_raw);
+$ok = $ins->execute();
+$ins->close();
+$conn->close();
+
+if (!$ok) {
+    echo json_encode(['ok' => false, 'message' => 'Could not extend session.']);
+    exit;
+}
+echo json_encode(['ok' => true, 'message' => 'Session extended successfully.']);
+exit;
+

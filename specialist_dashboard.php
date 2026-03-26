@@ -28,6 +28,7 @@ if ($conn->connect_error) {
 
 // Resolve staff_id and HOD status for this Specialist
 $staff_id = null;
+$is_physio_specialist = false;
 if ($user_id > 0) {
     $cr = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
     if ($cr && $cr->num_rows > 0) {
@@ -51,6 +52,26 @@ if ($user_id > 0) {
                 $staff_id = (int)$row['staff_id'];
             }
             $stmt->close();
+        }
+    }
+    if ($staff_id !== null && $staff_id > 0) {
+        $st_dept = $conn->prepare("
+            SELECT COALESCE(d.name, s.department, '') AS dept_name
+            FROM staff s
+            LEFT JOIN users u ON u.id = s.user_id
+            LEFT JOIN departments d ON d.id = u.department_id
+            WHERE s.staff_id = ?
+            LIMIT 1
+        ");
+        if ($st_dept) {
+            $st_dept->bind_param("i", $staff_id);
+            $st_dept->execute();
+            $dr = $st_dept->get_result();
+            if ($dr && ($drow = $dr->fetch_assoc())) {
+                $dept_name = strtolower(trim((string)($drow['dept_name'] ?? '')));
+                $is_physio_specialist = (strpos($dept_name, 'physio') !== false);
+            }
+            $st_dept->close();
         }
     }
     // Resolve HOD status and department (users.is_hod, users.department_id → departments.name)
@@ -172,6 +193,29 @@ $specialist_list = [];
 if ($my_patients && $my_patients->num_rows > 0) {
     while ($row = $my_patients->fetch_assoc())
         $specialist_list[] = $row;
+}
+$session_extended_by_registration = [];
+if (!empty($specialist_list)) {
+    $ext_tbl = $conn->query("SHOW TABLES LIKE 'session_extensions'");
+    if ($ext_tbl && $ext_tbl->num_rows > 0) {
+        $reg_ids = [];
+        foreach ($specialist_list as $sr) {
+            $rid = (int)($sr['id'] ?? 0);
+            if ($rid > 0) {
+                $reg_ids[] = $rid;
+            }
+        }
+        $reg_ids = array_values(array_unique($reg_ids));
+        if (!empty($reg_ids)) {
+            $in_ids = implode(',', $reg_ids);
+            $ext_res = $conn->query("SELECT registration_id, COUNT(*) AS c FROM session_extensions WHERE registration_id IN ($in_ids) GROUP BY registration_id");
+            if ($ext_res) {
+                while ($er = $ext_res->fetch_assoc()) {
+                    $session_extended_by_registration[(int)$er['registration_id']] = (int)$er['c'] > 0;
+                }
+            }
+        }
+    }
 }
 $allotted_count = count($specialist_list);
 $completed_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE appointment_status='Completed' AND LOWER(TRIM(COALESCE(category,''))) != 'intern'")->fetch_row()[0] ?? 0;
@@ -462,12 +506,35 @@ if (!empty($specialist_list)) {
         }
         if ($session_info !== '')
             $purpose .= $session_info;
+        $reg_id = (int)($row['id'] ?? 0);
+        $is_physio = (strpos($dept, 'physio') !== false);
+        $fill_report_url = $is_physio_specialist
+            ? ("specialist_clinical_workspace.php?registration_id=" . $reg_id . "&source=dashboard")
+            : ("view_profile.php?id=" . $reg_id);
+        $can_extend_now = false;
+        if ($is_physio && !empty($row['appointment_date']) && !empty($row['appointment_time']) && empty($session_extended_by_registration[$reg_id])) {
+            $raw_time = trim((string)$row['appointment_time']);
+            if (preg_match('/^\d{1,2}:\d{2}/', $raw_time, $tm)) {
+                $raw_time = $tm[0] . ':00';
+            }
+            $start_ts = strtotime((string)$row['appointment_date'] . ' ' . $raw_time);
+            if ($start_ts) {
+                $now_ts = time();
+                $window_end_ts = $start_ts + (25 * 60);
+                $can_extend_now = ($now_ts >= $start_ts && $now_ts <= $window_end_ts);
+            }
+        }
         echo "<tr class='hover:bg-white/80 transition'>";
         echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</td>";
         echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($purpose) . "</td>";
         echo "<td class='p-4 text-blue-400 font-medium'>" . htmlspecialchars($row['specialist_name'] ?? '—') . "</td>";
         echo "<td class='p-4 text-slate-500'><span class='bg-slate-50 px-2 py-1 rounded text-xs'>" . htmlspecialchars($row['department'] ?? '—') . "</span></td>";
-        echo "<td class='p-4 text-right'><a href='view_profile.php?id=" . (int)$row['id'] . "' class='inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition'>Start Session</a></td>";
+        echo "<td class='p-4 text-right'><div class='inline-flex flex-wrap justify-end gap-2'>";
+        if ($can_extend_now) {
+            echo "<button type='button' class='extend-session-btn inline-block bg-amber-600 hover:bg-amber-700 text-white px-3 py-2 rounded border border-amber-600 text-xs font-semibold transition' data-registration-id='" . $reg_id . "' data-extend-window-end='" . (int)$window_end_ts . "'>Extend session</button>";
+        }
+        echo "<a href='" . htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8') . "' class='inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition'>Fill Report</a>";
+        echo "</div></td>";
         echo "</tr>";
     }
 }
@@ -699,7 +766,7 @@ if (!empty($counsellor_list)) {
         echo "</td>";
         echo "<td class='p-4 text-right'>";
         if ($is_done) {
-            echo "<a href='counselling_notes_view.php?registration_id=" . (int)$row['id'] . "' class='inline-block bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded border border-emerald-600 text-xs font-semibold transition'>Counselling notes</a>";
+            echo "<a href='view_profile.php?id=" . (int)$row['id'] . "&show_counselling_notes=1' class='inline-block bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded border border-emerald-600 text-xs font-semibold transition'>View Counselling Notes</a>";
         }
         else {
             echo "<a href='view_profile.php?id=" . (int)$row['id'] . "' class='inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition'>View Profile &amp; Counsel</a>";
@@ -1218,6 +1285,39 @@ else {
                     .catch(function() { alert('Request failed.'); });
             });
         }
+
+        document.querySelectorAll('.extend-session-btn').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var regId = this.getAttribute('data-registration-id');
+                if (!regId) return;
+                if (!confirm('Extend this session to the next department slot?')) return;
+                var fd = new FormData();
+                fd.append('registration_id', regId);
+                fetch('extend_specialist_session.php', { method: 'POST', body: fd })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        if (data.ok) {
+                            alert(data.message || 'Session extended.');
+                            window.location.reload();
+                        } else {
+                            alert(data.message || 'Could not extend session.');
+                        }
+                    })
+                    .catch(function() { alert('Request failed.'); });
+            });
+        });
+
+        function refreshExtendButtonsByTime() {
+            var nowSec = Math.floor(Date.now() / 1000);
+            document.querySelectorAll('.extend-session-btn').forEach(function(btn) {
+                var endTs = parseInt(btn.getAttribute('data-extend-window-end') || '0', 10);
+                if (endTs > 0 && nowSec > endTs) {
+                    btn.remove();
+                }
+            });
+        }
+        refreshExtendButtonsByTime();
+        setInterval(refreshExtendButtonsByTime, 30000);
     });
     </script>
 

@@ -25,6 +25,7 @@ if ($conn->connect_error) {
 
 // GET THE PROFILE ID FROM THE URL
 $profile_id = $_GET['id'] ?? 0;
+$show_counselling_notes = isset($_GET['show_counselling_notes']) && $_GET['show_counselling_notes'] === '1';
 $profile_data = null;
 
 if ($profile_id > 0) {
@@ -54,22 +55,35 @@ if ($profile_id > 0) {
     $stmt->close();
 }
 
-// Super Admin: fetch counselling notes history and prepare payment/consolidated view
+// Counselling notes history (Super Admin always, or when specifically requested)
 $is_super_admin = isset($_SESSION['role']) && $_SESSION['role'] === 'Super Admin';
 $counselling_notes_list = [];
-if ($is_super_admin && $profile_id > 0) {
+if (($is_super_admin || $show_counselling_notes) && $profile_id > 0) {
     $cn_check = $conn->query("SHOW TABLES LIKE 'counselling_notes'");
     if ($cn_check && $cn_check->num_rows > 0) {
         $col_ref = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'refer_to_department'");
         if (!$col_ref || $col_ref->num_rows === 0) {
             $conn->query("ALTER TABLE counselling_notes ADD COLUMN refer_to_department VARCHAR(100) NULL AFTER note_text");
         }
-        $stmt_cn = $conn->prepare("SELECT id, registration_id, staff_id, note_date, note_text, refer_to_department, form_data, created_at FROM counselling_notes WHERE registration_id = ? ORDER BY note_date DESC, created_at DESC");
+        $has_form_data_col = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'form_data'");
+        $has_form_data = $has_form_data_col && $has_form_data_col->num_rows > 0;
+        $select_cols = "id, registration_id, staff_id, note_date, note_text, refer_to_department, created_at";
+        if ($has_form_data) {
+            $select_cols .= ", form_data";
+        }
+        $stmt_cn = $conn->prepare("SELECT $select_cols FROM counselling_notes WHERE registration_id = ? ORDER BY note_date DESC, created_at DESC");
         $stmt_cn->bind_param("i", $profile_id);
         $stmt_cn->execute();
         $res_cn = $stmt_cn->get_result();
-        while ($row = $res_cn->fetch_assoc())
+        while ($row = $res_cn->fetch_assoc()) {
+            if ($has_form_data && !empty($row['form_data']) && is_string($row['form_data'])) {
+                $decoded = json_decode($row['form_data'], true);
+                if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                    $row['form_data'] = $decoded;
+                }
+            }
             $counselling_notes_list[] = $row;
+        }
         $stmt_cn->close();
     }
 }
@@ -441,13 +455,101 @@ if ($is_super_admin && $profile_id > 0) {
                     </div>
                 <?php endif; ?>
 
-                <?php if (($cat == 'athlete' || $cat == 'special_athlete' || $cat == 'visitor') && isset($_SESSION['role']) && $_SESSION['role'] === 'Specialist'): ?>
+                <?php if (!$show_counselling_notes && ($cat == 'athlete' || $cat == 'special_athlete' || $cat == 'visitor') && isset($_SESSION['role']) && $_SESSION['role'] === 'Specialist'): ?>
                     <?php
                     $counselling_reg_id = $profile_id;
                     $counselling_mark_complete = true;
                     $counselling_submit_label = 'Save Assessment and Mark counselling as completed';
                     include __DIR__ . '/counselling_form_embed.inc.php';
                     ?>
+                <?php endif; ?>
+
+                <?php if ($show_counselling_notes): ?>
+                    <div class="mt-8 bg-white/90 backdrop-blur-2xl border border-slate-200 rounded-2xl shadow-lg p-6 overflow-hidden">
+                        <h2 class="text-lg font-bold border-b border-slate-200 pb-3 mb-4 flex items-center gap-2">
+                            <span class="text-emerald-400">🗒️</span> Counselling Notes
+                        </h2>
+                        <?php if (!empty($counselling_notes_list)): ?>
+                            <div class="space-y-4">
+                                <?php foreach ($counselling_notes_list as $cn): ?>
+                                    <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/60">
+                                        <div class="flex justify-between items-center text-xs text-slate-500 mb-2">
+                                            <span><?php echo !empty($cn['note_date']) ? date('M j, Y', strtotime($cn['note_date'])) : '—'; ?></span>
+                                            <span><?php echo htmlspecialchars($cn['created_at'] ?? ''); ?></span>
+                                        </div>
+                                        <?php if (!empty($cn['refer_to_department'])): ?>
+                                            <p class="text-cyan-600 text-sm font-semibold mb-2">Referred to: <?php echo htmlspecialchars($cn['refer_to_department']); ?></p>
+                                        <?php endif; ?>
+                                        <p class="text-slate-700 text-sm whitespace-pre-wrap"><?php echo htmlspecialchars($cn['note_text'] ?? '—'); ?></p>
+                                        <?php
+                                            $fd = $cn['form_data'] ?? null;
+                                            if (is_string($fd)) {
+                                                $tmp = json_decode($fd, true);
+                                                if (json_last_error() === JSON_ERROR_NONE && is_array($tmp)) {
+                                                    $fd = $tmp;
+                                                }
+                                            }
+                                        ?>
+                                        <?php if (is_array($fd)): ?>
+                                            <div class="mt-3 pt-3 border-t border-slate-200 space-y-2 text-sm">
+                                                <?php
+                                                    $pkg = trim((string)($fd['selected_package'] ?? ''));
+                                                    if ($pkg !== '') {
+                                                        $pkg_display = str_replace('_', ' ', $pkg);
+                                                        echo '<div class="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-800 font-semibold">Recommended package: ' . htmlspecialchars($pkg_display) . '</div>';
+                                                    }
+                                                    $labels = [
+                                                        'occupation' => 'Occupation',
+                                                        'other_occupation' => 'Other occupation',
+                                                        'department' => 'Target department',
+                                                        'physio_complaint' => 'Chief complaint',
+                                                        'problem_type' => 'Type of problem',
+                                                        'pain_area' => 'Pain area',
+                                                        'medical_history' => 'Medical history',
+                                                        'bio_assessment_category' => 'Biomechanics category',
+                                                        'snc_category' => 'S&C category',
+                                                        'snc_goals' => 'S&C goals',
+                                                        'integrated_goals' => 'Integrated goals',
+                                                        'referred_to' => 'Referred to department',
+                                                        'counsellor_remarks' => 'Counsellor remarks',
+                                                        'vip_referred_by' => 'VIP referred by'
+                                                    ];
+                                                    foreach ($labels as $k => $label) {
+                                                        if (!array_key_exists($k, $fd)) {
+                                                            continue;
+                                                        }
+                                                        $v = $fd[$k];
+                                                        if (is_array($v)) {
+                                                            $v = implode(', ', $v);
+                                                        }
+                                                        $v = trim((string)$v);
+                                                        if ($v === '' || $v === '0') {
+                                                            continue;
+                                                        }
+                                                        echo '<p><span class="text-slate-500">' . htmlspecialchars($label) . ':</span> <span class="text-slate-700 whitespace-pre-wrap">' . nl2br(htmlspecialchars($v)) . '</span></p>';
+                                                    }
+                                                    if (!empty($fd['bio_tests']) && is_array($fd['bio_tests'])) {
+                                                        echo '<p><span class="text-slate-500">Bio tests:</span> <span class="text-slate-700">' . htmlspecialchars(implode(', ', $fd['bio_tests'])) . '</span></p>';
+                                                    }
+                                                    if (!empty($fd['psych_params']) && is_array($fd['psych_params'])) {
+                                                        echo '<p><span class="text-slate-500">Psychology params:</span> <span class="text-slate-700">' . htmlspecialchars(implode(', ', $fd['psych_params'])) . '</span></p>';
+                                                    }
+                                                    if (!empty($fd['financial_consent']) && (string)$fd['financial_consent'] === '1') {
+                                                        echo '<p><span class="text-slate-500">Financial consent:</span> <span class="text-green-700 font-medium">Completed</span></p>';
+                                                    }
+                                                    if (!empty($fd['vip']) && (string)$fd['vip'] === '1') {
+                                                        echo '<p><span class="text-slate-500">VIP:</span> <span class="text-amber-700 font-medium">Yes</span></p>';
+                                                    }
+                                                ?>
+                                            </div>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php else: ?>
+                            <p class="text-slate-500 text-sm">No counselling notes recorded yet for this person.</p>
+                        <?php endif; ?>
+                    </div>
                 <?php endif; ?>
 
                 <?php if ($is_super_admin): ?>
