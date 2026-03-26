@@ -272,7 +272,7 @@ $it_nav_active = 'dynamic_ingestion';
                         </div>
                         <div>
                             <label class="block text-sm font-semibold text-slate-700 mb-1">Select File</label>
-                            <select id="explorer-file-select" onchange="loadProjectData()" disabled
+                            <select id="explorer-file-select" onchange="loadProjectData(); loadExplorerKPIs();" disabled
                                 class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50">
                                 <option value="">-- Choose Project First --</option>
                             </select>
@@ -945,10 +945,13 @@ $it_nav_active = 'dynamic_ingestion';
             const projectId = document.getElementById('explorer-project-select').value;
             const categorySelect = document.getElementById('explorer-category-select');
             const categoryId = categorySelect ? categorySelect.value : '';
+            const fileSelect = document.getElementById('explorer-file-select');
+            const fileId = fileSelect ? fileSelect.value : '';
             
             let url = `api_dynamic_handler.php?action=get_explorer_kpis`;
             if (projectId) url += `&projectId=${projectId}`;
             if (categoryId) url += `&categoryId=${categoryId}`;
+            if (fileId && fileId !== 'all') url += `&fileId=${fileId}`;
             
             fetch(url)
                 .then(r => r.json())

@@ -444,121 +444,79 @@ if ($action === 'get_project_results') {
 if ($action === 'get_explorer_kpis') {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     $categoryId = $_GET['categoryId'] ?? '';
+    $fileId = (int) ($_GET['fileId'] ?? 0);
 
-    if ($projectId > 0 && !empty($categoryId)) {
-        // Both Project and Category
-        $astmt = $conn->prepare("
-            SELECT COUNT(DISTINCT tr.AthleteID) as cnt 
-            FROM Test_Results tr 
-            JOIN Project_Parameters pp ON tr.ProjectID = pp.ProjectID
-            JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID
-            JOIN Projects p ON tr.ProjectID = p.ProjectID 
-            WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?) 
-            AND pd.Category = ?
-            AND tr.AthleteID IS NOT NULL AND tr.AthleteID != ''
-        ");
-        $astmt->bind_param("is", $projectId, $categoryId);
-        $astmt->execute();
-        $athletes = $astmt->get_result()->fetch_assoc()['cnt'] ?? 0;
-        $astmt->close();
+    // Dynamic WHERE and JOINS
+    $whereClauses = [];
+    $params = [];
+    $types = "";
 
-        $fstmt = $conn->prepare("
-            SELECT COUNT(DISTINCT pf.FileID) as cnt 
-            FROM Project_Files pf 
-            JOIN Project_Parameters pp ON pf.ProjectID = pp.ProjectID
-            JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID
-            JOIN Projects p ON pf.ProjectID = p.ProjectID 
-            WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?) 
-            AND pd.Category = ?
-        ");
-        $fstmt->bind_param("is", $projectId, $categoryId);
-        $fstmt->execute();
-        $files = $fstmt->get_result()->fetch_assoc()['cnt'] ?? 0;
-        $fstmt->close();
-
-        $rstmt = $conn->prepare("
-            SELECT COUNT(*) as cnt 
-            FROM Test_Results tr 
-            JOIN Project_Parameters pp ON tr.ProjectID = pp.ProjectID
-            JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID
-            JOIN Projects p ON tr.ProjectID = p.ProjectID 
-            WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?) 
-            AND pd.Category = ?
-            AND tr.AthleteID IS NOT NULL AND tr.AthleteID != ''
-        ");
-        $rstmt->bind_param("is", $projectId, $categoryId);
-        $rstmt->execute();
-        $rows = $rstmt->get_result()->fetch_assoc()['cnt'] ?? 0;
-        $rstmt->close();
-
-    } elseif ($projectId > 0) {
-        $astmt = $conn->prepare("SELECT COUNT(DISTINCT tr.AthleteID) as cnt FROM Test_Results tr JOIN Projects p ON tr.ProjectID = p.ProjectID WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?) AND tr.AthleteID IS NOT NULL AND tr.AthleteID != ''");
-        $astmt->bind_param("i", $projectId);
-        $astmt->execute();
-        $athletes = $astmt->get_result()->fetch_assoc()['cnt'] ?? 0;
-        $astmt->close();
-
-        $fstmt = $conn->prepare("SELECT COUNT(DISTINCT pf.FileID) as cnt FROM Project_Files pf JOIN Projects p ON pf.ProjectID = p.ProjectID WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?)");
-        $fstmt->bind_param("i", $projectId);
-        $fstmt->execute();
-        $files = $fstmt->get_result()->fetch_assoc()['cnt'] ?? 0;
-        $fstmt->close();
-
-        $rstmt = $conn->prepare("SELECT COUNT(*) as cnt FROM Test_Results tr JOIN Projects p ON tr.ProjectID = p.ProjectID WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?)");
-        $rstmt->bind_param("i", $projectId);
-        $rstmt->execute();
-        $rows = $rstmt->get_result()->fetch_assoc()['cnt'] ?? 0;
-        $rstmt->close();
-    } elseif (!empty($categoryId)) {
-        // Only Category Selected (Global Filter)
-        $astmt = $conn->prepare("
-            SELECT COUNT(DISTINCT tr.AthleteID) as cnt 
-            FROM Test_Results tr 
-            JOIN Project_Parameters pp ON tr.ProjectID = pp.ProjectID
-            JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID
-            WHERE pd.Category = ?
-            AND tr.AthleteID IS NOT NULL AND tr.AthleteID != ''
-        ");
-        $astmt->bind_param("s", $categoryId);
-        $astmt->execute();
-        $athletes = $astmt->get_result()->fetch_assoc()['cnt'] ?? 0;
-        $astmt->close();
-
-        $fstmt = $conn->prepare("
-            SELECT COUNT(DISTINCT pf.FileID) as cnt 
-            FROM Project_Files pf 
-            JOIN Project_Parameters pp ON pf.ProjectID = pp.ProjectID
-            JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID
-            WHERE pd.Category = ?
-        ");
-        $fstmt->bind_param("s", $categoryId);
-        $fstmt->execute();
-        $files = $fstmt->get_result()->fetch_assoc()['cnt'] ?? 0;
-        $fstmt->close();
-
-        $rstmt = $conn->prepare("
-            SELECT COUNT(*) as cnt 
-            FROM Test_Results tr 
-            JOIN Project_Parameters pp ON tr.ProjectID = pp.ProjectID
-            JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID
-            WHERE pd.Category = ?
-            AND tr.AthleteID IS NOT NULL AND tr.AthleteID != ''
-        ");
-        $rstmt->bind_param("s", $categoryId);
-        $rstmt->execute();
-        $rows = $rstmt->get_result()->fetch_assoc()['cnt'] ?? 0;
-        $rstmt->close();
-    } else {
-        // Global count completely empty filters
-        $resA = $conn->query("SELECT COUNT(DISTINCT AthleteID) as cnt FROM Test_Results WHERE AthleteID IS NOT NULL AND AthleteID != ''");
-        $athletes = $resA->fetch_assoc()['cnt'] ?? 0;
-
-        $resF = $conn->query("SELECT COUNT(*) as cnt FROM Project_Files");
-        $files = $resF->fetch_assoc()['cnt'] ?? 0;
-
-        $resR = $conn->query("SELECT COUNT(*) as cnt FROM Test_Results");
-        $rows = $resR->fetch_assoc()['cnt'] ?? 0;
+    // Base filters
+    if ($projectId > 0) {
+        $whereClauses[] = "p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?)";
+        $params[] = $projectId;
+        $types .= "i";
     }
+    if (!empty($categoryId)) {
+        $whereClauses[] = "pd.Category = ?";
+        $params[] = $categoryId;
+        $types .= "s";
+    }
+    if ($fileId > 0) {
+        $whereClauses[] = "pf.FileID = ?";
+        $params[] = $fileId;
+        $types .= "i";
+    }
+
+    $whereSql = !empty($whereClauses) ? "WHERE " . implode(" AND ", $whereClauses) : "";
+    
+    // 1. Athletes Count (Ensure AthleteID is not null or empty)
+    $athleteWhere = !empty($whereSql) ? "$whereSql AND tr.AthleteID IS NOT NULL AND tr.AthleteID != ''" : "WHERE tr.AthleteID IS NOT NULL AND tr.AthleteID != ''";
+    $aSql = "
+        SELECT COUNT(DISTINCT tr.AthleteID) as cnt 
+        FROM Test_Results tr 
+        JOIN Projects p ON tr.ProjectID = p.ProjectID
+        LEFT JOIN Project_Files pf ON tr.FileID = pf.FileID
+    ";
+    if (!empty($categoryId)) {
+        $aSql .= " JOIN Project_Parameters pp ON tr.ProjectID = pp.ProjectID JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID ";
+    }
+    $astmt = $conn->prepare("$aSql $athleteWhere");
+    if (!empty($params)) $astmt->bind_param($types, ...$params);
+    $astmt->execute();
+    $athletes = $astmt->get_result()->fetch_assoc()['cnt'] ?? 0;
+    $astmt->close();
+
+    // 2. Files/Sessions Count
+    $fSql = "
+        SELECT COUNT(DISTINCT pf.FileID) as cnt 
+        FROM Project_Files pf 
+        JOIN Projects p ON pf.ProjectID = p.ProjectID
+    ";
+    if (!empty($categoryId)) {
+        $fSql .= " JOIN Project_Parameters pp ON pf.ProjectID = pp.ProjectID JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID ";
+    }
+    $fstmt = $conn->prepare("$fSql $whereSql");
+    if (!empty($params)) $fstmt->bind_param($types, ...$params);
+    $fstmt->execute();
+    $files = $fstmt->get_result()->fetch_assoc()['cnt'] ?? 0;
+    $fstmt->close();
+
+    // 3. Rows/Data Points Count
+    $rSql = "
+        SELECT COUNT(*) as cnt 
+        FROM Test_Results tr 
+        JOIN Projects p ON tr.ProjectID = p.ProjectID
+        LEFT JOIN Project_Files pf ON tr.FileID = pf.FileID
+    ";
+    if (!empty($categoryId)) {
+        $rSql .= " JOIN Project_Parameters pp ON tr.ProjectID = pp.ProjectID JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID ";
+    }
+    $rstmt = $conn->prepare("$rSql $whereSql");
+    if (!empty($params)) $rstmt->bind_param($types, ...$params);
+    $rstmt->execute();
+    $rows = $rstmt->get_result()->fetch_assoc()['cnt'] ?? 0;
+    $rstmt->close();
 
     echo json_encode(['ok' => true, 'athletes' => $athletes, 'files' => $files, 'rows' => $rows]);
     exit;
