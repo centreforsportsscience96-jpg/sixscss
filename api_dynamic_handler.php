@@ -200,7 +200,8 @@ if ($action === 'upload_csv') {
         
         // Detect if athleteid is a raw CSV column (fallback resolution key)
         $athleteIdColKey = null;
-        foreach (['athleteid', 'athlete id', 'athlete_id', 'ATHLETEID', 'AthleteID'] as $candidate) {
+        $idVariants = ['athleteid', 'athlete id', 'athlete_id', 'athleteid_ref', 'athlete_ref', 'id', 'athlete_no', 'athlete no'];
+        foreach ($idVariants as $candidate) {
             if (isset($headerIndices[strtolower($candidate)])) {
                 $athleteIdColKey = strtolower($candidate);
                 break;
@@ -208,7 +209,16 @@ if ($action === 'upload_csv') {
         }
 
         // 3. Process Rows
+        $successCount = 0;
+        $skippedCount = 0;
+        
         while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
+            // Check if the entire row is empty
+            if (empty(array_filter($data, function($val) { return trim($val) !== ''; }))) {
+                $skippedCount++;
+                continue;
+            }
+
             $athleteName = isset($headerIndices['athlete name']) ? trim($data[$headerIndices['athlete name']]) : '';
             $athleteEmail = isset($headerIndices['athlete email']) ? trim($data[$headerIndices['athlete email']]) : null;
             
@@ -218,9 +228,11 @@ if ($action === 'upload_csv') {
                 $rawAthleteId = trim($data[$headerIndices[$athleteIdColKey]]);
             }
 
-            // Skip completely empty rows
-            if (empty($athleteName) && empty($rawAthleteId))
+            // Skip row if it has no name and no raw ID to resolve identity
+            if (empty($athleteName) && empty($rawAthleteId)) {
+                $skippedCount++;
                 continue;
+            }
 
             // --- Athlete & Reference Resolution ---
             $sysAthleteUID = null;
@@ -262,6 +274,16 @@ if ($action === 'upload_csv') {
             }
             // --- End Athlete & Reference Resolution ---
 
+            // FINAL VALIDATION: Ensure we have an AthleteID (Must not be NULL for DB constraint)
+            // If both sysAthleteUID (master) and rawAthleteId are missing, we cannot insert.
+            if ($sysAthleteUID === null) {
+                // If it's still null, it means no athlete name was resolved.
+                // If we have a systemAthleteRef but NO sysAthleteUID, we might still fail if AthleteID is NOT NULL.
+                // We MUST skip to avoid SQL constraint error "Column 'AthleteID' cannot be null".
+                $skippedCount++;
+                continue;
+            }
+
             // Build Metrics JSON
             $metrics = [];
             foreach ($parameterMap as $pName => $pId) {
@@ -276,10 +298,15 @@ if ($action === 'upload_csv') {
             $rstmt->bind_param("iisiis", $projectId, $sysAthleteUID, $metricsJson, $fileId, $sysAthleteUID, $systemAthleteRef);
             $rstmt->execute();
             $rstmt->close();
+            $successCount++;
         }
 
         fclose($handle);
-        echo json_encode(['ok' => true, 'message' => 'CSV imported and project created successfully', 'projectId' => $projectId]);
+        $message = "CSV imported successfully. $successCount rows added.";
+        if ($skippedCount > 0) {
+            $message .= " Skipped $skippedCount rows due to missing IDs or empty data.";
+        }
+        echo json_encode(['ok' => true, 'message' => $message, 'projectId' => $projectId]);
       } catch (Exception $e) {
         fclose($handle);
         echo json_encode(['ok' => false, 'message' => 'Upload failed: ' . $e->getMessage()]);
