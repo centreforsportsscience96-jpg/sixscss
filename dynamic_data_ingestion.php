@@ -255,7 +255,7 @@ $it_nav_active = 'dynamic_ingestion';
                     <div class="mb-8 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
                         <div>
                             <label class="block text-sm font-semibold text-slate-700 mb-1">Select Project</label>
-                            <select id="explorer-project-select" onchange="loadExplorerFiles();"
+                            <select id="explorer-project-select" onchange="loadExplorerFiles(); loadExplorerKPIs();"
                                 class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
                                 <option value="">-- Choose a Project --</option>
                             </select>
@@ -278,6 +278,31 @@ $it_nav_active = 'dynamic_ingestion';
                         </div>
                     </div>
                     
+                    <!-- KPI Dashboard -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+                        <div class="bg-blue-50/50 border border-blue-100 rounded-xl p-5 flex items-center justify-between shadow-sm">
+                            <div>
+                                <p class="text-xs font-bold text-blue-600 uppercase tracking-wider mb-1">Total Athletes</p>
+                                <p id="kpi-athletes" class="text-3xl font-black text-slate-800">0</p>
+                            </div>
+                            <div class="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 text-xl">🏃</div>
+                        </div>
+                        <div class="bg-purple-50/50 border border-purple-100 rounded-xl p-5 flex items-center justify-between shadow-sm">
+                            <div>
+                                <p class="text-xs font-bold text-purple-600 uppercase tracking-wider mb-1">Total Sessions</p>
+                                <p id="kpi-files" class="text-3xl font-black text-slate-800">0</p>
+                            </div>
+                            <div class="w-12 h-12 rounded-full bg-purple-100 flex items-center justify-center text-purple-600 text-xl">📁</div>
+                        </div>
+                        <div class="bg-emerald-50/50 border border-emerald-100 rounded-xl p-5 flex items-center justify-between shadow-sm">
+                            <div>
+                                <p class="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-1">Total Data Points</p>
+                                <p id="kpi-rows" class="text-3xl font-black text-slate-800">0</p>
+                            </div>
+                            <div class="w-12 h-12 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 text-xl">📊</div>
+                        </div>
+                    </div>
+
                     <div class="mb-4 flex justify-end">
                         <button onclick="clearExplorer()" class="text-xs font-bold text-red-500 bg-red-50 px-3 py-1.5 rounded-lg hover:bg-red-100 transition-colors flex items-center gap-1 border border-red-200 shadow-sm">
                             <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M6 18L18 6M6 6l12 12"></path></svg>
@@ -310,29 +335,51 @@ $it_nav_active = 'dynamic_ingestion';
                     <p class="text-slate-500 text-sm mb-6">Select a project to clear its imported data or delete it
                         entirely.</p>
 
-                    <div class="mb-8">
-                        <label class="block text-sm font-semibold text-slate-700 mb-1">Select Project</label>
-                        <select id="manage-project-select"
-                            class="w-full md:w-1/2 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
-                            <option value="">-- Choose a Project --</option>
-                        </select>
+                    <div class="mb-8 grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Select Project</label>
+                            <select id="manage-project-select" onchange="loadManageFiles()"
+                                class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                <option value="">-- Choose a Project --</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Select File / Session</label>
+                            <select id="manage-file-select" onchange="toggleFileDeleteBtn()" disabled
+                                class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50">
+                                <option value="">-- Choose Project First --</option>
+                            </select>
+                        </div>
                     </div>
 
                     <div class="flex flex-col md:flex-row gap-4 border-t border-slate-100 pt-8">
-                        <div class="flex-1 bg-amber-50 rounded-xl p-6 border border-amber-200">
-                            <h3 class="font-bold text-amber-800 mb-2">Clear Project Data</h3>
-                            <p class="text-sm text-amber-700 mb-4">Deletes all imported test results and metrics for
-                                this project. Athletes and the project itself will remain.</p>
+                        <div class="flex-1 bg-blue-50 rounded-xl p-6 border border-blue-200 flex flex-col justify-between">
+                            <div>
+                                <h3 class="font-bold text-blue-800 mb-2">Delete Selected File</h3>
+                                <p class="text-sm text-blue-700 mb-4">Deletes all test results associated ONLY with the selected file. Other data remains intact.</p>
+                            </div>
+                            <button onclick="deleteProjectFile()" id="btn-delete-file" disabled
+                                class="w-full mt-auto py-3 bg-white text-blue-600 border border-blue-300 hover:bg-blue-100 font-bold rounded-xl shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed">Delete
+                                File Data</button>
+                        </div>
+                        <div class="flex-1 bg-amber-50 rounded-xl p-6 border border-amber-200 flex flex-col justify-between">
+                            <div>
+                                <h3 class="font-bold text-amber-800 mb-2">Clear Project Data</h3>
+                                <p class="text-sm text-amber-700 mb-4">Deletes all imported test results and metrics for
+                                    this project. Athletes and the project itself will remain.</p>
+                            </div>
                             <button onclick="clearProjectData()"
-                                class="w-full py-3 bg-white text-amber-600 border border-amber-300 hover:bg-amber-100 font-bold rounded-xl shadow-sm transition-all shadow-lg">Clear
+                                class="w-full mt-auto py-3 bg-white text-amber-600 border border-amber-300 hover:bg-amber-100 font-bold rounded-xl shadow-sm transition-all shadow-lg">Clear
                                 All Data</button>
                         </div>
-                        <div class="flex-1 bg-red-50 rounded-xl p-6 border border-red-200">
-                            <h3 class="font-bold text-red-800 mb-2">Delete Entire Project</h3>
-                            <p class="text-sm text-red-700 mb-4">Action cannot be undone. Completely removes the
-                                project, all its linked parameters, and all test results.</p>
+                        <div class="flex-1 bg-red-50 rounded-xl p-6 border border-red-200 flex flex-col justify-between">
+                            <div>
+                                <h3 class="font-bold text-red-800 mb-2">Delete Entire Project</h3>
+                                <p class="text-sm text-red-700 mb-4">Action cannot be undone. Completely removes the
+                                    project, all its linked parameters, and all test results.</p>
+                            </div>
                             <button onclick="deleteProject()"
-                                class="w-full py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl shadow-lg transition-all">Delete
+                                class="w-full mt-auto py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl shadow-lg transition-all">Delete
                                 Project</button>
                         </div>
                     </div>
@@ -363,6 +410,7 @@ $it_nav_active = 'dynamic_ingestion';
             }
             if (tab === 'explorer') {
                 loadExplorerProjects();
+                loadExplorerKPIs();
             }
             if (tab === 'manage') {
                 loadManageProjects();
@@ -796,6 +844,24 @@ $it_nav_active = 'dynamic_ingestion';
             document.getElementById('explorer-search').value = '';
             document.getElementById('explorer-table-container').classList.add('hidden');
             document.getElementById('explorer-empty').classList.add('hidden');
+            loadExplorerKPIs(); // Reload global stats
+        }
+
+        // Load Explorer KPIs
+        function loadExplorerKPIs() {
+            const projectId = document.getElementById('explorer-project-select').value;
+            const url = projectId ? `api_dynamic_handler.php?action=get_explorer_kpis&projectId=${projectId}` : `api_dynamic_handler.php?action=get_explorer_kpis`;
+            
+            fetch(url)
+                .then(r => r.json())
+                .then(data => {
+                    if (data.ok) {
+                        document.getElementById('kpi-athletes').textContent = data.athletes || 0;
+                        document.getElementById('kpi-files').textContent = data.files || 0;
+                        document.getElementById('kpi-rows').textContent = data.rows || 0;
+                    }
+                })
+                .catch(err => console.error('Error loading KPIs:', err));
         }
 
         // Load Project Data for Explorer
@@ -988,6 +1054,73 @@ $it_nav_active = 'dynamic_ingestion';
                         });
                     }
                 });
+        }
+
+        // Load Files for Manage Tab
+        function loadManageFiles() {
+            const projectId = document.getElementById('manage-project-select').value;
+            const sel = document.getElementById('manage-file-select');
+            
+            document.getElementById('btn-delete-file').disabled = true;
+            
+            if (!projectId) {
+                sel.disabled = true;
+                sel.innerHTML = '<option value="">-- Choose Project First --</option>';
+                return;
+            }
+            
+            sel.disabled = false;
+            sel.innerHTML = '<option value="">-- Select File (Optional) --</option>';
+            
+            fetch(`api_dynamic_handler.php?action=get_project_files&projectId=${projectId}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (data.ok) {
+                        data.files.forEach(f => {
+                            const opt = document.createElement('option');
+                            opt.value = f.FileID;
+                            opt.textContent = f.FileName;
+                            sel.appendChild(opt);
+                        });
+                    }
+                });
+        }
+
+        function toggleFileDeleteBtn() {
+            const fileId = document.getElementById('manage-file-select').value;
+            document.getElementById('btn-delete-file').disabled = !fileId;
+        }
+
+        function deleteProjectFile() {
+            const projectId = document.getElementById('manage-project-select').value;
+            const fileSelect = document.getElementById('manage-file-select');
+            const fileId = fileSelect.value;
+            const fileName = fileSelect.options[fileSelect.selectedIndex].text;
+
+            if (!projectId || !fileId) {
+                alert('Please select a project and a file.');
+                return;
+            }
+
+            if (confirm(`Are you sure you want to delete the data for [${fileName}]? This will not affect other files in the project.`)) {
+                const fd = new FormData();
+                fd.append('action', 'delete_project_file');
+                fd.append('projectId', projectId);
+                fd.append('fileId', fileId);
+
+                fetch('api_dynamic_handler.php', { method: 'POST', body: fd })
+                    .then(r => r.json())
+                    .then(data => {
+                        if (data.ok) {
+                            alert(data.message);
+                            loadManageFiles();
+                            fileSelect.value = '';
+                            toggleFileDeleteBtn();
+                        } else {
+                            alert(data.message);
+                        }
+                    });
+            }
         }
 
         // Clear Project Data

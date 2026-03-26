@@ -407,6 +407,42 @@ if ($action === 'get_project_results') {
     exit;
 }
 
+if ($action === 'get_explorer_kpis') {
+    $projectId = (int) ($_GET['projectId'] ?? 0);
+
+    if ($projectId > 0) {
+        $astmt = $conn->prepare("SELECT COUNT(DISTINCT tr.AthleteID) as cnt FROM Test_Results tr JOIN Projects p ON tr.ProjectID = p.ProjectID WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?)");
+        $astmt->bind_param("i", $projectId);
+        $astmt->execute();
+        $athletes = $astmt->get_result()->fetch_assoc()['cnt'] ?? 0;
+        $astmt->close();
+
+        $fstmt = $conn->prepare("SELECT COUNT(DISTINCT pf.FileID) as cnt FROM Project_Files pf JOIN Projects p ON pf.ProjectID = p.ProjectID WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?)");
+        $fstmt->bind_param("i", $projectId);
+        $fstmt->execute();
+        $files = $fstmt->get_result()->fetch_assoc()['cnt'] ?? 0;
+        $fstmt->close();
+
+        $rstmt = $conn->prepare("SELECT COUNT(*) as cnt FROM Test_Results tr JOIN Projects p ON tr.ProjectID = p.ProjectID WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?)");
+        $rstmt->bind_param("i", $projectId);
+        $rstmt->execute();
+        $rows = $rstmt->get_result()->fetch_assoc()['cnt'] ?? 0;
+        $rstmt->close();
+    } else {
+        $resA = $conn->query("SELECT COUNT(*) as cnt FROM Athletes");
+        $athletes = $resA->fetch_assoc()['cnt'] ?? 0;
+
+        $resF = $conn->query("SELECT COUNT(*) as cnt FROM Project_Files");
+        $files = $resF->fetch_assoc()['cnt'] ?? 0;
+
+        $resR = $conn->query("SELECT COUNT(*) as cnt FROM Test_Results");
+        $rows = $resR->fetch_assoc()['cnt'] ?? 0;
+    }
+
+    echo json_encode(['ok' => true, 'athletes' => $athletes, 'files' => $files, 'rows' => $rows]);
+    exit;
+}
+
 if ($action === 'get_project_files') {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     $stmt = $conn->prepare("
@@ -425,6 +461,32 @@ if ($action === 'get_project_files') {
     }
     $stmt->close();
     echo json_encode(['ok' => true, 'files' => $list]);
+    exit;
+}
+
+if ($action === 'delete_project_file') {
+    $projectId = (int) ($_POST['projectId'] ?? 0);
+    $fileId = (int) ($_POST['fileId'] ?? 0);
+
+    if ($projectId <= 0 || $fileId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Valid Project ID and File ID required']);
+        exit;
+    }
+
+    $stmt = $conn->prepare("DELETE FROM Test_Results WHERE FileID = ?");
+    $stmt->bind_param("i", $fileId);
+    
+    if ($stmt->execute()) {
+        $fstmt = $conn->prepare("DELETE FROM Project_Files WHERE FileID = ?");
+        $fstmt->bind_param("i", $fileId);
+        $fstmt->execute();
+        $fstmt->close();
+        
+        echo json_encode(['ok' => true, 'message' => 'Test data for the selected file has been deleted.']);
+    } else {
+        echo json_encode(['ok' => false, 'message' => 'Failed to delete file data.']);
+    }
+    $stmt->close();
     exit;
 }
 
