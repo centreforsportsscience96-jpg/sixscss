@@ -467,7 +467,17 @@ $it_nav_active = 'dynamic_ingestion';
 
         // Load Parameters for Setup
         function loadParameters() {
+            const list = document.getElementById('parameters-list');
             const catSelect = document.getElementById('setup-category-select');
+            
+            // Show loading state
+            list.innerHTML = `
+                <div class="flex flex-col items-center justify-center py-12 gap-3">
+                    <div class="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+                    <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">Filtering Dictionary...</p>
+                </div>
+            `;
+
             let query = 'api_dynamic_handler.php?action=get_all_parameters';
             if (catSelect && catSelect.value) {
                 query += '&category=' + encodeURIComponent(catSelect.value);
@@ -476,21 +486,46 @@ $it_nav_active = 'dynamic_ingestion';
             fetch(query)
                 .then(r => r.json())
                 .then(data => {
-                    const list = document.getElementById('parameters-list');
                     list.innerHTML = '';
                     if (data.ok && data.parameters.length > 0) {
                         data.parameters.forEach(p => {
                             const div = document.createElement('label');
-                            div.className = 'flex items-center gap-3 p-3 bg-white rounded-xl border border-slate-100 hover:border-blue-400 cursor-pointer transition-all';
+                            div.className = 'group flex items-center justify-between p-4 bg-white rounded-2xl border border-slate-100 hover:border-blue-500 hover:shadow-md hover:shadow-blue-500/5 cursor-pointer transition-all duration-300';
+                            
+                            // Color coding categories
+                            let catColor = 'bg-slate-100 text-slate-500';
+                            if (p.Category === 'Physical') catColor = 'bg-emerald-100 text-emerald-600';
+                            if (p.Category === 'Cognitive') catColor = 'bg-purple-100 text-purple-600';
+                            if (p.Category === 'Nutritional') catColor = 'bg-amber-100 text-amber-600';
+
                             div.innerHTML = `
-                            <input type="checkbox" name="param_check" value="${p.ParameterID}" class="w-4 h-4 rounded text-blue-600">
-                            <span class="text-sm font-semibold">${p.ParameterName}</span>
-                        `;
+                                <div class="flex items-center gap-4">
+                                    <div class="relative flex items-center justify-center">
+                                        <input type="checkbox" name="param_check" value="${p.ParameterID}" class="w-5 h-5 rounded-lg border-2 border-slate-200 text-blue-600 focus:ring-blue-500 transition-all cursor-pointer">
+                                    </div>
+                                    <div>
+                                        <p class="text-sm font-bold text-slate-800 group-hover:text-blue-600 transition-colors">${p.ParameterName}</p>
+                                        <p class="text-[10px] font-black uppercase tracking-widest text-slate-400 mt-0.5">${p.Category || 'Physical'}</p>
+                                    </div>
+                                </div>
+                                <div class="opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <span class="px-2 py-0.5 rounded-[4px] text-[9px] font-black uppercase tracking-widest ${catColor}">Select</span>
+                                </div>
+                            `;
                             list.appendChild(div);
                         });
                     } else {
-                        list.innerHTML = '<p class="text-slate-400 text-center py-4">No parameters found.</p>';
+                        list.innerHTML = `
+                            <div class="text-center py-20 bg-slate-50/50 rounded-2xl border-2 border-dashed border-slate-100">
+                                <p class="text-slate-400 font-bold text-sm">No metrics found for this category.</p>
+                                <p class="text-slate-300 text-xs mt-1 lowercase">Try uploading a CSV to auto-discover more.</p>
+                            </div>
+                        `;
                     }
+                })
+                .catch(err => {
+                    console.error('Fetch error:', err);
+                    list.innerHTML = '<p class="text-red-500 text-center py-4 font-bold">Failed to load dictionary.</p>';
                 });
         }
 

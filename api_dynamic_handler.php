@@ -119,12 +119,19 @@ if ($action === 'upload_csv') {
             }
 
             // Check if parameter exists
-            $stmt = $conn->prepare("SELECT ParameterID FROM Parameters_Dictionary WHERE ParameterName = ?");
+            $stmt = $conn->prepare("SELECT ParameterID, Category FROM Parameters_Dictionary WHERE ParameterName = ?");
             $stmt->bind_param("s", $header);
             $stmt->execute();
             $res = $stmt->get_result();
             if ($row = $res->fetch_assoc()) {
                 $paramId = $row['ParameterID'];
+                // Update category if it differs
+                if ($row['Category'] !== $categoryUpload) {
+                    $ustmt = $conn->prepare("UPDATE Parameters_Dictionary SET Category = ? WHERE ParameterID = ?");
+                    $ustmt->bind_param("si", $categoryUpload, $paramId);
+                    $ustmt->execute();
+                    $ustmt->close();
+                }
             } else {
                 // Learn new parameter
                 $istmt = $conn->prepare("INSERT INTO Parameters_Dictionary (ParameterName, Category) VALUES (?, ?)");
