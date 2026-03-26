@@ -54,7 +54,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['internship_cert_sett
         'coordinator_name' => trim((string)($_POST['cert_general_coordinator'] ?? '')),
         'director_name' => trim((string)($_POST['cert_general_director'] ?? '')),
     ];
-    if (internship_cert_save_global_settings($conn, $opts, $general)) {
+    $texts = [
+        'institution_title' => trim((string)($_POST['cert_text_institution_title'] ?? '')),
+        'association_line' => trim((string)($_POST['cert_text_association_line'] ?? '')),
+        'address_line' => trim((string)($_POST['cert_text_address_line'] ?? '')),
+        'certificate_title' => trim((string)($_POST['cert_text_certificate_title'] ?? '')),
+        'certificate_subtitle' => trim((string)($_POST['cert_text_certificate_subtitle'] ?? '')),
+        'certify_line' => trim((string)($_POST['cert_text_certify_line'] ?? '')),
+        'completion_line' => trim((string)($_POST['cert_text_completion_line'] ?? '')),
+        'held_from_prefix' => trim((string)($_POST['cert_text_held_from_prefix'] ?? '')),
+        'held_to_connector' => trim((string)($_POST['cert_text_held_to_connector'] ?? '')),
+        'milestone_heading' => trim((string)($_POST['cert_text_milestone_heading'] ?? '')),
+        'milestone_status_heading' => trim((string)($_POST['cert_text_milestone_status_heading'] ?? '')),
+        'milestone_pre_label' => trim((string)($_POST['cert_text_milestone_pre_label'] ?? '')),
+        'milestone_w1_label' => trim((string)($_POST['cert_text_milestone_w1_label'] ?? '')),
+        'milestone_w2_label' => trim((string)($_POST['cert_text_milestone_w2_label'] ?? '')),
+        'milestone_w3_label' => trim((string)($_POST['cert_text_milestone_w3_label'] ?? '')),
+        'milestone_w4_label' => trim((string)($_POST['cert_text_milestone_w4_label'] ?? '')),
+        'milestone_final_label' => trim((string)($_POST['cert_text_milestone_final_label'] ?? '')),
+        'coordinator_designation' => trim((string)($_POST['cert_text_coordinator_designation'] ?? '')),
+        'director_designation' => trim((string)($_POST['cert_text_director_designation'] ?? '')),
+        'seal_text' => trim((string)($_POST['cert_text_seal_text'] ?? '')),
+        'issued_on_prefix' => trim((string)($_POST['cert_text_issued_on_prefix'] ?? '')),
+        'watermark_text' => trim((string)($_POST['cert_text_watermark_text'] ?? '')),
+    ];
+    if (internship_cert_save_global_settings($conn, $opts, $general, $texts)) {
         $batch_redir = resolveInternCohortBatch(isset($_GET['batch']) ? (string)$_GET['batch'] : null, getActiveBatchMonth());
         header('Location: internship_coordinator.php?view=certificate&batch=' . rawurlencode($batch_redir) . '&cert_saved=1');
         exit;
@@ -285,6 +309,7 @@ $cohort_has_only_completed = ($cohort_total_count > 0 && empty($interns));
 require_once __DIR__ . '/includes/internship_certificate_settings.php';
 $cert_program_options = internship_cert_get_program_options($conn);
 $cert_general_defaults = internship_cert_get_general_defaults($conn);
+$cert_text_defaults = internship_cert_get_text_defaults($conn);
 $cert_options_textarea = implode("\n", $cert_program_options);
 
 $conn->close();
@@ -334,9 +359,6 @@ $conn->close();
         </div>
         <nav class="p-4 space-y-2 flex-1 overflow-y-auto w-full">
             <a href="internship_coordinator.php?<?php echo htmlspecialchars(http_build_query(['batch' => $selected_batch]), ENT_QUOTES, 'UTF-8'); ?>" class="block px-4 py-3 rounded-lg text-sm transition <?php echo $coord_view === 'interns' ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm' : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50'; ?>">🎓 Internship Coordinator</a>
-            <a href="internship_coordinator.php?<?php echo htmlspecialchars(http_build_query(['view' => 'mentor', 'batch' => $selected_batch]), ENT_QUOTES, 'UTF-8'); ?>" class="block px-4 py-3 rounded-lg text-sm transition <?php echo $coord_view === 'mentor' ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm' : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50'; ?>">👥 Mentor Management</a>
-            <a href="internship_coordinator.php?<?php echo htmlspecialchars(http_build_query(['view' => 'certificate', 'batch' => $selected_batch]), ENT_QUOTES, 'UTF-8'); ?>" class="block px-4 py-3 rounded-lg text-sm transition <?php echo $coord_view === 'certificate' ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm' : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50'; ?>">📄 Certificate</a>
-            <a href="internship_coordinator.php?view=past" class="block px-4 py-3 rounded-lg text-sm transition <?php echo $coord_view === 'past' ? 'bg-amber-50 text-amber-700 border border-amber-200 font-bold shadow-sm' : 'text-slate-600 hover:text-blue-600 hover:bg-blue-50'; ?>">📜 Past Interns</a>
             <a href="batch_link.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">🔗 Batch Link</a>
             <a href="internship_assessments.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">📝 Assessments</a>
             <a href="intern_feedback_responses.php" class="block px-4 py-3 text-slate-600 text-sm hover:text-blue-600 hover:bg-blue-50 font-medium rounded-lg transition">💬 Intern feedback</a>
@@ -397,6 +419,100 @@ $conn->close();
                             <div>
                                 <label for="cert_general_director" class="block text-sm font-bold text-slate-700 mb-2">Default director name</label>
                                 <input type="text" name="cert_general_director" id="cert_general_director" value="<?php echo htmlspecialchars($cert_general_defaults['director_name']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                            </div>
+                        </div>
+                        <div class="border-t border-slate-100 pt-6">
+                            <h3 class="text-sm font-bold text-slate-800 mb-3">Certificate text content</h3>
+                            <p class="text-xs text-slate-500 mb-4">These values are used in certificate preview and certificate email globally.</p>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div>
+                                    <label for="cert_text_institution_title" class="block text-sm font-bold text-slate-700 mb-2">Institution title</label>
+                                    <input type="text" name="cert_text_institution_title" id="cert_text_institution_title" value="<?php echo htmlspecialchars($cert_text_defaults['institution_title']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                </div>
+                                <div>
+                                    <label for="cert_text_watermark_text" class="block text-sm font-bold text-slate-700 mb-2">Watermark text</label>
+                                    <input type="text" name="cert_text_watermark_text" id="cert_text_watermark_text" value="<?php echo htmlspecialchars($cert_text_defaults['watermark_text']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                </div>
+                                <div class="md:col-span-2">
+                                    <label for="cert_text_association_line" class="block text-sm font-bold text-slate-700 mb-2">Association line</label>
+                                    <input type="text" name="cert_text_association_line" id="cert_text_association_line" value="<?php echo htmlspecialchars($cert_text_defaults['association_line']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                </div>
+                                <div class="md:col-span-2">
+                                    <label for="cert_text_address_line" class="block text-sm font-bold text-slate-700 mb-2">Address line</label>
+                                    <input type="text" name="cert_text_address_line" id="cert_text_address_line" value="<?php echo htmlspecialchars($cert_text_defaults['address_line']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                </div>
+                                <div>
+                                    <label for="cert_text_certificate_title" class="block text-sm font-bold text-slate-700 mb-2">Certificate title</label>
+                                    <input type="text" name="cert_text_certificate_title" id="cert_text_certificate_title" value="<?php echo htmlspecialchars($cert_text_defaults['certificate_title']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                </div>
+                                <div>
+                                    <label for="cert_text_certificate_subtitle" class="block text-sm font-bold text-slate-700 mb-2">Certificate subtitle</label>
+                                    <input type="text" name="cert_text_certificate_subtitle" id="cert_text_certificate_subtitle" value="<?php echo htmlspecialchars($cert_text_defaults['certificate_subtitle']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                </div>
+                                <div>
+                                    <label for="cert_text_certify_line" class="block text-sm font-bold text-slate-700 mb-2">Certify line</label>
+                                    <input type="text" name="cert_text_certify_line" id="cert_text_certify_line" value="<?php echo htmlspecialchars($cert_text_defaults['certify_line']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                </div>
+                                <div>
+                                    <label for="cert_text_completion_line" class="block text-sm font-bold text-slate-700 mb-2">Completion line</label>
+                                    <input type="text" name="cert_text_completion_line" id="cert_text_completion_line" value="<?php echo htmlspecialchars($cert_text_defaults['completion_line']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                </div>
+                                <div>
+                                    <label for="cert_text_held_from_prefix" class="block text-sm font-bold text-slate-700 mb-2">Held-from prefix</label>
+                                    <input type="text" name="cert_text_held_from_prefix" id="cert_text_held_from_prefix" value="<?php echo htmlspecialchars($cert_text_defaults['held_from_prefix']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                </div>
+                                <div>
+                                    <label for="cert_text_held_to_connector" class="block text-sm font-bold text-slate-700 mb-2">Held-to connector</label>
+                                    <input type="text" name="cert_text_held_to_connector" id="cert_text_held_to_connector" value="<?php echo htmlspecialchars($cert_text_defaults['held_to_connector']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                </div>
+                                <div>
+                                    <label for="cert_text_milestone_heading" class="block text-sm font-bold text-slate-700 mb-2">Milestone heading</label>
+                                    <input type="text" name="cert_text_milestone_heading" id="cert_text_milestone_heading" value="<?php echo htmlspecialchars($cert_text_defaults['milestone_heading']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                </div>
+                                <div>
+                                    <label for="cert_text_milestone_status_heading" class="block text-sm font-bold text-slate-700 mb-2">Milestone status heading</label>
+                                    <input type="text" name="cert_text_milestone_status_heading" id="cert_text_milestone_status_heading" value="<?php echo htmlspecialchars($cert_text_defaults['milestone_status_heading']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                </div>
+                                <div>
+                                    <label for="cert_text_milestone_pre_label" class="block text-sm font-bold text-slate-700 mb-2">Pre-evaluation label</label>
+                                    <input type="text" name="cert_text_milestone_pre_label" id="cert_text_milestone_pre_label" value="<?php echo htmlspecialchars($cert_text_defaults['milestone_pre_label']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                </div>
+                                <div>
+                                    <label for="cert_text_milestone_w1_label" class="block text-sm font-bold text-slate-700 mb-2">Weekly-1 label</label>
+                                    <input type="text" name="cert_text_milestone_w1_label" id="cert_text_milestone_w1_label" value="<?php echo htmlspecialchars($cert_text_defaults['milestone_w1_label']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                </div>
+                                <div>
+                                    <label for="cert_text_milestone_w2_label" class="block text-sm font-bold text-slate-700 mb-2">Weekly-2 label</label>
+                                    <input type="text" name="cert_text_milestone_w2_label" id="cert_text_milestone_w2_label" value="<?php echo htmlspecialchars($cert_text_defaults['milestone_w2_label']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                </div>
+                                <div>
+                                    <label for="cert_text_milestone_w3_label" class="block text-sm font-bold text-slate-700 mb-2">Weekly-3 label</label>
+                                    <input type="text" name="cert_text_milestone_w3_label" id="cert_text_milestone_w3_label" value="<?php echo htmlspecialchars($cert_text_defaults['milestone_w3_label']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                </div>
+                                <div>
+                                    <label for="cert_text_milestone_w4_label" class="block text-sm font-bold text-slate-700 mb-2">Weekly-4 label</label>
+                                    <input type="text" name="cert_text_milestone_w4_label" id="cert_text_milestone_w4_label" value="<?php echo htmlspecialchars($cert_text_defaults['milestone_w4_label']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                </div>
+                                <div>
+                                    <label for="cert_text_milestone_final_label" class="block text-sm font-bold text-slate-700 mb-2">Final milestone label</label>
+                                    <input type="text" name="cert_text_milestone_final_label" id="cert_text_milestone_final_label" value="<?php echo htmlspecialchars($cert_text_defaults['milestone_final_label']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                </div>
+                                <div>
+                                    <label for="cert_text_coordinator_designation" class="block text-sm font-bold text-slate-700 mb-2">Coordinator designation</label>
+                                    <input type="text" name="cert_text_coordinator_designation" id="cert_text_coordinator_designation" value="<?php echo htmlspecialchars($cert_text_defaults['coordinator_designation']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                </div>
+                                <div>
+                                    <label for="cert_text_director_designation" class="block text-sm font-bold text-slate-700 mb-2">Director designation</label>
+                                    <input type="text" name="cert_text_director_designation" id="cert_text_director_designation" value="<?php echo htmlspecialchars($cert_text_defaults['director_designation']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                </div>
+                                <div>
+                                    <label for="cert_text_seal_text" class="block text-sm font-bold text-slate-700 mb-2">Seal text (use new line if needed)</label>
+                                    <textarea name="cert_text_seal_text" id="cert_text_seal_text" rows="2" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none"><?php echo htmlspecialchars($cert_text_defaults['seal_text']); ?></textarea>
+                                </div>
+                                <div>
+                                    <label for="cert_text_issued_on_prefix" class="block text-sm font-bold text-slate-700 mb-2">Issued-on prefix</label>
+                                    <input type="text" name="cert_text_issued_on_prefix" id="cert_text_issued_on_prefix" value="<?php echo htmlspecialchars($cert_text_defaults['issued_on_prefix']); ?>" class="w-full px-4 py-2.5 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/30 focus:border-amber-400 outline-none">
+                                </div>
                             </div>
                         </div>
                         <div class="flex flex-wrap gap-3 items-center">

@@ -31,16 +31,51 @@ function internship_cert_milestones_from_db(mysqli $conn, $reg_id) {
     $reg_id = (int)$reg_id;
     $pe = $conn->query("SELECT 1 FROM intern_pre_evaluation WHERE registration_id = " . $reg_id . " LIMIT 1");
     if ($pe && $pe->num_rows > 0) $m['m_pre'] = true;
-    $tbl = $conn->query("SHOW TABLES LIKE 'specialist_intern_assessments'");
-    if (!$tbl || $tbl->num_rows === 0) return $m;
-    $types = ['weekly_1' => 'm_w1', 'weekly_2' => 'm_w2', 'weekly_3' => 'm_w3', 'weekly_4' => 'm_w4', 'final' => 'm_final'];
-    foreach ($types as $atype => $key) {
-        $st = $conn->prepare("SELECT 1 FROM specialist_intern_assessments WHERE registration_id = ? AND assessment_type = ? AND completed_at IS NOT NULL LIMIT 1");
-        if ($st) {
-            $st->bind_param("is", $reg_id, $atype);
-            $st->execute();
-            if ($st->get_result()->num_rows > 0) $m[$key] = true;
-            $st->close();
+
+    // Weekly milestones can come from the dedicated weekly eval tables.
+    $weekly_tables = [
+        'm_w1' => 'specialist_sports_science_weekly_eval',
+        'm_w2' => 'specialist_sports_physio_weekly_eval',
+        'm_w3' => 'specialist_clinical_physio_weekly_eval',
+        'm_w4' => 'specialist_snc_weekly_eval',
+    ];
+    foreach ($weekly_tables as $key => $tbl_name) {
+        $tbl = $conn->query("SHOW TABLES LIKE '" . $conn->real_escape_string($tbl_name) . "'");
+        if ($tbl && $tbl->num_rows > 0) {
+            $st = $conn->prepare("SELECT 1 FROM `" . str_replace('`', '``', $tbl_name) . "` WHERE registration_id = ? LIMIT 1");
+            if ($st) {
+                $st->bind_param("i", $reg_id);
+                $st->execute();
+                if ($st->get_result()->num_rows > 0) $m[$key] = true;
+                $st->close();
+            }
+        }
+    }
+
+    // Specialist completion markers (legacy/current flow for weekly/final).
+    $tbl_assess = $conn->query("SHOW TABLES LIKE 'specialist_intern_assessments'");
+    if ($tbl_assess && $tbl_assess->num_rows > 0) {
+        $types = ['weekly_1' => 'm_w1', 'weekly_2' => 'm_w2', 'weekly_3' => 'm_w3', 'weekly_4' => 'm_w4', 'final' => 'm_final'];
+        foreach ($types as $atype => $key) {
+            $st = $conn->prepare("SELECT 1 FROM specialist_intern_assessments WHERE registration_id = ? AND assessment_type = ? AND completed_at IS NOT NULL LIMIT 1");
+            if ($st) {
+                $st->bind_param("is", $reg_id, $atype);
+                $st->execute();
+                if ($st->get_result()->num_rows > 0) $m[$key] = true;
+                $st->close();
+            }
+        }
+    }
+
+    // Final milestone can also come from intern final assessment submission.
+    $tbl_final = $conn->query("SHOW TABLES LIKE 'intern_final_assessment'");
+    if ($tbl_final && $tbl_final->num_rows > 0) {
+        $stf = $conn->prepare("SELECT 1 FROM intern_final_assessment WHERE registration_id = ? AND submitted_at IS NOT NULL LIMIT 1");
+        if ($stf) {
+            $stf->bind_param("i", $reg_id);
+            $stf->execute();
+            if ($stf->get_result()->num_rows > 0) $m['m_final'] = true;
+            $stf->close();
         }
     }
     return $m;
@@ -107,7 +142,8 @@ function internship_cert_merge(array $defaults, ?array $saved) {
         if (isset($saved[$k]) && $saved[$k] !== '') $defaults[$k] = $saved[$k];
     }
     foreach (['m_pre', 'm_w1', 'm_w2', 'm_w3', 'm_w4', 'm_final'] as $k) {
-        $defaults[$k] = !empty($saved[$k]);
+        // Keep manual checks, but never regress completed milestones from live DB state.
+        $defaults[$k] = !empty($saved[$k]) || !empty($defaults[$k]);
     }
     return $defaults;
 }

@@ -15,6 +15,28 @@ function internship_cert_render_preview_html(array $d) {
     $cn = htmlspecialchars($d['coordinator_name'] ?? '');
     $dn = htmlspecialchars($d['director_name'] ?? '');
     $pt = htmlspecialchars($d['program_title'] ?? 'Internship Program');
+    $institution_title = htmlspecialchars($d['institution_title'] ?? 'Sports Science Engine');
+    $association_line = htmlspecialchars($d['association_line'] ?? '(In Association with Department of Youth Empowerment and Sports, Govt. of Karnataka)');
+    $address_line = htmlspecialchars($d['address_line'] ?? 'Gate no. 8 & 10, Sree Kanteerava Stadium, Bangalore, 560027.');
+    $certificate_title = htmlspecialchars($d['certificate_title'] ?? 'CERTIFICATE');
+    $certificate_subtitle = htmlspecialchars($d['certificate_subtitle'] ?? 'OF COMPLETION');
+    $certify_line = htmlspecialchars($d['certify_line'] ?? 'This is to certify');
+    $completion_line = htmlspecialchars($d['completion_line'] ?? 'for the successful completion of the');
+    $held_from_prefix = htmlspecialchars($d['held_from_prefix'] ?? 'held from');
+    $held_to_connector = htmlspecialchars($d['held_to_connector'] ?? 'to');
+    $milestone_heading = htmlspecialchars($d['milestone_heading'] ?? 'Assessment Milestones');
+    $milestone_status_heading = htmlspecialchars($d['milestone_status_heading'] ?? 'Status');
+    $milestone_pre_label = htmlspecialchars($d['milestone_pre_label'] ?? 'Pre - Evaluation');
+    $milestone_w1_label = htmlspecialchars($d['milestone_w1_label'] ?? 'Weekly Assessment - 1');
+    $milestone_w2_label = htmlspecialchars($d['milestone_w2_label'] ?? 'Weekly Assessment - 2');
+    $milestone_w3_label = htmlspecialchars($d['milestone_w3_label'] ?? 'Weekly Assessment - 3');
+    $milestone_w4_label = htmlspecialchars($d['milestone_w4_label'] ?? 'Weekly Assessment - 4');
+    $milestone_final_label = htmlspecialchars($d['milestone_final_label'] ?? 'Final Assessment');
+    $coordinator_designation = htmlspecialchars($d['coordinator_designation'] ?? 'Internship Coordinator');
+    $director_designation = htmlspecialchars($d['director_designation'] ?? 'Director');
+    $seal_text = htmlspecialchars($d['seal_text'] ?? 'OFFICIAL SEAL');
+    $issued_on_prefix = htmlspecialchars($d['issued_on_prefix'] ?? 'Issued on');
+    $watermark_text = htmlspecialchars($d['watermark_text'] ?? 'ILITMYSPORT');
     ob_start();
     ?>
 <!DOCTYPE html>
@@ -54,41 +76,41 @@ function internship_cert_render_preview_html(array $d) {
         <div class="inner-border"></div>
         <div class="corner-decoration corner-tl"></div>
         <div class="corner-decoration corner-br"></div>
-        <div class="watermark">ILITMYSPORT</div>
+        <div class="watermark"><?php echo $watermark_text; ?></div>
         <div class="cert-container">
             <div class="relative z-20 w-full flex flex-col items-center">
                 <header class="w-full flex flex-col items-center mb-4">
                     <div class="institution-title-container">
-                        <span class="institution-title navy-text font-bold uppercase">Sports Science Engine</span>
+                        <span class="institution-title navy-text font-bold uppercase"><?php echo $institution_title; ?></span>
                     </div>
-                    <p class="text-xs mt-3 text-gray-700 font-semibold">(In Association with Department of Youth Empowerment and Sports, Govt. of Karnataka)</p>
-                    <p class="text-[10px] text-gray-500 italic mt-0.5">Gate no. 8 &amp; 10, Sree Kanteerava Stadium, Bangalore, 560027.</p>
+                    <p class="text-xs mt-3 text-gray-700 font-semibold"><?php echo $association_line; ?></p>
+                    <p class="text-[10px] text-gray-500 italic mt-0.5"><?php echo $address_line; ?></p>
                 </header>
                 <div class="h-0.5 w-1/6 bg-gray-100 mb-6"></div>
                 <div class="mb-4 text-center">
-                    <h1 class="navy-text text-4xl font-bold tracking-[0.25em]">CERTIFICATE</h1>
-                    <h2 class="gold-text text-lg font-bold tracking-[0.45em] mt-1">OF COMPLETION</h2>
+                    <h1 class="navy-text text-4xl font-bold tracking-[0.25em]"><?php echo $certificate_title; ?></h1>
+                    <h2 class="gold-text text-lg font-bold tracking-[0.45em] mt-1"><?php echo $certificate_subtitle; ?></h2>
                 </div>
-                <p class="italic text-base text-gray-600 mb-3">This is to certify</p>
+                <p class="italic text-base text-gray-600 mb-3"><?php echo $certify_line; ?></p>
                 <div class="text-center">
                     <h3 class="text-5xl font-bold navy-text"><?php echo $n; ?></h3>
                     <div class="flex justify-center mt-3"><div class="w-72 h-1 bg-[#B8860B]"></div></div>
                 </div>
                 <div class="text-center mt-5">
-                    <p class="text-base text-gray-700">for the successful completion of the</p>
+                    <p class="text-base text-gray-700"><?php echo $completion_line; ?></p>
                     <h4 class="text-xl font-bold navy-text mt-1 uppercase tracking-wider"><?php echo $pt; ?></h4>
-                    <p class="text-base mt-1 italic text-gray-600">held from <strong><?php echo $df; ?></strong> to <strong><?php echo $dt; ?></strong></p>
+                    <p class="text-base mt-1 italic text-gray-600"><?php echo $held_from_prefix; ?> <strong><?php echo $df; ?></strong> <?php echo $held_to_connector; ?> <strong><?php echo $dt; ?></strong></p>
                 </div>
                 <div class="mt-5">
                     <table class="milestone-table">
-                        <thead><tr><th>Assessment Milestones</th><th class="text-center">Status</th></tr></thead>
+                        <thead><tr><th><?php echo $milestone_heading; ?></th><th class="text-center"><?php echo $milestone_status_heading; ?></th></tr></thead>
                         <tbody>
-                            <tr><td>Pre - Evaluation</td><?php echo internship_cert_cell(!empty($d['m_pre'])); ?></tr>
-                            <tr><td>Weekly Assessment - 1</td><?php echo internship_cert_cell(!empty($d['m_w1'])); ?></tr>
-                            <tr><td>Weekly Assessment - 2</td><?php echo internship_cert_cell(!empty($d['m_w2'])); ?></tr>
-                            <tr><td>Weekly Assessment - 3</td><?php echo internship_cert_cell(!empty($d['m_w3'])); ?></tr>
-                            <tr><td>Weekly Assessment - 4</td><?php echo internship_cert_cell(!empty($d['m_w4'])); ?></tr>
-                            <tr><td>Final Assessment</td><?php echo internship_cert_cell(!empty($d['m_final'])); ?></tr>
+                            <tr><td><?php echo $milestone_pre_label; ?></td><?php echo internship_cert_cell(!empty($d['m_pre'])); ?></tr>
+                            <tr><td><?php echo $milestone_w1_label; ?></td><?php echo internship_cert_cell(!empty($d['m_w1'])); ?></tr>
+                            <tr><td><?php echo $milestone_w2_label; ?></td><?php echo internship_cert_cell(!empty($d['m_w2'])); ?></tr>
+                            <tr><td><?php echo $milestone_w3_label; ?></td><?php echo internship_cert_cell(!empty($d['m_w3'])); ?></tr>
+                            <tr><td><?php echo $milestone_w4_label; ?></td><?php echo internship_cert_cell(!empty($d['m_w4'])); ?></tr>
+                            <tr><td><?php echo $milestone_final_label; ?></td><?php echo internship_cert_cell(!empty($d['m_final'])); ?></tr>
                         </tbody>
                     </table>
                 </div>
@@ -97,23 +119,23 @@ function internship_cert_render_preview_html(array $d) {
                 <div class="signature-box">
                     <div class="signature-line"></div>
                     <span class="font-bold navy-text text-sm"><?php echo $cn; ?></span>
-                    <span class="text-[9px] text-gray-500 uppercase tracking-widest font-semibold">Internship Coordinator</span>
+                    <span class="text-[9px] text-gray-500 uppercase tracking-widest font-semibold"><?php echo $coordinator_designation; ?></span>
                 </div>
                 <div class="pb-1">
                     <div class="w-16 h-16 rounded-full border-2 border-[#B8860B] flex items-center justify-center p-1">
                         <div class="w-full h-full rounded-full border border-[#B8860B] border-dashed flex items-center justify-center text-center">
-                            <span class="gold-text font-bold leading-none" style="font-size: 8px; font-family: sans-serif;">OFFICIAL<br>SEAL</span>
+                            <span class="gold-text font-bold leading-none" style="font-size: 8px; font-family: sans-serif;"><?php echo nl2br($seal_text); ?></span>
                         </div>
                     </div>
                 </div>
                 <div class="signature-box">
                     <div class="signature-line"></div>
                     <span class="font-bold navy-text text-sm"><?php echo $dn; ?></span>
-                    <span class="text-[9px] text-gray-500 uppercase tracking-widest font-semibold">Director</span>
+                    <span class="text-[9px] text-gray-500 uppercase tracking-widest font-semibold"><?php echo $director_designation; ?></span>
                 </div>
             </footer>
             <div class="absolute bottom-10 w-full text-center pointer-events-none">
-                <p class="text-[8px] text-gray-400 uppercase tracking-[0.2em]">Issued on <?php echo $io; ?></p>
+                <p class="text-[8px] text-gray-400 uppercase tracking-[0.2em]"><?php echo $issued_on_prefix; ?> <?php echo $io; ?></p>
             </div>
         </div>
     </div>
@@ -131,13 +153,28 @@ function internship_cert_render_email_html(array $d) {
     $cn = htmlspecialchars($d['coordinator_name'] ?? '');
     $dn = htmlspecialchars($d['director_name'] ?? '');
     $pt = htmlspecialchars($d['program_title'] ?? 'Internship Program');
+    $institution_title = htmlspecialchars($d['institution_title'] ?? 'Sports Science Engine');
+    $association_line = htmlspecialchars($d['association_line'] ?? '(In Association with Department of Youth Empowerment and Sports, Govt. of Karnataka)');
+    $address_line = htmlspecialchars($d['address_line'] ?? 'Gate no. 8 & 10, Sree Kanteerava Stadium, Bangalore, 560027.');
+    $certificate_title = htmlspecialchars($d['certificate_title'] ?? 'CERTIFICATE');
+    $certificate_subtitle = htmlspecialchars($d['certificate_subtitle'] ?? 'OF COMPLETION');
+    $certify_line = htmlspecialchars($d['certify_line'] ?? 'This is to certify');
+    $completion_line = htmlspecialchars($d['completion_line'] ?? 'for the successful completion of the');
+    $held_from_prefix = htmlspecialchars($d['held_from_prefix'] ?? 'held from');
+    $held_to_connector = htmlspecialchars($d['held_to_connector'] ?? 'to');
+    $milestone_heading = htmlspecialchars($d['milestone_heading'] ?? 'Assessment Milestones');
+    $milestone_status_heading = htmlspecialchars($d['milestone_status_heading'] ?? 'Status');
+    $coordinator_designation = htmlspecialchars($d['coordinator_designation'] ?? 'Internship Coordinator');
+    $director_designation = htmlspecialchars($d['director_designation'] ?? 'Director');
+    $seal_text = nl2br(htmlspecialchars($d['seal_text'] ?? 'OFFICIAL SEAL'));
+    $issued_on_prefix = htmlspecialchars($d['issued_on_prefix'] ?? 'Issued on');
     $rows = [
-        ['Pre - Evaluation', !empty($d['m_pre'])],
-        ['Weekly Assessment - 1', !empty($d['m_w1'])],
-        ['Weekly Assessment - 2', !empty($d['m_w2'])],
-        ['Weekly Assessment - 3', !empty($d['m_w3'])],
-        ['Weekly Assessment - 4', !empty($d['m_w4'])],
-        ['Final Assessment', !empty($d['m_final'])],
+        [($d['milestone_pre_label'] ?? 'Pre - Evaluation'), !empty($d['m_pre'])],
+        [($d['milestone_w1_label'] ?? 'Weekly Assessment - 1'), !empty($d['m_w1'])],
+        [($d['milestone_w2_label'] ?? 'Weekly Assessment - 2'), !empty($d['m_w2'])],
+        [($d['milestone_w3_label'] ?? 'Weekly Assessment - 3'), !empty($d['m_w3'])],
+        [($d['milestone_w4_label'] ?? 'Weekly Assessment - 4'), !empty($d['m_w4'])],
+        [($d['milestone_final_label'] ?? 'Final Assessment'), !empty($d['m_final'])],
     ];
     $tb = '';
     foreach ($rows as $r) {
@@ -148,26 +185,26 @@ function internship_cert_render_email_html(array $d) {
     return '<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body style="margin:0;padding:20px;background:#f1f5f9;font-family:Georgia,serif;">'
         . '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:720px;margin:0 auto;background:#fff;border:6px solid #022041;box-shadow:0 4px 20px rgba(0,0,0,0.1);">'
         . '<tr><td style="padding:32px 40px;border:2px solid #B8860B;margin:8px;">'
-        . '<p style="text-align:center;font-size:28px;font-weight:bold;color:#022041;margin:0 0 8px;letter-spacing:2px;">Sports Science Engine</p>'
-        . '<p style="text-align:center;font-size:11px;color:#334155;margin:0 0 4px;">(In Association with Department of Youth Empowerment and Sports, Govt. of Karnataka)</p>'
-        . '<p style="text-align:center;font-size:10px;color:#64748b;font-style:italic;margin:0 0 24px;">Gate no. 8 &amp; 10, Sree Kanteerava Stadium, Bangalore, 560027.</p>'
-        . '<h1 style="text-align:center;color:#022041;font-size:28px;letter-spacing:8px;margin:16px 0 4px;">CERTIFICATE</h1>'
-        . '<h2 style="text-align:center;color:#B8860B;font-size:14px;letter-spacing:6px;margin:0 0 20px;">OF COMPLETION</h2>'
-        . '<p style="text-align:center;font-style:italic;color:#64748b;margin:0 0 12px;">This is to certify</p>'
+        . '<p style="text-align:center;font-size:28px;font-weight:bold;color:#022041;margin:0 0 8px;letter-spacing:2px;">' . $institution_title . '</p>'
+        . '<p style="text-align:center;font-size:11px;color:#334155;margin:0 0 4px;">' . $association_line . '</p>'
+        . '<p style="text-align:center;font-size:10px;color:#64748b;font-style:italic;margin:0 0 24px;">' . $address_line . '</p>'
+        . '<h1 style="text-align:center;color:#022041;font-size:28px;letter-spacing:8px;margin:16px 0 4px;">' . $certificate_title . '</h1>'
+        . '<h2 style="text-align:center;color:#B8860B;font-size:14px;letter-spacing:6px;margin:0 0 20px;">' . $certificate_subtitle . '</h2>'
+        . '<p style="text-align:center;font-style:italic;color:#64748b;margin:0 0 12px;">' . $certify_line . '</p>'
         . '<p style="text-align:center;font-size:32px;font-weight:bold;color:#022041;margin:0 0 8px;">' . $n . '</p>'
         . '<div style="width:280px;height:4px;background:#B8860B;margin:0 auto 20px;"></div>'
-        . '<p style="text-align:center;color:#334155;margin:0 0 8px;">for the successful completion of the</p>'
+        . '<p style="text-align:center;color:#334155;margin:0 0 8px;">' . $completion_line . '</p>'
         . '<p style="text-align:center;font-size:18px;font-weight:bold;color:#022041;margin:0 0 8px;text-transform:uppercase;">' . $pt . '</p>'
-        . '<p style="text-align:center;color:#64748b;font-style:italic;margin:0 0 24px;">held from <strong>' . $df . '</strong> to <strong>' . $dt . '</strong></p>'
+        . '<p style="text-align:center;color:#64748b;font-style:italic;margin:0 0 24px;">' . $held_from_prefix . ' <strong>' . $df . '</strong> ' . $held_to_connector . ' <strong>' . $dt . '</strong></p>'
         . '<table style="border-collapse:collapse;width:100%;max-width:360px;margin:0 auto 32px;">'
-        . '<tr><th style="background:#f8fafc;border:1px solid #e2e8f0;padding:8px;font-size:10px;text-transform:uppercase;">Assessment Milestones</th>'
-        . '<th style="background:#f8fafc;border:1px solid #e2e8f0;padding:8px;font-size:10px;">Status</th></tr>' . $tb . '</table>'
+        . '<tr><th style="background:#f8fafc;border:1px solid #e2e8f0;padding:8px;font-size:10px;text-transform:uppercase;">' . $milestone_heading . '</th>'
+        . '<th style="background:#f8fafc;border:1px solid #e2e8f0;padding:8px;font-size:10px;">' . $milestone_status_heading . '</th></tr>' . $tb . '</table>'
         . '<table role="presentation" width="100%" style="margin-top:24px;"><tr>'
-        . '<td style="width:33%;vertical-align:bottom;text-align:center;"><div style="border-top:2px solid #022041;margin-bottom:8px;"></div><strong style="color:#022041;">' . $cn . '</strong><br><span style="font-size:9px;color:#64748b;">INTERNSHIP COORDINATOR</span></td>'
-        . '<td style="width:33%;vertical-align:bottom;text-align:center;"><div style="width:64px;height:64px;border:2px solid #B8860B;border-radius:50%;margin:0 auto 8px;line-height:18px;padding-top:12px;font-size:8px;color:#B8860B;font-weight:bold;">OFFICIAL<br>SEAL</div></td>'
-        . '<td style="width:33%;vertical-align:bottom;text-align:center;"><div style="border-top:2px solid #022041;margin-bottom:8px;"></div><strong style="color:#022041;">' . $dn . '</strong><br><span style="font-size:9px;color:#64748b;">DIRECTOR</span></td>'
+        . '<td style="width:33%;vertical-align:bottom;text-align:center;"><div style="border-top:2px solid #022041;margin-bottom:8px;"></div><strong style="color:#022041;">' . $cn . '</strong><br><span style="font-size:9px;color:#64748b;">' . strtoupper($coordinator_designation) . '</span></td>'
+        . '<td style="width:33%;vertical-align:bottom;text-align:center;"><div style="width:64px;height:64px;border:2px solid #B8860B;border-radius:50%;margin:0 auto 8px;line-height:18px;padding-top:12px;font-size:8px;color:#B8860B;font-weight:bold;">' . $seal_text . '</div></td>'
+        . '<td style="width:33%;vertical-align:bottom;text-align:center;"><div style="border-top:2px solid #022041;margin-bottom:8px;"></div><strong style="color:#022041;">' . $dn . '</strong><br><span style="font-size:9px;color:#64748b;">' . strtoupper($director_designation) . '</span></td>'
         . '</tr></table>'
-        . '<p style="text-align:center;font-size:9px;color:#94a3b8;margin-top:32px;letter-spacing:2px;">ISSUED ON ' . strtoupper($io) . '</p>'
+        . '<p style="text-align:center;font-size:9px;color:#94a3b8;margin-top:32px;letter-spacing:2px;">' . strtoupper($issued_on_prefix) . ' ' . strtoupper($io) . '</p>'
         . '<p style="text-align:center;font-size:10px;color:#94a3b8;margin-top:16px;">© 2026 Sports Science Engine. All rights reserved.<br>This is an automated message, please do not reply directly to this email.</p>'
         . '</td></tr></table></body></html>';
 }

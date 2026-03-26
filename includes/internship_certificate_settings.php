@@ -1,6 +1,6 @@
 <?php
 /**
- * Global internship certificate settings (coordinator-managed): program dropdown options + default names.
+ * Global internship certificate settings (coordinator-managed).
  * Stored in app_settings (same table as mentor_management_enabled).
  */
 
@@ -65,10 +65,59 @@ function internship_cert_get_general_defaults(mysqli $conn): array
 }
 
 /**
+ * @return array<string,string>
+ */
+function internship_cert_get_text_defaults(mysqli $conn): array
+{
+    internship_cert_settings_ensure_table($conn);
+    $defaults = [
+        'institution_title' => 'Sports Science Engine',
+        'association_line' => '(In Association with Department of Youth Empowerment and Sports, Govt. of Karnataka)',
+        'address_line' => 'Gate no. 8 & 10, Sree Kanteerava Stadium, Bangalore, 560027.',
+        'certificate_title' => 'CERTIFICATE',
+        'certificate_subtitle' => 'OF COMPLETION',
+        'certify_line' => 'This is to certify',
+        'completion_line' => 'for the successful completion of the',
+        'held_from_prefix' => 'held from',
+        'held_to_connector' => 'to',
+        'milestone_heading' => 'Assessment Milestones',
+        'milestone_status_heading' => 'Status',
+        'milestone_pre_label' => 'Pre - Evaluation',
+        'milestone_w1_label' => 'Weekly Assessment - 1',
+        'milestone_w2_label' => 'Weekly Assessment - 2',
+        'milestone_w3_label' => 'Weekly Assessment - 3',
+        'milestone_w4_label' => 'Weekly Assessment - 4',
+        'milestone_final_label' => 'Final Assessment',
+        'coordinator_designation' => 'Internship Coordinator',
+        'director_designation' => 'Director',
+        'seal_text' => 'OFFICIAL SEAL',
+        'issued_on_prefix' => 'Issued on',
+        'watermark_text' => 'ILITMYSPORT',
+    ];
+    $r = $conn->query("SELECT setting_value FROM app_settings WHERE setting_key = 'internship_cert_texts' LIMIT 1");
+    if ($r && $r->num_rows > 0) {
+        $row = $r->fetch_assoc();
+        $decoded = json_decode((string)($row['setting_value'] ?? '{}'), true);
+        if (is_array($decoded)) {
+            foreach ($defaults as $k => $v) {
+                if (isset($decoded[$k])) {
+                    $t = trim((string)$decoded[$k]);
+                    if ($t !== '') {
+                        $defaults[$k] = $t;
+                    }
+                }
+            }
+        }
+    }
+    return $defaults;
+}
+
+/**
  * @param list<string> $options
  * @param array{coordinator_name?: string, director_name?: string} $general
+ * @param array<string,string> $texts
  */
-function internship_cert_save_global_settings(mysqli $conn, array $options, array $general): bool
+function internship_cert_save_global_settings(mysqli $conn, array $options, array $general, array $texts = []): bool
 {
     internship_cert_settings_ensure_table($conn);
     $options = array_values(array_unique(array_filter(array_map('trim', $options), function ($s) {
@@ -83,6 +132,12 @@ function internship_cert_save_global_settings(mysqli $conn, array $options, arra
         'director_name' => trim((string)($general['director_name'] ?? 'Antony Chacko')) ?: 'Antony Chacko',
     ];
     $jsonGen = json_encode($gen, JSON_UNESCAPED_UNICODE);
+    $textDefaults = internship_cert_get_text_defaults($conn);
+    $normalizedTexts = [];
+    foreach ($textDefaults as $k => $v) {
+        $normalizedTexts[$k] = trim((string)($texts[$k] ?? $v)) ?: $v;
+    }
+    $jsonTexts = json_encode($normalizedTexts, JSON_UNESCAPED_UNICODE);
 
     $st = $conn->prepare('INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)');
     if (!$st) {
@@ -104,5 +159,15 @@ function internship_cert_save_global_settings(mysqli $conn, array $options, arra
     $st2->bind_param('ss', $k2, $jsonGen);
     $ok = $st2->execute();
     $st2->close();
-    return $ok;
+    if (!$ok) return false;
+
+    $st3 = $conn->prepare('INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)');
+    if (!$st3) {
+        return false;
+    }
+    $k3 = 'internship_cert_texts';
+    $st3->bind_param('ss', $k3, $jsonTexts);
+    $ok3 = $st3->execute();
+    $st3->close();
+    return $ok3;
 }

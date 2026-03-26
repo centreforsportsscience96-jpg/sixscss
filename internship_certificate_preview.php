@@ -62,6 +62,8 @@ $defaults = internship_cert_defaults($conn, $intern);
 $saved = internship_cert_load_saved($conn, $reg_id);
 $data = internship_cert_merge($defaults, $saved);
 $cert_program_options = internship_cert_get_program_options($conn);
+$cert_text_defaults = internship_cert_get_text_defaults($conn);
+$data = array_merge($cert_text_defaults, $data);
 $cur_pt = (string)($data['program_title'] ?? '');
 if ($cur_pt !== '' && !in_array($cur_pt, $cert_program_options, true)) {
     $cert_program_options[] = $cur_pt;
@@ -85,7 +87,8 @@ $d = $data;
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { font-family: system-ui, sans-serif; }
-        #certPreviewFrame { width: 100%; min-height: 520px; border: 0; background: #d1d5db; }
+        #certPreviewWrap { height: calc(100vh - 64px); }
+        #certPreviewFrame { width: 100%; height: 100%; min-height: 520px; border: 0; background: #d1d5db; display: block; }
     </style>
 </head>
 <body class="bg-slate-900 text-white min-h-screen">
@@ -136,7 +139,7 @@ $d = $data;
         </div>
     </div>
 
-    <div class="p-2 overflow-auto">
+    <div id="certPreviewWrap" class="p-2 overflow-auto">
         <iframe id="certPreviewFrame" title="Certificate preview" src="internship_certificate_preview.php?registration_id=<?php echo (int)$reg_id; ?>&amp;embed=1"></iframe>
     </div>
 

@@ -60,6 +60,7 @@ $chk->close();
 
 require_once __DIR__ . '/includes/internship_certificate_settings.php';
 $allowed_programs = internship_cert_get_program_options($conn);
+$cert_text_defaults = internship_cert_get_text_defaults($conn);
 $program_title = trim($_POST['program_title'] ?? '');
 if ($program_title === '' || !in_array($program_title, $allowed_programs, true)) {
     $program_title = $allowed_programs[0] ?? 'Internship Program';
@@ -81,6 +82,7 @@ $d = [
     'm_w4' => !empty($_POST['m_w4']),
     'm_final' => !empty($_POST['m_final']),
 ];
+$d = array_merge($cert_text_defaults, $d);
 
 require_once __DIR__ . '/includes/internship_certificate_render.php';
 header('Content-Type: text/html; charset=utf-8');
