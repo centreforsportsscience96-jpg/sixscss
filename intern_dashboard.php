@@ -113,7 +113,8 @@ if ($reg_id) {
         </div>
 </header>
 
-        <div class="flex-1 overflow-y-auto p-6 md:p-8 max-w-4xl">
+        <div class="flex-1 overflow-y-auto p-6 md:p-8">
+            <div class="max-w-4xl mx-auto space-y-8">
         <div class="flex items-center gap-3 mb-6">
             <div class="w-12 h-12 rounded-full bg-[#005af5]/10 flex items-center justify-center text-[#005af5] text-2xl">🎓</div>
             <div>
@@ -126,7 +127,7 @@ if ($reg_id) {
             $r = $registration;
             $batch_display = (isset($r['batch_number']) && $r['batch_number'] !== null && $r['batch_number'] !== '') ? 'Batch ' . (int)$r['batch_number'] : '—';
         ?>
-                <div class="max-w-4xl space-y-6">
+                <div class="space-y-6">
                     <?php
                     $reg_date = isset($r['reg_date']) ? $r['reg_date'] : null;
                     $valid_till = $reg_date ? date('M j, Y', strtotime($reg_date . ' +30 days')) : '—';
@@ -239,6 +240,7 @@ if ($reg_id) {
             <p>Your registration details could not be loaded. Please contact the Front Desk.</p>
         </div>
         <?php endif; ?>
+            </div>
         </div>
     </main>
 <?php include __DIR__ . '/includes/intern_faq_modal.php'; ?>
