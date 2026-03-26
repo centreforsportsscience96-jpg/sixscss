@@ -318,7 +318,7 @@ $conn->close();
             <button type="button" id="tabBtnAttendance" class="tab-btn px-5 py-3 rounded-t-lg font-bold text-sm transition bg-blue-50 border border-b-0 border-blue-100 text-blue-600" data-tab="attendance">Attendance</button>
         </div>
 
-        <div class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-6 md:p-8 custom-scrollbar">
+        <div id="internsPageScrollContainer" class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-6 md:p-8 custom-scrollbar">
             <div id="tab-interns-list" class="tab-panel hidden">
             <section class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl shadow-lg overflow-hidden">
                 <div class="p-6 border-b border-white/50">
@@ -593,11 +593,19 @@ $conn->close();
     <script>
 document.addEventListener('DOMContentLoaded', function() {
     var scrollKey = 'interns_list_scroll_y';
+    var scrollContainer = document.getElementById('internsPageScrollContainer');
     var currentParams = new URLSearchParams(window.location.search || '');
     if (currentParams.get('restore_scroll') === '1') {
         var savedY = parseInt(sessionStorage.getItem(scrollKey) || '', 10);
         if (!isNaN(savedY) && savedY >= 0) {
-            setTimeout(function() { window.scrollTo(0, savedY); }, 0);
+            // Restore after layout/tab render so the scroll position is applied reliably.
+            setTimeout(function() {
+                if (scrollContainer) {
+                    scrollContainer.scrollTop = savedY;
+                } else {
+                    window.scrollTo(0, savedY);
+                }
+            }, 120);
         }
         sessionStorage.removeItem(scrollKey);
         currentParams.delete('restore_scroll');
@@ -609,7 +617,8 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     document.querySelectorAll('a.intern-nav-link').forEach(function(link) {
         link.addEventListener('click', function() {
-            sessionStorage.setItem(scrollKey, String(window.scrollY || window.pageYOffset || 0));
+            var y = scrollContainer ? scrollContainer.scrollTop : (window.scrollY || window.pageYOffset || 0);
+            sessionStorage.setItem(scrollKey, String(y));
         });
     });
 
