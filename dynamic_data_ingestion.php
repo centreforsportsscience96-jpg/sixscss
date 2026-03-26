@@ -262,7 +262,7 @@ $it_nav_active = 'dynamic_ingestion';
                         </div>
                         <div>
                             <label class="block text-sm font-semibold text-slate-700 mb-1">Select Category</label>
-                            <select id="explorer-category-select" onchange="loadExplorerKPIs();"
+                            <select id="explorer-category-select" onchange="loadProjectData(); loadExplorerKPIs();"
                                 class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
                                 <option value="">-- All Categories --</option>
                                 <option value="Physical">Physical</option>

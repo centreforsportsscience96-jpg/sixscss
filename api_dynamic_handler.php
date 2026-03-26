@@ -408,7 +408,7 @@ if ($action === 'get_project_results') {
         $stmt = $conn->prepare("
             SELECT tr.ResultID, a.AthleteID, a.AthleteName, a.AthleteEmail, tr.Metrics, tr.DateRecorded, pf.FileName 
             FROM Test_Results tr
-            JOIN Athletes a ON tr.AthleteID = a.AthleteID
+            LEFT JOIN Athletes a ON tr.AthleteID = a.AthleteID
             LEFT JOIN Project_Files pf ON tr.FileID = pf.FileID
             JOIN Projects p ON tr.ProjectID = p.ProjectID
             WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?)
@@ -420,7 +420,7 @@ if ($action === 'get_project_results') {
         $stmt = $conn->prepare("
             SELECT tr.ResultID, a.AthleteID, a.AthleteName, a.AthleteEmail, tr.Metrics, tr.DateRecorded, pf.FileName 
             FROM Test_Results tr
-            JOIN Athletes a ON tr.AthleteID = a.AthleteID
+            LEFT JOIN Athletes a ON tr.AthleteID = a.AthleteID
             LEFT JOIN Project_Files pf ON tr.FileID = pf.FileID
             JOIN Projects p ON tr.ProjectID = p.ProjectID
             WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?) AND tr.FileID = ?
@@ -470,10 +470,13 @@ if ($action === 'get_explorer_kpis') {
 
     $whereSql = !empty($whereClauses) ? "WHERE " . implode(" AND ", $whereClauses) : "";
     
-    // 1. Athletes Count (Ensure AthleteID is not null or empty)
-    $athleteWhere = !empty($whereSql) ? "$whereSql AND tr.AthleteID IS NOT NULL AND tr.AthleteID != ''" : "WHERE tr.AthleteID IS NOT NULL AND tr.AthleteID != ''";
+    // 1. Athletes Count - Read athleteid from Metrics JSON (where CSV data is stored)
+    //    Use JSON_UNQUOTE(JSON_EXTRACT(...)) to extract athleteid from the Metrics blob
+    $athleteExtraWhere = !empty($whereSql)
+        ? "$whereSql AND JSON_UNQUOTE(JSON_EXTRACT(tr.Metrics, '$.athleteid')) IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(tr.Metrics, '$.athleteid')) != ''"
+        : "WHERE JSON_UNQUOTE(JSON_EXTRACT(tr.Metrics, '$.athleteid')) IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(tr.Metrics, '$.athleteid')) != ''";
     $aSql = "
-        SELECT COUNT(DISTINCT tr.AthleteID) as cnt 
+        SELECT COUNT(DISTINCT JSON_UNQUOTE(JSON_EXTRACT(tr.Metrics, '$.athleteid'))) as cnt 
         FROM Test_Results tr 
         JOIN Projects p ON tr.ProjectID = p.ProjectID
         LEFT JOIN Project_Files pf ON tr.FileID = pf.FileID
@@ -481,7 +484,7 @@ if ($action === 'get_explorer_kpis') {
     if (!empty($categoryId)) {
         $aSql .= " JOIN Project_Parameters pp ON tr.ProjectID = pp.ProjectID JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID ";
     }
-    $astmt = $conn->prepare("$aSql $athleteWhere");
+    $astmt = $conn->prepare("$aSql $athleteExtraWhere");
     if (!empty($params)) $astmt->bind_param($types, ...$params);
     $astmt->execute();
     $athletes = $astmt->get_result()->fetch_assoc()['cnt'] ?? 0;
