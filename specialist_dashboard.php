@@ -486,7 +486,7 @@ $conn->close();
                                         }
                                         echo "</select>";
                                         echo "</td>";
-                                        echo "<td class='p-4 text-right'><button type='button' class='assign-patient-btn bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-reg-id='" . $rid . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "'>Assign</button></td>";
+                                        echo "<td class='p-4 text-right'><div class='inline-flex items-center gap-2'><button type='button' class='remove-dept-allocation-btn bg-red-600 hover:bg-red-700 text-white px-3 py-2 rounded border border-red-600 text-xs transition' data-reg-id='" . $rid . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "'>Remove</button><button type='button' class='assign-patient-btn bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-reg-id='" . $rid . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "'>Assign</button></div></td>";
                                         echo "</tr>";
                                     }
                                 } else {
@@ -1020,6 +1020,30 @@ $conn->close();
                     return;
                 }
                 openAssignModal(regId, name, staffId, specialistName);
+            });
+        });
+
+        // HOD: Remove from department allocation list
+        document.querySelectorAll('.remove-dept-allocation-btn').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var regId = this.getAttribute('data-reg-id');
+                var name = this.getAttribute('data-name') || 'this patient';
+                if (!regId) return;
+                if (!confirm('Remove ' + name + ' from People Allocated to the Department?')) return;
+                var fd = new FormData();
+                fd.append('registration_id', regId);
+                fetch('remove_department_allocation.php', { method: 'POST', body: fd })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        if (data.ok) {
+                            var row = btn.closest('tr');
+                            if (row) row.remove();
+                            alert(data.message || 'Removed from department allocation.');
+                        } else {
+                            alert(data.message || 'Could not remove allocation.');
+                        }
+                    })
+                    .catch(function() { alert('Request failed.'); });
             });
         });
 
