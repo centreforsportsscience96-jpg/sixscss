@@ -309,6 +309,17 @@ if ($action === 'upload_csv') {
                 }
             }
 
+            // Preserve identity fields from CSV inside Metrics for full-column visibility in explorer.
+            if (!empty($rawAthleteId)) {
+                $metrics['athleteid'] = $rawAthleteId;
+            }
+            if (!empty($athleteName)) {
+                $metrics['athlete name'] = $athleteName;
+            }
+            if (!empty($athleteEmail)) {
+                $metrics['athlete email'] = $athleteEmail;
+            }
+
             // Skip row only when it has no identity and no meaningful metric data.
             if (empty($athleteName) && empty($rawAthleteId) && !$hasValidMetrics) {
                 $skippedCount++;
