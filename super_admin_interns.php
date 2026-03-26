@@ -71,13 +71,55 @@ $batch_res = $conn->query("SELECT batch_number, COUNT(*) AS c FROM registrations
 if ($batch_res) while ($r = $batch_res->fetch_assoc()) $batch_counts[(int)$r['batch_number']] = (int)$r['c'];
 $current_batch = $batch_counts ? max(array_keys($batch_counts)) : 0;
 $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category = 'intern'")->fetch_row()[0] ?? 0;
+
+$tab = isset($_GET['tab']) ? strtolower(trim((string)$_GET['tab'])) : 'registry';
+if (!in_array($tab, ['registry', 'feedback'], true)) {
+    $tab = 'registry';
+}
+
+$ifb_rows = [];
+$ifb_detail = null;
+$ifb_base_url = 'super_admin_interns.php?tab=feedback';
+if ($tab === 'feedback') {
+    require_once __DIR__ . '/includes/intern_feedback_db.php';
+    intern_feedback_ensure_tables($conn);
+    $fb_detail_id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
+    if ($fb_detail_id > 0) {
+        $st = $conn->prepare("SELECT s.id, s.form_id, s.registration_id, s.answers_json, s.submitted_at,
+            r.full_name, r.email, r.batch_code,
+            f.title AS form_title, f.questions_json
+            FROM intern_feedback_submissions s
+            INNER JOIN registrations r ON r.id = s.registration_id
+            INNER JOIN intern_feedback_forms f ON f.id = s.form_id
+            WHERE s.id = ? LIMIT 1");
+        $st->bind_param('i', $fb_detail_id);
+        $st->execute();
+        $ifb_detail = $st->get_result()->fetch_assoc();
+        $st->close();
+        if (!$ifb_detail) {
+            header('Location: super_admin_interns.php?tab=feedback');
+            exit;
+        }
+    } else {
+        $list = $conn->query("SELECT s.id, s.form_id, s.registration_id, s.submitted_at, r.full_name, r.email, f.title AS form_title
+            FROM intern_feedback_submissions s
+            INNER JOIN registrations r ON r.id = s.registration_id
+            INNER JOIN intern_feedback_forms f ON f.id = s.form_id
+            ORDER BY s.submitted_at DESC");
+        if ($list && $list->num_rows > 0) {
+            while ($r = $list->fetch_assoc()) {
+                $ifb_rows[] = $r;
+            }
+        }
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
-    <title>Interns - Super Admin | I Lit My Sport</title>
+    <title><?php echo $tab === 'feedback' ? 'Intern feedback' : 'Interns'; ?> - Super Admin | I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
@@ -100,8 +142,12 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                     </svg>
                 </button>
                 <div>
-                    <h1 class="text-2xl font-black text-[#0a192f]">Intern Registry</h1>
-                    <p class="text-slate-500 text-sm mt-1">Lifecycle management for academic and clinical intern cohorts.</p>
+                    <h1 class="text-2xl font-black text-[#0a192f]"><?php echo $tab === 'feedback' ? 'Intern feedback' : 'Intern Registry'; ?></h1>
+                    <p class="text-slate-500 text-sm mt-1"><?php echo $tab === 'feedback' ? 'Submissions from the internship program.' : 'Lifecycle management for academic and clinical intern cohorts.'; ?></p>
+                    <nav class="flex flex-wrap gap-2 mt-4" aria-label="Intern sections">
+                        <a href="super_admin_interns.php" class="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all <?php echo $tab === 'registry' ? 'bg-[#005af5] text-white shadow-md shadow-blue-500/20' : 'bg-white/80 text-slate-600 border border-slate-200 hover:border-blue-200'; ?>">Intern list</a>
+                        <a href="super_admin_interns.php?tab=feedback" class="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all <?php echo $tab === 'feedback' ? 'bg-[#005af5] text-white shadow-md shadow-blue-500/20' : 'bg-white/80 text-slate-600 border border-slate-200 hover:border-blue-200'; ?>">Feedback</a>
+                    </nav>
                 </div>
             </div>
             <a href="super_admin_dashboard.php" class="px-5 py-2.5 bg-white/80 hover:bg-white text-slate-600 border border-slate-200 rounded-xl font-bold text-xs shadow-sm transition-all flex items-center gap-2">
@@ -110,11 +156,17 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
-            <?php if ($success_msg): ?>
+            <?php if ($success_msg && $tab === 'registry'): ?>
                 <div class="mb-6 p-4 bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 rounded-2xl text-sm font-bold animate-in">
                     <?php echo htmlspecialchars($success_msg); ?>
                 </div>
             <?php endif; ?>
+
+            <?php if ($tab === 'feedback'): ?>
+            <div class="max-w-5xl">
+                <?php include __DIR__ . '/includes/intern_feedback_responses_panel.php'; ?>
+            </div>
+            <?php else: ?>
 
             <!-- Stats Bar -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
@@ -237,6 +289,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
                     </table>
                 </div>
             </div>
+            <?php endif; ?>
         </div>
     </main>
     <script>
