@@ -1023,6 +1023,15 @@ $it_nav_active = 'dynamic_ingestion';
             const thead = document.getElementById('explorer-thead');
             const tbody = document.getElementById('explorer-tbody');
 
+            // Client-side Unique Athlete Counting Failsafe
+            const uniqueAthletes = new Set(
+                results
+                    .map(r => r.AthleteID || r.athleteid)
+                    .filter(id => id !== null && id !== undefined && String(id).trim() !== '')
+            ).size;
+            const kpiAthletes = document.getElementById('kpi-athletes');
+            if (kpiAthletes) kpiAthletes.innerText = uniqueAthletes;
+
             // Filter params to only include those that have at least one valid entry in the current results
             const activeParams = params.filter(p => {
                 const paramName = p.ParameterName;
@@ -1125,6 +1134,15 @@ $it_nav_active = 'dynamic_ingestion';
                 
                 return match;
             });
+            
+            // Update KPI count for filtered view
+            const uniqueAthletes = new Set(
+                filtered
+                    .map(r => r.AthleteID || r.athleteid)
+                    .filter(id => id !== null && id !== undefined && String(id).trim() !== '')
+            ).size;
+            const kpiAthletes = document.getElementById('kpi-athletes');
+            if (kpiAthletes) kpiAthletes.innerText = uniqueAthletes;
 
             renderExplorerTable(filtered, window.currentProjectParams);
 
