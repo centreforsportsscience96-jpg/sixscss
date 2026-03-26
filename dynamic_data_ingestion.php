@@ -1033,32 +1033,14 @@ $it_nav_active = 'dynamic_ingestion';
             const kpiAthletes = document.getElementById('kpi-athletes');
             if (kpiAthletes) kpiAthletes.innerText = uniqueAthletes;
 
-            // Filter params to only include those that have at least one valid entry in the current results
-            const activeParams = params.filter(p => {
-                const paramName = p.ParameterName;
-                const paramKeyClean = paramName.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-                
-                return results.some(res => {
-                    if (!res.Metrics) return false;
-                    const cleanMetricsMap = {};
-                    Object.keys(res.Metrics).forEach(k => {
-                        const ck = k.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-                        cleanMetricsMap[ck] = k;
-                    });
-                    
-                    let metricsKey = null;
-                    if (res.Metrics[paramName] !== undefined) {
-                        metricsKey = paramName;
-                    } else if (cleanMetricsMap[paramKeyClean]) {
-                        metricsKey = cleanMetricsMap[paramKeyClean];
-                    }
-                    return metricsKey !== null && res.Metrics[metricsKey] !== undefined && res.Metrics[metricsKey] !== '';
-                });
-            });
+            // Show all mapped project parameters (do not hide columns with sparse data).
+            const activeParams = Array.isArray(params) ? params : [];
 
             // Build Header
             let headHtml = '<tr>';
             
+            headHtml += `<th class="p-4">Athlete ID</th>`;
+            headHtml += `<th class="p-4">Athlete Name</th>`;
             activeParams.forEach(p => { headHtml += `<th class="p-4">${p.ParameterName}</th>`; });
             headHtml += '</tr>';
             thead.innerHTML = headHtml;
@@ -1076,6 +1058,18 @@ $it_nav_active = 'dynamic_ingestion';
                 }
 
                 bodyHtml += `<tr class="hover:bg-slate-50 transition-colors">`;
+
+                const rawAthleteId = cleanMetricsMap['athleteid'] ? res.Metrics[cleanMetricsMap['athleteid']] : '';
+                const rawAthleteName = cleanMetricsMap['athletename'] ? res.Metrics[cleanMetricsMap['athletename']] : '';
+                const athleteIdDisplay = (rawAthleteId !== undefined && rawAthleteId !== null && String(rawAthleteId).trim() !== '')
+                    ? rawAthleteId
+                    : (res.AthleteID || '—');
+                const athleteNameDisplay = (rawAthleteName !== undefined && rawAthleteName !== null && String(rawAthleteName).trim() !== '')
+                    ? rawAthleteName
+                    : (res.AthleteName || '—');
+
+                bodyHtml += `<td class="p-4 font-semibold text-slate-700">${athleteIdDisplay}</td>`;
+                bodyHtml += `<td class="p-4 font-semibold text-slate-700">${athleteNameDisplay}</td>`;
                 
                 activeParams.forEach(p => {
                     const paramKeyClean = p.ParameterName.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
