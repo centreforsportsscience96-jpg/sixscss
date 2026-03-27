@@ -969,6 +969,8 @@ $it_nav_active = 'dynamic_ingestion';
         function loadProjectData() {
             const projectId = document.getElementById('explorer-project-select').value;
             const fileId = document.getElementById('explorer-file-select').value;
+            const categorySelect = document.getElementById('explorer-category-select');
+            const categoryId = categorySelect ? categorySelect.value : '';
             const container = document.getElementById('explorer-table-container');
             const empty = document.getElementById('explorer-empty');
             const thead = document.getElementById('explorer-thead');
@@ -985,7 +987,9 @@ $it_nav_active = 'dynamic_ingestion';
             window.currentProjectParams = null;
 
             // 1. Get Parameters first to build headers
-            fetch(`api_dynamic_handler.php?action=get_project_params&projectId=${projectId}`)
+            let paramsUrl = `api_dynamic_handler.php?action=get_project_params&projectId=${projectId}`;
+            if (categoryId) paramsUrl += `&category=${encodeURIComponent(categoryId)}`;
+            fetch(paramsUrl)
                 .then(r => r.json())
                 .then(paramData => {
                     if (!paramData.ok) {

@@ -556,14 +556,26 @@ if ($action === 'get_projects') {
 
 if ($action === 'get_project_params') {
     $projectId = (int) ($_GET['projectId'] ?? 0);
-    $stmt = $conn->prepare("
+    $category = trim($_GET['category'] ?? '');
+    $sql = "
         SELECT DISTINCT pd.ParameterName, pd.DataType, pd.ParameterID, pd.Category 
         FROM Project_Parameters pp
         JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID
         JOIN Projects p ON pp.ProjectID = p.ProjectID
         WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?)
-    ");
-    $stmt->bind_param("i", $projectId);
+    ";
+    $types = "i";
+    $bindParams = [$projectId];
+
+    if ($category !== '') {
+        $sql .= " AND LOWER(IFNULL(pd.Category, 'physical')) = LOWER(?)";
+        $types .= "s";
+        $bindParams[] = $category;
+    }
+
+    $sql .= " ORDER BY pd.ParameterName ASC";
+    $stmt = $conn->prepare($sql);
+    $stmt->bind_param($types, ...$bindParams);
     $stmt->execute();
     $res = $stmt->get_result();
     $list = [];
