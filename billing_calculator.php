@@ -279,6 +279,68 @@ function is_vip_from_counselling(mysqli $conn, int $athlete_id) {
     return (string)($decoded['vip'] ?? '') === '1';
 }
 
+/**
+ * Fetch latest package selection from counselling notes and resolve amount/label.
+ * @return array{selected_package:string,label:string,amount:float}|null
+ */
+function get_counselling_selected_package(mysqli $conn, int $athlete_id)
+{
+    $st = $conn->prepare("SELECT form_data FROM counselling_notes WHERE registration_id = ? ORDER BY note_date DESC, id DESC LIMIT 1");
+    if (!$st) return null;
+    $st->bind_param("i", $athlete_id);
+    $st->execute();
+    $r = $st->get_result();
+    $row = $r ? $r->fetch_assoc() : null;
+    $st->close();
+    if (!$row || empty($row['form_data'])) return null;
+    $decoded = json_decode((string)$row['form_data'], true);
+    if (!is_array($decoded)) return null;
+
+    $pkg = trim((string)($decoded['selected_package'] ?? ''));
+    if ($pkg === '') return null;
+
+    $label = str_replace('_', ' ', $pkg);
+    $amount = 0.0;
+
+    $p = $conn->prepare("SELECT display_name, price FROM packages WHERE name = ? LIMIT 1");
+    if ($p) {
+        $p->bind_param("s", $pkg);
+        $p->execute();
+        $pr = $p->get_result();
+        if ($pr && ($prow = $pr->fetch_assoc())) {
+            $label = trim((string)($prow['display_name'] ?? '')) ?: $label;
+            $amount = (float)($prow['price'] ?? 0);
+        }
+        $p->close();
+    }
+
+    // Fallback in case packages table does not have this slug.
+    if ($amount <= 0) {
+        $fallback = [
+            'Physio_Consultation' => 1000.0,
+            'Follow_up_Physio' => 800.0,
+            'Rehab_1Week' => 5500.0,
+            'Rehab_15Day' => 11500.0,
+            'Rehab_1Month' => 21000.0,
+            'Biomechanics_Assessment' => 5000.0,
+            'Psychology_Testing' => 2000.0,
+            'SNC_1Day' => 1000.0,
+            'SNC_1Month' => 15000.0,
+            'SNC_3Month' => 45000.0,
+            'SNC_6Month' => 90000.0,
+            'Integrated_Performance' => 20000.0,
+            'Massage_1000_Per_Session' => 1000.0,
+        ];
+        if (isset($fallback[$pkg])) $amount = (float)$fallback[$pkg];
+    }
+
+    return [
+        'selected_package' => $pkg,
+        'label' => $label,
+        'amount' => max(0.0, $amount),
+    ];
+}
+
 function detect_billing_category(mysqli $conn, int $athlete_id) {
     $row = fetch_athlete_row($conn, $athlete_id);
     if (!$row) throw new Exception("Athlete not found.");
@@ -586,6 +648,14 @@ function calculate_and_create_invoices(mysqli $conn, array $input) {
     $treatment_ids = is_array($input['treatment_ids'] ?? null) ? $input['treatment_ids'] : [];
     $extra_treatment_ids = is_array($input['extra_treatment_ids'] ?? null) ? $input['extra_treatment_ids'] : [];
 
+    $package_details = isset($input['package_details']) && is_array($input['package_details']) ? $input['package_details'] : null;
+    $package_amount = 0.0;
+    $package_label = '';
+    if ($package_details) {
+        $package_amount = (float)($package_details['amount'] ?? 0);
+        $package_label = trim((string)($package_details['label'] ?? ''));
+    }
+
     $treatments = fetch_treatments_by_ids($conn, $treatment_ids);
     $extras = fetch_extra_treatments_by_selection($conn, $extra_treatment_ids);
 
@@ -711,13 +781,19 @@ function calculate_and_create_invoices(mysqli $conn, array $input) {
 
         case 'Regular':
         default:
-            $amount = $regular_total + (($extra_treatment && $extra_total > 0) ? $extra_total : 0);
+            $amount = 0.0;
             $lines = [];
-            foreach ($treatments as $t) $lines[] = ['description' => $t['treatment_name'], 'amount' => (float)($t['effective_amount'] ?? $t['amount'] ?? 0)];
-            if ($extra_treatment) {
-                foreach ($extras as $e) $lines[] = ['description' => 'Extra: ' . $e['treatment_name'], 'amount' => (float)($e['effective_amount'] ?? $e['amount'] ?? 0)];
+            if ($package_amount > 0) {
+                $amount = $package_amount;
+                $lines[] = ['description' => ($package_label !== '' ? $package_label : 'Selected Package'), 'amount' => $amount];
+            } else {
+                $amount = $regular_total + (($extra_treatment && $extra_total > 0) ? $extra_total : 0);
+                foreach ($treatments as $t) $lines[] = ['description' => $t['treatment_name'], 'amount' => (float)($t['effective_amount'] ?? $t['amount'] ?? 0)];
+                if ($extra_treatment) {
+                    foreach ($extras as $e) $lines[] = ['description' => 'Extra: ' . $e['treatment_name'], 'amount' => (float)($e['effective_amount'] ?? $e['amount'] ?? 0)];
+                }
+                if (!$lines) $lines[] = ['description' => 'Regular Session', 'amount' => $amount];
             }
-            if (!$lines) $lines[] = ['description' => 'Regular Session', 'amount' => $amount];
 
             $created[] = insert_invoice($conn, [
                 'athlete_id' => $athlete_id,

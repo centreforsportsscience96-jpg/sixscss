@@ -23,6 +23,7 @@ try {
     $category = detect_billing_category($conn, $athlete_id);
     $dyesCount = get_dyes_session_count($conn);
     $suggestedBaseIds = suggested_base_treatment_ids_from_visit_purpose($conn, $ath['visit_purpose'] ?? '');
+    $packageDetails = get_counselling_selected_package($conn, $athlete_id);
 
     $has_col = function($name) use ($conn) {
         $db_res = $conn->query("SELECT DATABASE() AS d");
@@ -77,6 +78,7 @@ try {
         'dyes_session_count' => $dyesCount,
         'treatments' => $treatments,
         'suggested_base_treatment_ids' => $suggestedBaseIds,
+        'package_details' => $packageDetails,
     ]);
 } catch (Throwable $e) {
     if (isset($conn) && $conn instanceof mysqli) $conn->close();

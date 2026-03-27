@@ -69,8 +69,18 @@ $conn->close();
 
                 <div id="categoryBadge" class="hidden p-3 rounded-lg border text-sm font-semibold"></div>
 
+                <div id="packagePanel" class="hidden p-4 rounded-xl border border-indigo-200 bg-indigo-50">
+                    <p class="font-semibold">Selected Package from Counselling Notes</p>
+                    <p class="text-sm text-slate-700 mt-1">
+                        <span id="packageNameText" class="font-bold">—</span>
+                    </p>
+                    <p class="text-sm text-slate-700">
+                        Amount payable: <span id="packageAmountText" class="font-bold">Rs. 0.00</span>
+                    </p>
+                </div>
+
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div>
+                    <div id="treatmentsWrap">
                         <label class="block text-sm font-semibold mb-2">Base Treatments</label>
                         <div class="flex gap-2">
                             <select id="treatment_picker" class="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-3 py-2"></select>
@@ -152,6 +162,10 @@ $conn->close();
     var extraSelectorWrap = document.getElementById('extraSelectorWrap');
     var extraSelectorHint = document.getElementById('extraSelectorHint');
     var extraWrap = document.getElementById('extraWrap');
+    var treatmentsWrap = document.getElementById('treatmentsWrap');
+    var packagePanel = document.getElementById('packagePanel');
+    var packageNameText = document.getElementById('packageNameText');
+    var packageAmountText = document.getElementById('packageAmountText');
     var extraCheck = document.getElementById('extra_treatment');
     var splitPreview = document.getElementById('splitPreview');
     var saveMsg = document.getElementById('saveMsg');
@@ -170,6 +184,7 @@ $conn->close();
     var currentSuggestedBaseIds = [];
     var selectedBaseIds = [];
     var selectedExtraTokens = [];
+    var currentPackageDetails = null;
 
     function money(v) { return 'Rs. ' + (Number(v || 0).toFixed(2)); }
     function selectedValues(selectEl) {
@@ -405,9 +420,41 @@ $conn->close();
         syncExtraSelectorVisibility();
     }
 
+    function applyPackageModeIfAny() {
+        var hasPkg = !!(currentPackageDetails && Number(currentPackageDetails.amount || 0) > 0);
+        packagePanel.classList.toggle('hidden', !hasPkg);
+        treatmentsWrap.classList.toggle('hidden', hasPkg);
+        if (hasPkg) {
+            packageNameText.textContent = String(currentPackageDetails.label || currentPackageDetails.selected_package || 'Selected Package');
+            packageAmountText.textContent = 'Rs. ' + Number(currentPackageDetails.amount || 0).toFixed(2);
+            // Package billing uses fixed amount; keep treatment selections empty.
+            selectedBaseIds = [];
+            selectedExtraTokens = [];
+            renderSelectedBaseTreatments();
+            renderSelectedExtraTreatments();
+            extraCheck.checked = false;
+            syncExtraSelectorVisibility();
+            // Package payment should always flow through Regular panel with installments option.
+            currentCategory = 'Regular';
+            billingCategoryHidden.value = 'Regular';
+            renderPanels('Regular', 0);
+        }
+    }
+
     function renderSplitPreview() {
         if (!currentCategory) {
             splitPreview.classList.add('hidden');
+            return;
+        }
+        var hasPkg = !!(currentPackageDetails && Number(currentPackageDetails.amount || 0) > 0);
+        if (hasPkg) {
+            var pAmt = Number(currentPackageDetails.amount || 0);
+            var installmentsPkg = installmentCheck && installmentCheck.checked ? Math.max(1, parseInt(document.getElementById('number_of_installments').value || '1', 10)) : 1;
+            var pkgHtml = '<b>Package:</b> ' + String(currentPackageDetails.label || currentPackageDetails.selected_package || 'Selected Package')
+                + ' | <b>Athlete pays:</b> ' + money(pAmt);
+            if (installmentsPkg > 1) pkgHtml += ' | <b>Per installment:</b> ' + money(pAmt / installmentsPkg) + ' (' + installmentsPkg + ' parts)';
+            splitPreview.classList.remove('hidden');
+            splitPreview.innerHTML = pkgHtml;
             return;
         }
         var baseItems = byIds(selectedBaseIds);
@@ -454,6 +501,7 @@ $conn->close();
                 billingCategoryHidden.value = currentCategory;
                 currentTreatments = data.treatments || [];
                 currentSuggestedBaseIds = data.suggested_base_treatment_ids || [];
+                currentPackageDetails = data.package_details || null;
                 refillTreatments();
                 if (autoFillRequested) {
                     autoFillDefaultsForQuickPay();
@@ -463,6 +511,7 @@ $conn->close();
                     applySuggestedBaseTreatments();
                 }
                 renderPanels(currentCategory, data.dyes_session_count || 0);
+                applyPackageModeIfAny();
                 renderSplitPreview();
                 saveMsg.textContent = '';
             })

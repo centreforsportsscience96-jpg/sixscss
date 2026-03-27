@@ -707,6 +707,16 @@ function fmtMoney($n) {
             inlineBillingWindow.classList.add('hidden');
             inlineBillingIframe.src = 'about:blank';
             document.body.classList.remove('overflow-hidden');
+            // If opened via ?pay=REG_ID deep link, remove param first; otherwise it auto-opens again.
+            try {
+                var url = new URL(window.location.href);
+                if (url.searchParams.has('pay')) {
+                    url.searchParams.delete('pay');
+                    var qs = url.searchParams.toString();
+                    window.location.replace(url.pathname + (qs ? '?' + qs : '') + url.hash);
+                    return;
+                }
+            } catch (e) {}
             // Refresh so paid person moves Pending -> Completed immediately.
             window.location.reload();
         }

@@ -68,6 +68,7 @@ try {
 
     $conn = billing_db_connect();
     $conn->begin_transaction();
+    $package_details = get_counselling_selected_package($conn, $athlete_id);
     $result = calculate_and_create_invoices($conn, [
         'athlete_id' => $athlete_id,
         'billing_category' => $billing_category,
@@ -77,6 +78,7 @@ try {
         'number_of_installments' => $number_of_installments,
         'treatment_ids' => $treatment_ids,
         'extra_treatment_ids' => $extra_treatment_ids,
+        'package_details' => $package_details,
     ]);
     $conn->commit();
     $conn->close();
