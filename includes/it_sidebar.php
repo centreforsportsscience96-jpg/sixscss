@@ -6,6 +6,20 @@
 $it_nav_active = $it_nav_active ?? '';
 $it_on_dashboard = !empty($it_on_dashboard);
 
+$it_pending_report_requests = 0;
+if (!isset($it_skip_request_count) && isset($_SESSION['is_logged_in'])) {
+    $it_role_sidebar = $_SESSION['role'] ?? '';
+    if ($it_role_sidebar === 'IT Support' || $it_role_sidebar === 'Super Admin') {
+        require_once __DIR__ . '/report_edit_access.php';
+        $it_count_conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+        if (!$it_count_conn->connect_error) {
+            $it_count_conn->set_charset('utf8mb4');
+            $it_pending_report_requests = report_edit_count_pending_it($it_count_conn);
+            $it_count_conn->close();
+        }
+    }
+}
+
 // Helper for rendering sidebar links
 function it_nav_link($label, $href, $is_active, $icon = '') {
     $base_class = "flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-sm font-semibold";
@@ -51,6 +65,22 @@ function it_nav_tab($label, $tab_id, $is_active, $icon = '') {
     <nav class="p-6 space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Communications</p>
         <?php it_nav_link('Messages', 'internal_messages.php', $it_nav_active === 'messages', '📨'); ?>
+        <?php
+        $req_label = 'Requests';
+        if ($it_pending_report_requests > 0) {
+            $req_label .= ' (' . (int)$it_pending_report_requests . ')';
+        }
+        $req_base = "flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-sm font-semibold";
+        if ($it_nav_active === 'requests') {
+            $req_class = $req_base . ' bg-blue-100 text-blue-600 font-bold shadow-sm shadow-blue-500/10';
+        } else {
+            $req_class = $req_base . ' text-slate-500 hover:text-blue-600 hover:bg-blue-50';
+        }
+        if ($it_pending_report_requests > 0) {
+            $req_class .= ' ring-2 ring-amber-400 ring-offset-2 ring-offset-white bg-amber-50/90 text-amber-900 font-bold';
+        }
+        echo '<a href="it_requests.php" class="' . htmlspecialchars($req_class, ENT_QUOTES, 'UTF-8') . '"><span class="text-lg">📬</span>' . htmlspecialchars($req_label) . '</a>';
+        ?>
 
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mt-6 mb-2">Systems Management</p>
         <?php 
