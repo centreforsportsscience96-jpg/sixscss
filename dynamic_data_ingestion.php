@@ -1050,8 +1050,25 @@ $it_nav_active = 'dynamic_ingestion';
             const kpiAthletes = document.getElementById('kpi-athletes');
             if (kpiAthletes) kpiAthletes.innerText = uniqueAthletes;
 
-            // Show all mapped project parameters (do not hide columns with sparse data).
-            const activeParams = Array.isArray(params) ? params : [];
+            // Show only parameters that have at least one value in current result set.
+            // This prevents unrelated category/file columns from rendering as all dashes.
+            const activeParams = (Array.isArray(params) ? params : []).filter(p => {
+                const paramName = (p.ParameterName || '').trim();
+                if (!paramName) return false;
+                const cleanParam = paramName.toLowerCase().replace(/[^a-z0-9]/g, '');
+                return results.some(res => {
+                    if (!res || !res.Metrics || typeof res.Metrics !== 'object') return false;
+                    if (res.Metrics[paramName] !== undefined && String(res.Metrics[paramName]).trim() !== '') {
+                        return true;
+                    }
+                    return Object.keys(res.Metrics).some(k => {
+                        const cleanKey = String(k).trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+                        if (cleanKey !== cleanParam) return false;
+                        const v = res.Metrics[k];
+                        return v !== undefined && v !== null && String(v).trim() !== '';
+                    });
+                });
+            });
 
             // Build Header
             let headHtml = '<tr>';
