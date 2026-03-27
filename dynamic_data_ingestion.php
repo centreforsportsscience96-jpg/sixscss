@@ -1138,20 +1138,13 @@ $it_nav_active = 'dynamic_ingestion';
 
             const filtered = window.currentProjectResults.filter(r => {
                 const nameStr = (r.AthleteName || '').toLowerCase();
-                const emailStr = (r.AthleteEmail || '').toLowerCase();
-                const athId = String(r.AthleteID || '').toLowerCase();
+                const rawMetricAthId = (r.Metrics && r.Metrics.athleteid !== undefined && r.Metrics.athleteid !== null)
+                    ? String(r.Metrics.athleteid).toLowerCase()
+                    : '';
+                const athId = rawMetricAthId || String(r.AthleteID || '').toLowerCase();
 
-                const sysRef = (r.system_athlete_ref || '').toString().toLowerCase();
-                let match = nameStr.includes(query) || emailStr.includes(query) || athId.includes(query) || sysRef.includes(query);
-                
-                if (!match && r.Metrics) {
-                    // search through all metrics values
-                    match = Object.values(r.Metrics).some(val => 
-                        String(val).toLowerCase().includes(query)
-                    );
-                }
-                
-                return match;
+                // Strict search: only Athlete Name and Athlete ID.
+                return nameStr.includes(query) || athId.includes(query);
             });
             
             const uniqueAthletes = new Set(
