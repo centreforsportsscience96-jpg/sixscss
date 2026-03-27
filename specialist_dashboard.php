@@ -712,7 +712,7 @@ endif; ?>
                                 <p id="assignModalSlotHint" class="text-slate-500 text-xs mt-1"></p>
                                 <label class="mt-2 flex items-start gap-2 text-xs text-slate-600 cursor-pointer">
                                     <input type="checkbox" id="assignModalOverrideDeadline" class="mt-0.5 rounded border-slate-300">
-                                    <span><strong>Unlock same-day cutoff</strong> — show slots after 8:19 AM for a 9:00 AM session (41 min rule; matches Central Scheduler). <strong>X−1−10</strong> spacing still applies. Use only when necessary.</span>
+                                    <span><strong>Unlock same-day cutoff</strong> — show slots after 8:19 AM for a 9:00 AM session (41 min rule; matches Central Scheduler). Physiotherapy uses <strong>5 min</strong> between offered slots; other departments <strong>10 min</strong>. Use only when necessary.</span>
                                 </label>
                             </div>
                             <div id="assignModalSpecialistWrap" class="hidden">
@@ -1078,7 +1078,8 @@ else {
                                 slotGrid.appendChild(card);
                             });
                             var deptLower = (data.department || '').toLowerCase();
-                            var base = 'Sessions 9:00–21:00. X−1−10: 10 min gap between offered slots. Same day: e.g. 9:00 AM slot only if assigned on or before 8:19 AM (otherwise blocked) unless unlocked below. ';
+                            var gapMin = (typeof data.booking_buffer_minutes === 'number' && !isNaN(data.booking_buffer_minutes)) ? data.booking_buffer_minutes : (deptLower.indexOf('physio') !== -1 ? 5 : 10);
+                            var base = 'Sessions 9:00–21:00. X−1−' + gapMin + ': ' + gapMin + ' min gap between offered slots. Same day: e.g. 9:00 AM slot only if assigned on or before 8:19 AM (otherwise blocked) unless unlocked below. ';
                             if (deptLower.indexOf('strength') !== -1 && deptLower.indexOf('conditioning') !== -1) {
                                 assignModalSlotHint.textContent = base + 'S&C: 60 min blocks.';
                             } else if (deptLower.indexOf('psych') !== -1) {

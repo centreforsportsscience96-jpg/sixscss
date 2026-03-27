@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/scheduling_hod_override.php';
 header('Content-Type: application/json; charset=utf-8');
 
 if (!isset($_SESSION['is_logged_in'])) {
@@ -54,16 +55,22 @@ if (preg_match('/^(\d{1,2}):(\d{2})/', $appointment_time, $m)) {
 }
 
 // Front-desk booking rule: booking must happen at least 20 minutes before session start.
+// Department HOD may POST override_booking_lead_time=1 to bypass (same account must have users.is_hod).
 $scheduled_ts = strtotime($appointment_date . ' ' . $appointment_time);
 if (!$scheduled_ts) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Invalid appointment date/time']);
     exit;
 }
+$booking_user_id = (int)($_SESSION['user_id'] ?? 0);
+$override_lead = !empty($_POST['override_booking_lead_time']) && (string) $_POST['override_booking_lead_time'] === '1';
+$hod_ok = scheduling_user_is_department_hod($conn, $booking_user_id);
 if (($scheduled_ts - time()) < (20 * 60)) {
-    $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'Booking is closed for this slot. Please book at least 20 minutes before session start.']);
-    exit;
+    if (!($override_lead && $hod_ok)) {
+        $conn->close();
+        echo json_encode(['ok' => false, 'message' => 'Booking is closed for this slot. Please book at least 20 minutes before session start. HOD: use “override” with your HOD login if appropriate.']);
+        exit;
+    }
 }
 
 // Only allow assigning to Specialists/Counsellors who have marked attendance as "In Office" today

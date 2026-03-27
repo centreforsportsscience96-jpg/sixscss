@@ -83,18 +83,13 @@ if (preg_match('/^(\d{1,2}):(\d{2})/', (string)$appointment_time, $m)) {
     $appointment_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
 }
 
-// Apply the slot-close rule at HOD session assignment stage.
 $session_ts = strtotime((string)$appointment_date . ' ' . (string)$appointment_time);
 if (!$session_ts) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Invalid appointment date/time']);
     exit;
 }
-if (($session_ts - time()) < (20 * 60)) {
-    $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'Session time is closed. Please assign at least 20 minutes before start time.']);
-    exit;
-}
+// HOD may assign late / same-day slots (no 20-minute lead-time block here; server still enforces dept + staff match).
 
 $conn->begin_transaction();
 try {

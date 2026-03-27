@@ -56,7 +56,11 @@ if ($conn->connect_error) {
     exit;
 }
 
-$cur = $conn->prepare("SELECT id, staff_id, resource_id, registration_id FROM appointments WHERE id = ? AND status = 'Scheduled' LIMIT 1");
+$has_appt_dept_col = $conn->query("SHOW COLUMNS FROM appointments LIKE 'department_id'")->num_rows > 0;
+$appt_sel_sql = $has_appt_dept_col
+    ? "SELECT id, staff_id, resource_id, registration_id, department_id FROM appointments WHERE id = ? AND status = 'Scheduled' LIMIT 1"
+    : "SELECT id, staff_id, resource_id, registration_id FROM appointments WHERE id = ? AND status = 'Scheduled' LIMIT 1";
+$cur = $conn->prepare($appt_sel_sql);
 $cur->bind_param("i", $appointment_id);
 $cur->execute();
 $row = $cur->get_result()->fetch_assoc();
@@ -72,7 +76,22 @@ $staff_id = (int)($row['staff_id'] ?? 0);
 $registration_id = (int)($row['registration_id'] ?? 0);
 $start_ts = strtotime($start_dt);
 $end_ts = strtotime($end_dt);
-$buf_sec = BOOKING_BUFFER_MINUTES * 60;
+$dept_name_buf = '';
+$dept_id_appt = (int)($row['department_id'] ?? 0);
+if ($dept_id_appt > 0) {
+    $drb = $conn->query("SELECT name FROM departments WHERE id = " . $dept_id_appt . " LIMIT 1");
+    if ($drb && $drb->num_rows > 0) {
+        $dept_name_buf = (string) $drb->fetch_assoc()['name'];
+    }
+}
+if ($dept_name_buf === '' && $staff_id > 0) {
+    $sdr = $conn->query("SELECT department FROM staff WHERE staff_id = " . $staff_id . " LIMIT 1");
+    if ($sdr && $sdr->num_rows > 0) {
+        $dept_name_buf = (string) ($sdr->fetch_assoc()['department'] ?? '');
+    }
+}
+$buf_mins_upd = scheduling_booking_buffer_minutes_for_department_name($dept_name_buf);
+$buf_sec = $buf_mins_upd * 60;
 if ($resource_id > 0) {
     $conflict = $conn->prepare("SELECT id FROM appointments WHERE resource_id = ? AND status = 'Scheduled' AND id != ? AND start_time < ? AND end_time > ?");
     $conflict->bind_param("iiss", $resource_id, $appointment_id, $end_dt, $start_dt);

@@ -39,15 +39,26 @@ $now_ts = time();
 $slot_date = date('Y-m-d', $start_ts);
 $today = date('Y-m-d', $now_ts);
 $active_role = $_SESSION['role'] ?? '';
-$can_override_same_day_deadline = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true);
+
+$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+if ($conn->connect_error) {
+    echo json_encode(['ok' => false, 'message' => 'Database error']);
+    exit;
+}
+require_once __DIR__ . '/includes/scheduling_hod_override.php';
+$user_id = (int)($_SESSION['user_id'] ?? 0);
+$can_override_same_day_deadline = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true)
+    || scheduling_user_is_department_hod($conn, $user_id);
 $override_same_day_deadline = !empty($_POST['override_same_day_deadline']) && (string) $_POST['override_same_day_deadline'] === '1';
 if ($override_same_day_deadline && !$can_override_same_day_deadline) {
+    $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Invalid deadline override.', 'rule' => 'OVERRIDE_DENIED']);
     exit;
 }
 if ($slot_date === $today && !$override_same_day_deadline) {
     $deadline_ts = $start_ts - (BOOKING_SAME_DAY_DEADLINE_MINS_BEFORE_START * 60);
     if ($now_ts > $deadline_ts) {
+        $conn->close();
         echo json_encode([
             'ok' => false,
             'message' => 'Same-day booking for this slot has closed. You must book on or before ' . date('g:i A', $deadline_ts) . ' for a session starting at ' . date('g:i A', $start_ts) . '.',
@@ -65,12 +76,6 @@ if ($duration_mins <= 0) {
 }
 $end_dt = date('Y-m-d H:i:s', strtotime($start_dt . ' +' . $duration_mins . ' minutes'));
 $end_ts = strtotime($end_dt);
-
-$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
-if ($conn->connect_error) {
-    echo json_encode(['ok' => false, 'message' => 'Database error']);
-    exit;
-}
 
 function has_staff_conflict($conn, $staff_id, $start_dt, $end_dt) {
     $busy_windows = [];
@@ -150,7 +155,10 @@ if (!empty($staff_conflicts)) {
     exit;
 }
 
-$buf_sec = BOOKING_BUFFER_MINUTES * 60;
+$dept_row = $conn->query("SELECT name FROM departments WHERE id = " . (int) $department_id . " LIMIT 1");
+$dept_name_for_buffer = ($dept_row && $dept_row->num_rows > 0) ? (string) $dept_row->fetch_assoc()['name'] : '';
+$buf_mins_appt = scheduling_booking_buffer_minutes_for_department_name($dept_name_for_buffer);
+$buf_sec = $buf_mins_appt * 60;
 $staff_iv = scheduling_get_staff_timeline($conn, $staff_id, 0);
 $st_check = scheduling_validate_booking_buffers($staff_iv, $start_ts, $end_ts, $buf_sec, 'this specialist\'s calendar');
 if (!$st_check['approved']) {
