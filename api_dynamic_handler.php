@@ -106,6 +106,38 @@ if (!function_exists('normalize_header_key')) {
         return preg_replace('/[^a-z0-9]+/', '', $value);
     }
 }
+
+/**
+ * Preserve CSV values in a stable form: whole numbers as int (no 1.0 in JSON),
+ * non-whole numerics as float rounded slightly to reduce binary float noise.
+ */
+if (!function_exists('normalize_csv_cell_value')) {
+    function normalize_csv_cell_value($val) {
+        if ($val === null) {
+            return '';
+        }
+        $val = is_string($val) ? trim($val) : $val;
+        if ($val === '') {
+            return '';
+        }
+        if (!is_numeric($val)) {
+            return is_string($val) ? $val : (string) $val;
+        }
+        // Preserve leading zeros (e.g. "001") as string — do not coerce to int
+        if (is_string($val) && preg_match('/^0\d+$/', $val)) {
+            return $val;
+        }
+        $num = (float) $val;
+        if (!is_finite($num)) {
+            return $val;
+        }
+        // Integer-like values (incl. "1.0", "2") → store as int
+        if (floor($num) == $num && abs($num) < 1e15) {
+            return (int) $num;
+        }
+        return round($num, 10);
+    }
+}
 // -----------------------------------------------------------------
 // -----------------------------------------------------------------
 
@@ -299,7 +331,7 @@ if ($action === 'upload_csv') {
                 $metricHeaderKey = normalize_header_key($pName);
                 if (isset($headerIndices[$metricHeaderKey]) && isset($data[$headerIndices[$metricHeaderKey]])) {
                     $val = trim($data[$headerIndices[$metricHeaderKey]]);
-                    $metrics[$pName] = is_numeric($val) ? (float) $val : $val;
+                    $metrics[$pName] = normalize_csv_cell_value($val);
                     if ($val !== '') {
                         $hasValidMetrics = true;
                     }
@@ -308,7 +340,7 @@ if ($action === 'upload_csv') {
 
             // Preserve identity fields from CSV inside Metrics for full-column visibility in explorer.
             if (!empty($rawAthleteId)) {
-                $metrics['athleteid'] = $rawAthleteId;
+                $metrics['athleteid'] = normalize_csv_cell_value($rawAthleteId);
             }
             if (!empty($athleteName)) {
                 $metrics['athlete name'] = $athleteName;
@@ -524,14 +556,26 @@ if ($action === 'get_projects') {
 
 if ($action === 'get_project_params') {
     $projectId = (int) ($_GET['projectId'] ?? 0);
-    $stmt = $conn->prepare("
+    $category = trim($_GET['category'] ?? '');
+    $sql = "
         SELECT DISTINCT pd.ParameterName, pd.DataType, pd.ParameterID, pd.Category 
         FROM Project_Parameters pp
         JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID
         JOIN Projects p ON pp.ProjectID = p.ProjectID
         WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?)
-    ");
-    $stmt->bind_param("i", $projectId);
+    ";
+    $types = "i";
+    $bindParams = [$projectId];
+
+    if ($category !== '') {
+        $sql .= " AND LOWER(IFNULL(pd.Category, 'physical')) = LOWER(?)";
+        $types .= "s";
+        $bindParams[] = $category;
+    }
+
+    $sql .= " ORDER BY pd.ParameterName ASC";
+    $stmt = $conn->prepare($sql);
+    $stmt->bind_param($types, ...$bindParams);
     $stmt->execute();
     $res = $stmt->get_result();
     $list = [];

@@ -969,6 +969,8 @@ $it_nav_active = 'dynamic_ingestion';
         function loadProjectData() {
             const projectId = document.getElementById('explorer-project-select').value;
             const fileId = document.getElementById('explorer-file-select').value;
+            const categorySelect = document.getElementById('explorer-category-select');
+            const categoryId = categorySelect ? categorySelect.value : '';
             const container = document.getElementById('explorer-table-container');
             const empty = document.getElementById('explorer-empty');
             const thead = document.getElementById('explorer-thead');
@@ -985,7 +987,9 @@ $it_nav_active = 'dynamic_ingestion';
             window.currentProjectParams = null;
 
             // 1. Get Parameters first to build headers
-            fetch(`api_dynamic_handler.php?action=get_project_params&projectId=${projectId}`)
+            let paramsUrl = `api_dynamic_handler.php?action=get_project_params&projectId=${projectId}`;
+            if (categoryId) paramsUrl += `&category=${encodeURIComponent(categoryId)}`;
+            fetch(paramsUrl)
                 .then(r => r.json())
                 .then(paramData => {
                     if (!paramData.ok) {
@@ -1018,6 +1022,15 @@ $it_nav_active = 'dynamic_ingestion';
                 .catch(err => console.error('Error loading params:', err));
         }
 
+        // Show whole numbers without trailing .0 (legacy rows may still have float in JSON)
+        function formatIntegerishDisplay(val) {
+            if (val === null || val === undefined || val === '') return val;
+            if (typeof val === 'number' && Number.isFinite(val) && Math.round(val) === val) {
+                return String(Math.round(val));
+            }
+            return val;
+        }
+
         // Distinct system ID per result row (matches server KPI: system_athlete_ref)
         function explorerRowSystemKey(r) {
             const ref = r.system_athlete_ref;
@@ -1037,8 +1050,25 @@ $it_nav_active = 'dynamic_ingestion';
             const kpiAthletes = document.getElementById('kpi-athletes');
             if (kpiAthletes) kpiAthletes.innerText = uniqueAthletes;
 
-            // Show all mapped project parameters (do not hide columns with sparse data).
-            const activeParams = Array.isArray(params) ? params : [];
+            // Show only parameters that have at least one value in current result set.
+            // This prevents unrelated category/file columns from rendering as all dashes.
+            const activeParams = (Array.isArray(params) ? params : []).filter(p => {
+                const paramName = (p.ParameterName || '').trim();
+                if (!paramName) return false;
+                const cleanParam = paramName.toLowerCase().replace(/[^a-z0-9]/g, '');
+                return results.some(res => {
+                    if (!res || !res.Metrics || typeof res.Metrics !== 'object') return false;
+                    if (res.Metrics[paramName] !== undefined && String(res.Metrics[paramName]).trim() !== '') {
+                        return true;
+                    }
+                    return Object.keys(res.Metrics).some(k => {
+                        const cleanKey = String(k).trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+                        if (cleanKey !== cleanParam) return false;
+                        const v = res.Metrics[k];
+                        return v !== undefined && v !== null && String(v).trim() !== '';
+                    });
+                });
+            });
 
             // Build Header
             let headHtml = '<tr>';
@@ -1066,9 +1096,9 @@ $it_nav_active = 'dynamic_ingestion';
 
                 const rawAthleteId = cleanMetricsMap['athleteid'] ? res.Metrics[cleanMetricsMap['athleteid']] : '';
                 const rawAthleteName = cleanMetricsMap['athletename'] ? res.Metrics[cleanMetricsMap['athletename']] : '';
-                const athleteIdDisplay = (rawAthleteId !== undefined && rawAthleteId !== null && String(rawAthleteId).trim() !== '')
-                    ? rawAthleteId
-                    : (res.AthleteID || '—');
+                let athleteIdDisplay = (rawAthleteId !== undefined && rawAthleteId !== null && String(rawAthleteId).trim() !== '')
+                    ? formatIntegerishDisplay(rawAthleteId)
+                    : (res.AthleteID != null && res.AthleteID !== '' ? formatIntegerishDisplay(res.AthleteID) : '—');
                 const athleteNameDisplay = (rawAthleteName !== undefined && rawAthleteName !== null && String(rawAthleteName).trim() !== '')
                     ? rawAthleteName
                     : (res.AthleteName || '—');
@@ -1108,20 +1138,13 @@ $it_nav_active = 'dynamic_ingestion';
 
             const filtered = window.currentProjectResults.filter(r => {
                 const nameStr = (r.AthleteName || '').toLowerCase();
-                const emailStr = (r.AthleteEmail || '').toLowerCase();
-                const athId = String(r.AthleteID || '').toLowerCase();
+                const rawMetricAthId = (r.Metrics && r.Metrics.athleteid !== undefined && r.Metrics.athleteid !== null)
+                    ? String(r.Metrics.athleteid).toLowerCase()
+                    : '';
+                const athId = rawMetricAthId || String(r.AthleteID || '').toLowerCase();
 
-                const sysRef = (r.system_athlete_ref || '').toString().toLowerCase();
-                let match = nameStr.includes(query) || emailStr.includes(query) || athId.includes(query) || sysRef.includes(query);
-                
-                if (!match && r.Metrics) {
-                    // search through all metrics values
-                    match = Object.values(r.Metrics).some(val => 
-                        String(val).toLowerCase().includes(query)
-                    );
-                }
-                
-                return match;
+                // Strict search: only Athlete Name and Athlete ID.
+                return nameStr.includes(query) || athId.includes(query);
             });
             
             const uniqueAthletes = new Set(
