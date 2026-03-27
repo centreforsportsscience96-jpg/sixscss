@@ -411,6 +411,22 @@ endif; ?></p>
             </div>
             
             <div class="flex items-center gap-3">
+                <div class="relative">
+                    <button type="button" id="notificationBell" class="p-2 rounded-lg text-slate-500 hover:text-[#005af5] hover:bg-white transition relative" aria-label="Notifications">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+                        <span id="notificationBadge" class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center text-[10px] font-bold text-white bg-red-500 rounded-full hidden">0</span>
+                    </button>
+                    <div id="notificationPanel" class="hidden absolute right-0 top-full mt-2 w-[360px] max-h-[420px] bg-white/95 backdrop-blur-2xl border border-slate-200 rounded-xl shadow-xl z-50 flex flex-col overflow-hidden">
+                        <div class="p-3 border-b border-slate-100 flex justify-between items-center">
+                            <span class="font-semibold text-[#0a192f]">Notifications</span>
+                            <button type="button" id="notificationPanelClose" class="p-1 text-slate-500 hover:text-[#0a192f]">✕</button>
+                        </div>
+                        <div id="notificationList" class="flex-1 overflow-y-auto p-2 space-y-2 min-h-[120px]">
+                            <p id="notificationLoading" class="text-slate-500 text-sm py-4 text-center">Loading…</p>
+                            <p id="notificationEmpty" class="text-slate-500 text-sm py-4 text-center hidden">No notifications</p>
+                        </div>
+                    </div>
+                </div>
                 <div class="text-right hidden sm:block">
                     <p class="text-xs font-black text-slate-800 tracking-tight leading-tight"><?php echo htmlspecialchars($current_user_name); ?></p>
                     <?php if ($hod_department_name !== ''): ?>
@@ -1338,7 +1354,102 @@ else {
     });
     </script>
 
+<script>
+(function() {
+    var bell = document.getElementById('notificationBell');
+    var badge = document.getElementById('notificationBadge');
+    var panel = document.getElementById('notificationPanel');
+    var listEl = document.getElementById('notificationList');
+    var loadingEl = document.getElementById('notificationLoading');
+    var emptyEl = document.getElementById('notificationEmpty');
+    var closeBtn = document.getElementById('notificationPanelClose');
+    if (!bell || !badge || !panel || !listEl) return;
 
+    var cachedMessages = [];
+    function fetchNotifications() {
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', 'api_get_notifications.php');
+        xhr.onload = function() {
+            if (xhr.status !== 200) return;
+            try {
+                var data = JSON.parse(xhr.responseText);
+                if (!data.ok) return;
+                cachedMessages = data.messages || [];
+                var unread = data.unread_count || 0;
+                if (unread > 0) {
+                    badge.textContent = unread > 99 ? '99+' : String(unread);
+                    badge.classList.remove('hidden');
+                    badge.classList.add('animate-pulse');
+                } else {
+                    badge.classList.add('hidden');
+                    badge.classList.remove('animate-pulse');
+                }
+                renderList();
+            } catch (e) {}
+        };
+        xhr.send();
+    }
+    function renderList() {
+        if (loadingEl) loadingEl.classList.add('hidden');
+        if (cachedMessages.length === 0) {
+            if (emptyEl) emptyEl.classList.remove('hidden');
+            listEl.querySelectorAll('.notif-item').forEach(function(n) { n.remove(); });
+            return;
+        }
+        if (emptyEl) emptyEl.classList.add('hidden');
+        listEl.querySelectorAll('.notif-item').forEach(function(n) { n.remove(); });
+        cachedMessages.forEach(function(msg) {
+            var isUnread = !msg.read_at;
+            var div = document.createElement('div');
+            div.className = 'notif-item p-3 rounded-lg border ' + (isUnread ? 'bg-blue-50 border-blue-200' : 'bg-white border-slate-200');
+            div.setAttribute('data-id', msg.id);
+            var bodyShort = (msg.body || '').replace(/</g, '&lt;').substring(0, 120) + (msg.body && msg.body.length > 120 ? '…' : '');
+            var bodyFull = (msg.body || '').replace(/</g, '&lt;').replace(/\n/g, '<br>');
+            div.innerHTML = '<p class="font-medium text-[#0a192f] text-sm">' + (msg.subject || 'No subject').replace(/</g, '&lt;') + '</p>' +
+                '<p class="notif-body-short text-slate-500 text-xs mt-1">' + bodyShort + '</p>' +
+                '<p class="notif-body-full text-slate-500 text-xs mt-1 hidden whitespace-pre-wrap">' + bodyFull + '</p>' +
+                '<p class="text-slate-500 text-xs mt-1">' + (msg.sender_name || '').replace(/</g, '&lt;') + ' · ' + (msg.created_at || '').replace(/</g, '&lt;') + '</p>';
+            div.style.cursor = 'pointer';
+            div.addEventListener('click', function() {
+                markRead(msg.id);
+                div.classList.remove('bg-blue-50', 'border-blue-200');
+                div.classList.add('bg-white', 'border-slate-200');
+                var shortP = div.querySelector('.notif-body-short');
+                var fullP = div.querySelector('.notif-body-full');
+                if (shortP && fullP) { shortP.classList.add('hidden'); fullP.classList.remove('hidden'); }
+                msg.read_at = '1';
+                var b = document.getElementById('notificationBadge');
+                if (b) {
+                    var c = parseInt(b.textContent, 10) || 0;
+                    if (c > 1) b.textContent = String(c - 1); else { b.classList.add('hidden'); b.classList.remove('animate-pulse'); }
+                }
+            });
+            listEl.appendChild(div);
+        });
+    }
+    function markRead(messageId) {
+        var form = new FormData();
+        form.append('message_id', messageId);
+        var xhr = new XMLHttpRequest();
+        xhr.open('POST', 'api_mark_message_read.php');
+        xhr.send(form);
+    }
+    bell.addEventListener('click', function(e) {
+        e.stopPropagation();
+        if (loadingEl) loadingEl.classList.remove('hidden');
+        if (emptyEl) emptyEl.classList.add('hidden');
+        listEl.querySelectorAll('.notif-item').forEach(function(n) { n.remove(); });
+        fetchNotifications();
+        panel.classList.toggle('hidden');
+    });
+    if (closeBtn) closeBtn.addEventListener('click', function() { panel.classList.add('hidden'); });
+    document.addEventListener('click', function(e) {
+        if (panel && !panel.classList.contains('hidden') && !panel.contains(e.target) && !bell.contains(e.target)) panel.classList.add('hidden');
+    });
+    setInterval(fetchNotifications, 30000);
+    fetchNotifications();
+})();
+</script>
 
 </body>
 </html>
