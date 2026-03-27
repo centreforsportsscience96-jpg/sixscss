@@ -28,3 +28,7 @@ if (session_status() === PHP_SESSION_NONE) {
     }
     session_start();
 }
+
+if (session_status() === PHP_SESSION_ACTIVE) {
+    require_once __DIR__ . '/user_usage_tick.php';
+}

@@ -84,13 +84,11 @@ function it_nav_tab($label, $tab_id, $is_active, $icon = '') {
 
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mt-6 mb-2">Systems Management</p>
         <?php 
-        if ($it_on_dashboard) {
+        if ($it_on_dashboard) { 
             it_nav_tab('User & Access', 'users', $it_nav_active === 'user_access', '👥');
-            it_nav_tab('Master Data', 'packages', $it_nav_active === 'master_data', '📦');
             it_nav_tab('System Logs', 'logs', $it_nav_active === 'system_logs', '📋');
         } else {
             it_nav_link('User & Access', 'it_dashboard.php?tab=users', $it_nav_active === 'user_access', '👥');
-            it_nav_link('Master Data', 'it_dashboard.php?tab=packages', $it_nav_active === 'master_data', '📦');
             it_nav_link('System Logs', 'it_dashboard.php?tab=logs', $it_nav_active === 'system_logs', '📋');
         }
         ?>

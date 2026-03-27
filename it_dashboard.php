@@ -300,6 +300,60 @@ if ($error_log_path !== '') {
     }
 }
 
+$log_sub = isset($_GET['log_sub']) ? trim((string)$_GET['log_sub']) : 'diagnostic';
+if (!in_array($log_sub, ['diagnostic', 'active_login'], true)) {
+    $log_sub = 'diagnostic';
+}
+$usage_date_raw = trim((string)($_GET['usage_date'] ?? date('Y-m-d')));
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $usage_date_raw)) {
+    $usage_date_raw = date('Y-m-d');
+}
+$usage_date_filter = $usage_date_raw;
+
+$conn->query("CREATE TABLE IF NOT EXISTS user_daily_app_usage (
+    user_id INT NOT NULL,
+    usage_date DATE NOT NULL,
+    first_seen_at DATETIME NOT NULL,
+    last_seen_at DATETIME NOT NULL,
+    total_seconds INT UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, usage_date),
+    KEY idx_usage_date (usage_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+$active_login_rows = [];
+if ($log_sub === 'active_login') {
+    $st = $conn->prepare(
+        "SELECT u.id, u.username, u.full_name, u.role, du.first_seen_at, du.last_seen_at, COALESCE(du.total_seconds, 0) AS total_seconds
+         FROM users u
+         LEFT JOIN user_daily_app_usage du ON du.user_id = u.id AND du.usage_date = ?
+         WHERE u.role IN ('Super Admin', 'IT Support', 'Admin', 'Specialist', 'Admin/Frontdesk')
+         ORDER BY FIELD(u.role, 'Super Admin', 'IT Support', 'Admin', 'Admin/Frontdesk', 'Specialist'), COALESCE(NULLIF(TRIM(u.full_name), ''), u.username)"
+    );
+    if ($st) {
+        $st->bind_param('s', $usage_date_filter);
+        $st->execute();
+        $ar = $st->get_result();
+        while ($ar && ($row = $ar->fetch_assoc())) {
+            $active_login_rows[] = $row;
+        }
+        $st->close();
+    }
+}
+
+/**
+ * @param int $sec Total seconds (non-negative).
+ */
+function it_format_usage_hms(int $sec): string
+{
+    if ($sec < 0) {
+        $sec = 0;
+    }
+    $h = intdiv($sec, 3600);
+    $m = intdiv($sec % 3600, 60);
+    $s = $sec % 60;
+    return $h . ' h ' . $m . ' m ' . $s . ' s';
+}
+
 $roles_for_select = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Frontdesk', 'Department Head', 'Athlete', 'Visitor', 'Coach'];
 
 $tab_param = isset($_GET['tab']) ? trim($_GET['tab']) : 'users';
@@ -361,7 +415,6 @@ $it_on_dashboard = true;
                 </div>
             </div>
             <div class="flex flex-wrap gap-2">
-                <button type="button" data-tab="users" class="it-tab px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest transition-all <?php echo $tab_param === 'users' ? 'bg-[#0a192f] text-white shadow-lg shadow-slate-200' : 'bg-white/80 text-slate-500 hover:bg-white border border-slate-100'; ?>">Security</button>
                 <button type="button" data-tab="packages" class="it-tab px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest transition-all <?php echo $tab_param === 'packages' ? 'bg-[#0a192f] text-white shadow-lg shadow-slate-200' : 'bg-white/80 text-slate-500 hover:bg-white border border-slate-100'; ?>">Master Data</button>
                 <button type="button" data-tab="logs" class="it-tab px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest transition-all <?php echo $tab_param === 'logs' ? 'bg-[#0a192f] text-white shadow-lg shadow-slate-200' : 'bg-white/80 text-slate-500 hover:bg-white border border-slate-100'; ?>">Diagnostic Logs</button>
             </div>
@@ -487,14 +540,20 @@ $it_on_dashboard = true;
                 </div>
             </div>
 
-            <!-- Tab 2: System Logs -->
+            <!-- Tab 2: System Logs (sub-tabs: Diagnostic / Active Login) -->
             <div id="panel-logs" class="tab-panel <?php echo $tab_param === 'logs' ? 'active' : ''; ?>">
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
-                    <div class="p-4 border-b border-white/50 flex items-center justify-between">
-                        <h2 class="text-lg font-bold text-[#0a192f]">System Logs & Troubleshooting</h2>
+                    <div class="p-4 border-b border-white/50 flex flex-wrap gap-2 items-center">
+                        <a href="it_dashboard.php?tab=logs&amp;log_sub=diagnostic" class="px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all <?php echo $log_sub === 'diagnostic' ? 'bg-[#0a192f] text-white shadow' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'; ?>">System Logs &amp; Troubleshooting</a>
+                        <a href="it_dashboard.php?tab=logs&amp;log_sub=active_login&amp;usage_date=<?php echo htmlspecialchars(urlencode($usage_date_filter), ENT_QUOTES, 'UTF-8'); ?>" class="px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all <?php echo $log_sub === 'active_login' ? 'bg-[#0a192f] text-white shadow' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'; ?>">Active Login</a>
+                    </div>
+
+                    <?php if ($log_sub === 'diagnostic'): ?>
+                    <div class="p-4 border-b border-white/50 flex items-center justify-between flex-wrap gap-2">
+                        <h2 class="text-lg font-bold text-[#0a192f]">PHP error log (last 50 lines)</h2>
                         <span class="text-slate-500 text-sm">Last 50 lines · <?php echo $error_log_path ? htmlspecialchars($error_log_path) : 'Log file not readable'; ?></span>
                     </div>
-                    <div class="terminal-box rounded-b-2xl p-4 min-h-[400px] max-h-[70vh] overflow-auto">
+                    <div class="terminal-box p-4 min-h-[400px] max-h-[70vh] overflow-auto rounded-b-2xl">
                         <pre class="text-slate-600 whitespace-pre-wrap break-all m-0"><?php
                         if (empty($error_log_lines)) {
                             echo $error_log_path === '' ? "Error log path not configured or file not readable. Set error_log in php.ini or ensure file exists." : "Could not read file or file is empty.";
@@ -503,6 +562,58 @@ $it_on_dashboard = true;
                         }
                         ?></pre>
                     </div>
+                    <?php else: ?>
+                    <div class="p-4 md:p-6 border-b border-white/50">
+                        <h2 class="text-lg font-bold text-[#0a192f] mb-1">Active Login</h2>
+                        <p class="text-slate-500 text-sm mb-4">Estimated time in the application per day for staff accounts (capped between requests). Data accumulates as users use the system.</p>
+                        <form method="get" class="flex flex-wrap items-end gap-3 mb-2">
+                            <input type="hidden" name="tab" value="logs">
+                            <input type="hidden" name="log_sub" value="active_login">
+                            <div>
+                                <label for="usage_date" class="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Date</label>
+                                <input type="date" id="usage_date" name="usage_date" value="<?php echo htmlspecialchars($usage_date_filter, ENT_QUOTES, 'UTF-8'); ?>" class="px-3 py-2 border border-slate-300 rounded-lg text-[#0a192f] text-sm">
+                            </div>
+                            <button type="submit" class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg text-sm font-semibold">Apply</button>
+                        </form>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-slate-50/50 text-slate-500 uppercase tracking-wider text-xs">
+                                <tr>
+                                    <th class="p-3 md:p-4 font-medium">User</th>
+                                    <th class="p-3 md:p-4 font-medium">Role</th>
+                                    <th class="p-3 md:p-4 font-medium">Usage time</th>
+                                    <th class="p-3 md:p-4 font-medium">First activity</th>
+                                    <th class="p-3 md:p-4 font-medium">Last activity</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <?php foreach ($active_login_rows as $alr):
+                                    $secs = (int)($alr['total_seconds'] ?? 0);
+                                    $disp = trim((string)($alr['full_name'] ?? ''));
+                                    if ($disp === '' || strpos($disp, '@') !== false) {
+                                        $disp = (string)($alr['username'] ?? '');
+                                    }
+                                    $role_disp = (string)($alr['role'] ?? '');
+                                    if ($role_disp === 'Admin/Frontdesk') {
+                                        $role_disp = 'Admin / Frontdesk';
+                                    }
+                                ?>
+                                <tr class="hover:bg-slate-50/80">
+                                    <td class="p-3 md:p-4 text-[#0a192f] font-medium"><?php echo htmlspecialchars($disp !== '' ? $disp : '—'); ?><br><span class="text-xs text-slate-400 font-normal"><?php echo htmlspecialchars((string)($alr['username'] ?? '')); ?></span></td>
+                                    <td class="p-3 md:p-4 text-slate-700"><?php echo htmlspecialchars($role_disp); ?></td>
+                                    <td class="p-3 md:p-4 font-mono text-slate-800"><?php echo htmlspecialchars(it_format_usage_hms($secs)); ?></td>
+                                    <td class="p-3 md:p-4 text-slate-600 whitespace-nowrap"><?php echo !empty($alr['first_seen_at']) ? htmlspecialchars((string)$alr['first_seen_at']) : '—'; ?></td>
+                                    <td class="p-3 md:p-4 text-slate-600 whitespace-nowrap"><?php echo !empty($alr['last_seen_at']) ? htmlspecialchars((string)$alr['last_seen_at']) : '—'; ?></td>
+                                </tr>
+                                <?php endforeach; ?>
+                                <?php if (empty($active_login_rows)): ?>
+                                <tr><td colspan="5" class="p-8 text-center text-slate-500">No matching users found.</td></tr>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                    <?php endif; ?>
                 </div>
             </div>
 
