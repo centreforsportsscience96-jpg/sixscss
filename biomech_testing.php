@@ -111,7 +111,29 @@ while ($rs && ($r = $rs->fetch_assoc())) {
     $saved[(int)$r['test_catalog_id']] = $r;
 }
 $sv->close();
+
+$history_cases = [];
+$hq = $conn->prepare(
+    "SELECT bc.id, bc.status, bc.created_at, bc.updated_at, "
+    . "(SELECT COUNT(*) FROM biomech_reports br WHERE br.case_id = bc.id) AS report_count "
+    . "FROM biomech_cases bc WHERE bc.athlete_id = ? AND bc.specialist_id = ? "
+    . "ORDER BY bc.created_at DESC LIMIT 50"
+);
+$hq->bind_param("ii", $registration_id, $staff_id);
+$hq->execute();
+$hr = $hq->get_result();
+while ($hr && ($row = $hr->fetch_assoc())) {
+    $history_cases[] = $row;
+}
+$hq->close();
+
 $conn->close();
+
+// Root-correct URL for report viewer (avoids ambiguous relative resolution vs uploads)
+$biomech_script_dir = dirname($_SERVER['SCRIPT_NAME'] ?? '/biomech_testing.php');
+$biomech_script_dir = str_replace('\\', '/', (string)$biomech_script_dir);
+$biomech_script_dir = rtrim($biomech_script_dir, '/');
+$biomech_view_prefix = ($biomech_script_dir === '' || $biomech_script_dir === '.') ? '' : $biomech_script_dir;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -124,12 +146,65 @@ $conn->close();
   <div class="flex justify-between items-center mb-4"><h1 class="text-2xl font-black">Biomechanics Testing & Data Collection</h1><a href="specialist_dashboard.php#specialist" class="px-4 py-2 rounded-xl border border-slate-600 bg-slate-800/60">Back</a></div>
   <?php if ($msg !== ''): ?><div class="mb-3 text-sm bg-emerald-900/30 border border-emerald-600 rounded-xl px-3 py-2"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-    <section class="lg:col-span-4 rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
+    <section class="lg:col-span-3 rounded-2xl border border-slate-700 bg-slate-900/70 overflow-hidden flex flex-col max-h-[calc(100vh-8rem)]">
+      <div class="p-4 border-b border-slate-700 shrink-0">
+        <h2 class="font-black text-lg">Reports History</h2>
+        <p class="text-xs text-slate-400 mt-1">Past biomechanics cases for this athlete.</p>
+      </div>
+      <div class="p-4 overflow-y-auto flex-1 space-y-3">
+        <?php if (empty($history_cases)): ?>
+          <div class="text-sm text-slate-400 bg-slate-800/50 border border-slate-600 rounded-xl p-3">No prior cases yet.</div>
+        <?php else: ?>
+          <?php foreach ($history_cases as $hc):
+              $hid = (int)$hc['id'];
+              $st = (string)$hc['status'];
+              $is_current = ($hid === $case_id);
+              $rc = (int)($hc['report_count'] ?? 0);
+              $dt = htmlspecialchars((string)$hc['created_at']);
+              if ($st === 'Completed') {
+                  $status_class = 'bg-emerald-900/50 text-emerald-200 border-emerald-700/50';
+              } elseif ($st === 'Testing') {
+                  $status_class = 'bg-amber-900/40 text-amber-200 border-amber-700/50';
+              } else {
+                  $status_class = 'bg-slate-800 text-slate-200 border-slate-600';
+              }
+          ?>
+            <article class="rounded-xl border border-slate-600 bg-slate-800/60 p-3 text-sm">
+              <div class="flex items-start justify-between gap-2">
+                <span class="text-xs font-bold text-slate-300">Case #<?php echo $hid; ?></span>
+                <?php if ($is_current): ?>
+                  <span class="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-md bg-blue-600/80 text-white">Current</span>
+                <?php else: ?>
+                  <span class="text-[10px] uppercase tracking-wide px-2 py-0.5 rounded-md border <?php echo $status_class; ?>"><?php echo htmlspecialchars($st); ?></span>
+                <?php endif; ?>
+              </div>
+              <p class="text-xs text-slate-500 mt-1"><?php echo $dt; ?></p>
+              <div class="mt-2 flex flex-wrap gap-2">
+                <?php if ($st === 'Completed' && $rc > 0):
+                    $view_report_href = $biomech_view_prefix . '/biomech_report_view.php?case_id=' . $hid;
+                ?>
+                  <a href="<?php echo htmlspecialchars($view_report_href, ENT_QUOTES, 'UTF-8'); ?>" class="relative z-10 text-xs font-semibold px-2 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white">View report</a>
+                <?php elseif ($st === 'Completed'): ?>
+                  <span class="text-xs text-slate-500">No finalized report</span>
+                <?php elseif (in_array($st, ['Analysis', 'Interpretation'], true) && !$is_current): ?>
+                  <a href="biomech_analysis.php?case_id=<?php echo $hid; ?>" class="text-xs font-semibold px-2 py-1 rounded-lg border border-slate-500 hover:bg-slate-700">Open analysis</a>
+                <?php elseif ($st === 'Reporting' && !$is_current): ?>
+                  <a href="biomech_reporting.php?case_id=<?php echo $hid; ?>" class="text-xs font-semibold px-2 py-1 rounded-lg border border-slate-500 hover:bg-slate-700">Open reporting</a>
+                <?php elseif ($st === 'Testing' && !$is_current): ?>
+                  <span class="text-xs text-slate-500">Superseded — use current session</span>
+                <?php endif; ?>
+              </div>
+            </article>
+          <?php endforeach; ?>
+        <?php endif; ?>
+      </div>
+    </section>
+    <section class="lg:col-span-3 rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
       <h2 class="font-black mb-2">Test Selector</h2>
       <select id="categorySelect" class="w-full mb-3 rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-sm"><option value="">Select category</option></select>
       <div id="testsWrap" class="space-y-2 max-h-[65vh] overflow-y-auto"></div>
     </section>
-    <section class="lg:col-span-8 rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
+    <section class="lg:col-span-6 rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
       <h2 class="font-black mb-2">Data Entry Matrix</h2>
       <form id="testingForm" method="post" class="space-y-3">
         <input type="hidden" name="registration_id" value="<?php echo (int)$registration_id; ?>">
@@ -147,6 +222,14 @@ $conn->close();
 const catalog = <?php echo json_encode($catalog, JSON_UNESCAPED_UNICODE); ?>;
 const saved = <?php echo json_encode($saved, JSON_UNESCAPED_UNICODE); ?>;
 const caseId = <?php echo (int)$case_id; ?>;
+function escAttr(v) {
+  if (v == null) return '';
+  return String(v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+}
+function escHtml(v) {
+  if (v == null) return '';
+  return String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
 const catSel = document.getElementById('categorySelect');
 const testsWrap = document.getElementById('testsWrap');
 const matrixRows = document.getElementById('matrixRows');
@@ -159,28 +242,30 @@ function buildSelector(cat){
     const id='testchk_'+t.id;
     const d=document.createElement('label');
     d.className='flex items-center gap-2 text-sm bg-slate-800/70 rounded-lg px-2 py-2 border border-slate-700 cursor-pointer';
-    d.innerHTML=`<input type="checkbox" id="${id}" data-test='${JSON.stringify(t)}' class="rounded border-slate-500"> <span>${t.test_name}</span><span class="ml-auto text-xs text-slate-400">${t.data_type}</span>`;
+    d.innerHTML=`<input type="checkbox" id="${id}" data-test='${JSON.stringify(t)}' class="rounded border-slate-500"> <span>${escHtml(t.test_name)}</span><span class="ml-auto text-xs text-slate-400">${escHtml(t.data_type)}</span>`;
     testsWrap.appendChild(d);
     d.querySelector('input').addEventListener('change', e=>toggleRow(t, e.target.checked));
   });
 }
 function rowHtml(t){
   const s = saved[t.id] || {};
+  const fp = s.file_path || '';
+  const fpLabel = fp || 'No file';
   return `<div id="row_${t.id}" class="rounded-xl border border-slate-700 bg-slate-800/60 p-3">
     <input type="hidden" name="selected_tests[]" value="${t.id}">
-    <div class="flex items-center justify-between"><p class="font-bold text-sm">${t.test_name}</p><span class="text-xs text-slate-400">${t.category} | ${t.data_type}</span></div>
+    <div class="flex items-center justify-between"><p class="font-bold text-sm">${escHtml(t.test_name)}</p><span class="text-xs text-slate-400">${escHtml(t.category)} | ${escHtml(t.data_type)}</span></div>
     <div class="grid grid-cols-1 md:grid-cols-3 gap-2 mt-2">
-      <input name="trial_1[${t.id}]" value="${s.trial_1_value||''}" placeholder="Trial 1" class="rounded-lg border border-slate-600 bg-slate-900 px-2 py-2 text-sm">
-      <input name="trial_2[${t.id}]" value="${s.trial_2_value||''}" placeholder="Trial 2" class="rounded-lg border border-slate-600 bg-slate-900 px-2 py-2 text-sm">
-      <input name="trial_3[${t.id}]" value="${s.trial_3_value||''}" placeholder="Trial 3" class="rounded-lg border border-slate-600 bg-slate-900 px-2 py-2 text-sm">
+      <input name="trial_1[${t.id}]" value="${escAttr(s.trial_1_value||'')}" placeholder="Trial 1" class="rounded-lg border border-slate-600 bg-slate-900 px-2 py-2 text-sm">
+      <input name="trial_2[${t.id}]" value="${escAttr(s.trial_2_value||'')}" placeholder="Trial 2" class="rounded-lg border border-slate-600 bg-slate-900 px-2 py-2 text-sm">
+      <input name="trial_3[${t.id}]" value="${escAttr(s.trial_3_value||'')}" placeholder="Trial 3" class="rounded-lg border border-slate-600 bg-slate-900 px-2 py-2 text-sm">
     </div>
     <div class="mt-2 flex items-center gap-2">
-      <input type="hidden" name="file_path[${t.id}]" id="fp_${t.id}" value="${s.file_path||''}">
+      <input type="hidden" name="file_path[${t.id}]" id="fp_${t.id}" value="${escAttr(fp)}">
       <input type="file" id="file_${t.id}" class="hidden" accept=".pdf,.xls,.xlsx,.png,.jpg,.jpeg,.webp">
       <button type="button" class="px-3 py-1.5 rounded-lg border border-slate-600 text-xs" onclick="document.getElementById('file_${t.id}').click()">Upload File</button>
-      <span id="file_label_${t.id}" class="text-xs text-slate-400">${(s.file_path||'No file')}</span>
+      <span id="file_label_${t.id}" class="text-xs text-slate-400 break-all">${escHtml(fpLabel)}</span>
     </div>
-    <textarea name="notes[${t.id}]" rows="2" placeholder="Notes" class="mt-2 w-full rounded-lg border border-slate-600 bg-slate-900 px-2 py-2 text-sm">${s.notes||''}</textarea>
+    <textarea name="notes[${t.id}]" rows="2" placeholder="Notes" class="mt-2 w-full rounded-lg border border-slate-600 bg-slate-900 px-2 py-2 text-sm">${escHtml(s.notes||'')}</textarea>
   </div>`;
 }
 function toggleRow(t, on){ const id='row_'+t.id; const ex=document.getElementById(id); if(on && !ex){ matrixRows.insertAdjacentHTML('beforeend', rowHtml(t)); bindUpload(t.id);} if(!on && ex){ ex.remove(); } }
