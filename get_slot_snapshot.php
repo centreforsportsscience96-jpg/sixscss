@@ -39,7 +39,21 @@ if ($conn->connect_error) {
 
 $ongoing = [];
 $busy_map = [];
-$buf_sec = BOOKING_BUFFER_MINUTES * 60;
+$dept_name_for_buf = '';
+if ($department_id > 0) {
+    $dnq = $conn->prepare('SELECT name FROM departments WHERE id = ? LIMIT 1');
+    if ($dnq) {
+        $dnq->bind_param('i', $department_id);
+        $dnq->execute();
+        $dnr = $dnq->get_result()->fetch_assoc();
+        $dnq->close();
+        if ($dnr) {
+            $dept_name_for_buf = (string) ($dnr['name'] ?? '');
+        }
+    }
+}
+$buf_mins_snap = scheduling_booking_buffer_minutes_for_department_name($dept_name_for_buf !== '' ? $dept_name_for_buf : $service_type);
+$buf_sec = $buf_mins_snap * 60;
 
 $stmt_app = $conn->prepare('
     SELECT a.staff_id, a.start_time, a.end_time, COALESCE(a.service_type, \'Session\') AS service_type,
@@ -178,7 +192,7 @@ if ($registration_id > 0) {
     $ath_iv = scheduling_get_athlete_timeline($conn, $registration_id, 0);
     $ac = scheduling_validate_booking_buffers($ath_iv, $slot_s, $slot_e, $buf_sec, 'athlete calendar');
     $athlete_status = $ac['approved'] ? 'Approved' : 'Rejected';
-    $athlete_message = $ac['approved'] ? 'Athlete has no conflicting sessions and meets the 10-minute buffer rule.' : $ac['reason'];
+    $athlete_message = $ac['approved'] ? ('Athlete has no conflicting sessions and meets the ' . $buf_mins_snap . '-minute buffer rule.') : $ac['reason'];
 }
 
 $conn->close();
@@ -189,7 +203,7 @@ echo json_encode([
     'slot_start' => $slot_start,
     'slot_end' => $slot_end,
     'duration_mins' => $duration_mins,
-    'booking_buffer_minutes' => BOOKING_BUFFER_MINUTES,
+    'booking_buffer_minutes' => $buf_mins_snap,
     'cancellation_buffer_minutes' => CANCELLATION_BUFFER_MINUTES,
     'ongoing_events' => $ongoing,
     'specialists' => $specialists,

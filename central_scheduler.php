@@ -35,16 +35,32 @@ if (!$conn->connect_error) {
             }
         }
     }
+    $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true);
+    if (!$can_unlock_booking_deadline && in_array($active_role, ['Specialist', 'Department Head'], true)) {
+        $hod_unlock = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'")->num_rows > 0;
+        if ($hod_unlock) {
+            $stmt_u = $conn->prepare('SELECT u.is_hod FROM users u WHERE u.id = ? LIMIT 1');
+            if ($stmt_u) {
+                $stmt_u->bind_param('i', $user_id);
+                $stmt_u->execute();
+                $uu = $stmt_u->get_result()->fetch_assoc();
+                $stmt_u->close();
+                if ($uu && !empty($uu['is_hod'])) {
+                    $can_unlock_booking_deadline = true;
+                }
+            }
+        }
+    }
     $conn->close();
 } else {
     $can_cancel_appointment = false;
+    $can_unlock_booking_deadline = false;
 }
 
 $is_specialist = in_array($active_role, ['Specialist', 'Department Head'], true);
 /** Show Cancel on allotted sessions in EMR modal (specialist = own only; admin/HOD = any; enforced in cancel_session_allocation.php). */
 $can_cancel_allocation = !empty($can_cancel_appointment) || $is_specialist;
 $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true) || ($active_role === 'Department Head' && !empty($_SESSION['is_hod']));
-$can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -241,7 +257,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                         </div>
                         <div class="md:col-span-2">
                             <label class="booking-label">Time slot</label>
-                            <p id="bookingDurationHint" class="text-[11px] text-slate-500 mb-2">Sessions start from <strong>9:00</strong>. Choose department for length (Physio 30 min, S&amp;C 60 min, Psychology 45 min). Slots are spaced by 10 min (X−1−10). <strong>Same day:</strong> for a <strong>9:00 AM</strong> slot you must book <strong>on or before 8:19 AM</strong> or it stays blocked (41 min before start; applies to every slot time).</p>
+                            <p id="bookingDurationHint" class="text-[11px] text-slate-500 mb-2">Sessions start from <strong>9:00</strong>. Choose department for length (Physio 30 min, S&amp;C 60 min, Psychology 45 min). <strong>Physiotherapy:</strong> 5 min gap between offered slots (X−1−5). <strong>Other departments:</strong> 10 min (X−1−10). <strong>Same day:</strong> for a <strong>9:00 AM</strong> slot you must book <strong>on or before 8:19 AM</strong> or it stays blocked (41 min before start; applies to every slot time).</p>
                             <div id="bookingTimeSlotGrid" class="grid grid-cols-3 gap-2 max-h-52 overflow-y-auto pr-1 custom-scrollbar"></div>
                             <input type="hidden" id="bookingTime" value="">
                             <p class="text-[11px] text-slate-400 mt-2">Tap a slot to set start time; label shows session start – end.</p>
@@ -283,7 +299,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
                         <h3 class="text-sm font-semibold text-slate-700 mb-2">Live Slot Snapshot</h3>
                         <p class="text-[11px] text-slate-600 leading-relaxed mb-2">
-                            <strong>Booking (X−1−10):</strong> at least <span class="font-semibold">10 minutes</span> clear after the previous session ends before your start, and before the next session starts after yours ends.
+                            <strong>Booking buffer:</strong> Physiotherapy uses a <span class="font-semibold">5-minute</span> gap (X−1−5); other departments use <span class="font-semibold">10 minutes</span> (X−1−10). Clearance applies after the previous session ends and before the next starts.
                             <span class="block mt-1"><strong>Cancellation (X−1−20):</strong> previous session on the specialist must end at least <span class="font-semibold">20 minutes</span> before this appointment start (enforced on cancel).</span>
                             <span class="block mt-1"><strong>Durations:</strong> Physiotherapy 30 min · S&amp;C 60 min · Psychology 45 min (set automatically from the department you select).</span>
                         </p>
@@ -983,7 +999,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
             if (!did) {
                 svcEl.value = 'physiotherapy';
                 durEl.value = '30';
-                if (hintEl) hintEl.textContent = 'Sessions from 9:00. Same day: e.g. 9:00 AM slot only if you book on or before 8:19 AM (41 min before). Select a department for session length.';
+                if (hintEl) hintEl.textContent = 'Sessions from 9:00. Same day: e.g. 9:00 AM slot only if you book on or before 8:19 AM (41 min before). Select a department for session length and buffer (Physio 5 min gap, others 10 min).';
                 return;
             }
             var inf = inferServiceFromDepartmentName(name);
@@ -991,7 +1007,9 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
             durEl.value = String(inf.duration);
             if (hintEl) {
                 var label = name || 'This department';
-                hintEl.textContent = label + ': session length ' + inf.duration + ' min — slot snapshot and booking use this with the 10-minute buffer rules.';
+                var nm = (name || '').toLowerCase();
+                var gapBuf = nm.indexOf('physio') !== -1 ? 5 : 10;
+                hintEl.textContent = label + ': session length ' + inf.duration + ' min — offered slots use ' + gapBuf + '-minute spacing (X−1−' + gapBuf + ') for the booking buffer.';
             }
         }
 
@@ -1038,8 +1056,18 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
 
         var latestSnapshot = null;
 
-        /** Gap between consecutive offered slots (minutes) — aligns with X−1−10 buffer between sessions */
+        /** Default gap between consecutive offered slots (minutes) when department not yet chosen */
         var BOOKING_SLOT_GAP_MIN = 10;
+
+        function getBookingSlotGapMinutes() {
+            var did = (document.getElementById('bookingDepartment') || {}).value || '';
+            var name = '';
+            (options.departments || []).forEach(function(d) {
+                if (String(d.id) === String(did)) name = (d.name || '').toLowerCase();
+            });
+            if (name.indexOf('physio') !== -1) return 5;
+            return 10;
+        }
         /** First bookable session start (local) */
         var BOOKING_DAY_START_H = 9;
         var BOOKING_DAY_END_H = 21;
@@ -1061,9 +1089,10 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
             return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
         }
 
-        function buildSlotList(dateStr, durationMins) {
+        function buildSlotList(dateStr, durationMins, gapMin) {
             var slots = [];
             if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return slots;
+            var gap = (typeof gapMin === 'number' && gapMin > 0) ? gapMin : BOOKING_SLOT_GAP_MIN;
             var parts = dateStr.split('-');
             var y = parseInt(parts[0], 10), mo = parseInt(parts[1], 10) - 1, da = parseInt(parts[2], 10);
             var cur = new Date(y, mo, da, BOOKING_DAY_START_H, 0, 0, 0);
@@ -1078,7 +1107,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                     startStr: fmtHM(cur),
                     endStr: fmtHM(end)
                 });
-                cur = new Date(end.getTime() + BOOKING_SLOT_GAP_MIN * 60000);
+                cur = new Date(end.getTime() + gap * 60000);
             }
             return slots;
         }
@@ -1131,7 +1160,7 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
             }
             syncBookingHiddenServiceDuration();
             var dur = parseInt(document.getElementById('bookingDuration').value, 10) || 30;
-            var slots = buildSlotList(dateIn.value, dur);
+            var slots = buildSlotList(dateIn.value, dur, getBookingSlotGapMinutes());
             if (slots.length === 0) {
                 grid.innerHTML = '<p class="text-xs text-amber-700 col-span-3 py-2">No slots fit before ' + BOOKING_DAY_END_H + ':00 for this session length.</p>';
                 return;
@@ -1291,7 +1320,9 @@ $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', '
                 });
             }
             var availableCount = Array.isArray(data.available_specialists) ? data.available_specialists.length : 0;
-            availEl.textContent = availableCount + ' specialist(s) available for this slot (includes X−1−10 buffer).';
+            var bufSnap = Number(data.booking_buffer_minutes);
+            if (isNaN(bufSnap)) bufSnap = 10;
+            availEl.textContent = availableCount + ' specialist(s) available for this slot (includes X−1−' + bufSnap + ' buffer).';
             if (athEl) {
                 if (data.athlete_slot_status && data.athlete_slot_message) {
                     athEl.classList.remove('hidden');

@@ -110,7 +110,8 @@ if ((strpos($dept_name, 'strength') !== false && strpos($dept_name, 'conditionin
     $duration_min = 60;
 }
 $current_end_ts = $start_ts + ($duration_min * 60);
-$extended_start_ts = $current_end_ts + ((int)BOOKING_BUFFER_MINUTES * 60);
+$buf_mins_gap = scheduling_booking_buffer_minutes_for_department_name($dept_name);
+$extended_start_ts = $current_end_ts + ($buf_mins_gap * 60);
 $extended_end_ts = $extended_start_ts + ($duration_min * 60);
 
 $ext_tbl = $conn->query("SHOW TABLES LIKE 'session_extensions'");

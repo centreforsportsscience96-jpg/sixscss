@@ -1018,17 +1018,21 @@ $it_nav_active = 'dynamic_ingestion';
                 .catch(err => console.error('Error loading params:', err));
         }
 
+        // Distinct system ID per result row (matches server KPI: system_athlete_ref)
+        function explorerRowSystemKey(r) {
+            const ref = r.system_athlete_ref;
+            if (ref !== null && ref !== undefined && String(ref).trim() !== '') return String(ref).trim();
+            if (r.ResultID != null && r.ResultID !== undefined) return 'legacy_row_' + r.ResultID;
+            return '';
+        }
+
         // Render table rows
         function renderExplorerTable(results, params) {
             const thead = document.getElementById('explorer-thead');
             const tbody = document.getElementById('explorer-tbody');
 
-            // Client-side Unique Athlete Counting Failsafe
-            // SysAthleteUID is stamped at ingestion — reliable source of truth
             const uniqueAthletes = new Set(
-                results
-                    .map(r => r.SysAthleteUID)
-                    .filter(id => id !== null && id !== undefined && String(id).trim() !== '')
+                results.map(explorerRowSystemKey).filter(k => k !== '')
             ).size;
             const kpiAthletes = document.getElementById('kpi-athletes');
             if (kpiAthletes) kpiAthletes.innerText = uniqueAthletes;
@@ -1041,6 +1045,7 @@ $it_nav_active = 'dynamic_ingestion';
             
             headHtml += `<th class="p-4">Athlete ID</th>`;
             headHtml += `<th class="p-4">Athlete Name</th>`;
+            headHtml += `<th class="p-4">System ID</th>`;
             activeParams.forEach(p => { headHtml += `<th class="p-4">${p.ParameterName}</th>`; });
             headHtml += '</tr>';
             thead.innerHTML = headHtml;
@@ -1070,6 +1075,12 @@ $it_nav_active = 'dynamic_ingestion';
 
                 bodyHtml += `<td class="p-4 font-semibold text-slate-700">${athleteIdDisplay}</td>`;
                 bodyHtml += `<td class="p-4 font-semibold text-slate-700">${athleteNameDisplay}</td>`;
+                const sysId = (res.system_athlete_ref && String(res.system_athlete_ref).trim() !== '')
+                    ? res.system_athlete_ref
+                    : (res.Metrics && res.Metrics.system_id != null && String(res.Metrics.system_id).trim() !== '')
+                        ? res.Metrics.system_id
+                        : (explorerRowSystemKey(res) || '—');
+                bodyHtml += `<td class="p-4 font-mono text-xs text-slate-600" title="System-generated row ID">${sysId}</td>`;
                 
                 activeParams.forEach(p => {
                     const paramKeyClean = p.ParameterName.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -1100,7 +1111,8 @@ $it_nav_active = 'dynamic_ingestion';
                 const emailStr = (r.AthleteEmail || '').toLowerCase();
                 const athId = String(r.AthleteID || '').toLowerCase();
 
-                let match = nameStr.includes(query) || emailStr.includes(query) || athId.includes(query);
+                const sysRef = (r.system_athlete_ref || '').toString().toLowerCase();
+                let match = nameStr.includes(query) || emailStr.includes(query) || athId.includes(query) || sysRef.includes(query);
                 
                 if (!match && r.Metrics) {
                     // search through all metrics values
@@ -1112,11 +1124,8 @@ $it_nav_active = 'dynamic_ingestion';
                 return match;
             });
             
-            // Update KPI count for filtered view — use SysAthleteUID
             const uniqueAthletes = new Set(
-                filtered
-                    .map(r => r.SysAthleteUID)
-                    .filter(id => id !== null && id !== undefined && String(id).trim() !== '')
+                filtered.map(explorerRowSystemKey).filter(k => k !== '')
             ).size;
             const kpiAthletes = document.getElementById('kpi-athletes');
             if (kpiAthletes) kpiAthletes.innerText = uniqueAthletes;

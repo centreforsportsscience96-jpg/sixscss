@@ -1,6 +1,6 @@
 <?php
 /**
- * HOD assign slots: offered times use BOOKING_BUFFER_MINUTES (10) between consecutive starts — scheduling rule X−1−10.
+ * HOD assign slots: gap between offered starts is 10 min (default) or 5 min for Physiotherapy — scheduling rule X−1−10 / X−1−5.
  * Same-day visibility uses BOOKING_SAME_DAY_DEADLINE_MINS_BEFORE_START (41) unless override_same_day=1.
  */
 require_once __DIR__ . '/includes/session_init.php';
@@ -110,7 +110,7 @@ if ((strpos($dn, 'strength') !== false && strpos($dn, 'conditioning') !== false)
     $slot_duration_min = 60;
 }
 
-$gap_min = (int) BOOKING_BUFFER_MINUTES; // 10 — X−1−10 spacing between offered starts
+$gap_min = scheduling_booking_buffer_minutes_for_department_name($dept_name);
 $start_day_min = 9 * 60;
 $end_day_min = 21 * 60;
 
@@ -164,4 +164,4 @@ $slots = array_values(array_filter($slots, function ($s) use ($taken) {
 }));
 
 $conn->close();
-echo json_encode(['ok' => true, 'slots' => $slots, 'department' => $dept_name]);
+echo json_encode(['ok' => true, 'slots' => $slots, 'department' => $dept_name, 'booking_buffer_minutes' => $gap_min]);

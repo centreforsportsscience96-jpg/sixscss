@@ -246,9 +246,6 @@ if ($action === 'upload_csv') {
             $pstmt->close();
         }
 
-        // 2.5 Prepare In-Memory Athlete Reference Mapping
-        $athleteRefMap = []; // rawID -> system_athlete_ref (UUID)
-        
         // Detect if athleteid is a raw CSV column (fallback resolution key)
         $athleteIdColKey = null;
         foreach ($idHeaderKeys as $candidate) {
@@ -360,22 +357,9 @@ if ($action === 'upload_csv') {
                     $stmt->close();
                 }
 
-                // Reference Mapping (UUID based on Raw ID within this upload)
-                if (!empty($rawAthleteId)) {
-                    if (!isset($athleteRefMap[$rawAthleteId])) {
-                        $athleteRefMap[$rawAthleteId] = generate_uuid_v4();
-                    }
-                    $systemAthleteRef = $athleteRefMap[$rawAthleteId];
-                } elseif ($sysAthleteUID) {
-                    // Fallback for when rawAthleteId is missing but we have resolved a master name
-                    if (!isset($athleteRefMap['res_' . $sysAthleteUID])) {
-                        $athleteRefMap['res_' . $sysAthleteUID] = generate_uuid_v4();
-                    }
-                    $systemAthleteRef = $athleteRefMap['res_' . $sysAthleteUID];
-                } else {
-                    // Final fallback: unique per row if nothing to group by
-                    $systemAthleteRef = generate_uuid_v4();
-                }
+                // One system-generated UUID per ingested row (used for KPI "athletes" = distinct rows / system identities)
+                $systemAthleteRef = generate_uuid_v4();
+                $metrics['system_id'] = $systemAthleteRef;
                 // --- End Athlete & Reference Resolution ---
 
                 // FINAL VALIDATION: Ensure we have an AthleteID (Must not be NULL for DB constraint)
@@ -583,9 +567,7 @@ if ($action === 'save_manual_result') {
     foreach ($metrics as $key => $val) {
         $normalizedMetrics[strtolower($key)] = is_numeric($val) ? (float) $val : $val;
     }
-    
-    $metricsJson = json_encode($normalizedMetrics);
-    
+
     $isNewSession = false;
     if (empty($fileId)) {
         $sessionName = "Manual Session - " . date("Y-m-d H:i:s");
@@ -599,13 +581,10 @@ if ($action === 'save_manual_result') {
         $fileId = (int)$fileId;
     }
 
-    // For manual, we'll use a deterministic UUID so multiple entries for the same athlete in a session are counted correctly
-    $systemAthleteRef = sprintf('%04x%04x-%04x-%04x-%04x-%04x%04x%04x',
-        crc32("man_" . $athleteId) & 0xffff, (crc32($athleteId) >> 16) & 0xffff,
-        4096 | (crc32("m") & 0x0fff),
-        32768 | (crc32("an") & 0x3fff),
-        mt_rand(0, 0xffff), mt_rand(0, 0xffff), mt_rand(0, 0xffff), mt_rand(0, 0xffff)
-    );
+    // One system UUID per saved row so KPI athlete counts match distinct result rows
+    $systemAthleteRef = generate_uuid_v4();
+    $normalizedMetrics['system_id'] = $systemAthleteRef;
+    $metricsJson = json_encode($normalizedMetrics);
 
     $stmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID, system_athlete_ref) VALUES (?, ?, ?, ?, ?, ?)");
     if (!$stmt) {
@@ -637,7 +616,7 @@ if ($action === 'get_project_results') {
 
     if (empty($fileId) || $fileId === 'all') {
         $stmt = $conn->prepare("
-            SELECT tr.ResultID, a.AthleteID, a.AthleteName, a.AthleteEmail, tr.Metrics, tr.DateRecorded, pf.FileName, tr.SysAthleteUID
+                SELECT tr.ResultID, a.AthleteID, a.AthleteName, a.AthleteEmail, tr.Metrics, tr.DateRecorded, pf.FileName, tr.SysAthleteUID, tr.system_athlete_ref
             FROM Test_Results tr
             LEFT JOIN Athletes a ON tr.SysAthleteUID = a.AthleteID
             LEFT JOIN Project_Files pf ON tr.FileID = pf.FileID
@@ -649,7 +628,7 @@ if ($action === 'get_project_results') {
     } else {
         $fileId = (int) $fileId;
         $stmt = $conn->prepare("
-            SELECT tr.ResultID, a.AthleteID, a.AthleteName, a.AthleteEmail, tr.Metrics, tr.DateRecorded, pf.FileName, tr.SysAthleteUID
+            SELECT tr.ResultID, a.AthleteID, a.AthleteName, a.AthleteEmail, tr.Metrics, tr.DateRecorded, pf.FileName, tr.SysAthleteUID, tr.system_athlete_ref
             FROM Test_Results tr
             LEFT JOIN Athletes a ON tr.SysAthleteUID = a.AthleteID
             LEFT JOIN Project_Files pf ON tr.FileID = pf.FileID
@@ -701,12 +680,10 @@ if ($action === 'get_explorer_kpis') {
 
     $whereSql = !empty($whereClauses) ? "WHERE " . implode(" AND ", $whereClauses) : "";
     
-    // 1. Athletes Count - Use system_athlete_ref (system-mapped at ingestion, accurate unique ref)
-    $athleteExtraWhere = !empty($whereSql)
-        ? "$whereSql AND tr.system_athlete_ref IS NOT NULL"
-        : "WHERE tr.system_athlete_ref IS NOT NULL";
+    // 1. Athletes Count — distinct system-generated ID per row (system_athlete_ref); legacy rows fall back to ResultID
+    $athleteExtraWhere = $whereSql;
     $aSql = "
-        SELECT COUNT(DISTINCT tr.system_athlete_ref) as cnt 
+        SELECT COUNT(DISTINCT COALESCE(NULLIF(TRIM(tr.system_athlete_ref), ''), CONCAT('legacy_row_', tr.ResultID))) as cnt 
         FROM Test_Results tr 
         JOIN Projects p ON tr.ProjectID = p.ProjectID
         LEFT JOIN Project_Files pf ON tr.FileID = pf.FileID

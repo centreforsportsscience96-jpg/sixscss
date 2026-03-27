@@ -2,8 +2,9 @@
 /**
  * Facility scheduling buffers (appointments + session_allocations timeline).
  *
- * Booking rule (X − 1 − 10): new start X must satisfy previous_block_end <= X − 10 minutes,
- * and next_block_start >= new_end + 10 minutes (symmetric gap, no overlap).
+ * Booking rule: gap between sessions uses BOOKING_BUFFER_MINUTES (10) by default;
+ * Physiotherapy departments use BOOKING_BUFFER_MINUTES_PHYSIO (5). New start X must satisfy
+ * previous_block_end <= X − gap minutes, and next_block_start >= new_end + gap minutes.
  *
  * Cancellation rule (X − 1 − 20): for appointment starting at X, the immediately previous
  * block on the same specialist must end <= X − 20 minutes.
@@ -11,6 +12,25 @@
 
 if (!defined('BOOKING_BUFFER_MINUTES')) {
     define('BOOKING_BUFFER_MINUTES', 10);
+}
+/** Gap between consecutive session starts for Physiotherapy (X−1−5 style spacing). */
+if (!defined('BOOKING_BUFFER_MINUTES_PHYSIO')) {
+    define('BOOKING_BUFFER_MINUTES_PHYSIO', 5);
+}
+
+/**
+ * Minutes between offered slot starts / booking buffer from department or service label (e.g. "Physiotherapy").
+ */
+function scheduling_booking_buffer_minutes_for_department_name(string $name): int
+{
+    $dn = strtolower(trim($name));
+    if ($dn === '') {
+        return (int) BOOKING_BUFFER_MINUTES;
+    }
+    if (strpos($dn, 'physio') !== false) {
+        return (int) BOOKING_BUFFER_MINUTES_PHYSIO;
+    }
+    return (int) BOOKING_BUFFER_MINUTES;
 }
 if (!defined('CANCELLATION_BUFFER_MINUTES')) {
     define('CANCELLATION_BUFFER_MINUTES', 20);
@@ -330,6 +350,9 @@ function scheduling_get_athlete_timeline(mysqli $conn, int $registration_id, int
  */
 function scheduling_validate_booking_buffers(array $intervals, int $start_ts, int $end_ts, int $buffer_seconds, string $context_label = 'schedule'): array
 {
+    $buf_mins = max(1, (int) round($buffer_seconds / 60));
+    $rule_tag = 'X-1-' . $buf_mins;
+
     foreach ($intervals as $iv) {
         if (!($iv['e_ts'] <= $start_ts || $iv['s_ts'] >= $end_ts)) {
             return [
@@ -347,11 +370,10 @@ function scheduling_validate_booking_buffers(array $intervals, int $start_ts, in
         }
     }
     if ($max_prev_end !== null && $start_ts < $max_prev_end + $buffer_seconds) {
-        $need = gmdate('H:i', $buffer_seconds);
         return [
             'approved' => false,
-            'reason' => 'Booking rule (X−1−10): previous session ends too close to this start — need at least ' . BOOKING_BUFFER_MINUTES . ' minutes clear before X on ' . $context_label . '.',
-            'rule' => 'X-1-10',
+            'reason' => 'Booking rule (' . $rule_tag . '): previous session ends too close to this start — need at least ' . $buf_mins . ' minutes clear before X on ' . $context_label . '.',
+            'rule' => $rule_tag,
         ];
     }
 
@@ -364,8 +386,8 @@ function scheduling_validate_booking_buffers(array $intervals, int $start_ts, in
     if ($min_next_start !== null && $min_next_start < $end_ts + $buffer_seconds) {
         return [
             'approved' => false,
-            'reason' => 'Booking rule (X−1−10): next session starts too soon after this booking ends — need at least ' . BOOKING_BUFFER_MINUTES . ' minutes gap on ' . $context_label . '.',
-            'rule' => 'X-1-10',
+            'reason' => 'Booking rule (' . $rule_tag . '): next session starts too soon after this booking ends — need at least ' . $buf_mins . ' minutes gap on ' . $context_label . '.',
+            'rule' => $rule_tag,
         ];
     }
 
