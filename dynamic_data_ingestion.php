@@ -1018,6 +1018,15 @@ $it_nav_active = 'dynamic_ingestion';
                 .catch(err => console.error('Error loading params:', err));
         }
 
+        // Show whole numbers without trailing .0 (legacy rows may still have float in JSON)
+        function formatIntegerishDisplay(val) {
+            if (val === null || val === undefined || val === '') return val;
+            if (typeof val === 'number' && Number.isFinite(val) && Math.round(val) === val) {
+                return String(Math.round(val));
+            }
+            return val;
+        }
+
         // Distinct system ID per result row (matches server KPI: system_athlete_ref)
         function explorerRowSystemKey(r) {
             const ref = r.system_athlete_ref;
@@ -1066,9 +1075,9 @@ $it_nav_active = 'dynamic_ingestion';
 
                 const rawAthleteId = cleanMetricsMap['athleteid'] ? res.Metrics[cleanMetricsMap['athleteid']] : '';
                 const rawAthleteName = cleanMetricsMap['athletename'] ? res.Metrics[cleanMetricsMap['athletename']] : '';
-                const athleteIdDisplay = (rawAthleteId !== undefined && rawAthleteId !== null && String(rawAthleteId).trim() !== '')
-                    ? rawAthleteId
-                    : (res.AthleteID || '—');
+                let athleteIdDisplay = (rawAthleteId !== undefined && rawAthleteId !== null && String(rawAthleteId).trim() !== '')
+                    ? formatIntegerishDisplay(rawAthleteId)
+                    : (res.AthleteID != null && res.AthleteID !== '' ? formatIntegerishDisplay(res.AthleteID) : '—');
                 const athleteNameDisplay = (rawAthleteName !== undefined && rawAthleteName !== null && String(rawAthleteName).trim() !== '')
                     ? rawAthleteName
                     : (res.AthleteName || '—');
