@@ -12,6 +12,11 @@ $nav_active = 'scheduler';
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $can_mentor = false;
 $has_internship_coordinator_permission = false;
+$is_hod = false;
+$hod_department_name = '';
+$hod_department_id = 0;
+$my_staff_id = 0;
+$hod_dept_specialists = [];
 
 if ($user_id > 0) {
     $servername = "localhost";
@@ -27,22 +32,58 @@ if ($user_id > 0) {
                 if ($row['name'] === 'internship_coordinator') $has_internship_coordinator_permission = true;
             }
         }
-        
-        $is_hod = false;
-        $hod_department_name = '';
-        $stmt = $conn->prepare("SELECT u.is_hod, d.name AS dept_name FROM users u LEFT JOIN departments d ON u.department_id = d.id WHERE u.id = ?");
+
+        $stmt = $conn->prepare("SELECT u.is_hod, u.department_id, d.name AS dept_name FROM users u LEFT JOIN departments d ON u.department_id = d.id WHERE u.id = ?");
         if ($stmt) {
             $stmt->bind_param("i", $user_id);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            if ($res && $row = $res->fetch_assoc()) {
-                $is_hod = !empty($row['is_hod']);
-                if ($is_hod && !empty($row['dept_name'])) {
-                    $hod_department_name = $row['dept_name'];
+            if ($stmt->execute()) {
+                $hodFlag = null;
+                $deptId = null;
+                $deptName = null;
+                $stmt->bind_result($hodFlag, $deptId, $deptName);
+                if ($stmt->fetch()) {
+                    $is_hod = !empty($hodFlag);
+                    $hod_department_id = (int) $deptId;
+                    $hod_department_name = (string) ($deptName ?? '');
                 }
             }
             $stmt->close();
         }
+
+        $stf = $conn->prepare("SELECT staff_id FROM staff WHERE user_id = ? LIMIT 1");
+        if ($stf) {
+            $stf->bind_param("i", $user_id);
+            if ($stf->execute()) {
+                $sid = null;
+                $stf->bind_result($sid);
+                if ($stf->fetch()) {
+                    $my_staff_id = (int) $sid;
+                }
+            }
+            $stf->close();
+        }
+
+        if ($is_hod && $hod_department_id > 0) {
+            $st = $conn->prepare("SELECT s.staff_id, s.full_name, s.user_id FROM staff s INNER JOIN users u ON u.id = s.user_id WHERE u.role = 'Specialist' AND u.department_id = ? ORDER BY s.full_name ASC");
+            if ($st) {
+                $st->bind_param("i", $hod_department_id);
+                if ($st->execute()) {
+                    $bsid = null;
+                    $bfn = null;
+                    $buid = null;
+                    $st->bind_result($bsid, $bfn, $buid);
+                    while ($st->fetch()) {
+                        $hod_dept_specialists[] = [
+                            'staff_id' => (int) $bsid,
+                            'full_name' => (string) $bfn,
+                            'user_id' => (int) $buid,
+                        ];
+                    }
+                }
+                $st->close();
+            }
+        }
+
         $conn->close();
     }
 }
@@ -99,9 +140,23 @@ if ($user_id > 0) {
             </div>
             <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full sm:w-auto">
                 <?php if ($is_hod): ?>
-                <div class="relative w-full sm:w-64">
-                    <input type="text" id="patientFilter" placeholder="Filter by athlete name..." class="pl-9 pr-4 py-2 w-full rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:border-blue-500 bg-white shadow-sm" autocomplete="off">
-                    <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                <div class="flex flex-col sm:flex-row gap-3 w-full sm:w-auto sm:items-center">
+                    <div class="w-full sm:min-w-[220px] sm:max-w-xs">
+                        <label for="hodSpecialistFilter" class="block text-[0.6rem] font-bold text-slate-400 uppercase tracking-widest mb-1">Specialist</label>
+                        <select id="hodSpecialistFilter" class="w-full pl-3 pr-9 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:border-blue-500 focus:ring-blue-500/20 bg-white shadow-sm appearance-none cursor-pointer">
+                            <option value="">All specialists (department)</option>
+                            <?php foreach ($hod_dept_specialists as $spec): ?>
+                            <option value="<?php echo (int) $spec['staff_id']; ?>"><?php echo htmlspecialchars($spec['full_name']); ?><?php echo ((int) $spec['user_id'] === $user_id) ? ' (me)' : ''; ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="w-full sm:w-64">
+                        <label for="patientFilter" class="block text-[0.6rem] font-bold text-slate-400 uppercase tracking-widest mb-1">Athlete</label>
+                        <div class="relative">
+                            <input type="text" id="patientFilter" placeholder="Filter by athlete name..." class="pl-9 pr-4 py-2 w-full rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:border-blue-500 bg-white shadow-sm" autocomplete="off">
+                            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                        </div>
+                    </div>
                 </div>
                 <?php endif; ?>
                 <a href="specialist_dashboard.php" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center justify-center gap-2 flex-shrink-0">&#8592; Workspace</a>
@@ -212,6 +267,7 @@ if ($user_id > 0) {
 
             var calendarEl = document.getElementById('calendar');
             var allEventsCache = null;
+            var allEventsCacheKey = '';
             
             var calendar = new FullCalendar.Calendar(calendarEl, {
                 initialView: 'timeGridWeek',
@@ -234,13 +290,20 @@ if ($user_id > 0) {
                             return e.title && e.title.toLowerCase().includes(patientFilter);
                         });
                     }
-                    if (allEventsCache !== null) {
+                    function specialistFilterQuery() {
+                        var sel = document.getElementById('hodSpecialistFilter');
+                        if (!sel || !sel.value) return '';
+                        return '?filter_staff_id=' + encodeURIComponent(sel.value);
+                    }
+                    var cacheKey = specialistFilterQuery();
+                    if (allEventsCache !== null && allEventsCacheKey === cacheKey) {
                         successCallback(applyFilter(allEventsCache));
                     } else {
-                        fetch('fetch_events_specialist.php')
+                        fetch('fetch_events_specialist.php' + cacheKey)
                             .then(function(r) { return r.json(); })
                             .then(function(data) {
                                 allEventsCache = data;
+                                allEventsCacheKey = cacheKey;
                                 successCallback(applyFilter(data));
                             })
                             .catch(function(e) {
@@ -318,6 +381,14 @@ if ($user_id > 0) {
             var pcFilter = document.getElementById('patientFilter');
             if (pcFilter) {
                 pcFilter.addEventListener('input', function() {
+                    calendar.refetchEvents();
+                });
+            }
+            var hodSpecFilter = document.getElementById('hodSpecialistFilter');
+            if (hodSpecFilter) {
+                hodSpecFilter.addEventListener('change', function() {
+                    allEventsCache = null;
+                    allEventsCacheKey = '';
                     calendar.refetchEvents();
                 });
             }

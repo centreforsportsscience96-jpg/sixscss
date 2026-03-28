@@ -14,6 +14,8 @@ if ($user_id <= 0) {
     exit;
 }
 
+$filter_staff_request = isset($_GET['filter_staff_id']) ? (int) $_GET['filter_staff_id'] : 0;
+
 $servername = "localhost";
 $username = "ilitmysport_admin";
 $password = "CSSsixs@123";
@@ -80,6 +82,13 @@ if ($staff_id !== null) {
         if (empty($staff_ids)) $staff_ids = [$staff_id];
     } else {
         $staff_ids = [$staff_id];
+    }
+}
+
+// HOD only: narrow calendar to one department specialist (must belong to same department list).
+if ($is_hod && $filter_staff_request > 0 && !empty($staff_ids)) {
+    if (in_array($filter_staff_request, $staff_ids, true)) {
+        $staff_ids = [$filter_staff_request];
     }
 }
 
@@ -216,9 +225,9 @@ if (!empty($staff_ids) && $has_counsellor && $has_reg_date) {
     }
 }
 
-// 4) Department allocations: allotted to dept, not yet to specialist (only for HOD view)
+// 4) Department allocations: allotted to dept, not yet to specialist (HOD “all specialists” view only)
 $has_allotted_dept = $conn->query("SHOW COLUMNS FROM registrations LIKE 'allotted_department_id'")->num_rows > 0;
-if ($is_hod && $hod_department_id > 0 && $has_allotted_dept && $has_reg_date) {
+if ($is_hod && $hod_department_id > 0 && $has_allotted_dept && $has_reg_date && $filter_staff_request <= 0) {
     $dept_sql = "SELECT r.reg_date, r.full_name AS patient_name, d.name AS dept_name
                  FROM registrations r
                  INNER JOIN departments d ON r.allotted_department_id = d.id
