@@ -2,7 +2,7 @@
 require_once __DIR__ . '/includes/session_init.php';
 header('Content-Type: application/json; charset=utf-8');
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Athlete') {
+if (!isset($_SESSION['is_logged_in']) || !in_array(($_SESSION['role'] ?? ''), ['Athlete', 'Visitor'], true)) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;
 }
@@ -56,22 +56,52 @@ $conn->query("CREATE TABLE IF NOT EXISTS appointment_requests (
     INDEX idx_reg (registration_id)
 )");
 
-// Verify this registration belongs to the logged-in athlete and is referred to this department
-$stmt = $conn->prepare("SELECT r.id, r.email, r.referred_to_department_id FROM registrations r INNER JOIN users u ON LOWER(TRIM(r.email)) = LOWER(TRIM(u.username)) AND u.role = 'Athlete' AND u.id = ? WHERE r.id = ? AND LOWER(TRIM(COALESCE(r.category,''))) IN ('athlete', 'special_athlete') LIMIT 1");
+// Verify registration + department: referral, front-desk allocation, or allotted specialist's department (allocation cleared on assign)
+$stmt = $conn->prepare("SELECT r.id, r.email, r.referred_to_department_id, r.allotted_department_id, r.allotted_staff_id FROM registrations r INNER JOIN users u ON LOWER(TRIM(r.email)) = LOWER(TRIM(u.username)) AND u.role IN ('Athlete', 'Visitor') AND u.id = ? WHERE r.id = ? AND LOWER(TRIM(COALESCE(r.category,''))) IN ('athlete', 'special_athlete', 'visitor') LIMIT 1");
 $stmt->bind_param("ii", $user_id, $registration_id);
 $stmt->execute();
 $res = $stmt->get_result();
 $stmt->close();
 if (!$res || $res->num_rows === 0) {
     $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'Registration not found or you can only book for your referred department']);
+    echo json_encode(['ok' => false, 'message' => 'Registration not found or not linked to your account']);
     exit;
 }
 $reg = $res->fetch_assoc();
 $referred_dept_id = (int)($reg['referred_to_department_id'] ?? 0);
-if ($referred_dept_id !== $department_id) {
+$allotted_dept_id = (int)($reg['allotted_department_id'] ?? 0);
+$specialist_dept_id = 0;
+$asid = (int)($reg['allotted_staff_id'] ?? 0);
+if ($asid > 0) {
+    $sq = $conn->prepare("SELECT u.department_id, TRIM(COALESCE(s.department,'')) AS staff_dept_label FROM staff s INNER JOIN users u ON u.id = s.user_id AND u.role = 'Specialist' WHERE s.staff_id = ? LIMIT 1");
+    if ($sq) {
+        $sq->bind_param('i', $asid);
+        $sq->execute();
+        $sr = $sq->get_result()->fetch_assoc();
+        $sq->close();
+        if ($sr) {
+            $specialist_dept_id = (int)($sr['department_id'] ?? 0);
+            if ($specialist_dept_id <= 0) {
+                $lbl = trim((string)($sr['staff_dept_label'] ?? ''));
+                if ($lbl !== '') {
+                    $d2 = $conn->prepare('SELECT id FROM departments WHERE TRIM(name) = ? LIMIT 1');
+                    if ($d2) {
+                        $d2->bind_param('s', $lbl);
+                        $d2->execute();
+                        $r2 = $d2->get_result()->fetch_assoc();
+                        $d2->close();
+                        if ($r2) {
+                            $specialist_dept_id = (int)($r2['id'] ?? 0);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+if ($department_id !== $referred_dept_id && $department_id !== $allotted_dept_id && $department_id !== $specialist_dept_id) {
     $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'You can only book appointments for the department you were referred to']);
+    echo json_encode(['ok' => false, 'message' => 'You can only book for your referred department, allocated department, or your assigned specialist\'s department']);
     exit;
 }
 
@@ -113,8 +143,53 @@ if ($done && $new_request_id > 0) {
 $conn->close();
 
 if (!$done) {
+    $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Failed to submit request']);
     exit;
 }
+
+require_once __DIR__ . '/includes/report_edit_access.php';
+$athlete_name = '';
+$an = $conn->prepare('SELECT full_name FROM registrations WHERE id = ? LIMIT 1');
+if ($an) {
+    $an->bind_param('i', $registration_id);
+    $an->execute();
+    $arow = $an->get_result()->fetch_assoc();
+    $an->close();
+    if ($arow) {
+        $athlete_name = trim((string) ($arow['full_name'] ?? ''));
+    }
+}
+$dname = '';
+$dn = $conn->prepare('SELECT name FROM departments WHERE id = ? LIMIT 1');
+if ($dn) {
+    $dn->bind_param('i', $department_id);
+    $dn->execute();
+    $drow = $dn->get_result()->fetch_assoc();
+    $dn->close();
+    if ($drow) {
+        $dname = trim((string) ($drow['name'] ?? ''));
+    }
+}
+$slot_disp = substr($slot_start_time, 0, 5);
+$who = $athlete_name !== '' ? $athlete_name : ('registration #' . $registration_id);
+$body = $who . ' requested an appointment on ' . $requested_date . ' at ' . $slot_disp;
+if ($dname !== '') {
+    $body .= ' for department: ' . $dname . '.';
+} else {
+    $body .= '.';
+}
+$body .= ' Request ID ' . $new_id . '. Use Appointment Requests in the hub sidebar to track until the HOD assigns a specialist.';
+$recips = $conn->query("SELECT id FROM users WHERE TRIM(role) IN ('Frontdesk', 'Admin', 'Admin/Frontdesk', 'Super Admin')");
+if ($recips) {
+    while ($ru = $recips->fetch_assoc()) {
+        $rid = (int) ($ru['id'] ?? 0);
+        if ($rid > 0) {
+            report_edit_notify_user($conn, $rid, 'New athlete appointment request', $body, $user_id);
+        }
+    }
+}
+
+$conn->close();
 echo json_encode(['ok' => true, 'message' => 'Appointment request submitted. The department HOD will assign a specialist and you will see the appointment once confirmed.']);
 ?>
