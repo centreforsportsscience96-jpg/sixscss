@@ -21,37 +21,44 @@ if (!$conn->connect_error) {
     $conn->query("INSERT IGNORE INTO service_types (name, display_label, duration_mins) VALUES ('physiotherapy', 'Physiotherapy', 30), ('physio_vip', 'Physiotherapy (VIP)', 90), ('biomechanics_assessment', 'Biomechanics Assessment', 60), ('snc_session', 'S&C Session', 60), ('psychology_session', 'Psychology Session', 45), ('counselling', 'Counselling', 30)");
     $can_cancel_appointment = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true);
     if (!$can_cancel_appointment && in_array($active_role, ['Specialist', 'Department Head'], true)) {
-        $hod = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'")->num_rows > 0;
+        $hod_cr = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'");
+        $hod = ($hod_cr && $hod_cr->num_rows > 0);
         if ($hod) {
             $stmt = $conn->prepare('SELECT u.is_hod FROM users u WHERE u.id = ? LIMIT 1');
             if ($stmt) {
                 $stmt->bind_param('i', $user_id);
-                $stmt->execute();
-                $u = $stmt->get_result()->fetch_assoc();
-                $stmt->close();
-                if ($u && !empty($u['is_hod'])) {
-                    $can_cancel_appointment = true;
+                if ($stmt->execute()) {
+                    $hodFlag = null;
+                    $stmt->bind_result($hodFlag);
+                    if ($stmt->fetch() && !empty($hodFlag)) {
+                        $can_cancel_appointment = true;
+                    }
                 }
+                $stmt->close();
             }
         }
     }
     $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true);
     if (!$can_unlock_booking_deadline && in_array($active_role, ['Specialist', 'Department Head'], true)) {
-        $hod_unlock = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'")->num_rows > 0;
+        $hod_unlock_cr = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'");
+        $hod_unlock = ($hod_unlock_cr && $hod_unlock_cr->num_rows > 0);
         if ($hod_unlock) {
             $stmt_u = $conn->prepare('SELECT u.is_hod FROM users u WHERE u.id = ? LIMIT 1');
             if ($stmt_u) {
                 $stmt_u->bind_param('i', $user_id);
-                $stmt_u->execute();
-                $uu = $stmt_u->get_result()->fetch_assoc();
-                $stmt_u->close();
-                if ($uu && !empty($uu['is_hod'])) {
-                    $can_unlock_booking_deadline = true;
+                if ($stmt_u->execute()) {
+                    $hodUnlockFlag = null;
+                    $stmt_u->bind_result($hodUnlockFlag);
+                    if ($stmt_u->fetch() && !empty($hodUnlockFlag)) {
+                        $can_unlock_booking_deadline = true;
+                    }
                 }
+                $stmt_u->close();
             }
         }
     }
     $conn->close();
+    unset($conn);
 } else {
     $can_cancel_appointment = false;
     $can_unlock_booking_deadline = false;

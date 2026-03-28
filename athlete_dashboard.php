@@ -200,24 +200,20 @@ if ($profile_data) {
         class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
         <div class="p-6 border-b border-white/50">
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                <span class="text-[#005af5] text-2xl">ðŸƒ</span> Sports Science Engine
+                Sports Science Engine
             </div>
             <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-[#005af5] font-bold">Athlete</span>
             </p>
         </div>
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <a href="athlete_dashboard.php?page=profile"
-                class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'profile' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">ðŸ‘¤
-                My Profile</a>
+                class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'profile' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">My Profile</a>
             <a href="athlete_dashboard.php?page=appointments"
-                class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'appointments' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">ðŸ“…
-                Appointments</a>
+                class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'appointments' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">Appointments</a>
             <a href="athlete_dashboard.php?page=scheduler"
-                class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'scheduler' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">ðŸ—“ï¸
-                Scheduler</a>
+                class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'scheduler' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">Scheduler</a>
             <a href="athlete_dashboard.php?page=reports"
-                class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'reports' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">ðŸ“‹
-                Reports</a>
+                class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'reports' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">Reports</a>
         </nav>
         <div class="p-4 border-t border-white/50">
             <a href="login.html"
@@ -242,7 +238,7 @@ if ($profile_data) {
                 </div>
                 <a href="athlete_dashboard.php?page=scheduler"
                     class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#005af5]/20 bg-white text-[#005af5] hover:bg-[#005af5] hover:text-white text-sm font-semibold transition">
-                    🗓️ Scheduler
+                    Scheduler
                 </a>
             </div>
         </header>
@@ -275,7 +271,7 @@ if ($profile_data) {
                                     <h2 class="text-2xl font-bold text-[#0a192f]"><?php echo htmlspecialchars($display_name); ?>
                                     </h2>
                                     <p class="text-[#005af5] font-medium mt-1">Athlete</p>
-                                    <p class="text-slate-500 text-sm mt-2">âœ‰ï¸
+                                    <p class="text-slate-500 text-sm mt-2">Email:
                                         <?php echo htmlspecialchars($user_row['username']); ?>
                                     </p>
                                     <p class="text-slate-500 text-xs mt-1">Account created:
@@ -286,9 +282,7 @@ if ($profile_data) {
                             <div class="p-8 grid grid-cols-1 md:grid-cols-2 gap-8">
                                 <?php if ($profile_data): ?>
                                     <div>
-                                        <h3 class="text-lg font-bold border-b border-white/50 pb-2 mb-4 text-[#005af5]">ðŸ‘¤
-                                            Personal
-                                            Details</h3>
+                                        <h3 class="text-lg font-bold border-b border-white/50 pb-2 mb-4 text-[#005af5]">Personal Details</h3>
                                         <dl class="space-y-3 text-sm">
                                             <?php if (!empty($profile_data['phone'])): ?>
                                                 <div class="flex justify-between border-b border-white/50 pb-2">
@@ -325,8 +319,7 @@ if ($profile_data) {
                                         </dl>
                                     </div>
                                     <div>
-                                        <h3 class="text-lg font-bold border-b border-white/50 pb-2 mb-4 text-[#005af5]">ðŸŽ¯ Visit
-                                            Information</h3>
+                                        <h3 class="text-lg font-bold border-b border-white/50 pb-2 mb-4 text-[#005af5]">Visit Information</h3>
                                         <dl class="space-y-3 text-sm">
                                             <?php if (!empty($profile_data['sport_type'])): ?>
                                                 <div class="flex justify-between border-b border-white/50 pb-2">
@@ -372,8 +365,7 @@ if ($profile_data) {
                         <div
                             class="mt-6 bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl shadow-xl overflow-hidden">
                             <div class="p-8">
-                                <h3 class="text-lg font-bold border-b border-white/50 pb-2 mb-4 text-[#005af5]">ðŸ”’ Change /
-                                    Reset password</h3>
+                                <h3 class="text-lg font-bold border-b border-white/50 pb-2 mb-4 text-[#005af5]">Change / Reset password</h3>
                                 <p class="text-slate-500 text-sm mb-4">You can change your login password here at any time.
                                     After resetting, use your new password on the next login.</p>
                                 <form id="changePasswordForm" class="space-y-4 max-w-md">
@@ -414,7 +406,7 @@ if ($profile_data) {
                                     e.preventDefault();
                                     var msgEl = document.getElementById('changePasswordMessage');
                                     var fd = new FormData(form);
-                                    msgEl.textContent = 'Updatingâ€¦';
+                                    msgEl.textContent = 'Updating...';
                                     msgEl.className = 'ml-3 text-sm text-slate-500';
                                     fetch('api_athlete_change_password.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                                         .then(function (r) { return r.json(); })
@@ -471,7 +463,7 @@ if ($profile_data) {
                                                 time slot</label>
                                             <select id="apptSlot" name="slot"
                                                 class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-4 py-2.5 rounded-lg focus:ring-2 focus:ring-[#005af5]">
-                                                <option value="">â€” Choose time â€”</option>
+                                                <option value="">- Choose time -</option>
                                             </select>
                                             <p id="slotHint" class="text-slate-500 text-xs mt-1"></p>
                                         </div>
@@ -510,13 +502,13 @@ if ($profile_data) {
 
                                 dateInput.addEventListener('change', function () {
                                     var d = this.value;
-                                    if (!d) { slotSection.classList.add('hidden'); slotSelect.innerHTML = '<option value="">â€” Choose time â€”</option>'; submitBtn.disabled = true; return; }
-                                    slotSelect.innerHTML = '<option value="">Loadingâ€¦</option>';
+                                    if (!d) { slotSection.classList.add('hidden'); slotSelect.innerHTML = '<option value="">- Choose time -</option>'; submitBtn.disabled = true; return; }
+                                    slotSelect.innerHTML = '<option value="">Loading...</option>';
                                     slotSection.classList.remove('hidden');
                                     fetch('get_appointment_slots.php?date=' + encodeURIComponent(d) + '&department_id=' + encodeURIComponent(deptId))
                                         .then(function (r) { return r.json(); })
                                         .then(function (data) {
-                                            slotSelect.innerHTML = '<option value="">â€” Choose time â€”</option>';
+                                            slotSelect.innerHTML = '<option value="">- Choose time -</option>';
                                             if (data.ok && data.slots && data.slots.length) {
                                                 data.slots.forEach(function (s) {
                                                     var opt = document.createElement('option');
@@ -555,7 +547,7 @@ if ($profile_data) {
                                                 showMsg(data.message, false);
                                                 form.reset();
                                                 slotSection.classList.add('hidden');
-                                                slotSelect.innerHTML = '<option value="">â€” Choose time â€”</option>';
+                                                slotSelect.innerHTML = '<option value="">- Choose time -</option>';
                                             } else {
                                                 showMsg(data.message || 'Request failed.', true);
                                             }
@@ -570,7 +562,7 @@ if ($profile_data) {
                             class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-12 text-center">
                             <div
                                 class="w-20 h-20 rounded-full bg-[#005af5]/10 flex items-center justify-center text-4xl mx-auto mb-4">
-                                ðŸ“…</div>
+                                <span class="text-lg font-bold text-[#005af5]">A</span></div>
                             <h2 class="text-xl font-bold text-[#0a192f] mb-2">Appointments</h2>
                             <p class="text-slate-500">You have not been referred to a department yet. Please complete
                                 counselling with your specialist first; then you can book an appointment here.</p>
@@ -585,7 +577,7 @@ if ($profile_data) {
                             class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-12 text-center">
                             <div
                                 class="w-20 h-20 rounded-full bg-[#005af5]/10 flex items-center justify-center text-4xl mx-auto mb-4">
-                                ðŸ—“ï¸</div>
+                                <span class="text-lg font-bold text-[#005af5]">S</span></div>
                             <h2 class="text-xl font-bold text-[#0a192f] mb-2">Scheduler</h2>
                             <p class="text-slate-500">Your scheduler will appear once your registration is linked to this login.
                             </p>
@@ -663,7 +655,7 @@ if ($profile_data) {
                             class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-12 text-center">
                             <div
                                 class="w-20 h-20 rounded-full bg-[#005af5]/10 flex items-center justify-center text-4xl mx-auto mb-4">
-                                ðŸ“‹</div>
+                                <span class="text-lg font-bold text-[#005af5]">R</span></div>
                             <h2 class="text-xl font-bold text-[#0a192f] mb-2">Reports</h2>
                             <p class="text-slate-500">Your reports will appear here once your registration is linked to this
                                 login.</p>
@@ -676,14 +668,14 @@ if ($profile_data) {
                                     <p class="text-slate-500 text-sm">This summary is based on your counselling package and
                                         completed appointments.</p>
                                 </div>
-                                <div class="w-14 h-14 rounded-full bg-[#005af5]/10 flex items-center justify-center text-2xl">
-                                    ðŸ“‹
+                                <div class="w-14 h-14 rounded-full bg-[#005af5]/10 flex items-center justify-center text-sm font-bold text-[#005af5]">
+                                    R
                                 </div>
                             </div>
 
                             <div class="space-y-4">
                                 <div class="p-4 rounded-xl border border-[#005af5]/40 bg-amber-900/20">
-                                    <div class="text-amber-300 text-xs font-semibold tracking-wider uppercase mb 1">Recommended
+                                    <div class="text-amber-300 text-xs font-semibold tracking-wider uppercase mb-1">Recommended
                                         package</div>
                                     <?php if ($report_package): ?>
                                         <?php $pkgDisplay = str_replace('_', ' ', $report_package); ?>
