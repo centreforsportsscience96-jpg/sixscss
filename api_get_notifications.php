@@ -66,6 +66,19 @@ if ($department_id === 0 && $user_id > 0 && $role !== 'Interns') {
         }
     }
 }
+// If mysqli mysqlnd is missing, get_result() fails above — load role/department with a plain query.
+if ($user_id > 0) {
+    $ur = $conn->query("SELECT role, department_id FROM users WHERE id = " . (int)$user_id . " LIMIT 1");
+    if ($ur && ($urow = $ur->fetch_assoc())) {
+        $dr = isset($urow['role']) ? trim((string)$urow['role']) : '';
+        if ($dr !== '' && $dr !== 'Interns') {
+            $role = $dr;
+        }
+        if (isset($urow['department_id']) && $urow['department_id'] !== null && $urow['department_id'] !== '') {
+            $department_id = (int)$urow['department_id'];
+        }
+    }
+}
 
 // Ensure tables exist
 $conn->query("CREATE TABLE IF NOT EXISTS system_messages (
@@ -178,6 +191,7 @@ while ($row = $messages_result->fetch_assoc()) {
     if (!$read_at) $unread_count++;
     $list[] = [
         'id' => (int)$row['id'],
+        'source' => 'system',
         'subject' => $row['subject'],
         'body' => $row['body'],
         'created_at' => $row['created_at'],
@@ -185,6 +199,52 @@ while ($row = $messages_result->fetch_assoc()) {
         'read_at' => $read_at,
     ];
 }
+
+// Specialist / HOD: scheduling notifications (department queue, allotments, appointment requests)
+$role_lc = strtolower(trim($role));
+$is_workspace_role = in_array($role_lc, ['specialist', 'department head'], true);
+if ($is_workspace_role && $user_id > 0) {
+    require_once __DIR__ . '/includes/workspace_notifications.php';
+    workspace_notifications_ensure_tables($conn);
+    if ($department_id > 0) {
+        workspace_notifications_sync_pending($conn, $department_id);
+    }
+    $uid = (int) $user_id;
+    $wsql = "
+        SELECT w.id, w.title, w.body, w.created_at, mr.read_at AS read_at
+        FROM workspace_notifications w
+        LEFT JOIN workspace_notification_reads mr ON mr.notification_id = w.id AND mr.user_id = {$uid}
+        WHERE w.recipient_user_id = {$uid}
+        ORDER BY w.created_at DESC
+        LIMIT 100
+    ";
+    $wres = $conn->query($wsql);
+    if ($wres) {
+        while ($wrow = $wres->fetch_assoc()) {
+            $rat = $wrow['read_at'] ?? null;
+            $read_ws = $rat !== null && $rat !== '' ? trim((string) $rat) : null;
+            if (!$read_ws) {
+                $unread_count++;
+            }
+            $list[] = [
+                'id' => -(int) $wrow['id'],
+                'source' => 'workspace',
+                'subject' => $wrow['title'],
+                'body' => $wrow['body'],
+                'created_at' => $wrow['created_at'],
+                'sender_name' => 'Scheduling',
+                'read_at' => $read_ws,
+            ];
+        }
+    }
+}
+
+usort($list, static function ($a, $b) {
+    $ta = strtotime($a['created_at'] ?? '');
+    $tb = strtotime($b['created_at'] ?? '');
+
+    return $tb <=> $ta;
+});
 
 $conn->close();
 echo json_encode(['ok' => true, 'unread_count' => $unread_count, 'messages' => $list]);

@@ -134,8 +134,13 @@ $dup->close();
 $ins = $conn->prepare("INSERT INTO appointment_requests (registration_id, department_id, requested_date, slot_start_time, slot_end_time, status) VALUES (?, ?, ?, ?, ?, 'pending')");
 $ins->bind_param("iisss", $registration_id, $department_id, $requested_date, $slot_start_time, $slot_end_time);
 $done = $ins->execute();
-$new_id = (int) $conn->insert_id;
+$new_request_id = $done ? (int) $conn->insert_id : 0;
 $ins->close();
+if ($done && $new_request_id > 0) {
+    require_once __DIR__ . '/includes/workspace_notifications.php';
+    workspace_notify_appointment_request($conn, $new_request_id, $department_id, $registration_id, $requested_date, $slot_start_time, $slot_end_time);
+}
+$conn->close();
 
 if (!$done) {
     $conn->close();

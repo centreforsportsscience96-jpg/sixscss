@@ -230,5 +230,8 @@ try {
     echo json_encode(['ok' => false, 'message' => 'Booking failed. Please try again.']);
     exit;
 }
+require_once __DIR__ . '/includes/workspace_notifications.php';
+workspace_clear_dept_allocation_notifications($conn, $registration_id);
+workspace_notify_allotted_to_specialist($conn, $registration_id, $staff_id);
 $conn->close();
 echo json_encode(['ok' => true, 'message' => 'Appointment booked successfully']);
