@@ -361,6 +361,30 @@ else {
     $appointment_requests_list = [];
 }
 
+/**
+ * @param array<string,mixed> $row Registration row with appointment_date, appointment_time
+ */
+function specialist_dashboard_session_time_label(array $row) {
+    $d = trim((string) ($row['appointment_date'] ?? ''));
+    $t = trim((string) ($row['appointment_time'] ?? ''));
+    if ($d === '' || $t === '') {
+        return '—';
+    }
+    $t2 = $t;
+    if (strlen($t2) === 5) {
+        $t2 .= ':00';
+    } elseif (preg_match('/^(\d{1,2}):(\d{2})/', $t2, $m)) {
+        $t2 = sprintf('%02d:%02d:00', (int) $m[1], (int) $m[2]);
+    }
+    $ts = strtotime($d . ' ' . $t2);
+    if ($ts) {
+        return htmlspecialchars(date('M j, Y', $ts) . ' · ' . date('g:i A', $ts), ENT_QUOTES, 'UTF-8');
+    }
+    $short = strlen($t) > 5 ? substr($t, 0, 5) : $t;
+
+    return htmlspecialchars($d . ' · ' . $short, ENT_QUOTES, 'UTF-8');
+}
+
 $conn->close();
 ?>
 <!DOCTYPE html>
@@ -508,7 +532,7 @@ endif; ?>
                                     <th class="p-4 font-medium">Patient Name</th>
                                     <th class="p-4 font-medium">Sport / Purpose</th>
                                     <th class="p-4 font-medium">Assigned To</th>
-                                    <th class="p-4 font-medium">Department</th>
+                                    <th class="p-4 font-medium">Session time</th>
                                     <th class="p-4 font-medium text-right">Action</th>
                                 </tr>
                             </thead>
@@ -564,7 +588,7 @@ if (!empty($specialist_list)) {
         echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</td>";
         echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($purpose) . "</td>";
         echo "<td class='p-4 text-blue-400 font-medium'>" . htmlspecialchars($row['specialist_name'] ?? '—') . "</td>";
-        echo "<td class='p-4 text-slate-500'><span class='bg-slate-50 px-2 py-1 rounded text-xs'>" . htmlspecialchars($row['department'] ?? '—') . "</span></td>";
+        echo "<td class='p-4 text-slate-600'><span class='bg-slate-50 px-2 py-1 rounded text-xs font-medium'>" . specialist_dashboard_session_time_label($row) . "</span></td>";
         echo "<td class='p-4 text-right'><div class='inline-flex flex-wrap justify-end gap-2'>";
         if ($can_extend_now) {
             echo "<button type='button' class='extend-session-btn inline-block bg-amber-600 hover:bg-amber-700 text-white px-3 py-2 rounded border border-amber-600 text-xs font-semibold transition' data-registration-id='" . $reg_id . "' data-extend-window-end='" . (int)$window_end_ts . "'>Extend session</button>";
@@ -589,7 +613,7 @@ else {
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                     <div class="p-6 border-b border-white/50">
                         <h2 class="text-lg font-bold text-[#0a192f]">People Allocated to the Department</h2>
-                        <p class="text-slate-500 text-sm mt-1">Patients sent to <?php echo $hod_department_name !== '' ? htmlspecialchars($hod_department_name) : 'your department'; ?> by Front desk (after payment). Only specialists marked <strong>In Office</strong> today are listed. Click Assign to choose date and time slot (30 min + 5 min break for this department; S&C uses 1 hr + 5 min).</p>
+                        <p class="text-slate-500 text-sm mt-1">Patients sent to <?php echo $hod_department_name !== '' ? htmlspecialchars($hod_department_name) : 'your department'; ?> by Front desk (after payment). Only specialists marked <strong>In Office</strong> today are listed. Click Assign to choose date and time slot (30 min + 5 min break for this department; S&amp;C uses 1 hr + 5 min). <strong>Session time</strong> is saved when you pick a slot in the modal (before Confirm) and stored until you assign the patient or remove the allocation.</p>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
@@ -597,6 +621,7 @@ else {
                                 <tr class="bg-slate-50/50 backdrop-blur-sm shadow-inner text-slate-500 text-xs uppercase tracking-wider">
                                     <th class="p-4 font-medium">Patient Name</th>
                                     <th class="p-4 font-medium">Sport / Purpose</th>
+                                    <th class="p-4 font-medium">Session time</th>
                                     <th class="p-4 font-medium">Contact</th>
                                     <th class="p-4 font-medium">Assign to Specialist</th>
                                     <th class="p-4 font-medium text-right">Action</th>
@@ -613,6 +638,7 @@ else {
                 echo "<tr class='hover:bg-white/80 transition' data-reg-id='" . $rid . "'>";
                 echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</td>";
                 echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($purpose) . "</td>";
+                echo "<td class='p-4 text-slate-600'><span class='bg-slate-50 px-2 py-1 rounded text-xs font-medium dept-session-time'>" . specialist_dashboard_session_time_label($row) . "</span></td>";
                 echo "<td class='p-4 text-slate-500'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
                 echo "<td class='p-4'>";
                 echo "<select class='assign-specialist-select w-full max-w-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm' data-reg-id='" . $rid . "'>";
@@ -627,7 +653,7 @@ else {
             }
         }
         else {
-            echo "<tr><td colspan='5' class='p-8 text-center text-slate-500'>No patients allocated to the department. Front desk sends athletes here after payment using &quot;Send to Department&quot; on the dashboard.</td></tr>";
+            echo "<tr><td colspan='6' class='p-8 text-center text-slate-500'>No patients allocated to the department. Front desk sends athletes here after payment using &quot;Send to Department&quot; on the dashboard.</td></tr>";
         }
 ?>
                             </tbody>
@@ -998,6 +1024,38 @@ else {
             if (assignModal) assignModal.classList.add('hidden');
         }
 
+        function saveDeptProposedSlotFromModal() {
+            var regId = assignModalRegId ? assignModalRegId.value : '';
+            var date = assignModalDate ? assignModalDate.value : '';
+            var slotValueEl = document.getElementById('assignModalSlotValue');
+            var slotVal = slotValueEl ? slotValueEl.value : '';
+            if (!regId || !date || !slotVal || slotVal.indexOf('|') === -1) return;
+            var parts = slotVal.split('|');
+            var fd = new FormData();
+            fd.append('registration_id', regId);
+            fd.append('appointment_date', date);
+            fd.append('appointment_time', parts[0]);
+            fetch('save_dept_proposed_slot.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (!data.ok) return;
+                    var row = document.querySelector('#patientListDept tr[data-reg-id="' + regId + '"]');
+                    var span = row ? row.querySelector('.dept-session-time') : null;
+                    if (span && parts[0]) {
+                        var tRaw = parts[0];
+                        var t = tRaw.length >= 5 ? tRaw.substring(0, 5) : tRaw;
+                        var ds = date + 'T' + (t.length === 5 ? t + ':00' : tRaw);
+                        var dd = new Date(ds);
+                        if (!isNaN(dd.getTime())) {
+                            span.textContent = dd.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + ' · ' + dd.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+                        } else {
+                            span.textContent = date + ' · ' + t;
+                        }
+                    }
+                })
+                .catch(function() {});
+        }
+
         function doAssignModalSlotSelected(slotVal) {
             var specialistWrap = document.getElementById('assignModalSpecialistWrap');
             var specialistSelect = document.getElementById('assignModalSpecialistSelect');
@@ -1094,6 +1152,7 @@ else {
                                     var val = this.dataset.start + '|' + this.dataset.end;
                                     if (slotValueEl) slotValueEl.value = val;
                                     doAssignModalSlotSelected(val);
+                                    saveDeptProposedSlotFromModal();
                                 };
                                 slotGrid.appendChild(card);
                             });
