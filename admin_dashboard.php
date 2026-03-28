@@ -367,7 +367,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     } else {
                                         $has_counsellor = isset($row['counsellor_staff_id']) && (int)$row['counsellor_staff_id'] > 0;
                                         if ($has_counsellor) {
-                                            echo "<span class='inline-block bg-indigo-500/30 text-indigo-200 px-3 py-2 rounded border border-indigo-500/50 text-xs font-medium mr-2'>Assigned for counselling</span>";
+                                            echo "<span class='inline-block bg-indigo-100 text-indigo-700 px-3 py-2 rounded border border-indigo-200 text-xs font-semibold mr-2'>Assigned for counselling</span>";
                                         } else {
                                             echo "<button type='button' onclick='openCounsellorModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded border border-indigo-600 text-xs transition shadow mr-2'>Assign for counselling</button>";
                                         }
