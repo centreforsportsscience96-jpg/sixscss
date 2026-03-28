@@ -3,16 +3,19 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/report_edit_access.php';
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
+if (!isset($_SESSION['is_logged_in'])) {
     header('Location: login.html');
     exit;
 }
 
-$user_id = (int)($_SESSION['user_id'] ?? 0);
-$report_id = (int)($_GET['report_id'] ?? 0);
-$source = trim((string)($_GET['source'] ?? 'dashboard'));
+$role = trim((string) ($_SESSION['role'] ?? ''));
+$user_id = (int) ($_SESSION['user_id'] ?? 0);
+$report_id = (int) ($_GET['report_id'] ?? 0);
+$source = trim((string) ($_GET['source'] ?? 'dashboard'));
+$athlete_mode = in_array($role, ['Athlete', 'Visitor'], true);
+
 if ($report_id <= 0) {
-    header('Location: specialist_dashboard.php#specialist');
+    header('Location: ' . ($athlete_mode ? 'athlete_dashboard.php?page=reports' : 'specialist_dashboard.php#specialist'));
     exit;
 }
 
@@ -30,84 +33,168 @@ if ($snc_tbl_ok && $snc_tbl_ok->num_rows > 0) {
     }
 }
 
-$st = $conn->prepare("
-    SELECT s.staff_id, s.full_name, COALESCE(d.name, s.department, '') AS dept_name
-    FROM staff s
-    INNER JOIN users u ON u.id = s.user_id
-    LEFT JOIN departments d ON d.id = u.department_id
-    WHERE u.id = ? AND u.role = 'Specialist'
-    LIMIT 1
-");
-$st->bind_param('i', $user_id);
-$st->execute();
-$spec = $st->get_result()->fetch_assoc();
-$st->close();
-if (!$spec) {
-    $conn->close();
-    header('Location: specialist_dashboard.php#specialist');
-    exit;
-}
-$staff_id = (int)($spec['staff_id'] ?? 0);
-$spec_name = (string)($spec['full_name'] ?? 'Specialist');
-$dept = strtolower(trim((string)($spec['dept_name'] ?? '')));
-$is_snc = (
-    strpos($dept, 'strength') !== false
-    || strpos($dept, 'conditioning') !== false
-    || strpos($dept, 's&c') !== false
-    || strpos($dept, 'snc') !== false
-    || $dept === 's and c'
-);
-if (!$is_snc) {
-    $conn->close();
-    http_response_code(403);
-    echo 'Access denied.';
-    exit;
-}
+$athlete_id = 0;
+$can_edit_report = false;
+$pending_edit_request = false;
+$show_request_edit_access = false;
+$back_url = 'specialist_dashboard.php#specialist';
 
-$rq = $conn->prepare("
-    SELECT sr.*,
-           reg.full_name AS athlete_name,
-           reg.phone, reg.email, reg.sport_type,
-           reg.dob AS registration_dob,
-           reg.gender AS registration_gender,
-           reg.dominant_side AS registration_dominant_side,
-           reg.level AS registration_level
-    FROM snc_session_reports sr
-    INNER JOIN registrations reg ON reg.id = sr.athlete_id
-    WHERE sr.id = ? AND sr.specialist_id = ?
-    LIMIT 1
-");
-$rq->bind_param('ii', $report_id, $staff_id);
-$rq->execute();
-$report = $rq->get_result()->fetch_assoc();
-$rq->close();
-if (!$report) {
+if ($athlete_mode) {
+    if ($user_id <= 0) {
+        $conn->close();
+        header('Location: login.html');
+        exit;
+    }
+    $stmtReg = $conn->prepare("SELECT r.id FROM registrations r INNER JOIN users u ON LOWER(TRIM(COALESCE(r.email, ''))) = LOWER(TRIM(COALESCE(u.username, ''))) WHERE u.id = ? AND u.role IN ('Athlete', 'Visitor') AND LOWER(TRIM(COALESCE(r.category, ''))) IN ('athlete', 'special_athlete', 'visitor') ORDER BY r.reg_date DESC LIMIT 1");
+    if (!$stmtReg) {
+        $conn->close();
+        header('Location: athlete_dashboard.php?page=reports');
+        exit;
+    }
+    $stmtReg->bind_param('i', $user_id);
+    $stmtReg->execute();
+    $regRow = $stmtReg->get_result()->fetch_assoc();
+    $stmtReg->close();
+    $reg_id = (int) ($regRow['id'] ?? 0);
+    if ($reg_id <= 0) {
+        $conn->close();
+        header('Location: athlete_dashboard.php?page=reports');
+        exit;
+    }
+
+    $rq = $conn->prepare("
+        SELECT sr.*,
+               reg.full_name AS athlete_name,
+               reg.phone, reg.email, reg.sport_type,
+               reg.dob AS registration_dob,
+               reg.gender AS registration_gender,
+               reg.dominant_side AS registration_dominant_side,
+               reg.level AS registration_level,
+               s.full_name AS specialist_coach_name
+        FROM snc_session_reports sr
+        INNER JOIN registrations reg ON reg.id = sr.athlete_id
+        LEFT JOIN staff s ON s.staff_id = sr.specialist_id
+        WHERE sr.id = ? AND sr.athlete_id = ?
+        LIMIT 1
+    ");
+    $rq->bind_param('ii', $report_id, $reg_id);
+    $rq->execute();
+    $report = $rq->get_result()->fetch_assoc();
+    $rq->close();
+    if (!$report) {
+        $conn->close();
+        header('Location: athlete_dashboard.php?page=reports');
+        exit;
+    }
+
+    $athlete_id = (int) ($report['athlete_id'] ?? 0);
+    $spec_name = trim((string) ($report['specialist_coach_name'] ?? '')) !== ''
+        ? (string) $report['specialist_coach_name']
+        : 'Strength & conditioning coach';
+    $back_url = 'athlete_dashboard.php?page=reports';
+
+    $history = [];
+    $hq = $conn->prepare('
+        SELECT id, created_at, training_type
+        FROM snc_session_reports
+        WHERE athlete_id = ?
+        ORDER BY created_at DESC
+    ');
+    $hq->bind_param('i', $athlete_id);
+    $hq->execute();
+    $hs = $hq->get_result();
+    while ($hs && ($h = $hs->fetch_assoc())) {
+        $history[] = $h;
+    }
+    $hq->close();
     $conn->close();
-    header('Location: specialist_dashboard.php#specialist');
-    exit;
-}
+} else {
+    if ($role !== 'Specialist') {
+        $conn->close();
+        header('Location: login.html');
+        exit;
+    }
 
-$athlete_id = (int)($report['athlete_id'] ?? 0);
-$ctx_type = 'snc_session_report';
-$can_edit_report = report_edit_has_active_grant($conn, $user_id, $ctx_type, $report_id);
-$pending_edit_request = report_edit_has_pending_request($conn, $user_id, $ctx_type, $report_id);
-$show_request_edit_access = !$can_edit_report && !$pending_edit_request;
+    $st = $conn->prepare("
+        SELECT s.staff_id, s.full_name, COALESCE(d.name, s.department, '') AS dept_name
+        FROM staff s
+        INNER JOIN users u ON u.id = s.user_id
+        LEFT JOIN departments d ON d.id = u.department_id
+        WHERE u.id = ? AND u.role = 'Specialist'
+        LIMIT 1
+    ");
+    $st->bind_param('i', $user_id);
+    $st->execute();
+    $spec = $st->get_result()->fetch_assoc();
+    $st->close();
+    if (!$spec) {
+        $conn->close();
+        header('Location: specialist_dashboard.php#specialist');
+        exit;
+    }
+    $staff_id = (int) ($spec['staff_id'] ?? 0);
+    $spec_name = (string) ($spec['full_name'] ?? 'Specialist');
+    $dept = strtolower(trim((string) ($spec['dept_name'] ?? '')));
+    $is_snc = (
+        strpos($dept, 'strength') !== false
+        || strpos($dept, 'conditioning') !== false
+        || strpos($dept, 's&c') !== false
+        || strpos($dept, 'snc') !== false
+        || $dept === 's and c'
+    );
+    if (!$is_snc) {
+        $conn->close();
+        http_response_code(403);
+        echo 'Access denied.';
+        exit;
+    }
 
-$history = [];
-$hq = $conn->prepare('
-    SELECT id, created_at, training_type
-    FROM snc_session_reports
-    WHERE athlete_id = ? AND specialist_id = ?
-    ORDER BY created_at DESC
-');
-$hq->bind_param('ii', $athlete_id, $staff_id);
-$hq->execute();
-$hs = $hq->get_result();
-while ($hs && ($h = $hs->fetch_assoc())) {
-    $history[] = $h;
+    $rq = $conn->prepare("
+        SELECT sr.*,
+               reg.full_name AS athlete_name,
+               reg.phone, reg.email, reg.sport_type,
+               reg.dob AS registration_dob,
+               reg.gender AS registration_gender,
+               reg.dominant_side AS registration_dominant_side,
+               reg.level AS registration_level
+        FROM snc_session_reports sr
+        INNER JOIN registrations reg ON reg.id = sr.athlete_id
+        WHERE sr.id = ? AND sr.specialist_id = ?
+        LIMIT 1
+    ");
+    $rq->bind_param('ii', $report_id, $staff_id);
+    $rq->execute();
+    $report = $rq->get_result()->fetch_assoc();
+    $rq->close();
+    if (!$report) {
+        $conn->close();
+        header('Location: specialist_dashboard.php#specialist');
+        exit;
+    }
+
+    $athlete_id = (int) ($report['athlete_id'] ?? 0);
+    $ctx_type = 'snc_session_report';
+    $can_edit_report = report_edit_has_active_grant($conn, $user_id, $ctx_type, $report_id);
+    $pending_edit_request = report_edit_has_pending_request($conn, $user_id, $ctx_type, $report_id);
+    $show_request_edit_access = !$can_edit_report && !$pending_edit_request;
+    $back_url = 'snc_session_report.php?registration_id=' . $athlete_id . '&source=' . urlencode($source);
+
+    $history = [];
+    $hq = $conn->prepare('
+        SELECT id, created_at, training_type
+        FROM snc_session_reports
+        WHERE athlete_id = ? AND specialist_id = ?
+        ORDER BY created_at DESC
+    ');
+    $hq->bind_param('ii', $athlete_id, $staff_id);
+    $hq->execute();
+    $hs = $hq->get_result();
+    while ($hs && ($h = $hs->fetch_assoc())) {
+        $history[] = $h;
+    }
+    $hq->close();
+    $conn->close();
 }
-$hq->close();
-$conn->close();
 
 $payload = [];
 $raw = trim((string)($report['report_payload'] ?? ''));
@@ -196,7 +283,6 @@ $snc_athlete_prefill = [
 $snc_specialist_name = $spec_name;
 $snc_assessment_readonly = !$can_edit_report;
 
-$back_url = 'snc_session_report.php?registration_id=' . $athlete_id . '&source=' . urlencode($source);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -252,7 +338,7 @@ $back_url = 'snc_session_report.php?registration_id=' . $athlete_id . '&source='
             <section class="lg:col-span-5 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
                 <div class="p-4 border-b border-slate-100">
                     <h2 class="text-base font-bold text-slate-900">History</h2>
-                    <p class="text-xs text-slate-500 mt-1">Reports for this athlete under your account.</p>
+                    <p class="text-xs text-slate-500 mt-1"><?php echo !empty($athlete_mode) ? 'Your strength &amp; conditioning session reports.' : 'Reports for this athlete under your account.'; ?></p>
                 </div>
                 <div class="p-4 space-y-3 max-h-[70vh] overflow-y-auto">
                     <?php foreach ($history as $h): ?>

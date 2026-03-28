@@ -52,22 +52,183 @@ if ($user_id > 0) {
     }
 }
 
-// For appointments page: load departments and athlete's current booking
+// For appointments page: load departments, lists, and bookable department
 $departments = [];
 $my_booking_dept_name = null;
+$athlete_appointments_list = [];
+$athlete_appointment_requests = [];
+$athlete_reg_queue_slot = null;
+$appt_book_dept_id = 0;
+$appt_book_dept_name = '';
 if ($page === 'appointments') {
     $dept_res = $conn->query("SELECT id, name FROM departments ORDER BY name");
     if ($dept_res && $dept_res->num_rows > 0) {
-        while ($d = $dept_res->fetch_assoc())
+        while ($d = $dept_res->fetch_assoc()) {
             $departments[] = $d;
+        }
     }
     if ($profile_data && !empty($profile_data['id'])) {
         $aid = (int) $profile_data['id'];
+
+        /** After HOD assigns a specialist, registrations.allotted_department_id is cleared — resolve dept from specialist's user.department_id */
+        $resolve_dept_from_staff = static function (mysqli $c, int $staffId): array {
+            if ($staffId <= 0) {
+                return [0, ''];
+            }
+            $st = $c->prepare("SELECT u.department_id, d.name AS dept_join_name, TRIM(COALESCE(s.department,'')) AS staff_dept_label
+                FROM staff s
+                INNER JOIN users u ON u.id = s.user_id AND u.role = 'Specialist'
+                LEFT JOIN departments d ON d.id = u.department_id
+                WHERE s.staff_id = ? LIMIT 1");
+            if (!$st) {
+                return [0, ''];
+            }
+            $st->bind_param('i', $staffId);
+            $st->execute();
+            $row = $st->get_result()->fetch_assoc();
+            $st->close();
+            if (!$row) {
+                return [0, ''];
+            }
+            $uid = (int) ($row['department_id'] ?? 0);
+            $nm = trim((string) ($row['dept_join_name'] ?? ''));
+            if ($uid > 0 && $nm !== '') {
+                return [$uid, $nm];
+            }
+            $label = trim((string) ($row['staff_dept_label'] ?? ''));
+            if ($label !== '') {
+                $d2 = $c->prepare('SELECT id, name FROM departments WHERE TRIM(name) = ? LIMIT 1');
+                if ($d2) {
+                    $d2->bind_param('s', $label);
+                    $d2->execute();
+                    $r2 = $d2->get_result()->fetch_assoc();
+                    $d2->close();
+                    if ($r2) {
+                        return [(int) ($r2['id'] ?? 0), trim((string) ($r2['name'] ?? ''))];
+                    }
+                }
+            }
+            return [0, ''];
+        };
+
         $alloc = $conn->query("SELECT r.allotted_department_id, d.name FROM registrations r LEFT JOIN departments d ON d.id = r.allotted_department_id WHERE r.id = $aid AND (r.allotted_staff_id IS NULL OR r.allotted_staff_id = 0) LIMIT 1");
         if ($alloc && $alloc->num_rows > 0) {
             $arow = $alloc->fetch_assoc();
             if (!empty($arow['allotted_department_id']) && !empty($arow['name'])) {
                 $my_booking_dept_name = $arow['name'];
+            }
+        }
+
+        $tblAp = $conn->query("SHOW TABLES LIKE 'appointments'");
+        if ($tblAp && $tblAp->num_rows > 0) {
+            $stAp = $conn->prepare("SELECT a.id, a.start_time, a.end_time, a.status, a.service_type, d.name AS dept_name, s.full_name AS specialist_name
+                FROM appointments a
+                LEFT JOIN departments d ON d.id = a.department_id
+                LEFT JOIN staff s ON s.staff_id = a.staff_id
+                WHERE a.registration_id = ? AND a.status != 'Cancelled'
+                ORDER BY a.start_time DESC
+                LIMIT 100");
+            if ($stAp) {
+                $stAp->bind_param('i', $aid);
+                $stAp->execute();
+                $resAp = $stAp->get_result();
+                while ($resAp && ($row = $resAp->fetch_assoc())) {
+                    $athlete_appointments_list[] = $row;
+                }
+                $stAp->close();
+            }
+        }
+
+        $tblAr = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
+        if ($tblAr && $tblAr->num_rows > 0) {
+            $stAr = $conn->prepare("SELECT ar.id, ar.requested_date, ar.slot_start_time, ar.slot_end_time, ar.status, ar.created_at, d.name AS dept_name
+                FROM appointment_requests ar
+                LEFT JOIN departments d ON d.id = ar.department_id
+                WHERE ar.registration_id = ?
+                ORDER BY ar.created_at DESC
+                LIMIT 50");
+            if ($stAr) {
+                $stAr->bind_param('i', $aid);
+                $stAr->execute();
+                $resAr = $stAr->get_result();
+                while ($resAr && ($row = $resAr->fetch_assoc())) {
+                    $athlete_appointment_requests[] = $row;
+                }
+                $stAr->close();
+            }
+        }
+
+        $appDate = trim((string) ($profile_data['appointment_date'] ?? ''));
+        $appTime = trim((string) ($profile_data['appointment_time'] ?? ''));
+        $appStat = trim((string) ($profile_data['appointment_status'] ?? ''));
+        if ($appDate !== '' && $appTime !== '' && in_array($appStat, ['Allotted', 'Pending', 'Allocated to Dept'], true)) {
+            $specName = '';
+            $sid = (int) ($profile_data['allotted_staff_id'] ?? 0);
+            if ($sid > 0) {
+                $stS = $conn->prepare('SELECT full_name FROM staff WHERE staff_id = ? LIMIT 1');
+                if ($stS) {
+                    $stS->bind_param('i', $sid);
+                    $stS->execute();
+                    $rs = $stS->get_result()->fetch_assoc();
+                    $stS->close();
+                    if ($rs) {
+                        $specName = trim((string) ($rs['full_name'] ?? ''));
+                    }
+                }
+            }
+            $deptNameQ = '';
+            $did = (int) ($profile_data['allotted_department_id'] ?? 0);
+            if ($did > 0) {
+                $dq = $conn->prepare('SELECT name FROM departments WHERE id = ? LIMIT 1');
+                if ($dq) {
+                    $dq->bind_param('i', $did);
+                    $dq->execute();
+                    $dr = $dq->get_result()->fetch_assoc();
+                    $dq->close();
+                    if ($dr) {
+                        $deptNameQ = trim((string) ($dr['name'] ?? ''));
+                    }
+                }
+            }
+            if ($deptNameQ === '' && $sid > 0) {
+                [, $deptNameQ] = $resolve_dept_from_staff($conn, $sid);
+            }
+            $athlete_reg_queue_slot = [
+                'appointment_date' => $appDate,
+                'appointment_time' => $appTime,
+                'appointment_status' => $appStat,
+                'specialist_name' => $specName,
+                'dept_name' => $deptNameQ,
+            ];
+        }
+
+        $refId = (int) ($profile_data['referred_to_department_id'] ?? 0);
+        $refName = trim((string) ($profile_data['referred_to_department'] ?? ''));
+        if ($refId > 0 && $refName !== '') {
+            $appt_book_dept_id = $refId;
+            $appt_book_dept_name = $refName;
+        } else {
+            $allocDeptId = (int) ($profile_data['allotted_department_id'] ?? 0);
+            if ($allocDeptId > 0) {
+                $dq = $conn->prepare('SELECT name FROM departments WHERE id = ? LIMIT 1');
+                if ($dq) {
+                    $dq->bind_param('i', $allocDeptId);
+                    $dq->execute();
+                    $dr = $dq->get_result()->fetch_assoc();
+                    $dq->close();
+                    if ($dr && trim((string) ($dr['name'] ?? '')) !== '') {
+                        $appt_book_dept_id = $allocDeptId;
+                        $appt_book_dept_name = trim((string) $dr['name']);
+                    }
+                }
+            }
+            if ($appt_book_dept_id <= 0) {
+                $staffForDept = (int) ($profile_data['allotted_staff_id'] ?? 0);
+                [$fromStaffDeptId, $fromStaffDeptName] = $resolve_dept_from_staff($conn, $staffForDept);
+                if ($fromStaffDeptId > 0 && $fromStaffDeptName !== '') {
+                    $appt_book_dept_id = $fromStaffDeptId;
+                    $appt_book_dept_name = $fromStaffDeptName;
+                }
             }
         }
     }
@@ -77,6 +238,7 @@ if ($page === 'appointments') {
 $report_package = null;
 $report_total_sessions = 0;
 $report_completed_sessions = 0;
+$athlete_snc_reports = [];
 if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
     $regIdForReport = (int) $profile_data['id'];
 
@@ -119,6 +281,20 @@ if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
                 }
             }
             $stmtSes->close();
+        }
+    }
+
+    $tblSncList = $conn->query("SHOW TABLES LIKE 'snc_session_reports'");
+    if ($tblSncList && $tblSncList->num_rows > 0) {
+        $stSncList = $conn->prepare("SELECT sr.id, sr.created_at, sr.training_type, COALESCE(s.full_name, '') AS specialist_name FROM snc_session_reports sr LEFT JOIN staff s ON s.staff_id = sr.specialist_id WHERE sr.athlete_id = ? ORDER BY sr.created_at DESC LIMIT 100");
+        if ($stSncList) {
+            $stSncList->bind_param('i', $regIdForReport);
+            $stSncList->execute();
+            $rsSnc = $stSncList->get_result();
+            while ($rsSnc && ($rw = $rsSnc->fetch_assoc())) {
+                $athlete_snc_reports[] = $rw;
+            }
+            $stSncList->close();
         }
     }
 }
@@ -429,26 +605,132 @@ if ($profile_data) {
             <?php elseif ($page === 'appointments'): ?>
                 <?php
                 $reg_id = $profile_data ? (int) ($profile_data['id'] ?? 0) : 0;
-                $referred_dept_id = $profile_data ? (int) ($profile_data['referred_to_department_id'] ?? 0) : 0;
-                $referred_dept_name = $profile_data ? trim($profile_data['referred_to_department'] ?? '') : '';
+                $has_confirmed_appts = $reg_id > 0 && (
+                    count($athlete_appointments_list) > 0
+                    || $athlete_reg_queue_slot !== null
+                );
+                $can_book_appt = $reg_id > 0 && $appt_book_dept_id > 0 && $appt_book_dept_name !== '';
                 ?>
-                <div class="max-w-2xl mx-auto">
-                    <?php if ($reg_id > 0 && $referred_dept_id > 0 && $referred_dept_name !== ''): ?>
+                <div class="max-w-4xl mx-auto space-y-6">
+                    <?php if ($reg_id > 0): ?>
+                        <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                            <div class="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <h2 class="text-xl font-bold text-[#0a192f]">Your appointments</h2>
+                                    <p class="text-slate-500 text-sm mt-1">Confirmed sessions from your calendar and queue.</p>
+                                </div>
+                            </div>
+                            <div class="p-6 overflow-x-auto">
+                                <?php if (!$has_confirmed_appts): ?>
+                                    <p class="text-slate-500 text-sm text-center py-6">No confirmed appointments yet. When a specialist confirms a slot, it will appear here.</p>
+                                <?php else: ?>
+                                    <table class="min-w-full text-left text-sm">
+                                        <thead>
+                                            <tr class="text-slate-500 border-b border-slate-200">
+                                                <th class="pb-3 pr-4 font-semibold">Date &amp; time</th>
+                                                <th class="pb-3 pr-4 font-semibold">Department</th>
+                                                <th class="pb-3 pr-4 font-semibold">Specialist</th>
+                                                <th class="pb-3 pr-4 font-semibold">Type</th>
+                                                <th class="pb-3 font-semibold">Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="text-[#0a192f]">
+                                            <?php foreach ($athlete_appointments_list as $arow): ?>
+                                                <?php
+                                                $stRaw = (string) ($arow['start_time'] ?? '');
+                                                $enRaw = (string) ($arow['end_time'] ?? '');
+                                                $dtLabel = $stRaw !== '' ? date('d M Y, H:i', strtotime($stRaw)) : '—';
+                                                if ($stRaw !== '' && $enRaw !== '') {
+                                                    $dtLabel .= ' – ' . date('H:i', strtotime($enRaw));
+                                                }
+                                                ?>
+                                                <tr class="border-b border-slate-100">
+                                                    <td class="py-3 pr-4 whitespace-nowrap"><?php echo htmlspecialchars($dtLabel); ?></td>
+                                                    <td class="py-3 pr-4"><?php echo htmlspecialchars((string) ($arow['dept_name'] ?? '—')); ?></td>
+                                                    <td class="py-3 pr-4"><?php echo htmlspecialchars((string) ($arow['specialist_name'] ?? '—')); ?></td>
+                                                    <td class="py-3 pr-4"><?php echo htmlspecialchars((string) ($arow['service_type'] ?? '') !== '' ? (string) $arow['service_type'] : 'Session'); ?></td>
+                                                    <td class="py-3"><span class="inline-flex px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-medium"><?php echo htmlspecialchars((string) ($arow['status'] ?? '')); ?></span></td>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                            <?php if ($athlete_reg_queue_slot !== null): ?>
+                                                <?php
+                                                $q = $athlete_reg_queue_slot;
+                                                $qd = (string) ($q['appointment_date'] ?? '');
+                                                $qt = (string) ($q['appointment_time'] ?? '');
+                                                $qLabel = $qd;
+                                                if ($qt !== '') {
+                                                    $qLabel .= (strlen($qd) ? ' ' : '') . substr($qt, 0, 5);
+                                                }
+                                                ?>
+                                                <tr class="border-b border-slate-100 bg-emerald-50/40">
+                                                    <td class="py-3 pr-4 whitespace-nowrap"><?php echo htmlspecialchars($qLabel); ?></td>
+                                                    <td class="py-3 pr-4"><?php echo htmlspecialchars((string) ($q['dept_name'] ?? '—')); ?></td>
+                                                    <td class="py-3 pr-4"><?php echo htmlspecialchars((string) ($q['specialist_name'] ?? '') !== '' ? (string) $q['specialist_name'] : 'To be assigned'); ?></td>
+                                                    <td class="py-3 pr-4">Allotted slot</td>
+                                                    <td class="py-3"><span class="inline-flex px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-xs font-medium"><?php echo htmlspecialchars((string) ($q['appointment_status'] ?? '')); ?></span></td>
+                                                </tr>
+                                            <?php endif; ?>
+                                        </tbody>
+                                    </table>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+
+                        <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                            <div class="p-6 border-b border-white/50">
+                                <h2 class="text-xl font-bold text-[#0a192f]">Booking requests</h2>
+                                <p class="text-slate-500 text-sm mt-1">Requests waiting for the department to assign a specialist.</p>
+                            </div>
+                            <div class="p-6 overflow-x-auto">
+                                <?php if (count($athlete_appointment_requests) === 0): ?>
+                                    <p class="text-slate-500 text-sm text-center py-6">No booking requests yet. Use “Book an appointment” below to request a time.</p>
+                                <?php else: ?>
+                                    <table class="min-w-full text-left text-sm">
+                                        <thead>
+                                            <tr class="text-slate-500 border-b border-slate-200">
+                                                <th class="pb-3 pr-4 font-semibold">Requested date</th>
+                                                <th class="pb-3 pr-4 font-semibold">Time</th>
+                                                <th class="pb-3 pr-4 font-semibold">Department</th>
+                                                <th class="pb-3 font-semibold">Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="text-[#0a192f]">
+                                            <?php foreach ($athlete_appointment_requests as $req): ?>
+                                                <tr class="border-b border-slate-100">
+                                                    <td class="py-3 pr-4"><?php echo htmlspecialchars((string) ($req['requested_date'] ?? '')); ?></td>
+                                                    <td class="py-3 pr-4 whitespace-nowrap">
+                                                        <?php
+                                                        $ss = substr((string) ($req['slot_start_time'] ?? ''), 0, 5);
+                                                        $se = substr((string) ($req['slot_end_time'] ?? ''), 0, 5);
+                                                        echo htmlspecialchars($ss . ($se !== '' && $se !== $ss ? ' – ' . $se : ''));
+                                                        ?>
+                                                    </td>
+                                                    <td class="py-3 pr-4"><?php echo htmlspecialchars((string) ($req['dept_name'] ?? '—')); ?></td>
+                                                    <td class="py-3"><span class="inline-flex px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 text-xs font-medium"><?php echo htmlspecialchars((string) ($req['status'] ?? '')); ?></span></td>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                        </tbody>
+                                    </table>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    <?php endif; ?>
+
+                    <?php if ($can_book_appt): ?>
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                             <div class="p-6 border-b border-white/50">
                                 <h2 class="text-xl font-bold text-[#0a192f]">Book an appointment</h2>
-                                <p class="text-slate-500 text-sm mt-1">You can only book with the department you were referred
-                                    to by your counsellor.</p>
+                                <p class="text-slate-500 text-sm mt-1">Choose a date and time. Your request is sent to the department head for assignment.</p>
                             </div>
                             <div class="p-6 space-y-6">
                                 <div>
-                                    <label class="block text-slate-500 text-sm font-semibold mb-1">Referred department</label>
-                                    <p class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($referred_dept_name); ?>
+                                    <label class="block text-slate-500 text-sm font-semibold mb-1">Department</label>
+                                    <p class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($appt_book_dept_name); ?>
                                     </p>
                                 </div>
                                 <form id="appointmentRequestForm">
                                     <input type="hidden" name="registration_id" value="<?php echo $reg_id; ?>">
-                                    <input type="hidden" name="department_id" value="<?php echo $referred_dept_id; ?>">
+                                    <input type="hidden" name="department_id" value="<?php echo (int) $appt_book_dept_id; ?>">
                                     <div class="space-y-4">
                                         <div>
                                             <label for="apptDate" class="block text-slate-500 text-sm font-semibold mb-1">Select
@@ -476,11 +758,6 @@ if ($profile_data) {
                                 </form>
                                 <p id="apptMessage" class="text-sm hidden"></p>
                             </div>
-                        </div>
-                        <div class="mt-6 bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6">
-                            <h3 class="font-bold text-[#0a192f] mb-2">Your appointment requests</h3>
-                            <p class="text-slate-500 text-sm">After you submit a request, the department HOD will assign a
-                                specialist. You can view your allotted appointment in your profile once it is confirmed.</p>
                         </div>
                         <script>
                             (function () {
@@ -548,6 +825,7 @@ if ($profile_data) {
                                                 form.reset();
                                                 slotSection.classList.add('hidden');
                                                 slotSelect.innerHTML = '<option value="">- Choose time -</option>';
+                                                setTimeout(function () { window.location.reload(); }, 900);
                                             } else {
                                                 showMsg(data.message || 'Request failed.', true);
                                             }
@@ -557,15 +835,23 @@ if ($profile_data) {
                                 });
                             })();
                         </script>
-                    <?php else: ?>
+                    <?php endif; ?>
+
+                    <?php if ($reg_id > 0 && !$can_book_appt): ?>
+                        <div class="bg-amber-50/90 border border-amber-200 rounded-2xl p-5 text-sm text-amber-950">
+                            <p class="font-semibold text-amber-900 mb-1">Booking not available yet</p>
+                            <p class="text-amber-900/90">To request a new time slot, you need a counselling <strong>department referral</strong>, <strong>front-desk allocation</strong> to a department, or an <strong>assigned specialist</strong> with a department on their account. Confirmed sessions and requests above still apply.</p>
+                        </div>
+                    <?php endif; ?>
+
+                    <?php if ($reg_id <= 0): ?>
                         <div
                             class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-12 text-center">
                             <div
                                 class="w-20 h-20 rounded-full bg-[#005af5]/10 flex items-center justify-center text-4xl mx-auto mb-4">
                                 <span class="text-lg font-bold text-[#005af5]">A</span></div>
                             <h2 class="text-xl font-bold text-[#0a192f] mb-2">Appointments</h2>
-                            <p class="text-slate-500">You have not been referred to a department yet. Please complete
-                                counselling with your specialist first; then you can book an appointment here.</p>
+                            <p class="text-slate-500">We could not link this login to an athlete registration. Complete onboarding or contact support. Once your profile is linked, your appointments and booking options will appear here.</p>
                         </div>
                     <?php endif; ?>
                 </div>
@@ -661,6 +947,43 @@ if ($profile_data) {
                                 login.</p>
                         </div>
                     <?php else: ?>
+                        <div class="space-y-6">
+                        <?php if (count($athlete_snc_reports) > 0): ?>
+                        <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                            <div class="p-6 border-b border-white/50 flex items-center justify-between gap-4">
+                                <div>
+                                    <h2 class="text-xl font-bold text-[#0a192f]">Strength &amp; conditioning reports</h2>
+                                    <p class="text-slate-500 text-sm mt-1">Session reports from your SnC specialist. Open a row to view the full assessment (read-only).</p>
+                                </div>
+                                <div class="w-14 h-14 rounded-full bg-sky-500/15 flex items-center justify-center text-lg font-bold text-sky-600 shrink-0">SnC</div>
+                            </div>
+                            <ul class="divide-y divide-slate-100">
+                                <?php foreach ($athlete_snc_reports as $sncr): ?>
+                                    <?php
+                                    $sid = (int) ($sncr['id'] ?? 0);
+                                    $stype = trim((string) ($sncr['training_type'] ?? ''));
+                                    $sdt = htmlspecialchars((string) ($sncr['created_at'] ?? ''));
+                                    $specn = trim((string) ($sncr['specialist_name'] ?? ''));
+                                    $typeDisp = $stype !== '' ? str_replace('_', ' ', $stype) : 'Session';
+                                    ?>
+                                    <li>
+                                        <a href="snc_report_view.php?report_id=<?php echo $sid; ?>&amp;source=athlete_reports" class="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-slate-50/80 transition">
+                                            <div>
+                                                <p class="font-semibold text-[#0a192f]"><?php echo htmlspecialchars($typeDisp); ?></p>
+                                                <p class="text-xs text-slate-500 mt-0.5"><?php echo $sdt; ?><?php if ($specn !== ''): ?> · <?php echo htmlspecialchars($specn); ?><?php endif; ?></p>
+                                            </div>
+                                            <span class="text-sm font-semibold text-[#005af5]">View →</span>
+                                        </a>
+                                    </li>
+                                <?php endforeach; ?>
+                            </ul>
+                        </div>
+                        <?php else: ?>
+                        <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6">
+                            <p class="text-sm text-slate-600"><span class="font-semibold text-[#0a192f]">Strength &amp; conditioning:</span> No session reports on file yet. When your SnC specialist saves a report after a session, it will appear here.</p>
+                        </div>
+                        <?php endif; ?>
+
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-8 space-y-6">
                             <div class="flex items-center justify-between gap-4 border-b border-white/50 pb-4">
                                 <div>
@@ -721,6 +1044,7 @@ if ($profile_data) {
                                     <?php endif; ?>
                                 </div>
                             </div>
+                        </div>
                         </div>
                     <?php endif; ?>
                 </div>

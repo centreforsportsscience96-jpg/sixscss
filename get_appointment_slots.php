@@ -2,7 +2,10 @@
 require_once __DIR__ . '/includes/session_init.php';
 header('Content-Type: application/json; charset=utf-8');
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Athlete') {
+// Align "today" and clock with clinic operations (same as registration / attendance).
+date_default_timezone_set('Asia/Kolkata');
+
+if (!isset($_SESSION['is_logged_in']) || !in_array(($_SESSION['role'] ?? ''), ['Athlete', 'Visitor'], true)) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;
 }
@@ -14,7 +17,7 @@ if ($date === '' || $department_id <= 0) {
     exit;
 }
 
-$ts = strtotime($date);
+$ts = strtotime($date . ' 12:00:00');
 if (!$ts || date('Y-m-d', $ts) !== $date) {
     echo json_encode(['ok' => false, 'message' => 'Invalid date']);
     exit;
@@ -26,7 +29,8 @@ if ($date < $today) {
     exit;
 }
 $is_today = ($date === $today);
-$now_hm = $is_today ? date('H:i') : null;
+/** Minutes since midnight for reliable comparison (avoids string compare quirks). */
+$now_minutes_from_midnight = $is_today ? ((int) date('H') * 60 + (int) date('i')) : null;
 
 $servername = "localhost";
 $username = "ilitmysport_admin";
@@ -60,7 +64,8 @@ while ($t + $slot_duration_min <= $end) {
     $h1 = floor($t / 60);
     $m1 = $t % 60;
     $slot_start = sprintf('%02d:%02d', $h1, $m1);
-    if ($is_today && $now_hm !== null && $slot_start <= $now_hm) {
+    $slot_start_minutes = $h1 * 60 + $m1;
+    if ($is_today && $now_minutes_from_midnight !== null && $slot_start_minutes <= $now_minutes_from_midnight) {
         $t += $slot_duration_min + $break_min;
         continue;
     }
