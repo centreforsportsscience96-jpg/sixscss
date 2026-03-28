@@ -6,6 +6,7 @@
 $nav_active = $nav_active ?? '';
 $can_mentor = $can_mentor ?? false;
 $has_internship_coordinator_permission = $has_internship_coordinator_permission ?? false;
+$is_hod = $is_hod ?? false;
 ?>
 
 <!-- Sidebar Backdrop (Mobile) -->
@@ -45,11 +46,7 @@ $has_internship_coordinator_permission = $has_internship_coordinator_permission 
         </a>
         
         <a href="specialist_scheduler.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'scheduler' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
-            <span class="text-lg">📅</span> My Schedule
-        </a>
-
-        <a href="central_scheduler.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'clinic_calendar' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
-            <span class="text-lg">📅</span> Clinic scheduler
+            <span class="text-lg">📅</span> <?php echo (!empty($is_hod)) ? 'HOD scheduler' : 'My Schedule'; ?>
         </a>
 
         <a href="internal_messages.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'messages' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">

@@ -7,23 +7,31 @@ $nav_active = $nav_active ?? '';
 $active_role = $_SESSION['role'] ?? 'Admin';
 $admin_user_id = (int)($_SESSION['user_id'] ?? 0);
 
-// Fetch permissions if not already set
-if (!isset($admin_has_internship_coordinator) && $admin_user_id > 0) {
-    // Attempt to use existing $conn if available
-    global $conn;
-    $sidebar_db = (isset($conn) && $conn instanceof mysqli && !$conn->connect_error) ? $conn : null;
-    
-    // If no existing connection, create a temporary one
-    $should_close = false;
-    if (!$sidebar_db) {
-        $sidebar_db = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
-        $should_close = true;
-    }
+// Fetch internship_coordinator flag if parent did not set it (always define before use — avoids undefined var / strict errors).
+if (!isset($admin_has_internship_coordinator)) {
+    $admin_has_internship_coordinator = false;
+    if ($admin_user_id > 0) {
+        global $conn;
+        $sidebar_db = null;
+        $should_close = false;
+        if (isset($conn) && $conn instanceof mysqli && !$conn->connect_error) {
+            // Avoid reusing a handle that was already closed by the parent script.
+            if (@$conn->thread_id) {
+                $sidebar_db = $conn;
+            }
+        }
+        if (!$sidebar_db) {
+            $sidebar_db = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+            $should_close = true;
+        }
 
-    if ($sidebar_db && !$sidebar_db->connect_error) {
-        $ap = $sidebar_db->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . $admin_user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
-        $admin_has_internship_coordinator = ($ap && $ap->num_rows > 0);
-        if ($should_close) $sidebar_db->close();
+        if ($sidebar_db && !$sidebar_db->connect_error) {
+            $ap = $sidebar_db->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . $admin_user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
+            $admin_has_internship_coordinator = ($ap && $ap->num_rows > 0);
+            if ($should_close) {
+                $sidebar_db->close();
+            }
+        }
     }
 }
 ?>

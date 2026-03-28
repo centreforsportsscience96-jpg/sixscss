@@ -56,7 +56,7 @@ if ($user_id > 0) {
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="CSS Platform">
-    <title>My Schedule | Specialist</title>
+    <title><?php echo !empty($is_hod) ? 'HOD scheduler' : 'My Schedule'; ?> | Specialist</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src='https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js'></script>
     <style>
@@ -91,7 +91,7 @@ if ($user_id > 0) {
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
                 </button>
                 <div>
-                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">My Schedule</h1>
+                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight"><?php echo !empty($is_hod) ? 'HOD scheduler' : 'My Schedule'; ?></h1>
                     <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">
                         Clinic blocks &amp; availability <?php if ($is_hod): ?> <span class="text-blue-600 ml-1 font-black">(<?php echo htmlspecialchars($hod_department_name); ?> HOD)</span><?php endif; ?>
                     </p>
