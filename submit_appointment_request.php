@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/booking_department_helpers.php';
 header('Content-Type: application/json; charset=utf-8');
 
 if (!isset($_SESSION['is_logged_in']) || !in_array(($_SESSION['role'] ?? ''), ['Athlete', 'Visitor'], true)) {
@@ -57,7 +58,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS appointment_requests (
 )");
 
 // Verify registration + department: referral, front-desk allocation, or allotted specialist's department (allocation cleared on assign)
-$stmt = $conn->prepare("SELECT r.id, r.email, r.referred_to_department_id, r.allotted_department_id, r.allotted_staff_id FROM registrations r INNER JOIN users u ON LOWER(TRIM(r.email)) = LOWER(TRIM(u.username)) AND u.role IN ('Athlete', 'Visitor') AND u.id = ? WHERE r.id = ? AND LOWER(TRIM(COALESCE(r.category,''))) IN ('athlete', 'special_athlete', 'visitor') LIMIT 1");
+$stmt = $conn->prepare("SELECT r.id, r.email, r.referred_to_department_id, r.referred_to_department, r.allotted_department_id, r.allotted_staff_id FROM registrations r INNER JOIN users u ON LOWER(TRIM(r.email)) = LOWER(TRIM(u.username)) AND u.role IN ('Athlete', 'Visitor') AND u.id = ? WHERE r.id = ? AND LOWER(TRIM(COALESCE(r.category,''))) IN ('athlete', 'special_athlete', 'visitor') LIMIT 1");
 $stmt->bind_param("ii", $user_id, $registration_id);
 $stmt->execute();
 $res = $stmt->get_result();
@@ -99,9 +100,49 @@ if ($asid > 0) {
         }
     }
 }
-if ($department_id !== $referred_dept_id && $department_id !== $allotted_dept_id && $department_id !== $specialist_dept_id) {
+
+$referred_text_dept_id = 0;
+$refDeptLabel = trim((string) ($reg['referred_to_department'] ?? ''));
+if ($refDeptLabel !== '') {
+    $referred_text_dept_id = booking_resolve_department_id_from_referred_text($conn, $refDeptLabel);
+}
+
+$allowed_by_prior_request = false;
+$tr = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
+if ($tr && $tr->num_rows > 0) {
+    $pq = $conn->prepare('SELECT 1 FROM appointment_requests WHERE registration_id = ? AND department_id = ? LIMIT 1');
+    if ($pq) {
+        $pq->bind_param('ii', $registration_id, $department_id);
+        $pq->execute();
+        $allowed_by_prior_request = $pq->get_result()->num_rows > 0;
+        $pq->close();
+    }
+}
+
+$allowed_by_appointment = false;
+$ta = $conn->query("SHOW TABLES LIKE 'appointments'");
+if ($ta && $ta->num_rows > 0) {
+    $aq = $conn->prepare("SELECT 1 FROM appointments WHERE registration_id = ? AND department_id = ? AND (status IS NULL OR status != 'Cancelled') LIMIT 1");
+    if ($aq) {
+        $aq->bind_param('ii', $registration_id, $department_id);
+        $aq->execute();
+        $allowed_by_appointment = $aq->get_result()->num_rows > 0;
+        $aq->close();
+    }
+}
+
+$dept_allowed = (
+    $department_id === $referred_dept_id
+    || $department_id === $allotted_dept_id
+    || $department_id === $specialist_dept_id
+    || ($referred_text_dept_id > 0 && $department_id === $referred_text_dept_id)
+    || $allowed_by_prior_request
+    || $allowed_by_appointment
+);
+
+if (!$dept_allowed) {
     $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'You can only book for your referred department, allocated department, or your assigned specialist\'s department']);
+    echo json_encode(['ok' => false, 'message' => 'You can only book for your referred department, allocated department, your assigned specialist\'s department, or a department you already have requests or appointments with.']);
     exit;
 }
 

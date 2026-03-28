@@ -1,8 +1,10 @@
 <?php
+ob_start();
 require_once __DIR__ . '/includes/session_init.php';
 
 $allowed_role = ($_SESSION['role'] ?? '') === 'Super Admin' || ($_SESSION['role'] ?? '') === 'IT Support';
 if (!isset($_SESSION['is_logged_in']) || !$allowed_role) {
+    ob_end_clean();
     header('Location: login.html');
     exit;
 }
@@ -22,8 +24,14 @@ if (!$col_disp || $col_disp->num_rows === 0) {
     $conn->query("ALTER TABLE users ADD COLUMN password_display VARCHAR(255) NULL DEFAULT NULL");
 }
 $has_password_display = $col_disp && $col_disp->num_rows > 0;
-$sel_password = $has_password_display ? ", u.password_display" : "";
-$sel_user_id = ", u.id AS user_id";
+$sel_password = $has_password_display ? ', COALESCE(u_reg.password_display, u_em.password_display) AS password_display' : '';
+$sel_user_id = ', COALESCE(u_reg.id, u_em.id) AS user_id';
+$join_users_athlete_visitor = "
+    LEFT JOIN users u_reg ON u_reg.registration_id = r.id AND u_reg.role IN ('Athlete', 'Visitor')
+    LEFT JOIN users u_em ON u_reg.id IS NULL
+        AND LOWER(TRIM(u_em.username)) = LOWER(TRIM(r.email))
+        AND u_em.role = IF(LOWER(TRIM(COALESCE(r.category, ''))) = 'visitor', 'Visitor', 'Athlete')
+";
 
 $onboard_msg = '';
 $resend_msg = '';
@@ -75,6 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['resend']) && isset($_
         }
     }
     if ($resend_msg === '') $resend_msg = 'error';
+    ob_end_clean();
     header('Location: it_athlete_visitors.php?resend=' . $resend_msg);
     exit;
 }
@@ -124,7 +133,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['onboard']) && isset($
 
                     // Check if a user already exists for this email+role; if so, link registration_id instead of inserting duplicate
                     if ($email_trim !== '' && filter_var($email_trim, FILTER_VALIDATE_EMAIL)) {
-                        $existing = $conn->prepare("SELECT id, registration_id FROM users WHERE username = ? AND role = ? LIMIT 1");
+                        $existing = $conn->prepare("SELECT id, registration_id FROM users WHERE LOWER(TRIM(username)) = LOWER(TRIM(?)) AND role = ? LIMIT 1");
                         if ($existing) {
                             $existing->bind_param("ss", $email_trim, $user_role);
                             $existing->execute();
@@ -133,7 +142,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['onboard']) && isset($
                                 $already = true;
                                 $existing->close();
                                 // If user exists but lacks registration_id link, update it
-                                if ($cur_reg === null || $cur_reg === 0) {
+                                if ($cur_reg === null || (int) $cur_reg === 0 || (int) $cur_reg !== $rid) {
                                     $up = $conn->prepare("UPDATE users SET registration_id = ? WHERE id = ?");
                                     if ($up) {
                                         $up->bind_param("ii", $rid, $uid);
@@ -164,6 +173,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['onboard']) && isset($
                                         send_ilitmysport_mail($email_trim, $welcome_subject, $welcome_body, 'info');
                                     }
                                 }
+                            } elseif ($conn->errno === 1062) {
+                                $dup = $conn->prepare("SELECT id, registration_id FROM users WHERE LOWER(TRIM(username)) = LOWER(TRIM(?)) AND role = ? LIMIT 1");
+                                if ($dup) {
+                                    $dup->bind_param("ss", $email_trim, $user_role);
+                                    $dup->execute();
+                                    $dup->bind_result($uid2, $cur2);
+                                    if ($dup->fetch()) {
+                                        $dup->close();
+                                        $up2 = $conn->prepare("UPDATE users SET registration_id = ? WHERE id = ?");
+                                        if ($up2) {
+                                            $up2->bind_param("ii", $rid, $uid2);
+                                            $up2->execute();
+                                            $up2->close();
+                                        }
+                                        $onboard_msg = 'already';
+                                    } else {
+                                        $dup->close();
+                                        $onboard_msg = 'error';
+                                    }
+                                } else {
+                                    $onboard_msg = 'error';
+                                }
                             } else {
                                 $onboard_msg = 'error';
                             }
@@ -175,6 +206,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['onboard']) && isset($
             }
         }
     }
+    ob_end_clean();
     header('Location: it_athlete_visitors.php?onboard=' . ($onboard_msg ?: 'error'));
     exit;
 }
@@ -188,7 +220,7 @@ $query_athlete = "
     SELECT r.id, r.full_name, r.email, r.category, r.reg_date, r.photo_path
            $sel_user_id $sel_password
     FROM registrations r
-    LEFT JOIN users u ON u.registration_id = r.id AND u.role IN ('Athlete', 'Visitor')
+    $join_users_athlete_visitor
     WHERE LOWER(TRIM(COALESCE(r.category,''))) IN ('athlete', 'special_athlete')
     ORDER BY r.reg_date DESC
 ";
@@ -199,7 +231,7 @@ $query_visitor = "
     SELECT r.id, r.full_name, r.email, r.category, r.reg_date, r.photo_path
            $sel_user_id $sel_password
     FROM registrations r
-    LEFT JOIN users u ON u.registration_id = r.id AND u.role IN ('Athlete', 'Visitor')
+    $join_users_athlete_visitor
     WHERE LOWER(TRIM(COALESCE(r.category,''))) IN ('visitor')
     ORDER BY r.reg_date DESC
 ";

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/booking_department_helpers.php';
 
 $session_role = $_SESSION['role'] ?? '';
 if (!isset($_SESSION['is_logged_in']) || !in_array($session_role, ['Athlete', 'Visitor'], true)) {
@@ -207,7 +208,25 @@ if ($page === 'appointments') {
         if ($refId > 0 && $refName !== '') {
             $appt_book_dept_id = $refId;
             $appt_book_dept_name = $refName;
-        } else {
+        } elseif ($refName !== '') {
+            $resolvedRefId = booking_resolve_department_id_from_referred_text($conn, $refName);
+            if ($resolvedRefId > 0) {
+                $appt_book_dept_id = $resolvedRefId;
+                $dq = $conn->prepare('SELECT name FROM departments WHERE id = ? LIMIT 1');
+                if ($dq) {
+                    $dq->bind_param('i', $resolvedRefId);
+                    $dq->execute();
+                    $dr = $dq->get_result()->fetch_assoc();
+                    $dq->close();
+                    $appt_book_dept_name = $dr && trim((string) ($dr['name'] ?? '')) !== ''
+                        ? trim((string) $dr['name'])
+                        : $refName;
+                } else {
+                    $appt_book_dept_name = $refName;
+                }
+            }
+        }
+        if ($appt_book_dept_id <= 0) {
             $allocDeptId = (int) ($profile_data['allotted_department_id'] ?? 0);
             if ($allocDeptId > 0) {
                 $dq = $conn->prepare('SELECT name FROM departments WHERE id = ? LIMIT 1');
@@ -222,13 +241,13 @@ if ($page === 'appointments') {
                     }
                 }
             }
-            if ($appt_book_dept_id <= 0) {
-                $staffForDept = (int) ($profile_data['allotted_staff_id'] ?? 0);
-                [$fromStaffDeptId, $fromStaffDeptName] = $resolve_dept_from_staff($conn, $staffForDept);
-                if ($fromStaffDeptId > 0 && $fromStaffDeptName !== '') {
-                    $appt_book_dept_id = $fromStaffDeptId;
-                    $appt_book_dept_name = $fromStaffDeptName;
-                }
+        }
+        if ($appt_book_dept_id <= 0) {
+            $staffForDept = (int) ($profile_data['allotted_staff_id'] ?? 0);
+            [$fromStaffDeptId, $fromStaffDeptName] = $resolve_dept_from_staff($conn, $staffForDept);
+            if ($fromStaffDeptId > 0 && $fromStaffDeptName !== '') {
+                $appt_book_dept_id = $fromStaffDeptId;
+                $appt_book_dept_name = $fromStaffDeptName;
             }
         }
     }
