@@ -27,6 +27,7 @@ $coach_notes = trim((string)($_POST['coach_notes'] ?? ''));
 $sleep_quality = (int)($_POST['sleep_quality'] ?? 0);
 $fatigue_level = (int)($_POST['fatigue_level'] ?? 0);
 $muscle_soreness = (int)($_POST['muscle_soreness'] ?? 0);
+$report_payload_raw = trim((string)($_POST['report_payload'] ?? ''));
 
 $allowed_types = ['Strength', 'Power', 'Agility', 'Speed', 'Endurance', 'Recovery'];
 if ($registration_id <= 0 || !in_array($training_type, $allowed_types, true)) {
@@ -137,6 +138,11 @@ $conn->query("CREATE TABLE IF NOT EXISTS snc_session_reports (
     INDEX idx_snc_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+$col_rp = $conn->query("SHOW COLUMNS FROM snc_session_reports LIKE 'report_payload'");
+if (!$col_rp || $col_rp->num_rows === 0) {
+    $conn->query("ALTER TABLE snc_session_reports ADD COLUMN report_payload LONGTEXT NULL DEFAULT NULL AFTER coach_notes");
+}
+
 // Add optional locking/status columns on appointments if missing.
 $col_rl = $conn->query("SHOW COLUMNS FROM appointments LIKE 'report_locked'");
 if (!$col_rl || $col_rl->num_rows === 0) {
@@ -148,31 +154,57 @@ if (!$col_ss || $col_ss->num_rows === 0) {
 }
 
 $perf = [];
-switch ($training_type) {
-    case 'Strength':
-        $perf['one_rm'] = (float)($_POST['strength_1rm'] ?? 0);
-        $perf['sets'] = (int)($_POST['strength_sets'] ?? 0);
-        $perf['reps'] = (int)($_POST['strength_reps'] ?? 0);
-        $perf['total_load'] = (float)($_POST['strength_total_load'] ?? 0);
-        break;
-    case 'Agility':
-        $perf['t_test_time'] = (float)($_POST['agility_t_test'] ?? 0);
-        $perf['illinois_test'] = (float)($_POST['agility_illinois'] ?? 0);
-        $perf['shuttle_run'] = (float)($_POST['agility_shuttle_run'] ?? 0);
-        break;
-    case 'Endurance':
-        $perf['estimated_vo2max'] = (float)($_POST['endurance_vo2max'] ?? 0);
-        $perf['yoyo_test_level'] = trim((string)($_POST['endurance_yoyo_level'] ?? ''));
-        $perf['total_distance'] = (float)($_POST['endurance_total_distance'] ?? 0);
-        break;
-    case 'Speed':
-    case 'Power':
-    case 'Recovery':
-        $perf['sprint_10m_time'] = (float)($_POST['speed_10m_time'] ?? 0);
-        $perf['sprint_30m_time'] = (float)($_POST['speed_30m_time'] ?? 0);
-        $perf['vertical_jump'] = (float)($_POST['power_vertical_jump'] ?? 0);
-        $perf['power_output'] = (float)($_POST['power_output'] ?? 0);
-        break;
+$ex_names = $_POST['exercise_name'] ?? null;
+if (is_array($ex_names)) {
+    $sets = is_array($_POST['exercise_sets'] ?? null) ? $_POST['exercise_sets'] : [];
+    $reps = is_array($_POST['exercise_reps'] ?? null) ? $_POST['exercise_reps'] : [];
+    $loads = is_array($_POST['exercise_load'] ?? null) ? $_POST['exercise_load'] : [];
+    $rests = is_array($_POST['exercise_rest'] ?? null) ? $_POST['exercise_rest'] : [];
+    $exercises = [];
+    foreach ($ex_names as $i => $nm) {
+        $nm = trim((string)$nm);
+        if ($nm === '') {
+            continue;
+        }
+        $exercises[] = [
+            'name' => $nm,
+            'sets' => (int)($sets[$i] ?? 0),
+            'reps' => (int)($reps[$i] ?? 0),
+            'load' => trim((string)($loads[$i] ?? '')),
+            'rest' => (int)($rests[$i] ?? 0),
+        ];
+    }
+    if ($exercises !== []) {
+        $perf['exercises'] = $exercises;
+    }
+}
+if ($perf === []) {
+    switch ($training_type) {
+        case 'Strength':
+            $perf['one_rm'] = (float)($_POST['strength_1rm'] ?? 0);
+            $perf['sets'] = (int)($_POST['strength_sets'] ?? 0);
+            $perf['reps'] = (int)($_POST['strength_reps'] ?? 0);
+            $perf['total_load'] = (float)($_POST['strength_total_load'] ?? 0);
+            break;
+        case 'Agility':
+            $perf['t_test_time'] = (float)($_POST['agility_t_test'] ?? 0);
+            $perf['illinois_test'] = (float)($_POST['agility_illinois'] ?? 0);
+            $perf['shuttle_run'] = (float)($_POST['agility_shuttle_run'] ?? 0);
+            break;
+        case 'Endurance':
+            $perf['estimated_vo2max'] = (float)($_POST['endurance_vo2max'] ?? 0);
+            $perf['yoyo_test_level'] = trim((string)($_POST['endurance_yoyo_level'] ?? ''));
+            $perf['total_distance'] = (float)($_POST['endurance_total_distance'] ?? 0);
+            break;
+        case 'Speed':
+        case 'Power':
+        case 'Recovery':
+            $perf['sprint_10m_time'] = (float)($_POST['speed_10m_time'] ?? 0);
+            $perf['sprint_30m_time'] = (float)($_POST['speed_30m_time'] ?? 0);
+            $perf['vertical_jump'] = (float)($_POST['power_vertical_jump'] ?? 0);
+            $perf['power_output'] = (float)($_POST['power_output'] ?? 0);
+            break;
+    }
 }
 $performance_metrics = json_encode($perf, JSON_UNESCAPED_UNICODE);
 if ($performance_metrics === false) {
@@ -180,18 +212,27 @@ if ($performance_metrics === false) {
     snc_json(['ok' => false, 'message' => 'Could not encode performance metrics.']);
 }
 
+$report_payload_db = $report_payload_raw !== '' ? $report_payload_raw : null;
+if ($report_payload_db !== null) {
+    json_decode($report_payload_raw, true);
+    if (json_last_error() !== JSON_ERROR_NONE) {
+        $conn->close();
+        snc_json(['ok' => false, 'message' => 'Invalid report payload JSON.']);
+    }
+}
+
 $apt_id_nullable = $appointment_id > 0 ? $appointment_id : null;
 $ins = $conn->prepare("
     INSERT INTO snc_session_reports
-    (appointment_id, athlete_id, specialist_id, training_type, duration_mins, intensity, session_rpe, session_load, performance_metrics, sleep_quality, fatigue_level, muscle_soreness, coach_notes, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+    (appointment_id, athlete_id, specialist_id, training_type, duration_mins, intensity, session_rpe, session_load, performance_metrics, sleep_quality, fatigue_level, muscle_soreness, coach_notes, report_payload, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
 ");
 if (!$ins) {
     $conn->close();
     snc_json(['ok' => false, 'message' => 'Insert preparation failed.']);
 }
 $ins->bind_param(
-    "iiisisiisiiis",
+    "iiisisiisiiiss",
     $apt_id_nullable,
     $registration_id,
     $staff_id,
@@ -204,7 +245,8 @@ $ins->bind_param(
     $sleep_quality,
     $fatigue_level,
     $muscle_soreness,
-    $coach_notes
+    $coach_notes,
+    $report_payload_db
 );
 $ok = $ins->execute();
 $ins->close();

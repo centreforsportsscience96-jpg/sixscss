@@ -1,0 +1,391 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/report_edit_access.php';
+
+if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
+    header('Location: login.html');
+    exit;
+}
+
+$user_id = (int)($_SESSION['user_id'] ?? 0);
+$report_id = (int)($_GET['report_id'] ?? 0);
+$source = trim((string)($_GET['source'] ?? 'dashboard'));
+if ($report_id <= 0) {
+    header('Location: specialist_dashboard.php#specialist');
+    exit;
+}
+
+$conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
+if ($conn->connect_error) {
+    die('Database connection failed.');
+}
+$conn->set_charset('utf8mb4');
+report_edit_ensure_tables($conn);
+$snc_tbl_ok = $conn->query("SHOW TABLES LIKE 'snc_session_reports'");
+if ($snc_tbl_ok && $snc_tbl_ok->num_rows > 0) {
+    $col_snc_rp = $conn->query("SHOW COLUMNS FROM snc_session_reports LIKE 'report_payload'");
+    if (!$col_snc_rp || $col_snc_rp->num_rows === 0) {
+        $conn->query('ALTER TABLE snc_session_reports ADD COLUMN report_payload LONGTEXT NULL DEFAULT NULL AFTER coach_notes');
+    }
+}
+
+$st = $conn->prepare("
+    SELECT s.staff_id, s.full_name, COALESCE(d.name, s.department, '') AS dept_name
+    FROM staff s
+    INNER JOIN users u ON u.id = s.user_id
+    LEFT JOIN departments d ON d.id = u.department_id
+    WHERE u.id = ? AND u.role = 'Specialist'
+    LIMIT 1
+");
+$st->bind_param('i', $user_id);
+$st->execute();
+$spec = $st->get_result()->fetch_assoc();
+$st->close();
+if (!$spec) {
+    $conn->close();
+    header('Location: specialist_dashboard.php#specialist');
+    exit;
+}
+$staff_id = (int)($spec['staff_id'] ?? 0);
+$spec_name = (string)($spec['full_name'] ?? 'Specialist');
+$dept = strtolower(trim((string)($spec['dept_name'] ?? '')));
+$is_snc = (
+    strpos($dept, 'strength') !== false
+    || strpos($dept, 'conditioning') !== false
+    || strpos($dept, 's&c') !== false
+    || strpos($dept, 'snc') !== false
+    || $dept === 's and c'
+);
+if (!$is_snc) {
+    $conn->close();
+    http_response_code(403);
+    echo 'Access denied.';
+    exit;
+}
+
+$rq = $conn->prepare("
+    SELECT sr.*,
+           reg.full_name AS athlete_name,
+           reg.phone, reg.email, reg.sport_type,
+           reg.dob AS registration_dob,
+           reg.gender AS registration_gender,
+           reg.dominant_side AS registration_dominant_side,
+           reg.level AS registration_level
+    FROM snc_session_reports sr
+    INNER JOIN registrations reg ON reg.id = sr.athlete_id
+    WHERE sr.id = ? AND sr.specialist_id = ?
+    LIMIT 1
+");
+$rq->bind_param('ii', $report_id, $staff_id);
+$rq->execute();
+$report = $rq->get_result()->fetch_assoc();
+$rq->close();
+if (!$report) {
+    $conn->close();
+    header('Location: specialist_dashboard.php#specialist');
+    exit;
+}
+
+$athlete_id = (int)($report['athlete_id'] ?? 0);
+$ctx_type = 'snc_session_report';
+$can_edit_report = report_edit_has_active_grant($conn, $user_id, $ctx_type, $report_id);
+$pending_edit_request = report_edit_has_pending_request($conn, $user_id, $ctx_type, $report_id);
+$show_request_edit_access = !$can_edit_report && !$pending_edit_request;
+
+$history = [];
+$hq = $conn->prepare('
+    SELECT id, created_at, training_type
+    FROM snc_session_reports
+    WHERE athlete_id = ? AND specialist_id = ?
+    ORDER BY created_at DESC
+');
+$hq->bind_param('ii', $athlete_id, $staff_id);
+$hq->execute();
+$hs = $hq->get_result();
+while ($hs && ($h = $hs->fetch_assoc())) {
+    $history[] = $h;
+}
+$hq->close();
+$conn->close();
+
+$payload = [];
+$raw = trim((string)($report['report_payload'] ?? ''));
+if ($raw !== '') {
+    $d = json_decode($raw, true);
+    if (is_array($d)) {
+        $payload = $d;
+    }
+}
+if (!isset($payload['training_type']) || $payload['training_type'] === '') {
+    $payload['training_type'] = (string)($report['training_type'] ?? '');
+}
+if (!isset($payload['duration_mins']) || $payload['duration_mins'] === '') {
+    $payload['duration_mins'] = (string)(int)($report['duration_mins'] ?? 0);
+}
+if (!isset($payload['session_rpe']) || $payload['session_rpe'] === '') {
+    $payload['session_rpe'] = (string)(int)($report['session_rpe'] ?? 0);
+}
+if (!isset($payload['session_load']) || $payload['session_load'] === '') {
+    $payload['session_load'] = (string)(int)($report['session_load'] ?? 0);
+}
+if (!isset($payload['intensity'])) {
+    $payload['intensity'] = (string)($report['intensity'] ?? '');
+}
+if (!isset($payload['coach_notes'])) {
+    $payload['coach_notes'] = (string)($report['coach_notes'] ?? '');
+}
+if (!isset($payload['sleep_quality'])) {
+    $payload['sleep_quality'] = (string)(int)($report['sleep_quality'] ?? 5);
+}
+if (!isset($payload['fatigue_level'])) {
+    $payload['fatigue_level'] = (string)(int)($report['fatigue_level'] ?? 5);
+}
+if (!isset($payload['muscle_soreness'])) {
+    $payload['muscle_soreness'] = (string)(int)($report['muscle_soreness'] ?? 5);
+}
+$perf = $report['performance_metrics'] ?? '';
+if (is_string($perf) && $perf !== '') {
+    $pj = json_decode($perf, true);
+    if (is_array($pj) && !empty($pj['exercises']) && empty($payload['exercise_name'])) {
+        $payload['exercise_name'] = [];
+        $payload['exercise_sets'] = [];
+        $payload['exercise_reps'] = [];
+        $payload['exercise_load'] = [];
+        $payload['exercise_rest'] = [];
+        foreach ($pj['exercises'] as $ex) {
+            $payload['exercise_name'][] = (string)($ex['name'] ?? '');
+            $payload['exercise_sets'][] = (string)(int)($ex['sets'] ?? 0);
+            $payload['exercise_reps'][] = (string)(int)($ex['reps'] ?? 0);
+            $payload['exercise_load'][] = (string)($ex['load'] ?? '');
+            $payload['exercise_rest'][] = (string)(int)($ex['rest'] ?? 0);
+        }
+    }
+}
+
+$snc_merge_basic_from_reg = static function (string $v): string {
+    return trim($v);
+};
+$dob_reg = trim((string)($report['registration_dob'] ?? ''));
+if ($dob_reg !== '') {
+    $ts = strtotime($dob_reg);
+    if ($ts !== false) {
+        $dob_reg = date('Y-m-d', $ts);
+    }
+}
+$merge_pairs = [
+    'basic_dob' => $dob_reg,
+    'basic_gender' => $snc_merge_basic_from_reg((string)($report['registration_gender'] ?? '')),
+    'basic_dominant_side' => $snc_merge_basic_from_reg((string)($report['registration_dominant_side'] ?? '')),
+    'basic_competition_level' => $snc_merge_basic_from_reg((string)($report['registration_level'] ?? '')),
+];
+foreach ($merge_pairs as $pk => $pv) {
+    $cur = isset($payload[$pk]) ? trim((string)$payload[$pk]) : '';
+    if ($cur === '' && $pv !== '') {
+        $payload[$pk] = $pv;
+    }
+}
+
+$snc_athlete_prefill = [
+    'id' => $athlete_id,
+    'full_name' => (string)($report['athlete_name'] ?? ''),
+    'phone' => (string)($report['phone'] ?? ''),
+    'email' => (string)($report['email'] ?? ''),
+    'sport_type' => (string)($report['sport_type'] ?? ''),
+];
+$snc_specialist_name = $spec_name;
+$snc_assessment_readonly = !$can_edit_report;
+
+$back_url = 'snc_session_report.php?registration_id=' . $athlete_id . '&source=' . urlencode($source);
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SnC Report View</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style type="text/tailwindcss">
+        @layer components {
+            .card-base { @apply rounded-xl border border-slate-200 bg-white p-6 shadow-sm relative transition-all duration-300; }
+            .card-title { @apply mb-4 text-lg font-semibold text-slate-900 border-b-2 border-slate-100 pb-2 flex justify-between items-center; }
+            .input-base { @apply mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 shadow-sm placeholder:text-slate-400 disabled:bg-slate-50 disabled:text-slate-500; }
+            .select-base { @apply input-base bg-white cursor-pointer; }
+            .textarea-base { @apply input-base; }
+            .btn-primary { @apply inline-flex items-center gap-2 rounded-md bg-sky-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-sky-700; }
+            .btn-secondary { @apply inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50; }
+            .btn-remove { @apply text-slate-400 hover:text-red-500 transition-colors p-1 rounded-md hover:bg-red-50; }
+            .form-label { @apply block text-sm font-medium text-slate-700 mb-1; }
+        }
+        @keyframes fade-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-in { animation: fade-in 0.3s ease-out forwards; }
+    </style>
+</head>
+<body class="bg-slate-50 antialiased text-slate-900 min-h-screen">
+<div class="min-h-svh px-4 md:px-6 py-8">
+    <div class="mx-auto max-w-6xl space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Strength &amp; Conditioning report</h1>
+                <p class="text-sm text-slate-500">Report #<?php echo $report_id; ?> · <?php echo htmlspecialchars((string)$report['athlete_name']); ?></p>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+                <?php if ($show_request_edit_access): ?>
+                    <button type="button" id="btnRequestEditAccess" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-bold">Request edit access</button>
+                <?php elseif ($can_edit_report): ?>
+                    <span class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-100 text-emerald-700 border border-emerald-300">Edit mode — save when done</span>
+                <?php elseif ($pending_edit_request): ?>
+                    <span class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-amber-100 text-amber-700 border border-amber-300">Edit request pending IT review</span>
+                <?php endif; ?>
+                <a href="<?php echo htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8'); ?>" class="btn-secondary">Back</a>
+            </div>
+        </div>
+
+        <div class="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
+            <span class="font-semibold text-slate-800">Saved:</span> <?php echo htmlspecialchars((string)$report['created_at']); ?>
+            · <span class="font-semibold text-slate-800">Type:</span> <?php echo htmlspecialchars((string)$report['training_type']); ?>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <section class="lg:col-span-5 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+                <div class="p-4 border-b border-slate-100">
+                    <h2 class="text-base font-bold text-slate-900">History</h2>
+                    <p class="text-xs text-slate-500 mt-1">Reports for this athlete under your account.</p>
+                </div>
+                <div class="p-4 space-y-3 max-h-[70vh] overflow-y-auto">
+                    <?php foreach ($history as $h): ?>
+                        <article class="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                            <p class="text-xs font-bold text-sky-700 uppercase"><?php echo htmlspecialchars((string)$h['training_type']); ?></p>
+                            <p class="text-[11px] text-slate-500"><?php echo htmlspecialchars((string)$h['created_at']); ?></p>
+                            <div class="mt-2">
+                                <a href="snc_report_view.php?report_id=<?php echo (int)$h['id']; ?>&amp;source=<?php echo urlencode($source); ?>"
+                                   class="inline-flex items-center px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">View report</a>
+                                <?php if ((int)$h['id'] === $report_id): ?>
+                                    <span class="ml-2 text-[10px] font-bold text-emerald-700 uppercase">Current</span>
+                                <?php endif; ?>
+                            </div>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+            </section>
+
+            <section class="lg:col-span-7 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+                <div class="p-4 border-b border-slate-100">
+                    <h2 class="text-base font-bold text-slate-900"><?php echo $can_edit_report ? 'Edit report' : 'Read-only report'; ?></h2>
+                </div>
+                <div class="p-4 md:p-6">
+                    <form id="sncViewForm" method="post" action="save_snc_report_edit.php">
+                        <input type="hidden" name="report_id" value="<?php echo $report_id; ?>">
+                        <input type="hidden" name="report_payload" id="snc-report-payload-field" value="">
+                        <?php
+                        // Form include renders its own hidden report_payload inside root — remove duplicate by not using inner hidden for POST.
+                        // Override: include wraps payload in root; we need single payload field for save. Use outer hidden only.
+                        ob_start();
+                        include __DIR__ . '/includes/snc_assessment_form.inc.php';
+                        $form_html = ob_get_clean();
+                        $form_html = preg_replace('/<input[^>]*id="snc-report-payload-field"[^>]*>/i', '', $form_html, 1);
+                        echo $form_html;
+                        ?>
+                        <?php if ($can_edit_report): ?>
+                            <div class="flex justify-end pt-4 border-t border-slate-100 mt-6">
+                                <button type="submit" class="btn-primary bg-emerald-600 hover:bg-emerald-700"><i class="fas fa-save text-xs"></i> Save report</button>
+                            </div>
+                        <?php endif; ?>
+                    </form>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+
+<?php include __DIR__ . '/includes/snc_assessment_workspace_scripts.php'; ?>
+<script>
+const sncSavedPayload = <?php echo json_encode($payload, JSON_UNESCAPED_UNICODE); ?>;
+const sncCanEdit = <?php echo $can_edit_report ? 'true' : 'false'; ?>;
+const sncViewReadonly = <?php echo $snc_assessment_readonly ? 'true' : 'false'; ?>;
+
+document.addEventListener('DOMContentLoaded', function () {
+    if (typeof window.applySncAssessmentPayload === 'function') {
+        window.applySncAssessmentPayload(sncSavedPayload);
+    }
+    if (sncViewReadonly) {
+        var root = document.getElementById('snc-assessment-root');
+        if (root) {
+            root.querySelectorAll('input, select, textarea, button').forEach(function (el) {
+                if (el.id === 'btnRequestEditAccess') return;
+                if (el.type === 'button' || el.type === 'submit') {
+                    el.classList.add('hidden');
+                    return;
+                }
+                el.setAttribute('disabled', 'disabled');
+            });
+        }
+    }
+});
+
+(function () {
+    var form = document.getElementById('sncViewForm');
+    if (!form || !sncCanEdit) return;
+    form.addEventListener('submit', function (e) {
+        var payloadField = document.getElementById('snc-report-payload-field');
+        if (payloadField && typeof window.collectSncAssessmentPayload === 'function') {
+            payloadField.value = JSON.stringify(window.collectSncAssessmentPayload());
+        }
+    });
+})();
+</script>
+
+<?php if ($show_request_edit_access): ?>
+<div id="modalRequestEdit" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+    <div class="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-xl">
+        <h3 class="text-lg font-black text-slate-900 mb-1">Request edit access</h3>
+        <p class="text-xs text-slate-500 mb-4">IT will review your request and notify you on approval/decline.</p>
+        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Subject</label>
+        <input type="text" id="reqSubject" maxlength="255" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm mb-3" placeholder="Short title">
+        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Description</label>
+        <textarea id="reqDescription" rows="4" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm mb-4" placeholder="Why you need to edit this report"></textarea>
+        <p id="reqErr" class="text-sm text-red-600 mb-2 hidden"></p>
+        <div class="flex justify-end gap-2">
+            <button type="button" id="reqCancel" class="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold hover:bg-slate-50">Cancel</button>
+            <button type="button" id="reqSubmit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-sm font-bold text-white">Request</button>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    var modal = document.getElementById('modalRequestEdit');
+    var btn = document.getElementById('btnRequestEditAccess');
+    var cancel = document.getElementById('reqCancel');
+    var submit = document.getElementById('reqSubmit');
+    var err = document.getElementById('reqErr');
+    function openM() { modal.classList.remove('hidden'); err.classList.add('hidden'); }
+    function closeM() { modal.classList.add('hidden'); }
+    if (btn) btn.addEventListener('click', openM);
+    if (cancel) cancel.addEventListener('click', closeM);
+    if (modal) modal.addEventListener('click', function (e) { if (e.target === modal) closeM(); });
+    if (submit) submit.addEventListener('click', function () {
+        err.classList.add('hidden');
+        var fd = new FormData();
+        fd.append('context_type', 'snc_session_report');
+        fd.append('context_id', String(<?php echo $report_id; ?>));
+        fd.append('subject', (document.getElementById('reqSubject').value || '').trim());
+        fd.append('description', (document.getElementById('reqDescription').value || '').trim());
+        fetch('api_report_edit_request.php', { method: 'POST', body: fd })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (d.ok) { window.location.reload(); return; }
+                err.textContent = d.message || 'Request failed.';
+                err.classList.remove('hidden');
+            })
+            .catch(function () {
+                err.textContent = 'Network error.';
+                err.classList.remove('hidden');
+            });
+    });
+})();
+</script>
+<?php endif; ?>
+</body>
+</html>
