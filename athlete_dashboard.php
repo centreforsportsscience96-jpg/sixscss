@@ -336,7 +336,7 @@ if ($profile_data) {
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="CSS Platform">
-    <title>Athlete Dashboard - I Lit My Sport</title>
+    <title>Athlete Dashboard - SPORTS SCIENCE ENGINE</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js"></script>
     <style>
@@ -394,25 +394,40 @@ if ($profile_data) {
     <aside id="mobile-sidebar"
         class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
         <div class="p-6 border-b border-white/50">
-            <div class="text-xl font-bold tracking-wider flex items-center gap-2">
-                Sports Science Engine
+            <div class="text-xl font-black tracking-wider text-[#0a192f] flex items-center gap-2">
+                SPORTS SCIENCE ENGINE
             </div>
             <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-[#005af5] font-bold">Athlete</span>
             </p>
         </div>
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <a href="athlete_dashboard.php?page=profile"
-                class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'profile' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">My Profile</a>
+                class="flex items-center gap-3 px-4 py-3 rounded-lg font-medium transition-all duration-300 transform hover:translate-x-1 <?php echo $page === 'profile' ? 'bg-blue-100 text-[#005af5] shadow-sm' : 'text-slate-500 hover:text-[#005af5] hover:bg-white shadow-none'; ?>">
+                <svg class="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
+                My Profile
+            </a>
             <a href="athlete_dashboard.php?page=appointments"
-                class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'appointments' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">Appointments</a>
+                class="flex items-center gap-3 px-4 py-3 rounded-lg font-medium transition-all duration-300 transform hover:translate-x-1 <?php echo $page === 'appointments' ? 'bg-blue-100 text-[#005af5] shadow-sm' : 'text-slate-500 hover:text-[#005af5] hover:bg-white shadow-none'; ?>">
+                <svg class="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                Appointments
+            </a>
             <a href="athlete_dashboard.php?page=scheduler"
-                class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'scheduler' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">Scheduler</a>
+                class="flex items-center gap-3 px-4 py-3 rounded-lg font-medium transition-all duration-300 transform hover:translate-x-1 <?php echo $page === 'scheduler' ? 'bg-blue-100 text-[#005af5] shadow-sm' : 'text-slate-500 hover:text-[#005af5] hover:bg-white shadow-none'; ?>">
+                <svg class="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                Scheduler
+            </a>
             <a href="athlete_dashboard.php?page=reports"
-                class="block px-4 py-3 rounded-lg font-medium transition <?php echo $page === 'reports' ? 'bg-blue-100 text-[#005af5] font-semibold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?>">Reports</a>
+                class="flex items-center gap-3 px-4 py-3 rounded-lg font-medium transition-all duration-300 transform hover:translate-x-1 <?php echo $page === 'reports' ? 'bg-blue-100 text-[#005af5] shadow-sm' : 'text-slate-500 hover:text-[#005af5] hover:bg-white shadow-none'; ?>">
+                <svg class="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
+                Reports
+            </a>
         </nav>
         <div class="p-4 border-t border-white/50">
             <a href="login.html"
-                class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
+                class="flex items-center justify-center gap-2 w-full px-4 py-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition-all duration-300 transform hover:-translate-y-0.5 shadow-sm font-medium">
+                <svg class="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+                Logout
+            </a>
         </div>
     </aside>
 
@@ -443,14 +458,14 @@ if ($profile_data) {
                 <div class="max-w-4xl mx-auto">
                     <?php if ($user_row): ?>
                         <div
-                            class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl shadow-xl overflow-hidden">
+                            class="bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden transform hover:scale-[1.01]">
                             <div class="p-8 flex flex-col md:flex-row items-center gap-8 border-b border-white/50">
                                 <?php
                                 $photo_path = $profile_data ? trim($profile_data['photo_path'] ?? '') : '';
                                 $initial = $display_name ? strtoupper(substr($display_name, 0, 1)) : 'A';
                                 ?>
                                 <div
-                                    class="w-32 h-32 rounded-full bg-slate-50 border-4 border-slate-300 flex items-center justify-center text-4xl text-slate-500 flex-shrink-0 overflow-hidden relative">
+                                    class="w-32 h-32 rounded-full bg-slate-50 border-4 border-white shadow-lg flex items-center justify-center text-4xl text-slate-500 flex-shrink-0 overflow-hidden relative transition-transform duration-300 hover:scale-105">
                                     <?php if ($photo_path): ?>
                                         <img src="<?php echo htmlspecialchars($photo_path); ?>" alt="Profile"
                                             class="w-full h-full object-cover"
@@ -558,7 +573,7 @@ if ($profile_data) {
                             </div>
                         </div>
                         <div
-                            class="mt-6 bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl shadow-xl overflow-hidden">
+                            class="mt-6 bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden transform hover:scale-[1.01]">
                             <div class="p-8">
                                 <h3 class="text-lg font-bold border-b border-white/50 pb-2 mb-4 text-[#005af5]">Change / Reset password</h3>
                                 <p class="text-slate-500 text-sm mb-4">You can change your login password here at any time.
@@ -587,7 +602,7 @@ if ($profile_data) {
                                             placeholder="Confirm new password">
                                     </div>
                                     <button type="submit"
-                                        class="px-6 py-2 bg-[#005af5] hover:bg-blue-700 text-[#0a192f] font-medium rounded-lg transition">Change
+                                        class="px-6 py-2.5 bg-[#005af5] hover:bg-blue-600 text-white font-semibold rounded-lg shadow-md hover:shadow-lg transition-all duration-300 transform hover:-translate-y-0.5">Change
                                         password</button>
                                     <span id="changePasswordMessage" class="ml-3 text-sm"></span>
                                 </form>
@@ -616,7 +631,7 @@ if ($profile_data) {
                         </script>
                     <?php else: ?>
                         <div
-                            class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-10 text-center text-slate-500">
+                            class="bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl p-10 text-center text-slate-500 shadow-lg mt-4">
                             <p>Unable to load profile. Please try again later.</p>
                         </div>
                     <?php endif; ?>
@@ -630,6 +645,7 @@ if ($profile_data) {
                 );
                 $can_book_appt = $reg_id > 0 && $appt_book_dept_id > 0 && $appt_book_dept_name !== '';
                 ?>
+<<<<<<< Updated upstream
                 <div class="max-w-4xl mx-auto space-y-6">
                     <?php if ($reg_id > 0): ?>
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
@@ -737,6 +753,11 @@ if ($profile_data) {
 
                     <?php if ($can_book_appt): ?>
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+=======
+                <div class="max-w-2xl mx-auto">
+                    <?php if ($reg_id > 0 && $referred_dept_id > 0 && $referred_dept_name !== ''): ?>
+                        <div class="bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden transform hover:scale-[1.01]">
+>>>>>>> Stashed changes
                             <div class="p-6 border-b border-white/50">
                                 <h2 class="text-xl font-bold text-[#0a192f]">Book an appointment</h2>
                                 <p class="text-slate-500 text-sm mt-1">Choose a date and time. Your request is sent to the department head for assignment.</p>
@@ -756,21 +777,21 @@ if ($profile_data) {
                                                 date</label>
                                             <input type="date" id="apptDate" name="requested_date"
                                                 min="<?php echo date('Y-m-d'); ?>"
-                                                class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-4 py-2.5 rounded-lg focus:ring-2 focus:ring-[#005af5] focus:border-[#005af5]"
+                                                class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] px-4 py-2.5 rounded-lg focus:ring-2 focus:ring-[#005af5] focus:border-transparent transition-all duration-200 shadow-sm"
                                                 required>
                                         </div>
                                         <div id="slotSection" class="hidden">
                                             <label for="apptSlot" class="block text-slate-500 text-sm font-semibold mb-1">Select
                                                 time slot</label>
                                             <select id="apptSlot" name="slot"
-                                                class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-4 py-2.5 rounded-lg focus:ring-2 focus:ring-[#005af5]">
+                                                class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] px-4 py-2.5 rounded-lg focus:ring-2 focus:ring-[#005af5] focus:border-transparent transition-all duration-200 shadow-sm">
                                                 <option value="">- Choose time -</option>
                                             </select>
                                             <p id="slotHint" class="text-slate-500 text-xs mt-1"></p>
                                         </div>
                                         <div class="pt-2">
                                             <button type="submit" id="apptSubmitBtn"
-                                                class="w-full bg-[#005af5] hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg transition disabled:opacity-50"
+                                                class="w-full bg-[#005af5] hover:bg-blue-600 text-white font-semibold py-3 px-4 rounded-lg shadow-md hover:shadow-lg disabled:opacity-50 disabled:hover:shadow-none disabled:hover:-translate-y-0 transform hover:-translate-y-0.5 transition-all duration-300"
                                                 disabled>Submit request</button>
                                         </div>
                                     </div>
@@ -778,6 +799,14 @@ if ($profile_data) {
                                 <p id="apptMessage" class="text-sm hidden"></p>
                             </div>
                         </div>
+<<<<<<< Updated upstream
+=======
+                        <div class="mt-6 bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl p-6 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-[1.01]">
+                            <h3 class="font-bold text-[#0a192f] mb-2">Your appointment requests</h3>
+                            <p class="text-slate-500 text-sm">After you submit a request, the department HOD will assign a
+                                specialist. You can view your allotted appointment in your profile once it is confirmed.</p>
+                        </div>
+>>>>>>> Stashed changes
                         <script>
                             (function () {
                                 var form = document.getElementById('appointmentRequestForm');
@@ -865,7 +894,7 @@ if ($profile_data) {
 
                     <?php if ($reg_id <= 0): ?>
                         <div
-                            class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-12 text-center">
+                            class="bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl p-12 text-center shadow-lg mt-4">
                             <div
                                 class="w-20 h-20 rounded-full bg-[#005af5]/10 flex items-center justify-center text-4xl mx-auto mb-4">
                                 <span class="text-lg font-bold text-[#005af5]">A</span></div>
@@ -879,7 +908,7 @@ if ($profile_data) {
                 <div class="max-w-6xl mx-auto">
                     <?php if ($reg_id <= 0): ?>
                         <div
-                            class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-12 text-center">
+                            class="bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl p-12 text-center shadow-lg mt-4">
                             <div
                                 class="w-20 h-20 rounded-full bg-[#005af5]/10 flex items-center justify-center text-4xl mx-auto mb-4">
                                 <span class="text-lg font-bold text-[#005af5]">S</span></div>
@@ -888,7 +917,7 @@ if ($profile_data) {
                             </p>
                         </div>
                     <?php else: ?>
-                        <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                        <div class="bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden flex flex-col h-full transform hover:scale-[1.01]">
                             <div class="p-6 border-b border-white/50">
                                 <h2 class="text-xl font-bold text-[#0a192f]">My Scheduler</h2>
                                 <p class="text-slate-500 text-sm mt-1">View your counselling sessions and specialist
@@ -904,7 +933,7 @@ if ($profile_data) {
                             </div>
                             <div class="p-6">
                                 <div id="athleteSchedulerCalendar"
-                                    class="bg-white rounded-xl border border-slate-200 shadow-sm min-h-[680px]"></div>
+                                    class="bg-white rounded-xl border border-slate-100 shadow-inner min-h-[680px] p-2 md:p-4"></div>
                                 <p id="athleteSchedulerError" class="hidden mt-3 text-sm text-red-500"></p>
                             </div>
                         </div>
@@ -957,7 +986,7 @@ if ($profile_data) {
                 <div class="max-w-3xl mx-auto">
                     <?php if (!$profile_data || empty($profile_data['id'])): ?>
                         <div
-                            class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-12 text-center">
+                            class="bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl p-12 text-center shadow-lg mt-4">
                             <div
                                 class="w-20 h-20 rounded-full bg-[#005af5]/10 flex items-center justify-center text-4xl mx-auto mb-4">
                                 <span class="text-lg font-bold text-[#005af5]">R</span></div>
@@ -966,6 +995,7 @@ if ($profile_data) {
                                 login.</p>
                         </div>
                     <?php else: ?>
+<<<<<<< Updated upstream
                         <div class="space-y-6">
                         <?php if (count($athlete_snc_reports) > 0): ?>
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
@@ -1004,6 +1034,9 @@ if ($profile_data) {
                         <?php endif; ?>
 
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-8 space-y-6">
+=======
+                        <div class="bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl p-8 space-y-6 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-[1.01]">
+>>>>>>> Stashed changes
                             <div class="flex items-center justify-between gap-4 border-b border-white/50 pb-4">
                                 <div>
                                     <h2 class="text-xl font-bold text-[#0a192f]">Package & sessions</h2>
@@ -1042,8 +1075,8 @@ if ($profile_data) {
                                         $pct = $report_total_sessions > 0 ? min(100, max(0, (int) round(($report_completed_sessions / $report_total_sessions) * 100))) : 0;
                                         ?>
                                         <div
-                                            class="w-full h-2 rounded-full bg-white/90 backdrop-blur-2xl shadow-sm mb-4 overflow-hidden">
-                                            <div class="h-full bg-orange-500" style="width: <?php echo $pct; ?>%;"></div>
+                                            class="w-full h-2 rounded-full bg-slate-100 shadow-inner mb-4 overflow-hidden border border-slate-200">
+                                            <div class="h-full bg-[#005af5] rounded-full transition-all duration-1000" style="width: <?php echo $pct; ?>%;"></div>
                                         </div>
                                         <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-sm">
                                             <?php for ($i = 1; $i <= $report_total_sessions; $i++): ?>
@@ -1051,7 +1084,7 @@ if ($profile_data) {
                                                 <label
                                                     class="flex items-center gap-2 text-xs cursor-default select-none <?php echo $done ? 'text-green-400' : 'text-slate-500'; ?>">
                                                     <input type="checkbox"
-                                                        class="h-3 w-3 rounded border-slate-200 bg-white/90 backdrop-blur-2xl shadow-sm"
+                                                        class="h-4 w-4 rounded border-slate-300 bg-slate-100 focus:ring-[#005af5] text-[#005af5] transition-all disabled:opacity-50"
                                                         <?php echo $done ? 'checked' : ''; ?> disabled>
                                                     <span>Session <?php echo $i; ?></span>
                                                 </label>

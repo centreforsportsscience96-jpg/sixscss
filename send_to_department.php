@@ -61,6 +61,10 @@ if (!$upd) {
 $upd->bind_param("ii", $dept_id, $registration_id);
 $ok = $upd->execute() && $upd->affected_rows > 0;
 $upd->close();
+if ($ok) {
+    require_once __DIR__ . '/includes/workspace_notifications.php';
+    workspace_notify_dept_allocation($conn, $registration_id, $dept_id);
+}
 $conn->close();
 
 if (!$ok) {

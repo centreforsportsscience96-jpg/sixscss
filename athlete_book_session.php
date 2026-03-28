@@ -87,6 +87,10 @@ if (!$stmt) {
 $stmt->bind_param("ii", $department_id, $registration_id);
 $done = $stmt->execute() && $stmt->affected_rows > 0;
 $stmt->close();
+if ($done) {
+    require_once __DIR__ . '/includes/workspace_notifications.php';
+    workspace_notify_dept_allocation($conn, $registration_id, $department_id);
+}
 $conn->close();
 
 if (!$done) {

@@ -17,8 +17,8 @@ if ($user_id <= 0) {
     exit;
 }
 
-$message_id = isset($_POST['message_id']) ? (int)$_POST['message_id'] : (isset($_GET['message_id']) ? (int)$_GET['message_id'] : 0);
-if ($message_id <= 0) {
+$message_id = isset($_POST['message_id']) ? (int) $_POST['message_id'] : (isset($_GET['message_id']) ? (int) $_GET['message_id'] : 0);
+if ($message_id === 0) {
     echo json_encode(['ok' => false, 'error' => 'Invalid message id']);
     exit;
 }
@@ -30,6 +30,42 @@ $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) {
     echo json_encode(['ok' => false, 'error' => 'Database error']);
+    exit;
+}
+
+// Negative IDs = workspace scheduling notifications (specialist dashboard bell)
+if ($message_id < 0) {
+    require_once __DIR__ . '/includes/workspace_notifications.php';
+    workspace_notifications_ensure_tables($conn);
+    $wid = -$message_id;
+    $chk = $conn->prepare('SELECT id FROM workspace_notifications WHERE id = ? AND recipient_user_id = ? LIMIT 1');
+    if (!$chk) {
+        $conn->close();
+        echo json_encode(['ok' => false, 'error' => 'Database error']);
+        exit;
+    }
+    $chk->bind_param('ii', $wid, $user_id);
+    $chk->execute();
+    $okrow = null;
+    $chk->bind_result($okrow);
+    if (!$chk->fetch()) {
+        $chk->close();
+        $conn->close();
+        echo json_encode(['ok' => false, 'error' => 'Notification not found']);
+        exit;
+    }
+    $chk->close();
+    $ins = $conn->prepare('INSERT INTO workspace_notification_reads (notification_id, user_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE read_at = CURRENT_TIMESTAMP');
+    if (!$ins) {
+        $conn->close();
+        echo json_encode(['ok' => false, 'error' => 'Database error']);
+        exit;
+    }
+    $ins->bind_param('ii', $wid, $user_id);
+    $ins->execute();
+    $ins->close();
+    $conn->close();
+    echo json_encode(['ok' => true]);
     exit;
 }
 

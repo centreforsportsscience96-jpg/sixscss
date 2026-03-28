@@ -413,6 +413,18 @@ $conn->close();
             }
         }
         * { -webkit-tap-highlight-color: transparent; }
+        @keyframes notification-bell-swing {
+            0%, 100% { transform-origin: top center; transform: rotate(0deg); }
+            15% { transform: rotate(14deg); }
+            30% { transform: rotate(-11deg); }
+            45% { transform: rotate(8deg); }
+            60% { transform: rotate(-5deg); }
+            75% { transform: rotate(3deg); }
+        }
+        #notificationBell.notification-bell-unread {
+            animation: notification-bell-swing 2.2s ease-in-out infinite;
+            color: #005af5;
+        }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -1442,10 +1454,10 @@ else {
                 if (unread > 0) {
                     badge.textContent = unread > 99 ? '99+' : String(unread);
                     badge.classList.remove('hidden');
-                    badge.classList.add('animate-pulse');
+                    bell.classList.add('notification-bell-unread');
                 } else {
                     badge.classList.add('hidden');
-                    badge.classList.remove('animate-pulse');
+                    bell.classList.remove('notification-bell-unread');
                 }
                 renderList();
             } catch (e) {}
@@ -1463,9 +1475,11 @@ else {
         listEl.querySelectorAll('.notif-item').forEach(function(n) { n.remove(); });
         cachedMessages.forEach(function(msg) {
             var isUnread = !msg.read_at;
+            var src = msg.source || 'system';
             var div = document.createElement('div');
             div.className = 'notif-item p-3 rounded-lg border ' + (isUnread ? 'bg-blue-50 border-blue-200' : 'bg-white border-slate-200');
             div.setAttribute('data-id', msg.id);
+            div.setAttribute('data-source', src);
             var bodyShort = (msg.body || '').replace(/</g, '&lt;').substring(0, 120) + (msg.body && msg.body.length > 120 ? '…' : '');
             var bodyFull = (msg.body || '').replace(/</g, '&lt;').replace(/\n/g, '<br>');
             div.innerHTML = '<p class="font-medium text-[#0a192f] text-sm">' + (msg.subject || 'No subject').replace(/</g, '&lt;') + '</p>' +
@@ -1474,7 +1488,7 @@ else {
                 '<p class="text-slate-500 text-xs mt-1">' + (msg.sender_name || '').replace(/</g, '&lt;') + ' · ' + (msg.created_at || '').replace(/</g, '&lt;') + '</p>';
             div.style.cursor = 'pointer';
             div.addEventListener('click', function() {
-                markRead(msg.id);
+                markRead(msg.id, src);
                 div.classList.remove('bg-blue-50', 'border-blue-200');
                 div.classList.add('bg-white', 'border-slate-200');
                 var shortP = div.querySelector('.notif-body-short');
@@ -1482,17 +1496,24 @@ else {
                 if (shortP && fullP) { shortP.classList.add('hidden'); fullP.classList.remove('hidden'); }
                 msg.read_at = '1';
                 var b = document.getElementById('notificationBadge');
+                var bellEl = document.getElementById('notificationBell');
                 if (b) {
                     var c = parseInt(b.textContent, 10) || 0;
-                    if (c > 1) b.textContent = String(c - 1); else { b.classList.add('hidden'); b.classList.remove('animate-pulse'); }
+                    if (c > 1) {
+                        b.textContent = String(c - 1);
+                    } else {
+                        b.classList.add('hidden');
+                        if (bellEl) bellEl.classList.remove('notification-bell-unread');
+                    }
                 }
             });
             listEl.appendChild(div);
         });
     }
-    function markRead(messageId) {
+    function markRead(messageId, source) {
         var form = new FormData();
         form.append('message_id', messageId);
+        form.append('source', source || 'system');
         var xhr = new XMLHttpRequest();
         xhr.open('POST', 'api_mark_message_read.php');
         xhr.send(form);
