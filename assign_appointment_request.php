@@ -52,7 +52,7 @@ if (!$req || $req->num_rows === 0) {
     exit;
 }
 $row = $req->fetch_assoc();
-if ($row['status'] !== 'pending') {
+if (strtolower(trim((string) ($row['status'] ?? ''))) !== 'pending') {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Request already assigned or cancelled']);
     exit;

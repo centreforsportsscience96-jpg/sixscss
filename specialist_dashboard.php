@@ -173,6 +173,14 @@ if ($user_id > 0) {
     $can_people_dept = !empty($perm_names['people_allocated_to_department']);
     $can_appt_requests = !empty($perm_names['appointment_requests']);
 }
+$user_department_id_for_tabs = 0;
+if ($user_id > 0) {
+    $udt = $conn->query('SELECT department_id FROM users WHERE id = ' . (int) $user_id . ' LIMIT 1');
+    if ($udt && ($udrow = $udt->fetch_assoc())) {
+        $user_department_id_for_tabs = (int) ($udrow['department_id'] ?? 0);
+    }
+}
+$show_patient_subtabs = $is_hod || ($can_appt_requests && $user_department_id_for_tabs > 0);
 $has_counsellor_col = false;
 $cr2 = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counsellor_staff_id'");
 if ($cr2 && $cr2->num_rows > 0)
@@ -348,17 +356,61 @@ if ($is_hod && $hod_department_id > 0) {
                    r.full_name, r.phone, r.email
             FROM appointment_requests ar
             INNER JOIN registrations r ON r.id = ar.registration_id
-            WHERE ar.department_id = " . $hod_department_id . " AND ar.status = 'pending'
+            WHERE ar.department_id = " . (int) $hod_department_id . "
+            AND LOWER(TRIM(COALESCE(ar.status,''))) = 'pending'
             ORDER BY ar.requested_date ASC, ar.slot_start_time ASC
         ");
         if ($ar_res && $ar_res->num_rows > 0) {
-            while ($row = $ar_res->fetch_assoc())
+            while ($row = $ar_res->fetch_assoc()) {
                 $appointment_requests_list[] = $row;
+            }
         }
     }
 }
 else {
     $appointment_requests_list = [];
+}
+
+// HOD may lack people_allocated_to_department but still need this list; also cover appointment_requests permission + users.department_id
+$ar_department_id = ($is_hod && $hod_department_id > 0) ? $hod_department_id : 0;
+if ($ar_department_id <= 0 && $can_appt_requests && $user_id > 0) {
+    $udept = $conn->prepare('SELECT department_id FROM users WHERE id = ? AND department_id IS NOT NULL AND department_id > 0 LIMIT 1');
+    if ($udept) {
+        $udept->bind_param('i', $user_id);
+        $udept->execute();
+        $udr = $udept->get_result()->fetch_assoc();
+        $udept->close();
+        if ($udr) {
+            $ar_department_id = (int) ($udr['department_id'] ?? 0);
+        }
+    }
+}
+if ($ar_department_id > 0 && empty($appointment_requests_list)) {
+    $ar_table2 = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
+    if ($ar_table2 && $ar_table2->num_rows > 0) {
+        $ar_res2 = $conn->query("
+            SELECT ar.id AS request_id, ar.registration_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time, ar.status,
+                   r.full_name, r.phone, r.email
+            FROM appointment_requests ar
+            INNER JOIN registrations r ON r.id = ar.registration_id
+            WHERE ar.department_id = " . (int) $ar_department_id . "
+            AND LOWER(TRIM(COALESCE(ar.status,''))) = 'pending'
+            ORDER BY ar.requested_date ASC, ar.slot_start_time ASC
+        ");
+        if ($ar_res2 && $ar_res2->num_rows > 0) {
+            while ($row = $ar_res2->fetch_assoc()) {
+                $appointment_requests_list[] = $row;
+            }
+        }
+    }
+}
+
+$ar_department_name = $hod_department_name;
+if ($ar_department_name === '' && $ar_department_id > 0) {
+    $adn = $conn->query('SELECT name FROM departments WHERE id = ' . (int) $ar_department_id . ' LIMIT 1');
+    if ($adn && ($adrow = $adn->fetch_assoc())) {
+        $ar_department_name = trim((string) ($adrow['name'] ?? ''));
+    }
 }
 
 /**
@@ -524,15 +576,16 @@ endif; ?>
                         <div class="w-12 h-12 rounded-full bg-red-500/20 flex items-center justify-center text-red-400 text-2xl">📝</div>
                     </div>
                 </div>
-                <?php if ($is_hod): ?>
+                <?php if ($show_patient_subtabs): ?>
                 <div class="flex flex-wrap gap-1 mb-4 border-b border-white/50">
+                    <?php if ($is_hod): ?>
                     <button type="button" id="patientTabAllotted" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold" data-list="allotted">People Allocated to You</button>
                     <button type="button" id="patientTabDept" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-list="dept">People Allocated to the Department</button>
-                    <button type="button" id="patientTabApptRequests" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-list="appt_requests">Appointment Requests</button>
+                    <?php endif; ?>
+                    <button type="button" id="patientTabApptRequests" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition <?php echo $is_hod ? 'text-slate-500 hover:text-[#005af5] hover:bg-white' : 'bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold'; ?>" data-list="appt_requests">Appointment Requests</button>
                 </div>
-                <?php
-endif; ?>
-                <div id="patientListAllotted" class="patient-list-panel">
+                <?php endif; ?>
+                <div id="patientListAllotted" class="patient-list-panel<?php echo (!$is_hod && $can_appt_requests) ? ' hidden' : ''; ?>">
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                     <div class="p-6 border-b border-white/50 flex justify-between items-center">
                         <h2 class="text-lg font-bold text-[#0a192f]"><?php echo $is_hod ? 'People Allocated to You' : 'Athletes / Patients Allotted to You'; ?></h2>
@@ -678,14 +731,13 @@ else {
                 <?php
     endif; ?>
                 </div>
-                <div id="patientListApptRequests" class="patient-list-panel hidden">
-                <?php if ($can_people_dept): ?>
+                <?php endif; ?>
+                <?php if ($is_hod || $can_appt_requests): ?>
+                <div id="patientListApptRequests" class="patient-list-panel<?php echo $is_hod ? ' hidden' : ''; ?>">
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                     <div class="p-6 border-b border-white/50">
                         <h2 class="text-lg font-bold text-[#0a192f]">Appointment Requests</h2>
-                        <p class="text-slate-500 text-sm mt-1">Athletes have requested appointments for <?php echo $is_hod && $hod_department_name !== '' ? htmlspecialchars($hod_department_name) : 'this department'; ?>. <?php if ($is_hod): ?>Assign each request to a specialist below.<?php
-        else: ?>Only HOD can assign these requests.<?php
-        endif; ?></p>
+                        <p class="text-slate-500 text-sm mt-1">Athletes have requested appointments for <?php echo $ar_department_name !== '' ? htmlspecialchars($ar_department_name) : 'this department'; ?>. <?php if ($is_hod): ?>Assign each request to a specialist below.<?php else: ?>Only your HOD can assign these requests.<?php endif; ?></p>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
@@ -695,8 +747,10 @@ else {
                                     <th class="p-4 font-medium">Contact</th>
                                     <th class="p-4 font-medium">Requested date</th>
                                     <th class="p-4 font-medium">Time slot</th>
+                                    <?php if ($is_hod): ?>
                                     <th class="p-4 font-medium">Assign to Specialist</th>
                                     <th class="p-4 font-medium text-right">Action</th>
+                                    <?php endif; ?>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-white/50 text-sm">
@@ -716,34 +770,30 @@ else {
                 echo "<td class='p-4 text-slate-500'>" . htmlspecialchars($ar['phone'] ?? $ar['email'] ?? '—') . "</td>";
                 echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($ar['requested_date']) . "</td>";
                 echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($slot_label) . "</td>";
-                echo "<td class='p-4'>";
-                echo "<select class='assign-request-specialist-select w-full max-w-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm' data-request-id='" . $req_id . "'>";
-                echo "<option value=''>— Select specialist —</option>";
-                foreach ($hod_department_specialists as $spec) {
-                    echo "<option value='" . (int)$spec['staff_id'] . "'>" . htmlspecialchars($spec['full_name']) . "</option>";
+                if ($is_hod) {
+                    echo "<td class='p-4'>";
+                    echo "<select class='assign-request-specialist-select w-full max-w-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm' data-request-id='" . $req_id . "'>";
+                    echo "<option value=''>— Select specialist —</option>";
+                    foreach ($hod_department_specialists as $spec) {
+                        echo "<option value='" . (int)$spec['staff_id'] . "'>" . htmlspecialchars($spec['full_name']) . "</option>";
+                    }
+                    echo "</select>";
+                    echo "</td>";
+                    echo "<td class='p-4 text-right'><button type='button' class='assign-request-btn bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-request-id='" . $req_id . "' data-name='" . htmlspecialchars($ar['full_name'], ENT_QUOTES) . "'>Assign</button></td>";
                 }
-                echo "</select>";
-                echo "</td>";
-                echo "<td class='p-4 text-right'><button type='button' class='assign-request-btn bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-request-id='" . $req_id . "' data-name='" . htmlspecialchars($ar['full_name'], ENT_QUOTES) . "'>Assign</button></td>";
                 echo "</tr>";
             }
         }
         else {
-            echo "<tr><td colspan='6' class='p-8 text-center text-slate-500'>No pending appointment requests. Athletes will appear here when they book from their dashboard.</td></tr>";
+            echo "<tr><td colspan='" . ($is_hod ? '6' : '4') . "' class='p-8 text-center text-slate-500'>No pending appointment requests. Athletes will appear here when they book from their dashboard.</td></tr>";
         }
 ?>
                             </tbody>
                         </table>
                     </div>
                 </div>
-                <?php
-    else: ?>
-                <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden"><div class="p-8 text-center text-slate-500">You do not have permission to view this section. Contact your administrator for access.</div></div>
-                <?php
-    endif; ?>
                 </div>
-                <?php
-endif; ?>
+                <?php endif; ?>
             </div>
 
             <!-- HOD: Assign patient modal (date + time slot) -->

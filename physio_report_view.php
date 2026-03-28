@@ -3,16 +3,19 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/report_edit_access.php';
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
+if (!isset($_SESSION['is_logged_in'])) {
     header('Location: login.html');
     exit;
 }
 
-$user_id = (int)($_SESSION['user_id'] ?? 0);
-$report_id = (int)($_GET['report_id'] ?? 0);
-$source = trim((string)($_GET['source'] ?? 'dashboard'));
+$role = trim((string) ($_SESSION['role'] ?? ''));
+$user_id = (int) ($_SESSION['user_id'] ?? 0);
+$report_id = (int) ($_GET['report_id'] ?? 0);
+$source = trim((string) ($_GET['source'] ?? 'dashboard'));
+$athlete_mode = in_array($role, ['Athlete', 'Visitor'], true);
+
 if ($report_id <= 0) {
-    header('Location: specialist_dashboard.php#specialist');
+    header('Location: ' . ($athlete_mode ? 'athlete_dashboard.php?page=reports' : 'specialist_dashboard.php#specialist'));
     exit;
 }
 
@@ -23,73 +26,139 @@ if ($conn->connect_error) {
 $conn->set_charset('utf8mb4');
 report_edit_ensure_tables($conn);
 
-$st = $conn->prepare("
-    SELECT s.staff_id, s.full_name, COALESCE(d.name, s.department, '') AS dept_name
-    FROM staff s
-    INNER JOIN users u ON u.id = s.user_id
-    LEFT JOIN departments d ON d.id = u.department_id
-    WHERE u.id = ? AND u.role = 'Specialist'
-    LIMIT 1
-");
-$st->bind_param('i', $user_id);
-$st->execute();
-$spec = $st->get_result()->fetch_assoc();
-$st->close();
-if (!$spec) {
+$can_edit_report = false;
+$pending_edit_request = false;
+$show_request_edit_access = false;
+$back_url = 'specialist_dashboard.php#specialist';
+
+if ($athlete_mode) {
+    if ($user_id <= 0) {
+        $conn->close();
+        header('Location: login.html');
+        exit;
+    }
+    $stmtReg = $conn->prepare("SELECT r.id FROM registrations r INNER JOIN users u ON LOWER(TRIM(COALESCE(r.email, ''))) = LOWER(TRIM(COALESCE(u.username, ''))) WHERE u.id = ? AND u.role IN ('Athlete', 'Visitor') AND LOWER(TRIM(COALESCE(r.category, ''))) IN ('athlete', 'special_athlete', 'visitor') ORDER BY r.reg_date DESC LIMIT 1");
+    if (!$stmtReg) {
+        $conn->close();
+        header('Location: athlete_dashboard.php?page=reports');
+        exit;
+    }
+    $stmtReg->bind_param('i', $user_id);
+    $stmtReg->execute();
+    $regRow = $stmtReg->get_result()->fetch_assoc();
+    $stmtReg->close();
+    $reg_id = (int) ($regRow['id'] ?? 0);
+    if ($reg_id <= 0) {
+        $conn->close();
+        header('Location: athlete_dashboard.php?page=reports');
+        exit;
+    }
+
+    $rq = $conn->prepare("
+        SELECT pr.*, pc.athlete_id, pc.specialist_id, pc.primary_complaint, pc.current_phase, r.full_name AS athlete_name
+        FROM physio_session_reports pr
+        INNER JOIN physio_cases pc ON pc.id = pr.case_id
+        INNER JOIN registrations r ON r.id = pc.athlete_id
+        WHERE pr.id = ? AND pc.athlete_id = ? AND pc.specialist_id IS NOT NULL AND pc.specialist_id > 0
+        LIMIT 1
+    ");
+    $rq->bind_param('ii', $report_id, $reg_id);
+    $rq->execute();
+    $report = $rq->get_result()->fetch_assoc();
+    $rq->close();
+    if (!$report) {
+        $conn->close();
+        header('Location: athlete_dashboard.php?page=reports');
+        exit;
+    }
+
+    $back_url = 'athlete_dashboard.php?page=reports';
+    if ($source === '') {
+        $source = 'athlete_reports';
+    }
+
+    $case_id = (int) $report['case_id'];
+    $history = [];
+    $hq = $conn->prepare('SELECT id, created_at, report_status FROM physio_session_reports WHERE case_id = ? ORDER BY created_at DESC');
+    $hq->bind_param('i', $case_id);
+    $hq->execute();
+    $hs = $hq->get_result();
+    while ($hs && ($h = $hs->fetch_assoc())) {
+        $history[] = $h;
+    }
+    $hq->close();
     $conn->close();
-    header('Location: specialist_dashboard.php#specialist');
-    exit;
-}
-$staff_id = (int)($spec['staff_id'] ?? 0);
-$spec_name = (string)($spec['full_name'] ?? 'Specialist');
-$dept = strtolower(trim((string)($spec['dept_name'] ?? '')));
-if (strpos($dept, 'physio') === false) {
+} else {
+    if ($role !== 'Specialist') {
+        $conn->close();
+        header('Location: login.html');
+        exit;
+    }
+
+    $st = $conn->prepare("
+        SELECT s.staff_id, s.full_name, COALESCE(d.name, s.department, '') AS dept_name
+        FROM staff s
+        INNER JOIN users u ON u.id = s.user_id
+        LEFT JOIN departments d ON d.id = u.department_id
+        WHERE u.id = ? AND u.role = 'Specialist'
+        LIMIT 1
+    ");
+    $st->bind_param('i', $user_id);
+    $st->execute();
+    $spec = $st->get_result()->fetch_assoc();
+    $st->close();
+    if (!$spec) {
+        $conn->close();
+        header('Location: specialist_dashboard.php#specialist');
+        exit;
+    }
+    $staff_id = (int) ($spec['staff_id'] ?? 0);
+    $spec_name = (string) ($spec['full_name'] ?? 'Specialist');
+    $dept = strtolower(trim((string) ($spec['dept_name'] ?? '')));
+    if (strpos($dept, 'physio') === false) {
+        $conn->close();
+        http_response_code(403);
+        echo 'Access denied.';
+        exit;
+    }
+
+    $rq = $conn->prepare("
+        SELECT pr.*, pc.athlete_id, pc.specialist_id, pc.primary_complaint, pc.current_phase, r.full_name AS athlete_name
+        FROM physio_session_reports pr
+        INNER JOIN physio_cases pc ON pc.id = pr.case_id
+        INNER JOIN registrations r ON r.id = pc.athlete_id
+        WHERE pr.id = ?
+        LIMIT 1
+    ");
+    $rq->bind_param('i', $report_id);
+    $rq->execute();
+    $report = $rq->get_result()->fetch_assoc();
+    $rq->close();
+    if (!$report || (int) $report['specialist_id'] !== $staff_id) {
+        $conn->close();
+        header('Location: specialist_dashboard.php#specialist');
+        exit;
+    }
+
+    $ctx_type = 'physio_session_report';
+    $can_edit_report = report_edit_has_active_grant($conn, $user_id, $ctx_type, $report_id);
+    $pending_edit_request = report_edit_has_pending_request($conn, $user_id, $ctx_type, $report_id);
+    $show_request_edit_access = !$can_edit_report && !$pending_edit_request;
+
+    $history = [];
+    $hq = $conn->prepare('SELECT id, created_at, report_status FROM physio_session_reports WHERE case_id = ? ORDER BY created_at DESC');
+    $case_id = (int) $report['case_id'];
+    $hq->bind_param('i', $case_id);
+    $hq->execute();
+    $hs = $hq->get_result();
+    while ($hs && ($h = $hs->fetch_assoc())) {
+        $history[] = $h;
+    }
+    $hq->close();
     $conn->close();
-    http_response_code(403);
-    echo 'Access denied.';
-    exit;
 }
 
-$rq = $conn->prepare("
-    SELECT pr.*, pc.athlete_id, pc.specialist_id, pc.primary_complaint, pc.current_phase, r.full_name AS athlete_name
-    FROM physio_session_reports pr
-    INNER JOIN physio_cases pc ON pc.id = pr.case_id
-    INNER JOIN registrations r ON r.id = pc.athlete_id
-    WHERE pr.id = ?
-    LIMIT 1
-");
-$rq->bind_param('i', $report_id);
-$rq->execute();
-$report = $rq->get_result()->fetch_assoc();
-$rq->close();
-if (!$report || (int)$report['specialist_id'] !== $staff_id) {
-    $conn->close();
-    header('Location: specialist_dashboard.php#specialist');
-    exit;
-}
-
-$ath = [];
-$aq = $conn->prepare("SELECT * FROM registrations WHERE id = ? LIMIT 1");
-$aid = (int)($report['athlete_id'] ?? 0);
-$aq->bind_param('i', $aid);
-$aq->execute();
-$ath = $aq->get_result()->fetch_assoc() ?: [];
-$aq->close();
-
-$ctx_type = 'physio_session_report';
-$can_edit_report = report_edit_has_active_grant($conn, $user_id, $ctx_type, $report_id);
-$pending_edit_request = report_edit_has_pending_request($conn, $user_id, $ctx_type, $report_id);
-$show_request_edit_access = !$can_edit_report && !$pending_edit_request;
-
-$history = [];
-$hq = $conn->prepare("SELECT id, created_at, report_status FROM physio_session_reports WHERE case_id = ? ORDER BY created_at DESC");
-$case_id = (int)$report['case_id'];
-$hq->bind_param('i', $case_id);
-$hq->execute();
-$hs = $hq->get_result();
-while ($hs && ($h = $hs->fetch_assoc())) { $history[] = $h; }
-$hq->close();
-$conn->close();
+$aid = (int) ($report['athlete_id'] ?? 0);
 
 $report_json = trim((string)($report['report_json'] ?? ''));
 $report_payload = [];
@@ -99,7 +168,9 @@ if ($report_json !== '') {
         $report_payload = $d;
     }
 }
-$back_url = 'specialist_clinical_workspace.php?registration_id=' . (int)$aid . '&source=' . urlencode($source);
+if (!$athlete_mode) {
+    $back_url = 'specialist_clinical_workspace.php?registration_id=' . (int) $aid . '&source=' . urlencode($source);
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">

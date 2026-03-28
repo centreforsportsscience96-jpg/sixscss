@@ -74,7 +74,7 @@ if ($athlete_mode) {
         FROM snc_session_reports sr
         INNER JOIN registrations reg ON reg.id = sr.athlete_id
         LEFT JOIN staff s ON s.staff_id = sr.specialist_id
-        WHERE sr.id = ? AND sr.athlete_id = ?
+        WHERE sr.id = ? AND sr.athlete_id = ? AND sr.specialist_id IS NOT NULL AND sr.specialist_id > 0
         LIMIT 1
     ");
     $rq->bind_param('ii', $report_id, $reg_id);
@@ -97,7 +97,7 @@ if ($athlete_mode) {
     $hq = $conn->prepare('
         SELECT id, created_at, training_type
         FROM snc_session_reports
-        WHERE athlete_id = ?
+        WHERE athlete_id = ? AND specialist_id IS NOT NULL AND specialist_id > 0
         ORDER BY created_at DESC
     ');
     $hq->bind_param('i', $athlete_id);

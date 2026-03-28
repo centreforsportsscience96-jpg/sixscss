@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/booking_department_helpers.php';
+require_once __DIR__ . '/includes/patient_package_helpers.php';
 
 $session_role = $_SESSION['role'] ?? '';
 if (!isset($_SESSION['is_logged_in']) || !in_array($session_role, ['Athlete', 'Visitor'], true)) {
@@ -253,15 +254,17 @@ if ($page === 'appointments') {
     }
 }
 
-// Reports page: derive counselling package + session progress
+// Reports page: counselling label, package wallet (multi-session boxes), specialist-saved reports only
 $report_package = null;
-$report_total_sessions = 0;
-$report_completed_sessions = 0;
-$athlete_snc_reports = [];
+$report_package_wallet = null;
+$pkg_total_sessions = 0;
+$pkg_used_sessions = 0;
+$pkg_show_session_boxes = false;
+$pkg_extra_locked_boxes = 4;
+$athlete_reports_feed = [];
 if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
     $regIdForReport = (int) $profile_data['id'];
 
-    // Latest counselling note with form_data -> package
     $tblNotes = $conn->query("SHOW TABLES LIKE 'counselling_notes'");
     if ($tblNotes && $tblNotes->num_rows > 0) {
         $hasFormCol = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'form_data'")->num_rows > 0;
@@ -285,37 +288,122 @@ if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
         }
     }
 
-    // Appointment-based sessions: count total vs completed
-    $tblAppt = $conn->query("SHOW TABLES LIKE 'appointments'");
-    if ($tblAppt && $tblAppt->num_rows > 0) {
-        $stmtSes = $conn->prepare("SELECT status FROM appointments WHERE registration_id = ? AND status != 'Cancelled'");
-        if ($stmtSes) {
-            $stmtSes->bind_param("i", $regIdForReport);
-            $stmtSes->execute();
-            $resSes = $stmtSes->get_result();
-            while ($rowS = $resSes->fetch_assoc()) {
-                $report_total_sessions++;
-                if (isset($rowS['status']) && $rowS['status'] === 'Completed') {
-                    $report_completed_sessions++;
+    $tblPp = $conn->query("SHOW TABLES LIKE 'patient_packages'");
+    if ($tblPp && $tblPp->num_rows > 0) {
+        // Latest wallet row (any status / validity) so progress survives after package expires or is completed.
+        $stPp = $conn->prepare('SELECT package_name, physio_total, physio_used, snc_total, snc_used, psych_total, psych_used, validity_end_date, status FROM patient_packages WHERE registration_id = ? ORDER BY id DESC LIMIT 1');
+        if ($stPp) {
+            $stPp->bind_param('i', $regIdForReport);
+            $stPp->execute();
+            $rp = $stPp->get_result();
+            if ($rp && ($w = $rp->fetch_assoc())) {
+                $report_package_wallet = $w;
+                $pt = (int) ($w['physio_total'] ?? 0);
+                $stt = (int) ($w['snc_total'] ?? 0);
+                $pkt = (int) ($w['psych_total'] ?? 0);
+                $pkg_total_sessions = $pt + $stt + $pkt;
+                $pkg_used_sessions = (int) ($w['physio_used'] ?? 0) + (int) ($w['snc_used'] ?? 0) + (int) ($w['psych_used'] ?? 0);
+                $pn = trim((string) ($w['package_name'] ?? ''));
+                if ($pn !== '') {
+                    $report_package = $pn;
                 }
             }
-            $stmtSes->close();
+            $stPp->close();
         }
     }
 
+    // If DB totals are missing/zero (legacy row, manual entry) but package name matches billing catalogue, use canonical totals.
+    $catalogKey = trim((string) ($report_package ?? ''));
+    if ($catalogKey === '' && $report_package_wallet !== null) {
+        $catalogKey = trim((string) ($report_package_wallet['package_name'] ?? ''));
+    }
+    $cat = patient_package_catalog_session_totals($catalogKey);
+    $catSum = $cat['physio'] + $cat['snc'] + $cat['psych'];
+    if ($catSum > 1 && $pkg_total_sessions <= 1) {
+        $pkg_total_sessions = $catSum;
+        if ($report_package_wallet !== null) {
+            $pkg_used_sessions = min(
+                $pkg_total_sessions,
+                (int) ($report_package_wallet['physio_used'] ?? 0)
+                    + (int) ($report_package_wallet['snc_used'] ?? 0)
+                    + (int) ($report_package_wallet['psych_used'] ?? 0)
+            );
+        } else {
+            $pkg_used_sessions = min($pkg_used_sessions, $pkg_total_sessions);
+        }
+    }
+
+    if ($pkg_total_sessions > 0 && $pkg_used_sessions > $pkg_total_sessions) {
+        $pkg_used_sessions = $pkg_total_sessions;
+    }
+    $pkg_show_session_boxes = $pkg_total_sessions > 1;
+
+    $pushReport = static function (string $kind, int $id, string $createdAt, string $label, string $specName, string $href): array {
+        $ts = strtotime($createdAt) ?: 0;
+        return [
+            'kind' => $kind,
+            'id' => $id,
+            'created_at' => $createdAt,
+            'label' => $label,
+            'specialist_name' => $specName,
+            'href' => $href,
+            '_ts' => $ts,
+        ];
+    };
+
     $tblSncList = $conn->query("SHOW TABLES LIKE 'snc_session_reports'");
     if ($tblSncList && $tblSncList->num_rows > 0) {
-        $stSncList = $conn->prepare("SELECT sr.id, sr.created_at, sr.training_type, COALESCE(s.full_name, '') AS specialist_name FROM snc_session_reports sr LEFT JOIN staff s ON s.staff_id = sr.specialist_id WHERE sr.athlete_id = ? ORDER BY sr.created_at DESC LIMIT 100");
+        $stSncList = $conn->prepare("SELECT sr.id, sr.created_at, sr.training_type, COALESCE(s.full_name, '') AS specialist_name FROM snc_session_reports sr LEFT JOIN staff s ON s.staff_id = sr.specialist_id WHERE sr.athlete_id = ? AND sr.specialist_id IS NOT NULL AND sr.specialist_id > 0 ORDER BY sr.created_at DESC LIMIT 100");
         if ($stSncList) {
             $stSncList->bind_param('i', $regIdForReport);
             $stSncList->execute();
             $rsSnc = $stSncList->get_result();
             while ($rsSnc && ($rw = $rsSnc->fetch_assoc())) {
-                $athlete_snc_reports[] = $rw;
+                $sid = (int) ($rw['id'] ?? 0);
+                $stype = trim((string) ($rw['training_type'] ?? ''));
+                $typeDisp = $stype !== '' ? str_replace('_', ' ', $stype) : 'S&C session';
+                $athlete_reports_feed[] = $pushReport('snc', $sid, (string) ($rw['created_at'] ?? ''), $typeDisp, trim((string) ($rw['specialist_name'] ?? '')), 'snc_report_view.php?report_id=' . $sid . '&source=athlete_reports');
             }
             $stSncList->close();
         }
     }
+
+    $tblPhysio = $conn->query("SHOW TABLES LIKE 'physio_session_reports'");
+    $tblPc = $conn->query("SHOW TABLES LIKE 'physio_cases'");
+    if ($tblPhysio && $tblPhysio->num_rows > 0 && $tblPc && $tblPc->num_rows > 0) {
+        $stPh = $conn->prepare("SELECT pr.id, pr.created_at, pr.report_status, COALESCE(st.full_name, '') AS specialist_name FROM physio_session_reports pr INNER JOIN physio_cases pc ON pc.id = pr.case_id LEFT JOIN staff st ON st.staff_id = pc.specialist_id WHERE pc.athlete_id = ? AND pc.specialist_id IS NOT NULL AND pc.specialist_id > 0 ORDER BY pr.created_at DESC LIMIT 100");
+        if ($stPh) {
+            $stPh->bind_param('i', $regIdForReport);
+            $stPh->execute();
+            $rph = $stPh->get_result();
+            while ($rph && ($rw = $rph->fetch_assoc())) {
+                $pid = (int) ($rw['id'] ?? 0);
+                $rs = trim((string) ($rw['report_status'] ?? ''));
+                $lbl = $rs !== '' ? $rs : 'Physiotherapy session';
+                $athlete_reports_feed[] = $pushReport('physio', $pid, (string) ($rw['created_at'] ?? ''), $lbl, trim((string) ($rw['specialist_name'] ?? '')), 'physio_report_view.php?report_id=' . $pid . '&source=athlete_reports');
+            }
+            $stPh->close();
+        }
+    }
+
+    $tblPsych = $conn->query("SHOW TABLES LIKE 'psychology_session_reports'");
+    if ($tblPsych && $tblPsych->num_rows > 0) {
+        $stPsy = $conn->prepare("SELECT psr.id, psr.created_at, COALESCE(s.full_name, '') AS specialist_name FROM psychology_session_reports psr LEFT JOIN staff s ON s.staff_id = psr.specialist_id WHERE psr.athlete_id = ? AND psr.specialist_id IS NOT NULL AND psr.specialist_id > 0 ORDER BY psr.created_at DESC LIMIT 100");
+        if ($stPsy) {
+            $stPsy->bind_param('i', $regIdForReport);
+            $stPsy->execute();
+            $rpsy = $stPsy->get_result();
+            while ($rpsy && ($rw = $rpsy->fetch_assoc())) {
+                $xid = (int) ($rw['id'] ?? 0);
+                $athlete_reports_feed[] = $pushReport('psych', $xid, (string) ($rw['created_at'] ?? ''), 'Psychology session', trim((string) ($rw['specialist_name'] ?? '')), 'psychology_report_view.php?report_id=' . $xid . '&source=athlete_reports');
+            }
+            $stPsy->close();
+        }
+    }
+
+    usort($athlete_reports_feed, static function (array $a, array $b): int {
+        return ($b['_ts'] <=> $a['_ts']);
+    });
 }
 
 $conn->close();
@@ -645,7 +733,6 @@ if ($profile_data) {
                 );
                 $can_book_appt = $reg_id > 0 && $appt_book_dept_id > 0 && $appt_book_dept_name !== '';
                 ?>
-<<<<<<< Updated upstream
                 <div class="max-w-4xl mx-auto space-y-6">
                     <?php if ($reg_id > 0): ?>
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
@@ -753,11 +840,6 @@ if ($profile_data) {
 
                     <?php if ($can_book_appt): ?>
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
-=======
-                <div class="max-w-2xl mx-auto">
-                    <?php if ($reg_id > 0 && $referred_dept_id > 0 && $referred_dept_name !== ''): ?>
-                        <div class="bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden transform hover:scale-[1.01]">
->>>>>>> Stashed changes
                             <div class="p-6 border-b border-white/50">
                                 <h2 class="text-xl font-bold text-[#0a192f]">Book an appointment</h2>
                                 <p class="text-slate-500 text-sm mt-1">Choose a date and time. Your request is sent to the department head for assignment.</p>
@@ -799,14 +881,6 @@ if ($profile_data) {
                                 <p id="apptMessage" class="text-sm hidden"></p>
                             </div>
                         </div>
-<<<<<<< Updated upstream
-=======
-                        <div class="mt-6 bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl p-6 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-[1.01]">
-                            <h3 class="font-bold text-[#0a192f] mb-2">Your appointment requests</h3>
-                            <p class="text-slate-500 text-sm">After you submit a request, the department HOD will assign a
-                                specialist. You can view your allotted appointment in your profile once it is confirmed.</p>
-                        </div>
->>>>>>> Stashed changes
                         <script>
                             (function () {
                                 var form = document.getElementById('appointmentRequestForm');
@@ -995,33 +1069,35 @@ if ($profile_data) {
                                 login.</p>
                         </div>
                     <?php else: ?>
-<<<<<<< Updated upstream
                         <div class="space-y-6">
-                        <?php if (count($athlete_snc_reports) > 0): ?>
+                        <?php if (count($athlete_reports_feed) > 0): ?>
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                             <div class="p-6 border-b border-white/50 flex items-center justify-between gap-4">
                                 <div>
-                                    <h2 class="text-xl font-bold text-[#0a192f]">Strength &amp; conditioning reports</h2>
-                                    <p class="text-slate-500 text-sm mt-1">Session reports from your SnC specialist. Open a row to view the full assessment (read-only).</p>
+                                    <h2 class="text-xl font-bold text-[#0a192f]">Your specialist reports</h2>
+                                    <p class="text-slate-500 text-sm mt-1">Only session reports saved by your specialists for you appear here (read-only).</p>
                                 </div>
-                                <div class="w-14 h-14 rounded-full bg-sky-500/15 flex items-center justify-center text-lg font-bold text-sky-600 shrink-0">SnC</div>
+                                <div class="w-14 h-14 rounded-full bg-[#005af5]/10 flex items-center justify-center text-sm font-bold text-[#005af5] shrink-0">R</div>
                             </div>
                             <ul class="divide-y divide-slate-100">
-                                <?php foreach ($athlete_snc_reports as $sncr): ?>
+                                <?php foreach ($athlete_reports_feed as $item): ?>
                                     <?php
-                                    $sid = (int) ($sncr['id'] ?? 0);
-                                    $stype = trim((string) ($sncr['training_type'] ?? ''));
-                                    $sdt = htmlspecialchars((string) ($sncr['created_at'] ?? ''));
-                                    $specn = trim((string) ($sncr['specialist_name'] ?? ''));
-                                    $typeDisp = $stype !== '' ? str_replace('_', ' ', $stype) : 'Session';
+                                    $k = $item['kind'];
+                                    $badge = $k === 'snc' ? 'S&C' : ($k === 'physio' ? 'Physio' : 'Psych');
+                                    $badgeCls = $k === 'snc' ? 'bg-sky-500/15 text-sky-700' : ($k === 'physio' ? 'bg-cyan-500/15 text-cyan-800' : 'bg-violet-500/15 text-violet-800');
+                                    $sdt = htmlspecialchars((string) ($item['created_at'] ?? ''));
+                                    $specn = trim((string) ($item['specialist_name'] ?? ''));
                                     ?>
                                     <li>
-                                        <a href="snc_report_view.php?report_id=<?php echo $sid; ?>&amp;source=athlete_reports" class="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-slate-50/80 transition">
-                                            <div>
-                                                <p class="font-semibold text-[#0a192f]"><?php echo htmlspecialchars($typeDisp); ?></p>
+                                        <a href="<?php echo htmlspecialchars($item['href'], ENT_QUOTES, 'UTF-8'); ?>" class="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-slate-50/80 transition">
+                                            <div class="min-w-0 flex-1">
+                                                <div class="flex flex-wrap items-center gap-2">
+                                                    <span class="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-md <?php echo $badgeCls; ?>"><?php echo htmlspecialchars($badge); ?></span>
+                                                    <p class="font-semibold text-[#0a192f]"><?php echo htmlspecialchars((string) ($item['label'] ?? 'Report')); ?></p>
+                                                </div>
                                                 <p class="text-xs text-slate-500 mt-0.5"><?php echo $sdt; ?><?php if ($specn !== ''): ?> · <?php echo htmlspecialchars($specn); ?><?php endif; ?></p>
                                             </div>
-                                            <span class="text-sm font-semibold text-[#005af5]">View →</span>
+                                            <span class="text-sm font-semibold text-[#005af5] shrink-0">View →</span>
                                         </a>
                                     </li>
                                 <?php endforeach; ?>
@@ -1029,19 +1105,15 @@ if ($profile_data) {
                         </div>
                         <?php else: ?>
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6">
-                            <p class="text-sm text-slate-600"><span class="font-semibold text-[#0a192f]">Strength &amp; conditioning:</span> No session reports on file yet. When your SnC specialist saves a report after a session, it will appear here.</p>
+                            <p class="text-sm text-slate-600"><span class="font-semibold text-[#0a192f]">Reports:</span> No specialist session reports on file yet. When your physiotherapy, strength &amp; conditioning, or psychology specialist saves a report after a session, it will appear here.</p>
                         </div>
                         <?php endif; ?>
 
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-8 space-y-6">
-=======
-                        <div class="bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl p-8 space-y-6 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-[1.01]">
->>>>>>> Stashed changes
                             <div class="flex items-center justify-between gap-4 border-b border-white/50 pb-4">
                                 <div>
-                                    <h2 class="text-xl font-bold text-[#0a192f]">Package & sessions</h2>
-                                    <p class="text-slate-500 text-sm">This summary is based on your counselling package and
-                                        completed appointments.</p>
+                                    <h2 class="text-xl font-bold text-[#0a192f]">Package &amp; sessions</h2>
+                                    <p class="text-slate-500 text-sm">Package from billing and session credits used after completed visits.</p>
                                 </div>
                                 <div class="w-14 h-14 rounded-full bg-[#005af5]/10 flex items-center justify-center text-sm font-bold text-[#005af5]">
                                     R
@@ -1050,49 +1122,49 @@ if ($profile_data) {
 
                             <div class="space-y-4">
                                 <div class="p-4 rounded-xl border border-[#005af5]/40 bg-amber-900/20">
-                                    <div class="text-amber-300 text-xs font-semibold tracking-wider uppercase mb-1">Recommended
-                                        package</div>
+                                    <div class="text-amber-300 text-xs font-semibold tracking-wider uppercase mb-1">Active package</div>
                                     <?php if ($report_package): ?>
                                         <?php $pkgDisplay = str_replace('_', ' ', $report_package); ?>
-                                        <div class="text-white font-semibold text-lg"><?php echo htmlspecialchars($pkgDisplay); ?>
-                                        </div>
+                                        <div class="text-white font-semibold text-lg"><?php echo htmlspecialchars($pkgDisplay); ?></div>
                                     <?php else: ?>
-                                        <div class="text-slate-500 text-sm">Your counselling package will appear here after your
-                                            counsellor submits the form.</div>
+                                        <div class="text-slate-500 text-sm">Your package name will appear here after payment and counselling selection, or when an active package is on file.</div>
                                     <?php endif; ?>
                                 </div>
 
-                                <div class="p-4 rounded-xl border border-white/50 bg-slate-50/40 backdrop-blur-sm shadow-inner">
-                                    <?php if ($report_total_sessions > 0): ?>
-                                        <div class="flex items-center justify-between mb-3 text-sm">
+                            <div class="p-4 rounded-xl border border-white/50 bg-slate-50/40 backdrop-blur-sm shadow-inner">
+                                    <?php if ($pkg_show_session_boxes): ?>
+                                        <div class="flex flex-wrap items-center justify-between gap-2 mb-3 text-sm">
                                             <span class="text-slate-600">Session progress</span>
-                                            <span class="text-[#005af5] font-semibold">
-                                                <?php echo $report_completed_sessions; ?> / <?php echo $report_total_sessions; ?>
-                                                completed
+                                            <span class="text-[#005af5] font-semibold tabular-nums">
+                                                <?php echo (int) $pkg_used_sessions; ?> / <?php echo (int) $pkg_total_sessions; ?> completed
                                             </span>
                                         </div>
                                         <?php
-                                        $pct = $report_total_sessions > 0 ? min(100, max(0, (int) round(($report_completed_sessions / $report_total_sessions) * 100))) : 0;
+                                        $pct = $pkg_total_sessions > 0 ? min(100, max(0, (int) round(($pkg_used_sessions / $pkg_total_sessions) * 100))) : 0;
                                         ?>
-                                        <div
-                                            class="w-full h-2 rounded-full bg-slate-100 shadow-inner mb-4 overflow-hidden border border-slate-200">
+                                        <div class="w-full h-2 rounded-full bg-slate-100 shadow-inner mb-4 overflow-hidden border border-slate-200">
                                             <div class="h-full bg-[#005af5] rounded-full transition-all duration-1000" style="width: <?php echo $pct; ?>%;"></div>
                                         </div>
-                                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-sm">
-                                            <?php for ($i = 1; $i <= $report_total_sessions; $i++): ?>
-                                                <?php $done = $i <= $report_completed_sessions; ?>
-                                                <label
-                                                    class="flex items-center gap-2 text-xs cursor-default select-none <?php echo $done ? 'text-green-400' : 'text-slate-500'; ?>">
-                                                    <input type="checkbox"
-                                                        class="h-4 w-4 rounded border-slate-300 bg-slate-100 focus:ring-[#005af5] text-[#005af5] transition-all disabled:opacity-50"
-                                                        <?php echo $done ? 'checked' : ''; ?> disabled>
-                                                    <span>Session <?php echo $i; ?></span>
-                                                </label>
+                                        <p class="text-xs text-slate-500 mb-3">Each box is a session in your package. Extra slots on the right are locked add-ons (not part of your current total).</p>
+                                        <div class="flex flex-wrap gap-2 justify-start">
+                                            <?php for ($i = 1; $i <= $pkg_total_sessions; $i++): ?>
+                                                <?php $done = $i <= $pkg_used_sessions; ?>
+                                                <div class="relative flex flex-col items-center justify-center w-11 h-11 sm:w-12 sm:h-12 rounded-lg border-2 text-xs font-bold transition-all <?php echo $done ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-400'; ?>" title="Session <?php echo $i; ?>">
+                                                    <?php if ($done): ?>
+                                                        <svg class="w-6 h-6 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                                    <?php else: ?>
+                                                        <span class="tabular-nums"><?php echo $i; ?></span>
+                                                    <?php endif; ?>
+                                                </div>
+                                            <?php endfor; ?>
+                                            <?php for ($j = 0; $j < $pkg_extra_locked_boxes; $j++): ?>
+                                                <div class="flex flex-col items-center justify-center w-11 h-11 sm:w-12 sm:h-12 rounded-lg border-2 border-dashed border-slate-300 bg-slate-100/80 text-slate-400" title="Locked add-on slot">
+                                                    <svg class="w-4 h-4 opacity-70" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clip-rule="evenodd"/></svg>
+                                                </div>
                                             <?php endfor; ?>
                                         </div>
                                     <?php else: ?>
-                                        <p class="text-slate-500 text-sm">Once your appointments are booked, you will see the total
-                                            number of sessions here along with how many you have completed.</p>
+                                        <p class="text-slate-500 text-sm">Session boxes appear when you have an active multi-session package (more than one session). Single-session or pay-per-session packages stay as a summary only.</p>
                                     <?php endif; ?>
                                 </div>
                             </div>
