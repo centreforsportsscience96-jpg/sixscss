@@ -7,7 +7,8 @@ header("Cache-Control: post-check=0, pre-check=0", false);
 header("Pragma: no-cache");
 header("Expires: 0");
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Admin') {
+$active_role = $_SESSION['role'] ?? '';
+if (!isset($_SESSION['is_logged_in']) || !in_array($active_role, ['Admin', 'Frontdesk'], true)) {
     header('Location: login.html');
     exit;
 }
@@ -49,9 +50,12 @@ if (!$conn->connect_error) {
             if ($col === 'reason') $conn->query("ALTER TABLE staff_attendance ADD COLUMN reason TEXT NULL AFTER location");
         }
     }
-    $stmt = $conn->prepare("SELECT attendance_date, start_type, start_ts, location, reason, end_ts FROM staff_attendance WHERE user_id = ? AND attendance_date = ? AND role = 'Admin'");
+    require_once __DIR__ . '/includes/attendance_lunch_helpers.php';
+    attendance_lunch_ensure_staff_columns($conn);
+    attendance_lunch_refresh_staff_lock($conn, $user_id, $today, $active_role);
+    $stmt = $conn->prepare("SELECT attendance_date, start_type, start_ts, location, reason, end_ts, lunch_ooo_deadline, lunch_ooo_miss_blocked FROM staff_attendance WHERE user_id = ? AND attendance_date = ? AND role = ?");
     if ($stmt) {
-        $stmt->bind_param("is", $user_id, $today);
+        $stmt->bind_param("iss", $user_id, $today, $active_role);
         $stmt->execute();
         $res = $stmt->get_result();
         $today_record = $res && $res->num_rows > 0 ? $res->fetch_assoc() : null;
@@ -59,9 +63,9 @@ if (!$conn->connect_error) {
     }
     $log_tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance_log'");
     if ($log_tbl && $log_tbl->num_rows > 0) {
-        $log_stmt = $conn->prepare("SELECT logged_at, action, location, reason FROM staff_attendance_log WHERE user_id = ? AND role = 'Admin' AND attendance_date = ? ORDER BY logged_at ASC");
+        $log_stmt = $conn->prepare("SELECT logged_at, action, location, reason FROM staff_attendance_log WHERE user_id = ? AND role = ? AND attendance_date = ? ORDER BY logged_at ASC");
         if ($log_stmt) {
-            $log_stmt->bind_param("is", $user_id, $today);
+            $log_stmt->bind_param("iss", $user_id, $active_role, $today);
             $log_stmt->execute();
             $log_res = $log_stmt->get_result();
             while ($log_res && $row = $log_res->fetch_assoc()) $today_log[] = $row;
@@ -101,7 +105,15 @@ $show_start_ui = $today_record === null;
 $show_locked_absent = false;
 $can_mark_start = $today_record === null;
 
-$active_role = 'Admin';
+$lunch_ooo_miss_blocked = $today_record ? (int)($today_record['lunch_ooo_miss_blocked'] ?? 0) : 0;
+$lunch_ooo_deadline = $today_record ? ($today_record['lunch_ooo_deadline'] ?? null) : null;
+$lunch_timer_active = false;
+if ($today_record && ($today_record['start_type'] ?? '') === 'out_of_office' && !$lunch_ooo_miss_blocked && !empty($lunch_ooo_deadline)) {
+    if (strtotime($lunch_ooo_deadline) > time()) {
+        $lunch_timer_active = true;
+    }
+}
+$lunch_deadline_epoch_ms = ($lunch_timer_active && $lunch_ooo_deadline) ? (int) round(strtotime($lunch_ooo_deadline) * 1000) : 0;
 
 ?>
 <!DOCTYPE html>
@@ -181,7 +193,7 @@ $active_role = 'Admin';
                     </div>
                 </div>
 
-                <?php $leave_apply_role = 'Admin'; require_once __DIR__ . '/includes/leave_apply_ui.php'; ?>
+                <?php $leave_apply_role = $active_role; require_once __DIR__ . '/includes/leave_apply_ui.php'; ?>
 
                 <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
 
@@ -259,17 +271,33 @@ $active_role = 'Admin';
                         <div class="bg-white/95 backdrop-blur-2xl border border-white/50 rounded-[2.5rem] shadow-sm p-8 animate-in">
                             <h2 class="text-xl font-black text-slate-800 mb-1">Shift in Progress</h2>
                             <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-7">What would you like to do next?</p>
+                            <?php if ($lunch_timer_active): ?>
+                            <div id="lunchCountdownBanner" class="mb-6 p-4 rounded-2xl border border-amber-200 bg-amber-50/90 text-amber-900 text-sm font-bold leading-relaxed">
+                                <p class="text-[0.65rem] font-black uppercase tracking-widest text-amber-700 mb-2">Lunch — time remaining</p>
+                                <p id="lunchCountdownText" class="text-lg font-black tabular-nums mb-2">--:--</p>
+                                <p class="text-xs font-semibold text-amber-800/90">You should mark In Office within 60 minutes. Otherwise you will not be able to Mark In Office if the time exceeds, and you will not be available on the Scheduler to book slots.</p>
+                            </div>
+                            <?php endif; ?>
+                            <?php if ($start_type === 'out_of_office' && $lunch_ooo_miss_blocked): ?>
+                            <div class="mb-6 p-4 rounded-2xl border border-red-200 bg-red-50 text-red-800 text-sm font-bold">
+                                You are considered as Absent for the rest of the day.
+                            </div>
+                            <?php endif; ?>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <?php if ($start_type === 'in_office'): ?>
                                 <button type="button" id="btnOutOfOffice" class="flex items-center justify-center gap-3 p-5 rounded-[1.5rem] border-2 border-amber-100 bg-amber-50 text-amber-700 hover:bg-amber-100 transition-all font-black text-[0.65rem] uppercase tracking-widest">
                                     <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
                                     Out of Office
                                 </button>
-                                <?php elseif ($start_type === 'out_of_office'): ?>
+                                <?php elseif ($start_type === 'out_of_office' && !$lunch_ooo_miss_blocked): ?>
                                 <button type="button" id="btnBackToInOffice" class="flex items-center justify-center gap-3 p-5 rounded-[1.5rem] border-2 border-emerald-100 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-all font-black text-[0.65rem] uppercase tracking-widest">
                                     <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
                                     Return to Office
                                 </button>
+                                <?php elseif ($start_type === 'out_of_office' && $lunch_ooo_miss_blocked): ?>
+                                <div class="flex items-center justify-center gap-3 p-5 rounded-[1.5rem] border-2 border-slate-100 bg-slate-50 text-slate-400 font-black text-[0.65rem] uppercase tracking-widest cursor-not-allowed">
+                                    Mark In Office unavailable
+                                </div>
                                 <?php endif; ?>
                                 <button type="button" id="btnEndOfDay" class="flex items-center justify-center gap-3 p-5 rounded-[1.5rem] border-2 border-slate-100 bg-slate-50 text-slate-600 hover:bg-slate-100 transition-all font-black text-[0.65rem] uppercase tracking-widest">
                                     <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
@@ -279,21 +307,27 @@ $active_role = 'Admin';
 
                             <?php if ($start_type === 'in_office'): ?>
                             <div id="outOfOfficeFields" class="hidden mt-8 pt-8 border-t border-slate-100 animate-in">
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-5">
-                                    <div>
-                                        <label for="switchLocation" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">New Location <span class="text-red-500">*</span></label>
-                                        <input type="text" id="switchLocation" placeholder="e.g. Field visit, Home" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none" maxlength="255">
-                                    </div>
-                                    <div>
-                                        <label for="switchReason" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Reason <span class="text-red-500">*</span></label>
-                                        <textarea id="switchReason" rows="2" placeholder="e.g. External camp" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 resize-none focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
-                                    </div>
+                                <div class="mb-5">
+                                    <label for="switchReasonCategory" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Reason <span class="text-red-500">*</span></label>
+                                    <select id="switchReasonCategory" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                        <option value="">— Select reason —</option>
+                                        <option value="lunch">Lunch</option>
+                                        <option value="other">Other</option>
+                                    </select>
+                                </div>
+                                <div id="switchReasonOtherWrap" class="mb-5 hidden">
+                                    <label for="switchReasonOther" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Other (describe) <span class="text-red-500">*</span></label>
+                                    <textarea id="switchReasonOther" rows="2" placeholder="e.g. External camp" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 resize-none focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+                                </div>
+                                <div id="switchLocationWrap" class="mb-5 hidden">
+                                    <label for="switchLocation" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">New Location <span class="text-red-500">*</span></label>
+                                    <input type="text" id="switchLocation" placeholder="e.g. Field visit, Home" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none" maxlength="255">
                                 </div>
                                 <button type="button" id="btnSwitchOutOfOffice" class="bg-amber-500 hover:bg-amber-600 text-white px-8 py-3.5 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg transition-all">Confirm — Mark Out of Office</button>
                             </div>
                             <?php endif; ?>
 
-                            <?php if ($start_type === 'out_of_office'): ?>
+                            <?php if ($start_type === 'out_of_office' && !$lunch_ooo_miss_blocked): ?>
                             <div id="backToInOfficeFields" class="hidden mt-8 pt-8 border-t border-slate-100 animate-in">
                                 <div class="mb-5">
                                     <label for="backToInOfficeLocationSelect" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">New Location <span class="text-red-500">*</span></label>
@@ -399,6 +433,17 @@ $active_role = 'Admin';
     var messageEl = document.getElementById('message');
     var outOfOfficeFields = document.getElementById('outOfOfficeFields');
     var startType = '';
+    var switchReasonCategory = document.getElementById('switchReasonCategory');
+    var switchReasonOtherWrap = document.getElementById('switchReasonOtherWrap');
+    var switchLocationWrap = document.getElementById('switchLocationWrap');
+    var lunchDeadlineMs = <?php echo (int) $lunch_deadline_epoch_ms; ?>;
+
+    function syncSwitchOooFieldVisibility() {
+        var cat = switchReasonCategory ? switchReasonCategory.value : '';
+        if (switchReasonOtherWrap) switchReasonOtherWrap.classList.toggle('hidden', cat !== 'other');
+        if (switchLocationWrap) switchLocationWrap.classList.toggle('hidden', cat !== 'lunch' && cat !== 'other');
+    }
+    if (switchReasonCategory) switchReasonCategory.addEventListener('change', syncSwitchOooFieldVisibility);
 
     function showMessage(text, isError) {
         if (!messageEl) return;
@@ -466,19 +511,32 @@ $active_role = 'Admin';
     }
     var btnOutOfOffice = document.getElementById('btnOutOfOffice');
     if (btnOutOfOffice && outOfOfficeFields) {
-        btnOutOfOffice.addEventListener('click', function() { outOfOfficeFields.classList.toggle('hidden'); });
+        btnOutOfOffice.addEventListener('click', function() {
+            outOfOfficeFields.classList.toggle('hidden');
+            if (!outOfOfficeFields.classList.contains('hidden')) {
+                if (switchReasonCategory) switchReasonCategory.value = '';
+                var so = document.getElementById('switchReasonOther');
+                var sl = document.getElementById('switchLocation');
+                if (so) so.value = '';
+                if (sl) sl.value = '';
+                syncSwitchOooFieldVisibility();
+            }
+        });
     }
     var btnSwitchOutOfOffice = document.getElementById('btnSwitchOutOfOffice');
     if (btnSwitchOutOfOffice) {
         btnSwitchOutOfOffice.addEventListener('click', function() {
+            var cat = switchReasonCategory ? switchReasonCategory.value : '';
             var location = document.getElementById('switchLocation') ? document.getElementById('switchLocation').value.trim() : '';
-            var reason = document.getElementById('switchReason') ? document.getElementById('switchReason').value.trim() : '';
+            var reasonOther = document.getElementById('switchReasonOther') ? document.getElementById('switchReasonOther').value.trim() : '';
+            if (!cat || (cat !== 'lunch' && cat !== 'other')) { showMessage('Please select Lunch or Other.', true); return; }
             if (!location) { showMessage('Location is required.', true); return; }
-            if (!reason) { showMessage('Reason is required when marking Out of Office.', true); return; }
+            if (cat === 'other' && !reasonOther) { showMessage('Please enter a reason for Other.', true); return; }
             var fd = new FormData();
             fd.append('action', 'switch_out_of_office');
+            fd.append('reason_category', cat);
             fd.append('location', location);
-            fd.append('reason', reason);
+            fd.append('reason_other', reasonOther);
             btnSwitchOutOfOffice.disabled = true;
             fetch('save_admin_attendance.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                 .then(function(r) { return r.json(); })
@@ -536,6 +594,17 @@ $active_role = 'Admin';
                 })
                 .catch(function() { showMessage('Request failed.', true); btnEndOfDay.disabled = false; });
         });
+    }
+    if (lunchDeadlineMs > 0) {
+        var lunchEl = document.getElementById('lunchCountdownText');
+        function lunchTick() {
+            var left = Math.max(0, Math.floor((lunchDeadlineMs - Date.now()) / 1000));
+            var m = Math.floor(left / 60), s = left % 60;
+            if (lunchEl) lunchEl.textContent = m + ':' + (s < 10 ? '0' : '') + s;
+            if (left <= 0) { window.location.reload(); return; }
+            setTimeout(lunchTick, 1000);
+        }
+        lunchTick();
     }
 })();
     </script>

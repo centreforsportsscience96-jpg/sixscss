@@ -40,7 +40,32 @@ $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
     UNIQUE KEY uk_holiday_date (holiday_date)
 )");
 
+$sp_tbl = $conn->query("SHOW TABLES LIKE 'specialist_attendance'");
+if (!$sp_tbl || $sp_tbl->num_rows === 0) {
+    $conn->query("CREATE TABLE specialist_attendance (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        attendance_date DATE NOT NULL,
+        start_type ENUM('in_office', 'out_of_office', 'leave') NOT NULL,
+        start_ts DATETIME NOT NULL,
+        location VARCHAR(255) NULL,
+        reason TEXT NULL,
+        end_ts DATETIME NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY unique_specialist_date (user_id, attendance_date),
+        KEY idx_date (attendance_date)
+    )");
+}
+
 $date_filter = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date']) ? $_GET['date'] : date('Y-m-d');
+
+require_once __DIR__ . '/includes/attendance_lunch_helpers.php';
+attendance_lunch_ensure_staff_columns($conn);
+attendance_lunch_ensure_specialist_columns($conn);
+$conn->query("UPDATE staff_attendance SET lunch_ooo_miss_blocked = 1, updated_at = NOW() WHERE start_type = 'out_of_office' AND (end_ts IS NULL OR end_ts = '0000-00-00 00:00:00') AND lunch_ooo_deadline IS NOT NULL AND lunch_ooo_deadline < NOW() AND lunch_ooo_miss_blocked = 0");
+$conn->query("UPDATE specialist_attendance SET lunch_ooo_miss_blocked = 1, updated_at = NOW() WHERE start_type = 'out_of_office' AND (end_ts IS NULL OR end_ts = '0000-00-00 00:00:00') AND lunch_ooo_deadline IS NOT NULL AND lunch_ooo_deadline < NOW() AND lunch_ooo_miss_blocked = 0");
+
 $isHoliday = false;
 $isSunday = date('w', strtotime($date_filter)) === '0';
 $hStmt = $conn->prepare("SELECT 1 FROM staff_holidays WHERE holiday_date = ? LIMIT 1");
@@ -53,19 +78,30 @@ if ($hStmt) {
 }
 $list = [];
 $sql = "SELECT u.id AS user_id, u.role, COALESCE(u.full_name, u.username) AS staff_name,
-        sa.attendance_date, sa.start_ts, sa.end_ts, sa.status
+        sa.attendance_date, sa.start_ts, sa.end_ts, sa.status, sa.start_type AS staff_start_type,
+        sa.lunch_ooo_deadline AS staff_lunch_deadline, sa.lunch_ooo_miss_blocked AS staff_lunch_blocked,
+        spa.lunch_ooo_miss_blocked AS spec_lunch_blocked
         FROM users u
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
+        LEFT JOIN specialist_attendance spa ON spa.user_id = u.id AND spa.attendance_date = ?
         WHERE u.role IN ('Admin', 'Frontdesk', 'Specialist', 'Department Head', 'IT Support', 'Super Admin')
         ORDER BY FIELD(u.role, 'Super Admin', 'IT Support', 'Admin', 'Department Head', 'Frontdesk', 'Specialist'), staff_name";
 $stmt = $conn->prepare($sql);
 if ($stmt) {
-    $stmt->bind_param("s", $date_filter);
+    $stmt->bind_param("ss", $date_filter, $date_filter);
     $stmt->execute();
     $res = $stmt->get_result();
     while ($row = $res->fetch_assoc()) {
         $row['attendance_date'] = $date_filter;
         if ($row['status'] === null) $row['status'] = 'Absent';
+        $r = trim($row['role'] ?? '');
+        if (in_array($r, ['Specialist', 'Department Head'], true)) {
+            $row['lunch_ooo_miss_blocked'] = (int)($row['spec_lunch_blocked'] ?? 0);
+        } else {
+            $row['lunch_ooo_miss_blocked'] = (int)($row['staff_lunch_blocked'] ?? 0);
+        }
+        $override_roles = ['Specialist', 'Department Head', 'Admin', 'Frontdesk', 'IT Support'];
+        $row['show_lunch_override'] = in_array($r, $override_roles, true) && !empty($row['lunch_ooo_miss_blocked']);
         $list[] = $row;
     }
     $stmt->close();
@@ -178,7 +214,12 @@ $conn->close();
                                         </div>
                                     </td>
                                     <td class="p-5 text-right">
-                                        <button class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-400 hover:text-blue-600 border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Audit Detail</button>
+                                        <div class="flex flex-col items-end gap-2">
+                                            <button type="button" class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-400 hover:text-blue-600 border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Audit Detail</button>
+                                            <?php if (!empty($row['show_lunch_override'])): ?>
+                                            <button type="button" class="js-clear-lunch-lock px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all" data-user-id="<?php echo (int) $row['user_id']; ?>" data-date="<?php echo htmlspecialchars($date_filter, ENT_QUOTES, 'UTF-8'); ?>">Clear lunch lock</button>
+                                            <?php endif; ?>
+                                        </div>
                                     </td>
                                 </tr>
                                 <?php endforeach; ?>
@@ -190,5 +231,27 @@ $conn->close();
             <p class="text-center text-slate-400 text-[10px] font-black uppercase tracking-[0.3em] mt-12 mb-8 italic">End of Cross-Departmental Presence Diagnostic Registry</p>
         </div>
     </main>
+    <script>
+    document.querySelectorAll('.js-clear-lunch-lock').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            if (!confirm('Clear the lunch overtime lock for this staff member? They will be able to Mark In Office again.')) return;
+            var fd = new FormData();
+            fd.append('user_id', btn.getAttribute('data-user-id'));
+            fd.append('attendance_date', btn.getAttribute('data-date'));
+            btn.disabled = true;
+            fetch('save_it_lunch_attendance_override.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(d) {
+                    alert(d.message || (d.ok ? 'Done.' : 'Failed.'));
+                    if (d.ok) window.location.reload();
+                    else btn.disabled = false;
+                })
+                .catch(function() {
+                    alert('Request failed.');
+                    btn.disabled = false;
+                });
+        });
+    });
+    </script>
 </body>
 </html>

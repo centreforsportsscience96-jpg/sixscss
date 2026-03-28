@@ -114,6 +114,9 @@ if (!$check || $check->num_rows === 0) {
     }
 }
 
+require_once __DIR__ . '/includes/attendance_lunch_helpers.php';
+attendance_lunch_ensure_specialist_columns($conn);
+
 // Ensure staff_attendance exists for Super Admin view (sync on start/end)
 $check_staff = $conn->query("SHOW TABLES LIKE 'staff_attendance'");
 if (!$check_staff || $check_staff->num_rows === 0) {
@@ -132,6 +135,7 @@ if (!$check_staff || $check_staff->num_rows === 0) {
         KEY idx_role (role)
     )");
 }
+attendance_lunch_ensure_staff_columns($conn);
 
 // All timestamps use server system time (not client); computed at request time
 $today = date('Y-m-d');
@@ -213,19 +217,36 @@ if ($action === 'start') {
 
 // action === 'switch_out_of_office' (switch from In Office to Out of Office during the day)
 if ($action === 'switch_out_of_office') {
+    $reason_category = strtolower(trim($_POST['reason_category'] ?? ''));
     $location = trim($_POST['location'] ?? '');
-    $reason = trim($_POST['reason'] ?? '');
+    $reason_other = trim($_POST['reason_other'] ?? '');
+    if (!in_array($reason_category, ['lunch', 'other'], true)) {
+        $conn->close();
+        sendJson(['ok' => false, 'message' => 'Please select Lunch or Other as the reason.']);
+    }
     if ($location === '') {
         $conn->close();
         sendJson(['ok' => false, 'message' => 'Location is required.']);
     }
-    if ($reason === '') {
-        $conn->close();
-        sendJson(['ok' => false, 'message' => 'Reason is required when marking Out of Office.']);
+    if ($reason_category === 'lunch') {
+        $reason = 'Lunch';
+        $lunch_deadline = date('Y-m-d H:i:s', strtotime('+60 minutes'));
+    } else {
+        if ($reason_other === '') {
+            $conn->close();
+            sendJson(['ok' => false, 'message' => 'Please enter a reason for Other.']);
+        }
+        $reason = $reason_other;
+        $lunch_deadline = null;
     }
-    $now = date('Y-m-d H:i:s'); // Server system time
-    $upd = $conn->prepare("UPDATE specialist_attendance SET start_type = 'out_of_office', start_ts = ?, location = ?, reason = ?, updated_at = NOW() WHERE user_id = ? AND attendance_date = CURDATE() AND end_ts IS NULL AND start_type = 'in_office'");
-    $upd->bind_param("sssi", $now, $location, $reason, $user_id);
+    $now = date('Y-m-d H:i:s');
+    if ($lunch_deadline === null) {
+        $upd = $conn->prepare("UPDATE specialist_attendance SET start_type = 'out_of_office', start_ts = ?, location = ?, reason = ?, lunch_ooo_deadline = NULL, lunch_ooo_miss_blocked = 0, updated_at = NOW() WHERE user_id = ? AND attendance_date = CURDATE() AND end_ts IS NULL AND start_type = 'in_office'");
+        $upd->bind_param("sssi", $now, $location, $reason, $user_id);
+    } else {
+        $upd = $conn->prepare("UPDATE specialist_attendance SET start_type = 'out_of_office', start_ts = ?, location = ?, reason = ?, lunch_ooo_deadline = ?, lunch_ooo_miss_blocked = 0, updated_at = NOW() WHERE user_id = ? AND attendance_date = CURDATE() AND end_ts IS NULL AND start_type = 'in_office'");
+        $upd->bind_param("ssssi", $now, $location, $reason, $lunch_deadline, $user_id);
+    }
     if (!$upd->execute() || $upd->affected_rows === 0) {
         $upd->close();
         $conn->close();
@@ -236,8 +257,13 @@ if ($action === 'switch_out_of_office') {
     $log_ins->bind_param("issss", $user_id, $today, $now, $location, $reason);
     $log_ins->execute();
     $log_ins->close();
+    attendance_lunch_sync_staff_from_specialist($conn, $user_id, $today, 'out_of_office', $now, $location, $reason, $lunch_deadline, 0);
+    $out = ['ok' => true, 'message' => 'You are now marked Out of Office.', 'start_ts' => $now];
+    if ($lunch_deadline !== null) {
+        $out['lunch_deadline_ts'] = $lunch_deadline;
+    }
     $conn->close();
-    sendJson(['ok' => true, 'message' => 'You are now marked Out of Office.', 'start_ts' => $now]);
+    sendJson($out);
 }
 
 // action === 'switch_in_office' (switch from Out of Office back to In Office during the day)
@@ -247,9 +273,20 @@ if ($action === 'switch_in_office') {
         $conn->close();
         sendJson(['ok' => false, 'message' => 'Please select or enter a location for In Office.']);
     }
-    $now = date('Y-m-d H:i:s'); // Server system time
+    attendance_lunch_refresh_specialist_lock($conn, $user_id, $today);
+    $chk = $conn->prepare("SELECT lunch_ooo_miss_blocked FROM specialist_attendance WHERE user_id = ? AND attendance_date = CURDATE() AND end_ts IS NULL AND start_type = 'out_of_office' LIMIT 1");
+    $chk->bind_param("i", $user_id);
+    $chk->execute();
+    $chkRes = $chk->get_result();
+    $blocked = ($chkRes && ($r = $chkRes->fetch_assoc())) ? (int)($r['lunch_ooo_miss_blocked'] ?? 0) : 0;
+    $chk->close();
+    if ($blocked === 1) {
+        $conn->close();
+        sendJson(['ok' => false, 'message' => 'You are considered as Absent for the rest of the day.']);
+    }
+    $now = date('Y-m-d H:i:s');
     $reason = '';
-    $upd = $conn->prepare("UPDATE specialist_attendance SET start_type = 'in_office', start_ts = ?, location = ?, reason = ?, updated_at = NOW() WHERE user_id = ? AND attendance_date = CURDATE() AND end_ts IS NULL AND start_type = 'out_of_office'");
+    $upd = $conn->prepare("UPDATE specialist_attendance SET start_type = 'in_office', start_ts = ?, location = ?, reason = ?, lunch_ooo_deadline = NULL, lunch_ooo_miss_blocked = 0, updated_at = NOW() WHERE user_id = ? AND attendance_date = CURDATE() AND end_ts IS NULL AND start_type = 'out_of_office'");
     $upd->bind_param("sssi", $now, $location, $reason, $user_id);
     if (!$upd->execute() || $upd->affected_rows === 0) {
         $upd->close();
@@ -261,6 +298,7 @@ if ($action === 'switch_in_office') {
     $log_ins->bind_param("isss", $user_id, $today, $now, $location);
     $log_ins->execute();
     $log_ins->close();
+    attendance_lunch_sync_staff_from_specialist($conn, $user_id, $today, 'in_office', $now, $location, '', null, 0);
     $conn->close();
     sendJson(['ok' => true, 'message' => 'You are now marked In Office.', 'start_ts' => $now]);
 }
