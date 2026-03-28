@@ -114,11 +114,16 @@ $it_nav_active = 'dynamic_ingestion';
                             </div>
                             <div class="md:col-span-2">
                                 <label class="block text-sm font-semibold text-slate-700 mb-1">Parameter Category (For ANY new CSV headers)</label>
-                                <select name="parameter_category" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
+                                <select name="parameter_category" id="importer-category-select" onchange="toggleNewCategoryInput()" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
                                     <option value="Physical">Physical</option>
                                     <option value="Cognitive">Cognitive</option>
                                     <option value="Nutritional">Nutritional</option>
                                 </select>
+                            </div>
+                            <div class="md:col-span-2 hidden" id="new-category-container">
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">New Category Name</label>
+                                <input type="text" name="new_parameter_category" id="new-category-input" placeholder="Type new category..."
+                                    class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
                             </div>
                             <div class="md:col-span-2">
                                 <label class="block text-sm font-semibold text-slate-700 mb-1">Upload Session Name (Optional)</label>
@@ -163,9 +168,6 @@ $it_nav_active = 'dynamic_ingestion';
                                 <label class="block text-sm font-semibold text-slate-700 mb-1">Filter by Category</label>
                                 <select id="setup-category-select" onchange="loadParameters()" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
                                     <option value="">All Categories</option>
-                                    <option value="Physical">Physical</option>
-                                    <option value="Cognitive">Cognitive</option>
-                                    <option value="Nutritional">Nutritional</option>
                                 </select>
                             </div>
 
@@ -222,9 +224,6 @@ $it_nav_active = 'dynamic_ingestion';
                             <select id="entry-category-select" onchange="renderEntryForm()"
                                 class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
                                 <option value="">-- All Categories --</option>
-                                <option value="Physical">Physical</option>
-                                <option value="Cognitive">Cognitive</option>
-                                <option value="Nutritional">Nutritional</option>
                             </select>
                         </div>
                     </div>
@@ -265,9 +264,6 @@ $it_nav_active = 'dynamic_ingestion';
                             <select id="explorer-category-select" onchange="loadProjectData(); loadExplorerKPIs();"
                                 class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
                                 <option value="">-- All Categories --</option>
-                                <option value="Physical">Physical</option>
-                                <option value="Cognitive">Cognitive</option>
-                                <option value="Nutritional">Nutritional</option>
                             </select>
                         </div>
                         <div>
@@ -408,6 +404,7 @@ $it_nav_active = 'dynamic_ingestion';
     <script>
         // Tab Switching
         function switchTab(tab) {
+            loadCategories();
             document.querySelectorAll('.tab-btn').forEach(b => {
                 b.classList.remove('bg-[#0a192f]', 'text-white', 'shadow-lg');
                 b.classList.add('bg-white', 'text-slate-500', 'border', 'border-slate-200');
@@ -433,9 +430,88 @@ $it_nav_active = 'dynamic_ingestion';
             }
         }
 
+        // Dynamic category cache for all dropdowns
+        let dynamicCategories = [];
+
+        function toggleNewCategoryInput() {
+            const select = document.getElementById('importer-category-select');
+            const wrap = document.getElementById('new-category-container');
+            const input = document.getElementById('new-category-input');
+            if (!select || !wrap || !input) return;
+            const isNew = select.value === '__new__';
+            wrap.classList.toggle('hidden', !isNew);
+            if (!isNew) input.value = '';
+        }
+
+        function setSelectOptions(selectEl, options, selectedValue = '') {
+            if (!selectEl) return;
+            const current = selectedValue || selectEl.value || '';
+            selectEl.innerHTML = '';
+            options.forEach(opt => {
+                const node = document.createElement('option');
+                node.value = opt.value;
+                node.textContent = opt.label;
+                selectEl.appendChild(node);
+            });
+            if (Array.from(selectEl.options).some(o => o.value === current)) {
+                selectEl.value = current;
+            }
+        }
+
+        function populateCategoryDropdowns() {
+            const cats = Array.isArray(dynamicCategories) ? dynamicCategories : [];
+
+            const importerSelect = document.getElementById('importer-category-select');
+            if (importerSelect) {
+                const importerOptions = cats.map(c => ({ value: c, label: c }));
+                importerOptions.push({ value: '__new__', label: '+ Add New Category' });
+                if (importerOptions.length === 1) {
+                    importerOptions.unshift({ value: 'Physical', label: 'Physical' });
+                }
+                setSelectOptions(importerSelect, importerOptions, importerSelect.value || importerOptions[0].value);
+                toggleNewCategoryInput();
+            }
+
+            const setupSelect = document.getElementById('setup-category-select');
+            if (setupSelect) {
+                const setupOptions = [{ value: '', label: 'All Categories' }, ...cats.map(c => ({ value: c, label: c }))];
+                setSelectOptions(setupSelect, setupOptions, setupSelect.value);
+            }
+
+            const entrySelect = document.getElementById('entry-category-select');
+            if (entrySelect) {
+                const entryOptions = [{ value: '', label: '-- All Categories --' }, ...cats.map(c => ({ value: c, label: c }))];
+                setSelectOptions(entrySelect, entryOptions, entrySelect.value);
+            }
+
+            const explorerSelect = document.getElementById('explorer-category-select');
+            if (explorerSelect) {
+                const explorerOptions = [{ value: '', label: '-- All Categories --' }, ...cats.map(c => ({ value: c, label: c }))];
+                setSelectOptions(explorerSelect, explorerOptions, explorerSelect.value);
+            }
+        }
+
+        function loadCategories() {
+            return fetch('api_dynamic_handler.php?action=get_categories')
+                .then(r => r.json())
+                .then(data => {
+                    if (data.ok && Array.isArray(data.categories) && data.categories.length > 0) {
+                        dynamicCategories = data.categories;
+                    } else {
+                        dynamicCategories = ['Physical', 'Cognitive', 'Nutritional'];
+                    }
+                    populateCategoryDropdowns();
+                })
+                .catch(() => {
+                    dynamicCategories = ['Physical', 'Cognitive', 'Nutritional'];
+                    populateCategoryDropdowns();
+                });
+        }
+
         // Initial load for active tab
         document.addEventListener('DOMContentLoaded', () => {
             loadImporterProjects();
+            loadCategories();
         });
 
         function toggleProjectType(type) {
@@ -513,6 +589,12 @@ $it_nav_active = 'dynamic_ingestion';
         // CSV Upload
         document.getElementById('csv-upload-form').onsubmit = function (e) {
             e.preventDefault();
+            const catSelect = document.getElementById('importer-category-select');
+            const newCatInput = document.getElementById('new-category-input');
+            if (catSelect && catSelect.value === '__new__' && (!newCatInput || !newCatInput.value.trim())) {
+                alert('Please type a new category name.');
+                return;
+            }
             const btn = document.getElementById('upload-btn');
             const status = document.getElementById('upload-status');
             btn.disabled = true;
@@ -532,6 +614,8 @@ $it_nav_active = 'dynamic_ingestion';
                         status.classList.add('text-green-600');
                         status.textContent = data.message;
                         this.reset();
+                        loadCategories();
+                        toggleNewCategoryInput();
                     } else {
                         status.classList.add('text-red-600');
                         status.textContent = data.message;

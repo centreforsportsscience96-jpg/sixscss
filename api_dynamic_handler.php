@@ -107,6 +107,17 @@ if (!function_exists('normalize_header_key')) {
     }
 }
 
+if (!function_exists('normalize_category_name')) {
+    function normalize_category_name($value) {
+        $value = trim((string)$value);
+        if ($value === '') {
+            return '';
+        }
+        $value = preg_replace('/\s+/', ' ', $value);
+        return ucwords(strtolower($value));
+    }
+}
+
 /**
  * Preserve CSV values in a stable form: whole numbers as int (no 1.0 in JSON),
  * non-whole numerics as float rounded slightly to reduce binary float noise.
@@ -158,7 +169,12 @@ if ($action === 'upload_csv') {
     }
 
     $fileCustomName = trim($_POST['file_custom_name'] ?? '');
-    $categoryUpload = $_POST['parameter_category'] ?? 'Physical';
+    $selectedCategory = $_POST['parameter_category'] ?? 'Physical';
+    $newCategory = trim($_POST['new_parameter_category'] ?? '');
+    $categoryUpload = normalize_category_name($newCategory !== '' ? $newCategory : $selectedCategory);
+    if ($categoryUpload === '' || $categoryUpload === '__New__') {
+        $categoryUpload = 'Physical';
+    }
     $file = $_FILES['csv_file']['tmp_name'];
     $fileNameOriginal = !empty($fileCustomName) ? $fileCustomName : $_FILES['csv_file']['name'];
 
@@ -233,7 +249,8 @@ if ($action === 'upload_csv') {
             if ($row = $res->fetch_assoc()) {
                 $paramId = $row['ParameterID'];
                 // Keep canonical existing ParameterName; only refresh category if needed.
-                if ($row['Category'] !== $categoryUpload) {
+                $existingCategory = normalize_category_name($row['Category'] ?? '');
+                if ($existingCategory !== $categoryUpload) {
                     $ustmt = $conn->prepare("UPDATE Parameters_Dictionary SET Category = ? WHERE ParameterID = ?");
                     $ustmt->bind_param("si", $categoryUpload, $paramId);
                     $ustmt->execute();
@@ -463,6 +480,27 @@ if ($action === 'get_all_parameters') {
     }
 
     echo json_encode(['ok' => true, 'parameters' => $final_list]);
+    exit;
+}
+
+if ($action === 'get_categories') {
+    $res = $conn->query("
+        SELECT DISTINCT TRIM(Category) AS Category
+        FROM Parameters_Dictionary
+        WHERE Category IS NOT NULL AND TRIM(Category) <> ''
+        ORDER BY Category ASC
+    ");
+    $categories = [];
+    while ($row = $res->fetch_assoc()) {
+        $cat = normalize_category_name($row['Category'] ?? '');
+        if ($cat !== '' && !in_array($cat, $categories, true)) {
+            $categories[] = $cat;
+        }
+    }
+    if (empty($categories)) {
+        $categories = ['Physical', 'Cognitive', 'Nutritional'];
+    }
+    echo json_encode(['ok' => true, 'categories' => $categories]);
     exit;
 }
 
