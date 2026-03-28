@@ -58,6 +58,9 @@ if (!$conn->connect_error) {
 }
 
 $is_specialist = in_array($active_role, ['Specialist', 'Department Head'], true);
+/** Sidebar nav highlight for this page (overridden for Specialist / Department Head below) */
+$nav_active = 'calendar';
+$it_nav_active = 'calendar';
 /** Show Cancel on allotted sessions in EMR modal (specialist = own only; admin/HOD = any; enforced in cancel_session_allocation.php). */
 $can_cancel_allocation = !empty($can_cancel_appointment) || $is_specialist;
 $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true) || ($active_role === 'Department Head' && !empty($_SESSION['is_hod']));
@@ -87,7 +90,6 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Sup
         .fc-day-today { background: rgba(0, 90, 245, 0.06) !important; }
         .fc-timegrid-slot-label { color: #64748b; }
         .fc-event { cursor: pointer; }
-        .scheduler-tab.tab-active { background: #005af5; color: white; }
         .fc .fc-toolbar-title { font-size: 1.25rem; color: #0a192f; }
         .fc .fc-button { background: #f1f5f9; border-color: #cbd5e1; color: #0a192f; }
         .fc .fc-button:hover { background: #e2e8f0; color: #0a192f; }
@@ -112,98 +114,81 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Sup
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-    <!-- Sidebar Backdrop -->
-    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-
-    <!-- Sidebar -->
-    <aside id="mobile-sidebar" class="w-64 bg-white/80 backdrop-blur-2xl border-r border-white/50 shadow-sm z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition-transform duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden text-[#0a192f]">
-        <div class="p-8 border-b border-white/50">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 bg-[#005af5] rounded-xl flex items-center justify-center text-white font-black text-xl shadow-lg shadow-blue-500/20">C</div>
-                <div>
-                    <p class="font-black text-slate-800 tracking-tight leading-tight text-sm">Sports Science Engine</p>
-                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5"><?php echo in_array($active_role, ['Admin', 'Frontdesk', 'Super Admin'], true) ? 'ADMIN PORTAL' : ($active_role === 'IT Support' ? 'IT CONTROL' : strtoupper(htmlspecialchars($active_role))); ?></p>
-                </div>
-            </div>
-        </div>
-
-        <div class="p-6 space-y-8 flex-1 overflow-y-auto custom-scrollbar">
-            <form action="" method="GET" class="space-y-8" id="filterForm">
-                <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-1 mb-2">Calendar Filters</p>
-                
-                <div class="space-y-3">
-                    <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
-                        <i class="ph ph-buildings"></i> Department
-                    </label>
-                    <div class="relative">
-                        <select id="filterDepartment" name="department" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] text-sm rounded-xl p-3 appearance-none focus:ring-2 focus:ring-[#005af5]/10 focus:border-[#005af5] outline-none transition-all cursor-pointer">
-                            <option value="">All Departments</option>
-                        </select>
-                        <div class="absolute inset-y-0 right-0 flex items-center px-3 pointer-events-none text-slate-400">
-                            <i class="ph ph-caret-down"></i>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="space-y-3">
-                    <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
-                        <i class="ph ph-users"></i> Specialist
-                    </label>
-                    <div class="relative">
-                        <select id="filterStaff" name="specialist" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] text-sm rounded-xl p-3 appearance-none focus:ring-2 focus:ring-[#005af5]/10 focus:border-[#005af5] outline-none transition-all cursor-pointer">
-                            <option value="">All Specialists</option>
-                        </select>
-                        <div class="absolute inset-y-0 right-0 flex items-center px-3 pointer-events-none text-slate-400">
-                            <i class="ph ph-caret-down"></i>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="space-y-3">
-                    <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
-                        <i class="ph ph-barbell"></i> Equipment / Room
-                    </label>
-                    <div class="relative">
-                        <select id="filterResource" name="equipment" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] text-sm rounded-xl p-3 appearance-none focus:ring-2 focus:ring-[#005af5]/10 focus:border-[#005af5] outline-none transition-all cursor-pointer">
-                            <option value="">All Facilities</option>
-                        </select>
-                        <div class="absolute inset-y-0 right-0 flex items-center px-3 pointer-events-none text-slate-400">
-                            <i class="ph ph-caret-down"></i>
-                        </div>
-                    </div>
-                </div>
-            </form>
-        </div>
-
-        <div class="p-6 border-t border-white/50 space-y-3">
-            <a href="<?php echo in_array($active_role, ['Super Admin'], true) ? 'super_admin_dashboard.php' : (in_array($active_role, ['Admin', 'Frontdesk'], true) ? 'admin_dashboard.php' : ($active_role === 'IT Support' ? 'it_dashboard.php' : 'specialist_dashboard.php')); ?>" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
-                 ← Back to Dashboard
-            </a>
-            <a href="login.html" class="flex items-center justify-center gap-2 w-full text-center px-4 py-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 rounded-xl transition-all font-bold text-xs uppercase tracking-widest">Logout</a>
-        </div>
-    </aside>
+    <?php
+    if ($active_role === 'Super Admin') {
+        include __DIR__ . '/includes/super_admin_sidebar.php';
+    } elseif (in_array($active_role, ['Admin', 'Frontdesk'], true)) {
+        include __DIR__ . '/includes/admin_sidebar.php';
+    } elseif ($active_role === 'IT Support') {
+        include __DIR__ . '/includes/it_sidebar.php';
+    } else {
+        $nav_active = 'clinic_calendar';
+        include __DIR__ . '/includes/specialist_sidebar.php';
+    }
+    ?>
 
     <!-- Main Content -->
     <main class="flex-1 flex flex-col h-full relative min-w-0">
         <!-- Top Header -->
-        <header class="h-20 border-b border-white/50 flex items-center justify-between px-8 bg-white/80 backdrop-blur-xl z-20 flex-shrink-0">
-            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                </svg>
-            </button>
-            <div class="flex items-center gap-8">
-                <h2 class="text-2xl font-bold text-[#0a192f] tracking-tight">Scheduler</h2>
-                <nav class="flex bg-slate-100 rounded-lg p-1 border border-slate-200">
-                    <button type="button" id="tabMine" class="scheduler-tab tab-active px-4 py-1.5 text-sm font-medium rounded-md transition-all duration-200" data-view="mine">My Schedule</button>
-                    <button type="button" id="tabDept" class="scheduler-tab px-4 py-1.5 text-sm font-medium rounded-md transition-all duration-200 text-slate-500 hover:text-[#005af5] hover:bg-white" data-view="department">Department View</button>
-                    <button type="button" id="tabMaster" class="scheduler-tab px-4 py-1.5 text-sm font-medium rounded-md transition-all duration-200 text-slate-500 hover:text-[#005af5] hover:bg-white" data-view="master">Clinic Master View</button>
-                </nav>
+        <header class="border-b border-white/50 bg-white/80 backdrop-blur-xl z-20 flex-shrink-0">
+            <div class="flex flex-wrap items-center gap-x-6 gap-y-4 px-4 md:px-8 py-4">
+                <div class="flex items-center gap-3 shrink-0">
+                    <button type="button" id="mobile-menu-btn" class="md:hidden text-slate-500 hover:text-[#005af5] focus:outline-none p-1" aria-label="Open menu">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                        </svg>
+                    </button>
+                    <h2 class="text-xl md:text-2xl font-bold text-[#0a192f] tracking-tight">Scheduler</h2>
+                </div>
+
+                <form action="" method="get" id="filterForm" class="flex flex-wrap items-end gap-4 flex-1 min-w-0">
+                    <p class="w-full text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] md:hidden">Calendar filters</p>
+                    <div class="flex flex-col gap-1.5 min-w-[140px] flex-1 sm:flex-none sm:min-w-[160px]">
+                        <label for="filterDepartment" class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
+                            <i class="ph ph-buildings text-sm"></i> Department
+                        </label>
+                        <div class="relative">
+                            <select id="filterDepartment" name="department" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] text-sm rounded-xl py-2.5 pl-3 pr-9 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
+                                <option value="">All Departments</option>
+                            </select>
+                            <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-400">
+                                <i class="ph ph-caret-down"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex flex-col gap-1.5 min-w-[140px] flex-1 sm:flex-none sm:min-w-[160px]">
+                        <label for="filterStaff" class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
+                            <i class="ph ph-users text-sm"></i> Specialist
+                        </label>
+                        <div class="relative">
+                            <select id="filterStaff" name="specialist" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] text-sm rounded-xl py-2.5 pl-3 pr-9 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
+                                <option value="">All Specialists</option>
+                            </select>
+                            <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-400">
+                                <i class="ph ph-caret-down"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex flex-col gap-1.5 min-w-[140px] flex-1 sm:flex-none sm:min-w-[180px]">
+                        <label for="filterResource" class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
+                            <i class="ph ph-barbell text-sm"></i> Equipment / Room
+                        </label>
+                        <div class="relative">
+                            <select id="filterResource" name="equipment" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] text-sm rounded-xl py-2.5 pl-3 pr-9 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
+                                <option value="">All Facilities</option>
+                            </select>
+                            <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-400">
+                                <i class="ph ph-caret-down"></i>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+
+                <button type="button" id="btnNewBooking" class="shrink-0 bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-lg text-sm font-semibold shadow-lg shadow-blue-600/20 transition-all flex items-center gap-2 group">
+                    <i class="ph ph-plus font-bold transition-transform group-hover:rotate-90"></i>
+                    New Booking
+                </button>
             </div>
-            <button type="button" id="btnNewBooking" class="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-lg text-sm font-semibold shadow-lg shadow-blue-600/20 transition-all flex items-center gap-2 group">
-                <i class="ph ph-plus font-bold transition-transform group-hover:rotate-90"></i>
-                New Booking
-            </button>
         </header>
 
         <!-- Calendar Controls: Refresh + View mode. Prev/Next/Title come from FullCalendar toolbar below. -->
@@ -386,8 +371,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Sup
     <script>
     (function() {
         var calendar;
-        var tabEl = document.querySelector('.scheduler-tab.tab-active');
-        var currentView = (tabEl && tabEl.dataset.view) ? tabEl.dataset.view : 'master';
+        var currentView = 'master';
         var options = { departments: [], dept_staff: {}, service_types: [], resources: [], athletes: [] };
         var canDrag = <?php echo $can_drag ? 'true' : 'false'; ?>;
         var canUnlockBookingDeadline = <?php echo !empty($can_unlock_booking_deadline) ? 'true' : 'false'; ?>;
@@ -1038,20 +1022,6 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Sup
         document.getElementById('filterResource').addEventListener('change', function() {
             if (calendar) calendar.refetchEvents();
             if (document.getElementById('customWeekWrap') && !document.getElementById('customWeekWrap').classList.contains('hidden')) fetchAndRenderCustomWeek();
-        });
-
-        document.querySelectorAll('.scheduler-tab').forEach(function(btn) {
-            btn.addEventListener('click', function() {
-                currentView = this.dataset.view;
-                document.querySelectorAll('.scheduler-tab').forEach(function(b) {
-                    b.classList.remove('tab-active');
-                    b.classList.add('text-slate-500');
-                });
-                this.classList.add('tab-active');
-                this.classList.remove('text-slate-500');
-                if (calendar) calendar.refetchEvents();
-                if (document.getElementById('customWeekWrap') && !document.getElementById('customWeekWrap').classList.contains('hidden')) fetchAndRenderCustomWeek();
-            });
         });
 
         var latestSnapshot = null;
@@ -1875,31 +1845,6 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Sup
     })();
     </script>
 
-    <!-- Mobile Sidebar Toggle Script -->
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
-            var mobileSidebar = document.getElementById('mobile-sidebar');
-            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
-            
-            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
-                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
-                function toggleSidebar() {
-                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
-                    if (isClosed) {
-                        mobileSidebar.classList.remove('-translate-x-full');
-                        sidebarBackdrop.classList.remove('hidden');
-                    } else {
-                        mobileSidebar.classList.add('-translate-x-full');
-                        sidebarBackdrop.classList.add('hidden');
-                    }
-                }
-                
-                mobileMenuBtn.addEventListener('click', toggleSidebar);
-                sidebarBackdrop.addEventListener('click', toggleSidebar);
-            }
-        });
-    </script>
 </body>
 </html>
 
