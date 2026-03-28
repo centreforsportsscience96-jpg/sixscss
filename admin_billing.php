@@ -7,10 +7,13 @@ if (!isset($_SESSION['is_logged_in'])) {
     exit;
 }
 $role = $_SESSION['role'] ?? '';
-if (!in_array($role, ['Admin', 'Frontdesk', 'Super Admin'], true)) {
+// Match front-desk access: billing.php is reachable for Admin/Frontdesk tile users (session role may be Admin, Frontdesk, or Admin/Frontdesk).
+$billing_allowed_roles = ['Admin', 'Frontdesk', 'Super Admin', 'Admin/Frontdesk'];
+if (!in_array($role, $billing_allowed_roles, true)) {
     header("Location: login.html");
     exit;
 }
+session_write_close();
 
 $conn = billing_db_connect();
 ensure_billing_schema($conn);
@@ -141,7 +144,7 @@ $conn->close();
                 <div id="splitPreview" class="hidden p-4 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div>
 
                 <div class="flex items-center gap-2">
-                    <button type="submit" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold">Generate Invoice</button>
+                    <button type="submit" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold">Complete payment</button>
                     <span id="saveMsg" class="text-sm text-slate-500"></span>
                 </div>
             </form>
@@ -181,6 +184,7 @@ $conn->close();
     var currentTreatments = [];
     var autoFillRequested = false;
     var preselectedAthleteId = <?php echo (int)$preselected_athlete_id; ?>;
+    var billingEmbedMode = <?php echo $is_embed ? 'true' : 'false'; ?>;
     var currentSuggestedBaseIds = [];
     var selectedBaseIds = [];
     var selectedExtraTokens = [];
@@ -559,7 +563,7 @@ $conn->close();
 
     document.getElementById('billingForm').addEventListener('submit', function (e) {
         e.preventDefault();
-        saveMsg.textContent = 'Generating invoice...';
+        saveMsg.textContent = 'Completing payment...';
         var fd = new FormData(e.target);
         var ids = selectedBaseIds.slice();
         var extraIds = selectedExtraTokens.slice();
@@ -571,19 +575,20 @@ $conn->close();
             .then(function (r) { return r.json(); })
             .then(function (data) {
                 if (!data.ok) throw new Error(data.message || 'Failed.');
-                var links = (data.print_urls || []).map(function (u, idx) {
-                    return '<a class="text-blue-600 underline" target="_blank" href="' + u + '">Invoice ' + (idx + 1) + '</a>';
-                }).join(' | ');
-                saveMsg.innerHTML = 'Saved successfully. ' + (links ? ('Print: ' + links) : '');
-                try {
-                    if (window.parent && window.parent !== window) {
-                        window.parent.postMessage({ type: 'billing_saved' }, '*');
-                    }
-                } catch (e) {}
-                setTimeout(function () { window.location.reload(); }, 1200);
+                saveMsg.textContent = 'Payment completed.';
+                if (billingEmbedMode) {
+                    try {
+                        if (window.parent && window.parent !== window) {
+                            window.parent.postMessage({
+                                type: 'billing_payment_completed',
+                                invoice_for_tax_modal: data.invoice_for_tax_modal || null
+                            }, '*');
+                        }
+                    } catch (e) {}
+                }
             })
             .catch(function (e2) {
-                saveMsg.textContent = e2.message || 'Failed to generate invoice.';
+                saveMsg.textContent = e2.message || 'Failed to complete payment.';
             });
     });
 

@@ -31,6 +31,7 @@ $staff_id = null;
 $is_physio_specialist = false;
 $is_snc_specialist = false;
 $is_biomech_specialist = false;
+$is_psych_specialist = false;
 if ($user_id > 0) {
     $cr = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
     if ($cr && $cr->num_rows > 0) {
@@ -80,6 +81,7 @@ if ($user_id > 0) {
                     || $dept_name === 's and c'
                 );
                 $is_biomech_specialist = (strpos($dept_name, 'biomech') !== false);
+                $is_psych_specialist = (strpos($dept_name, 'psych') !== false);
             }
             $st_dept->close();
         }
@@ -540,6 +542,8 @@ if (!empty($specialist_list)) {
             $fill_report_url = "snc_session_report.php?registration_id=" . $reg_id . "&source=dashboard";
         } elseif ($is_biomech_specialist) {
             $fill_report_url = "biomech_testing.php?registration_id=" . $reg_id;
+        } elseif ($is_psych_specialist) {
+            $fill_report_url = "psychology_session_report.php?registration_id=" . $reg_id . "&source=dashboard";
         } else {
             $fill_report_url = "view_profile.php?id=" . $reg_id;
         }

@@ -477,7 +477,7 @@ function fmtMoney($n) {
     </div>
 
     <!-- Tax Invoice modal -->
-    <div id="taxInvoiceModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
+    <div id="taxInvoiceModal" class="fixed inset-0 z-[80] hidden overflow-y-auto" aria-modal="true">
         <div class="flex min-h-full items-center justify-center p-4">
             <div class="fixed inset-0 bg-black/60" id="taxInvoiceBackdrop"></div>
             <div class="relative bg-[#f8fafc] border border-slate-200 rounded-2xl shadow-xl w-full max-w-7xl max-h-[95vh] overflow-hidden flex flex-col">
@@ -691,23 +691,49 @@ function fmtMoney($n) {
         var inlineBillingTitle = document.getElementById('inlineBillingTitle');
         var inlineBillingCloseBtn = document.getElementById('inlineBillingCloseBtn');
         var inlineBillingBackdrop = document.getElementById('inlineBillingBackdrop');
+        var inlineBillingOpenRid = '';
+        var inlineBillingPayDebounceUntil = 0;
+        var inlineBillingIframeUnlockTimer = null;
+        /** Ignore backdrop closes right after open — same click (mousedown on Pay, mouseup on backdrop) was closing the modal immediately. */
+        var inlineBillingOpenedAt = 0;
+
+        function setPayButtonsDisabled(disabled) {
+            document.querySelectorAll('.billing-pay-btn').forEach(function(b) {
+                b.disabled = !!disabled;
+                b.setAttribute('aria-busy', disabled ? 'true' : 'false');
+            });
+        }
 
         function openInlineBillingWindow(regId, regName) {
             if (!inlineBillingWindow || !inlineBillingIframe) return;
             var rid = (regId || '').toString().trim();
             if (!rid) return;
+            var now = Date.now();
+            if (now < inlineBillingPayDebounceUntil) return;
+            inlineBillingPayDebounceUntil = now + 400;
+            var url = 'admin_billing.php?athlete_id=' + encodeURIComponent(rid) + '&embed=1&_nc=' + now;
+            var hidden = inlineBillingWindow.classList.contains('hidden');
+            if (!hidden && inlineBillingOpenRid === rid) {
+                return;
+            }
+            inlineBillingOpenRid = rid;
+            if (inlineBillingIframeUnlockTimer) {
+                clearTimeout(inlineBillingIframeUnlockTimer);
+                inlineBillingIframeUnlockTimer = null;
+            }
             inlineBillingTitle.textContent = 'Selected: ' + (regName || ('Registration #' + rid));
-            inlineBillingIframe.src = 'admin_billing.php?athlete_id=' + encodeURIComponent(rid) + '&embed=1';
+            inlineBillingOpenedAt = Date.now();
             inlineBillingWindow.classList.remove('hidden');
             document.body.classList.add('overflow-hidden');
+            setPayButtonsDisabled(true);
+            inlineBillingIframe.src = url;
+            inlineBillingIframeUnlockTimer = setTimeout(function() {
+                inlineBillingIframeUnlockTimer = null;
+                setPayButtonsDisabled(false);
+            }, 15000);
         }
 
-        function closeInlineBillingWindow() {
-            if (!inlineBillingWindow || !inlineBillingIframe) return;
-            inlineBillingWindow.classList.add('hidden');
-            inlineBillingIframe.src = 'about:blank';
-            document.body.classList.remove('overflow-hidden');
-            // If opened via ?pay=REG_ID deep link, remove param first; otherwise it auto-opens again.
+        function refreshBillingAfterInlineClose() {
             try {
                 var url = new URL(window.location.href);
                 if (url.searchParams.has('pay')) {
@@ -717,18 +743,74 @@ function fmtMoney($n) {
                     return;
                 }
             } catch (e) {}
-            // Refresh so paid person moves Pending -> Completed immediately.
             window.location.reload();
         }
 
-        if (inlineBillingCloseBtn) inlineBillingCloseBtn.addEventListener('click', closeInlineBillingWindow);
-        if (inlineBillingBackdrop) inlineBillingBackdrop.addEventListener('click', closeInlineBillingWindow);
-        window.addEventListener('message', function(ev) {
-            var data = ev && ev.data ? ev.data : null;
-            if (data && data.type === 'billing_saved') {
-                closeInlineBillingWindow();
+        function closeInlineBillingWindow() {
+            if (!inlineBillingWindow || !inlineBillingIframe) return;
+            if (inlineBillingIframeUnlockTimer) {
+                clearTimeout(inlineBillingIframeUnlockTimer);
+                inlineBillingIframeUnlockTimer = null;
             }
-        });
+            inlineBillingOpenRid = '';
+            setPayButtonsDisabled(false);
+            inlineBillingWindow.classList.add('hidden');
+            inlineBillingIframe.src = 'about:blank';
+            document.body.classList.remove('overflow-hidden');
+            refreshBillingAfterInlineClose();
+        }
+
+        function closeInlineBillingModalOnly() {
+            if (!inlineBillingWindow || !inlineBillingIframe) return;
+            if (inlineBillingIframeUnlockTimer) {
+                clearTimeout(inlineBillingIframeUnlockTimer);
+                inlineBillingIframeUnlockTimer = null;
+            }
+            inlineBillingOpenRid = '';
+            setPayButtonsDisabled(false);
+            inlineBillingWindow.classList.add('hidden');
+            inlineBillingIframe.src = 'about:blank';
+            document.body.classList.remove('overflow-hidden');
+            try {
+                var url = new URL(window.location.href);
+                if (url.searchParams.has('pay')) {
+                    url.searchParams.delete('pay');
+                    var qs = url.searchParams.toString();
+                    history.replaceState({}, '', url.pathname + (qs ? '?' + qs : '') + url.hash);
+                }
+            } catch (e) {}
+        }
+
+        if (inlineBillingCloseBtn) inlineBillingCloseBtn.addEventListener('click', closeInlineBillingWindow);
+        if (inlineBillingBackdrop) {
+            inlineBillingBackdrop.addEventListener('click', function() {
+                if (Date.now() - inlineBillingOpenedAt < 600) return;
+                closeInlineBillingWindow();
+            });
+        }
+
+        if (inlineBillingIframe) {
+            inlineBillingIframe.addEventListener('load', function() {
+                if (inlineBillingIframeUnlockTimer) {
+                    clearTimeout(inlineBillingIframeUnlockTimer);
+                    inlineBillingIframeUnlockTimer = null;
+                }
+                setPayButtonsDisabled(false);
+                try {
+                    var href = String(inlineBillingIframe.contentWindow.location.href || '');
+                    var path = inlineBillingIframe.contentWindow.location.pathname || '';
+                    var isBlank = /^about:blank/i.test(href);
+                    var onLogin = !isBlank && (/\/login\.html(\?|#|$)/i.test(href) || path === '/login.html' || /\/login\.html$/i.test(path));
+                    if (onLogin) {
+                        inlineBillingOpenRid = '';
+                        inlineBillingWindow.classList.add('hidden');
+                        inlineBillingIframe.src = 'about:blank';
+                        document.body.classList.remove('overflow-hidden');
+                        window.location.reload();
+                    }
+                } catch (e) {}
+            });
+        }
 
         document.querySelectorAll('.billing-pay-btn').forEach(function(btn) {
             btn.addEventListener('click', function() {
@@ -859,6 +941,7 @@ function fmtMoney($n) {
         var currentInvoiceRegId = 0;
         var currentInvoiceTotal = 0;
         var currentInvoiceCategory = '';
+        var billingReloadAfterTaxClose = false;
         var tplStandard = <?php echo json_encode($active_tpl_cfg, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>;
         var tplIntern = <?php echo json_encode($intern_tpl_cfg, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>;
         function getTpl() {
@@ -1046,47 +1129,80 @@ function fmtMoney($n) {
             if (el) el.addEventListener('input', updateInvoiceTotals);
             if (el && el.tagName === 'SELECT') el.addEventListener('change', updateInvoiceTotals);
         });
+        function populateTaxInvoiceModalFromPayload(p) {
+            if (!p) return;
+            currentInvoiceRegId = parseInt(String(p.registration_id || '0'), 10);
+            currentInvoiceCategory = String(p.category || '').trim().toLowerCase();
+            var amount = p.amount_paid != null ? String(p.amount_paid) : '';
+            var paymentMode = String(p.payment_mode || 'Auto-Paid').trim();
+            var referenceNo = 'BILL-APT' + Date.now();
+            invBilledName.value = p.full_name || '';
+            var regAddr = String(p.address || '').trim();
+            var regCity = String(p.city || '').trim();
+            var regState = String(p.state || '').trim();
+            var regPostal = String(p.postal_code || '').trim();
+            var addrParts = [regAddr, regCity, regState].filter(function(x) { return x !== ''; });
+            var fullAddr = addrParts.join(', ');
+            if (regPostal) fullAddr += (fullAddr ? ' - ' : '') + regPostal;
+            invBilledAddr.value = fullAddr || 'Bangalore';
+            invCity.value = regCity || 'Bangalore';
+            invDate.value = new Date().toISOString().slice(0, 10);
+            invNo.value = 'BILL-APT' + Date.now();
+            invRef.value = referenceNo;
+            var allowedPm = ['Cash', 'Online payment', 'Card', 'UPI', 'Auto-Paid', 'Other'];
+            invPaymentMode.value = allowedPm.indexOf(paymentMode) >= 0 ? paymentMode : 'Auto-Paid';
+            var amountStr = String(amount).replace(/,/g, '').trim();
+            var amountNum = parseFloat(amountStr);
+            if (isNaN(amountNum) || amountStr === 'N/A' || amountStr === '') {
+                amountNum = 0;
+            }
+            invRate.value = amountNum.toFixed(2);
+            if (currentInvoiceCategory === 'intern' || currentInvoiceCategory === 'interns') {
+                invDesc.value = tplIntern.default_description || 'Internship Program';
+                invHsn.value = tplIntern.default_hsn || '9992';
+                invCgstRate.value = tplIntern.default_cgst_rate || '9';
+                invSgstRate.value = tplIntern.default_sgst_rate || '9';
+                invBankDetails.value = tplIntern.bank_details_text || invBankDetails.value;
+            } else {
+                invDesc.value = tplStandard.default_description || 'Physiotherapy / Strength & Conditioning Sessions';
+                invHsn.value = tplStandard.default_hsn || '9993';
+                invCgstRate.value = tplStandard.default_cgst_rate || '5';
+                invSgstRate.value = tplStandard.default_sgst_rate || '5';
+                invBankDetails.value = tplStandard.bank_details_text || invBankDetails.value;
+            }
+            updateInvoiceTotals();
+        }
+        function openTaxInvoiceFromPaymentComplete(p) {
+            billingReloadAfterTaxClose = true;
+            populateTaxInvoiceModalFromPayload(p);
+            if (!currentInvoiceRegId) {
+                billingReloadAfterTaxClose = false;
+                refreshBillingAfterInlineClose();
+                return;
+            }
+            invModal.classList.remove('hidden');
+        }
+        function closeTaxInvoiceModal() {
+            invModal.classList.add('hidden');
+            if (billingReloadAfterTaxClose) {
+                billingReloadAfterTaxClose = false;
+                refreshBillingAfterInlineClose();
+            }
+        }
         document.querySelectorAll('.billing-invoice-btn').forEach(function(btn) {
             btn.addEventListener('click', function() {
-                currentInvoiceRegId = parseInt(this.getAttribute('data-reg-id') || '0', 10);
-                currentInvoiceCategory = (this.getAttribute('data-category') || '').trim().toLowerCase();
-                var amount = this.getAttribute('data-amount') || '';
-                var paymentMode = this.getAttribute('data-payment-mode') || 'Auto-Paid';
-                var referenceNo = 'BILL-APT' + Date.now();
-                invBilledName.value = this.getAttribute('data-name') || '';
-                var regAddr = (this.getAttribute('data-address') || '').trim();
-                var regCity = (this.getAttribute('data-city') || '').trim();
-                var regState = (this.getAttribute('data-state') || '').trim();
-                var regPostal = (this.getAttribute('data-postal') || '').trim();
-                var addrParts = [regAddr, regCity, regState].filter(function(p) { return p !== ''; });
-                var fullAddr = addrParts.join(', ');
-                if (regPostal) fullAddr += (fullAddr ? ' - ' : '') + regPostal;
-                invBilledAddr.value = fullAddr || 'Bangalore';
-                invCity.value = regCity || 'Bangalore';
-                invDate.value = new Date().toISOString().slice(0, 10);
-                invNo.value = 'BILL-APT' + Date.now();
-                invRef.value = referenceNo;
-                invPaymentMode.value = paymentMode;
-                var amountStr = String(amount).replace(/,/g, '').trim();
-                var amountNum = parseFloat(amountStr);
-                if (isNaN(amountNum) || amountStr === 'N/A' || amountStr === '') {
-                    amountNum = 0;
-                }
-                invRate.value = amountNum.toFixed(2);
-                if (currentInvoiceCategory === 'intern' || currentInvoiceCategory === 'interns') {
-                    invDesc.value = tplIntern.default_description || 'Internship Program';
-                    invHsn.value = tplIntern.default_hsn || '9992';
-                    invCgstRate.value = tplIntern.default_cgst_rate || '9';
-                    invSgstRate.value = tplIntern.default_sgst_rate || '9';
-                    invBankDetails.value = tplIntern.bank_details_text || invBankDetails.value;
-                } else {
-                    invDesc.value = tplStandard.default_description || 'Physiotherapy / Strength & Conditioning Sessions';
-                    invHsn.value = tplStandard.default_hsn || '9993';
-                    invCgstRate.value = tplStandard.default_cgst_rate || '5';
-                    invSgstRate.value = tplStandard.default_sgst_rate || '5';
-                    invBankDetails.value = tplStandard.bank_details_text || invBankDetails.value;
-                }
-                updateInvoiceTotals();
+                billingReloadAfterTaxClose = false;
+                populateTaxInvoiceModalFromPayload({
+                    registration_id: this.getAttribute('data-reg-id'),
+                    full_name: this.getAttribute('data-name'),
+                    category: this.getAttribute('data-category'),
+                    address: this.getAttribute('data-address'),
+                    city: this.getAttribute('data-city'),
+                    state: this.getAttribute('data-state'),
+                    postal_code: this.getAttribute('data-postal'),
+                    amount_paid: this.getAttribute('data-amount'),
+                    payment_mode: this.getAttribute('data-payment-mode') || 'Auto-Paid'
+                });
                 invModal.classList.remove('hidden');
             });
         });
@@ -1098,6 +1214,7 @@ function fmtMoney($n) {
                 }
                 invGenerateBtn.disabled = true;
                 invGenerateBtn.textContent = 'Generating...';
+                billingReloadAfterTaxClose = false;
                 var fd = new FormData();
                 fd.set('athlete_id', String(currentInvoiceRegId));
                 fd.set('amount_paid', String((parseFloat(currentInvoiceTotal || 0) || 0).toFixed(2)));
@@ -1114,7 +1231,15 @@ function fmtMoney($n) {
                     .then(function(data){
                         if (!data.ok) throw new Error(data.message || 'Failed to generate invoice.');
                         var u = data.print_url || ('invoice_print.php?invoice_id=' + encodeURIComponent(data.invoice_id || ''));
-                        window.open(u, '_blank');
+                        var win = null;
+                        try {
+                            win = window.open(u, '_blank', 'noopener,noreferrer');
+                        } catch (e) {}
+                        if (!win) {
+                            window.location.href = u;
+                            return;
+                        }
+                        invModal.classList.add('hidden');
                         window.location.reload();
                     })
                     .catch(function(e){
@@ -1148,9 +1273,25 @@ function fmtMoney($n) {
                     });
             });
         });
-        document.getElementById('taxInvoiceCloseBtn').addEventListener('click', function() { invModal.classList.add('hidden'); });
-        document.getElementById('taxInvoiceBackdrop').addEventListener('click', function() { invModal.classList.add('hidden'); });
-        document.getElementById('taxInvoiceCancelBtn').addEventListener('click', function() { invModal.classList.add('hidden'); });
+        document.getElementById('taxInvoiceCloseBtn').addEventListener('click', closeTaxInvoiceModal);
+        document.getElementById('taxInvoiceBackdrop').addEventListener('click', closeTaxInvoiceModal);
+        document.getElementById('taxInvoiceCancelBtn').addEventListener('click', closeTaxInvoiceModal);
+
+        window.addEventListener('message', function(ev) {
+            if (!inlineBillingIframe || !inlineBillingIframe.contentWindow) return;
+            if (ev.source !== inlineBillingIframe.contentWindow) return;
+            try {
+                if (String(ev.origin || '') !== String(window.location.origin)) return;
+            } catch (e2) { return; }
+            var data = ev && ev.data ? ev.data : null;
+            if (!data || data.type !== 'billing_payment_completed') return;
+            closeInlineBillingModalOnly();
+            if (data.invoice_for_tax_modal) {
+                openTaxInvoiceFromPaymentComplete(data.invoice_for_tax_modal);
+            } else {
+                refreshBillingAfterInlineClose();
+            }
+        });
     })();
     </script>
 

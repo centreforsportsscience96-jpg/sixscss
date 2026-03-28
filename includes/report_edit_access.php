@@ -182,5 +182,11 @@ function report_edit_context_label(string $context_type, int $context_id): strin
     if ($context_type === 'biomech_case') {
         return 'Biomechanics report — Case #' . $context_id;
     }
+    if ($context_type === 'physio_session_report') {
+        return 'Physiotherapy report — Report #' . $context_id;
+    }
+    if ($context_type === 'psychology_report') {
+        return 'Psychology report — Report #' . $context_id;
+    }
     return $context_type . ' #' . $context_id;
 }

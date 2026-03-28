@@ -7,6 +7,13 @@ if (!isset($_SESSION['is_logged_in'])) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;
 }
+$role = $_SESSION['role'] ?? '';
+$billing_allowed_roles = ['Admin', 'Frontdesk', 'Super Admin', 'Admin/Frontdesk'];
+if (!in_array($role, $billing_allowed_roles, true)) {
+    echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
+    exit;
+}
+session_write_close();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     echo json_encode(['ok' => false, 'message' => 'Invalid method']);
@@ -69,7 +76,7 @@ try {
     $conn = billing_db_connect();
     $conn->begin_transaction();
     $package_details = get_counselling_selected_package($conn, $athlete_id);
-    $result = calculate_and_create_invoices($conn, [
+    $computed = billing_compute_payment($conn, [
         'athlete_id' => $athlete_id,
         'billing_category' => $billing_category,
         'extra_treatment' => $extra_treatment,
@@ -80,20 +87,70 @@ try {
         'extra_treatment_ids' => $extra_treatment_ids,
         'package_details' => $package_details,
     ]);
+
+    $athlete_total = billing_athlete_total_from_payloads($computed['invoice_payloads']);
+    $amount_paid_str = number_format($athlete_total, 2, '.', '');
+    $payment_mode_label = $opted_for_installment ? 'Installment plan' : 'Paid';
+
+    foreach (['amount_paid', 'payment_mode'] as $col) {
+        $cr = $conn->query("SHOW COLUMNS FROM registrations LIKE '" . $conn->real_escape_string($col) . "'");
+        if (!$cr || $cr->num_rows === 0) {
+            if ($col === 'amount_paid') {
+                $conn->query("ALTER TABLE registrations ADD COLUMN amount_paid VARCHAR(50) NULL DEFAULT NULL");
+            }
+            if ($col === 'payment_mode') {
+                $conn->query("ALTER TABLE registrations ADD COLUMN payment_mode VARCHAR(50) NULL DEFAULT NULL");
+            }
+        }
+    }
+
+    $stUp = $conn->prepare("UPDATE registrations SET amount_paid = ?, payment_mode = ? WHERE id = ?");
+    if (!$stUp) {
+        throw new Exception('Could not update payment status.');
+    }
+    $stUp->bind_param("ssi", $amount_paid_str, $payment_mode_label, $athlete_id);
+    if (!$stUp->execute()) {
+        $stUp->close();
+        throw new Exception('Failed to mark payment complete.');
+    }
+    $stUp->close();
+
+    $invoice_for_tax_modal = [
+        'registration_id' => $athlete_id,
+        'full_name' => '',
+        'category' => '',
+        'address' => '',
+        'city' => '',
+        'state' => '',
+        'postal_code' => '',
+        'amount_paid' => $amount_paid_str,
+        'payment_mode' => $payment_mode_label,
+    ];
+    $stMeta = $conn->prepare("SELECT full_name, category, COALESCE(address,'') AS address, COALESCE(city,'') AS city, COALESCE(state,'') AS state, COALESCE(postal_code,'') AS postal_code FROM registrations WHERE id = ? LIMIT 1");
+    if ($stMeta) {
+        $stMeta->bind_param("i", $athlete_id);
+        $stMeta->execute();
+        $rm = $stMeta->get_result();
+        if ($rm && ($row = $rm->fetch_assoc())) {
+            $invoice_for_tax_modal['full_name'] = (string)($row['full_name'] ?? '');
+            $invoice_for_tax_modal['category'] = (string)($row['category'] ?? '');
+            $invoice_for_tax_modal['address'] = (string)($row['address'] ?? '');
+            $invoice_for_tax_modal['city'] = (string)($row['city'] ?? '');
+            $invoice_for_tax_modal['state'] = (string)($row['state'] ?? '');
+            $invoice_for_tax_modal['postal_code'] = (string)($row['postal_code'] ?? '');
+        }
+        $stMeta->close();
+    }
+
     $conn->commit();
     $conn->close();
 
-    $print_urls = [];
-    foreach ($result['invoices'] as $inv) {
-        $print_urls[] = 'invoice_print.php?invoice_id=' . urlencode($inv['invoice_id']);
-    }
-
     echo json_encode([
         'ok' => true,
-        'message' => 'Invoice(s) generated successfully.',
-        'preview' => $result['preview'],
-        'invoices' => $result['invoices'],
-        'print_urls' => $print_urls,
+        'message' => 'Payment completed.',
+        'preview' => $computed['preview'],
+        'amount_paid_recorded' => $amount_paid_str,
+        'invoice_for_tax_modal' => $invoice_for_tax_modal,
     ]);
 }
 catch (Throwable $e) {

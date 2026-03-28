@@ -658,14 +658,16 @@
                         class="hidden fade-in mb-6 p-4 bg-blue-50 border border-blue-200 rounded-xl">
                         <h3 class="text-lg font-semibold text-gray-700 mb-3">Preferred visit date & time slot</h3>
                         <p class="text-sm text-gray-500 mb-3">Select a date (Sundays are closed) and a time slot for
-                            your visit.</p>
+                            your visit. Past dates are not allowed. For <strong>today</strong>, only slots that have
+                            not yet ended are available (e.g. after 10:10 AM you can choose 10:00–11:00 AM but not
+                            9:00–10:00 AM).</p>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Date</label>
                                 <input type="date" name="preferred_date" id="preferred_date"
                                     class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
                                     title="Sundays are not available">
-                                <p class="text-xs text-gray-500 mt-1">Sundays are not available.</p>
+                                <p class="text-xs text-gray-500 mt-1">Sundays are not available. Dates before today cannot be selected.</p>
                             </div>
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Time slot</label>
@@ -804,16 +806,42 @@
 
             var preferredDateEl = document.getElementById('preferred_date');
             if (preferredDateEl) {
+                preferredDateEl.min = registrationTodayYmd();
                 preferredDateEl.addEventListener('change', function () {
                     var v = this.value;
-                    if (!v) return;
+                    if (!v) {
+                        registrationRefreshPreferredVisitConstraints();
+                        return;
+                    }
+                    var today = registrationTodayYmd();
+                    if (v < today) {
+                        this.value = '';
+                        registrationRefreshPreferredVisitConstraints();
+                        alert('Past dates are not available. Please select today or a future date.');
+                        return;
+                    }
                     var d = new Date(v + 'T12:00:00');
                     if (d.getDay() === 0) {
                         this.value = '';
+                        registrationRefreshPreferredVisitConstraints();
                         alert('Sundays are not available. Please select another day.');
+                        return;
                     }
+                    registrationRefreshPreferredVisitConstraints();
                 });
             }
+            registrationRefreshPreferredVisitConstraints();
+            setInterval(function () {
+                var sec = document.getElementById('preferred-slot-section');
+                var pe = document.getElementById('preferred_date');
+                if (!sec || sec.classList.contains('hidden') || !pe || !pe.value) return;
+                if (pe.value === registrationTodayYmd()) registrationRefreshPreferredVisitConstraints();
+            }, 60000);
+            window.addEventListener('focus', function () {
+                var pe = document.getElementById('preferred_date');
+                if (pe) pe.min = registrationTodayYmd();
+                registrationRefreshPreferredVisitConstraints();
+            });
 
             var aadhaarEl = document.getElementById('aadhaarNumber');
             if (aadhaarEl) {
@@ -860,6 +888,7 @@
                 document.getElementById('stepSection1').classList.add('hidden');
                 document.getElementById('stepSection2').classList.remove('hidden');
                 if (typeof updateAgeDisplay === 'function') updateAgeDisplay();
+                if (typeof registrationRefreshPreferredVisitConstraints === 'function') registrationRefreshPreferredVisitConstraints();
                 document.getElementById('stepSection2').scrollIntoView({ behavior: 'smooth', block: 'start' });
             });
             document.getElementById('btnBackToSection1').addEventListener('click', function () {
@@ -907,6 +936,7 @@
             document.getElementById('btnBackToSection2').addEventListener('click', function () {
                 document.getElementById('stepSection3').classList.add('hidden');
                 document.getElementById('stepSection2').classList.remove('hidden');
+                if (typeof registrationRefreshPreferredVisitConstraints === 'function') registrationRefreshPreferredVisitConstraints();
                 document.getElementById('stepSection2').scrollIntoView({ behavior: 'smooth', block: 'start' });
             });
 
@@ -932,7 +962,82 @@
                 document.getElementById('errorBanner').classList.remove('hidden');
                 history.replaceState({}, '', window.location.pathname);
             }
+            if (params.get('error') === 'invalid_visit_pref') {
+                var btxt = document.getElementById('errorBannerText');
+                if (btxt) btxt.textContent = 'Your visit date or time slot was not accepted (past date or ended slot). Please register again with an available date and time.';
+                document.getElementById('errorBanner').classList.remove('hidden');
+                history.replaceState({}, '', window.location.pathname);
+            }
         });
+
+        /** YYYY-MM-DD in local timezone */
+        function registrationYmdLocal(d) {
+            var y = d.getFullYear();
+            var m = String(d.getMonth() + 1).padStart(2, '0');
+            var day = String(d.getDate()).padStart(2, '0');
+            return y + '-' + m + '-' + day;
+        }
+        function registrationTodayYmd() {
+            return registrationYmdLocal(new Date());
+        }
+        /** End time of slot label like "9:00 AM - 10:00 AM" → minutes from midnight */
+        function registrationSlotEndMinutes(slotLabel) {
+            if (!slotLabel || !String(slotLabel).trim()) return null;
+            var parts = String(slotLabel).split(/\s*-\s*/);
+            if (parts.length < 2) return null;
+            var endPart = parts[parts.length - 1].trim();
+            var m = endPart.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+            if (!m) return null;
+            var h = parseInt(m[1], 10);
+            var min = parseInt(m[2], 10);
+            var ap = m[3].toUpperCase();
+            if (ap === 'PM' && h !== 12) h += 12;
+            if (ap === 'AM' && h === 12) h = 0;
+            return h * 60 + min;
+        }
+        function registrationNowMinutesLocal() {
+            var n = new Date();
+            return n.getHours() * 60 + n.getMinutes();
+        }
+        function registrationIsSlotAllowedForDate(ymd, slotValue, nowOverride) {
+            if (!ymd || !slotValue) return true;
+            var today = registrationTodayYmd();
+            if (ymd < today) return false;
+            if (ymd > today) return true;
+            var endM = registrationSlotEndMinutes(slotValue);
+            if (endM === null) return true;
+            var nowM = typeof nowOverride === 'number' ? nowOverride : registrationNowMinutesLocal();
+            return nowM < endM;
+        }
+        function registrationRefreshPreferredVisitConstraints() {
+            var dateEl = document.getElementById('preferred_date');
+            var slotEl = document.getElementById('preferred_time_slot');
+            if (!dateEl || !slotEl) return;
+            var today = registrationTodayYmd();
+            dateEl.min = today;
+            var ymd = (dateEl.value || '').trim();
+            var prev = slotEl.value;
+            for (var i = 0; i < slotEl.options.length; i++) {
+                var opt = slotEl.options[i];
+                var v = (opt.value || '').trim();
+                if (!v) {
+                    opt.disabled = false;
+                    continue;
+                }
+                var allowed = true;
+                if (ymd && ymd < today) allowed = false;
+                else if (ymd === today) allowed = registrationIsSlotAllowedForDate(ymd, v);
+                else if (!ymd) allowed = true;
+                opt.disabled = !allowed;
+            }
+            if (prev) {
+                var optPrev = null;
+                for (var k = 0; k < slotEl.options.length; k++) {
+                    if (slotEl.options[k].value === prev) { optPrev = slotEl.options[k]; break; }
+                }
+                if (optPrev && optPrev.disabled) slotEl.value = '';
+            }
+        }
 
         function validateInternRequiredForPreview(form) {
             if (!form) return null;
@@ -1020,9 +1125,16 @@
             }
 
             if (cat !== 'intern') {
+                var pdat = val('preferred_date');
+                if (pdat && pdat < registrationTodayYmd()) {
+                    return 'Preferred visit date cannot be in the past. Please select today or a future date.';
+                }
                 if (!val('preferred_date')) missing.push('Preferred visit date');
                 var slotEl = form.querySelector('[name="preferred_time_slot"]');
                 if (!slotEl || !(slotEl.value || '').trim()) missing.push('Preferred time slot');
+                else if (pdat && !registrationIsSlotAllowedForDate(pdat, (slotEl.value || '').trim())) {
+                    return 'That time slot has already ended for today. Please choose a later slot or pick tomorrow.';
+                }
             }
 
             var referredByEl = form.querySelector('select[name="referredBy"]');
@@ -1413,7 +1525,9 @@
             if (category !== 'intern') {
                 var prefDate = (form.querySelector('[name="preferred_date"]') || {}).value;
                 var prefSlot = (form.querySelector('[name="preferred_time_slot"]') || {}).value;
-                if (!(prefDate && prefDate.trim())) {
+                var prefDateT = (prefDate || '').trim();
+                var prefSlotT = (prefSlot || '').trim();
+                if (!(prefDateT)) {
                     e.preventDefault();
                     errEl.textContent = 'Please select your preferred visit date.';
                     errEl.classList.remove('hidden');
@@ -1421,12 +1535,29 @@
                     form.querySelector('[name="preferred_date"]')?.focus();
                     return;
                 }
-                if (!(prefSlot && prefSlot.trim())) {
+                if (prefDateT < registrationTodayYmd()) {
+                    e.preventDefault();
+                    errEl.textContent = 'Preferred visit date cannot be in the past. Please update your date and time slot.';
+                    errEl.classList.remove('hidden');
+                    errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    form.querySelector('[name="preferred_date"]')?.focus();
+                    return;
+                }
+                if (!(prefSlotT)) {
                     e.preventDefault();
                     errEl.textContent = 'Please select your preferred time slot.';
                     errEl.classList.remove('hidden');
                     errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
                     form.querySelector('[name="preferred_time_slot"]')?.focus();
+                    return;
+                }
+                if (!registrationIsSlotAllowedForDate(prefDateT, prefSlotT)) {
+                    e.preventDefault();
+                    errEl.textContent = 'That time slot has already ended for today. Please choose another slot or another day.';
+                    errEl.classList.remove('hidden');
+                    errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    form.querySelector('[name="preferred_time_slot"]')?.focus();
+                    if (typeof registrationRefreshPreferredVisitConstraints === 'function') registrationRefreshPreferredVisitConstraints();
                     return;
                 }
             }
@@ -1544,6 +1675,7 @@
             if (slotSection) {
                 if (type === 'athlete' || type === 'special_athlete' || type === 'visitor') {
                     slotSection.classList.remove('hidden');
+                    if (typeof registrationRefreshPreferredVisitConstraints === 'function') registrationRefreshPreferredVisitConstraints();
                 } else {
                     slotSection.classList.add('hidden');
                 }

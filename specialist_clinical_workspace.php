@@ -52,6 +52,11 @@ function ensure_physio_reporting_tables(mysqli $conn): void {
             FOREIGN KEY (case_id) REFERENCES physio_cases(id)
             ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $rj = $conn->query("SHOW COLUMNS FROM physio_session_reports LIKE 'report_json'");
+    if (!$rj || $rj->num_rows === 0) {
+        $conn->query("ALTER TABLE physio_session_reports ADD COLUMN report_json LONGTEXT NULL DEFAULT NULL");
+    }
 }
 
 ensure_physio_reporting_tables($conn);
@@ -89,7 +94,7 @@ if (strpos($spec_department, 'physio') === false) {
 }
 
 // Athlete/registration context
-$ath = $conn->prepare("SELECT id, full_name, phone, email, visit_purpose, sport_type FROM registrations WHERE id = ? LIMIT 1");
+$ath = $conn->prepare("SELECT * FROM registrations WHERE id = ? LIMIT 1");
 $ath->bind_param("i", $registration_id);
 $ath->execute();
 $athlete = $ath->get_result()->fetch_assoc();
@@ -100,13 +105,23 @@ if (!$athlete) {
     exit;
 }
 
-// Find or create active case
+// Find case context:
+// 1) prefer active case, 2) fallback to latest closed case (to preserve history visibility),
+// 3) create new only when no case exists at all.
 $case = null;
 $cs = $conn->prepare("SELECT * FROM physio_cases WHERE athlete_id = ? AND specialist_id = ? AND closed_at IS NULL ORDER BY created_at DESC LIMIT 1");
 $cs->bind_param("ii", $registration_id, $staff_id);
 $cs->execute();
 $case = $cs->get_result()->fetch_assoc();
 $cs->close();
+
+if (!$case) {
+    $ls = $conn->prepare("SELECT * FROM physio_cases WHERE athlete_id = ? AND specialist_id = ? ORDER BY created_at DESC LIMIT 1");
+    $ls->bind_param("ii", $registration_id, $staff_id);
+    $ls->execute();
+    $case = $ls->get_result()->fetch_assoc();
+    $ls->close();
+}
 
 if (!$case) {
     $complaint = trim((string)($athlete['visit_purpose'] ?? 'General Physiotherapy Case'));
@@ -129,10 +144,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['save_session_report'
     $objective = trim((string)($_POST['objective_notes'] ?? ''));
     $assessment = trim((string)($_POST['assessment'] ?? ''));
     $plan = trim((string)($_POST['plan_treatment_done'] ?? ''));
+    $report_json = trim((string)($_POST['report_json'] ?? ''));
     $status = !empty($_POST['finalize_report']) ? 'Finalized' : 'Draft';
 
-    $ins = $conn->prepare("INSERT INTO physio_session_reports (case_id, appointment_id, subjective_notes, objective_notes, assessment, plan_treatment_done, report_status) VALUES (?, ?, ?, ?, ?, ?, ?)");
-    $ins->bind_param("iisssss", $case_id, $appointment_id, $subjective, $objective, $assessment, $plan, $status);
+    $ins = $conn->prepare("INSERT INTO physio_session_reports (case_id, appointment_id, subjective_notes, objective_notes, assessment, plan_treatment_done, report_json, report_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    $ins->bind_param("iissssss", $case_id, $appointment_id, $subjective, $objective, $assessment, $plan, $report_json, $status);
     $ok_save = $ins->execute();
     $ins->close();
 
@@ -204,6 +220,25 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
     <title>Clinical Physiotherapy Workspace</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style type="text/tailwindcss">
+        @layer components {
+            .card-base { @apply rounded-xl border border-slate-200 bg-white p-6 shadow-sm; }
+            .input-base { @apply mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 shadow-sm placeholder:text-slate-400 disabled:bg-slate-50 disabled:text-slate-500; }
+            .select-base { @apply input-base bg-white; }
+            .textarea-base { @apply input-base; }
+            .btn-primary { @apply inline-flex items-center gap-2 rounded-md bg-sky-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:opacity-50 transition-colors; }
+            .btn-secondary { @apply inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:opacity-50 transition-colors; }
+            .btn-danger { @apply inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-1 text-[10px] font-bold text-rose-600 border border-rose-100 hover:bg-rose-100 transition-colors; }
+            .checkbox-label { @apply flex items-center gap-2 text-sm text-slate-700 cursor-pointer; }
+            .checkbox-input { @apply rounded border-slate-300 text-sky-600 focus:ring-sky-200 h-4 w-4; }
+            .section-title { @apply flex items-center justify-between mb-4; }
+            .form-label { @apply block text-xs font-medium text-slate-500 mb-1; }
+            .library-item { @apply flex items-center justify-between p-3 rounded-lg border border-slate-100 hover:bg-sky-50 hover:border-sky-200 transition-all cursor-pointer group; }
+        }
+        @keyframes fade-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-in { animation: fade-in 0.3s ease-out forwards; }
+    </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] min-h-screen">
     <div class="max-w-7xl mx-auto p-4 md:p-6">
@@ -242,12 +277,24 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                     <?php if (empty($history)): ?>
                         <div class="text-sm text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-4">No previous session reports yet.</div>
                     <?php else: ?>
-                        <?php foreach ($history as $h): ?>
+                        <?php $history_idx = 0; foreach ($history as $h): $history_idx++; ?>
                             <article class="rounded-xl border border-slate-200 p-3 bg-slate-50">
                                 <div class="flex items-center justify-between gap-2">
-                                    <p class="text-xs font-bold uppercase tracking-wider text-slate-500"><?php echo htmlspecialchars($h['report_status']); ?></p>
+                                    <p class="text-xs font-bold uppercase tracking-wider text-slate-500">
+                                        <?php if ((string)($h['report_status'] ?? '') === 'Finalized'): ?>
+                                            <?php echo 'Finalized Report - ' . (int)$history_idx; ?>
+                                        <?php else: ?>
+                                            <?php echo htmlspecialchars((string)$h['report_status']); ?>
+                                        <?php endif; ?>
+                                    </p>
                                     <p class="text-xs text-slate-500"><?php echo htmlspecialchars((string)$h['created_at']); ?></p>
                                 </div>
+                                <div class="mt-2">
+                                    <a href="physio_report_view.php?report_id=<?php echo (int)($h['id'] ?? 0); ?>&source=<?php echo urlencode($source); ?>" class="inline-flex items-center px-3 py-1.5 rounded-lg bg-[#005af5] hover:bg-blue-700 text-white text-xs font-semibold">View Report</a>
+                                </div>
+                                <?php if (!empty(trim((string)($h['report_json'] ?? '')))): ?>
+                                    <p class="text-[10px] font-bold text-sky-700 mt-1">Structured physiotherapy report saved</p>
+                                <?php endif; ?>
                                 <p class="text-xs text-slate-600 mt-2"><strong>S:</strong> <?php echo nl2br(htmlspecialchars((string)$h['subjective_notes'])); ?></p>
                                 <p class="text-xs text-slate-600 mt-1"><strong>O:</strong> <?php echo nl2br(htmlspecialchars((string)$h['objective_notes'])); ?></p>
                                 <p class="text-xs text-slate-600 mt-1"><strong>A:</strong> <?php echo nl2br(htmlspecialchars((string)$h['assessment'])); ?></p>
@@ -264,113 +311,69 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                     <h2 class="font-black text-lg">Current Session Reporting</h2>
                     <p class="text-xs text-slate-500 mt-1">Dynamic form based on case phase.</p>
                 </div>
-                <div class="p-4">
-                    <form method="post" class="space-y-4">
+                <div class="p-2 md:p-4">
+                    <form id="physio-clinical-form" method="post" class="space-y-4">
                         <input type="hidden" name="save_session_report" value="1">
                         <input type="hidden" name="registration_id" value="<?php echo (int)$registration_id; ?>">
                         <input type="hidden" name="appointment_id" value="<?php echo (int)$appointment_id; ?>">
                         <input type="hidden" name="source" value="<?php echo htmlspecialchars($source, ENT_QUOTES, 'UTF-8'); ?>">
+                        <input type="hidden" name="subjective_notes" id="soap-hidden-subjective" value="">
+                        <input type="hidden" name="objective_notes" id="soap-hidden-objective" value="">
+                        <input type="hidden" name="assessment" id="soap-hidden-assessment" value="">
+                        <input type="hidden" name="plan_treatment_done" id="soap-hidden-plan" value="">
+                        <input type="hidden" name="report_json" id="physio-report-json-field" value="">
 
                         <?php if (($case['current_phase'] ?? '') === 'Initial'): ?>
                             <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-sm font-semibold">Phase 1 - Initial Treatment / Baseline</div>
-                            <div>
-                                <label class="block text-sm font-bold text-slate-700 mb-1">Subjective (Mechanism of injury, baseline pain, patient history)</label>
-                                <textarea name="subjective_notes" rows="4" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm" placeholder="Baseline subjective assessment..."></textarea>
+                        <?php elseif (($case['current_phase'] ?? '') === 'Progress'): ?>
+                            <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 text-sm font-semibold">Phase 2 - Progress Tracking (Daily SOAP Session)</div>
+                        <?php elseif (($case['current_phase'] ?? '') === 'Reassessment'): ?>
+                            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 text-sm font-semibold">Phase 3 - Reassessment Milestone</div>
+                            <div class="rounded-xl border border-slate-200 p-3 bg-slate-50 mb-2">
+                                <h3 class="font-bold text-sm mb-2">Baseline Snapshot</h3>
+                                <?php if ($baseline_report): ?>
+                                    <p class="text-xs text-slate-600"><strong>S:</strong> <?php echo nl2br(htmlspecialchars((string)$baseline_report['subjective_notes'])); ?></p>
+                                    <p class="text-xs text-slate-600 mt-1"><strong>O:</strong> <?php echo nl2br(htmlspecialchars((string)$baseline_report['objective_notes'])); ?></p>
+                                    <p class="text-xs text-slate-600 mt-1"><strong>A:</strong> <?php echo nl2br(htmlspecialchars((string)$baseline_report['assessment'])); ?></p>
+                                <?php else: ?>
+                                    <p class="text-xs text-slate-500">No finalized baseline found.</p>
+                                <?php endif; ?>
                             </div>
-                            <div>
-                                <label class="block text-sm font-bold text-slate-700 mb-1">Objective (ROM, swelling, tenderness, baseline tests)</label>
-                                <textarea name="objective_notes" rows="4" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm" placeholder="Baseline objective findings..."></textarea>
+                        <?php else: ?>
+                            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm font-semibold">Phase 4 - Discharge / Return to Sport</div>
+                            <div class="rounded-xl border border-slate-200 p-3 bg-white mb-2">
+                                <label class="block text-sm font-bold text-slate-700 mb-1">Clearance status</label>
+                                <select id="clearanceStatus" class="mb-2 w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                                    <option value="Full Clearance">Full Clearance</option>
+                                    <option value="Modified Activity">Modified Activity</option>
+                                    <option value="Not Cleared">Not Cleared</option>
+                                </select>
+                                <p class="text-xs text-slate-500">Included in assessment summary when you save. Complete the full report below.</p>
                             </div>
-                            <div>
-                                <label class="block text-sm font-bold text-slate-700 mb-1">Assessment (Clinical impression / diagnosis hypothesis)</label>
-                                <textarea name="assessment" rows="3" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm" placeholder="Clinical assessment..."></textarea>
-                            </div>
-                            <div>
-                                <label class="block text-sm font-bold text-slate-700 mb-1">Plan & Treatment Done (Initial treatment + next session goals)</label>
-                                <textarea name="plan_treatment_done" rows="3" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm" placeholder="Plan and treatment details..."></textarea>
-                            </div>
-                            <div class="flex gap-2">
+                        <?php endif; ?>
+
+                        <?php include __DIR__ . '/includes/physio_report_form.inc.php'; ?>
+
+                        <?php if (($case['current_phase'] ?? '') === 'Initial'): ?>
+                            <div class="flex flex-wrap gap-2 no-print px-2 pb-4">
                                 <button type="submit" name="finalize_report" value="0" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold">Save Draft</button>
                                 <button type="submit" name="finalize_report" value="1" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold">Finalize Baseline & Move to Progress</button>
                             </div>
                         <?php elseif (($case['current_phase'] ?? '') === 'Progress'): ?>
-                            <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 text-sm font-semibold">Phase 2 - Progress Tracking (Daily SOAP Session)</div>
-                            <div>
-                                <label class="block text-sm font-bold text-slate-700 mb-1">Subjective</label>
-                                <textarea name="subjective_notes" rows="3" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm" placeholder="Pain, stiffness, patient feedback, functional status..."></textarea>
-                            </div>
-                            <div>
-                                <label class="block text-sm font-bold text-slate-700 mb-1">Objective</label>
-                                <textarea name="objective_notes" rows="3" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm" placeholder="ROM, strength, palpation findings, movement quality..."></textarea>
-                            </div>
-                            <div>
-                                <label class="block text-sm font-bold text-slate-700 mb-1">Assessment</label>
-                                <textarea name="assessment" rows="3" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm" placeholder="Clinical reasoning and response to treatment..."></textarea>
-                            </div>
-                            <div>
-                                <label class="block text-sm font-bold text-slate-700 mb-1">Plan / Treatment Done</label>
-                                <textarea name="plan_treatment_done" rows="3" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm" placeholder="Exercises done, modalities, progression plan..."></textarea>
-                            </div>
-                            <div class="flex flex-wrap gap-2">
+                            <div class="flex flex-wrap gap-2 no-print px-2 pb-4">
                                 <button type="submit" name="phase_action" value="save_progress" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold">Save & Finalize Note</button>
                                 <button type="submit" name="phase_action" value="flag_reassessment" class="px-4 py-2 rounded-xl bg-amber-500 text-white text-sm font-semibold">Save & Flag for Reassessment</button>
                                 <button type="submit" name="phase_action" value="initiate_discharge" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-sm font-semibold">Initiate Discharge Protocol</button>
                             </div>
                             <input type="hidden" name="finalize_report" value="1">
                         <?php elseif (($case['current_phase'] ?? '') === 'Reassessment'): ?>
-                            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 text-sm font-semibold">Phase 3 - Reassessment Milestone</div>
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                <div class="rounded-xl border border-slate-200 p-3 bg-slate-50">
-                                    <h3 class="font-bold text-sm mb-2">Baseline Snapshot</h3>
-                                    <?php if ($baseline_report): ?>
-                                        <p class="text-xs text-slate-600"><strong>S:</strong> <?php echo nl2br(htmlspecialchars((string)$baseline_report['subjective_notes'])); ?></p>
-                                        <p class="text-xs text-slate-600 mt-1"><strong>O:</strong> <?php echo nl2br(htmlspecialchars((string)$baseline_report['objective_notes'])); ?></p>
-                                        <p class="text-xs text-slate-600 mt-1"><strong>A:</strong> <?php echo nl2br(htmlspecialchars((string)$baseline_report['assessment'])); ?></p>
-                                    <?php else: ?>
-                                        <p class="text-xs text-slate-500">No finalized baseline found.</p>
-                                    <?php endif; ?>
-                                </div>
-                                <div class="rounded-xl border border-slate-200 p-3">
-                                    <h3 class="font-bold text-sm mb-2">Updated Reassessment</h3>
-                                    <label class="block text-xs font-bold text-slate-600 mb-1">Subjective (current symptoms)</label>
-                                    <textarea name="subjective_notes" rows="2" class="w-full border border-slate-200 rounded-lg px-2 py-1 text-xs mb-2"></textarea>
-                                    <label class="block text-xs font-bold text-slate-600 mb-1">Objective (updated metrics / ROM)</label>
-                                    <textarea name="objective_notes" rows="2" class="w-full border border-slate-200 rounded-lg px-2 py-1 text-xs mb-2"></textarea>
-                                    <label class="block text-xs font-bold text-slate-600 mb-1">Assessment (comparison vs baseline)</label>
-                                    <textarea name="assessment" rows="2" class="w-full border border-slate-200 rounded-lg px-2 py-1 text-xs mb-2"></textarea>
-                                    <label class="block text-xs font-bold text-slate-600 mb-1">Plan</label>
-                                    <textarea name="plan_treatment_done" rows="2" class="w-full border border-slate-200 rounded-lg px-2 py-1 text-xs"></textarea>
-                                </div>
-                            </div>
-                            <div class="flex flex-wrap gap-2">
+                            <div class="flex flex-wrap gap-2 no-print px-2 pb-4">
                                 <button type="submit" name="phase_action" value="return_progress" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold">Finalize Reassessment & Return to Progress</button>
                                 <button type="submit" name="phase_action" value="initiate_discharge" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-sm font-semibold">Initiate Discharge Protocol</button>
                             </div>
                             <input type="hidden" name="finalize_report" value="1">
                         <?php else: ?>
-                            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm font-semibold">Phase 4 - Discharge / Return to Sport</div>
-                            <div>
-                                <label class="block text-sm font-bold text-slate-700 mb-1">Subjective (final patient feedback)</label>
-                                <textarea name="subjective_notes" rows="3" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm" placeholder="Pain, confidence, readiness..."></textarea>
-                            </div>
-                            <div>
-                                <label class="block text-sm font-bold text-slate-700 mb-1">Objective (final clinical findings)</label>
-                                <textarea name="objective_notes" rows="3" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm" placeholder="Final objective tests, ROM, strength..."></textarea>
-                            </div>
-                            <div>
-                                <label class="block text-sm font-bold text-slate-700 mb-1">Assessment (clearance status sign-off)</label>
-                                <select id="clearanceStatus" class="mb-2 w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
-                                    <option value="Full Clearance">Full Clearance</option>
-                                    <option value="Modified Activity">Modified Activity</option>
-                                    <option value="Not Cleared">Not Cleared</option>
-                                </select>
-                                <textarea name="assessment" id="dischargeAssessment" rows="3" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm" placeholder="Final sign-off reasoning..."></textarea>
-                            </div>
-                            <div>
-                                <label class="block text-sm font-bold text-slate-700 mb-1">Plan / Home-care instructions</label>
-                                <textarea name="plan_treatment_done" rows="4" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm" placeholder="Home program, precautions, return-to-sport progression..."></textarea>
-                            </div>
-                            <div class="flex gap-2">
+                            <div class="flex flex-wrap gap-2 no-print px-2 pb-4">
                                 <button type="submit" name="phase_action" value="finalize_discharge" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold">Finalize Discharge Summary</button>
                             </div>
                             <input type="hidden" name="finalize_report" value="1">
@@ -380,20 +383,6 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
             </section>
         </div>
     </div>
-    <script>
-    (function() {
-        var clearance = document.getElementById('clearanceStatus');
-        var area = document.getElementById('dischargeAssessment');
-        if (clearance && area) {
-            clearance.addEventListener('change', function() {
-                var prefix = 'Clearance Status: ' + (clearance.value || '');
-                if (area.value.trim() === '' || area.value.indexOf('Clearance Status:') === 0) {
-                    area.value = prefix + '\n';
-                }
-            });
-            clearance.dispatchEvent(new Event('change'));
-        }
-    })();
-    </script>
+    <?php include __DIR__ . '/includes/physio_report_workspace_scripts.php'; ?>
 </body>
 </html>

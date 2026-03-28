@@ -26,11 +26,16 @@ $q = "
     SELECT r.id, r.requester_user_id, r.context_type, r.context_id, r.subject, r.description, r.status,
            r.created_at, r.resolved_at, r.resolved_by_user_id,
            COALESCE(u.full_name, u.username, CONCAT('User #', r.requester_user_id)) AS requester_name,
-           reg.full_name AS athlete_name
+           COALESCE(reg.full_name, preg.full_name, phreg.full_name) AS athlete_name
     FROM report_edit_access_requests r
     LEFT JOIN users u ON u.id = r.requester_user_id
     LEFT JOIN biomech_cases bc ON r.context_type = 'biomech_case' AND bc.id = r.context_id
+    LEFT JOIN psychology_session_reports psr ON r.context_type = 'psychology_report' AND psr.id = r.context_id
+    LEFT JOIN physio_session_reports phr ON r.context_type = 'physio_session_report' AND phr.id = r.context_id
     LEFT JOIN registrations reg ON reg.id = bc.athlete_id
+    LEFT JOIN registrations preg ON preg.id = psr.athlete_id
+    LEFT JOIN physio_cases phc ON phc.id = phr.case_id
+    LEFT JOIN registrations phreg ON phreg.id = phc.athlete_id
     ORDER BY (r.status = 'pending') DESC, r.created_at DESC
 ";
 $res = $conn->query($q);
@@ -46,11 +51,16 @@ if ($detail_id > 0) {
         SELECT r.id, r.requester_user_id, r.context_type, r.context_id, r.subject, r.description, r.status,
                r.created_at, r.resolved_at, r.resolved_by_user_id,
                COALESCE(u.full_name, u.username, CONCAT('User #', r.requester_user_id)) AS requester_name,
-               reg.full_name AS athlete_name
+               COALESCE(reg.full_name, preg.full_name, phreg.full_name) AS athlete_name
         FROM report_edit_access_requests r
         LEFT JOIN users u ON u.id = r.requester_user_id
         LEFT JOIN biomech_cases bc ON r.context_type = 'biomech_case' AND bc.id = r.context_id
+        LEFT JOIN psychology_session_reports psr ON r.context_type = 'psychology_report' AND psr.id = r.context_id
+        LEFT JOIN physio_session_reports phr ON r.context_type = 'physio_session_report' AND phr.id = r.context_id
         LEFT JOIN registrations reg ON reg.id = bc.athlete_id
+        LEFT JOIN registrations preg ON preg.id = psr.athlete_id
+        LEFT JOIN physio_cases phc ON phc.id = phr.case_id
+        LEFT JOIN registrations phreg ON phreg.id = phc.athlete_id
         WHERE r.id = ?
         LIMIT 1
     ");

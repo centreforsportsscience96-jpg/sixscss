@@ -1,0 +1,168 @@
+<?php
+require_once __DIR__ . '/includes/session_init.php';
+header('Content-Type: application/json; charset=utf-8');
+
+function psych_json(array $payload): void
+{
+    echo json_encode($payload);
+    exit;
+}
+
+if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
+    psych_json(['ok' => false, 'message' => 'Unauthorized']);
+}
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    psych_json(['ok' => false, 'message' => 'Invalid method']);
+}
+
+$user_id = (int)($_SESSION['user_id'] ?? 0);
+$registration_id = (int)($_POST['registration_id'] ?? 0);
+$appointment_id = (int)($_POST['appointment_id'] ?? 0);
+$edit_report_id = (int)($_POST['edit_report_id'] ?? 0);
+$payload_json = (string)($_POST['report_payload'] ?? '');
+if ($registration_id <= 0 || trim($payload_json) === '') {
+    psych_json(['ok' => false, 'message' => 'Missing report data.']);
+}
+
+$decoded = json_decode($payload_json, true);
+if (!is_array($decoded)) {
+    psych_json(['ok' => false, 'message' => 'Invalid report payload.']);
+}
+
+$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+if ($conn->connect_error) {
+    psych_json(['ok' => false, 'message' => 'Database error.']);
+}
+$conn->set_charset('utf8mb4');
+require_once __DIR__ . '/includes/report_edit_access.php';
+report_edit_ensure_tables($conn);
+
+$st = $conn->prepare("
+    SELECT s.staff_id, COALESCE(d.name, s.department, '') AS dept_name
+    FROM staff s
+    INNER JOIN users u ON u.id = s.user_id
+    LEFT JOIN departments d ON d.id = u.department_id
+    WHERE u.id = ? AND u.role = 'Specialist'
+    LIMIT 1
+");
+$st->bind_param("i", $user_id);
+$st->execute();
+$spec = $st->get_result()->fetch_assoc();
+$st->close();
+if (!$spec) {
+    $conn->close();
+    psych_json(['ok' => false, 'message' => 'Specialist profile not found.']);
+}
+$staff_id = (int)$spec['staff_id'];
+$dept = strtolower(trim((string)$spec['dept_name']));
+if (strpos($dept, 'psych') === false) {
+    $conn->close();
+    psych_json(['ok' => false, 'message' => 'Only Psychology specialists can save this report.']);
+}
+
+$rq = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND allotted_staff_id = ? AND appointment_status = 'Allotted' LIMIT 1");
+$rq->bind_param("ii", $registration_id, $staff_id);
+$rq->execute();
+$reg = $rq->get_result()->fetch_assoc();
+$rq->close();
+if (!$reg) {
+    $conn->close();
+    psych_json(['ok' => false, 'message' => 'Athlete is not in your active allotted list.']);
+}
+
+if ($appointment_id <= 0) {
+    $aq = $conn->prepare("SELECT id FROM appointments WHERE registration_id = ? AND staff_id = ? AND status != 'Cancelled' ORDER BY start_time DESC LIMIT 1");
+    if ($aq) {
+        $aq->bind_param("ii", $registration_id, $staff_id);
+        $aq->execute();
+        $ar = $aq->get_result();
+        if ($ar && ($a = $ar->fetch_assoc())) {
+            $appointment_id = (int)$a['id'];
+        }
+        $aq->close();
+    }
+}
+
+$conn->query("CREATE TABLE IF NOT EXISTS psychology_session_reports (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    appointment_id INT NULL,
+    athlete_id INT NOT NULL,
+    specialist_id INT NOT NULL,
+    report_payload JSON NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_psych_appointment (appointment_id),
+    INDEX idx_psych_athlete (athlete_id),
+    INDEX idx_psych_specialist (specialist_id),
+    INDEX idx_psych_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+if ($edit_report_id > 0) {
+    $chk = $conn->prepare("SELECT id, athlete_id, specialist_id FROM psychology_session_reports WHERE id = ? LIMIT 1");
+    if (!$chk) {
+        $conn->close();
+        psych_json(['ok' => false, 'message' => 'Could not verify report.']);
+    }
+    $chk->bind_param("i", $edit_report_id);
+    $chk->execute();
+    $existing = $chk->get_result()->fetch_assoc();
+    $chk->close();
+    if (!$existing || (int)$existing['athlete_id'] !== $registration_id || (int)$existing['specialist_id'] !== $staff_id) {
+        $conn->close();
+        psych_json(['ok' => false, 'message' => 'Report not found.']);
+    }
+    if (!report_edit_has_active_grant($conn, $user_id, 'psychology_report', $edit_report_id)) {
+        $conn->close();
+        psych_json(['ok' => false, 'message' => 'Edit access is required to update this report.']);
+    }
+    $up = $conn->prepare("UPDATE psychology_session_reports SET report_payload = ? WHERE id = ?");
+    if (!$up) {
+        $conn->close();
+        psych_json(['ok' => false, 'message' => 'Update failed.']);
+    }
+    $up->bind_param("si", $payload_json, $edit_report_id);
+    $ok = $up->execute();
+    $up->close();
+    if ($ok) {
+        report_edit_consume_grant($conn, $user_id, 'psychology_report', $edit_report_id);
+    }
+} else {
+    $ins = $conn->prepare("INSERT INTO psychology_session_reports (appointment_id, athlete_id, specialist_id, report_payload, created_at) VALUES (?, ?, ?, ?, NOW())");
+    if (!$ins) {
+        $conn->close();
+        psych_json(['ok' => false, 'message' => 'Insert failed.']);
+    }
+    $apt_nullable = $appointment_id > 0 ? $appointment_id : null;
+    $ins->bind_param("iiis", $apt_nullable, $registration_id, $staff_id, $payload_json);
+    $ok = $ins->execute();
+    $ins->close();
+}
+
+if (!$ok) {
+    $conn->close();
+    psych_json(['ok' => false, 'message' => 'Could not save report.']);
+}
+
+if ($appointment_id > 0) {
+    $col_rl = $conn->query("SHOW COLUMNS FROM appointments LIKE 'report_locked'");
+    if (!$col_rl || $col_rl->num_rows === 0) {
+        $conn->query("ALTER TABLE appointments ADD COLUMN report_locked TINYINT(1) NOT NULL DEFAULT 0");
+    }
+    $col_ss = $conn->query("SHOW COLUMNS FROM appointments LIKE 'session_status'");
+    if (!$col_ss || $col_ss->num_rows === 0) {
+        $conn->query("ALTER TABLE appointments ADD COLUMN session_status VARCHAR(32) NULL DEFAULT NULL");
+    }
+    $up = $conn->prepare("UPDATE appointments SET report_locked = 1, session_status = 'Completed' WHERE id = ?");
+    if ($up) {
+        $up->bind_param("i", $appointment_id);
+        $up->execute();
+        $up->close();
+    }
+}
+
+$redirect = 'specialist_dashboard.php#specialist';
+if ($edit_report_id > 0) {
+    $redirect = 'psychology_session_report.php?registration_id=' . $registration_id . '&view_report_id=' . $edit_report_id . '&source=dashboard';
+}
+$conn->close();
+psych_json(['ok' => true, 'message' => 'Psychology report saved.', 'redirect' => $redirect]);
+

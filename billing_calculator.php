@@ -624,10 +624,19 @@ function insert_invoice(mysqli $conn, array $payload) {
         }
         $li->close();
     }
-    return ['id' => $pk, 'invoice_id' => $invoice_id];
+    return [
+        'id' => $pk,
+        'invoice_id' => $invoice_id,
+        'billed_to' => $billed_to,
+        'total_amount' => $total_amount,
+    ];
 }
 
-function calculate_and_create_invoices(mysqli $conn, array $input) {
+/**
+ * Shared billing math + side effects (e.g. DYES session counter). Does not insert invoices.
+ * @return array{preview: array, invoice_payloads: array<int, array>}
+ */
+function billing_compute_payment(mysqli $conn, array $input) {
     ensure_billing_schema($conn);
     $athlete_id = (int)($input['athlete_id'] ?? 0);
     if ($athlete_id <= 0) throw new Exception("Invalid athlete.");
@@ -664,7 +673,7 @@ function calculate_and_create_invoices(mysqli $conn, array $input) {
     $extra_total = 0.0;
     foreach ($extras as $t) $extra_total += (float)($t['effective_amount'] ?? $t['amount'] ?? 0);
 
-    $created = [];
+    $invoice_payloads = [];
     $preview = [
         'athlete_id' => $athlete_id,
         'athlete_name' => (string)$ath['full_name'],
@@ -673,7 +682,6 @@ function calculate_and_create_invoices(mysqli $conn, array $input) {
         'dyes_session_count_after' => null,
     ];
 
-    // Strict switch statement requested by user.
     switch ($category) {
         case 'DYES':
             $before = get_dyes_session_count($conn);
@@ -683,7 +691,7 @@ function calculate_and_create_invoices(mysqli $conn, array $input) {
             set_dyes_session_count($conn, $next);
 
             if ($next <= 500) {
-                $created[] = insert_invoice($conn, [
+                $invoice_payloads[] = [
                     'athlete_id' => $athlete_id,
                     'billed_to' => 'DYES',
                     'total_amount' => 0,
@@ -692,9 +700,9 @@ function calculate_and_create_invoices(mysqli $conn, array $input) {
                     'status' => 'Generated',
                     'notes' => 'DYES free quota session (' . $next . '/500).',
                     'lines' => [['description' => 'Base Session (Free Quota)', 'amount' => 0]],
-                ]);
+                ];
             } else {
-                $created[] = insert_invoice($conn, [
+                $invoice_payloads[] = [
                     'athlete_id' => $athlete_id,
                     'billed_to' => 'DYES',
                     'total_amount' => 500,
@@ -703,11 +711,11 @@ function calculate_and_create_invoices(mysqli $conn, array $input) {
                     'status' => 'Generated',
                     'notes' => 'DYES quota exceeded (session #' . $next . '). Base billed to DYES.',
                     'lines' => [['description' => 'Base Session Charge', 'amount' => 500]],
-                ]);
+                ];
             }
 
             if ($extra_treatment && $extra_total > 0) {
-                $created[] = insert_invoice($conn, [
+                $invoice_payloads[] = [
                     'athlete_id' => $athlete_id,
                     'billed_to' => 'Athlete',
                     'total_amount' => $extra_total,
@@ -716,12 +724,12 @@ function calculate_and_create_invoices(mysqli $conn, array $input) {
                     'status' => 'Generated',
                     'notes' => 'Extra treatment for DYES case; billed to athlete.',
                     'lines' => array_map(function ($e) { return ['description' => $e['treatment_name'], 'amount' => (float)($e['effective_amount'] ?? $e['amount'] ?? 0)]; }, $extras),
-                ]);
+                ];
             }
             break;
 
         case 'GETHNA':
-            $created[] = insert_invoice($conn, [
+            $invoice_payloads[] = [
                 'athlete_id' => $athlete_id,
                 'billed_to' => 'GETHNA',
                 'total_amount' => 500,
@@ -730,10 +738,10 @@ function calculate_and_create_invoices(mysqli $conn, array $input) {
                 'status' => 'Generated',
                 'notes' => 'Base session billed to GETHNA.',
                 'lines' => [['description' => 'Base Session Charge', 'amount' => 500]],
-            ]);
+            ];
 
             if ($extra_treatment && $extra_total > 0) {
-                $created[] = insert_invoice($conn, [
+                $invoice_payloads[] = [
                     'athlete_id' => $athlete_id,
                     'billed_to' => 'Athlete',
                     'total_amount' => $extra_total,
@@ -742,13 +750,13 @@ function calculate_and_create_invoices(mysqli $conn, array $input) {
                     'status' => 'Generated',
                     'notes' => 'Extra treatment for GETHNA case; billed to athlete.',
                     'lines' => array_map(function ($e) { return ['description' => $e['treatment_name'], 'amount' => (float)($e['effective_amount'] ?? $e['amount'] ?? 0)]; }, $extras),
-                ]);
+                ];
             }
             break;
 
         case 'VIP':
             if (!$payment_applicable) {
-                $created[] = insert_invoice($conn, [
+                $invoice_payloads[] = [
                     'athlete_id' => $athlete_id,
                     'billed_to' => 'Athlete',
                     'total_amount' => 0,
@@ -757,7 +765,7 @@ function calculate_and_create_invoices(mysqli $conn, array $input) {
                     'status' => 'Generated',
                     'notes' => 'VIP - payment not applicable.',
                     'lines' => [['description' => 'VIP Session (No charge)', 'amount' => 0]],
-                ]);
+                ];
             } else {
                 $amount = $regular_total + (($extra_treatment && $extra_total > 0) ? $extra_total : 0);
                 $lines = [];
@@ -766,7 +774,7 @@ function calculate_and_create_invoices(mysqli $conn, array $input) {
                     foreach ($extras as $e) $lines[] = ['description' => 'Extra: ' . $e['treatment_name'], 'amount' => (float)($e['effective_amount'] ?? $e['amount'] ?? 0)];
                 }
                 if (!$lines) $lines[] = ['description' => 'VIP Standard Session', 'amount' => $amount];
-                $created[] = insert_invoice($conn, [
+                $invoice_payloads[] = [
                     'athlete_id' => $athlete_id,
                     'billed_to' => 'Athlete',
                     'total_amount' => $amount,
@@ -775,7 +783,7 @@ function calculate_and_create_invoices(mysqli $conn, array $input) {
                     'status' => 'Generated',
                     'notes' => 'VIP - payment applicable.',
                     'lines' => $lines,
-                ]);
+                ];
             }
             break;
 
@@ -795,7 +803,7 @@ function calculate_and_create_invoices(mysqli $conn, array $input) {
                 if (!$lines) $lines[] = ['description' => 'Regular Session', 'amount' => $amount];
             }
 
-            $created[] = insert_invoice($conn, [
+            $invoice_payloads[] = [
                 'athlete_id' => $athlete_id,
                 'billed_to' => 'Athlete',
                 'total_amount' => $amount,
@@ -804,11 +812,32 @@ function calculate_and_create_invoices(mysqli $conn, array $input) {
                 'status' => 'Generated',
                 'notes' => $opted_for_installment ? ('Installment plan: ' . $number_of_installments . ' parts') : 'Standard invoice',
                 'lines' => $lines,
-            ]);
+            ];
             break;
     }
 
-    return ['ok' => true, 'preview' => $preview, 'invoices' => $created];
+    return ['preview' => $preview, 'invoice_payloads' => $invoice_payloads];
+}
+
+/** Sum of amounts billed to the athlete (for registrations.amount_paid). */
+function billing_athlete_total_from_payloads(array $invoice_payloads) {
+    $athlete_total = 0.0;
+    foreach ($invoice_payloads as $p) {
+        $bt = trim((string)($p['billed_to'] ?? ''));
+        if (strcasecmp($bt, 'Athlete') === 0) {
+            $athlete_total += (float)($p['total_amount'] ?? 0);
+        }
+    }
+    return $athlete_total;
+}
+
+function calculate_and_create_invoices(mysqli $conn, array $input) {
+    $computed = billing_compute_payment($conn, $input);
+    $created = [];
+    foreach ($computed['invoice_payloads'] as $payload) {
+        $created[] = insert_invoice($conn, $payload);
+    }
+    return ['ok' => true, 'preview' => $computed['preview'], 'invoices' => $created];
 }
 
 function create_invoice_for_completed_bill(mysqli $conn, int $athlete_id, float $amount, string $payment_mode = 'Auto-Paid', string $reference = '') {

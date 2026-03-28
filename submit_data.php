@@ -69,6 +69,62 @@ if ($category !== 'intern') {
     $preferred_time_slot = !empty($_POST['preferred_time_slot']) ? trim($_POST['preferred_time_slot']) : null;
 }
 
+/** Reject past visit dates / ended time slots (same rules as register.html; Asia/Kolkata). */
+function registration_reject_preference(string $message): void
+{
+    $is_ajax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+    if ($is_ajax) {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => false, 'message' => $message]);
+        exit;
+    }
+    header('Location: register.html?error=invalid_visit_pref');
+    exit;
+}
+
+if ($category !== 'intern' && $preferred_date !== null && $preferred_date !== '' && $preferred_time_slot !== null && $preferred_time_slot !== '') {
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $preferred_date)) {
+        registration_reject_preference('Invalid visit date. Please go back and select a valid date.');
+    }
+    $tz = new DateTimeZone('Asia/Kolkata');
+    $now_dt = new DateTimeImmutable('now', $tz);
+    $today_ymd = $now_dt->format('Y-m-d');
+    $now_minutes = (int)$now_dt->format('H') * 60 + (int)$now_dt->format('i');
+
+    $slot_end_minutes = [
+        '9:00 AM - 10:00 AM' => 600,
+        '10:00 AM - 11:00 AM' => 660,
+        '11:00 AM - 12:00 PM' => 720,
+        '12:00 PM - 1:00 PM' => 780,
+        '2:00 PM - 3:00 PM' => 900,
+        '3:00 PM - 4:00 PM' => 960,
+        '4:00 PM - 5:00 PM' => 1020,
+    ];
+
+    if ($preferred_date < $today_ymd) {
+        registration_reject_preference('Visit date cannot be in the past. Please choose today or a future date.');
+    }
+
+    $pref_day = DateTimeImmutable::createFromFormat('Y-m-d', $preferred_date, $tz);
+    if (!$pref_day || $pref_day->format('Y-m-d') !== $preferred_date) {
+        registration_reject_preference('Invalid visit date. Please select a valid date.');
+    }
+    if ((int)$pref_day->format('w') === 0) {
+        registration_reject_preference('Sundays are not available. Please choose another day.');
+    }
+
+    if ($preferred_date === $today_ymd) {
+        if (!isset($slot_end_minutes[$preferred_time_slot])) {
+            registration_reject_preference('Invalid time slot for today. Please refresh the form and choose an available slot.');
+        }
+        if ($now_minutes >= $slot_end_minutes[$preferred_time_slot]) {
+            registration_reject_preference('That time slot has already ended for today. Please choose a later slot or another day.');
+        }
+    } elseif (!isset($slot_end_minutes[$preferred_time_slot])) {
+        registration_reject_preference('Invalid time slot. Please select a valid option from the list.');
+    }
+}
+
 $blood_group = trim($_POST['blood_group'] ?? '');
 
 $aadhaar_number = null;
