@@ -5,6 +5,10 @@ if (!isset($_SESSION['is_logged_in'])) {
     exit;
 }
 $active_role = $_SESSION['role'] ?? '';
+$is_director_scheduler = $active_role === 'Director';
+$is_super_admin_scheduler = $active_role === 'Super Admin';
+$is_hod_scheduler = $active_role === 'Department Head' || ($active_role === 'Specialist' && !empty($_SESSION['is_hod']));
+$can_scheduler_meeting_tabs = $is_director_scheduler || $is_super_admin_scheduler || $is_hod_scheduler;
 $is_centre_head_mgmt = function_exists('rbac_has_centre_head_dashboard') && rbac_has_centre_head_dashboard();
 $allowed_roles = ['Super Admin', 'Director', 'Admin', 'Frontdesk', 'IT Support', 'Specialist', 'Department Head'];
 if (!in_array($active_role, $allowed_roles, true) && !$is_centre_head_mgmt) {
@@ -72,6 +76,32 @@ if (!$conn->connect_error) {
 }
 
 $is_specialist = in_array($active_role, ['Specialist', 'Department Head'], true);
+$meeting_departments = [];
+$meeting_staff_users = [];
+if ($can_scheduler_meeting_tabs) {
+    $conn_meet = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    if (!$conn_meet->connect_error) {
+        $dr = $conn_meet->query("SELECT id, name FROM departments ORDER BY name");
+        if ($dr) {
+            while ($row = $dr->fetch_assoc()) {
+                $meeting_departments[] = $row;
+            }
+        }
+        $ur = $conn_meet->query(
+            "SELECT u.id, COALESCE(NULLIF(TRIM(u.full_name), ''), u.username) AS full_name, COALESCE(d.name, '') AS department_name
+             FROM users u
+             LEFT JOIN departments d ON d.id = u.department_id
+             WHERE u.role IN ('Specialist', 'Department Head')
+             ORDER BY full_name ASC"
+        );
+        if ($ur) {
+            while ($row = $ur->fetch_assoc()) {
+                $meeting_staff_users[] = $row;
+            }
+        }
+        $conn_meet->close();
+    }
+}
 /** Sidebar nav highlight for this page (overridden for Specialist / Department Head below) */
 $nav_active = 'calendar';
 $it_nav_active = 'calendar';
@@ -262,6 +292,15 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                     <h2 class="text-lg font-bold text-slate-800">New appointment</h2>
                     <button type="button" class="js-close-booking text-slate-500 hover:text-slate-800 transition-colors p-1" aria-label="Close">✕</button>
                 </div>
+                <?php if ($can_scheduler_meeting_tabs): ?>
+                <div class="px-4 pt-3">
+                    <div class="inline-flex rounded-lg border border-slate-200 bg-white p-1 text-xs font-bold tracking-wide">
+                        <button type="button" id="bookingTabAppointment" data-booking-tab="appointment" class="rounded-md px-3 py-1.5 bg-blue-600 text-white">Appointment</button>
+                        <button type="button" id="bookingTabMeeting" data-booking-tab="meeting" class="rounded-md px-3 py-1.5 text-slate-600 hover:bg-slate-100">Meeting</button>
+                    </div>
+                </div>
+                <?php endif; ?>
+                <div id="bookingPaneAppointment">
                 <form id="bookingForm" class="p-4 space-y-4">
                     <input type="hidden" name="start_time" id="bookingStartTime" value="">
                     <input type="hidden" name="service_type" id="bookingServiceType" value="physiotherapy">
@@ -329,6 +368,70 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                         <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-medium">Create appointment</button>
                     </div>
                 </form>
+                </div>
+                <?php if ($can_scheduler_meeting_tabs): ?>
+                <div id="bookingPaneMeeting" class="hidden p-4">
+                    <form id="directorMeetingForm" class="space-y-3">
+                        <div>
+                            <label class="booking-label">Meeting title</label>
+                            <input name="title" required class="booking-input" placeholder="e.g. Department sync">
+                        </div>
+                        <div>
+                            <label class="booking-label">Scope</label>
+                            <div class="flex flex-wrap gap-4 pt-1">
+                                <label class="inline-flex items-center gap-2 text-sm text-slate-700"><input type="radio" name="scope" value="department" checked class="rounded border-slate-300"> Department</label>
+                                <label class="inline-flex items-center gap-2 text-sm text-slate-700"><input type="radio" name="scope" value="user" class="rounded border-slate-300"> One person</label>
+                            </div>
+                        </div>
+                        <div id="directorMeetingDeptWrap">
+                            <label class="booking-label">Department</label>
+                            <select name="department_id" class="booking-input">
+                                <option value="0">Choose department</option>
+                                <?php foreach ($meeting_departments as $d): ?>
+                                    <option value="<?php echo (int) ($d['id'] ?? 0); ?>"><?php echo htmlspecialchars((string) ($d['name'] ?? '')); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div id="directorMeetingUserWrap" class="hidden">
+                            <label class="booking-label">Team member</label>
+                            <select name="target_user_id" class="booking-input">
+                                <option value="0">Choose user</option>
+                                <?php foreach ($meeting_staff_users as $u): ?>
+                                    <option value="<?php echo (int) ($u['id'] ?? 0); ?>">
+                                        <?php echo htmlspecialchars((string) ($u['full_name'] ?? 'User')); ?>
+                                        <?php if (!empty($u['department_name'])): ?>
+                                            (<?php echo htmlspecialchars((string) $u['department_name']); ?>)
+                                        <?php endif; ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div>
+                                <label class="booking-label">Start date & time</label>
+                                <input name="meeting_at" type="datetime-local" required class="booking-input">
+                            </div>
+                            <div>
+                                <label class="booking-label">End date & time</label>
+                                <input name="meeting_end" type="datetime-local" class="booking-input">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="booking-label">Location (optional)</label>
+                            <input name="location" class="booking-input" placeholder="Meeting room / online link">
+                        </div>
+                        <div>
+                            <label class="booking-label">Notes (optional)</label>
+                            <textarea name="notes" class="booking-input min-h-[90px]" placeholder="Agenda or additional context"></textarea>
+                        </div>
+                        <p id="directorMeetingMsg" class="hidden text-sm"></p>
+                        <div class="flex justify-end gap-2 pt-1">
+                            <button type="button" class="js-close-booking px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100">Cancel</button>
+                            <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-medium">Schedule meeting</button>
+                        </div>
+                    </form>
+                </div>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -408,8 +511,10 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
         var canUnlockBookingDeadline = <?php echo !empty($can_unlock_booking_deadline) ? 'true' : 'false'; ?>;
         var canCancelAppointment = <?php echo !empty($can_cancel_appointment) ? 'true' : 'false'; ?>;
         var canCancelAllocation = <?php echo !empty($can_cancel_allocation) ? 'true' : 'false'; ?>;
+        var canUseMeetingTabScheduler = <?php echo $can_scheduler_meeting_tabs ? 'true' : 'false'; ?>;
         var emrModalAllocationContext = null;
         var selectedHeaderYmd = '';
+        var bookingModalTab = 'appointment';
 
         function formatYmdLocal(d) {
             var y = d.getFullYear();
@@ -1369,8 +1474,15 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
             var unlock = document.getElementById('bookingUnlockDeadline');
             if (unlock) unlock.checked = false;
             setBookingStartInputs(startSql);
+            if (canUseMeetingTabScheduler) {
+                var meetingStart = document.querySelector('#directorMeetingForm input[name="meeting_at"]');
+                if (meetingStart && startSql) {
+                    meetingStart.value = String(startSql).replace(' ', 'T').slice(0, 16);
+                }
+            }
             latestSnapshot = null;
             renderBookingStaffOptions();
+            setBookingModalTab('appointment');
             document.getElementById('bookingModal').classList.remove('hidden');
             loadSlotSnapshot();
         }
@@ -1461,6 +1573,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
             document.getElementById('bookingModal').classList.add('hidden');
             var unlock = document.getElementById('bookingUnlockDeadline');
             if (unlock) unlock.checked = false;
+            setBookingModalTab('appointment');
         }
         function closeEmrModal() {
             document.getElementById('emrModal').classList.add('hidden');
@@ -1516,6 +1629,90 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
         document.querySelectorAll('#bookingModal .js-close-booking').forEach(function(el) {
             el.addEventListener('click', function(e) { e.preventDefault(); closeBookingModal(); });
         });
+
+        function setBookingModalTab(tab) {
+            if (!canUseMeetingTabScheduler) return;
+            bookingModalTab = tab === 'meeting' ? 'meeting' : 'appointment';
+            var appBtn = document.getElementById('bookingTabAppointment');
+            var meetBtn = document.getElementById('bookingTabMeeting');
+            var appPane = document.getElementById('bookingPaneAppointment');
+            var meetPane = document.getElementById('bookingPaneMeeting');
+            if (appBtn) {
+                appBtn.className = 'rounded-md px-3 py-1.5 ' + (bookingModalTab === 'appointment' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100');
+            }
+            if (meetBtn) {
+                meetBtn.className = 'rounded-md px-3 py-1.5 ' + (bookingModalTab === 'meeting' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100');
+            }
+            if (appPane) appPane.classList.toggle('hidden', bookingModalTab !== 'appointment');
+            if (meetPane) meetPane.classList.toggle('hidden', bookingModalTab !== 'meeting');
+        }
+
+        if (canUseMeetingTabScheduler) {
+            document.querySelectorAll('[data-booking-tab]').forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    setBookingModalTab(btn.getAttribute('data-booking-tab'));
+                });
+            });
+            var directorMeetingForm = document.getElementById('directorMeetingForm');
+            var directorMeetingMsg = document.getElementById('directorMeetingMsg');
+            function toggleDirectorMeetingScope() {
+                var scopeEl = document.querySelector('#directorMeetingForm input[name="scope"]:checked');
+                var scope = scopeEl ? scopeEl.value : 'department';
+                var deptWrap = document.getElementById('directorMeetingDeptWrap');
+                var userWrap = document.getElementById('directorMeetingUserWrap');
+                if (deptWrap) deptWrap.classList.toggle('hidden', scope !== 'department');
+                if (userWrap) userWrap.classList.toggle('hidden', scope !== 'user');
+            }
+            document.querySelectorAll('#directorMeetingForm input[name="scope"]').forEach(function(r) {
+                r.addEventListener('change', toggleDirectorMeetingScope);
+            });
+            toggleDirectorMeetingScope();
+            if (directorMeetingForm) {
+                directorMeetingForm.addEventListener('submit', function(e) {
+                    e.preventDefault();
+                    var fd = new FormData(directorMeetingForm);
+                    var scope = (fd.get('scope') || 'department').toString();
+                    var payload = {
+                        title: (fd.get('title') || '').toString(),
+                        meeting_at: (fd.get('meeting_at') || '').toString(),
+                        meeting_end: (fd.get('meeting_end') || '').toString(),
+                        location: (fd.get('location') || '').toString(),
+                        notes: (fd.get('notes') || '').toString(),
+                        scope: scope,
+                        department_id: scope === 'department' ? (parseInt(fd.get('department_id'), 10) || 0) : 0,
+                        target_user_id: scope === 'user' ? (parseInt(fd.get('target_user_id'), 10) || 0) : 0
+                    };
+                    fetch('ajax_director_meeting.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'same-origin',
+                        body: JSON.stringify(payload)
+                    })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        if (!directorMeetingMsg) return;
+                        directorMeetingMsg.classList.remove('hidden');
+                        if (data && data.ok) {
+                            directorMeetingMsg.className = 'text-sm text-emerald-700';
+                            directorMeetingMsg.textContent = data.message || 'Meeting scheduled.';
+                            directorMeetingForm.reset();
+                            toggleDirectorMeetingScope();
+                            if (calendar) calendar.refetchEvents();
+                            if (document.getElementById('customWeekWrap') && !document.getElementById('customWeekWrap').classList.contains('hidden')) fetchAndRenderCustomWeek();
+                        } else {
+                            directorMeetingMsg.className = 'text-sm text-red-600';
+                            directorMeetingMsg.textContent = (data && data.message) ? data.message : 'Could not schedule meeting.';
+                        }
+                    })
+                    .catch(function() {
+                        if (!directorMeetingMsg) return;
+                        directorMeetingMsg.className = 'text-sm text-red-600';
+                        directorMeetingMsg.classList.remove('hidden');
+                        directorMeetingMsg.textContent = 'Request failed.';
+                    });
+                });
+            }
+        }
 
         function formatAppointmentDate(isoStr) {
             if (!isoStr) return '—';
@@ -1659,7 +1856,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                 headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,timeGridDay' },
                 slotMinTime: '09:00:00',
                 slotMaxTime: '21:00:00',
-                allDaySlot: false,
+                allDaySlot: true,
                 nowIndicator: true,
                 editable: canDrag,
                 dayHeaderContent: function(arg) {

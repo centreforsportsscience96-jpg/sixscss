@@ -294,9 +294,9 @@ if (!empty($staff_ids)) {
                     'start' => $sd,
                     'end' => $endExclusive,
                     'allDay' => true,
-                    'display' => 'background',
-                    'backgroundColor' => 'rgba(244, 63, 94, 0.28)',
+                    'backgroundColor' => '#f43f5e',
                     'borderColor' => '#f43f5e',
+                    'textColor' => '#ffffff',
                     'extendedProps' => [
                         'type' => 'approved_leave',
                         'staffId' => $sid,
