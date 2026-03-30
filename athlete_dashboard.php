@@ -815,206 +815,14 @@ if ($profile_data) {
             <?php elseif ($page === 'appointments'): ?>
                 <?php
                 $reg_id = $profile_data ? (int) ($profile_data['id'] ?? 0) : 0;
-                $login_email_for_appts = strtolower(trim((string) ($user_row['username'] ?? '')));
-
-                // Build all registration IDs linked to this login email (handles duplicate/legacy registration rows).
-                $appointment_lookup_reg_ids = [];
-                if ($reg_id > 0) $appointment_lookup_reg_ids[$reg_id] = true;
-                if ($login_email_for_appts !== '') {
-                    $esc_email = $conn->real_escape_string($login_email_for_appts);
-                    $resIds = $conn->query("
-                        SELECT id
-                        FROM registrations
-                        WHERE LOWER(TRIM(COALESCE(email,''))) = '{$esc_email}'
-                          AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete','special_athlete','visitor')
-                        ORDER BY reg_date DESC, id DESC
-                    ");
-                    if ($resIds) {
-                        while ($rowId = $resIds->fetch_assoc()) {
-                            $rid = (int) ($rowId['id'] ?? 0);
-                            if ($rid > 0) $appointment_lookup_reg_ids[$rid] = true;
-                        }
-                    }
-                }
-                $appointment_lookup_reg_ids = array_values(array_map('intval', array_keys($appointment_lookup_reg_ids)));
-                if ($reg_id <= 0 && !empty($appointment_lookup_reg_ids)) {
-                    $reg_id = (int) $appointment_lookup_reg_ids[0];
-                }
-
-                // Allocated sessions are written by `book_appointment.php` into `session_allocations`.
-                $athlete_session_allocations_list = [];
-                $tblSa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
-                if ($tblSa && $tblSa->num_rows > 0 && !empty($appointment_lookup_reg_ids)) {
-                    $sa_ids_csv = implode(',', array_map('intval', $appointment_lookup_reg_ids));
-                    $resSa = $conn->query("
-                        SELECT
-                            sa.scheduled_date,
-                            sa.scheduled_time,
-                            COALESCE(sa.status, '') AS alloc_status,
-                            COALESCE(sa.session_type, '') AS session_type,
-                            COALESCE(st.full_name, '') AS specialist_name,
-                            COALESCE(st.department, '') AS dept_name
-                        FROM session_allocations sa
-                        LEFT JOIN staff st ON st.staff_id = sa.staff_id
-                        WHERE sa.registration_id IN ({$sa_ids_csv})
-                          AND LOWER(TRIM(COALESCE(sa.session_type,''))) != 'counselling'
-                          AND LOWER(TRIM(COALESCE(sa.status,''))) != 'cancelled'
-                        ORDER BY sa.scheduled_date DESC, sa.scheduled_time ASC
-                        LIMIT 200
-                    ");
-                    if ($resSa) {
-                        while ($rowSa = $resSa->fetch_assoc()) {
-                            $athlete_session_allocations_list[] = $rowSa;
-                        }
-                    }
-                }
-
-                $has_confirmed_appts = (
+                $has_confirmed_appts = $reg_id > 0 && (
                     count($athlete_appointments_list) > 0
                     || $athlete_reg_queue_slot !== null
-                    || count($athlete_session_allocations_list) > 0
                 );
-
                 $can_book_appt = $reg_id > 0 && $appt_book_dept_id > 0 && $appt_book_dept_name !== '';
-                $show_appointments_cards = $has_confirmed_appts || count($athlete_appointment_requests) > 0 || $can_book_appt || $reg_id > 0;
-
-                // Temporary debug banner (only when explicitly enabled in URL)
-                if (isset($_GET['debug_sessions']) && (string) $_GET['debug_sessions'] === '1') {
-                    $matchedRegIds = is_array($appointment_lookup_reg_ids) ? $appointment_lookup_reg_ids : [];
-                    $matchedRegIds = array_values($matchedRegIds);
-                    echo '<div style="margin:16px auto 0; max-width:900px; padding:12px 14px; border:1px solid rgba(239,68,68,0.35); background:rgba(239,68,68,0.08); border-radius:12px; color:#b91c1c; font-size:13px;">';
-                    echo '<strong>DEBUG (appointments)</strong><br>';
-                    echo 'resolved profile reg_id: <strong>' . htmlspecialchars((string) $reg_id) . '</strong><br>';
-                    echo 'email-matched registration_ids: <strong>' . htmlspecialchars(implode(',', $matchedRegIds)) . '</strong><br>';
-                    echo 'athlete_appointments_list count: <strong>' . htmlspecialchars((string) count($athlete_appointments_list)) . '</strong><br>';
-                    echo 'athlete_reg_queue_slot present: <strong>' . htmlspecialchars($athlete_reg_queue_slot !== null ? 'yes' : 'no') . '</strong><br>';
-                    echo 'session_allocations fetched count: <strong>' . htmlspecialchars((string) count($athlete_session_allocations_list)) . '</strong><br>';
-                    echo 'appointment_requests count: <strong>' . htmlspecialchars((string) count($athlete_appointment_requests)) . '</strong><br>';
-                    echo 'show_appointments_cards: <strong>' . htmlspecialchars($show_appointments_cards ? 'true' : 'false') . '</strong>';
-                    echo '</div>';
-                }
-
-                // --- Your Session Balance (per-department remaining sessions) ---
-                // Matches the same "active package + validity_end_date >= today" logic as get_patient_package.php.
-                $session_balance_cards = [];
-                if ($reg_id > 0) {
-                    $today = date('Y-m-d');
-                    $tblPp = $conn->query("SHOW TABLES LIKE 'patient_packages'");
-                    if ($tblPp && $tblPp->num_rows > 0) {
-                        $hasNutritionTotal = $conn->query("SHOW COLUMNS FROM patient_packages LIKE 'nutrition_total'")->num_rows > 0;
-                        $hasNutritionUsed = $conn->query("SHOW COLUMNS FROM patient_packages LIKE 'nutrition_used'")->num_rows > 0;
-                        $selectCols = "physio_total, physio_used, snc_total, snc_used, psych_total, psych_used";
-                        if ($hasNutritionTotal && $hasNutritionUsed) {
-                            $selectCols .= ", nutrition_total, nutrition_used";
-                        }
-
-                        $stmtPkg = $conn->prepare("
-                            SELECT $selectCols, validity_end_date, status
-                            FROM patient_packages
-                            WHERE registration_id = ? AND status = 'Active' AND validity_end_date >= ?
-                            ORDER BY id DESC LIMIT 1
-                        ");
-                        if ($stmtPkg) {
-                            $stmtPkg->bind_param('is', $reg_id, $today);
-                            $stmtPkg->execute();
-                            $resPkg = $stmtPkg->get_result();
-                            $pkgRow = $resPkg ? $resPkg->fetch_assoc() : null;
-                            $stmtPkg->close();
-
-                            if ($pkgRow) {
-                                $physio_total = (int) ($pkgRow['physio_total'] ?? 0);
-                                $physio_used = (int) ($pkgRow['physio_used'] ?? 0);
-                                $physio_remaining = max(0, $physio_total - $physio_used);
-                                if ($physio_total > 0) {
-                                    $session_balance_cards[] = [
-                                        'label' => 'Physiotherapy',
-                                        'total' => $physio_total,
-                                        'used' => $physio_used,
-                                        'remaining' => $physio_remaining,
-                                    ];
-                                }
-
-                                $snc_total = (int) ($pkgRow['snc_total'] ?? 0);
-                                $snc_used = (int) ($pkgRow['snc_used'] ?? 0);
-                                $snc_remaining = max(0, $snc_total - $snc_used);
-                                if ($snc_total > 0) {
-                                    $session_balance_cards[] = [
-                                        'label' => 'S&C',
-                                        'total' => $snc_total,
-                                        'used' => $snc_used,
-                                        'remaining' => $snc_remaining,
-                                    ];
-                                }
-
-                                $psych_total = (int) ($pkgRow['psych_total'] ?? 0);
-                                $psych_used = (int) ($pkgRow['psych_used'] ?? 0);
-                                $psych_remaining = max(0, $psych_total - $psych_used);
-                                if ($psych_total > 0) {
-                                    $session_balance_cards[] = [
-                                        'label' => 'Psychology',
-                                        'total' => $psych_total,
-                                        'used' => $psych_used,
-                                        'remaining' => $psych_remaining,
-                                    ];
-                                }
-
-                                if ($hasNutritionTotal && $hasNutritionUsed) {
-                                    $nut_total = (int) ($pkgRow['nutrition_total'] ?? 0);
-                                    $nut_used = (int) ($pkgRow['nutrition_used'] ?? 0);
-                                    $nut_remaining = max(0, $nut_total - $nut_used);
-                                    if ($nut_total > 0) {
-                                        $session_balance_cards[] = [
-                                            'label' => 'Nutrition',
-                                            'total' => $nut_total,
-                                            'used' => $nut_used,
-                                            'remaining' => $nut_remaining,
-                                        ];
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
                 ?>
                 <div class="max-w-4xl mx-auto space-y-6">
-                    <?php if ($reg_id > 0 && !empty($session_balance_cards)): ?>
-                        <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
-                            <div class="p-6 border-b border-white/50">
-                                <div>
-                                    <h2 class="text-xl font-bold text-[#0a192f]">Your Session Balance</h2>
-                                    <p class="text-slate-500 text-sm mt-1">Remaining sessions in your active package.</p>
-                                </div>
-                            </div>
-                            <div class="p-6">
-                                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                                    <?php foreach ($session_balance_cards as $c): ?>
-                                        <?php
-                                            $total = (int) ($c['total'] ?? 0);
-                                            $remaining = (int) ($c['remaining'] ?? 0);
-                                            $pct = $total > 0 ? (int) min(100, max(0, round(($remaining / $total) * 100))) : 0;
-                                        ?>
-                                        <div class="bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl p-4 shadow-sm">
-                                            <p class="text-slate-500 text-[0.65rem] font-black uppercase tracking-widest">
-                                                <?php echo htmlspecialchars((string) ($c['label'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
-                                            </p>
-                                            <div class="mt-3 w-full">
-                                                <div class="w-full h-2 rounded-full bg-slate-100 shadow-inner overflow-hidden border border-slate-200">
-                                                    <div class="h-full rounded-full bg-[#005af5] transition-all duration-300" style="width: <?php echo $pct; ?>%;"></div>
-                                                </div>
-                                                <div class="mt-2 text-xs text-slate-600 flex items-center justify-between gap-3">
-                                                    <span class="text-[#005af5] font-semibold tabular-nums">
-                                                        <?php echo $remaining; ?> / <?php echo $total; ?> Sessions Remaining
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    <?php endforeach; ?>
-                                </div>
-                            </div>
-                        </div>
-                    <?php endif; ?>
-
-                    <?php if ($show_appointments_cards): ?>
+                    <?php if ($reg_id > 0): ?>
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                             <div class="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-3">
                                 <div>
@@ -1054,51 +862,7 @@ if ($profile_data) {
                                                     <td class="py-3"><span class="inline-flex px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-medium"><?php echo htmlspecialchars((string) ($arow['status'] ?? '')); ?></span></td>
                                                 </tr>
                                             <?php endforeach; ?>
-                                            <?php if (!empty($athlete_session_allocations_list)): ?>
-                                                <?php foreach ($athlete_session_allocations_list as $sa): ?>
-                                                    <?php
-                                                    $sd = trim((string) ($sa['scheduled_date'] ?? ''));
-                                                    $stRaw = trim((string) ($sa['scheduled_time'] ?? ''));
-                                                    $st5 = $stRaw !== '' ? substr($stRaw, 0, 5) : '';
-                                                    $ts = ($sd !== '' && $st5 !== '') ? strtotime($sd . ' ' . $st5) : false;
-                                                    $dtLabel = '—';
-                                                    if ($ts) {
-                                                        $dtLabel = date('d M Y, H:i', $ts) . ' – ' . date('H:i', $ts + (30 * 60));
-                                                    }
-
-                                                    $dept = (string) ($sa['dept_name'] ?? '');
-                                                    if (trim($dept) === '') $dept = '—';
-                                                    $spec = (string) ($sa['specialist_name'] ?? '');
-                                                    if (trim($spec) === '') $spec = '—';
-
-                                                    $sessionType = (string) ($sa['session_type'] ?? '');
-                                                    $typeDisp = $sessionType !== '' ? str_replace('_', ' ', $sessionType) : 'Session';
-                                                    if (strtolower(trim($typeDisp)) === 'regular') $typeDisp = 'Session';
-
-                                                    $allocStatusRaw = trim((string) ($sa['alloc_status'] ?? ''));
-                                                    $allocStatusLower = strtolower($allocStatusRaw);
-                                                    $statusText = 'Allotted';
-                                                    if (in_array($allocStatusLower, ['completed', 'complete', 'done'], true)) {
-                                                        $statusText = 'Completed';
-                                                    } elseif (in_array($allocStatusLower, ['scheduled', 'allotted'], true)) {
-                                                        $statusText = 'Allotted';
-                                                    } elseif ($allocStatusRaw !== '') {
-                                                        $statusText = $allocStatusRaw;
-                                                    }
-                                                    ?>
-                                                    <tr class="border-b border-slate-100 bg-emerald-50/30">
-                                                        <td class="py-3 pr-4 whitespace-nowrap"><?php echo htmlspecialchars($dtLabel); ?></td>
-                                                        <td class="py-3 pr-4"><?php echo htmlspecialchars($dept); ?></td>
-                                                        <td class="py-3 pr-4"><?php echo htmlspecialchars($spec); ?></td>
-                                                        <td class="py-3 pr-4"><?php echo htmlspecialchars($typeDisp); ?></td>
-                                                        <td class="py-3">
-                                                            <span class="inline-flex px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 text-xs font-medium">
-                                                                <?php echo htmlspecialchars($statusText); ?>
-                                                            </span>
-                                                        </td>
-                                                    </tr>
-                                                <?php endforeach; ?>
-                                            <?php elseif ($athlete_reg_queue_slot !== null): ?>
+                                            <?php if ($athlete_reg_queue_slot !== null): ?>
                                                 <?php
                                                 $q = $athlete_reg_queue_slot;
                                                 $qd = (string) ($q['appointment_date'] ?? '');
@@ -1158,12 +922,6 @@ if ($profile_data) {
                                         </tbody>
                                     </table>
                                 <?php endif; ?>
-                            </div>
-                        </div>
-                    <?php else: ?>
-                        <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
-                            <div class="p-6">
-                                <p class="text-slate-500 text-sm">No appointment data found for this account yet.</p>
                             </div>
                         </div>
                     <?php endif; ?>
