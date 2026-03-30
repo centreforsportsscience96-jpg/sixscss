@@ -10,8 +10,8 @@ $role = $_POST['role'] ?? '';
 $password = $_POST['password'] ?? '';
 $login_username = trim($_POST['username'] ?? '');
 
-// Super Admin: check users table first if username given, else master password from app_settings
-if ($role === 'Super Admin') {
+// Super Admin / Director: check users table first (username must match + role), else allow master password fallback.
+if ($role === 'Super Admin' || $role === 'Director') {
     $logged_in = false;
     $conn_sa = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
     if (!$conn_sa->connect_error) {
@@ -33,7 +33,7 @@ if ($role === 'Super Admin') {
                 $stmt_sa->close();
                 if ($user_sa && password_verify($password, $user_sa['password_hash'])) {
                     $_SESSION['is_logged_in'] = true;
-                    $_SESSION['role'] = 'Super Admin';
+                    $_SESSION['role'] = $role;
                     $_SESSION['is_admin'] = true;
                     $_SESSION['user_id'] = $user_sa['id'];
                     $_SESSION['login_username'] = $login_username;
@@ -43,18 +43,18 @@ if ($role === 'Super Admin') {
         }
         if (!$logged_in && $master_hash && password_verify($password, $master_hash)) {
             $_SESSION['is_logged_in'] = true;
-            $_SESSION['role'] = 'Super Admin';
+            $_SESSION['role'] = $role;
             $_SESSION['is_admin'] = true;
-            $_SESSION['login_username'] = $login_username !== '' ? $login_username : 'Super Admin';
+            $_SESSION['login_username'] = $login_username !== '' ? $login_username : $role;
             $logged_in = true;
         }
         $conn_sa->close();
     }
     if ($logged_in) {
-        header("Location: super_admin_dashboard.php");
+        header("Location: " . ($role === 'Director' ? 'director_dashboard.php' : 'super_admin_dashboard.php'));
         exit;
     }
-    echo "<script>alert('Incorrect username or password for Super Admin.'); window.location.href='login.html';</script>";
+    echo "<script>alert('Incorrect username or password for " . addslashes($role) . ".'); window.location.href='login.html';</script>";
     exit;
 }
 

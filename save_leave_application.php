@@ -9,7 +9,7 @@ function sendJson($data) {
 }
 
 $role = $_SESSION['role'] ?? '';
-$allowed = in_array($role, ['Specialist', 'Admin', 'IT Support', 'Frontdesk', 'Centre Head', 'Super Admin', 'Department Head'], true);
+$allowed = in_array($role, ['Specialist', 'Admin', 'IT Support', 'Frontdesk', 'Centre Head', 'Super Admin', 'Director', 'Department Head'], true);
 if (!isset($_SESSION['is_logged_in']) || !$allowed) {
     sendJson(['ok' => false, 'message' => 'Unauthorized']);
 }

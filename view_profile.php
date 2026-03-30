@@ -45,7 +45,7 @@ if ($profile_id > 0) {
                 $profile_data = null;
             }
         } else {
-            $allowed_roles = ['Super Admin', 'Admin', 'Specialist', 'Counsellor'];
+$allowed_roles = ['Super Admin', 'Director', 'Admin', 'Specialist', 'Counsellor'];
             $is_registrant = isset($_SESSION['registration_id']) && (int) $_SESSION['registration_id'] === (int) $profile_id;
             if (!in_array($role, $allowed_roles, true) && !$is_registrant) {
                 $profile_data = null;
@@ -56,7 +56,7 @@ if ($profile_id > 0) {
 }
 
 // Counselling notes history (Super Admin always, or when specifically requested)
-$is_super_admin = isset($_SESSION['role']) && $_SESSION['role'] === 'Super Admin';
+$is_super_admin = isset($_SESSION['role']) && in_array($_SESSION['role'], ['Super Admin', 'Director'], true);
 $counselling_notes_list = [];
 if (($is_super_admin || $show_counselling_notes) && $profile_id > 0) {
     $cn_check = $conn->query("SHOW TABLES LIKE 'counselling_notes'");

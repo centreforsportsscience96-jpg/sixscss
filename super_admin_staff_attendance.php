@@ -2,7 +2,7 @@
 require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Super Admin') {
+if (!isset($_SESSION['is_logged_in']) || !in_array(($_SESSION['role'] ?? ''), ['Super Admin', 'Director'], true)) {
     header('Location: login.html');
     exit;
 }
@@ -46,6 +46,9 @@ $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
 $date_filter = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['date'])
     ? (string)$_GET['date']
     : date('Y-m-d');
+$session_role = (string)($_SESSION['role'] ?? '');
+$allow_visible_super_admin_users = $session_role === 'Director';
+$page_role_label = $session_role === 'Director' ? 'Director' : 'Super Admin';
 $isSunday = date('w', strtotime($date_filter)) === '0';
 $isHoliday = false;
 
@@ -59,6 +62,8 @@ if ($hStmt) {
 }
 
 $list = [];
+$listDisplay = [];
+$listForHelper = [];
 
 // Match the query pattern used by `it_staff_attendance.php`,
 // but normalize roles in PHP so the helper (`super_admin_fetch_out_in_map`) can map correctly.
@@ -76,21 +81,29 @@ if ($stmt) {
     $res = $stmt->get_result();
     
     while ($row = $res->fetch_assoc()) {
-        $role = (string)($row['role'] ?? '');
-        // Hide Super Admin from this staff list (UI expects only Admin/Specialist/IT Support).
-        if ($role === 'Super Admin') {
+        $roleVisible = (string)($row['role'] ?? '');
+
+        // Canonical category used for inclusion checks + helper mapping.
+        $roleCanonical = $roleVisible;
+        if ($roleVisible === 'Super Admin') {
+            if (!$allow_visible_super_admin_users) {
+                continue; // Default Super Admin view hides them.
+            }
+            $roleCanonical = 'Admin';
+        } else {
+            // Normalize variants to what the helper expects.
+            if ($roleVisible === 'Frontdesk' || $roleVisible === 'Department Head') {
+                $roleCanonical = 'Specialist';
+            } elseif ($roleVisible === 'IT') {
+                $roleCanonical = 'IT Support';
+            }
+        }
+
+        if (!in_array($roleCanonical, ['Admin', 'Specialist', 'IT Support'], true)) {
             continue;
         }
-        // Normalize variants to what the helper expects.
-        if ($role === 'Frontdesk' || $role === 'Department Head') {
-            $role = 'Specialist';
-        } elseif ($role === 'IT') {
-            $role = 'IT Support';
-        }
-        if (!in_array($role, ['Admin', 'Specialist', 'IT Support'], true)) {
-            continue;
-        }
-        $row['role'] = $role;
+        // Keep visible role label as-is (including "Super Admin" when allowed).
+        $row['role'] = $roleVisible;
 
         $row['attendance_date'] = $date_filter;
         $rawStatus = $row['status'] === null ? 'Absent' : (string)$row['status'];
@@ -111,14 +124,7 @@ if ($stmt) {
 
         // Helper needs canonical role categories only.
         $helperRow = $row;
-        $helperRole = (string)($helperRow['role'] ?? '');
-        if ($helperRole === 'Super Admin') {
-            $helperRow['role'] = 'Admin';
-        } elseif ($helperRole === 'Frontdesk' || $helperRole === 'Department Head') {
-            $helperRow['role'] = 'Specialist';
-        } else {
-            $helperRow['role'] = $helperRole;
-        }
+        $helperRow['role'] = $roleCanonical;
         if (in_array($helperRow['role'], ['Admin', 'Specialist', 'IT Support'], true)) {
             $listForHelper[] = $helperRow;
         }
@@ -146,7 +152,7 @@ $conn->close();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
-    <title>Staff Attendance – Super Admin</title>
+    <title>Staff Attendance – <?php echo htmlspecialchars($page_role_label); ?></title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }

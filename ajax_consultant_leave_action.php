@@ -3,7 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/session_init.php';
 header('Content-Type: application/json; charset=utf-8');
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Super Admin') {
+if (!isset($_SESSION['is_logged_in']) || !in_array(($_SESSION['role'] ?? ''), ['Super Admin', 'Director'], true)) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;
 }
@@ -72,7 +72,7 @@ if ($q) {
 if ($to_email !== '' && filter_var($to_email, FILTER_VALIDATE_EMAIL)) {
     require_once __DIR__ . '/includes/send_ilitmysport_mail.php';
     $subj = 'Leave application ' . $status . ' — CSS';
-    $body = '<p>Hi ' . htmlspecialchars($uname !== '' ? $uname : 'there') . ',</p><p>Your leave application has been <strong>' . htmlspecialchars($status) . '</strong> by Super Admin.</p><p>— Sports Science Engine</p>';
+    $body = '<p>Hi ' . htmlspecialchars($uname !== '' ? $uname : 'there') . ',</p><p>Your leave application has been <strong>' . htmlspecialchars($status) . '</strong> by Super Admin/Director.</p><p>— Sports Science Engine</p>';
     @send_ilitmysport_mail($to_email, $subj, $body, 'info', []);
 }
 

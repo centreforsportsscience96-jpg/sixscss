@@ -11,8 +11,8 @@ if (!isset($_SESSION['is_logged_in']) || !$_SESSION['is_logged_in']) {
     echo json_encode(['ok' => false, 'error' => 'Unauthorized']);
     exit;
 }
-if ($role !== 'IT Support' && $role !== 'Super Admin') {
-    echo json_encode(['ok' => false, 'error' => 'Access denied. Only IT Support or Super Admin can send external email.']);
+if ($role !== 'IT Support' && $role !== 'Super Admin' && $role !== 'Director') {
+    echo json_encode(['ok' => false, 'error' => 'Access denied. Only IT Support, Super Admin, or Director can send external email.']);
     exit;
 }
 

@@ -15,7 +15,7 @@ $current_user_id = (int)($_SESSION['user_id'] ?? 0);
 
 $conn_leave_ui = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if (!$conn_leave_ui->connect_error) {
-    $saq = $conn_leave_ui->query("SELECT id, COALESCE(NULLIF(TRIM(full_name), ''), username) AS display_name FROM users WHERE role = 'Super Admin' ORDER BY display_name ASC");
+        $saq = $conn_leave_ui->query("SELECT id, COALESCE(NULLIF(TRIM(full_name), ''), username) AS display_name FROM users WHERE role IN ('Super Admin','Director') ORDER BY display_name ASC");
     while ($saq && ($r = $saq->fetch_assoc())) {
         $super_admin_options[] = ['id' => (int)$r['id'], 'name' => (string)$r['display_name']];
     }

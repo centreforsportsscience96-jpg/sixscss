@@ -190,6 +190,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($ins) $ins->close();
         }
         $success_msg = "Permissions saved for user ID $uid.";
+    } elseif (isset($_POST['promote_user_id'])) {
+        $uid = (int) ($_POST['promote_user_id'] ?? 0);
+        if ($uid > 0) {
+            $stmt = $conn->prepare("UPDATE users SET role = 'Director' WHERE id = ? AND role = 'Super Admin'");
+            if ($stmt) {
+                $stmt->bind_param("i", $uid);
+                $stmt->execute();
+                $affected = $stmt->affected_rows;
+                $stmt->close();
+                if ($affected > 0) {
+                    $success_msg = "User promoted to Director.";
+                } else {
+                    $error_msg = "Promotion failed (user may not be Super Admin or already promoted).";
+                }
+            } else {
+                $error_msg = "Could not promote user.";
+            }
+        }
     } elseif (isset($_POST['save_package'])) {
         $pkg_id = (int)($_POST['package_id'] ?? 0);
         $pname = trim($_POST['pkg_name'] ?? '');
@@ -518,6 +536,12 @@ $it_on_dashboard = true;
                                         <td class="p-3 text-slate-600"><?php echo htmlspecialchars($u['role']); ?></td>
                                         <td class="p-3 text-right space-x-2">
                                             <button type="button" onclick="openResetPwd(<?php echo (int)$u['id']; ?>, '<?php echo htmlspecialchars(addslashes($u['username'])); ?>')" class="text-xs px-2 py-1 rounded bg-[#005af5]/80 hover:bg-blue-700 text-white">Reset password</button>
+                                            <?php if (isset($u['role']) && (string)$u['role'] === 'Super Admin'): ?>
+                                                <form method="post" class="inline" onsubmit="return confirm('Promote this user to Director? They will no longer be able to login as Super Admin.');">
+                                                    <input type="hidden" name="promote_user_id" value="<?php echo (int)$u['id']; ?>">
+                                                    <button type="submit" class="text-xs px-2 py-1 rounded bg-amber-500/90 hover:bg-amber-400 text-[#0a192f] font-bold">Promote</button>
+                                                </form>
+                                            <?php endif; ?>
                                             <form method="post" class="inline" onsubmit="return confirm('Suspend or activate this user?');">
                                                 <input type="hidden" name="suspend_user_id" value="<?php echo (int)$u['id']; ?>">
                                                 <input type="hidden" name="suspend_value" value="<?php echo !empty($u['suspended']) ? '0' : '1'; ?>">

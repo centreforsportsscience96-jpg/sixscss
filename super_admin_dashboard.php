@@ -1,10 +1,12 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Super Admin') {
+if (!isset($_SESSION['is_logged_in']) || !in_array(($_SESSION['role'] ?? ''), ['Super Admin', 'Director'], true)) {
     header("Location: login.html");
     exit;
 }
+
+$page_role_label = ($_SESSION['role'] ?? '') === 'Director' ? 'Director' : 'Super Admin';
 
 $servername = "localhost";
 $username = "ilitmysport_admin";
@@ -87,7 +89,7 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="CSS Platform">
-    <title>Super Admin Dashboard - I Lit My Sport</title>
+    <title><?php echo htmlspecialchars($page_role_label); ?> Dashboard - I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }

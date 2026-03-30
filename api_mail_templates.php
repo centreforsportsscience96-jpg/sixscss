@@ -11,7 +11,7 @@ if (!isset($_SESSION['is_logged_in']) || !$_SESSION['is_logged_in']) {
     echo json_encode(['ok' => false, 'error' => 'Unauthorized']);
     exit;
 }
-if ($role !== 'IT Support' && $role !== 'Super Admin') {
+if ($role !== 'IT Support' && $role !== 'Super Admin' && $role !== 'Director') {
     echo json_encode(['ok' => false, 'error' => 'Access denied.']);
     exit;
 }

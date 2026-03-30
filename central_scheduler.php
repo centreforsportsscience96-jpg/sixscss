@@ -6,7 +6,7 @@ if (!isset($_SESSION['is_logged_in'])) {
 }
 $active_role = $_SESSION['role'] ?? '';
 $is_centre_head_mgmt = function_exists('rbac_has_centre_head_dashboard') && rbac_has_centre_head_dashboard();
-$allowed_roles = ['Super Admin', 'Admin', 'Frontdesk', 'IT Support', 'Specialist', 'Department Head'];
+$allowed_roles = ['Super Admin', 'Director', 'Admin', 'Frontdesk', 'IT Support', 'Specialist', 'Department Head'];
 if (!in_array($active_role, $allowed_roles, true) && !$is_centre_head_mgmt) {
     header("Location: login.html");
     exit;
@@ -22,7 +22,7 @@ if (!$conn->connect_error) {
     $conn->query("CREATE TABLE IF NOT EXISTS service_types (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(80) NOT NULL, display_label VARCHAR(120) NOT NULL, duration_mins INT NOT NULL DEFAULT 30, department_id INT NULL)");
     $conn->query("INSERT IGNORE INTO resources (name, display_label) VALUES ('motion_capture_lab', 'Motion Capture Lab'), ('biomechanics_lab', 'Biomechanics Lab'), ('physio_room_1', 'Physio Room 1'), ('snc_floor', 'S&C Floor'), ('psych_room', 'Psychology Room')");
     $conn->query("INSERT IGNORE INTO service_types (name, display_label, duration_mins) VALUES ('physiotherapy', 'Physiotherapy', 30), ('physio_vip', 'Physiotherapy (VIP)', 90), ('biomechanics_assessment', 'Biomechanics Assessment', 60), ('snc_session', 'S&C Session', 60), ('psychology_session', 'Psychology Session', 45), ('counselling', 'Counselling', 30)");
-    $can_cancel_appointment = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true);
+    $can_cancel_appointment = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontdesk', 'IT Support'], true);
     if (!$can_cancel_appointment && in_array($active_role, ['Specialist', 'Department Head'], true)) {
         $hod_cr = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'");
         $hod = ($hod_cr && $hod_cr->num_rows > 0);
@@ -41,7 +41,7 @@ if (!$conn->connect_error) {
             }
         }
     }
-    $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true);
+    $can_unlock_booking_deadline = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontdesk', 'IT Support'], true);
     if (!$can_unlock_booking_deadline && in_array($active_role, ['Specialist', 'Department Head'], true)) {
         $hod_unlock_cr = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'");
         $hod_unlock = ($hod_unlock_cr && $hod_unlock_cr->num_rows > 0);
@@ -77,7 +77,7 @@ $nav_active = 'calendar';
 $it_nav_active = 'calendar';
 /** Show Cancel on allotted sessions in EMR modal (specialist = own only; admin/HOD = any; enforced in cancel_session_allocation.php). */
 $can_cancel_allocation = !empty($can_cancel_appointment) || $is_specialist;
-$can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true) || ($active_role === 'Department Head' && !empty($_SESSION['is_hod'])) || $is_centre_head_mgmt;
+$can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontdesk', 'IT Support'], true) || ($active_role === 'Department Head' && !empty($_SESSION['is_hod'])) || $is_centre_head_mgmt;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -130,7 +130,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Sup
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
     <?php
     if (!$scheduler_embed) {
-        if ($active_role === 'Super Admin') {
+        if (in_array($active_role, ['Super Admin', 'Director'], true)) {
             include __DIR__ . '/includes/super_admin_sidebar.php';
         } elseif (in_array($active_role, ['Admin', 'Frontdesk'], true)) {
             include __DIR__ . '/includes/admin_sidebar.php';
@@ -148,7 +148,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Sup
 
     <!-- Main Content -->
     <main class="flex-1 flex flex-col h-full relative min-w-0">
-        <?php if (($active_role === 'IT Support' || $active_role === 'Super Admin') && empty($scheduler_embed)) {
+        <?php if (($active_role === 'IT Support' || in_array($active_role, ['Super Admin', 'Director'], true)) && empty($scheduler_embed)) {
             $it_header_title = 'Scheduler';
             $it_header_subtitle = 'Central Clinic Management';
             $it_header_extra = '<button type="button" id="btnNewBooking" class="shrink-0 bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-sm font-semibold shadow-sm transition-all flex items-center gap-1.5"><i class="ph ph-plus font-bold"></i>New Booking</button>';

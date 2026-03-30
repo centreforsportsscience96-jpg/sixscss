@@ -64,9 +64,9 @@ if (!$conn->connect_error && $user_id > 0) {
 if ($conn->connect_error) {
     $conn = null;
 } else {
-    if ($role === 'Super Admin') {
+    if (in_array($role, ['Super Admin', 'Director'], true)) {
         $dashboard_url = 'super_admin_dashboard.php';
-        $display_name = 'Super Admin';
+        $display_name = $role === 'Director' ? 'Director' : 'Super Admin';
         if ($user_id > 0) {
             $stmt = $conn->prepare("SELECT id, username, role, created_at FROM users WHERE id = ? AND role = ?");
             if ($stmt) {
@@ -221,7 +221,7 @@ if (!empty($profile['date_of_joining'])) {
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
-<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased <?php echo ($role === 'Admin' || rbac_user_is_specialist_equivalent($role) || $role === 'Super Admin') ? 'flex h-screen overflow-hidden' : 'min-h-screen flex flex-col'; ?> relative">
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased <?php echo ($role === 'Admin' || rbac_user_is_specialist_equivalent($role) || in_array($role, ['Super Admin', 'Director'], true)) ? 'flex h-screen overflow-hidden' : 'min-h-screen flex flex-col'; ?> relative">
 
     <!-- Decorative background blobs -->
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
@@ -231,7 +231,7 @@ if (!empty($profile['date_of_joining'])) {
     <?php $nav_active = 'profile'; include __DIR__ . '/includes/admin_sidebar.php'; ?>
     <?php else: ?>
     <!-- Super Admin Sidebar -->
-    <?php if ($role === 'Super Admin'): ?>
+    <?php if (in_array($role, ['Super Admin', 'Director'], true)): ?>
     <?php
     $nav_active = 'profile';
     require __DIR__ . '/includes/super_admin_sidebar.php';

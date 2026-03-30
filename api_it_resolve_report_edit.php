@@ -5,7 +5,7 @@ require_once __DIR__ . '/includes/report_edit_access.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-$allowed = ($_SESSION['role'] ?? '') === 'IT Support' || ($_SESSION['role'] ?? '') === 'Super Admin';
+$allowed = ($_SESSION['role'] ?? '') === 'IT Support' || in_array(($_SESSION['role'] ?? ''), ['Super Admin', 'Director'], true);
 if (!isset($_SESSION['is_logged_in']) || !$allowed) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;

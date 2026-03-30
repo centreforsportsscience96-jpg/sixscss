@@ -2,7 +2,7 @@
 require_once __DIR__ . '/includes/session_init.php';
 
 $role = $_SESSION['role'] ?? '';
-$allowed = (rbac_user_is_specialist_equivalent($role) || $role === 'Super Admin');
+$allowed = (rbac_user_is_specialist_equivalent($role) || in_array($role, ['Super Admin', 'Director'], true));
 if (!isset($_SESSION['is_logged_in']) || !$allowed) {
     header("Location: login.html");
     exit;
@@ -44,7 +44,7 @@ if ($id > 0) {
         $conn->close();
     }
 }
-$active_role = $role === 'Super Admin' ? 'Super Admin' : (rbac_user_is_specialist_equivalent($role) ? 'Specialist' : $role);
+$active_role = in_array($role, ['Super Admin', 'Director'], true) ? 'Super Admin' : (rbac_user_is_specialist_equivalent($role) ? 'Specialist' : $role);
 $nav_active = ($role === 'Specialist') ? 'interns' : '';
 ?>
 <!DOCTYPE html>
@@ -55,7 +55,7 @@ $nav_active = ($role === 'Specialist') ? 'interns' : '';
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="CSS Platform">
-    <title>Intern Details<?php echo $role === 'Super Admin' ? ' | Super Admin' : ' | Specialist'; ?></title>
+    <title>Intern Details<?php echo in_array($role, ['Super Admin', 'Director'], true) ? ' | Super Admin' : ' | Specialist'; ?></title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
@@ -66,7 +66,7 @@ $nav_active = ($role === 'Specialist') ? 'interns' : '';
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-    <?php if ($role === 'Super Admin') { $nav_active = 'interns'; include __DIR__ . '/includes/super_admin_sidebar.php'; } else { $nav_active = 'interns'; $can_mentor = true; include __DIR__ . '/includes/specialist_sidebar.php'; } ?>
+    <?php if (in_array($role, ['Super Admin', 'Director'], true)) { $nav_active = 'interns'; include __DIR__ . '/includes/super_admin_sidebar.php'; } else { $nav_active = 'interns'; $can_mentor = true; include __DIR__ . '/includes/specialist_sidebar.php'; } ?>
     <main class="flex-1 flex flex-col overflow-hidden">
 <header class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border-b border-white/50 p-6 flex flex-wrap justify-between items-center gap-4">
             <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
@@ -87,7 +87,7 @@ $nav_active = ($role === 'Specialist') ? 'interns' : '';
                         <button type="button" id="btnActivate" class="bg-green-600 hover:bg-green-500 text-white px-5 py-2 rounded-lg font-medium transition border border-green-500/50">Activate</button>
                     <?php endif; ?>
                 <?php endif; ?>
-                <a href="<?php echo $role === 'Super Admin' ? 'super_admin_interns.php' : 'specialist_interns.php'; ?>" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition">← Back to Interns</a>
+                <a href="<?php echo in_array($role, ['Super Admin', 'Director'], true) ? 'super_admin_interns.php' : 'specialist_interns.php'; ?>" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition">← Back to Interns</a>
             </div>
         </div>
 </header>
@@ -96,7 +96,7 @@ $nav_active = ($role === 'Specialist') ? 'interns' : '';
             <?php if (!$intern): ?>
                 <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-10 text-center">
                     <p class="text-slate-500">Intern not found or you do not have access to this record.</p>
-                    <a href="<?php echo $role === 'Super Admin' ? 'super_admin_interns.php' : 'specialist_interns.php'; ?>" class="inline-block mt-4 text-green-400 hover:text-green-300">← Back to Interns</a>
+                    <a href="<?php echo in_array($role, ['Super Admin', 'Director'], true) ? 'super_admin_interns.php' : 'specialist_interns.php'; ?>" class="inline-block mt-4 text-green-400 hover:text-green-300">← Back to Interns</a>
                 </div>
             <?php else:
                 $d = $intern;
