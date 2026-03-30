@@ -43,15 +43,12 @@ $nav_active = 'leave_requests';
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden">
     <?php include __DIR__ . '/includes/super_admin_sidebar.php'; ?>
     <main class="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <header class="border-b border-white/50 bg-white/80 backdrop-blur-xl px-4 md:px-8 py-4 flex items-center gap-3 flex-shrink-0">
-            <button type="button" id="mobile-menu-btn" class="md:hidden text-slate-500 hover:text-[#005af5] p-1" aria-label="Open menu">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
-            </button>
-            <div>
-                <h1 class="text-xl md:text-2xl font-bold tracking-tight">Leave requests</h1>
-                <p class="text-slate-500 text-sm">Approve or reject applications from all roles. Approved leave blocks session allocation for that staff member on the scheduler.</p>
-            </div>
-        </header>
+        <?php
+        $it_header_title = 'Leave Requests';
+        $it_header_subtitle = 'Approve or reject applications to automatically update scheduler allocation.';
+        $it_header_extra = '<a href="super_admin_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-4 py-2 flex items-center gap-2 rounded-lg font-bold text-xs shadow-sm transition-all focus:ring-2 focus:ring-[#005af5]/20">&larr; Dashboard</a>';
+        require __DIR__ . '/includes/it_header.php';
+        ?>
         <div class="flex-1 overflow-y-auto p-4 md:p-8">
             <div class="bg-white/90 border border-slate-200 rounded-2xl shadow-sm overflow-hidden max-w-7xl mx-auto">
                 <div class="overflow-x-auto">

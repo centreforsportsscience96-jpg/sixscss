@@ -80,6 +80,36 @@ $batch_res = $conn->query("SELECT batch_number, COUNT(*) AS c FROM registrations
 if ($batch_res) while ($r = $batch_res->fetch_assoc()) $batch_counts[(int)$r['batch_number']] = (int)$r['c'];
 $current_batch = $batch_counts ? max(array_keys($batch_counts)) : 0;
 $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category = 'intern'")->fetch_row()[0] ?? 0;
+
+// Analytics & KPI Queries
+$staff_count_res = $conn->query("SELECT COUNT(*) FROM users WHERE role != 'Interns'");
+$staff_count = $staff_count_res ? ($staff_count_res->fetch_row()[0] ?? 0) : 0;
+
+$pending_leaves_res = $conn->query("SELECT COUNT(*) FROM consultant_leave_applications WHERE status = 'pending'");
+$pending_leaves = $pending_leaves_res ? ($pending_leaves_res->fetch_row()[0] ?? 0) : 0;
+
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(TRIM(COALESCE(amount_paid,'')),'') AS DECIMAL(10,2))), 0) AS total FROM registrations");
+$total_revenue = (float)(($r && $row = $r->fetch_assoc()) ? $row['total'] : 0);
+
+$appointments_today_res = $conn->query("SELECT COUNT(*) FROM appointments WHERE DATE(start_time) = CURDATE()");
+$appointments_today = $appointments_today_res ? ($appointments_today_res->fetch_row()[0] ?? 0) : 0;
+
+// 7-day registration chart
+$reg_chart_data = [];
+$reg_chart_labels = [];
+for($i=6; $i>=0; $i--) {
+    $date = date('Y-m-d', strtotime("-$i days"));
+    $reg_chart_labels[] = date('D', strtotime($date));
+    $reg_chart_data[$date] = 0;
+}
+$ch_res = $conn->query("SELECT DATE(reg_date) as d, COUNT(*) as c FROM registrations WHERE reg_date >= DATE_SUB(CURDATE(), INTERVAL 6 DAY) GROUP BY DATE(reg_date)");
+if ($ch_res) {
+    while($row = $ch_res->fetch_assoc()) {
+        if (isset($reg_chart_data[$row['d']])) $reg_chart_data[$row['d']] = (int)$row['c'];
+    }
+}
+$reg_chart_values = array_values($reg_chart_data);
+$max_reg = max($reg_chart_values) > 0 ? max($reg_chart_values) : 10;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -113,22 +143,12 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
     <?php $nav_active = 'dashboard'; include __DIR__ . '/includes/super_admin_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
-            <div class="flex items-center">
-                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                    </svg>
-                </button>
-                <div>
-                    <h1 class="text-2xl font-black text-[#0a192f]">Security Control</h1>
-                    <p class="text-slate-500 text-sm mt-1">Identity Management & Access Distribution Hub.</p>
-                </div>
-            </div>
-            <div class="flex items-center gap-3">
-                <span class="px-3 py-1 bg-blue-50 text-blue-600 rounded-xl text-[10px] font-black uppercase tracking-widest border border-blue-100 italic">SYSTEM_STABLE</span>
-            </div>
-        </header>
+        <?php
+        $it_header_title = 'Director Dashboard';
+        $it_header_subtitle = 'System Overview, Security Control & Analytics';
+        $it_header_extra = '<span class="px-3 py-1.5 bg-blue-50 text-blue-600 rounded-lg text-[10px] font-black uppercase tracking-widest border border-blue-100 italic flex-shrink-0">SYSTEM_STABLE</span>';
+        require __DIR__ . '/includes/it_header.php';
+        ?>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
             <?php if ($success_msg): ?>
@@ -137,6 +157,73 @@ $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE categ
             <?php if ($error_msg): ?>
                 <div class="mb-6 p-4 bg-red-100 border border-red-200 text-red-700 rounded-2xl text-xs font-bold animate-in"><?php echo htmlspecialchars($error_msg); ?></div>
             <?php endif; ?>
+
+            <!-- Global KPI Cards -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 mb-8">
+                <a href="super_admin_revenue.php" class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl p-6 shadow-xl shadow-slate-200/50 hover:border-blue-200 transition-all group flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl group-hover:scale-110 transition-transform">💰</div>
+                        <i class="ph ph-arrow-up-right text-slate-300 group-hover:text-blue-500 transition-colors"></i>
+                    </div>
+                    <p class="text-[10px] text-slate-400 font-black uppercase tracking-widest">Revenue</p>
+                    <p class="text-2xl font-black text-[#0a192f] mt-1">₹<?php echo number_format($total_revenue); ?></p>
+                </a>
+                
+                <a href="super_admin_staff_attendance.php" class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl p-6 shadow-xl shadow-slate-200/50 hover:border-blue-200 transition-all group flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-xl group-hover:scale-110 transition-transform">👥</div>
+                        <i class="ph ph-arrow-up-right text-slate-300 group-hover:text-blue-500 transition-colors"></i>
+                    </div>
+                    <p class="text-[10px] text-slate-400 font-black uppercase tracking-widest">Total Staff</p>
+                    <p class="text-2xl font-black text-[#0a192f] mt-1"><?php echo $staff_count; ?></p>
+                </a>
+
+                <a href="super_admin_leave_requests.php" class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl p-6 shadow-xl shadow-slate-200/50 hover:border-blue-200 transition-all group flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl group-hover:scale-110 transition-transform">📋</div>
+                        <i class="ph ph-arrow-up-right text-slate-300 group-hover:text-blue-500 transition-colors"></i>
+                    </div>
+                    <p class="text-[10px] text-slate-400 font-black uppercase tracking-widest">Pending Leaves</p>
+                    <p class="text-2xl font-black text-[#0a192f] mt-1"><?php echo $pending_leaves; ?></p>
+                </a>
+
+                <a href="central_scheduler.php" class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl p-6 shadow-xl shadow-slate-200/50 hover:border-blue-200 transition-all group flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-xl group-hover:scale-110 transition-transform">📅</div>
+                        <i class="ph ph-arrow-up-right text-slate-300 group-hover:text-blue-500 transition-colors"></i>
+                    </div>
+                    <p class="text-[10px] text-slate-400 font-black uppercase tracking-widest">Today's Visits</p>
+                    <p class="text-2xl font-black text-[#0a192f] mt-1"><?php echo $appointments_today; ?></p>
+                </a>
+            </div>
+
+            <!-- Analytics Chart Area -->
+            <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl p-6 md:p-8 shadow-xl shadow-slate-200/50 mb-8 animate-in">
+                <div class="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
+                    <div>
+                        <h2 class="text-lg font-black text-[#0a192f]">Registration Trending</h2>
+                        <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">7-Day Analysis Cohort</p>
+                    </div>
+                    <a href="super_admin_interns.php" class="px-4 py-2 bg-blue-50 text-blue-600 rounded-xl text-xs font-bold hover:bg-blue-100 transition shadow-sm self-start">View Interns Directory</a>
+                </div>
+                
+                <div class="flex items-end justify-between h-48 gap-2 md:gap-4 px-2">
+                    <?php foreach($reg_chart_values as $idx => $val): ?>
+                        <?php 
+                        $pct = ($max_reg > 0) ? ($val / $max_reg) * 100 : 0; 
+                        $height = max(10, $pct); 
+                        $lbl = $reg_chart_labels[$idx] ?? '';
+                        ?>
+                        <div class="flex flex-col items-center flex-1 group">
+                            <div class="w-full max-w-[40px] bg-blue-50 border border-blue-100 rounded-t-lg relative flex items-end justify-center group-hover:bg-blue-100 transition-all" style="height: 100%;">
+                                <div class="w-full bg-[#005af5] rounded-t-lg absolute bottom-0 shadow-[0_-5px_15px_-5px_rgba(0,90,245,0.4)] transition-all group-hover:bg-blue-600" style="height: <?php echo $height; ?>%;"></div>
+                                <span class="absolute -top-6 text-xs font-bold text-slate-500 opacity-0 group-hover:opacity-100 transition-opacity"><?php echo $val; ?></span>
+                            </div>
+                            <span class="text-[10px] font-bold text-slate-400 uppercase mt-3"><?php echo htmlspecialchars($lbl); ?></span>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6 items-start">
                 <div>

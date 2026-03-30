@@ -167,46 +167,40 @@ $conn->close();
     <?php $nav_active = 'staff_attendance'; include __DIR__ . '/includes/super_admin_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-transparent z-10 relative p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div class="flex items-center">
-                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                    </svg>
+        <?php
+        $it_header_title = 'Staff Attendance Hub';
+        $it_header_subtitle = 'Cross-departmental presence monitoring for all staff roles.';
+        
+        ob_start();
+        ?>
+            <form method="GET" class="flex items-center gap-2 bg-white/80 backdrop-blur-xl border border-slate-200 p-1.5 rounded-lg shadow-sm">
+                <input
+                    type="date"
+                    name="date"
+                    value="<?php echo htmlspecialchars($date_filter); ?>"
+                    onchange="this.form.submit()"
+                    class="bg-transparent border-none text-xs font-bold text-[#0a192f] focus:ring-0 cursor-pointer outline-none max-w-[120px]"
+                />
+            </form>
+            <div class="relative">
+                <button type="button" id="superExportExcelBtn" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-sm transition-all flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a2 2 0 002 2h12a2 2 0 002-2v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                    Export
                 </button>
-                <div>
-                    <h1 class="text-2xl font-black text-[#0a192f]">Staff Attendance Hub</h1>
-                    <p class="text-slate-500 text-sm mt-1">Cross-departmental presence monitoring for all staff roles.</p>
-                </div>
-            </div>
-            
-            <div class="flex flex-wrap items-center gap-3">
-                <form method="GET" class="flex items-center gap-2 bg-white/80 backdrop-blur-xl border border-white/50 p-2 rounded-2xl shadow-sm">
-                    <input
-                        type="date"
-                        name="date"
-                        value="<?php echo htmlspecialchars($date_filter); ?>"
-                        onchange="this.form.submit()"
-                        class="bg-transparent border-none text-xs font-black text-[#0a192f] focus:ring-0 cursor-pointer"
-                    />
-                </form>
-                <div class="relative">
-                    <button type="button" id="superExportExcelBtn" class="px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-blue-200 transition-all active:scale-95 flex items-center gap-2">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a2 2 0 002 2h12a2 2 0 002-2v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-                        Export Excel
+                <div id="superExportMenu" class="hidden absolute z-50 right-0 mt-2 w-48 rounded-lg border border-slate-200 bg-white shadow-xl overflow-hidden text-left">
+                    <button type="button" id="superExportTodayBtn" class="w-full text-left px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50">
+                        Today's report
                     </button>
-                    <div id="superExportMenu" class="hidden absolute z-50 right-0 mt-2 w-64 rounded-2xl border border-slate-200 bg-white shadow-xl overflow-hidden">
-                        <button type="button" id="superExportTodayBtn" class="w-full text-left px-4 py-3 text-[11px] font-black text-slate-900 hover:bg-slate-50">
-                            Export today's report
-                        </button>
-                        <button type="button" id="superExportRangeBtn" class="w-full text-left px-4 py-3 text-[11px] font-black text-slate-900 hover:bg-slate-50 border-t border-slate-100">
-                            Custom date range
-                        </button>
-                    </div>
+                    <button type="button" id="superExportRangeBtn" class="w-full text-left px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-50 border-t border-slate-100">
+                        Custom date range
+                    </button>
                 </div>
-                <a href="super_admin_dashboard.php" class="px-5 py-3 bg-white/80 hover:bg-white text-slate-600 border border-slate-200 rounded-2xl font-bold text-[10px] uppercase tracking-widest shadow-sm transition-all">&larr; Dashboard</a>
             </div>
-        </header>
+            <a href="super_admin_dashboard.php" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 rounded-lg font-bold text-xs shadow-sm transition-all">&larr; Dashboard</a>
+        <?php
+        $it_header_extra = ob_get_clean();
+        require __DIR__ . '/includes/it_header.php';
+        ?>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
             <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
