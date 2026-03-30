@@ -1484,7 +1484,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
         function closeQuickRescheduleModal() {
             var modal = document.getElementById('quickRescheduleModal');
-            if (modal) modal.classList.add('hidden');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.style.display = 'none';
+            }
         }
 
         function openQuickRescheduleModal(regId, staffId, defaultDate, defaultTime, athleteName, reasonLabel) {
@@ -1519,7 +1522,9 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             confirmBtn.disabled = true;
             slotsEl.innerHTML = '<p class="text-xs text-slate-500">Loading slots…</p>';
 
+            // Force-show in case CSS class toggling is disrupted for any reason.
             modal.classList.remove('hidden');
+            modal.style.display = 'block';
             loadQuickRescheduleSlots();
         }
 
