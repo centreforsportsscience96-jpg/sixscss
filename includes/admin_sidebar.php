@@ -51,8 +51,10 @@ if (!isset($admin_has_internship_coordinator)) {
         <a href="internship_coordinator.php" class="block px-4 py-3 <?php echo $nav_active === 'coordinator' ? 'bg-amber-100 text-amber-600 font-bold' : 'text-amber-500 hover:bg-amber-50'; ?> rounded-lg border border-amber-500/20 transition text-sm">🎓 Internship Coordinator</a>
         <?php endif; ?>
 
-        <a href="admin_dashboard.php" class="block px-4 py-3 <?php echo $nav_active === 'dashboard' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
-            🏠 Dashboard Hub
+        <a href="admin_dashboard.php" class="flex items-center justify-between px-4 py-3 <?php echo $nav_active === 'dashboard' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
+            <span>🏠 Dashboard Hub</span>
+            <?php $sidebar_urgent = (int)($registrations_urgent_count ?? 0); ?>
+            <span id="registrationsUrgentBadge" class="<?php echo $sidebar_urgent > 0 ? 'inline-flex' : 'hidden'; ?> items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold"><?php echo $sidebar_urgent; ?></span>
         </a>
         <a href="admin_staff_attendance_hub.php" class="block px-4 py-3 <?php echo $nav_active === 'staff_attendance' ? 'bg-blue-100 text-[#005af5] font-bold' : 'text-slate-500 hover:text-[#005af5] hover:bg-white'; ?> rounded-lg transition text-sm">
             📋 Staff Presence Hub

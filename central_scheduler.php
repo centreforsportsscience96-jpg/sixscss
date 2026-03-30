@@ -274,12 +274,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
             </div>
             <div id="calendar" class="h-[calc(100%-2.5rem)] min-h-[500px] bg-white rounded-xl border border-slate-200 shadow-sm"></div>
 
-            <!-- Floating action buttons (bottom-right) -->
-            <div class="fixed bottom-8 right-8 z-10 flex flex-col gap-3">
-                <button type="button" class="fab-btn text-xl" title="More options" aria-label="More options"><i class="ph ph-dots-three"></i></button>
-                <button type="button" class="fab-btn text-xl" title="Quick action" aria-label="Quick action"><i class="ph ph-sparkle"></i></button>
-                <button type="button" class="fab-btn text-xl" title="Shortcuts" aria-label="Shortcuts"><i class="ph ph-key"></i></button>
-            </div>
+            <!-- Floating action buttons (bottom-right) removed for cleaner UI -->
         </div>
     </main>
 
@@ -1853,7 +1848,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
             calendar = new FullCalendar.Calendar(calendarEl, {
                 initialView: 'timeGridWeek',
                 timeZone: 'local',
-                headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,timeGridDay' },
+                headerToolbar: { left: 'prev,next today', center: 'title', right: '' },
                 slotMinTime: '09:00:00',
                 slotMaxTime: '21:00:00',
                 allDaySlot: true,
