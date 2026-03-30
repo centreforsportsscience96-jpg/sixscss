@@ -73,22 +73,12 @@ $conn->close();
     <?php $it_nav_active = 'attendance'; include __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-transparent z-10 relative p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div class="flex items-center">
-                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                    </svg>
-                </button>
-                <div>
-                    <h1 class="text-2xl font-black text-[#0a192f]">Internship Registry</h1>
-                    <p class="text-slate-500 text-sm mt-1">Managed tracking for academic and clinical intern cohorts.</p>
-                </div>
-            </div>
-            <a href="it_dashboard.php" class="px-5 py-2.5 bg-white/80 hover:bg-white text-slate-600 border border-slate-200 rounded-xl font-bold text-xs shadow-sm transition-all flex items-center gap-2">
-                &larr; Dashboard
-            </a>
-        </header>
+        <?php
+        $it_header_title = 'Internship Registry';
+        $it_header_subtitle = 'Managed tracking for academic and clinical intern cohorts.';
+        $it_header_extra = '<a href="it_dashboard.php" class="px-5 py-2.5 bg-white/80 hover:bg-white text-slate-600 border border-slate-200 rounded-xl font-bold text-xs shadow-sm transition-all flex items-center gap-2">&larr; Dashboard</a>';
+        require __DIR__ . '/includes/it_header.php';
+        ?>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">

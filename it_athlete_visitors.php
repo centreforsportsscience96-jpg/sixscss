@@ -277,22 +277,12 @@ $list_coach = $conn->query($query_coach);
     <?php $it_nav_active = 'athlete_visitors'; include __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-transparent z-10 relative p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div class="flex items-center">
-                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                    </svg>
-                </button>
-                <div>
-                    <h1 class="text-2xl font-black text-[#0a192f]">Onboard Hub</h1>
-                    <p class="text-slate-500 text-sm mt-1">Lifecycle distribution, credentials and registry access.</p>
-                </div>
-            </div>
-            <div class="relative">
-                <input type="text" id="saSearch" placeholder="Filter identities..." class="w-full md:w-64 bg-white/80 border border-slate-200 rounded-xl py-2.5 px-5 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-200 transition-all shadow-sm">
-            </div>
-        </header>
+        <?php
+        $it_header_title = 'Onboard Hub';
+        $it_header_subtitle = 'Lifecycle distribution, credentials and registry access.';
+        $it_header_extra = '<div class="relative"><input type="text" id="saSearch" placeholder="Filter identities..." class="w-full md:w-64 bg-white/80 border border-slate-200 rounded-xl py-2.5 px-5 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-200 transition-all shadow-sm"></div>';
+        require __DIR__ . '/includes/it_header.php';
+        ?>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
             <?php if ($get_onboard === 'success'): ?>

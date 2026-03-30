@@ -476,16 +476,15 @@ $conn->close();
     <?php $it_nav_active = 'it_billing'; include __DIR__ . '/includes/it_sidebar.php'; ?>
     <main class="flex-1 overflow-y-auto p-6 md:p-10">
         <div class="max-w-7xl mx-auto">
-        <div class="flex items-center justify-between mb-8">
-            <div>
-                <h1 class="text-2xl font-black tracking-tight">IT Billing & Management</h1>
-                <div class="mt-4 flex bg-white/50 backdrop-blur rounded-xl p-1 w-fit border border-slate-200">
-                    <a href="?tab=control" class="px-5 py-2 rounded-lg text-sm font-bold transition <?php echo $current_tab === 'control' ? 'bg-[#005af5] text-white shadow-md' : 'text-slate-500 hover:text-[#005af5]'; ?>">Billing Control</a>
-                    <a href="?tab=management" class="px-5 py-2 rounded-lg text-sm font-bold transition <?php echo $current_tab === 'management' ? 'bg-[#005af5] text-white shadow-md' : 'text-slate-500 hover:text-[#005af5]'; ?>">Billing Management</a>
-                </div>
-            </div>
-            <a href="it_dashboard.php" class="px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium hover:bg-slate-50 transition shadow-sm">← Back to IT Dashboard</a>
-        </div>
+        <?php
+        $it_header_title = 'IT Billing & Management';
+        $it_header_subtitle = 'Control billing configurations, invoices, and payment tracking.';
+        $it_header_extra = '<div class="flex bg-white/50 backdrop-blur rounded-xl p-1 w-fit border border-slate-200">
+            <a href="?tab=control" class="px-4 py-1.5 rounded-lg text-xs font-bold transition ' . ($current_tab === 'control' ? 'bg-[#005af5] text-white shadow-md' : 'text-slate-500 hover:text-[#005af5]') . '">Control</a>
+            <a href="?tab=management" class="px-4 py-1.5 rounded-lg text-xs font-bold transition ' . ($current_tab === 'management' ? 'bg-[#005af5] text-white shadow-md' : 'text-slate-500 hover:text-[#005af5]') . '">Management</a>
+        </div>';
+        require __DIR__ . '/includes/it_header.php';
+        ?>
 
         <?php if ($msg): ?><div class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
         <?php if ($err): ?><div class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700"><?php echo htmlspecialchars($err); ?></div><?php endif; ?>

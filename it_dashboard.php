@@ -403,45 +403,17 @@ $it_on_dashboard = true;
     ?>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-transparent z-10 relative p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div class="flex items-center">
-                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                    </svg>
-                </button>
-                <div>
-                    <h1 class="text-2xl font-black text-[#0a192f]">Systems Hub</h1>
-                    <p class="text-slate-500 text-sm mt-1">Lifecycle distribution, permissions, and infrastructure metrics.</p>
-                </div>
-            </div>
-            <div class="flex flex-wrap gap-2 items-center">
-                <button type="button" data-tab="packages" class="it-tab px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest transition-all <?php echo $tab_param === 'packages' ? 'bg-[#0a192f] text-white shadow-lg shadow-slate-200' : 'bg-white/80 text-slate-500 hover:bg-white border border-slate-100'; ?>">Master Data</button>
-                <button type="button" data-tab="logs" class="it-tab px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest transition-all <?php echo $tab_param === 'logs' ? 'bg-[#0a192f] text-white shadow-lg shadow-slate-200' : 'bg-white/80 text-slate-500 hover:bg-white border border-slate-100'; ?>">Diagnostic Logs</button>
-
-                <!-- Notification bell (IT Support / Super Admin) -->
-                <div class="relative ml-2">
-                    <button type="button" id="notificationBell" class="p-2 rounded-lg text-slate-500 hover:text-[#005af5] hover:bg-white transition relative" aria-label="Notifications">
-                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
-                            <path d="M13.73 21a2 2 0 01-3.46 0"/>
-                        </svg>
-                        <span id="notificationBadge" class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center text-[10px] font-bold text-white bg-red-500 rounded-full hidden">0</span>
-                    </button>
-
-                    <div id="notificationPanel" class="hidden absolute right-0 top-full mt-2 w-[360px] max-h-[420px] bg-white/95 backdrop-blur-2xl border border-slate-200 rounded-xl shadow-xl z-50 flex flex-col overflow-hidden">
-                        <div class="p-3 border-b border-slate-200 flex items-center justify-between">
-                            <p class="text-sm font-bold text-[#0a192f]">Notifications</p>
-                            <button type="button" id="notificationPanelClose" class="p-1 text-slate-500 hover:text-[#0a192f]">✕</button>
-                        </div>
-                        <div id="notificationList" class="flex-1 overflow-y-auto p-2 space-y-2 min-h-[120px]">
-                            <p id="notificationLoading" class="text-slate-500 text-sm py-4 text-center">Loading…</p>
-                            <p id="notificationEmpty" class="text-slate-500 text-sm py-4 text-center hidden">No notifications</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </header>
+        <?php
+        $it_header_title = 'Systems Hub';
+        $it_header_subtitle = 'Lifecycle distribution, permissions, and infrastructure metrics.';
+        $is_pkg_tab = $tab_param === 'packages' ? "bg-[#0a192f] text-white shadow-lg shadow-slate-200" : "bg-white/80 text-slate-500 hover:bg-white border border-slate-100";
+        $is_logs_tab = $tab_param === 'logs' ? "bg-[#0a192f] text-white shadow-lg shadow-slate-200" : "bg-white/80 text-slate-500 hover:bg-white border border-slate-100";
+        $it_header_extra = '
+            <button type="button" data-tab="packages" class="it-tab px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest transition-all ' . $is_pkg_tab  . '">Master Data</button>
+            <button type="button" data-tab="logs" class="it-tab px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest transition-all ' . $is_logs_tab . '">Diagnostic Logs</button>
+        ';
+        require __DIR__ . '/includes/it_header.php';
+        ?>
 
         <div class="flex-1 overflow-y-auto p-6">
             <?php if ($success_msg): ?>
@@ -856,130 +828,7 @@ $it_on_dashboard = true;
         };
     })();
 
-    // Notifications UI (same flow as Specialist dashboard)
-    (function() {
-        var bell = document.getElementById('notificationBell');
-        var badge = document.getElementById('notificationBadge');
-        var panel = document.getElementById('notificationPanel');
-        var listEl = document.getElementById('notificationList');
-        var loadingEl = document.getElementById('notificationLoading');
-        var emptyEl = document.getElementById('notificationEmpty');
-        var closeBtn = document.getElementById('notificationPanelClose');
-        if (!bell || !badge || !panel || !listEl || !loadingEl || !emptyEl) return;
 
-        var cachedMessages = [];
-
-        function markRead(messageId, source, onDone) {
-            var form = new FormData();
-            form.append('message_id', messageId);
-            form.append('source', source || 'system');
-            var xhr = new XMLHttpRequest();
-            xhr.open('POST', 'api_mark_message_read.php');
-            xhr.onload = function() { if (onDone) onDone(); };
-            xhr.onerror = function() { if (onDone) onDone(); };
-            xhr.send(form);
-        }
-
-        function renderList() {
-            if (loadingEl) loadingEl.classList.add('hidden');
-
-            listEl.querySelectorAll('.notif-item').forEach(function(n) { n.remove(); });
-
-            if (!cachedMessages || cachedMessages.length === 0) {
-                emptyEl.classList.remove('hidden');
-                return;
-            }
-            emptyEl.classList.add('hidden');
-
-            cachedMessages.forEach(function(msg) {
-                var isUnread = !msg.read_at;
-                var src = msg.source || 'system';
-                var div = document.createElement('div');
-                div.className = 'notif-item p-3 rounded-lg border ' + (isUnread ? 'bg-blue-50 border-blue-200' : 'bg-white border-slate-200');
-                div.setAttribute('data-id', msg.id);
-                div.setAttribute('data-source', src);
-
-                var bodyShort = (msg.body || '').replace(/</g, '&lt;').substring(0, 120) + (msg.body && msg.body.length > 120 ? '…' : '');
-                var bodyFull = (msg.body || '').replace(/</g, '&lt;').replace(/\n/g, '<br>');
-                var readBtnHtml = isUnread
-                    ? '<button type="button" class="notif-read-btn mt-2 px-3 py-1 rounded-lg bg-[#005af5] text-white text-xs font-bold hover:bg-blue-700">Read</button>'
-                    : '';
-
-                div.innerHTML =
-                    '<p class="font-medium text-[#0a192f] text-sm">' + (msg.subject || 'No subject').replace(/</g, '&lt;') + '</p>' +
-                    '<p class="notif-body-short text-slate-500 text-xs mt-1">' + bodyShort + '</p>' +
-                    '<p class="notif-body-full text-slate-500 text-xs mt-1 hidden whitespace-pre-wrap">' + bodyFull + '</p>' +
-                    '<p class="text-slate-500 text-xs mt-1">' + (msg.sender_name || '').replace(/</g, '&lt;') + ' · ' + (msg.created_at || '').replace(/</g, '&lt;') + '</p>' +
-                    readBtnHtml;
-
-                div.style.cursor = 'pointer';
-                div.addEventListener('click', function(ev) {
-                    if (ev.target && ev.target.classList && ev.target.classList.contains('notif-read-btn')) return;
-                    var shortP = div.querySelector('.notif-body-short');
-                    var fullP = div.querySelector('.notif-body-full');
-                    if (shortP && fullP) {
-                        if (fullP.classList.contains('hidden')) {
-                            shortP.classList.add('hidden');
-                            fullP.classList.remove('hidden');
-                        } else {
-                            shortP.classList.remove('hidden');
-                            fullP.classList.add('hidden');
-                        }
-                    }
-                });
-
-                var readBtn = div.querySelector('.notif-read-btn');
-                if (readBtn) {
-                    readBtn.addEventListener('click', function(ev) {
-                        ev.stopPropagation();
-                        markRead(msg.id, src, function() {
-                            fetchNotifications();
-                        });
-                    });
-                }
-
-                listEl.appendChild(div);
-            });
-        }
-
-        function fetchNotifications() {
-            if (loadingEl) loadingEl.classList.remove('hidden');
-            var xhr = new XMLHttpRequest();
-            xhr.open('GET', 'api_get_notifications.php');
-            xhr.onload = function() {
-                if (xhr.status !== 200) return;
-                try {
-                    var data = JSON.parse(xhr.responseText);
-                    if (!data.ok) return;
-                    cachedMessages = data.messages || [];
-                    var unread = data.unread_count || 0;
-                    if (unread > 0) {
-                        badge.textContent = unread > 99 ? '99+' : String(unread);
-                        badge.classList.remove('hidden');
-                    } else {
-                        badge.classList.add('hidden');
-                    }
-                    renderList();
-                } catch (e) {}
-            };
-            xhr.send();
-        }
-
-        bell.addEventListener('click', function(e) {
-            e.stopPropagation();
-            panel.classList.toggle('hidden');
-            fetchNotifications();
-        });
-        if (closeBtn) closeBtn.addEventListener('click', function() { panel.classList.add('hidden'); });
-
-        document.addEventListener('click', function(e) {
-            if (!panel || panel.classList.contains('hidden')) return;
-            if (!panel.contains(e.target) && !bell.contains(e.target)) panel.classList.add('hidden');
-        });
-
-        setInterval(fetchNotifications, 30000);
-        fetchNotifications();
-    })();
     </script>
 
 

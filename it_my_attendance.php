@@ -132,20 +132,12 @@ $lunch_deadline_epoch_ms = ($lunch_timer_active && $lunch_ooo_deadline) ? (int) 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
 
         <!-- Header -->
-        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
-            <div class="flex items-center">
-                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
-                </button>
-                <div>
-                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">My Attendance</h1>
-                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">IT Support &mdash; Daily Logging</p>
-                </div>
-            </div>
-            <a href="it_dashboard.php" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">
-                &#8592; Dashboard
-            </a>
-        </header>
+        <?php
+        $it_header_title = 'My Attendance';
+        $it_header_subtitle = 'IT Support — Daily Logging';
+        $it_header_extra = '<a href="it_dashboard.php" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">&#8592; Dashboard</a>';
+        require __DIR__ . '/includes/it_header.php';
+        ?>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
             <div class="max-w-5xl mx-auto">

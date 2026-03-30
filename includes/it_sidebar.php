@@ -63,7 +63,10 @@ function it_nav_tab($label, $tab_id, $is_active, $icon = '') {
     </div>
 
     <nav class="p-6 space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
-        <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Communications</p>
+        <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Overview</p>
+        <?php it_nav_link('Dashboard', 'it_main_dashboard.php', $it_nav_active === 'overview', '📈'); ?>
+
+        <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mt-6 mb-2">Communications</p>
         <?php it_nav_link('Messages', 'internal_messages.php', $it_nav_active === 'messages', '📨'); ?>
         <?php
         $req_label = 'Requests';

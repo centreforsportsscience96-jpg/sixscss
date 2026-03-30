@@ -148,9 +148,15 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Sup
 
     <!-- Main Content -->
     <main class="flex-1 flex flex-col h-full relative min-w-0">
+        <?php if (($active_role === 'IT Support' || $active_role === 'Super Admin') && empty($scheduler_embed)) {
+            $it_header_title = 'Scheduler';
+            $it_header_subtitle = 'Central Clinic Management';
+            $it_header_extra = '<button type="button" id="btnNewBooking" class="shrink-0 bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-sm font-semibold shadow-sm transition-all flex items-center gap-1.5"><i class="ph ph-plus font-bold"></i>New Booking</button>';
+            require __DIR__ . '/includes/it_header.php';
+        } else { ?>
         <!-- Top Header -->
         <header class="border-b border-white/50 bg-white/80 backdrop-blur-xl z-20 flex-shrink-0">
-            <div class="flex flex-wrap items-center gap-x-6 gap-y-4 px-4 md:px-8 py-4">
+            <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 px-4 md:px-8 py-4">
                 <div class="flex items-center gap-3 shrink-0">
                     <button type="button" id="mobile-menu-btn" class="<?php echo !empty($scheduler_embed) ? 'hidden' : 'md:hidden'; ?> text-slate-500 hover:text-[#005af5] focus:outline-none p-1" aria-label="Open menu">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -159,57 +165,59 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Sup
                     </button>
                     <h2 class="text-xl md:text-2xl font-bold text-[#0a192f] tracking-tight">Scheduler</h2>
                 </div>
-
-                <form action="" method="get" id="filterForm" class="flex flex-wrap items-end gap-4 flex-1 min-w-0">
-                    <?php if (!empty($scheduler_embed)): ?><input type="hidden" name="embed" value="1"><?php endif; ?>
-                    <p class="w-full text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] md:hidden">Calendar filters</p>
-                    <div class="flex flex-col gap-1.5 min-w-[140px] flex-1 sm:flex-none sm:min-w-[160px]">
-                        <label for="filterDepartment" class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
-                            <i class="ph ph-buildings text-sm"></i> Department
-                        </label>
-                        <div class="relative">
-                            <select id="filterDepartment" name="department" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] text-sm rounded-xl py-2.5 pl-3 pr-9 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
-                                <option value="">All Departments</option>
-                            </select>
-                            <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-400">
-                                <i class="ph ph-caret-down"></i>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="flex flex-col gap-1.5 min-w-[140px] flex-1 sm:flex-none sm:min-w-[160px]">
-                        <label for="filterStaff" class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
-                            <i class="ph ph-users text-sm"></i> Specialist
-                        </label>
-                        <div class="relative">
-                            <select id="filterStaff" name="specialist" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] text-sm rounded-xl py-2.5 pl-3 pr-9 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
-                                <option value="">All Specialists</option>
-                            </select>
-                            <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-400">
-                                <i class="ph ph-caret-down"></i>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="flex flex-col gap-1.5 min-w-[140px] flex-1 sm:flex-none sm:min-w-[180px]">
-                        <label for="filterResource" class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
-                            <i class="ph ph-barbell text-sm"></i> Equipment / Room
-                        </label>
-                        <div class="relative">
-                            <select id="filterResource" name="equipment" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] text-sm rounded-xl py-2.5 pl-3 pr-9 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
-                                <option value="">All Facilities</option>
-                            </select>
-                            <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-400">
-                                <i class="ph ph-caret-down"></i>
-                            </div>
-                        </div>
-                    </div>
-                </form>
-
-                <button type="button" id="btnNewBooking" class="shrink-0 bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-lg text-sm font-semibold shadow-lg shadow-blue-600/20 transition-all flex items-center gap-2 group">
+                <button type="button" id="btnNewBooking" class="shrink-0 bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-lg text-sm font-semibold shadow-lg shadow-blue-600/20 transition-all flex items-center gap-2 group ml-auto">
                     <i class="ph ph-plus font-bold transition-transform group-hover:rotate-90"></i>
                     New Booking
                 </button>
             </div>
         </header>
+        <?php } ?>
+
+        <!-- Filter Sub-Header -->
+        <div class="bg-white/90 backdrop-blur-xl border-b border-slate-200 z-10 px-4 md:px-8 py-3 flex-shrink-0">
+            <form action="" method="get" id="filterForm" class="flex flex-wrap items-end gap-4 w-full">
+                <?php if (!empty($scheduler_embed)): ?><input type="hidden" name="embed" value="1"><?php endif; ?>
+                <div class="flex flex-col gap-1 min-w-[140px] flex-1 sm:flex-none sm:min-w-[160px]">
+                    <label for="filterDepartment" class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
+                        <i class="ph ph-buildings text-sm"></i> Department
+                    </label>
+                    <div class="relative">
+                        <select id="filterDepartment" name="department" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] text-sm rounded-xl py-2 pl-3 pr-9 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
+                            <option value="">All Departments</option>
+                        </select>
+                        <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-400">
+                            <i class="ph ph-caret-down"></i>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex flex-col gap-1 min-w-[140px] flex-1 sm:flex-none sm:min-w-[160px]">
+                    <label for="filterStaff" class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
+                        <i class="ph ph-users text-sm"></i> Specialist
+                    </label>
+                    <div class="relative">
+                        <select id="filterStaff" name="specialist" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] text-sm rounded-xl py-2 pl-3 pr-9 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
+                            <option value="">All Specialists</option>
+                        </select>
+                        <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-400">
+                            <i class="ph ph-caret-down"></i>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex flex-col gap-1 min-w-[140px] flex-1 sm:flex-none sm:min-w-[180px]">
+                    <label for="filterResource" class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
+                        <i class="ph ph-barbell text-sm"></i> Equipment / Room
+                    </label>
+                    <div class="relative">
+                        <select id="filterResource" name="equipment" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] text-sm rounded-xl py-2 pl-3 pr-9 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
+                            <option value="">All Facilities</option>
+                        </select>
+                        <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-400">
+                            <i class="ph ph-caret-down"></i>
+                        </div>
+                    </div>
+                </div>
+            </form>
+        </div>
 
         <!-- Calendar Controls: Refresh + View mode. Prev/Next/Title come from FullCalendar toolbar below. -->
         <div class="flex items-center justify-between px-8 py-3 border-b border-white/50 bg-white/50 flex-shrink-0">

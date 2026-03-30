@@ -69,18 +69,12 @@ $conn->close();
     <?php $it_nav_active = 'interns'; $it_on_dashboard = false; require_once __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="bg-transparent px-6 py-4 flex-shrink-0 flex justify-between items-center">
-            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                </svg>
-            </button>
-            <div>
-                <h1 class="text-2xl font-bold text-[#0a192f]">Interns</h1>
-                <p class="text-slate-500 text-sm mt-1">All interns and their login credentials (username and password). Use Reset/Create login to set or reset password.</p>
-            </div>
-            <a href="it_dashboard.php" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-lg font-medium transition text-sm">← Back to IT Dashboard</a>
-        </header>
+        <?php
+        $it_header_title = 'Interns';
+        $it_header_subtitle = 'All interns and their login credentials (username and password). Use Reset/Create login to set or reset password.';
+        $it_header_extra = '<a href="it_dashboard.php" class="px-5 py-2.5 bg-white/80 hover:bg-white text-slate-600 border border-slate-200 rounded-xl font-bold text-xs shadow-sm transition-all flex items-center gap-2">&larr; Dashboard</a>';
+        require __DIR__ . '/includes/it_header.php';
+        ?>
 
         <div class="flex-shrink-0 border-b border-slate-200 bg-white px-6 flex gap-1">
             <button type="button" id="tab-interns" class="it-interns-tab px-4 py-3 font-semibold transition rounded-t-lg bg-blue-50 text-blue-600 border-b-2 border-blue-500 -mb-px" data-tab="interns">Interns</button>

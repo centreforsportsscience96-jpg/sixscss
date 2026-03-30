@@ -109,6 +109,12 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
         $nav_active = 'messages';
         require __DIR__ . '/includes/admin_sidebar.php';
         ?>
+    <?php elseif ($role === 'IT Support'): ?>
+        <?php
+        $it_nav_active = 'messages';
+        $it_on_dashboard = false;
+        require __DIR__ . '/includes/it_sidebar.php';
+        ?>
     <?php else: ?>
     <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
     <aside id="mobile-sidebar" class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
@@ -168,6 +174,14 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
     <?php endif; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
+        <?php
+        if ($role === 'IT Support' || $role === 'Super Admin') {
+            $it_header_title = $page_title;
+            $it_header_subtitle = 'Inbox, sent, and compose';
+            $it_header_extra = '<a href="' . htmlspecialchars($back_url) . '" class="flex-shrink-0 px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 rounded-lg font-medium transition text-xs shadow-sm">← Back</a>';
+            require __DIR__ . '/includes/it_header.php';
+        } else {
+        ?>
         <header class="bg-transparent z-10 relative px-4 sm:px-6 py-4 flex-shrink-0 flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center min-w-0 flex-1">
                 <button type="button" id="mobile-menu-btn" class="md:hidden mr-3 text-slate-500 hover:text-[#005af5] focus:outline-none flex-shrink-0">
@@ -182,6 +196,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
             </div>
             <a href="<?php echo htmlspecialchars($back_url); ?>" class="flex-shrink-0 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 rounded-lg font-medium transition text-sm">← Back</a>
         </header>
+        <?php } ?>
 
         <div class="flex flex-col flex-1 min-h-0 border-t border-white/50">
         <div class="flex flex-wrap border-b border-white/50 bg-white/40 flex-shrink-0 overflow-x-auto">

@@ -59,29 +59,23 @@ $it_nav_active = 'dynamic_ingestion';
     <?php include __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-                <h1 class="text-2xl font-black text-[#0a192f]">Dynamic Ingestion Engine</h1>
-                <p class="text-slate-500 text-sm mt-1">Metadata-driven CSV imports and dynamic entry forms.</p>
-            </div>
-            <div class="flex gap-2">
-                <button onclick="switchTab('importer')" id="btn-importer"
-                    class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-[#0a192f] text-white shadow-lg">CSV
-                    Importer</button>
-                <button onclick="resetSetupMode(); switchTab('setup');" id="btn-setup"
-                    class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-white text-slate-500 border border-slate-200 hover:bg-slate-50">Project
-                    Setup</button>
-                <button onclick="switchTab('entry')" id="btn-entry"
-                    class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-white text-slate-500 border border-slate-200 hover:bg-slate-50">Data
-                    Entry</button>
-                <button onclick="switchTab('explorer')" id="btn-explorer"
-                    class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-white text-slate-500 border border-slate-200 hover:bg-slate-50">Data
-                    Explorer</button>
-                <button onclick="switchTab('manage')" id="btn-manage"
-                    class="tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-white text-slate-500 border border-slate-200 hover:bg-slate-50">Manage
-                    Projects</button>
-            </div>
-        </header>
+        <?php
+        $it_header_title = 'Dynamic Ingestion Engine';
+        $it_header_subtitle = 'Metadata-driven CSV imports and dynamic entry forms';
+        $it_header_extra = <<<HTML
+            <button onclick="switchTab('importer')" id="btn-importer"
+                class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-[#0a192f] text-white shadow-sm transition-colors">CSV Importer</button>
+            <button onclick="resetSetupMode(); switchTab('setup');" id="btn-setup"
+                class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 transition-colors">Project Setup</button>
+            <button onclick="switchTab('entry')" id="btn-entry"
+                class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 transition-colors">Data Entry</button>
+            <button onclick="switchTab('explorer')" id="btn-explorer"
+                class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 transition-colors">Data Explorer</button>
+            <button onclick="switchTab('manage')" id="btn-manage"
+                class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 transition-colors">Manage Projects</button>
+HTML;
+        require __DIR__ . '/includes/it_header.php';
+        ?>
 
         <div class="flex-1 overflow-y-auto p-6 space-y-6">
 

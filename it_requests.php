@@ -93,18 +93,12 @@ $page_title = 'Report edit requests';
     <?php include __DIR__ . '/includes/it_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-        <header class="flex-shrink-0 p-4 md:p-6 border-b border-white/50 bg-white/90 backdrop-blur flex justify-between items-center gap-3">
-            <div class="flex items-center gap-3">
-                <button type="button" id="mobile-menu-btn" class="md:hidden p-2 rounded-lg text-slate-500 hover:bg-white">☰</button>
-                <div>
-                    <h1 class="text-xl md:text-2xl font-black text-[#0a192f]">Requests</h1>
-                    <p class="text-xs text-slate-500">Report edit access from specialists</p>
-                </div>
-            </div>
-            <?php if ($pending_count > 0): ?>
-            <span class="text-xs font-bold px-3 py-1.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300"><?php echo (int)$pending_count; ?> pending</span>
-            <?php endif; ?>
-        </header>
+        <?php
+        $it_header_title = 'Requests';
+        $it_header_subtitle = 'Report edit access from specialists';
+        $it_header_extra = $pending_count > 0 ? '<span class="text-xs font-bold px-3 py-1.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">' . (int)$pending_count . ' pending</span>' : '';
+        require __DIR__ . '/includes/it_header.php';
+        ?>
 
         <div class="flex-1 overflow-y-auto p-4 md:p-6">
             <?php if ($detail): ?>
