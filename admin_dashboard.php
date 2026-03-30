@@ -134,7 +134,7 @@ reschedule_queue_ensure_table($conn);
 $reschedule_queue_rows = [];
 $reschedule_q = $conn->query("
     SELECT rq.id, rq.original_appointment_date, rq.original_appointment_time, rq.reason, rq.created_at,
-           r.id AS reg_id, r.full_name
+           r.id AS reg_id, r.full_name, r.allotted_staff_id
     FROM reschedule_queue rq
     INNER JOIN registrations r ON r.id = rq.registration_id
     WHERE rq.status = 'pending'
@@ -549,13 +549,54 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                             <span class="px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wide <?php echo $badge_class; ?>"><?php echo htmlspecialchars($badge_label); ?></span>
                                         </td>
                                         <td class="p-4 text-right">
-                                            <button
-                                                type="button"
-                                                class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm transition"
-                                                onclick="openScheduleModal(<?php echo $rq_reg; ?>, <?php echo json_encode($rq_name); ?>)"
-                                            >
-                                                Reschedule
-                                            </button>
+                                            <?php
+                                                $staff_id = (int)($rq['allotted_staff_id'] ?? 0);
+                                                $today_str = date('Y-m-d');
+                                                $default_res_date = $rq_date;
+                                                if ($default_res_date === '' || $default_res_date === '0000-00-00') $default_res_date = $today_str;
+                                                if ($default_res_date < $today_str) $default_res_date = $today_str;
+                                                $default_time_5 = '';
+                                                if ($rq_time !== '' && $rq_time !== '00:00:00') {
+                                                    $default_time_5 = substr($rq_time, 0, 5);
+                                                }
+                                            ?>
+                                            <?php if ($staff_id > 0): ?>
+                                                <div class="flex flex-col items-end gap-2">
+                                                    <input
+                                                        id="resDate-<?php echo $rq_reg; ?>"
+                                                        type="date"
+                                                        class="w-36 bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none text-sm"
+                                                        value="<?php echo htmlspecialchars($default_res_date, ENT_QUOTES); ?>"
+                                                        min="<?php echo htmlspecialchars($today_str, ENT_QUOTES); ?>"
+                                                        data-staff-id="<?php echo $staff_id; ?>"
+                                                        data-default-time="<?php echo htmlspecialchars($default_time_5, ENT_QUOTES); ?>"
+                                                        onchange="reloadRescheduleSlots(<?php echo $rq_reg; ?>)"
+                                                    />
+
+                                                    <div id="resSlots-<?php echo $rq_reg; ?>" class="w-72 max-w-[18rem]">
+                                                        <p class="text-xs text-slate-500">Loading slots…</p>
+                                                    </div>
+
+                                                    <input type="hidden" id="resSelectedTime-<?php echo $rq_reg; ?>" value="" />
+                                                    <button
+                                                        id="resConfirm-<?php echo $rq_reg; ?>"
+                                                        type="button"
+                                                        disabled
+                                                        class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded-lg text-xs font-bold shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed"
+                                                        onclick="confirmReschedule(<?php echo $rq_reg; ?>)"
+                                                    >
+                                                        Confirm
+                                                    </button>
+                                                </div>
+                                            <?php else: ?>
+                                                <button
+                                                    type="button"
+                                                    class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm transition"
+                                                    onclick="openScheduleModal(<?php echo $rq_reg; ?>, <?php echo json_encode($rq_name); ?>)"
+                                                >
+                                                    Reschedule
+                                                </button>
+                                            <?php endif; ?>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -570,7 +611,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 <div class="p-4 bg-slate-50/80 border-t border-white/50">
                     <p class="text-[10px] text-slate-400 flex items-center gap-1">
                         <svg class="w-3 h-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                        Clicking &quot;Reschedule&quot; opens the specialist scheduler for that athlete (same as the Scheduler button on walk-ins).
+                        For each athlete: pick a new date + available time slot, then click <strong>Confirm</strong>.
                     </p>
                 </div>
             </div>
@@ -1413,6 +1454,132 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
         setActiveTab('walkins');
     })();
+    </script>
+
+    <!-- Reschedule queue date + time slots -->
+    <script>
+        function reloadRescheduleSlots(regId) {
+            var dateEl = document.getElementById('resDate-' + regId);
+            var slotsEl = document.getElementById('resSlots-' + regId);
+            var selectedEl = document.getElementById('resSelectedTime-' + regId);
+            var confirmBtn = document.getElementById('resConfirm-' + regId);
+            if (!dateEl || !slotsEl || !selectedEl || !confirmBtn) return;
+
+            var staffId = dateEl.getAttribute('data-staff-id');
+            var defaultTime = dateEl.getAttribute('data-default-time') || '';
+            var date = dateEl.value;
+
+            selectedEl.value = '';
+            confirmBtn.disabled = true;
+
+            if (!staffId || !date) {
+                slotsEl.innerHTML = '<p class="text-xs text-slate-500">Select a date.</p>';
+                return;
+            }
+
+            slotsEl.innerHTML = '<p class="text-xs text-slate-500">Loading slots…</p>';
+
+            fetch('get_available_slots.php?staff_id=' + encodeURIComponent(staffId) + '&date=' + encodeURIComponent(date), { credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (!data || !data.ok) {
+                        slotsEl.innerHTML = '<p class="text-xs text-red-500">Could not load slots.</p>';
+                        return;
+                    }
+
+                    var slots = data.slots || [];
+                    if (slots.length === 0) {
+                        slotsEl.innerHTML = '<p class="text-xs text-slate-500">No slots available.</p>';
+                        return;
+                    }
+
+                    var wrap = document.createElement('div');
+                    wrap.className = 'flex flex-wrap gap-2 justify-end';
+
+                    var wanted = defaultTime;
+                    var matched = false;
+
+                    slots.forEach(function(slot) {
+                        var btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'res-slot-btn px-2 py-1 rounded-lg border border-slate-300 bg-white/60 hover:bg-blue-900/20 hover:border-blue-500 text-slate-600 text-xs transition';
+                        btn.textContent = slot.label;
+                        btn.dataset.time = slot.time;
+                        btn.onclick = function() {
+                            // reset
+                            wrap.querySelectorAll('button[data-time]').forEach(function(b) {
+                                b.classList.remove('border-blue-500', 'bg-blue-100', 'text-blue-800');
+                                b.classList.add('border-slate-300', 'text-slate-600');
+                            });
+                            btn.classList.remove('border-slate-300', 'text-slate-600');
+                            btn.classList.add('border-blue-500', 'bg-blue-100', 'text-blue-800');
+
+                            selectedEl.value = slot.time;
+                            confirmBtn.disabled = false;
+                            matched = true;
+                        };
+                        wrap.appendChild(btn);
+
+                        if (!matched && wanted && slot.time === wanted) {
+                            // We'll auto-select after render
+                        }
+                    });
+
+                    slotsEl.innerHTML = '';
+                    slotsEl.appendChild(wrap);
+
+                    if (wanted) {
+                        var btns = wrap.querySelectorAll('button[data-time]');
+                        btns.forEach(function(b) {
+                            if (b.dataset.time === wanted) b.click();
+                        });
+                    }
+                })
+                .catch(function() {
+                    slotsEl.innerHTML = '<p class="text-xs text-red-500">Request failed.</p>';
+                });
+        }
+
+        function confirmReschedule(regId) {
+            var dateEl = document.getElementById('resDate-' + regId);
+            var selectedEl = document.getElementById('resSelectedTime-' + regId);
+            var staffId = dateEl ? dateEl.getAttribute('data-staff-id') : '';
+            var date = dateEl ? dateEl.value : '';
+            var appointmentTime = selectedEl ? selectedEl.value : '';
+
+            if (!date || !staffId || !appointmentTime) {
+                alert('Select a date and a time slot first.');
+                return;
+            }
+
+            var fd = new FormData();
+            fd.append('registration_id', regId);
+            fd.append('staff_id', staffId);
+            fd.append('appointment_date', date);
+            fd.append('appointment_time', appointmentTime);
+
+            fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data && data.ok) {
+                        window.location.reload();
+                    } else {
+                        alert((data && data.message) ? data.message : 'Reschedule failed.');
+                    }
+                })
+                .catch(function() {
+                    alert('Request failed.');
+                });
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            var panel = document.getElementById('frontdeskReschedulePanel');
+            if (!panel) return;
+            panel.querySelectorAll('input[type="date"][id^="resDate-"]').forEach(function(el) {
+                var regId = parseInt(String(el.id).replace('resDate-', ''), 10);
+                if (regId) reloadRescheduleSlots(regId);
+            });
+        });
     </script>
 
 
