@@ -166,7 +166,7 @@ if ($stmt) {
                                     if ($s === 'Sunday') $stStyle = "bg-indigo-50 text-indigo-600 border-indigo-100";
                                     if ($s === 'Holiday') $stStyle = "bg-amber-50 text-amber-600 border-amber-100";
                                 ?>
-                                <tr class="hover:bg-slate-50/50 transition-colors">
+                                <tr class="hover:bg-slate-50/50 transition-colors cursor-pointer" data-attendance-user="<?php echo (int)$row['user_id']; ?>" data-attendance-date="<?php echo htmlspecialchars($date_filter, ENT_QUOTES, 'UTF-8'); ?>">
                                     <td class="p-5">
                                         <div class="flex items-center gap-3">
                                             <div class="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center text-slate-400 font-bold text-xs uppercase">
@@ -208,6 +208,7 @@ if ($stmt) {
             <p class="text-center text-slate-400 text-[10px] font-black uppercase tracking-[0.3em] mt-12 mb-8 italic">End of Management Resource Presence Registry</p>
         </div>
     </main>
+    <?php include __DIR__ . '/includes/staff_attendance_detail_modal.php'; ?>
 
 
 </body>

@@ -16,16 +16,13 @@ $nav_active = $nav_active ?? 'calendar';
             <span>🏛️</span> Dashboard
         </a>
         <a href="central_scheduler.php" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold <?php echo $nav_active === 'calendar' ? 'bg-cyan-600/25 text-cyan-200 border border-cyan-500/40' : 'text-slate-400 hover:bg-slate-800 hover:text-white'; ?>">
-            <span>📅</span> Clinic scheduler
+            <span>📅</span> Scheduler
         </a>
         <a href="centre_head_leave_requests.php" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold <?php echo $nav_active === 'leave_requests' ? 'bg-amber-600/20 text-amber-200 border border-amber-500/35' : 'text-slate-400 hover:bg-slate-800 hover:text-white'; ?>">
             <span>📋</span> Leave requests
         </a>
         <a href="centre_head_promotions.php" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold <?php echo $nav_active === 'promotions' ? 'bg-amber-600/20 text-amber-200 border border-amber-500/35' : 'text-slate-400 hover:bg-slate-800 hover:text-white'; ?>">
             <span>📣</span> Promotions
-        </a>
-        <a href="specialist_dashboard.php" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-400 hover:bg-slate-800 hover:text-white">
-            <span>🩺</span> Specialist workspace
         </a>
     </nav>
     <div class="p-4 border-t border-slate-700/80">

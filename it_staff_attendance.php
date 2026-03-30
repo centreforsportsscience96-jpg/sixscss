@@ -174,7 +174,7 @@ $conn->close();
                                     if ($s === 'Present') $stStyle = "bg-emerald-50 text-emerald-600 border-emerald-100 font-black";
                                     if ($s === 'Absent') $stStyle = "bg-red-50 text-red-600 border-red-100 font-black";
                                 ?>
-                                <tr class="hover:bg-slate-50/50 transition-colors">
+                                <tr class="hover:bg-slate-50/50 transition-colors cursor-pointer" data-attendance-user="<?php echo (int)$row['user_id']; ?>" data-attendance-date="<?php echo htmlspecialchars($date_filter, ENT_QUOTES, 'UTF-8'); ?>">
                                     <td class="p-5">
                                         <div class="flex items-center gap-3">
                                             <div class="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center text-slate-400 font-bold text-xs uppercase">
@@ -221,6 +221,7 @@ $conn->close();
             <p class="text-center text-slate-400 text-[10px] font-black uppercase tracking-[0.3em] mt-12 mb-8 italic">End of Cross-Departmental Presence Diagnostic Registry</p>
         </div>
     </main>
+    <?php include __DIR__ . '/includes/staff_attendance_detail_modal.php'; ?>
     <script>
     document.querySelectorAll('.js-clear-lunch-lock').forEach(function(btn) {
         btn.addEventListener('click', function() {

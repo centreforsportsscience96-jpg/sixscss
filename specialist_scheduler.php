@@ -308,6 +308,26 @@ if ($user_id > 0) {
         </div>
     </div>
 
+    <div id="schedulerEventInfoModal" class="fixed inset-0 z-[101] hidden overflow-y-auto" aria-modal="true">
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div class="fixed inset-0 bg-black/60" id="schedulerEventInfoBackdrop" aria-label="Close"></div>
+            <div class="relative z-10 bg-white rounded-2xl shadow-xl w-full max-w-md border border-slate-200">
+                <div class="p-4 border-b border-slate-200 flex justify-between items-center">
+                    <h3 id="schedulerEventInfoTitle" class="text-lg font-bold text-slate-800">Event details</h3>
+                    <button type="button" id="schedulerEventInfoClose" class="text-slate-500 hover:text-slate-700 p-1" aria-label="Close">✕</button>
+                </div>
+                <div class="p-4 space-y-2">
+                    <p id="schedulerEventInfoType" class="text-xs font-semibold uppercase tracking-wide text-indigo-600"></p>
+                    <p id="schedulerEventInfoWhen" class="text-sm text-slate-700"></p>
+                    <div id="schedulerEventInfoMeta" class="space-y-1 text-sm text-slate-600"></div>
+                </div>
+                <div class="p-4 border-t border-slate-200 flex justify-end">
+                    <button type="button" id="schedulerEventInfoDone" class="px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             var isHodScheduler = <?php echo $is_hod ? 'true' : 'false'; ?>;
@@ -347,6 +367,34 @@ if ($user_id > 0) {
                 return h + ':' + (m < 10 ? '0' : '') + m + ' ' + (am ? 'AM' : 'PM');
             }
 
+            function escHtml(v) {
+                return String(v == null ? '' : v)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
+
+            function schedulerEventRangeLabel(ev) {
+                if (!ev) return '—';
+                var s = ev.start ? new Date(ev.start) : null;
+                var e = ev.end ? new Date(ev.end) : null;
+                if (ev.allDay) {
+                    if (s && !isNaN(s.getTime())) {
+                        return s.toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
+                    }
+                    return 'All day';
+                }
+                if (!s || isNaN(s.getTime())) return '—';
+                var startLabel = s.toLocaleString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+                if (e && !isNaN(e.getTime())) {
+                    var endLabel = e.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+                    return startLabel + ' - ' + endLabel;
+                }
+                return startLabel;
+            }
+
             var allocationModal = document.getElementById('allocationModal');
             var allocationModalTitle = document.getElementById('allocationModalTitle');
             var allocationModalMeta = document.getElementById('allocationModalMeta');
@@ -359,6 +407,7 @@ if ($user_id > 0) {
             var allocationDepartmentName = document.getElementById('allocationDepartmentName');
             var allocationSlotDate = document.getElementById('allocationSlotDate');
             var allocationSlotTime = document.getElementById('allocationSlotTime');
+            var schedulerEventInfoModal = document.getElementById('schedulerEventInfoModal');
             var pendingAllocation = null;
 
             function closeAllocationModal() {
@@ -366,10 +415,53 @@ if ($user_id > 0) {
                 pendingAllocation = null;
             }
 
+            function closeSchedulerEventInfoModal() {
+                if (schedulerEventInfoModal) schedulerEventInfoModal.classList.add('hidden');
+            }
+
+            function openSchedulerEventInfoModal(ev) {
+                if (!schedulerEventInfoModal || !ev) return;
+                var ep = ev.extendedProps || {};
+                var type = String(ep.type || '');
+                var titleEl = document.getElementById('schedulerEventInfoTitle');
+                var typeEl = document.getElementById('schedulerEventInfoType');
+                var whenEl = document.getElementById('schedulerEventInfoWhen');
+                var metaEl = document.getElementById('schedulerEventInfoMeta');
+                if (!titleEl || !typeEl || !whenEl || !metaEl) return;
+
+                titleEl.textContent = ev.title || 'Event';
+                whenEl.textContent = schedulerEventRangeLabel(ev);
+                typeEl.textContent = type === 'approved_leave' ? 'Approved Leave' : (type === 'centre_head_meeting' ? 'Meeting' : 'Event');
+
+                var metaRows = [];
+                if (type === 'approved_leave') {
+                    if (ep.staffName) metaRows.push('<p><span class="font-semibold text-slate-700">Staff:</span> ' + escHtml(ep.staffName) + '</p>');
+                    if (ep.leaveType) metaRows.push('<p><span class="font-semibold text-slate-700">Leave type:</span> ' + escHtml(ep.leaveType) + '</p>');
+                    if (ep.leaveFrom && ep.leaveTo) metaRows.push('<p><span class="font-semibold text-slate-700">Duration:</span> ' + escHtml(ep.leaveFrom + ' to ' + ep.leaveTo) + '</p>');
+                } else if (type === 'centre_head_meeting') {
+                    var scopeLabel = String(ep.scope || '').toLowerCase() === 'user' ? 'One person' : 'Department';
+                    metaRows.push('<p><span class="font-semibold text-slate-700">Scope:</span> ' + escHtml(scopeLabel) + '</p>');
+                    if (ep.departmentName) metaRows.push('<p><span class="font-semibold text-slate-700">Department:</span> ' + escHtml(ep.departmentName) + '</p>');
+                    if (ep.targetUserName) metaRows.push('<p><span class="font-semibold text-slate-700">With:</span> ' + escHtml(ep.targetUserName) + '</p>');
+                    if (ep.location) metaRows.push('<p><span class="font-semibold text-slate-700">Location:</span> ' + escHtml(ep.location) + '</p>');
+                    if (ep.notes) metaRows.push('<p><span class="font-semibold text-slate-700">Notes:</span> ' + escHtml(ep.notes) + '</p>');
+                } else {
+                    metaRows.push('<p class="text-slate-600">No additional details available.</p>');
+                }
+                metaEl.innerHTML = metaRows.join('');
+                schedulerEventInfoModal.classList.remove('hidden');
+            }
+
             if (allocationModalClose) allocationModalClose.addEventListener('click', closeAllocationModal);
             if (allocationModal) allocationModal.addEventListener('click', function(e) {
                 if (e.target === allocationModal) closeAllocationModal();
             });
+            var schedulerEventInfoBackdrop = document.getElementById('schedulerEventInfoBackdrop');
+            var schedulerEventInfoClose = document.getElementById('schedulerEventInfoClose');
+            var schedulerEventInfoDone = document.getElementById('schedulerEventInfoDone');
+            if (schedulerEventInfoBackdrop) schedulerEventInfoBackdrop.addEventListener('click', closeSchedulerEventInfoModal);
+            if (schedulerEventInfoClose) schedulerEventInfoClose.addEventListener('click', closeSchedulerEventInfoModal);
+            if (schedulerEventInfoDone) schedulerEventInfoDone.addEventListener('click', closeSchedulerEventInfoModal);
 
             if (allocationModalCancel) allocationModalCancel.addEventListener('click', function() {
                 if (!pendingAllocation || !pendingAllocation.registrationId) return;
@@ -739,8 +831,8 @@ if ($user_id > 0) {
                         if (allocationModal) allocationModal.classList.remove('hidden');
                         return;
                     }
-                    if (t === 'approved_leave') {
-                        alert('Approved leave' + (ep.leaveType ? ' (' + ep.leaveType + ')' : '') + '.');
+                    if (t === 'approved_leave' || t === 'centre_head_meeting') {
+                        openSchedulerEventInfoModal(info.event);
                         return;
                     }
                     alert(t === 'schedule_block' ? 'Availability / clinic block (not an allotted patient session).' : ('Event: ' + info.event.title));

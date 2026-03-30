@@ -301,6 +301,9 @@ if (!empty($staff_ids)) {
                         'type' => 'approved_leave',
                         'staffId' => $sid,
                         'leaveType' => $lt,
+                        'staffName' => $name,
+                        'leaveFrom' => $sd,
+                        'leaveTo' => $ed,
                     ],
                 ];
             }

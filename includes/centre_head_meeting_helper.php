@@ -150,6 +150,8 @@ function centre_head_meeting_to_calendar_event(array $m): array
     $end = str_replace(' ', 'T', $me);
     $scope = strtolower(trim((string) ($m['scope'] ?? 'department')));
     $label = (string) ($m['title'] ?? 'Meeting');
+    $departmentName = trim((string) ($m['department_name'] ?? ''));
+    $targetUserName = trim((string) ($m['target_user_name'] ?? ''));
     if ($scope === 'user') {
         $label = 'Meeting (1:1) — ' . $label;
     } else {
@@ -169,6 +171,10 @@ function centre_head_meeting_to_calendar_event(array $m): array
             'scope' => $scope,
             'departmentId' => (int) ($m['department_id'] ?? 0),
             'targetUserId' => (int) ($m['target_user_id'] ?? 0),
+            'departmentName' => $departmentName,
+            'targetUserName' => $targetUserName,
+            'location' => (string) ($m['location'] ?? ''),
+            'notes' => (string) ($m['notes'] ?? ''),
         ],
     ];
 }
@@ -181,7 +187,12 @@ function centre_head_meeting_to_calendar_event(array $m): array
 function centre_head_meeting_append_calendar_events(mysqli $conn, array &$events, array $ctx): void
 {
     centre_head_meeting_ensure_schema($conn);
-    $res = $conn->query('SELECT * FROM cross_department_meetings ORDER BY meeting_at ASC');
+    $res = $conn->query("SELECT m.*, d.name AS department_name,
+                                COALESCE(NULLIF(TRIM(t.full_name), ''), t.username, '') AS target_user_name
+                         FROM cross_department_meetings m
+                         LEFT JOIN departments d ON d.id = m.department_id
+                         LEFT JOIN users t ON t.id = m.target_user_id
+                         ORDER BY m.meeting_at ASC");
     if (!$res) {
         return;
     }
@@ -241,7 +252,12 @@ function centre_head_meeting_append_specialist_events(mysqli $conn, array &$even
             $byDept[(int) ($r['department_id'] ?? 0)] = true;
         }
     }
-    $res = $conn->query('SELECT * FROM cross_department_meetings ORDER BY meeting_at ASC');
+    $res = $conn->query("SELECT m.*, d.name AS department_name,
+                                COALESCE(NULLIF(TRIM(t.full_name), ''), t.username, '') AS target_user_name
+                         FROM cross_department_meetings m
+                         LEFT JOIN departments d ON d.id = m.department_id
+                         LEFT JOIN users t ON t.id = m.target_user_id
+                         ORDER BY m.meeting_at ASC");
     if (!$res) {
         return;
     }

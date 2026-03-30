@@ -475,6 +475,27 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
         </div>
     </div>
 
+    <!-- Leave / meeting details modal -->
+    <div id="calendarEventInfoModal" class="fixed inset-0 z-[65] hidden overflow-y-auto" aria-modal="true">
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div class="fixed inset-0 bg-black/60" id="calendarEventInfoBackdrop" aria-label="Close"></div>
+            <div class="relative z-10 bg-white rounded-2xl shadow-xl w-full max-w-md border border-slate-200">
+                <div class="p-4 border-b border-slate-200 flex justify-between items-center">
+                    <h2 id="calendarEventInfoTitle" class="text-lg font-bold text-slate-800">Event details</h2>
+                    <button type="button" id="calendarEventInfoClose" class="text-slate-500 hover:text-slate-700 p-1" aria-label="Close">✕</button>
+                </div>
+                <div class="p-4 space-y-2">
+                    <p id="calendarEventInfoType" class="text-xs font-semibold uppercase tracking-wide text-indigo-600"></p>
+                    <p id="calendarEventInfoWhen" class="text-sm text-slate-700"></p>
+                    <div id="calendarEventInfoMeta" class="space-y-1 text-sm text-slate-600"></div>
+                </div>
+                <div class="p-4 border-t border-slate-200 flex justify-end">
+                    <button type="button" id="calendarEventInfoDone" class="px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Click calendar column header (date) — quick intern attendance popup -->
     <div id="dayHeaderModal" class="fixed inset-0 z-[70] hidden overflow-y-auto" aria-modal="true" role="dialog">
         <div class="flex min-h-full items-center justify-center p-4">
@@ -531,6 +552,68 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                 .replace(/>/g, '&gt;')
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#39;');
+        }
+
+        function eventRangeLabel(ev) {
+            if (!ev) return '—';
+            var s = ev.start ? new Date(ev.start) : null;
+            var e = ev.end ? new Date(ev.end) : null;
+            if (ev.allDay) {
+                if (s && !isNaN(s.getTime())) {
+                    return s.toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
+                }
+                return 'All day';
+            }
+            if (!s || isNaN(s.getTime())) return '—';
+            var startLabel = s.toLocaleString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+            if (e && !isNaN(e.getTime())) {
+                var endLabel = e.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+                return startLabel + ' - ' + endLabel;
+            }
+            return startLabel;
+        }
+
+        function closeCalendarEventInfoModal() {
+            var m = document.getElementById('calendarEventInfoModal');
+            if (m) m.classList.add('hidden');
+        }
+
+        function openCalendarEventInfoModal(ev) {
+            if (!ev) return;
+            var ep = ev.extendedProps || {};
+            var type = String(ep.type || '');
+            var titleEl = document.getElementById('calendarEventInfoTitle');
+            var typeEl = document.getElementById('calendarEventInfoType');
+            var whenEl = document.getElementById('calendarEventInfoWhen');
+            var metaEl = document.getElementById('calendarEventInfoMeta');
+            var modal = document.getElementById('calendarEventInfoModal');
+            if (!titleEl || !typeEl || !whenEl || !metaEl || !modal) return;
+
+            titleEl.textContent = ev.title || 'Event';
+            whenEl.textContent = eventRangeLabel(ev);
+
+            var typeLabel = 'Event';
+            if (type === 'approved_leave') typeLabel = 'Approved Leave';
+            else if (type === 'centre_head_meeting') typeLabel = 'Meeting';
+            typeEl.textContent = typeLabel;
+
+            var metaRows = [];
+            if (type === 'approved_leave') {
+                if (ep.staffName) metaRows.push('<p><span class="font-semibold text-slate-700">Staff:</span> ' + escHtml(ep.staffName) + '</p>');
+                if (ep.leaveType) metaRows.push('<p><span class="font-semibold text-slate-700">Leave type:</span> ' + escHtml(ep.leaveType) + '</p>');
+                if (ep.leaveFrom && ep.leaveTo) metaRows.push('<p><span class="font-semibold text-slate-700">Duration:</span> ' + escHtml(ep.leaveFrom + ' to ' + ep.leaveTo) + '</p>');
+            } else if (type === 'centre_head_meeting') {
+                var scopeLabel = String(ep.scope || '').toLowerCase() === 'user' ? 'One person' : 'Department';
+                metaRows.push('<p><span class="font-semibold text-slate-700">Scope:</span> ' + escHtml(scopeLabel) + '</p>');
+                if (ep.departmentName) metaRows.push('<p><span class="font-semibold text-slate-700">Department:</span> ' + escHtml(ep.departmentName) + '</p>');
+                if (ep.targetUserName) metaRows.push('<p><span class="font-semibold text-slate-700">With:</span> ' + escHtml(ep.targetUserName) + '</p>');
+                if (ep.location) metaRows.push('<p><span class="font-semibold text-slate-700">Location:</span> ' + escHtml(ep.location) + '</p>');
+                if (ep.notes) metaRows.push('<p><span class="font-semibold text-slate-700">Notes:</span> ' + escHtml(ep.notes) + '</p>');
+            } else {
+                metaRows.push('<p class="text-slate-600">No additional details available.</p>');
+            }
+            metaEl.innerHTML = metaRows.join('');
+            modal.classList.remove('hidden');
         }
 
         window.closeDayHeaderModal = function() {
@@ -1930,6 +2013,10 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                     var ep = arg.event.extendedProps || {};
                     var regId = ep.registrationId;
                     var evType = ep.type || '';
+                    if (evType === 'approved_leave' || evType === 'centre_head_meeting') {
+                        openCalendarEventInfoModal(arg.event);
+                        return;
+                    }
                     var st = String(ep.status || '').toLowerCase();
                     if (evType === 'appointment' && ep.appointmentId && st === 'scheduled') {
                         openAppointmentActionsModal(arg.event);
@@ -2058,6 +2145,13 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                 }
                 fetchAndRenderCustomWeek();
             });
+
+            var eventInfoBackdrop = document.getElementById('calendarEventInfoBackdrop');
+            var eventInfoClose = document.getElementById('calendarEventInfoClose');
+            var eventInfoDone = document.getElementById('calendarEventInfoDone');
+            if (eventInfoBackdrop) eventInfoBackdrop.addEventListener('click', closeCalendarEventInfoModal);
+            if (eventInfoClose) eventInfoClose.addEventListener('click', closeCalendarEventInfoModal);
+            if (eventInfoDone) eventInfoDone.addEventListener('click', closeCalendarEventInfoModal);
 
             var moreModalClose = document.getElementById('moreModalClose');
             if (moreModalClose) moreModalClose.addEventListener('click', closeMoreModal);

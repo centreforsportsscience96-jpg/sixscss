@@ -1114,7 +1114,7 @@ if ($profile_data) {
                                     headerToolbar: { left: 'prev,next today', center: 'title', right: 'timeGridWeek,timeGridDay,dayGridMonth' },
                                     buttonText: { today: 'today', week: 'week', day: 'day', month: 'month' },
                                     events: function (fetchInfo, success, failure) {
-                                        fetch('fetch_athlete_scheduler_events.php?registration_id=<?php echo (int)$reg_id; ?>&start=' + encodeURIComponent(fetchInfo.startStr) + '&end=' + encodeURIComponent(fetchInfo.endStr), { credentials: 'same-origin' })
+                                        fetch('fetch_athlete_scheduler_events.php?registration_id=<?php echo (int)$reg_id; ?>', { credentials: 'same-origin' })
                                             .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
                                             .then(function (data) {
                                                 if (errorEl) errorEl.classList.add('hidden');

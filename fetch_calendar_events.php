@@ -670,6 +670,9 @@ if ($leave_q) {
                 'type' => 'approved_leave',
                 'staffId' => $sid,
                 'leaveType' => $lt,
+                'staffName' => (string) ($row['display_name'] ?? 'Staff'),
+                'leaveFrom' => $sd,
+                'leaveTo' => $ed,
             ],
         ];
     }

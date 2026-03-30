@@ -1,0 +1,146 @@
+<div id="attendanceDetailModal" class="fixed inset-0 z-[80] hidden" aria-modal="true" role="dialog">
+    <div class="absolute inset-0 bg-black/60" id="attendanceDetailBackdrop"></div>
+    <div class="relative z-10 min-h-full flex items-center justify-center p-4">
+        <div class="w-full max-w-3xl rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                    <h3 id="attendanceDetailTitle" class="text-lg font-black text-slate-900">Attendance details</h3>
+                    <p id="attendanceDetailSub" class="text-xs text-slate-500 mt-1"></p>
+                </div>
+                <button type="button" id="attendanceDetailCloseX" class="text-slate-500 hover:text-slate-900">✕</button>
+            </div>
+            <div class="px-5 py-3 border-b border-slate-100 flex items-center justify-between gap-3">
+                <button type="button" id="attendancePrevDayBtn" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50">← Previous day</button>
+                <div id="attendanceDetailDateLabel" class="text-sm font-bold text-slate-700"></div>
+                <button type="button" id="attendanceNextDayBtn" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50">Next day →</button>
+            </div>
+            <div class="p-5 space-y-4 max-h-[72vh] overflow-y-auto">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                        <p class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Presence duration</p>
+                        <p id="attendancePresenceLabel" class="text-lg font-black text-slate-900 mt-1">—</p>
+                    </div>
+                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 md:col-span-2">
+                        <p class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Current month summary</p>
+                        <p id="attendanceMonthSummary" class="text-sm font-bold text-slate-800 mt-1">—</p>
+                    </div>
+                </div>
+                <div class="rounded-xl border border-slate-200 p-3">
+                    <p class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Leave / absence status</p>
+                    <p id="attendanceLeaveStatus" class="text-sm font-semibold text-slate-800 mt-1">—</p>
+                </div>
+                <div class="rounded-xl border border-slate-200 p-3">
+                    <p class="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-2">Full punch log (chronological)</p>
+                    <div id="attendanceTimelineWrap" class="space-y-2 text-sm"></div>
+                </div>
+                <div class="rounded-xl border border-slate-200 p-3">
+                    <p class="text-[10px] uppercase tracking-wider text-slate-500 font-bold mb-2">Today's assigned sessions (specialist)</p>
+                    <div id="attendanceSessionsWrap" class="space-y-2 text-sm"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+(function() {
+    var modal = document.getElementById('attendanceDetailModal');
+    var backdrop = document.getElementById('attendanceDetailBackdrop');
+    var closeX = document.getElementById('attendanceDetailCloseX');
+    var prevBtn = document.getElementById('attendancePrevDayBtn');
+    var nextBtn = document.getElementById('attendanceNextDayBtn');
+    var titleEl = document.getElementById('attendanceDetailTitle');
+    var subEl = document.getElementById('attendanceDetailSub');
+    var dateLabelEl = document.getElementById('attendanceDetailDateLabel');
+    var presenceEl = document.getElementById('attendancePresenceLabel');
+    var monthEl = document.getElementById('attendanceMonthSummary');
+    var leaveEl = document.getElementById('attendanceLeaveStatus');
+    var timelineWrap = document.getElementById('attendanceTimelineWrap');
+    var sessionsWrap = document.getElementById('attendanceSessionsWrap');
+    var state = { userId: 0, date: '' };
+
+    function shiftDate(ymd, delta) {
+        var d = new Date(ymd + 'T00:00:00');
+        if (isNaN(d.getTime())) return ymd;
+        d.setDate(d.getDate() + delta);
+        var y = d.getFullYear();
+        var m = String(d.getMonth() + 1).padStart(2, '0');
+        var da = String(d.getDate()).padStart(2, '0');
+        return y + '-' + m + '-' + da;
+    }
+    function esc(s) {
+        return String(s || '').replace(/[&<>"']/g, function(ch) {
+            return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch];
+        });
+    }
+    function closeModal() {
+        if (modal) modal.classList.add('hidden');
+    }
+    function openModal() {
+        if (modal) modal.classList.remove('hidden');
+    }
+    function renderData(d) {
+        titleEl.textContent = 'Attendance details — ' + (d.staff && d.staff.name ? d.staff.name : 'Staff');
+        subEl.textContent = (d.staff && d.staff.role ? d.staff.role : '') + ' · User #' + (d.staff && d.staff.user_id ? d.staff.user_id : '');
+        dateLabelEl.textContent = d.date || '';
+        presenceEl.textContent = d.presence_label || '0h 0m';
+        var ms = d.month_summary || {};
+        monthEl.textContent = 'Present: ' + (ms.present || 0) + ' days | Absent: ' + (ms.absent || 0) + ' days | On Leave: ' + (ms.on_leave || 0) + ' days';
+        leaveEl.textContent = d.leave_status || '—';
+
+        var tl = Array.isArray(d.timeline) ? d.timeline : [];
+        if (!tl.length) {
+            timelineWrap.innerHTML = '<p class="text-slate-500 text-xs">No punch records for this date.</p>';
+        } else {
+            timelineWrap.innerHTML = tl.map(function(r) {
+                var ts = r.timestamp ? String(r.timestamp).replace('T', ' ') : '—';
+                var dev = r.device_tag ? ('<span class="ml-2 px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold">' + esc(r.device_tag) + '</span>') : '';
+                return '<div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-2">' +
+                    '<div><span class="font-bold text-slate-800">' + esc(r.kind || '-') + '</span> <span class="text-slate-700">' + esc(ts) + '</span>' + dev + '</div>' +
+                    '<div class="text-right text-xs text-slate-500">' + esc(r.location || '') + '</div>' +
+                '</div>';
+            }).join('');
+        }
+
+        var sessions = Array.isArray(d.sessions) ? d.sessions : [];
+        if (!sessions.length) {
+            sessionsWrap.innerHTML = '<p class="text-slate-500 text-xs">No assigned sessions for this date.</p>';
+        } else {
+            sessionsWrap.innerHTML = sessions.map(function(s) {
+                return '<div class="border-b border-slate-100 pb-2">' +
+                    '<p class="font-semibold text-slate-800">' + esc(s.athlete || 'Athlete') + '</p>' +
+                    '<p class="text-xs text-slate-500">' + esc((s.start || '').replace('T', ' ')) + ' → ' + esc((s.end || '').replace('T', ' ')) + ' · ' + esc(s.status || '') + '</p>' +
+                '</div>';
+            }).join('');
+        }
+    }
+    function loadDetail() {
+        if (!state.userId || !state.date) return;
+        fetch('api_staff_attendance_detail.php?user_id=' + encodeURIComponent(state.userId) + '&date=' + encodeURIComponent(state.date), { credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+                if (!d || !d.ok) {
+                    alert((d && d.message) ? d.message : 'Could not load attendance detail.');
+                    return;
+                }
+                renderData(d);
+                openModal();
+            })
+            .catch(function() { alert('Failed to load attendance detail.'); });
+    }
+
+    document.addEventListener('click', function(e) {
+        var tr = e.target.closest('tr[data-attendance-user][data-attendance-date]');
+        if (!tr) return;
+        if (e.target.closest('button, a, input, select, textarea, form')) return;
+        state.userId = parseInt(tr.getAttribute('data-attendance-user'), 10) || 0;
+        state.date = tr.getAttribute('data-attendance-date') || '';
+        if (!state.userId || !state.date) return;
+        loadDetail();
+    });
+    if (backdrop) backdrop.addEventListener('click', closeModal);
+    if (closeX) closeX.addEventListener('click', closeModal);
+    if (prevBtn) prevBtn.addEventListener('click', function() { state.date = shiftDate(state.date, -1); loadDetail(); });
+    if (nextBtn) nextBtn.addEventListener('click', function() { state.date = shiftDate(state.date, 1); loadDetail(); });
+})();
+</script>
+

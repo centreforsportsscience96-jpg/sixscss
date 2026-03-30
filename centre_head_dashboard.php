@@ -99,25 +99,25 @@ $dept_labels = [
 ];
 
 $dept_sessions = array_fill_keys(array_keys($dept_labels), 0);
-$has_appt_dept = $conn->query("SHOW COLUMNS FROM appointments LIKE 'department_id'")->num_rows > 0;
-if ($has_appt_dept) {
-    $ap = $conn->query(
-        "SELECT d.id, d.name FROM departments d"
-    );
-    $dept_id_to_bucket = [];
-    if ($ap) {
-        while ($row = $ap->fetch_assoc()) {
-            $nm = strtolower((string) ($row['name'] ?? ''));
-            foreach ($dept_labels as $bucket => $needles) {
-                foreach ($needles as $n) {
-                    if ($nm !== '' && stripos($nm, strtolower($n)) !== false) {
-                        $dept_id_to_bucket[(int) $row['id']] = $bucket;
-                        break 2;
-                    }
+$dept_id_to_bucket = [];
+$ap = $conn->query("SELECT d.id, d.name FROM departments d");
+if ($ap) {
+    while ($row = $ap->fetch_assoc()) {
+        $nm = strtolower((string) ($row['name'] ?? ''));
+        foreach ($dept_labels as $bucket => $needles) {
+            foreach ($needles as $n) {
+                if ($nm !== '' && stripos($nm, strtolower($n)) !== false) {
+                    $dept_id_to_bucket[(int) $row['id']] = $bucket;
+                    break 2;
                 }
             }
         }
     }
+}
+
+// KPI source 1: appointments (department_id present)
+$has_appt_dept = $conn->query("SHOW COLUMNS FROM appointments LIKE 'department_id'")->num_rows > 0;
+if ($has_appt_dept) {
     $cnt = $conn->query(
         "SELECT department_id, COUNT(*) AS c FROM appointments
          WHERE department_id IS NOT NULL AND department_id > 0
@@ -136,47 +136,26 @@ if ($has_appt_dept) {
     }
 }
 
-$revenue_total = 0.0;
-$inv = $conn->query(
-    "SELECT COALESCE(SUM(total_amount),0) AS t FROM invoices WHERE created_at >= '" . $conn->real_escape_string($since) . " 00:00:00'"
-);
-if ($inv && ($r = $inv->fetch_assoc())) {
-    $revenue_total = (float) ($r['t'] ?? 0);
-}
-
-$pending_leaves = [];
-$pl = $conn->query(
-    "SELECT l.*, COALESCE(u.full_name, u.username) AS staff_name, u.username AS staff_email
-     FROM leave_requests l
-     INNER JOIN users u ON u.id = l.user_id
-     WHERE l.status = 'Pending'
-     ORDER BY l.created_at DESC
-     LIMIT 50"
-);
-if ($pl) {
-    while ($row = $pl->fetch_assoc()) {
-        $pending_leaves[] = $row;
-    }
-}
-
-$pending_transfers = [];
-$pt = $conn->query(
-    "SELECT t.*, r.full_name AS patient_name,
-            COALESCE(u1.full_name, u1.username) AS from_name,
-            COALESCE(u2.full_name, u2.username) AS to_name
-     FROM transfer_requests t
-     INNER JOIN registrations r ON r.id = t.patient_id
-     LEFT JOIN staff sf ON sf.staff_id = t.from_specialist_id
-     LEFT JOIN users u1 ON u1.id = sf.user_id
-     LEFT JOIN staff st ON st.staff_id = t.to_specialist_id
-     LEFT JOIN users u2 ON u2.id = st.user_id
-     WHERE t.status = 'Pending'
-     ORDER BY t.created_at DESC
-     LIMIT 50"
-);
-if ($pt) {
-    while ($row = $pt->fetch_assoc()) {
-        $pending_transfers[] = $row;
+// KPI source 2: session_allocations (regular sessions) mapped via specialist's user.department_id
+$sa_tbl = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+if ($sa_tbl && $sa_tbl->num_rows > 0) {
+    $sa = $conn->query(
+        "SELECT u.department_id, COUNT(*) AS c
+         FROM session_allocations sa
+         INNER JOIN staff s ON s.staff_id = sa.staff_id
+         INNER JOIN users u ON u.id = s.user_id
+         WHERE LOWER(TRIM(COALESCE(sa.session_type,''))) = 'regular'
+         AND sa.scheduled_date >= '" . $conn->real_escape_string($since) . "'
+         GROUP BY u.department_id"
+    );
+    if ($sa) {
+        while ($row = $sa->fetch_assoc()) {
+            $did = (int) ($row['department_id'] ?? 0);
+            $c = (int) ($row['c'] ?? 0);
+            if ($did > 0 && isset($dept_id_to_bucket[$did])) {
+                $dept_sessions[$dept_id_to_bucket[$did]] += $c;
+            }
+        }
     }
 }
 
@@ -294,13 +273,12 @@ $page_title = 'Centre Head';
             </div>
             <div class="flex flex-wrap gap-2">
                 <a href="specialist_dashboard.php" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-semibold border border-slate-600">Specialist workspace</a>
-                <a href="admin_staff_attendance_hub.php" class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-sm font-bold text-slate-950">Staff attendance registry</a>
                 <a href="my_profile.php" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-semibold border border-slate-600">My profile</a>
             </div>
         </header>
 
         <section class="mb-10">
-            <h2 class="text-sm font-bold uppercase tracking-widest text-slate-500 mb-4">Departmental productivity &amp; revenue</h2>
+            <h2 class="text-sm font-bold uppercase tracking-widest text-slate-500 mb-4">Departmental productivity</h2>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
                 <?php foreach ($dept_labels as $label => $_needles): ?>
                 <div class="rounded-2xl border border-slate-700/80 bg-slate-900/60 p-4 backdrop-blur-sm">
@@ -309,13 +287,6 @@ $page_title = 'Centre Head';
                     <p class="text-xs text-slate-500 mt-1">Sessions (30d)</p>
                 </div>
                 <?php endforeach; ?>
-            </div>
-            <div class="mt-4 rounded-2xl border border-emerald-500/30 bg-emerald-950/40 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <p class="text-xs font-bold uppercase tracking-widest text-emerald-400/90">Clinic revenue (30d)</p>
-                    <p class="text-2xl font-black text-emerald-300">₹<?php echo number_format($revenue_total, 2); ?></p>
-                </div>
-                <p class="text-xs text-slate-500 max-w-md">Totals from <code class="text-slate-400">invoices</code>. Department revenue split requires line-level department tags — session counts above are from scheduled appointments by department.</p>
             </div>
         </section>
 
@@ -366,7 +337,7 @@ $page_title = 'Centre Head';
                             $stCls = 'text-rose-400';
                         }
                         ?>
-                        <tr class="border-b border-slate-800/80 hover:bg-slate-800/40">
+                        <tr class="border-b border-slate-800/80 hover:bg-slate-800/40 cursor-pointer" data-attendance-user="<?php echo (int)($ar['user_id'] ?? 0); ?>" data-attendance-date="<?php echo htmlspecialchars($attendance_date_filter, ENT_QUOTES, 'UTF-8'); ?>">
                             <td class="px-3 py-2 text-white font-medium"><?php echo htmlspecialchars((string) ($ar['staff_name'] ?? '')); ?></td>
                             <td class="px-3 py-2 text-slate-400"><?php echo htmlspecialchars((string) ($ar['role'] ?? '')); ?></td>
                             <td class="px-3 py-2 <?php echo $stCls; ?>"><?php echo htmlspecialchars($st); ?></td>
@@ -382,37 +353,7 @@ $page_title = 'Centre Head';
             </div>
         </section>
 
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-10">
-            <section class="rounded-2xl border border-slate-700 bg-slate-900/50 p-5">
-                <h2 class="text-lg font-bold text-white mb-4 flex items-center gap-2">Pending approvals</h2>
-                <div class="space-y-6">
-                    <div>
-                        <h3 class="text-sm font-semibold text-cyan-300 mb-2">Leave applications</h3>
-                        <p class="text-slate-500 text-sm">View all staff leave applications on <a href="centre_head_leave_requests.php" class="text-cyan-400 hover:text-cyan-300 font-semibold underline">Leave requests</a>. Only Super Admin can approve or reject.</p>
-                    </div>
-                    <div>
-                        <h3 class="text-sm font-semibold text-amber-300 mb-2">Patient / session transfers</h3>
-                        <?php if (empty($pending_transfers)): ?>
-                        <p class="text-slate-500 text-sm">No pending transfer requests.</p>
-                        <?php else: ?>
-                        <ul class="space-y-3 max-h-64 overflow-y-auto pr-1">
-                            <?php foreach ($pending_transfers as $T): ?>
-                            <li class="rounded-xl border border-slate-700/80 bg-slate-950/50 p-3 text-sm">
-                                <div class="font-semibold text-white"><?php echo htmlspecialchars((string) ($T['patient_name'] ?? 'Patient')); ?></div>
-                                <div class="text-slate-400 text-xs mt-1">From: <?php echo htmlspecialchars(trim((string) ($T['from_name'] ?? '')) ?: 'Specialist #' . (int) ($T['from_specialist_id'] ?? 0)); ?> → To: <?php echo htmlspecialchars(trim((string) ($T['to_name'] ?? '')) ?: 'Specialist #' . (int) ($T['to_specialist_id'] ?? 0)); ?></div>
-                                <div class="text-slate-500 mt-1"><?php echo htmlspecialchars((string) ($T['reason'] ?? '')); ?></div>
-                                <div class="flex gap-2 mt-2">
-                                    <button type="button" class="tr-btn px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold" data-id="<?php echo (int) $T['id']; ?>" data-act="approve">Approve</button>
-                                    <button type="button" class="tr-btn px-3 py-1 rounded-lg bg-rose-700 hover:bg-rose-600 text-xs font-bold" data-id="<?php echo (int) $T['id']; ?>" data-act="reject">Reject</button>
-                                </div>
-                            </li>
-                            <?php endforeach; ?>
-                        </ul>
-                        <?php endif; ?>
-                    </div>
-                </div>
-            </section>
-
+        <div class="mb-10">
             <section class="rounded-2xl border border-slate-700 bg-slate-900/50 p-5">
                 <h2 class="text-lg font-bold text-white mb-4">Meeting scheduler</h2>
                 <button type="button" id="btnOpenMeeting" class="w-full md:w-auto px-4 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-bold text-sm mb-4">Schedule cross-department meeting</button>
@@ -437,6 +378,7 @@ $page_title = 'Centre Head';
         </p>
     </div>
     </main>
+    <?php include __DIR__ . '/includes/staff_attendance_detail_modal.php'; ?>
 
     <div id="meetingModal" class="fixed inset-0 z-50 hidden overflow-y-auto">
         <div class="absolute inset-0 bg-black/70" id="meetingModalBg"></div>

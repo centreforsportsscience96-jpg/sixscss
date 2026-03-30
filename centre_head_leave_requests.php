@@ -55,7 +55,7 @@ $nav_active = 'leave_requests';
                 <div>
                     <p class="text-xs font-bold uppercase tracking-widest text-cyan-400/90 mb-1">Operations</p>
                     <h1 class="text-2xl font-black text-white">Leave requests</h1>
-                    <p class="text-slate-400 text-sm mt-1">Applications from staff (EL / SL / UPL). Super Admin approves or rejects; approved leave appears on the clinic scheduler.</p>
+                    <p class="text-slate-400 text-sm mt-1">Applications from staff (EL / SL / UPL). Super Admin approves or rejects; approved leave appears on the Scheduler.</p>
                 </div>
             </div>
 
