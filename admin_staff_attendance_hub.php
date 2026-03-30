@@ -60,8 +60,8 @@ $sql = "SELECT u.id AS user_id, u.role, COALESCE(u.full_name, u.username) AS sta
         sa.attendance_date, sa.start_ts, sa.end_ts, sa.status
         FROM users u
         LEFT JOIN staff_attendance sa ON sa.user_id = u.id AND sa.attendance_date = ?
-        WHERE u.role IN ('Specialist', 'Admin', 'IT Support', 'Department Head', 'Frontdesk', 'Super Admin')
-        ORDER BY FIELD(u.role, 'Super Admin', 'Admin', 'Department Head', 'Frontdesk', 'Specialist', 'IT Support'), staff_name";
+        WHERE u.role IN ('Specialist', 'Admin', 'IT Support', 'Department Head', 'Frontdesk', 'Super Admin', 'Centre Head')
+        ORDER BY FIELD(u.role, 'Super Admin', 'Admin', 'Department Head', 'Frontdesk', 'Centre Head', 'Specialist', 'IT Support'), staff_name";
 $stmt = $conn->prepare($sql);
 if ($stmt) {
     $stmt->bind_param("s", $date_filter);

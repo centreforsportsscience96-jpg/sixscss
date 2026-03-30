@@ -3,7 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/session_init.php';
 header('Content-Type: application/json; charset=utf-8');
 
-if (!isset($_SESSION['is_logged_in']) || !rbac_has_centre_head_dashboard()) {
+if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Super Admin') {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;
 }
@@ -79,7 +79,7 @@ if ($q) {
 if ($to_email !== '' && filter_var($to_email, FILTER_VALIDATE_EMAIL)) {
     require_once __DIR__ . '/includes/send_ilitmysport_mail.php';
     $subj = 'Leave request ' . $status . ' — CSS';
-    $body = '<p>Hi ' . htmlspecialchars($uname !== '' ? $uname : 'there') . ',</p><p>Your leave request has been <strong>' . htmlspecialchars($status) . '</strong> by the Centre Head.</p><p>— Sports Science Engine</p>';
+    $body = '<p>Hi ' . htmlspecialchars($uname !== '' ? $uname : 'there') . ',</p><p>Your leave request has been <strong>' . htmlspecialchars($status) . '</strong> by Super Admin.</p><p>— Sports Science Engine</p>';
     @send_ilitmysport_mail($to_email, $subj, $body, 'info', []);
 }
 

@@ -29,6 +29,14 @@ if ($conn->connect_error) {
     echo json_encode(['ok' => false, 'specialists' => []]);
     exit;
 }
+require_once __DIR__ . '/includes/consultant_leave_helper.php';
+consultant_leave_ensure_schema($conn);
+$leave_block_map = [];
+if ($slot_date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $slot_date)) {
+    foreach (consultant_leave_blocked_staff_ids_on_date($conn, $slot_date) as $lb) {
+        $leave_block_map[(int) $lb] = true;
+    }
+}
 
 // Ensure tables/columns exist
 $conn->query("CREATE TABLE IF NOT EXISTS departments (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
@@ -123,11 +131,13 @@ while ($row = $result->fetch_assoc()) {
         $sid = (int)$s['staff_id'];
         if (isset($booked_staff_ids[$sid])) continue;
         $show_name = trim($s['full_name'] ?? '') !== '' && strpos($s['full_name'], '@') === false ? $s['full_name'] : $display_name;
-        $specialists[] = [
-            'staff_id' => $sid,
-            'full_name' => $show_name,
-            'department' => $s['department'],
-        ];
+        if (!isset($leave_block_map[$sid])) {
+            $specialists[] = [
+                'staff_id' => $sid,
+                'full_name' => $show_name,
+                'department' => $s['department'],
+            ];
+        }
         continue;
     }
     // Auto-create staff row for this specialist user (use display name, not email)
@@ -137,11 +147,14 @@ while ($row = $result->fetch_assoc()) {
         if ($ins->execute()) {
             $staff_id = $conn->insert_id;
             if (isset($booked_staff_ids[$staff_id])) { $ins->close(); continue; }
-            $specialists[] = [
-                'staff_id' => (int) $staff_id,
-                'full_name' => $display_name,
-                'department' => $dept_name,
-            ];
+            $sid = (int) $staff_id;
+            if (!isset($leave_block_map[$sid])) {
+                $specialists[] = [
+                    'staff_id' => $sid,
+                    'full_name' => $display_name,
+                    'department' => $dept_name,
+                ];
+            }
         }
         $ins->close();
     }

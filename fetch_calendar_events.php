@@ -11,11 +11,13 @@ if (!isset($_SESSION['is_logged_in'])) {
     exit;
 }
 
+require_once __DIR__ . '/includes/rbac.php';
 $role = trim((string)($_SESSION['role'] ?? ''));
 /** Lowercase role for tolerant matching (sidebar/UI may differ from DB casing). */
 $roleNorm = strtolower($role);
+$is_centre_head_mgmt = function_exists('rbac_has_centre_head_dashboard') && rbac_has_centre_head_dashboard();
 $allowed_role_norms = ['super admin', 'admin', 'frontdesk', 'it support', 'specialist', 'department head'];
-if (!in_array($roleNorm, $allowed_role_norms, true)) {
+if (!in_array($roleNorm, $allowed_role_norms, true) && !$is_centre_head_mgmt) {
     echo json_encode([]);
     exit;
 }
@@ -38,9 +40,10 @@ if ($conn->connect_error) {
 // Resolve role-based scope: who can see what
 $scope_staff_id = null;   // Specialist: only their schedule
 $scope_department_id = null; // HOD: only their department
+$viewer_department_id = 0; // Always the user's department row (for Centre Head meeting visibility)
 $can_see_all = false;
 
-if (in_array($roleNorm, ['super admin', 'admin', 'frontdesk', 'it support'], true)) {
+if (in_array($roleNorm, ['super admin', 'admin', 'frontdesk', 'it support'], true) || $is_centre_head_mgmt) {
     $can_see_all = true;
 } elseif ($roleNorm === 'specialist' || $roleNorm === 'department head') {
     $staff_id_col = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'")->num_rows > 0;
@@ -614,6 +617,71 @@ if ($use_session_allocations) {
         }
     }
 }
+
+// Approved leave (consultant_leave_applications) — visible on schedulers; allocations blocked in get_slot_snapshot / booking.
+require_once __DIR__ . '/includes/consultant_leave_helper.php';
+consultant_leave_ensure_schema($conn);
+$leave_q = $conn->query(
+    "SELECT c.id, c.start_date, c.end_date, c.leave_type, s.staff_id,
+            COALESCE(NULLIF(TRIM(s.full_name), ''), u.username) AS display_name,
+            u.department_id AS uid_dept
+     FROM consultant_leave_applications c
+     INNER JOIN staff s ON s.user_id = c.user_id
+     INNER JOIN users u ON u.id = c.user_id
+     WHERE c.status = 'approved'"
+);
+if ($leave_q) {
+    while ($row = $leave_q->fetch_assoc()) {
+        $sid = (int) ($row['staff_id'] ?? 0);
+        $sd = (string) ($row['start_date'] ?? '');
+        $ed = (string) ($row['end_date'] ?? '');
+        if ($sid <= 0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $sd) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $ed)) {
+            continue;
+        }
+        $uidDept = (int) ($row['uid_dept'] ?? 0);
+        if ($can_see_all) {
+            if ($filter_staff_id && $sid !== $filter_staff_id) {
+                continue;
+            }
+            if ($filter_department_id && $uidDept !== $filter_department_id) {
+                continue;
+            }
+        } else {
+            if ($scope_staff_id !== null && $sid !== $scope_staff_id) {
+                continue;
+            }
+            if ($view === 'department' && $scope_department_id !== null && $uidDept !== $scope_department_id) {
+                continue;
+            }
+        }
+        $endExclusive = date('Y-m-d', strtotime($ed . ' +1 day'));
+        $lt = (string) ($row['leave_type'] ?? '');
+        $title = 'Leave — ' . ($row['display_name'] ?? 'Staff') . ' (' . $lt . ')';
+        $events[] = [
+            'id' => 'leave-app-' . (int) ($row['id'] ?? 0) . '-' . $sid,
+            'title' => $title,
+            'start' => $sd,
+            'end' => $endExclusive,
+            'allDay' => true,
+            'display' => 'background',
+            'backgroundColor' => 'rgba(244, 63, 94, 0.25)',
+            'borderColor' => '#f43f5e',
+            'extendedProps' => [
+                'type' => 'approved_leave',
+                'staffId' => $sid,
+                'leaveType' => $lt,
+            ],
+        ];
+    }
+}
+
+// Centre Head meetings (visible to management roles; department / targeted user for specialists)
+require_once __DIR__ . '/includes/centre_head_meeting_helper.php';
+centre_head_meeting_append_calendar_events($conn, $events, [
+    'can_see_all' => $can_see_all,
+    'user_id' => $user_id,
+    'viewer_department_id' => $viewer_department_id,
+]);
 
 // Always return a JSON array of events (appointments + session_allocations or registrations for allotted/counselling)
 if (!is_array($events)) {

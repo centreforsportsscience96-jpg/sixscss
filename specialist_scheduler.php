@@ -278,7 +278,7 @@ if ($user_id > 0) {
                 },
                 slotMinTime: '06:00:00',
                 slotMaxTime: '21:00:00',
-                allDaySlot: false,
+                allDaySlot: true,
                 nowIndicator: true,
                 height: 'auto',
                 contentHeight: 680,
@@ -287,6 +287,7 @@ if ($user_id > 0) {
                         var patientFilter = document.getElementById('patientFilter') ? document.getElementById('patientFilter').value.toLowerCase().trim() : '';
                         if (!patientFilter) return data;
                         return data.filter(function(e) {
+                            if (e.extendedProps && e.extendedProps.type === 'approved_leave') return true;
                             return e.title && e.title.toLowerCase().includes(patientFilter);
                         });
                     }
@@ -370,6 +371,10 @@ if ($user_id > 0) {
                         }
                         if (allocationModalCancel) allocationModalCancel.disabled = !canTime;
                         if (allocationModal) allocationModal.classList.remove('hidden');
+                        return;
+                    }
+                    if (t === 'approved_leave') {
+                        alert('Approved leave' + (ep.leaveType ? ' (' + ep.leaveType + ')' : '') + '.');
                         return;
                     }
                     alert(t === 'schedule_block' ? 'Availability / clinic block (not an allotted patient session).' : ('Event: ' + info.event.title));

@@ -73,6 +73,14 @@ if (($scheduled_ts - time()) < (20 * 60)) {
     }
 }
 
+require_once __DIR__ . '/includes/consultant_leave_helper.php';
+consultant_leave_ensure_schema($conn);
+if (consultant_leave_is_staff_blocked_on_date($conn, $staff_id, $appointment_date)) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'This specialist is on approved leave for the selected date and cannot be allocated.']);
+    exit;
+}
+
 // Only allow assigning to Specialists/Counsellors who have marked attendance as "In Office" today
 $today = date('Y-m-d');
 $attendance_table = $conn->query("SHOW TABLES LIKE 'specialist_attendance'");

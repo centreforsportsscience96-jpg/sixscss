@@ -36,6 +36,10 @@ if ($conn->connect_error) {
     echo json_encode(['ok' => false, 'message' => 'Database error']);
     exit;
 }
+require_once __DIR__ . '/includes/consultant_leave_helper.php';
+consultant_leave_ensure_schema($conn);
+$slot_date_only = date('Y-m-d', $slot_s);
+$leave_blocked_ids = array_fill_keys(consultant_leave_blocked_staff_ids_on_date($conn, $slot_date_only), true);
 
 $ongoing = [];
 $busy_map = [];
@@ -159,11 +163,14 @@ foreach ($specialist_rows as $row) {
     $sid = (int)$row['staff_id'];
     $iv = $timelines[$sid] ?? [];
     $overlap_busy = isset($busy_map[$sid]);
+    $on_leave = isset($leave_blocked_ids[$sid]);
     $buf = scheduling_validate_booking_buffers($iv, $slot_s, $slot_e, $buf_sec, 'specialist calendar');
     $buffer_ok = $buf['approved'];
-    $is_busy = $overlap_busy || !$buffer_ok;
+    $is_busy = $overlap_busy || !$buffer_ok || $on_leave;
     $reason = '';
-    if ($overlap_busy) {
+    if ($on_leave) {
+        $reason = 'On approved leave (cannot allocate)';
+    } elseif ($overlap_busy) {
         $reason = $busy_map[$sid];
     } elseif (!$buffer_ok) {
         $reason = 'Busy — ' . $buf['reason'];

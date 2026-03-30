@@ -64,7 +64,7 @@ if (!$belongs_to_hod) {
     exit;
 }
 
-$staff_row = $conn->query("SELECT s.staff_id, u.department_id FROM staff s LEFT JOIN users u ON u.id = s.user_id AND u.role IN ('Specialist','Centre Head') WHERE s.staff_id = $staff_id LIMIT 1");
+$staff_row = $conn->query("SELECT s.staff_id, u.department_id FROM staff s LEFT JOIN users u ON u.id = s.user_id AND u.role IN ('Specialist','Centre Head','Department Head') WHERE s.staff_id = $staff_id LIMIT 1");
 if (!$staff_row || $staff_row->num_rows === 0) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Invalid specialist']);
@@ -109,6 +109,15 @@ if ($slot_date === $today && !$override_deadline) {
         ]);
         exit;
     }
+}
+
+require_once __DIR__ . '/includes/centre_head_meeting_helper.php';
+$meetingBlock = centre_head_meeting_assignment_blocked_message($conn, $staff_id, $appointment_date, $appointment_time);
+if ($meetingBlock !== null) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => $meetingBlock]);
+
+    exit;
 }
 
 $upd = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ?, allotted_department_id = NULL, referred_to_department_id = NULL WHERE id = ?");

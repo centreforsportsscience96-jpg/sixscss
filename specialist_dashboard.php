@@ -1533,40 +1533,53 @@ else {
             div.setAttribute('data-source', src);
             var bodyShort = (msg.body || '').replace(/</g, '&lt;').substring(0, 120) + (msg.body && msg.body.length > 120 ? '…' : '');
             var bodyFull = (msg.body || '').replace(/</g, '&lt;').replace(/\n/g, '<br>');
+            var readBtnHtml = isUnread
+                ? '<button type="button" class="notif-read-btn mt-2 px-3 py-1 rounded-lg bg-[#005af5] text-white text-xs font-bold hover:bg-blue-700">Read</button>'
+                : '';
             div.innerHTML = '<p class="font-medium text-[#0a192f] text-sm">' + (msg.subject || 'No subject').replace(/</g, '&lt;') + '</p>' +
                 '<p class="notif-body-short text-slate-500 text-xs mt-1">' + bodyShort + '</p>' +
                 '<p class="notif-body-full text-slate-500 text-xs mt-1 hidden whitespace-pre-wrap">' + bodyFull + '</p>' +
-                '<p class="text-slate-500 text-xs mt-1">' + (msg.sender_name || '').replace(/</g, '&lt;') + ' · ' + (msg.created_at || '').replace(/</g, '&lt;') + '</p>';
-            div.style.cursor = 'pointer';
-            div.addEventListener('click', function() {
-                markRead(msg.id, src);
-                div.classList.remove('bg-blue-50', 'border-blue-200');
-                div.classList.add('bg-white', 'border-slate-200');
+                '<p class="text-slate-500 text-xs mt-1">' + (msg.sender_name || '').replace(/</g, '&lt;') + ' · ' + (msg.created_at || '').replace(/</g, '&lt;') + '</p>' +
+                readBtnHtml;
+            div.style.cursor = 'default';
+            div.addEventListener('click', function(ev) {
+                if (ev.target && ev.target.classList && ev.target.classList.contains('notif-read-btn')) return;
                 var shortP = div.querySelector('.notif-body-short');
                 var fullP = div.querySelector('.notif-body-full');
-                if (shortP && fullP) { shortP.classList.add('hidden'); fullP.classList.remove('hidden'); }
-                msg.read_at = '1';
-                var b = document.getElementById('notificationBadge');
-                var bellEl = document.getElementById('notificationBell');
-                if (b) {
-                    var c = parseInt(b.textContent, 10) || 0;
-                    if (c > 1) {
-                        b.textContent = String(c - 1);
-                    } else {
-                        b.classList.add('hidden');
-                        if (bellEl) bellEl.classList.remove('notification-bell-unread');
-                    }
+                if (shortP && fullP) {
+                    var showingFull = !fullP.classList.contains('hidden');
+                    if (showingFull) { shortP.classList.remove('hidden'); fullP.classList.add('hidden'); }
+                    else { shortP.classList.add('hidden'); fullP.classList.remove('hidden'); }
                 }
             });
+            var readBtn = div.querySelector('.notif-read-btn');
+            if (readBtn) {
+                readBtn.addEventListener('click', function(ev) {
+                    ev.stopPropagation();
+                    markRead(msg.id, src, function() {
+                        msg.read_at = '1';
+                        div.classList.remove('bg-blue-50', 'border-blue-200');
+                        div.classList.add('bg-white', 'border-slate-200');
+                        readBtn.remove();
+                        fetchNotifications();
+                    });
+                });
+            }
             listEl.appendChild(div);
         });
     }
-    function markRead(messageId, source) {
+    function markRead(messageId, source, onDone) {
         var form = new FormData();
         form.append('message_id', messageId);
         form.append('source', source || 'system');
         var xhr = new XMLHttpRequest();
         xhr.open('POST', 'api_mark_message_read.php');
+        xhr.onload = function() {
+            if (onDone) onDone();
+        };
+        xhr.onerror = function() {
+            if (onDone) onDone();
+        };
         xhr.send(form);
     }
     bell.addEventListener('click', function(e) {

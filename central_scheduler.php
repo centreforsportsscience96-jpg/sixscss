@@ -5,12 +5,15 @@ if (!isset($_SESSION['is_logged_in'])) {
     exit;
 }
 $active_role = $_SESSION['role'] ?? '';
+$is_centre_head_mgmt = function_exists('rbac_has_centre_head_dashboard') && rbac_has_centre_head_dashboard();
 $allowed_roles = ['Super Admin', 'Admin', 'Frontdesk', 'IT Support', 'Specialist', 'Department Head'];
-if (!in_array($active_role, $allowed_roles, true)) {
+if (!in_array($active_role, $allowed_roles, true) && !$is_centre_head_mgmt) {
     header("Location: login.html");
     exit;
 }
 $user_id = (int)($_SESSION['user_id'] ?? 0);
+/** When true (e.g. iframe on Centre Head dashboard), hide side nav for a cleaner embed. */
+$scheduler_embed = isset($_GET['embed']) && (string) $_GET['embed'] === '1';
 
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if (!$conn->connect_error) {
@@ -57,6 +60,10 @@ if (!$conn->connect_error) {
             }
         }
     }
+    if ($is_centre_head_mgmt) {
+        $can_cancel_appointment = true;
+        $can_unlock_booking_deadline = true;
+    }
     $conn->close();
     unset($conn);
 } else {
@@ -70,7 +77,7 @@ $nav_active = 'calendar';
 $it_nav_active = 'calendar';
 /** Show Cancel on allotted sessions in EMR modal (specialist = own only; admin/HOD = any; enforced in cancel_session_allocation.php). */
 $can_cancel_allocation = !empty($can_cancel_appointment) || $is_specialist;
-$can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true) || ($active_role === 'Department Head' && !empty($_SESSION['is_hod']));
+$can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true) || ($active_role === 'Department Head' && !empty($_SESSION['is_hod'])) || $is_centre_head_mgmt;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -122,15 +129,20 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Sup
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
     <?php
-    if ($active_role === 'Super Admin') {
-        include __DIR__ . '/includes/super_admin_sidebar.php';
-    } elseif (in_array($active_role, ['Admin', 'Frontdesk'], true)) {
-        include __DIR__ . '/includes/admin_sidebar.php';
-    } elseif ($active_role === 'IT Support') {
-        include __DIR__ . '/includes/it_sidebar.php';
-    } else {
-        $nav_active = 'clinic_calendar';
-        include __DIR__ . '/includes/specialist_sidebar.php';
+    if (!$scheduler_embed) {
+        if ($active_role === 'Super Admin') {
+            include __DIR__ . '/includes/super_admin_sidebar.php';
+        } elseif (in_array($active_role, ['Admin', 'Frontdesk'], true)) {
+            include __DIR__ . '/includes/admin_sidebar.php';
+        } elseif ($active_role === 'IT Support') {
+            include __DIR__ . '/includes/it_sidebar.php';
+        } elseif ($is_centre_head_mgmt) {
+            $nav_active = 'calendar';
+            include __DIR__ . '/includes/centre_head_context_sidebar.php';
+        } else {
+            $nav_active = 'clinic_calendar';
+            include __DIR__ . '/includes/specialist_sidebar.php';
+        }
     }
     ?>
 
@@ -140,7 +152,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Sup
         <header class="border-b border-white/50 bg-white/80 backdrop-blur-xl z-20 flex-shrink-0">
             <div class="flex flex-wrap items-center gap-x-6 gap-y-4 px-4 md:px-8 py-4">
                 <div class="flex items-center gap-3 shrink-0">
-                    <button type="button" id="mobile-menu-btn" class="md:hidden text-slate-500 hover:text-[#005af5] focus:outline-none p-1" aria-label="Open menu">
+                    <button type="button" id="mobile-menu-btn" class="<?php echo !empty($scheduler_embed) ? 'hidden' : 'md:hidden'; ?> text-slate-500 hover:text-[#005af5] focus:outline-none p-1" aria-label="Open menu">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
                         </svg>
@@ -149,6 +161,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Sup
                 </div>
 
                 <form action="" method="get" id="filterForm" class="flex flex-wrap items-end gap-4 flex-1 min-w-0">
+                    <?php if (!empty($scheduler_embed)): ?><input type="hidden" name="embed" value="1"><?php endif; ?>
                     <p class="w-full text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] md:hidden">Calendar filters</p>
                     <div class="flex flex-col gap-1.5 min-w-[140px] flex-1 sm:flex-none sm:min-w-[160px]">
                         <label for="filterDepartment" class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">

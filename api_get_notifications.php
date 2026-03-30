@@ -200,9 +200,9 @@ while ($row = $messages_result->fetch_assoc()) {
     ];
 }
 
-// Specialist / HOD: scheduling notifications (department queue, allotments, appointment requests)
+// Specialist / HOD / management: scheduling + Centre Head meeting notifications
 $role_lc = strtolower(trim($role));
-$is_workspace_role = in_array($role_lc, ['specialist', 'department head'], true);
+$is_workspace_role = in_array($role_lc, ['specialist', 'department head', 'centre head', 'super admin', 'frontdesk'], true);
 if ($is_workspace_role && $user_id > 0) {
     require_once __DIR__ . '/includes/workspace_notifications.php';
     workspace_notifications_ensure_tables($conn);

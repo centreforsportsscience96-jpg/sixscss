@@ -27,6 +27,10 @@ function workspace_notifications_ensure_tables(mysqli $conn): void
         PRIMARY KEY (notification_id, user_id),
         KEY idx_user (user_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $chkM = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'workspace_notifications' AND COLUMN_NAME = 'meeting_id'");
+    if (!$chkM || $chkM->num_rows === 0) {
+        $conn->query('ALTER TABLE workspace_notifications ADD COLUMN meeting_id INT NULL DEFAULT NULL AFTER appointment_request_id');
+    }
 }
 
 function workspace_notifications_has_hod_column(mysqli $conn): bool
@@ -321,6 +325,85 @@ function workspace_notifications_sync_pending(mysqli $conn, int $department_id):
         while ($row = $q2->fetch_assoc()) {
             workspace_notify_dept_allocation($conn, (int) $row['id'], (int) $row['allotted_department_id']);
         }
+    }
+}
+
+/** @return int[] user ids with Super Admin, Frontdesk, or Centre Head role */
+function workspace_notifications_mgmt_user_ids(mysqli $conn): array
+{
+    $ids = [];
+    $q = $conn->query("SELECT id FROM users WHERE LOWER(TRIM(COALESCE(role,''))) IN ('super admin','frontdesk','centre head')");
+    if ($q) {
+        while ($row = $q->fetch_assoc()) {
+            $ids[] = (int) ($row['id'] ?? 0);
+        }
+    }
+
+    return array_values(array_unique(array_filter($ids)));
+}
+
+function workspace_notifications_insert_meeting(mysqli $conn, int $meeting_id, int $recipient_user_id, string $title, string $body): void
+{
+    if ($meeting_id <= 0 || $recipient_user_id <= 0) {
+        return;
+    }
+    workspace_notifications_ensure_tables($conn);
+    $st = $conn->prepare('SELECT id FROM workspace_notifications WHERE type = ? AND recipient_user_id = ? AND meeting_id = ? LIMIT 1');
+    if (!$st) {
+        return;
+    }
+    $type = 'centre_head_meeting';
+    $st->bind_param('sii', $type, $recipient_user_id, $meeting_id);
+    $st->execute();
+    $dup = $st->get_result();
+    if ($dup && $dup->num_rows > 0) {
+        $st->close();
+
+        return;
+    }
+    $st->close();
+    $ins = $conn->prepare('INSERT INTO workspace_notifications (type, registration_id, appointment_request_id, meeting_id, recipient_user_id, title, body) VALUES (?, NULL, NULL, ?, ?, ?, ?)');
+    if (!$ins) {
+        return;
+    }
+    $ins->bind_param('siiss', $type, $meeting_id, $recipient_user_id, $title, $body);
+    $ins->execute();
+    $ins->close();
+}
+
+/**
+ * Notify department users and/or single user, plus Super Admin / Frontdesk / Centre Head.
+ *
+ * @param 'department'|'user' $scope
+ */
+function workspace_notify_centre_head_meeting(
+    mysqli $conn,
+    int $meeting_id,
+    string $title,
+    string $body,
+    string $scope,
+    ?int $department_id,
+    ?int $target_user_id
+): void {
+    if ($meeting_id <= 0) {
+        return;
+    }
+    $recipients = [];
+    $scope = strtolower(trim($scope)) === 'user' ? 'user' : 'department';
+    if ($scope === 'user' && $target_user_id !== null && $target_user_id > 0) {
+        $recipients[] = $target_user_id;
+    } elseif ($scope === 'department' && $department_id !== null && $department_id > 0) {
+        foreach (workspace_notifications_department_specialist_user_ids($conn, $department_id) as $uid) {
+            $recipients[] = $uid;
+        }
+    }
+    foreach (workspace_notifications_mgmt_user_ids($conn) as $uid) {
+        $recipients[] = $uid;
+    }
+    $recipients = array_values(array_unique(array_filter($recipients)));
+    $notifTitle = 'Centre Head meeting: ' . $title;
+    foreach ($recipients as $uid) {
+        workspace_notifications_insert_meeting($conn, $meeting_id, $uid, $notifTitle, $body);
     }
 }
 

@@ -9,7 +9,7 @@ function sendJson($data) {
 }
 
 $role = $_SESSION['role'] ?? '';
-$allowed = in_array($role, ['Specialist', 'Admin', 'IT Support'], true);
+$allowed = in_array($role, ['Specialist', 'Admin', 'IT Support', 'Frontdesk', 'Centre Head', 'Super Admin', 'Department Head'], true);
 if (!isset($_SESSION['is_logged_in']) || !$allowed) {
     sendJson(['ok' => false, 'message' => 'Unauthorized']);
 }
@@ -26,6 +26,10 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if ($conn->connect_error) {
     sendJson(['ok' => false, 'message' => 'Database error']);
+}
+/** Prevent mysqli driver exceptions (PHP 8+) from becoming blank HTTP 500 responses. */
+if (function_exists('mysqli_report')) {
+    mysqli_report(MYSQLI_REPORT_OFF);
 }
 $conn->query("SET time_zone = '+05:30'");
 
@@ -54,7 +58,17 @@ if (!$c2 || $c2->num_rows === 0) $conn->query("ALTER TABLE consultant_leave_appl
 $c3 = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'handover_duties_user_id'");
 if (!$c3 || $c3->num_rows === 0) $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN handover_duties_user_id INT NULL AFTER request_leave_from_user_id");
 $c4 = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'application_mode'");
-if (!$c4 || $c4->num_rows === 0) $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN application_mode ENUM('scheduled','unscheduled') NOT NULL DEFAULT 'scheduled' AFTER leave_type");
+if (!$c4 || $c4->num_rows === 0) {
+    $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN application_mode ENUM('scheduled','unscheduled') NOT NULL DEFAULT 'scheduled' AFTER leave_type");
+}
+$c5 = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'medical_certificate_path'");
+if (!$c5 || $c5->num_rows === 0) {
+    $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN medical_certificate_path VARCHAR(500) NULL");
+}
+$c6 = $conn->query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'consultant_leave_applications' AND COLUMN_NAME = 'notice_days'");
+if (!$c6 || $c6->num_rows === 0) {
+    $conn->query("ALTER TABLE consultant_leave_applications ADD COLUMN notice_days INT NULL");
+}
 
 $leave_type = strtoupper(trim($_POST['leave_type'] ?? ''));
 if (!in_array($leave_type, ['EL', 'SL', 'UPL'], true)) {
@@ -89,41 +103,45 @@ if ($no_of_days < 1) $no_of_days = 1;
 if ($request_leave_from_user_id <= 0) {
     sendJson(['ok' => false, 'message' => 'Please select Request leave from.']);
 }
-$sa = $conn->prepare("SELECT id FROM users WHERE id = ? AND role = 'Super Admin' LIMIT 1");
-if (!$sa) {
-    sendJson(['ok' => false, 'message' => 'Database error while validating approver.']);
-}
-$sa->bind_param("i", $request_leave_from_user_id);
-$sa->execute();
-$sa_ok = $sa->get_result()->num_rows > 0;
-$sa->close();
+$rid = (int) $request_leave_from_user_id;
+$saRes = $conn->query(
+    "SELECT id FROM users WHERE id = " . $rid . " AND role = 'Super Admin' LIMIT 1"
+);
+$sa_ok = $saRes && $saRes->num_rows > 0;
 if (!$sa_ok) {
     sendJson(['ok' => false, 'message' => 'Selected Request leave from user is invalid.']);
 }
 
 // Determine current user's department to validate handover target
 $dept_id = 0;
-$ud = $conn->prepare("SELECT department_id FROM users WHERE id = ? LIMIT 1");
-if ($ud) {
-    $ud->bind_param("i", $user_id);
-    $ud->execute();
-    $r = $ud->get_result();
-    if ($r && ($row = $r->fetch_assoc())) $dept_id = (int)($row['department_id'] ?? 0);
-    $ud->close();
+$udRes = $conn->query("SELECT department_id FROM users WHERE id = " . (int) $user_id . " LIMIT 1");
+if ($udRes && ($urow = $udRes->fetch_assoc())) {
+    $dept_id = (int) ($urow['department_id'] ?? 0);
 }
 if ($handover_duties_user_id <= 0) {
     sendJson(['ok' => false, 'message' => 'Please select Handover duties.']);
 }
-$ho = $conn->prepare("SELECT id FROM users WHERE id = ? AND department_id = ? LIMIT 1");
-if (!$ho) {
-    sendJson(['ok' => false, 'message' => 'Database error while validating handover user.']);
+if ($handover_duties_user_id === $user_id) {
+    sendJson(['ok' => false, 'message' => 'Handover duties cannot be yourself.']);
 }
-$ho->bind_param("ii", $handover_duties_user_id, $dept_id);
-$ho->execute();
-$ho_ok = $ho->get_result()->num_rows > 0;
-$ho->close();
-if (!$ho_ok) {
-    sendJson(['ok' => false, 'message' => 'Selected Handover duties user must belong to your department.']);
+if ($dept_id <= 0) {
+    $hoRes = $conn->query(
+        'SELECT id FROM users WHERE id = ' . (int) $handover_duties_user_id
+        . ' AND id <> ' . (int) $user_id . ' LIMIT 1'
+    );
+    $ho_ok = $hoRes && $hoRes->num_rows > 0;
+    if (!$ho_ok) {
+        sendJson(['ok' => false, 'message' => 'Invalid handover user.']);
+    }
+} else {
+    $hoRes = $conn->query(
+        'SELECT id FROM users WHERE id = ' . (int) $handover_duties_user_id
+        . ' AND department_id = ' . (int) $dept_id . ' LIMIT 1'
+    );
+    $ho_ok = $hoRes && $hoRes->num_rows > 0;
+    if (!$ho_ok) {
+        sendJson(['ok' => false, 'message' => 'Selected Handover duties user must belong to your department.']);
+    }
 }
 
 // EL: minimum 15 days notice; otherwise treat as UPL
@@ -155,15 +173,17 @@ if ($leave_type === 'SL' && !empty($_FILES['medical_certificate']['name']) && $_
 
 $stmt = $conn->prepare("INSERT INTO consultant_leave_applications (user_id, role, leave_type, application_mode, start_date, end_date, no_of_days, reason, request_leave_from_user_id, handover_duties_user_id, medical_certificate_path, notice_days, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')");
 if (!$stmt) {
-    sendJson(['ok' => false, 'message' => 'Database error.']);
+    sendJson(['ok' => false, 'message' => 'Database error: ' . ($conn->error ?: 'prepare failed')]);
 }
 $role_val = $role;
-$stmt->bind_param("isssssisiisi", $user_id, $role_val, $leave_type, $application_mode, $start_date, $end_date, $no_of_days, $reason, $request_leave_from_user_id, $handover_duties_user_id, $medical_certificate_path, $notice_days);
+$med_path_bind = $medical_certificate_path !== null ? (string) $medical_certificate_path : '';
+$stmt->bind_param("isssssisiisi", $user_id, $role_val, $leave_type, $application_mode, $start_date, $end_date, $no_of_days, $reason, $request_leave_from_user_id, $handover_duties_user_id, $med_path_bind, $notice_days);
 if ($stmt->execute()) {
     $stmt->close();
     $conn->close();
     sendJson(['ok' => true, 'message' => 'Leave application submitted successfully. Approval is subject to operational schedules. You may follow up via official email.']);
 }
+$insErr = $stmt->error;
 $stmt->close();
 $conn->close();
-sendJson(['ok' => false, 'message' => 'Could not save leave application.']);
+sendJson(['ok' => false, 'message' => $insErr !== '' ? ('Could not save leave application: ' . $insErr) : 'Could not save leave application.']);

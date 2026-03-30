@@ -43,7 +43,7 @@ if ($has_hod) $user_cols .= ", is_hod";
 if ($has_dept) $user_cols .= ", department_id";
 $has_staff_col = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'")->num_rows > 0;
 if ($has_staff_col) $user_cols .= ", staff_id";
-$stmt_u = $conn->prepare("SELECT " . $user_cols . " FROM users WHERE id = ? AND role = 'Specialist'");
+$stmt_u = $conn->prepare("SELECT " . $user_cols . " FROM users WHERE id = ? AND role IN ('Specialist', 'Centre Head')");
 if ($stmt_u) {
     $stmt_u->bind_param("i", $user_id);
     $stmt_u->execute();
@@ -258,6 +258,59 @@ if ($is_hod && $hod_department_id > 0 && $has_allotted_dept && $has_reg_date && 
         }
     }
 }
+
+// 5) Approved consultant leave (same staff scope as above — self for specialists; all dept specialists for HOD)
+require_once __DIR__ . '/includes/consultant_leave_helper.php';
+consultant_leave_ensure_schema($conn);
+if (!empty($staff_ids)) {
+    $placeholders = implode(',', array_fill(0, count($staff_ids), '?'));
+    $leave_sql = "SELECT c.id, c.start_date, c.end_date, c.leave_type, s.staff_id,
+            COALESCE(NULLIF(TRIM(s.full_name), ''), u.username) AS display_name
+     FROM consultant_leave_applications c
+     INNER JOIN staff s ON s.user_id = c.user_id
+     INNER JOIN users u ON u.id = c.user_id
+     WHERE c.status = 'approved' AND s.staff_id IN ($placeholders)";
+    $stmt_lv = $conn->prepare($leave_sql);
+    if ($stmt_lv) {
+        $stmt_lv->bind_param(str_repeat('i', count($staff_ids)), ...$staff_ids);
+        $stmt_lv->execute();
+        $lv_res = $stmt_lv->get_result();
+        $stmt_lv->close();
+        if ($lv_res) {
+            while ($row = $lv_res->fetch_assoc()) {
+                $sid = (int) ($row['staff_id'] ?? 0);
+                $sd = (string) ($row['start_date'] ?? '');
+                $ed = (string) ($row['end_date'] ?? '');
+                if ($sid <= 0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $sd) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $ed)) {
+                    continue;
+                }
+                $endExclusive = date('Y-m-d', strtotime($ed . ' +1 day'));
+                $lt = (string) ($row['leave_type'] ?? '');
+                $name = (string) ($row['display_name'] ?? 'Staff');
+                $title = 'Leave — ' . $name . ' (' . $lt . ')';
+                $events[] = [
+                    'id' => 'leave-app-' . (int) ($row['id'] ?? 0) . '-' . $sid,
+                    'title' => $title,
+                    'start' => $sd,
+                    'end' => $endExclusive,
+                    'allDay' => true,
+                    'display' => 'background',
+                    'backgroundColor' => 'rgba(244, 63, 94, 0.28)',
+                    'borderColor' => '#f43f5e',
+                    'extendedProps' => [
+                        'type' => 'approved_leave',
+                        'staffId' => $sid,
+                        'leaveType' => $lt,
+                    ],
+                ];
+            }
+        }
+    }
+}
+
+// 6) Centre Head meetings affecting this staff scope
+require_once __DIR__ . '/includes/centre_head_meeting_helper.php';
+centre_head_meeting_append_specialist_events($conn, $events, $staff_ids);
 
 echo json_encode($events);
 $conn->close();

@@ -45,10 +45,19 @@ if ($conn->connect_error) {
     echo json_encode(['ok' => false, 'message' => 'Database error']);
     exit;
 }
+require_once __DIR__ . '/includes/consultant_leave_helper.php';
+consultant_leave_ensure_schema($conn);
+if (consultant_leave_is_staff_blocked_on_date($conn, $staff_id, $slot_date)) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'This specialist is on approved leave for the selected date and cannot be allocated.', 'rule' => 'LEAVE_BLOCK']);
+    exit;
+}
 require_once __DIR__ . '/includes/scheduling_hod_override.php';
+require_once __DIR__ . '/includes/rbac.php';
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $can_override_same_day_deadline = in_array($active_role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true)
-    || scheduling_user_is_department_hod($conn, $user_id);
+    || scheduling_user_is_department_hod($conn, $user_id)
+    || rbac_has_centre_head_dashboard();
 $override_same_day_deadline = !empty($_POST['override_same_day_deadline']) && (string) $_POST['override_same_day_deadline'] === '1';
 if ($override_same_day_deadline && !$can_override_same_day_deadline) {
     $conn->close();

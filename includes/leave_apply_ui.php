@@ -48,7 +48,24 @@ if (!$conn_leave_ui->connect_error) {
             $dp->close();
         }
     }
-    if ($default_hod_user_id === 0 && !empty($department_people_options)) $default_hod_user_id = (int)$department_people_options[0]['id'];
+    if ($default_hod_user_id === 0 && !empty($department_people_options)) {
+        $default_hod_user_id = (int)$department_people_options[0]['id'];
+    }
+    if (empty($department_people_options)) {
+        $fb = $conn_leave_ui->prepare("SELECT id, COALESCE(NULLIF(TRIM(full_name), ''), username) AS display_name FROM users WHERE role IN ('Specialist', 'Department Head', 'Admin') AND id != ? ORDER BY display_name ASC LIMIT 60");
+        if ($fb) {
+            $fb->bind_param('i', $current_user_id);
+            $fb->execute();
+            $fbr = $fb->get_result();
+            while ($fbr && ($fr = $fbr->fetch_assoc())) {
+                $department_people_options[] = ['id' => (int)$fr['id'], 'name' => (string)($fr['display_name'] ?? ''), 'is_hod' => false];
+            }
+            $fb->close();
+        }
+        if ($default_hod_user_id === 0 && !empty($department_people_options)) {
+            $default_hod_user_id = (int)$department_people_options[0]['id'];
+        }
+    }
     $conn_leave_ui->close();
 }
 $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_options[0]['id'] : 0;
@@ -271,12 +288,27 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
                 if (cert && cert.files && cert.files.length) fd.append('medical_certificate', cert.files[0]);
             }
             fetch('save_leave_application.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                .then(function(r) { return r.json(); })
+                .then(function(r) {
+                    return r.text().then(function(text) {
+                        var data;
+                        try {
+                            data = JSON.parse(text);
+                        } catch (e) {
+                            throw new Error(text && text.length ? text.replace(/<[^>]+>/g, '').slice(0, 300) : ('Server error (HTTP ' + r.status + ')'));
+                        }
+                        if (!r.ok) {
+                            throw new Error(data.message || ('HTTP ' + r.status));
+                        }
+                        return data;
+                    });
+                })
                 .then(function(data) {
                     alert(data.message || (data.ok ? 'Submitted.' : 'Error.'));
                     if (data.ok) { closeFn(); form.reset(); updateNoOfDays(); }
                 })
-                .catch(function() { alert('Request failed.'); });
+                .catch(function(err) {
+                    alert(err.message ? err.message : 'Request failed.');
+                });
         });
     }
     submitLeaveForm('leaveApplyForm', closeApplyModal);
