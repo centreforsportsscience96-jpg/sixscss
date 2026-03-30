@@ -663,9 +663,9 @@ if ($leave_q) {
             'start' => $sd,
             'end' => $endExclusive,
             'allDay' => true,
-            'display' => 'background',
-            'backgroundColor' => 'rgba(244, 63, 94, 0.25)',
+            'backgroundColor' => '#f43f5e',
             'borderColor' => '#f43f5e',
+            'textColor' => '#ffffff',
             'extendedProps' => [
                 'type' => 'approved_leave',
                 'staffId' => $sid,

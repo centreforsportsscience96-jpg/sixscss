@@ -17,6 +17,7 @@ $hod_department_name = '';
 $hod_department_id = 0;
 $my_staff_id = 0;
 $hod_dept_specialists = [];
+$hod_department_options = [];
 
 if ($user_id > 0) {
     $servername = "localhost";
@@ -64,6 +65,7 @@ if ($user_id > 0) {
         }
 
         if ($is_hod && $hod_department_id > 0) {
+            $hod_department_options[] = ['id' => $hod_department_id, 'name' => $hod_department_name];
             $st = $conn->prepare("SELECT s.staff_id, s.full_name, s.user_id FROM staff s INNER JOIN users u ON u.id = s.user_id WHERE u.role = 'Specialist' AND u.department_id = ? ORDER BY s.full_name ASC");
             if ($st) {
                 $st->bind_param("i", $hod_department_id);
@@ -102,6 +104,9 @@ if ($user_id > 0) {
     <script src='https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js'></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
+        .booking-input { width: 100%; padding: 10px 12px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; color: #0f172a; outline: none; }
+        .booking-input:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+        .booking-label { display: block; color: #334155; font-size: 13px; margin-bottom: 6px; font-weight: 600; }
         .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
         .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
         .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
@@ -170,6 +175,119 @@ if ($user_id > 0) {
         </div>
     </main>
 
+    <?php if ($is_hod): ?>
+    <div id="hodSlotModal" class="fixed inset-0 z-[95] hidden overflow-y-auto" aria-modal="true">
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div class="fixed inset-0 bg-black/60 js-close-hod-slot"></div>
+            <div class="relative z-10 bg-white rounded-2xl shadow-xl w-full max-w-lg border border-slate-200">
+                <div class="p-4 border-b border-slate-100 bg-slate-50 rounded-t-2xl flex justify-between items-center">
+                    <h2 class="text-lg font-bold text-slate-800">New entry</h2>
+                    <button type="button" class="js-close-hod-slot text-slate-500 hover:text-slate-700 p-1" aria-label="Close">✕</button>
+                </div>
+                <div class="px-4 pt-3">
+                    <div class="inline-flex rounded-lg border border-slate-200 bg-white p-1 text-xs font-bold tracking-wide">
+                        <button type="button" id="hodTabAppointment" data-hod-tab="appointment" class="rounded-md px-3 py-1.5 bg-blue-600 text-white">Appointment</button>
+                        <button type="button" id="hodTabMeeting" data-hod-tab="meeting" class="rounded-md px-3 py-1.5 text-slate-600 hover:bg-slate-100">Meeting</button>
+                    </div>
+                </div>
+                <div id="hodPaneAppointment" class="p-4">
+                    <form id="hodAppointmentForm" class="space-y-3">
+                        <div>
+                            <label class="booking-label">Start date & time</label>
+                            <input id="hodAppointmentDateTime" type="datetime-local" required class="booking-input">
+                        </div>
+                        <div>
+                            <label class="booking-label">Athlete</label>
+                            <select id="hodAppointmentAthlete" required class="booking-input">
+                                <option value="">Choose athlete</option>
+                            </select>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div>
+                                <label class="booking-label">Department</label>
+                                <select id="hodAppointmentDepartment" class="booking-input" disabled>
+                                    <?php foreach ($hod_department_options as $d): ?>
+                                        <option value="<?php echo (int)($d['id'] ?? 0); ?>"><?php echo htmlspecialchars((string)($d['name'] ?? '')); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="booking-label">Specialist</label>
+                                <select id="hodAppointmentStaff" required class="booking-input">
+                                    <option value="">Choose specialist</option>
+                                    <?php foreach ($hod_dept_specialists as $s): ?>
+                                        <option value="<?php echo (int)($s['staff_id'] ?? 0); ?>"><?php echo htmlspecialchars((string)($s['full_name'] ?? '')); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                        </div>
+                        <p id="hodAppointmentMsg" class="hidden text-sm"></p>
+                        <div class="flex justify-end gap-2 pt-2">
+                            <button type="button" class="js-close-hod-slot px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100">Cancel</button>
+                            <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-medium">Create appointment</button>
+                        </div>
+                    </form>
+                </div>
+                <div id="hodPaneMeeting" class="hidden p-4">
+                    <form id="hodMeetingForm" class="space-y-3">
+                        <div>
+                            <label class="booking-label">Meeting title</label>
+                            <input name="title" required class="booking-input" placeholder="e.g. Department sync">
+                        </div>
+                        <div>
+                            <label class="booking-label">Scope</label>
+                            <div class="flex flex-wrap gap-4 pt-1">
+                                <label class="inline-flex items-center gap-2 text-sm text-slate-700"><input type="radio" name="scope" value="department" checked class="rounded border-slate-300"> Department</label>
+                                <label class="inline-flex items-center gap-2 text-sm text-slate-700"><input type="radio" name="scope" value="user" class="rounded border-slate-300"> One person</label>
+                            </div>
+                        </div>
+                        <div id="hodMeetingDeptWrap">
+                            <label class="booking-label">Department</label>
+                            <select name="department_id" class="booking-input">
+                                <?php foreach ($hod_department_options as $d): ?>
+                                    <option value="<?php echo (int)($d['id'] ?? 0); ?>"><?php echo htmlspecialchars((string)($d['name'] ?? '')); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div id="hodMeetingUserWrap" class="hidden">
+                            <label class="booking-label">Team member</label>
+                            <select name="target_user_id" class="booking-input">
+                                <option value="0">Choose specialist</option>
+                                <?php foreach ($hod_dept_specialists as $s): ?>
+                                    <option value="<?php echo (int)($s['user_id'] ?? 0); ?>"><?php echo htmlspecialchars((string)($s['full_name'] ?? '')); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div>
+                                <label class="booking-label">Start date & time</label>
+                                <input name="meeting_at" type="datetime-local" required class="booking-input">
+                            </div>
+                            <div>
+                                <label class="booking-label">End date & time</label>
+                                <input name="meeting_end" type="datetime-local" class="booking-input">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="booking-label">Location (optional)</label>
+                            <input name="location" class="booking-input" placeholder="Meeting room / online link">
+                        </div>
+                        <div>
+                            <label class="booking-label">Notes (optional)</label>
+                            <textarea name="notes" class="booking-input min-h-[90px]"></textarea>
+                        </div>
+                        <p id="hodMeetingMsg" class="hidden text-sm"></p>
+                        <div class="flex justify-end gap-2 pt-2">
+                            <button type="button" class="js-close-hod-slot px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100">Cancel</button>
+                            <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-medium">Schedule meeting</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+    <?php endif; ?>
+
     <!-- Session allocation detail / cancel (must match CANCELLATION_CUTOFF_MINS_BEFORE_START in includes/scheduling_buffer_rules.php) -->
     <div id="allocationModal" class="fixed inset-0 z-[100] hidden flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
         <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200">
@@ -192,8 +310,18 @@ if ($user_id > 0) {
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {
+            var isHodScheduler = <?php echo $is_hod ? 'true' : 'false'; ?>;
+            var hodDepartmentId = <?php echo (int)$hod_department_id; ?>;
+            var hodDepartmentName = <?php echo json_encode((string)$hod_department_name); ?>;
             /** Same as central_scheduler / cancel_session_allocation.php */
             var CANCEL_CUTOFF_MINS_BEFORE_START = <?php echo (int) (defined('CANCELLATION_CUTOFF_MINS_BEFORE_START') ? CANCELLATION_CUTOFF_MINS_BEFORE_START : 51); ?>;
+            function inferHodServiceAndDuration() {
+                var n = (hodDepartmentName || '').toLowerCase();
+                if (n.indexOf('strength') !== -1 || n.indexOf('conditioning') !== -1 || n.indexOf('s&c') !== -1 || n.indexOf('s & c') !== -1) return { service_type: 'snc_session', duration_mins: 60 };
+                if (n.indexOf('psych') !== -1) return { service_type: 'psychology_session', duration_mins: 45 };
+                if (n.indexOf('biomech') !== -1) return { service_type: 'biomechanics_assessment', duration_mins: 60 };
+                return { service_type: 'physiotherapy', duration_mins: 30 };
+            }
 
             function eventStartDate(infoEvent) {
                 if (!infoEvent) return null;
@@ -268,6 +396,233 @@ if ($user_id > 0) {
             var calendarEl = document.getElementById('calendar');
             var allEventsCache = null;
             var allEventsCacheKey = '';
+            var hodModalTab = 'appointment';
+            var hodSelectedStartSql = '';
+
+            function toLocalDatetimeValue(sql) {
+                if (!sql) return '';
+                return String(sql).replace(' ', 'T').slice(0, 16);
+            }
+            function toSqlDatetime(localVal) {
+                if (!localVal) return '';
+                return String(localVal).replace('T', ' ') + ':00';
+            }
+            function nowLocalInputValue() {
+                var n = new Date();
+                var y = n.getFullYear();
+                var m = String(n.getMonth() + 1).padStart(2, '0');
+                var d = String(n.getDate()).padStart(2, '0');
+                var hh = String(n.getHours()).padStart(2, '0');
+                var mm = String(n.getMinutes()).padStart(2, '0');
+                return y + '-' + m + '-' + d + 'T' + hh + ':' + mm;
+            }
+            function isPastLocalDatetime(localVal) {
+                if (!localVal) return true;
+                var dt = new Date(localVal);
+                if (isNaN(dt.getTime())) return true;
+                return dt.getTime() < Date.now();
+            }
+            function applyHodDateTimeMins() {
+                var minVal = nowLocalInputValue();
+                var apptStart = document.getElementById('hodAppointmentDateTime');
+                var meetingStart = document.querySelector('#hodMeetingForm input[name="meeting_at"]');
+                var meetingEnd = document.querySelector('#hodMeetingForm input[name="meeting_end"]');
+                if (apptStart) apptStart.setAttribute('min', minVal);
+                if (meetingStart) meetingStart.setAttribute('min', minVal);
+                if (meetingEnd) meetingEnd.setAttribute('min', minVal);
+            }
+            function setHodTab(tab) {
+                if (!isHodScheduler) return;
+                hodModalTab = tab === 'meeting' ? 'meeting' : 'appointment';
+                var appBtn = document.getElementById('hodTabAppointment');
+                var meetBtn = document.getElementById('hodTabMeeting');
+                var appPane = document.getElementById('hodPaneAppointment');
+                var meetPane = document.getElementById('hodPaneMeeting');
+                if (appBtn) appBtn.className = 'rounded-md px-3 py-1.5 ' + (hodModalTab === 'appointment' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100');
+                if (meetBtn) meetBtn.className = 'rounded-md px-3 py-1.5 ' + (hodModalTab === 'meeting' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100');
+                if (appPane) appPane.classList.toggle('hidden', hodModalTab !== 'appointment');
+                if (meetPane) meetPane.classList.toggle('hidden', hodModalTab !== 'meeting');
+            }
+            function closeHodSlotModal() {
+                var m = document.getElementById('hodSlotModal');
+                if (m) m.classList.add('hidden');
+                setHodTab('appointment');
+            }
+            function openHodSlotModal(startSql) {
+                hodSelectedStartSql = startSql || '';
+                var m = document.getElementById('hodSlotModal');
+                var apptStart = document.getElementById('hodAppointmentDateTime');
+                var meetStart = document.querySelector('#hodMeetingForm input[name="meeting_at"]');
+                applyHodDateTimeMins();
+                var minVal = nowLocalInputValue();
+                var slotLocal = toLocalDatetimeValue(hodSelectedStartSql);
+                var chosen = slotLocal && !isPastLocalDatetime(slotLocal) ? slotLocal : minVal;
+                if (apptStart) apptStart.value = chosen;
+                if (meetStart) meetStart.value = chosen;
+                setHodTab('appointment');
+                if (m) m.classList.remove('hidden');
+            }
+            function toggleHodMeetingScope() {
+                var scopeEl = document.querySelector('#hodMeetingForm input[name="scope"]:checked');
+                var scope = scopeEl ? scopeEl.value : 'department';
+                var deptWrap = document.getElementById('hodMeetingDeptWrap');
+                var userWrap = document.getElementById('hodMeetingUserWrap');
+                if (deptWrap) deptWrap.classList.toggle('hidden', scope !== 'department');
+                if (userWrap) userWrap.classList.toggle('hidden', scope !== 'user');
+            }
+
+            if (isHodScheduler) {
+                fetch('get_scheduler_options.php', { credentials: 'same-origin' })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        var athleteSel = document.getElementById('hodAppointmentAthlete');
+                        if (!athleteSel || !data || !data.ok || !Array.isArray(data.athletes)) return;
+                        athleteSel.innerHTML = '<option value="">Choose athlete</option>';
+                        data.athletes.forEach(function(a) {
+                            var o = document.createElement('option');
+                            o.value = String(a.id || '');
+                            o.textContent = (a.full_name || '') + (a.email ? ' (' + a.email + ')' : '');
+                            athleteSel.appendChild(o);
+                        });
+                    });
+                document.querySelectorAll('[data-hod-tab]').forEach(function(btn) {
+                    btn.addEventListener('click', function() {
+                        setHodTab(btn.getAttribute('data-hod-tab'));
+                    });
+                });
+                document.querySelectorAll('.js-close-hod-slot').forEach(function(el) {
+                    el.addEventListener('click', function(e) {
+                        e.preventDefault();
+                        closeHodSlotModal();
+                    });
+                });
+                document.querySelectorAll('#hodMeetingForm input[name="scope"]').forEach(function(el) {
+                    el.addEventListener('change', toggleHodMeetingScope);
+                });
+                toggleHodMeetingScope();
+
+                var hodAppointmentForm = document.getElementById('hodAppointmentForm');
+                if (hodAppointmentForm) {
+                    hodAppointmentForm.addEventListener('submit', function(e) {
+                        e.preventDefault();
+                        var msg = document.getElementById('hodAppointmentMsg');
+                        var athlete = document.getElementById('hodAppointmentAthlete');
+                        var staff = document.getElementById('hodAppointmentStaff');
+                        var startLocal = document.getElementById('hodAppointmentDateTime');
+                        var fd = new FormData();
+                        fd.set('registration_id', athlete && athlete.value ? athlete.value : '');
+                        fd.set('staff_id', staff && staff.value ? staff.value : '');
+                        fd.set('department_id', String(hodDepartmentId || 0));
+                        if (!startLocal || !startLocal.value || isPastLocalDatetime(startLocal.value)) {
+                            if (msg) {
+                                msg.classList.remove('hidden');
+                                msg.className = 'text-sm text-red-600';
+                                msg.textContent = 'Please choose a current or future time slot.';
+                            }
+                            return;
+                        }
+                        fd.set('start_time', toSqlDatetime(startLocal.value));
+                        var cfg = inferHodServiceAndDuration();
+                        fd.set('service_type', cfg.service_type);
+                        fd.set('duration_mins', String(cfg.duration_mins));
+                        fd.set('resource_id', '0');
+                        fetch('create_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                            .then(function(r) { return r.json(); })
+                            .then(function(data) {
+                                if (!msg) return;
+                                msg.classList.remove('hidden');
+                                if (data && data.ok) {
+                                    msg.className = 'text-sm text-emerald-700';
+                                    msg.textContent = (data.status || 'Approved') + ': ' + (data.message || 'Appointment created.');
+                                    if (window.calendarRef) window.calendarRef.refetchEvents();
+                                } else {
+                                    msg.className = 'text-sm text-red-600';
+                                    msg.textContent = (data && data.message) ? data.message : 'Could not create appointment.';
+                                }
+                            })
+                            .catch(function() {
+                                if (!msg) return;
+                                msg.classList.remove('hidden');
+                                msg.className = 'text-sm text-red-600';
+                                msg.textContent = 'Request failed.';
+                            });
+                    });
+                }
+
+                var hodMeetingForm = document.getElementById('hodMeetingForm');
+                if (hodMeetingForm) {
+                    var meetStartInput = document.querySelector('#hodMeetingForm input[name="meeting_at"]');
+                    var meetEndInput = document.querySelector('#hodMeetingForm input[name="meeting_end"]');
+                    if (meetStartInput && meetEndInput) {
+                        meetStartInput.addEventListener('change', function() {
+                            meetEndInput.setAttribute('min', meetStartInput.value || nowLocalInputValue());
+                        });
+                    }
+                    hodMeetingForm.addEventListener('submit', function(e) {
+                        e.preventDefault();
+                        var msg = document.getElementById('hodMeetingMsg');
+                        var fd = new FormData(hodMeetingForm);
+                        var startVal = (fd.get('meeting_at') || '').toString();
+                        var endVal = (fd.get('meeting_end') || '').toString();
+                        if (!startVal || isPastLocalDatetime(startVal)) {
+                            if (msg) {
+                                msg.classList.remove('hidden');
+                                msg.className = 'text-sm text-red-600';
+                                msg.textContent = 'Start time must be current or future.';
+                            }
+                            return;
+                        }
+                        if (endVal) {
+                            var s = new Date(startVal);
+                            var eDt = new Date(endVal);
+                            if (isNaN(eDt.getTime()) || eDt.getTime() <= s.getTime()) {
+                                if (msg) {
+                                    msg.classList.remove('hidden');
+                                    msg.className = 'text-sm text-red-600';
+                                    msg.textContent = 'End time must be later than start time.';
+                                }
+                                return;
+                            }
+                        }
+                        var scope = (fd.get('scope') || 'department').toString();
+                        var payload = {
+                            title: (fd.get('title') || '').toString(),
+                            meeting_at: (fd.get('meeting_at') || '').toString(),
+                            meeting_end: (fd.get('meeting_end') || '').toString(),
+                            location: (fd.get('location') || '').toString(),
+                            notes: (fd.get('notes') || '').toString(),
+                            scope: scope,
+                            department_id: scope === 'department' ? (parseInt(fd.get('department_id'), 10) || 0) : 0,
+                            target_user_id: scope === 'user' ? (parseInt(fd.get('target_user_id'), 10) || 0) : 0
+                        };
+                        fetch('ajax_director_meeting.php', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            credentials: 'same-origin',
+                            body: JSON.stringify(payload)
+                        })
+                        .then(function(r) { return r.json(); })
+                        .then(function(data) {
+                            if (!msg) return;
+                            msg.classList.remove('hidden');
+                            if (data && data.ok) {
+                                msg.className = 'text-sm text-emerald-700';
+                                msg.textContent = data.message || 'Meeting scheduled.';
+                                if (window.calendarRef) window.calendarRef.refetchEvents();
+                            } else {
+                                msg.className = 'text-sm text-red-600';
+                                msg.textContent = (data && data.message) ? data.message : 'Could not schedule meeting.';
+                            }
+                        })
+                        .catch(function() {
+                            if (!msg) return;
+                            msg.classList.remove('hidden');
+                            msg.className = 'text-sm text-red-600';
+                            msg.textContent = 'Request failed.';
+                        });
+                    });
+                }
+            }
             
             var calendar = new FullCalendar.Calendar(calendarEl, {
                 initialView: 'timeGridWeek',
@@ -282,6 +637,17 @@ if ($user_id > 0) {
                 nowIndicator: true,
                 height: 'auto',
                 contentHeight: 680,
+                dateClick: function(info) {
+                    if (!isHodScheduler) return;
+                    var s = info.date;
+                    if (!(s instanceof Date) || isNaN(s.getTime())) return;
+                    var y = s.getFullYear();
+                    var m = String(s.getMonth() + 1).padStart(2, '0');
+                    var d = String(s.getDate()).padStart(2, '0');
+                    var hh = String(s.getHours()).padStart(2, '0');
+                    var mm = String(s.getMinutes()).padStart(2, '0');
+                    openHodSlotModal(y + '-' + m + '-' + d + ' ' + hh + ':' + mm + ':00');
+                },
                 events: function(info, successCallback, failureCallback) {
                     function applyFilter(data) {
                         var patientFilter = document.getElementById('patientFilter') ? document.getElementById('patientFilter').value.toLowerCase().trim() : '';
