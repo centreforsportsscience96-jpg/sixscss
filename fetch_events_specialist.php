@@ -315,5 +315,57 @@ if (!empty($staff_ids)) {
 require_once __DIR__ . '/includes/centre_head_meeting_helper.php';
 centre_head_meeting_append_specialist_events($conn, $events, $staff_ids);
 
+// 7) Scheduler activities for this specialist scope
+$tbl_act = $conn->query("SHOW TABLES LIKE 'scheduler_activities'");
+if ($tbl_act && $tbl_act->num_rows > 0) {
+    $aw = ["sa.start_at IS NOT NULL", "sa.end_at IS NOT NULL"];
+    $ap = [];
+    $at = '';
+    if (!empty($staff_ids)) {
+        $pl = implode(',', array_fill(0, count($staff_ids), '?'));
+        if ($is_hod && $hod_department_id > 0 && $filter_staff_request <= 0) {
+            $aw[] = "(sa.department_id = ? OR sa.staff_id IN ($pl))";
+            $ap[] = (int)$hod_department_id;
+            $at .= 'i' . str_repeat('i', count($staff_ids));
+            foreach ($staff_ids as $sid) $ap[] = (int)$sid;
+        } else {
+            $aw[] = "sa.staff_id IN ($pl)";
+            $at .= str_repeat('i', count($staff_ids));
+            foreach ($staff_ids as $sid) $ap[] = (int)$sid;
+        }
+    }
+    $sqlA = "SELECT sa.id, sa.title, sa.notes, sa.start_at, sa.end_at, sa.staff_id, sa.department_id,
+                    COALESCE(NULLIF(TRIM(u.full_name), ''), u.username, 'User') AS created_by_name
+             FROM scheduler_activities sa
+             LEFT JOIN users u ON u.id = sa.user_id
+             WHERE " . implode(' AND ', $aw) . "
+             ORDER BY sa.start_at ASC";
+    $stA = $conn->prepare($sqlA);
+    if ($stA) {
+        if ($at !== '') $stA->bind_param($at, ...$ap);
+        $stA->execute();
+        $ra = $stA->get_result();
+        while ($ra && $row = $ra->fetch_assoc()) {
+            $events[] = [
+                'id' => 'activity-' . (int)($row['id'] ?? 0),
+                'title' => 'Activity — ' . (string)($row['title'] ?? 'Task'),
+                'start' => str_replace(' ', 'T', (string)($row['start_at'] ?? '')),
+                'end' => str_replace(' ', 'T', (string)($row['end_at'] ?? '')),
+                'backgroundColor' => '#0d9488',
+                'borderColor' => '#0f766e',
+                'extendedProps' => [
+                    'type' => 'scheduler_activity',
+                    'activityId' => (int)($row['id'] ?? 0),
+                    'notes' => (string)($row['notes'] ?? ''),
+                    'createdByName' => (string)($row['created_by_name'] ?? 'User'),
+                    'staffId' => (int)($row['staff_id'] ?? 0),
+                    'departmentId' => (int)($row['department_id'] ?? 0),
+                ],
+            ];
+        }
+        $stA->close();
+    }
+}
+
 echo json_encode($events);
 $conn->close();

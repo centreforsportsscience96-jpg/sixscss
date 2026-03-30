@@ -90,6 +90,31 @@ ensure_billing_schema($conn);
 
 $since = date('Y-m-d', strtotime('-30 days'));
 
+// Filters shared with "Other Revenue" card so departmental KPI cards stay in sync.
+$month_now = date('Y-m');
+$revenue_month_filter = isset($_GET['rev_month']) ? (string) $_GET['rev_month'] : $month_now;
+if ($revenue_month_filter !== 'all_time' && !preg_match('/^\d{4}-\d{2}$/', $revenue_month_filter)) {
+    $revenue_month_filter = $month_now;
+}
+$revenue_department_filter = isset($_GET['rev_department']) ? (int) $_GET['rev_department'] : 0;
+if ($revenue_department_filter < 0) {
+    $revenue_department_filter = 0;
+}
+
+$dept_kpi_period_start = null;
+$dept_kpi_period_end = null;
+if ($revenue_month_filter === 'all_time') {
+    // No date boundary in all-time mode.
+    $dept_kpi_period_start = null;
+    $dept_kpi_period_end = null;
+} else {
+    $dept_kpi_period_start = $revenue_month_filter . '-01';
+    $dept_kpi_period_end = date('Y-m-d', strtotime($dept_kpi_period_start . ' +1 month'));
+}
+$dept_kpi_caption = $revenue_month_filter === 'all_time'
+    ? 'Sessions (all time)'
+    : ('Sessions (' . date('M Y', strtotime($revenue_month_filter . '-01')) . ')');
+
 $dept_labels = [
     'Physiotherapy' => ['Physio', 'physio', 'Physiotherapy'],
     'Biomechanics' => ['Biomechanics', 'biomech'],
@@ -118,11 +143,19 @@ if ($ap) {
 // KPI source 1: appointments (department_id present)
 $has_appt_dept = $conn->query("SHOW COLUMNS FROM appointments LIKE 'department_id'")->num_rows > 0;
 if ($has_appt_dept) {
+    $appt_where = ["department_id IS NOT NULL", "department_id > 0", "LOWER(TRIM(status)) NOT IN ('cancelled')"];
+    if ($dept_kpi_period_start !== null && $dept_kpi_period_end !== null) {
+        $appt_where[] = "start_time >= '" . $conn->real_escape_string($dept_kpi_period_start) . " 00:00:00'";
+        $appt_where[] = "start_time < '" . $conn->real_escape_string($dept_kpi_period_end) . " 00:00:00'";
+    } else {
+        $appt_where[] = "start_time >= '" . $conn->real_escape_string($since) . " 00:00:00'";
+    }
+    if ($revenue_department_filter > 0) {
+        $appt_where[] = "department_id = " . (int) $revenue_department_filter;
+    }
     $cnt = $conn->query(
         "SELECT department_id, COUNT(*) AS c FROM appointments
-         WHERE department_id IS NOT NULL AND department_id > 0
-         AND start_time >= '" . $conn->real_escape_string($since) . " 00:00:00'
-         AND LOWER(TRIM(status)) NOT IN ('cancelled')
+         WHERE " . implode(' AND ', $appt_where) . "
          GROUP BY department_id"
     );
     if ($cnt) {
@@ -139,13 +172,22 @@ if ($has_appt_dept) {
 // KPI source 2: session_allocations (regular sessions) mapped via specialist's user.department_id
 $sa_tbl = $conn->query("SHOW TABLES LIKE 'session_allocations'");
 if ($sa_tbl && $sa_tbl->num_rows > 0) {
+    $sa_where = ["LOWER(TRIM(COALESCE(sa.session_type,''))) = 'regular'"];
+    if ($dept_kpi_period_start !== null && $dept_kpi_period_end !== null) {
+        $sa_where[] = "sa.scheduled_date >= '" . $conn->real_escape_string($dept_kpi_period_start) . "'";
+        $sa_where[] = "sa.scheduled_date < '" . $conn->real_escape_string($dept_kpi_period_end) . "'";
+    } else {
+        $sa_where[] = "sa.scheduled_date >= '" . $conn->real_escape_string($since) . "'";
+    }
+    if ($revenue_department_filter > 0) {
+        $sa_where[] = "u.department_id = " . (int) $revenue_department_filter;
+    }
     $sa = $conn->query(
         "SELECT u.department_id, COUNT(*) AS c
          FROM session_allocations sa
          INNER JOIN staff s ON s.staff_id = sa.staff_id
          INNER JOIN users u ON u.id = s.user_id
-         WHERE LOWER(TRIM(COALESCE(sa.session_type,''))) = 'regular'
-         AND sa.scheduled_date >= '" . $conn->real_escape_string($since) . "'
+         WHERE " . implode(' AND ', $sa_where) . "
          GROUP BY u.department_id"
     );
     if ($sa) {
@@ -235,6 +277,95 @@ if ($stmt_att) {
     $stmt_att->close();
 }
 
+// -------- Revenue KPIs (intern + non-intern with specialist split) --------
+function money_sum_sql_expr(): string
+{
+    return "COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(r.amount_paid,'')),''),'N/A') AS DECIMAL(12,2))), 0)";
+}
+
+$intern_month_filter = isset($_GET['intern_month']) ? (string) $_GET['intern_month'] : $month_now;
+if ($intern_month_filter !== 'all_time' && !preg_match('/^\d{4}-\d{2}$/', $intern_month_filter)) {
+    $intern_month_filter = $month_now;
+}
+
+$month_options = [];
+$mres = $conn->query(
+    "SELECT DATE_FORMAT(reg_date, '%Y-%m') AS ym
+     FROM registrations
+     WHERE reg_date IS NOT NULL AND TRIM(COALESCE(reg_date,'')) != ''
+     GROUP BY ym
+     ORDER BY ym DESC
+     LIMIT 24"
+);
+if ($mres) {
+    while ($mr = $mres->fetch_assoc()) {
+        $ym = (string) ($mr['ym'] ?? '');
+        if (preg_match('/^\d{4}-\d{2}$/', $ym)) {
+            $month_options[] = $ym;
+        }
+    }
+}
+if (!in_array($month_now, $month_options, true)) {
+    array_unshift($month_options, $month_now);
+}
+$month_options = array_values(array_unique($month_options));
+
+$intern_revenue = 0.0;
+$intern_sql = "SELECT " . money_sum_sql_expr() . " AS total
+               FROM registrations r
+               WHERE LOWER(TRIM(COALESCE(r.category,''))) = 'intern'";
+if ($intern_month_filter !== 'all_time') {
+    $intern_sql .= " AND DATE_FORMAT(r.reg_date, '%Y-%m') = '" . $conn->real_escape_string($intern_month_filter) . "'";
+}
+$ir = $conn->query($intern_sql);
+if ($ir && ($irow = $ir->fetch_assoc())) {
+    $intern_revenue = (float) ($irow['total'] ?? 0);
+}
+
+$other_revenue_total = 0.0;
+$other_sql = "SELECT " . money_sum_sql_expr() . " AS total
+              FROM registrations r
+              LEFT JOIN staff s ON s.staff_id = COALESCE(NULLIF(r.allotted_staff_id, 0), NULLIF(r.counsellor_staff_id, 0))
+              LEFT JOIN users u ON u.id = s.user_id
+              WHERE LOWER(TRIM(COALESCE(r.category,''))) <> 'intern'";
+if ($revenue_month_filter !== 'all_time') {
+    $other_sql .= " AND DATE_FORMAT(r.reg_date, '%Y-%m') = '" . $conn->real_escape_string($revenue_month_filter) . "'";
+}
+if ($revenue_department_filter > 0) {
+    $other_sql .= " AND u.department_id = " . (int) $revenue_department_filter;
+}
+$or = $conn->query($other_sql);
+if ($or && ($orow = $or->fetch_assoc())) {
+    $other_revenue_total = (float) ($orow['total'] ?? 0);
+}
+
+$specialist_breakdown = [];
+$sp_sql = "SELECT
+                COALESCE(NULLIF(TRIM(s.full_name),''), NULLIF(TRIM(u.full_name),''), u.username, 'Unassigned') AS specialist_name,
+                " . money_sum_sql_expr() . " AS total
+           FROM registrations r
+           LEFT JOIN staff s ON s.staff_id = COALESCE(NULLIF(r.allotted_staff_id, 0), NULLIF(r.counsellor_staff_id, 0))
+           LEFT JOIN users u ON u.id = s.user_id
+           WHERE LOWER(TRIM(COALESCE(r.category,''))) <> 'intern'";
+if ($revenue_month_filter !== 'all_time') {
+    $sp_sql .= " AND DATE_FORMAT(r.reg_date, '%Y-%m') = '" . $conn->real_escape_string($revenue_month_filter) . "'";
+}
+if ($revenue_department_filter > 0) {
+    $sp_sql .= " AND u.department_id = " . (int) $revenue_department_filter;
+}
+$sp_sql .= " GROUP BY specialist_name
+             HAVING total > 0
+             ORDER BY total DESC";
+$spq = $conn->query($sp_sql);
+if ($spq) {
+    while ($sr = $spq->fetch_assoc()) {
+        $specialist_breakdown[] = [
+            'name' => (string) ($sr['specialist_name'] ?? 'Unassigned'),
+            'total' => (float) ($sr['total'] ?? 0),
+        ];
+    }
+}
+
 $conn->close();
 
 $page_title = 'Centre Head';
@@ -246,6 +377,7 @@ $page_title = 'Centre Head';
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars($page_title); ?> — Sports Science Engine</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         body { font-family: 'Inter', system-ui, sans-serif; }
     </style>
@@ -284,9 +416,95 @@ $page_title = 'Centre Head';
                 <div class="rounded-2xl border border-slate-700/80 bg-slate-900/60 p-4 backdrop-blur-sm">
                     <p class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1"><?php echo htmlspecialchars($label); ?></p>
                     <p class="text-3xl font-black text-white"><?php echo (int) ($dept_sessions[$label] ?? 0); ?></p>
-                    <p class="text-xs text-slate-500 mt-1">Sessions (30d)</p>
+                    <p class="text-xs text-slate-500 mt-1"><?php echo htmlspecialchars($dept_kpi_caption); ?></p>
                 </div>
                 <?php endforeach; ?>
+            </div>
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-4 mt-4">
+                <div class="rounded-2xl border border-slate-700/80 bg-slate-900/60 p-4 backdrop-blur-sm">
+                    <div class="flex items-start justify-between gap-3 mb-3">
+                        <div>
+                            <p class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Intern Revenue</p>
+                            <p class="text-3xl font-black text-emerald-300">₹<?php echo number_format($intern_revenue, 2); ?></p>
+                        </div>
+                        <form method="get" class="flex items-center gap-2">
+                            <?php
+                            foreach ($_GET as $k => $v) {
+                                if ($k === 'intern_month') continue;
+                                echo '<input type="hidden" name="' . htmlspecialchars((string) $k) . '" value="' . htmlspecialchars((string) $v) . '">';
+                            }
+                            ?>
+                            <label class="text-xs font-bold text-slate-500">Month</label>
+                            <select name="intern_month" class="rounded-lg bg-slate-950 border border-slate-700 px-2 py-1.5 text-xs text-white" onchange="this.form.submit()">
+                                <option value="all_time" <?php echo $intern_month_filter === 'all_time' ? 'selected' : ''; ?>>All time</option>
+                                <?php foreach ($month_options as $ym): ?>
+                                    <option value="<?php echo htmlspecialchars($ym); ?>" <?php echo $intern_month_filter === $ym ? 'selected' : ''; ?>>
+                                        <?php echo htmlspecialchars(date('M Y', strtotime($ym . '-01'))); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </form>
+                    </div>
+                    <p class="text-xs text-slate-500">Intern registration revenue for the selected month window.</p>
+                </div>
+
+                <div class="rounded-2xl border border-slate-700/80 bg-slate-900/60 p-4 backdrop-blur-sm">
+                    <div class="flex items-start justify-between gap-3 mb-3">
+                        <div>
+                            <p class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Other Revenue (Non-Intern)</p>
+                            <p class="text-3xl font-black text-cyan-300">₹<?php echo number_format($other_revenue_total, 2); ?></p>
+                        </div>
+                        <form method="get" class="flex flex-wrap items-center gap-2">
+                            <?php
+                            foreach ($_GET as $k => $v) {
+                                if ($k === 'rev_month' || $k === 'rev_department') continue;
+                                echo '<input type="hidden" name="' . htmlspecialchars((string) $k) . '" value="' . htmlspecialchars((string) $v) . '">';
+                            }
+                            ?>
+                            <label class="text-xs font-bold text-slate-500">Department</label>
+                            <select name="rev_department" class="rounded-lg bg-slate-950 border border-slate-700 px-2 py-1.5 text-xs text-white" onchange="this.form.submit()">
+                                <option value="0" <?php echo $revenue_department_filter === 0 ? 'selected' : ''; ?>>All departments</option>
+                                <?php foreach ($meeting_departments as $d): ?>
+                                    <?php $did = (int) ($d['id'] ?? 0); ?>
+                                    <option value="<?php echo $did; ?>" <?php echo $revenue_department_filter === $did ? 'selected' : ''; ?>>
+                                        <?php echo htmlspecialchars((string) ($d['name'] ?? 'Department')); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                            <label class="text-xs font-bold text-slate-500">Month</label>
+                            <select name="rev_month" class="rounded-lg bg-slate-950 border border-slate-700 px-2 py-1.5 text-xs text-white" onchange="this.form.submit()">
+                                <option value="all_time" <?php echo $revenue_month_filter === 'all_time' ? 'selected' : ''; ?>>All time</option>
+                                <?php foreach ($month_options as $ym): ?>
+                                    <option value="<?php echo htmlspecialchars($ym); ?>" <?php echo $revenue_month_filter === $ym ? 'selected' : ''; ?>>
+                                        <?php echo htmlspecialchars(date('M Y', strtotime($ym . '-01'))); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </form>
+                    </div>
+                    <p class="text-xs text-slate-500 mb-3">Specialist-wise split for selected department and month.</p>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 items-center">
+                        <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 min-h-[220px]">
+                            <canvas id="deptRevenuePieChart" class="w-full h-[200px]"></canvas>
+                        </div>
+                        <div>
+                            <p class="text-xs text-slate-500 mb-2">Total revenue in selected filter</p>
+                            <p class="text-2xl font-black text-white mb-3">₹<?php echo number_format($other_revenue_total, 2); ?></p>
+                            <div class="max-h-40 overflow-y-auto rounded-xl border border-slate-800 divide-y divide-slate-800">
+                                <?php if (empty($specialist_breakdown)): ?>
+                                    <p class="px-3 py-3 text-xs text-slate-500">No specialist-linked revenue for selected filters.</p>
+                                <?php else: ?>
+                                    <?php foreach ($specialist_breakdown as $sp): ?>
+                                        <div class="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                                            <span class="text-slate-300"><?php echo htmlspecialchars((string) ($sp['name'] ?? 'Specialist')); ?></span>
+                                            <span class="font-semibold text-white">₹<?php echo number_format((float) ($sp['total'] ?? 0), 2); ?></span>
+                                        </div>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
         </section>
 
@@ -440,6 +658,61 @@ $page_title = 'Centre Head';
 
     <script>
     (function() {
+        var specialistRevenueBreakdown = <?php echo json_encode($specialist_breakdown, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
+        var deptRevenuePieChart = null;
+
+        function renderDeptRevenuePie() {
+            var canvas = document.getElementById('deptRevenuePieChart');
+            if (!canvas || typeof Chart === 'undefined') return;
+            var labels = specialistRevenueBreakdown.map(function(x) { return x.name; });
+            var data = specialistRevenueBreakdown.map(function(x) { return parseFloat(x.total || 0); });
+            if (deptRevenuePieChart) {
+                deptRevenuePieChart.destroy();
+                deptRevenuePieChart = null;
+            }
+            if (!labels.length) {
+                var ctxEmpty = canvas.getContext('2d');
+                if (ctxEmpty) {
+                    ctxEmpty.clearRect(0, 0, canvas.width, canvas.height);
+                    ctxEmpty.fillStyle = '#94a3b8';
+                    ctxEmpty.font = '12px Inter, sans-serif';
+                    ctxEmpty.fillText('No data for selected filters', 16, 24);
+                }
+                return;
+            }
+            var colors = ['#22d3ee', '#60a5fa', '#a78bfa', '#f472b6', '#fb7185', '#f59e0b', '#34d399', '#818cf8', '#c084fc', '#2dd4bf'];
+            deptRevenuePieChart = new Chart(canvas.getContext('2d'), {
+                type: 'pie',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: data,
+                        backgroundColor: labels.map(function(_, i) { return colors[i % colors.length]; }),
+                        borderColor: '#0f172a',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: '#cbd5e1', boxWidth: 10, boxHeight: 10, padding: 12, font: { size: 11 } }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(ctx) {
+                                    var val = Number(ctx.raw || 0);
+                                    return ctx.label + ': ₹' + val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
         function postJson(url, body) {
             return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
                 .then(function(r) { return r.json(); });
@@ -491,6 +764,8 @@ $page_title = 'Centre Head';
                 if (d.ok) { mm.classList.add('hidden'); location.reload(); }
             });
         });
+
+        renderDeptRevenuePie();
     })();
     </script>
 </body>

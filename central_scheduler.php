@@ -9,6 +9,8 @@ $is_director_scheduler = $active_role === 'Director';
 $is_super_admin_scheduler = $active_role === 'Super Admin';
 $is_hod_scheduler = $active_role === 'Department Head' || ($active_role === 'Specialist' && !empty($_SESSION['is_hod']));
 $can_scheduler_meeting_tabs = $is_director_scheduler || $is_super_admin_scheduler || $is_hod_scheduler;
+$can_scheduler_activity_tabs = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontdesk', 'IT Support', 'Specialist', 'Department Head'], true)
+    || (function_exists('rbac_has_centre_head_dashboard') && rbac_has_centre_head_dashboard());
 $is_centre_head_mgmt = function_exists('rbac_has_centre_head_dashboard') && rbac_has_centre_head_dashboard();
 $allowed_roles = ['Super Admin', 'Director', 'Admin', 'Frontdesk', 'IT Support', 'Specialist', 'Department Head'];
 if (!in_array($active_role, $allowed_roles, true) && !$is_centre_head_mgmt) {
@@ -287,11 +289,16 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                     <h2 class="text-lg font-bold text-slate-800">New appointment</h2>
                     <button type="button" class="js-close-booking text-slate-500 hover:text-slate-800 transition-colors p-1" aria-label="Close">✕</button>
                 </div>
-                <?php if ($can_scheduler_meeting_tabs): ?>
+                <?php if ($can_scheduler_meeting_tabs || $can_scheduler_activity_tabs): ?>
                 <div class="px-4 pt-3">
                     <div class="inline-flex rounded-lg border border-slate-200 bg-white p-1 text-xs font-bold tracking-wide">
                         <button type="button" id="bookingTabAppointment" data-booking-tab="appointment" class="rounded-md px-3 py-1.5 bg-blue-600 text-white">Appointment</button>
+                        <?php if ($can_scheduler_meeting_tabs): ?>
                         <button type="button" id="bookingTabMeeting" data-booking-tab="meeting" class="rounded-md px-3 py-1.5 text-slate-600 hover:bg-slate-100">Meeting</button>
+                        <?php endif; ?>
+                        <?php if ($can_scheduler_activity_tabs): ?>
+                        <button type="button" id="bookingTabActivity" data-booking-tab="activity" class="rounded-md px-3 py-1.5 text-slate-600 hover:bg-slate-100">Activity</button>
+                        <?php endif; ?>
                     </div>
                 </div>
                 <?php endif; ?>
@@ -427,6 +434,35 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                     </form>
                 </div>
                 <?php endif; ?>
+                <?php if ($can_scheduler_activity_tabs): ?>
+                <div id="bookingPaneActivity" class="hidden p-4">
+                    <form id="schedulerActivityForm" class="space-y-3">
+                        <div>
+                            <label class="booking-label">Activity title</label>
+                            <input name="title" required class="booking-input" placeholder="e.g. Department review, Documentation, Follow-up calls">
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div>
+                                <label class="booking-label">Start</label>
+                                <input name="start_at" type="datetime-local" required class="booking-input">
+                            </div>
+                            <div>
+                                <label class="booking-label">End</label>
+                                <input name="end_at" type="datetime-local" required class="booking-input">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="booking-label">Notes (optional)</label>
+                            <textarea name="notes" class="booking-input min-h-[90px]" placeholder="Add details for this slot activity"></textarea>
+                        </div>
+                        <p id="schedulerActivityMsg" class="hidden text-sm"></p>
+                        <div class="flex justify-end gap-2 pt-1">
+                            <button type="button" class="js-close-booking px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100">Cancel</button>
+                            <button type="submit" class="px-4 py-2 bg-teal-600 hover:bg-teal-500 text-white rounded-lg font-medium">Save activity</button>
+                        </div>
+                    </form>
+                </div>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -528,6 +564,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
         var canCancelAppointment = <?php echo !empty($can_cancel_appointment) ? 'true' : 'false'; ?>;
         var canCancelAllocation = <?php echo !empty($can_cancel_allocation) ? 'true' : 'false'; ?>;
         var canUseMeetingTabScheduler = <?php echo $can_scheduler_meeting_tabs ? 'true' : 'false'; ?>;
+        var canUseActivityTabScheduler = <?php echo $can_scheduler_activity_tabs ? 'true' : 'false'; ?>;
         var emrModalAllocationContext = null;
         var selectedHeaderYmd = '';
         var bookingModalTab = 'appointment';
@@ -595,6 +632,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
             var typeLabel = 'Event';
             if (type === 'approved_leave') typeLabel = 'Approved Leave';
             else if (type === 'centre_head_meeting') typeLabel = 'Meeting';
+            else if (type === 'scheduler_activity') typeLabel = 'Activity';
             typeEl.textContent = typeLabel;
 
             var metaRows = [];
@@ -608,6 +646,10 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                 if (ep.departmentName) metaRows.push('<p><span class="font-semibold text-slate-700">Department:</span> ' + escHtml(ep.departmentName) + '</p>');
                 if (ep.targetUserName) metaRows.push('<p><span class="font-semibold text-slate-700">With:</span> ' + escHtml(ep.targetUserName) + '</p>');
                 if (ep.location) metaRows.push('<p><span class="font-semibold text-slate-700">Location:</span> ' + escHtml(ep.location) + '</p>');
+                if (ep.notes) metaRows.push('<p><span class="font-semibold text-slate-700">Notes:</span> ' + escHtml(ep.notes) + '</p>');
+            } else if (type === 'scheduler_activity') {
+                if (ep.createdByName) metaRows.push('<p><span class="font-semibold text-slate-700">By:</span> ' + escHtml(ep.createdByName) + '</p>');
+                if (ep.departmentName) metaRows.push('<p><span class="font-semibold text-slate-700">Department:</span> ' + escHtml(ep.departmentName) + '</p>');
                 if (ep.notes) metaRows.push('<p><span class="font-semibold text-slate-700">Notes:</span> ' + escHtml(ep.notes) + '</p>');
             } else {
                 metaRows.push('<p class="text-slate-600">No additional details available.</p>');
@@ -1558,6 +1600,19 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                     meetingStart.value = String(startSql).replace(' ', 'T').slice(0, 16);
                 }
             }
+            if (canUseActivityTabScheduler) {
+                var activityStart = document.querySelector('#schedulerActivityForm input[name="start_at"]');
+                var activityEnd = document.querySelector('#schedulerActivityForm input[name="end_at"]');
+                if (activityStart && startSql) {
+                    var st = String(startSql).replace(' ', 'T').slice(0, 16);
+                    activityStart.value = st;
+                    var end = new Date(st);
+                    if (!isNaN(end.getTime())) {
+                        end = new Date(end.getTime() + (60 * 60000));
+                        activityEnd.value = end.getFullYear() + '-' + String(end.getMonth() + 1).padStart(2, '0') + '-' + String(end.getDate()).padStart(2, '0') + 'T' + String(end.getHours()).padStart(2, '0') + ':' + String(end.getMinutes()).padStart(2, '0');
+                    }
+                }
+            }
             latestSnapshot = null;
             renderBookingStaffOptions();
             setBookingModalTab('appointment');
@@ -1709,28 +1764,38 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
         });
 
         function setBookingModalTab(tab) {
-            if (!canUseMeetingTabScheduler) return;
-            bookingModalTab = tab === 'meeting' ? 'meeting' : 'appointment';
+            if (!canUseMeetingTabScheduler && !canUseActivityTabScheduler) {
+                bookingModalTab = 'appointment';
+            }
+            bookingModalTab = tab === 'meeting' ? 'meeting' : (tab === 'activity' ? 'activity' : 'appointment');
             var appBtn = document.getElementById('bookingTabAppointment');
             var meetBtn = document.getElementById('bookingTabMeeting');
+            var actBtn = document.getElementById('bookingTabActivity');
             var appPane = document.getElementById('bookingPaneAppointment');
             var meetPane = document.getElementById('bookingPaneMeeting');
+            var actPane = document.getElementById('bookingPaneActivity');
             if (appBtn) {
                 appBtn.className = 'rounded-md px-3 py-1.5 ' + (bookingModalTab === 'appointment' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100');
             }
             if (meetBtn) {
                 meetBtn.className = 'rounded-md px-3 py-1.5 ' + (bookingModalTab === 'meeting' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100');
             }
+            if (actBtn) {
+                actBtn.className = 'rounded-md px-3 py-1.5 ' + (bookingModalTab === 'activity' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100');
+            }
             if (appPane) appPane.classList.toggle('hidden', bookingModalTab !== 'appointment');
-            if (meetPane) meetPane.classList.toggle('hidden', bookingModalTab !== 'meeting');
+            if (meetPane) meetPane.classList.toggle('hidden', !canUseMeetingTabScheduler || bookingModalTab !== 'meeting');
+            if (actPane) actPane.classList.toggle('hidden', !canUseActivityTabScheduler || bookingModalTab !== 'activity');
         }
 
-        if (canUseMeetingTabScheduler) {
+        if (canUseMeetingTabScheduler || canUseActivityTabScheduler) {
             document.querySelectorAll('[data-booking-tab]').forEach(function(btn) {
                 btn.addEventListener('click', function() {
                     setBookingModalTab(btn.getAttribute('data-booking-tab'));
                 });
             });
+        }
+        if (canUseMeetingTabScheduler) {
             var directorMeetingForm = document.getElementById('directorMeetingForm');
             var directorMeetingMsg = document.getElementById('directorMeetingMsg');
             function toggleDirectorMeetingScope() {
@@ -1787,6 +1852,51 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                         directorMeetingMsg.className = 'text-sm text-red-600';
                         directorMeetingMsg.classList.remove('hidden');
                         directorMeetingMsg.textContent = 'Request failed.';
+                    });
+                });
+            }
+        }
+
+        if (canUseActivityTabScheduler) {
+            var schedulerActivityForm = document.getElementById('schedulerActivityForm');
+            var schedulerActivityMsg = document.getElementById('schedulerActivityMsg');
+            if (schedulerActivityForm) {
+                schedulerActivityForm.addEventListener('submit', function(e) {
+                    e.preventDefault();
+                    var fd = new FormData(schedulerActivityForm);
+                    var payload = {
+                        title: (fd.get('title') || '').toString(),
+                        start_at: (fd.get('start_at') || '').toString(),
+                        end_at: (fd.get('end_at') || '').toString(),
+                        notes: (fd.get('notes') || '').toString()
+                    };
+                    fetch('ajax_save_scheduler_activity.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'same-origin',
+                        body: JSON.stringify(payload)
+                    })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        if (!schedulerActivityMsg) return;
+                        schedulerActivityMsg.classList.remove('hidden');
+                        if (data && data.ok) {
+                            schedulerActivityMsg.className = 'text-sm text-emerald-700';
+                            schedulerActivityMsg.textContent = data.message || 'Activity saved.';
+                            schedulerActivityForm.reset();
+                            if (calendar) calendar.refetchEvents();
+                            if (document.getElementById('customWeekWrap') && !document.getElementById('customWeekWrap').classList.contains('hidden')) fetchAndRenderCustomWeek();
+                            closeBookingModal();
+                        } else {
+                            schedulerActivityMsg.className = 'text-sm text-red-600';
+                            schedulerActivityMsg.textContent = (data && data.message) ? data.message : 'Could not save activity.';
+                        }
+                    })
+                    .catch(function() {
+                        if (!schedulerActivityMsg) return;
+                        schedulerActivityMsg.className = 'text-sm text-red-600';
+                        schedulerActivityMsg.classList.remove('hidden');
+                        schedulerActivityMsg.textContent = 'Request failed.';
                     });
                 });
             }
@@ -2013,7 +2123,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                     var ep = arg.event.extendedProps || {};
                     var regId = ep.registrationId;
                     var evType = ep.type || '';
-                    if (evType === 'approved_leave' || evType === 'centre_head_meeting') {
+                    if (evType === 'approved_leave' || evType === 'centre_head_meeting' || evType === 'scheduler_activity') {
                         openCalendarEventInfoModal(arg.event);
                         return;
                     }

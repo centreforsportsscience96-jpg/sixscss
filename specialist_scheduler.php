@@ -188,6 +188,7 @@ if ($user_id > 0) {
                     <div class="inline-flex rounded-lg border border-slate-200 bg-white p-1 text-xs font-bold tracking-wide">
                         <button type="button" id="hodTabAppointment" data-hod-tab="appointment" class="rounded-md px-3 py-1.5 bg-blue-600 text-white">Appointment</button>
                         <button type="button" id="hodTabMeeting" data-hod-tab="meeting" class="rounded-md px-3 py-1.5 text-slate-600 hover:bg-slate-100">Meeting</button>
+                        <button type="button" id="hodTabActivity" data-hod-tab="activity" class="rounded-md px-3 py-1.5 text-slate-600 hover:bg-slate-100">Activity</button>
                     </div>
                 </div>
                 <div id="hodPaneAppointment" class="p-4">
@@ -283,10 +284,74 @@ if ($user_id > 0) {
                         </div>
                     </form>
                 </div>
+                <div id="hodPaneActivity" class="hidden p-4">
+                    <form id="hodActivityForm" class="space-y-3">
+                        <div>
+                            <label class="booking-label">Activity title</label>
+                            <input name="title" required class="booking-input" placeholder="e.g. Documentation, team review, athlete follow-up">
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div>
+                                <label class="booking-label">Start</label>
+                                <input name="start_at" type="datetime-local" required class="booking-input">
+                            </div>
+                            <div>
+                                <label class="booking-label">End</label>
+                                <input name="end_at" type="datetime-local" required class="booking-input">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="booking-label">Notes (optional)</label>
+                            <textarea name="notes" class="booking-input min-h-[90px]" placeholder="Add notes"></textarea>
+                        </div>
+                        <p id="hodActivityMsg" class="hidden text-sm"></p>
+                        <div class="flex justify-end gap-2 pt-2">
+                            <button type="button" class="js-close-hod-slot px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100">Cancel</button>
+                            <button type="submit" class="px-4 py-2 bg-teal-600 hover:bg-teal-500 text-white rounded-lg font-medium">Save activity</button>
+                        </div>
+                    </form>
+                </div>
             </div>
         </div>
     </div>
     <?php endif; ?>
+
+    <div id="specialistActivityModal" class="fixed inset-0 z-[97] hidden overflow-y-auto" aria-modal="true">
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div class="fixed inset-0 bg-black/60 js-close-specialist-activity"></div>
+            <div class="relative z-10 bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+                <div class="p-4 border-b border-slate-100 bg-slate-50 rounded-t-2xl flex justify-between items-center">
+                    <h3 class="text-lg font-bold text-slate-800">Add activity</h3>
+                    <button type="button" class="js-close-specialist-activity text-slate-500 hover:text-slate-800 p-1">✕</button>
+                </div>
+                <form id="specialistActivityForm" class="p-4 space-y-3">
+                    <div>
+                        <label class="booking-label">Activity title</label>
+                        <input name="title" required class="booking-input" placeholder="e.g. Documentation, athlete follow-up">
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                            <label class="booking-label">Start</label>
+                            <input name="start_at" type="datetime-local" required class="booking-input">
+                        </div>
+                        <div>
+                            <label class="booking-label">End</label>
+                            <input name="end_at" type="datetime-local" required class="booking-input">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="booking-label">Notes (optional)</label>
+                        <textarea name="notes" class="booking-input min-h-[90px]" placeholder="Add notes"></textarea>
+                    </div>
+                    <p id="specialistActivityMsg" class="hidden text-sm"></p>
+                    <div class="flex justify-end gap-2 pt-1">
+                        <button type="button" class="js-close-specialist-activity px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100">Cancel</button>
+                        <button type="submit" class="px-4 py-2 bg-teal-600 hover:bg-teal-500 text-white rounded-lg font-medium">Save activity</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 
     <!-- Session allocation detail / cancel (must match CANCELLATION_CUTOFF_MINS_BEFORE_START in includes/scheduling_buffer_rules.php) -->
     <div id="allocationModal" class="fixed inset-0 z-[100] hidden flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
@@ -408,6 +473,7 @@ if ($user_id > 0) {
             var allocationSlotDate = document.getElementById('allocationSlotDate');
             var allocationSlotTime = document.getElementById('allocationSlotTime');
             var schedulerEventInfoModal = document.getElementById('schedulerEventInfoModal');
+            var specialistActivityModal = document.getElementById('specialistActivityModal');
             var pendingAllocation = null;
 
             function closeAllocationModal() {
@@ -431,7 +497,7 @@ if ($user_id > 0) {
 
                 titleEl.textContent = ev.title || 'Event';
                 whenEl.textContent = schedulerEventRangeLabel(ev);
-                typeEl.textContent = type === 'approved_leave' ? 'Approved Leave' : (type === 'centre_head_meeting' ? 'Meeting' : 'Event');
+                typeEl.textContent = type === 'approved_leave' ? 'Approved Leave' : (type === 'centre_head_meeting' ? 'Meeting' : (type === 'scheduler_activity' ? 'Activity' : 'Event'));
 
                 var metaRows = [];
                 if (type === 'approved_leave') {
@@ -444,6 +510,9 @@ if ($user_id > 0) {
                     if (ep.departmentName) metaRows.push('<p><span class="font-semibold text-slate-700">Department:</span> ' + escHtml(ep.departmentName) + '</p>');
                     if (ep.targetUserName) metaRows.push('<p><span class="font-semibold text-slate-700">With:</span> ' + escHtml(ep.targetUserName) + '</p>');
                     if (ep.location) metaRows.push('<p><span class="font-semibold text-slate-700">Location:</span> ' + escHtml(ep.location) + '</p>');
+                    if (ep.notes) metaRows.push('<p><span class="font-semibold text-slate-700">Notes:</span> ' + escHtml(ep.notes) + '</p>');
+                } else if (type === 'scheduler_activity') {
+                    if (ep.createdByName) metaRows.push('<p><span class="font-semibold text-slate-700">By:</span> ' + escHtml(ep.createdByName) + '</p>');
                     if (ep.notes) metaRows.push('<p><span class="font-semibold text-slate-700">Notes:</span> ' + escHtml(ep.notes) + '</p>');
                 } else {
                     metaRows.push('<p class="text-slate-600">No additional details available.</p>');
@@ -462,6 +531,31 @@ if ($user_id > 0) {
             if (schedulerEventInfoBackdrop) schedulerEventInfoBackdrop.addEventListener('click', closeSchedulerEventInfoModal);
             if (schedulerEventInfoClose) schedulerEventInfoClose.addEventListener('click', closeSchedulerEventInfoModal);
             if (schedulerEventInfoDone) schedulerEventInfoDone.addEventListener('click', closeSchedulerEventInfoModal);
+
+            function openSpecialistActivityModal(startSql) {
+                if (!specialistActivityModal) return;
+                var form = document.getElementById('specialistActivityForm');
+                if (form && startSql) {
+                    var startInput = form.querySelector('input[name="start_at"]');
+                    var endInput = form.querySelector('input[name="end_at"]');
+                    var st = String(startSql).replace(' ', 'T').slice(0, 16);
+                    if (startInput) startInput.value = st;
+                    if (endInput) {
+                        var ed = new Date(st);
+                        if (!isNaN(ed.getTime())) {
+                            ed = new Date(ed.getTime() + 60 * 60000);
+                            endInput.value = ed.getFullYear() + '-' + String(ed.getMonth() + 1).padStart(2, '0') + '-' + String(ed.getDate()).padStart(2, '0') + 'T' + String(ed.getHours()).padStart(2, '0') + ':' + String(ed.getMinutes()).padStart(2, '0');
+                        }
+                    }
+                }
+                specialistActivityModal.classList.remove('hidden');
+            }
+            function closeSpecialistActivityModal() {
+                if (specialistActivityModal) specialistActivityModal.classList.add('hidden');
+            }
+            document.querySelectorAll('.js-close-specialist-activity').forEach(function(el) {
+                el.addEventListener('click', function(e) { e.preventDefault(); closeSpecialistActivityModal(); });
+            });
 
             if (allocationModalCancel) allocationModalCancel.addEventListener('click', function() {
                 if (!pendingAllocation || !pendingAllocation.registrationId) return;
@@ -519,21 +613,29 @@ if ($user_id > 0) {
                 var apptStart = document.getElementById('hodAppointmentDateTime');
                 var meetingStart = document.querySelector('#hodMeetingForm input[name="meeting_at"]');
                 var meetingEnd = document.querySelector('#hodMeetingForm input[name="meeting_end"]');
+                var activityStart = document.querySelector('#hodActivityForm input[name="start_at"]');
+                var activityEnd = document.querySelector('#hodActivityForm input[name="end_at"]');
                 if (apptStart) apptStart.setAttribute('min', minVal);
                 if (meetingStart) meetingStart.setAttribute('min', minVal);
                 if (meetingEnd) meetingEnd.setAttribute('min', minVal);
+                if (activityStart) activityStart.setAttribute('min', minVal);
+                if (activityEnd) activityEnd.setAttribute('min', minVal);
             }
             function setHodTab(tab) {
                 if (!isHodScheduler) return;
-                hodModalTab = tab === 'meeting' ? 'meeting' : 'appointment';
+                hodModalTab = tab === 'meeting' ? 'meeting' : (tab === 'activity' ? 'activity' : 'appointment');
                 var appBtn = document.getElementById('hodTabAppointment');
                 var meetBtn = document.getElementById('hodTabMeeting');
+                var actBtn = document.getElementById('hodTabActivity');
                 var appPane = document.getElementById('hodPaneAppointment');
                 var meetPane = document.getElementById('hodPaneMeeting');
+                var actPane = document.getElementById('hodPaneActivity');
                 if (appBtn) appBtn.className = 'rounded-md px-3 py-1.5 ' + (hodModalTab === 'appointment' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100');
                 if (meetBtn) meetBtn.className = 'rounded-md px-3 py-1.5 ' + (hodModalTab === 'meeting' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100');
+                if (actBtn) actBtn.className = 'rounded-md px-3 py-1.5 ' + (hodModalTab === 'activity' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100');
                 if (appPane) appPane.classList.toggle('hidden', hodModalTab !== 'appointment');
                 if (meetPane) meetPane.classList.toggle('hidden', hodModalTab !== 'meeting');
+                if (actPane) actPane.classList.toggle('hidden', hodModalTab !== 'activity');
             }
             function closeHodSlotModal() {
                 var m = document.getElementById('hodSlotModal');
@@ -545,12 +647,22 @@ if ($user_id > 0) {
                 var m = document.getElementById('hodSlotModal');
                 var apptStart = document.getElementById('hodAppointmentDateTime');
                 var meetStart = document.querySelector('#hodMeetingForm input[name="meeting_at"]');
+                var actStart = document.querySelector('#hodActivityForm input[name="start_at"]');
+                var actEnd = document.querySelector('#hodActivityForm input[name="end_at"]');
                 applyHodDateTimeMins();
                 var minVal = nowLocalInputValue();
                 var slotLocal = toLocalDatetimeValue(hodSelectedStartSql);
                 var chosen = slotLocal && !isPastLocalDatetime(slotLocal) ? slotLocal : minVal;
                 if (apptStart) apptStart.value = chosen;
                 if (meetStart) meetStart.value = chosen;
+                if (actStart) actStart.value = chosen;
+                if (actEnd) {
+                    var ed = new Date(chosen);
+                    if (!isNaN(ed.getTime())) {
+                        ed = new Date(ed.getTime() + 60 * 60000);
+                        actEnd.value = ed.getFullYear() + '-' + String(ed.getMonth() + 1).padStart(2, '0') + '-' + String(ed.getDate()).padStart(2, '0') + 'T' + String(ed.getHours()).padStart(2, '0') + ':' + String(ed.getMinutes()).padStart(2, '0');
+                    }
+                }
                 setHodTab('appointment');
                 if (m) m.classList.remove('hidden');
             }
@@ -714,6 +826,119 @@ if ($user_id > 0) {
                         });
                     });
                 }
+                var hodActivityForm = document.getElementById('hodActivityForm');
+                if (hodActivityForm) {
+                    hodActivityForm.addEventListener('submit', function(e) {
+                        e.preventDefault();
+                        var msg = document.getElementById('hodActivityMsg');
+                        var fd = new FormData(hodActivityForm);
+                        var startVal = (fd.get('start_at') || '').toString();
+                        var endVal = (fd.get('end_at') || '').toString();
+                        if (!startVal || isPastLocalDatetime(startVal)) {
+                            if (msg) {
+                                msg.classList.remove('hidden');
+                                msg.className = 'text-sm text-red-600';
+                                msg.textContent = 'Start time must be current or future.';
+                            }
+                            return;
+                        }
+                        if (!endVal || new Date(endVal).getTime() <= new Date(startVal).getTime()) {
+                            if (msg) {
+                                msg.classList.remove('hidden');
+                                msg.className = 'text-sm text-red-600';
+                                msg.textContent = 'End time must be later than start time.';
+                            }
+                            return;
+                        }
+                        var payload = {
+                            title: (fd.get('title') || '').toString(),
+                            start_at: startVal,
+                            end_at: endVal,
+                            notes: (fd.get('notes') || '').toString()
+                        };
+                        fetch('ajax_save_scheduler_activity.php', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            credentials: 'same-origin',
+                            body: JSON.stringify(payload)
+                        }).then(function(r) { return r.json(); })
+                          .then(function(data) {
+                              if (!msg) return;
+                              msg.classList.remove('hidden');
+                              if (data && data.ok) {
+                                  msg.className = 'text-sm text-emerald-700';
+                                  msg.textContent = data.message || 'Activity saved.';
+                                  closeHodSlotModal();
+                                  if (window.calendarRef) window.calendarRef.refetchEvents();
+                              } else {
+                                  msg.className = 'text-sm text-red-600';
+                                  msg.textContent = (data && data.message) ? data.message : 'Could not save activity.';
+                              }
+                          }).catch(function() {
+                              if (!msg) return;
+                              msg.classList.remove('hidden');
+                              msg.className = 'text-sm text-red-600';
+                              msg.textContent = 'Request failed.';
+                          });
+                    });
+                }
+            }
+
+            var specialistActivityForm = document.getElementById('specialistActivityForm');
+            if (specialistActivityForm) {
+                specialistActivityForm.addEventListener('submit', function(e) {
+                    e.preventDefault();
+                    var msg = document.getElementById('specialistActivityMsg');
+                    var fd = new FormData(specialistActivityForm);
+                    var startVal = (fd.get('start_at') || '').toString();
+                    var endVal = (fd.get('end_at') || '').toString();
+                    if (!startVal || isPastLocalDatetime(startVal)) {
+                        if (msg) {
+                            msg.classList.remove('hidden');
+                            msg.className = 'text-sm text-red-600';
+                            msg.textContent = 'Start time must be current or future.';
+                        }
+                        return;
+                    }
+                    if (!endVal || new Date(endVal).getTime() <= new Date(startVal).getTime()) {
+                        if (msg) {
+                            msg.classList.remove('hidden');
+                            msg.className = 'text-sm text-red-600';
+                            msg.textContent = 'End time must be later than start time.';
+                        }
+                        return;
+                    }
+                    var payload = {
+                        title: (fd.get('title') || '').toString(),
+                        start_at: startVal,
+                        end_at: endVal,
+                        notes: (fd.get('notes') || '').toString()
+                    };
+                    fetch('ajax_save_scheduler_activity.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'same-origin',
+                        body: JSON.stringify(payload)
+                    }).then(function(r) { return r.json(); })
+                      .then(function(data) {
+                          if (!msg) return;
+                          msg.classList.remove('hidden');
+                          if (data && data.ok) {
+                              msg.className = 'text-sm text-emerald-700';
+                              msg.textContent = data.message || 'Activity saved.';
+                              closeSpecialistActivityModal();
+                              if (window.calendarRef) window.calendarRef.refetchEvents();
+                          } else {
+                              msg.className = 'text-sm text-red-600';
+                              msg.textContent = (data && data.message) ? data.message : 'Could not save activity.';
+                          }
+                      }).catch(function() {
+                          if (!msg) return;
+                          msg.classList.remove('hidden');
+                          msg.className = 'text-sm text-red-600';
+                          msg.textContent = 'Request failed.';
+                      });
+                });
             }
             
             var calendar = new FullCalendar.Calendar(calendarEl, {
@@ -730,7 +955,6 @@ if ($user_id > 0) {
                 height: 'auto',
                 contentHeight: 680,
                 dateClick: function(info) {
-                    if (!isHodScheduler) return;
                     var s = info.date;
                     if (!(s instanceof Date) || isNaN(s.getTime())) return;
                     var y = s.getFullYear();
@@ -738,7 +962,9 @@ if ($user_id > 0) {
                     var d = String(s.getDate()).padStart(2, '0');
                     var hh = String(s.getHours()).padStart(2, '0');
                     var mm = String(s.getMinutes()).padStart(2, '0');
-                    openHodSlotModal(y + '-' + m + '-' + d + ' ' + hh + ':' + mm + ':00');
+                    var slotSql = y + '-' + m + '-' + d + ' ' + hh + ':' + mm + ':00';
+                    if (isHodScheduler) openHodSlotModal(slotSql);
+                    else openSpecialistActivityModal(slotSql);
                 },
                 events: function(info, successCallback, failureCallback) {
                     function applyFilter(data) {
@@ -831,7 +1057,7 @@ if ($user_id > 0) {
                         if (allocationModal) allocationModal.classList.remove('hidden');
                         return;
                     }
-                    if (t === 'approved_leave' || t === 'centre_head_meeting') {
+                    if (t === 'approved_leave' || t === 'centre_head_meeting' || t === 'scheduler_activity') {
                         openSchedulerEventInfoModal(info.event);
                         return;
                     }

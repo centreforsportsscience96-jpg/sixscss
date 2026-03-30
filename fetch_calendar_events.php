@@ -686,6 +686,84 @@ centre_head_meeting_append_calendar_events($conn, $events, [
     'viewer_department_id' => $viewer_department_id,
 ]);
 
+// Scheduler activities
+$sa_tbl2 = $conn->query("SHOW TABLES LIKE 'scheduler_activities'");
+if ($sa_tbl2 && $sa_tbl2->num_rows > 0) {
+    $aw = ["sa.start_at IS NOT NULL", "sa.end_at IS NOT NULL"];
+    $ap = [];
+    $at = '';
+    if ($can_see_all) {
+        if ($view === 'mine' && $scope_staff_id) {
+            $aw[] = "sa.staff_id = ?";
+            $ap[] = $scope_staff_id;
+            $at .= 'i';
+        } elseif ($view === 'department' && ($filter_department_id || $scope_department_id)) {
+            $did = $filter_department_id ?: $scope_department_id;
+            $aw[] = "sa.department_id = ?";
+            $ap[] = (int)$did;
+            $at .= 'i';
+        }
+    } else {
+        if ($view === 'department' && $scope_department_id !== null) {
+            $aw[] = "sa.department_id = ?";
+            $ap[] = (int)$scope_department_id;
+            $at .= 'i';
+        } elseif ($scope_staff_id !== null) {
+            $aw[] = "sa.staff_id = ?";
+            $ap[] = (int)$scope_staff_id;
+            $at .= 'i';
+        } elseif ($scope_department_id !== null) {
+            $aw[] = "sa.department_id = ?";
+            $ap[] = (int)$scope_department_id;
+            $at .= 'i';
+        }
+    }
+    if ($filter_staff_id) {
+        $aw[] = "sa.staff_id = ?";
+        $ap[] = $filter_staff_id;
+        $at .= 'i';
+    }
+    if ($filter_department_id && $can_see_all) {
+        $aw[] = "sa.department_id = ?";
+        $ap[] = $filter_department_id;
+        $at .= 'i';
+    }
+    $sqlA = "SELECT sa.id, sa.title, sa.notes, sa.start_at, sa.end_at, sa.staff_id, sa.department_id,
+                    COALESCE(NULLIF(TRIM(u.full_name), ''), u.username, 'User') AS created_by_name,
+                    COALESCE(d.name, '') AS department_name
+             FROM scheduler_activities sa
+             LEFT JOIN users u ON u.id = sa.user_id
+             LEFT JOIN departments d ON d.id = sa.department_id
+             WHERE " . implode(' AND ', $aw) . "
+             ORDER BY sa.start_at ASC";
+    $stA = $conn->prepare($sqlA);
+    if ($stA) {
+        if ($at !== '') $stA->bind_param($at, ...$ap);
+        $stA->execute();
+        $rsA = $stA->get_result();
+        while ($rsA && $rA = $rsA->fetch_assoc()) {
+            $events[] = [
+                'id' => 'activity-' . (int)($rA['id'] ?? 0),
+                'title' => 'Activity — ' . (string)($rA['title'] ?? 'Task'),
+                'start' => str_replace(' ', 'T', (string)($rA['start_at'] ?? '')),
+                'end' => str_replace(' ', 'T', (string)($rA['end_at'] ?? '')),
+                'backgroundColor' => '#0d9488',
+                'borderColor' => '#0f766e',
+                'extendedProps' => [
+                    'type' => 'scheduler_activity',
+                    'activityId' => (int)($rA['id'] ?? 0),
+                    'notes' => (string)($rA['notes'] ?? ''),
+                    'createdByName' => (string)($rA['created_by_name'] ?? 'User'),
+                    'departmentName' => (string)($rA['department_name'] ?? ''),
+                    'staffId' => (int)($rA['staff_id'] ?? 0),
+                    'departmentId' => (int)($rA['department_id'] ?? 0),
+                ],
+            ];
+        }
+        $stA->close();
+    }
+}
+
 // Always return a JSON array of events (appointments + session_allocations or registrations for allotted/counselling)
 if (!is_array($events)) {
     $events = [];
