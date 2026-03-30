@@ -1194,7 +1194,19 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                     var formBlock = '';
                     if (n.form_data && typeof n.form_data === 'object') {
                         var fd = n.form_data;
-                        var packageVal = fd.selected_package ? String(fd.selected_package).replace(/_/g, ' ') : '';
+                        var packageVal = '';
+                        if (fd.selected_package) {
+                            if (fd.selected_package === 'Custom_Package') {
+                                var cname = fd.custom_package_name && String(fd.custom_package_name).trim() ? String(fd.custom_package_name).trim() : 'Custom package';
+                                var cp = parseInt(fd.custom_physio_total, 10) || 0;
+                                var cs = parseInt(fd.custom_snc_total, 10) || 0;
+                                var cy = parseInt(fd.custom_psych_total, 10) || 0;
+                                var cd = parseInt(fd.custom_package_validity_days, 10) || 30;
+                                packageVal = cname + ' — Physio ' + cp + ', S&C ' + cs + ', Psych ' + cy + ' (' + cd + ' days)';
+                            } else {
+                                packageVal = String(fd.selected_package).replace(/_/g, ' ');
+                            }
+                        }
                         formBlock = '<div class="mt-3 pt-3 border-t border-slate-200 text-sm space-y-2">';
                         if (packageVal) {
                             formBlock += '<div class="p-4 rounded-lg bg-amber-900/30 border-2 border-amber-500/60"><div class="text-amber-300 font-bold uppercase tracking-wider text-xs mb-1">Recommended package</div><div class="text-white font-semibold text-base">' + esc(packageVal) + '</div></div>';

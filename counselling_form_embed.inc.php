@@ -93,6 +93,38 @@ $embed_label = isset($counselling_submit_label) ? $counselling_submit_label : 'S
         <div id="packages_section" class="hidden fade-in bg-white/90 backdrop-blur-2xl border border-white/50 rounded-xl p-6">
             <h3 class="text-lg font-bold border-b border-white/50 pb-2 mb-4 text-yellow-400">💳 Recommended Package</h3>
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-3" id="packageList">
+                <!-- Custom package (visible for every target department) -->
+                <div class="pkg-card all-depts flex flex-col border-2 border-amber-500/60 rounded-lg overflow-hidden bg-amber-50/30 col-span-full">
+                    <label class="flex gap-3 p-3 cursor-pointer hover:bg-amber-50/80 has-[:checked]:bg-amber-900/15">
+                        <input type="radio" name="selected_package" value="Custom_Package" id="customPackageRadio" class="mt-1 w-4 h-4 text-amber-600 shrink-0">
+                        <div class="min-w-0 flex-1">
+                            <span class="font-bold text-[#0a192f]">Custom package</span>
+                            <span class="text-xs text-slate-600 block mt-0.5">Set Physio, S&amp;C, and Psychology session counts and validity — works whichever target department you select above.</span>
+                        </div>
+                    </label>
+                    <div id="customPackagePanel" class="hidden border-t border-amber-200/70 bg-amber-50/90 px-4 py-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Package name (shown on profile / billing)</label>
+                            <input type="text" name="custom_package_name" maxlength="100" placeholder="e.g. Mixed rehab — 6 physio + 8 S&amp;C" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-[#0a192f] text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Physio sessions</label>
+                            <input type="number" name="custom_physio_total" min="0" max="500" value="0" class="custom-pkg-num w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-[#0a192f] text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">S&amp;C sessions</label>
+                            <input type="number" name="custom_snc_total" min="0" max="500" value="0" class="custom-pkg-num w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-[#0a192f] text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Psychology sessions</label>
+                            <input type="number" name="custom_psych_total" min="0" max="500" value="0" class="custom-pkg-num w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-[#0a192f] text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Validity (days)</label>
+                            <input type="number" name="custom_package_validity_days" min="1" max="365" value="30" class="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-[#0a192f] text-sm">
+                        </div>
+                    </div>
+                </div>
                 <!-- 1. Physiotherapy Consultation -->
                 <label class="pkg-card physio flex gap-3 p-3 border border-slate-200 rounded-lg hover:border-indigo-500 cursor-pointer has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-900/20"><input type="radio" name="selected_package" value="Physio_Consultation" class="mt-1 w-4 h-4 text-indigo-500 shrink-0"><div class="min-w-0 flex-1"><span class="font-medium text-[#0a192f]">Physiotherapy Consultation</span><span class="text-xs text-slate-500 block">₹1,000 + GST · Single session (Typically 60 min)</span><span class="text-xs text-slate-500 block mt-1">Initial assessment &amp; treatment: Physiotherapy Assessment, Manual Therapy, Electrotherapy, Rehabilitation Exercises, Sports Conditioning / Functional Training, Patient Education &amp; Home Exercise Program.</span></div></label>
                 <!-- 2. Follow-up Physio -->
@@ -165,7 +197,14 @@ $embed_label = isset($counselling_submit_label) ? $counselling_submit_label : 'S
         var pkg = document.getElementById('packages_section');
         var cards = document.querySelectorAll('.counsel-embed .pkg-card');
         document.querySelectorAll('.counsel-embed input[name="selected_package"]').forEach(function(el) { el.checked = false; });
-        if (!dept) { if (pkg) pkg.classList.add('hidden'); } else { if (pkg) pkg.classList.remove('hidden'); cards.forEach(function(c) { c.style.display = c.classList.contains(dept) ? 'flex' : 'none'; }); }
+        if (!dept) { if (pkg) pkg.classList.add('hidden'); } else { if (pkg) pkg.classList.remove('hidden'); cards.forEach(function(c) { var show = c.classList.contains(dept) || c.classList.contains('all-depts'); c.style.display = show ? 'flex' : 'none'; }); }
+        syncCustomPackagePanel();
+    }
+    function syncCustomPackagePanel() {
+        var r = document.getElementById('customPackageRadio');
+        var p = document.getElementById('customPackagePanel');
+        if (!r || !p) return;
+        if (r.checked) { p.classList.remove('hidden'); } else { p.classList.add('hidden'); }
     }
     function toggleVipReferredBy() {
         var cb = document.getElementById('vipCheckbox');
@@ -177,5 +216,22 @@ $embed_label = isset($counselling_submit_label) ? $counselling_submit_label : 'S
     if (document.getElementById('departmentSelect')) document.getElementById('departmentSelect').onchange = routeDepartment;
     var vipCb = document.getElementById('vipCheckbox');
     if (vipCb) vipCb.addEventListener('change', toggleVipReferredBy);
+    document.querySelectorAll('.counsel-embed input[name="selected_package"]').forEach(function(el) {
+        el.addEventListener('change', syncCustomPackagePanel);
+    });
+    var counselForm = document.querySelector('.counsel-embed form');
+    if (counselForm) {
+        counselForm.addEventListener('submit', function(e) {
+            var r = document.getElementById('customPackageRadio');
+            if (!r || !r.checked) return;
+            var a = parseInt((counselForm.querySelector('input[name="custom_physio_total"]') || {}).value, 10) || 0;
+            var b = parseInt((counselForm.querySelector('input[name="custom_snc_total"]') || {}).value, 10) || 0;
+            var c = parseInt((counselForm.querySelector('input[name="custom_psych_total"]') || {}).value, 10) || 0;
+            if (a + b + c <= 0) {
+                e.preventDefault();
+                alert('Custom package: enter at least one session count (Physio, S&C, or Psychology) greater than zero.');
+            }
+        });
+    }
 })();
 </script>

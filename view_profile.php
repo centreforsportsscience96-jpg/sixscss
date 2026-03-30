@@ -495,8 +495,17 @@ if (($is_super_admin || $show_counselling_notes) && $profile_id > 0) {
                                                 <?php
                                                     $pkg = trim((string)($fd['selected_package'] ?? ''));
                                                     if ($pkg !== '') {
-                                                        $pkg_display = str_replace('_', ' ', $pkg);
-                                                        echo '<div class="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-800 font-semibold">Recommended package: ' . htmlspecialchars($pkg_display) . '</div>';
+                                                        if ($pkg === 'Custom_Package') {
+                                                            $pkg_display = trim((string)($fd['custom_package_name'] ?? ''));
+                                                            if ($pkg_display === '') {
+                                                                $pkg_display = 'Custom package';
+                                                            }
+                                                            $line2 = 'Physio ' . (int)($fd['custom_physio_total'] ?? 0) . ' · S&C ' . (int)($fd['custom_snc_total'] ?? 0) . ' · Psych ' . (int)($fd['custom_psych_total'] ?? 0) . ' · ' . max(1, (int)($fd['custom_package_validity_days'] ?? 30)) . ' days validity';
+                                                            echo '<div class="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-800 font-semibold">Recommended package: ' . htmlspecialchars($pkg_display) . '<span class="block text-sm font-normal text-amber-900/90 mt-1">' . htmlspecialchars($line2) . '</span></div>';
+                                                        } else {
+                                                            $pkg_display = str_replace('_', ' ', $pkg);
+                                                            echo '<div class="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-800 font-semibold">Recommended package: ' . htmlspecialchars($pkg_display) . '</div>';
+                                                        }
                                                     }
                                                     $labels = [
                                                         'occupation' => 'Occupation',

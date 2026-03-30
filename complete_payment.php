@@ -78,6 +78,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS patient_packages (
 )");
 $has_form = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'form_data'")->num_rows > 0;
 $selected_package = '';
+$fdata = [];
 if ($has_form) {
     $stmt_cn = $conn->prepare("SELECT form_data FROM counselling_notes WHERE registration_id = ? ORDER BY note_date DESC, id DESC LIMIT 1");
     if ($stmt_cn) {
@@ -85,8 +86,11 @@ if ($has_form) {
         $stmt_cn->execute();
         $res_cn = $stmt_cn->get_result();
         if ($res_cn && ($row = $res_cn->fetch_assoc()) && !empty($row['form_data'])) {
-            $fdata = is_string($row['form_data']) ? json_decode($row['form_data'], true) : $row['form_data'];
-            $selected_package = trim((string)($fdata['selected_package'] ?? ''));
+            $decoded = is_string($row['form_data']) ? json_decode($row['form_data'], true) : $row['form_data'];
+            if (is_array($decoded)) {
+                $fdata = $decoded;
+            }
+            $selected_package = trim((string) ($fdata['selected_package'] ?? ''));
         }
         $stmt_cn->close();
     }
@@ -122,6 +126,15 @@ switch ($selected_package) {
         $physio_total = 4;
         $psych_total = 8;
         $validity_end_date = date('Y-m-d', strtotime($today . ' +30 days'));
+        break;
+    case 'Custom_Package':
+        $label = trim((string) ($fdata['custom_package_name'] ?? ''));
+        $package_name = $label !== '' ? $label : 'Custom package';
+        $physio_total = max(0, min(500, (int) ($fdata['custom_physio_total'] ?? 0)));
+        $snc_total = max(0, min(500, (int) ($fdata['custom_snc_total'] ?? 0)));
+        $psych_total = max(0, min(500, (int) ($fdata['custom_psych_total'] ?? 0)));
+        $vd = max(1, min(365, (int) ($fdata['custom_package_validity_days'] ?? 30)));
+        $validity_end_date = date('Y-m-d', strtotime($today . ' +' . $vd . ' days'));
         break;
     default:
         break;

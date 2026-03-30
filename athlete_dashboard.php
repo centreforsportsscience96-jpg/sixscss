@@ -27,20 +27,53 @@ if ($conn->connect_error) {
 $user_row = null;
 $profile_data = null;
 
+$has_users_registration_id = $conn->query("SHOW COLUMNS FROM users LIKE 'registration_id'")->num_rows > 0;
+$user_select_cols = 'id, username, role, created_at';
+if ($has_users_registration_id) {
+    $user_select_cols .= ', registration_id';
+}
+
 if ($user_id > 0) {
-    $stmt = $conn->prepare("SELECT id, username, role, created_at FROM users WHERE id = ? AND role IN ('Athlete', 'Visitor')");
+    $stmt = $conn->prepare('SELECT ' . $user_select_cols . ' FROM users WHERE id = ? AND role IN (\'Athlete\', \'Visitor\')');
     if ($stmt) {
-        $stmt->bind_param("i", $user_id);
+        $stmt->bind_param('i', $user_id);
         $stmt->execute();
         $res = $stmt->get_result();
         if ($res && $res->num_rows > 0) {
             $user_row = $res->fetch_assoc();
             $login_email = trim($user_row['username'] ?? '');
-            if ($login_email !== '') {
-                $email_lower = strtolower($login_email);
-                $stmt_reg = $conn->prepare("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'special_athlete', 'visitor') ORDER BY reg_date DESC LIMIT 1");
+
+            $reg_id_linked = 0;
+            if ($has_users_registration_id && !empty($user_row['registration_id'])) {
+                $reg_id_linked = (int) $user_row['registration_id'];
+            }
+
+            if ($reg_id_linked > 0) {
+                $stmt_reg = $conn->prepare("SELECT * FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'special_athlete', 'visitor') LIMIT 1");
                 if ($stmt_reg) {
-                    $stmt_reg->bind_param("s", $email_lower);
+                    $stmt_reg->bind_param('i', $reg_id_linked);
+                    $stmt_reg->execute();
+                    $reg_res = $stmt_reg->get_result();
+                    if ($reg_res && $reg_res->num_rows > 0) {
+                        $profile_data = $reg_res->fetch_assoc();
+                    }
+                    $stmt_reg->close();
+                }
+            }
+
+            if ($profile_data === null && $login_email !== '') {
+                $email_lower = strtolower($login_email);
+                // Prefer the row with the most filled registration fields (avoids picking a newer empty duplicate over the original form submission).
+                $stmt_reg = $conn->prepare("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'special_athlete', 'visitor') ORDER BY (
+                    (CASE WHEN phone IS NOT NULL AND TRIM(phone) != '' THEN 1 ELSE 0 END) +
+                    (CASE WHEN dob IS NOT NULL AND TRIM(COALESCE(dob,'')) != '' THEN 1 ELSE 0 END) +
+                    (CASE WHEN gender IS NOT NULL AND TRIM(COALESCE(gender,'')) != '' THEN 1 ELSE 0 END) +
+                    (CASE WHEN address IS NOT NULL AND TRIM(COALESCE(address,'')) != '' THEN 1 ELSE 0 END) +
+                    (CASE WHEN sport_type IS NOT NULL AND TRIM(COALESCE(sport_type,'')) != '' THEN 1 ELSE 0 END) +
+                    (CASE WHEN visit_purpose IS NOT NULL AND TRIM(COALESCE(visit_purpose,'')) != '' THEN 1 ELSE 0 END)
+                ) DESC, reg_date DESC, id DESC LIMIT 1");
+                if ($stmt_reg) {
+                    $stmt_reg->bind_param('s', $email_lower);
                     $stmt_reg->execute();
                     $reg_res = $stmt_reg->get_result();
                     if ($reg_res && $reg_res->num_rows > 0) {
@@ -51,6 +84,9 @@ if ($user_id > 0) {
             }
         }
         $stmt->close();
+    }
+    if ($profile_data !== null) {
+        $profile_data = array_change_key_case($profile_data, CASE_LOWER);
     }
 }
 
@@ -262,6 +298,7 @@ $pkg_used_sessions = 0;
 $pkg_show_session_boxes = false;
 $pkg_extra_locked_boxes = 4;
 $athlete_reports_feed = [];
+$report_counselling_fd = null;
 if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
     $regIdForReport = (int) $profile_data['id'];
 
@@ -278,8 +315,11 @@ if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
                     $rowPkg = $resPkg->fetch_assoc();
                     if (!empty($rowPkg['form_data'])) {
                         $fd = is_string($rowPkg['form_data']) ? json_decode($rowPkg['form_data'], true) : $rowPkg['form_data'];
-                        if (is_array($fd) && !empty($fd['selected_package'])) {
-                            $report_package = (string) $fd['selected_package'];
+                        if (is_array($fd)) {
+                            $report_counselling_fd = $fd;
+                            if (!empty($fd['selected_package'])) {
+                                $report_package = (string) $fd['selected_package'];
+                            }
                         }
                     }
                 }
@@ -289,9 +329,14 @@ if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
     }
 
     $tblPp = $conn->query("SHOW TABLES LIKE 'patient_packages'");
+    $has_pp_created_col = $tblPp && $tblPp->num_rows > 0 && $conn->query("SHOW COLUMNS FROM patient_packages LIKE 'created_at'")->num_rows > 0;
     if ($tblPp && $tblPp->num_rows > 0) {
         // Latest wallet row (any status / validity) so progress survives after package expires or is completed.
-        $stPp = $conn->prepare('SELECT package_name, physio_total, physio_used, snc_total, snc_used, psych_total, psych_used, validity_end_date, status FROM patient_packages WHERE registration_id = ? ORDER BY id DESC LIMIT 1');
+        $stPp = $conn->prepare(
+            $has_pp_created_col
+                ? 'SELECT package_name, physio_total, physio_used, snc_total, snc_used, psych_total, psych_used, validity_end_date, status, created_at FROM patient_packages WHERE registration_id = ? ORDER BY id DESC LIMIT 1'
+                : 'SELECT package_name, physio_total, physio_used, snc_total, snc_used, psych_total, psych_used, validity_end_date, status FROM patient_packages WHERE registration_id = ? ORDER BY id DESC LIMIT 1'
+        );
         if ($stPp) {
             $stPp->bind_param('i', $regIdForReport);
             $stPp->execute();
@@ -317,7 +362,12 @@ if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
     if ($catalogKey === '' && $report_package_wallet !== null) {
         $catalogKey = trim((string) ($report_package_wallet['package_name'] ?? ''));
     }
-    $cat = patient_package_catalog_session_totals($catalogKey);
+    $customTotals = patient_package_custom_totals_from_form_data($report_counselling_fd);
+    if ($customTotals !== null) {
+        $cat = $customTotals;
+    } else {
+        $cat = patient_package_catalog_session_totals($catalogKey);
+    }
     $catSum = $cat['physio'] + $cat['snc'] + $cat['psych'];
     if ($catSum > 1 && $pkg_total_sessions <= 1) {
         $pkg_total_sessions = $catSum;
@@ -337,6 +387,34 @@ if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
         $pkg_used_sessions = $pkg_total_sessions;
     }
     $pkg_show_session_boxes = $pkg_total_sessions > 1;
+
+    // Tick boxes from completed appointments (not counselling), only after this package wallet row was created (or earliest package row).
+    $pkg_started_at_mysql = null;
+    if ($report_package_wallet !== null && !empty($report_package_wallet['created_at'])) {
+        $pkg_started_at_mysql = (string) $report_package_wallet['created_at'];
+    } elseif ($has_pp_created_col ?? false) {
+        $minPkg = $conn->query('SELECT MIN(created_at) AS t FROM patient_packages WHERE registration_id = ' . (int) $regIdForReport);
+        if ($minPkg && ($mpr = $minPkg->fetch_assoc()) && !empty($mpr['t'])) {
+            $pkg_started_at_mysql = (string) $mpr['t'];
+        }
+    }
+    if ($pkg_show_session_boxes && $pkg_total_sessions > 0) {
+        $tbl_sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+        if ($tbl_sa && $tbl_sa->num_rows > 0) {
+            if ($pkg_started_at_mysql !== null && trim($pkg_started_at_mysql) !== '') {
+                $from_prog = patient_package_count_session_allocations($conn, $regIdForReport, $pkg_started_at_mysql);
+            } else {
+                $from_prog = patient_package_count_session_allocations($conn, $regIdForReport, null);
+            }
+            $pkg_used_sessions = min($pkg_total_sessions, max(0, $from_prog));
+        } elseif ($pkg_started_at_mysql !== null && trim($pkg_started_at_mysql) !== '') {
+            $from_prog = patient_package_count_completed_appointments($conn, $regIdForReport, $pkg_started_at_mysql);
+            $pkg_used_sessions = min($pkg_total_sessions, max(0, $from_prog));
+        } elseif ($report_package_wallet !== null) {
+            $from_prog = patient_package_count_completed_appointments($conn, $regIdForReport, null);
+            $pkg_used_sessions = min($pkg_total_sessions, max(0, $from_prog));
+        }
+    }
 
     $pushReport = static function (string $kind, int $id, string $createdAt, string $label, string $specName, string $href): array {
         $ts = strtotime($createdAt) ?: 0;
@@ -579,74 +657,84 @@ if ($profile_data) {
                             </div>
                             <div class="p-8 grid grid-cols-1 md:grid-cols-2 gap-8">
                                 <?php if ($profile_data): ?>
+                                    <?php
+                                    $pd = $profile_data;
+                                    $pv = static function ($key) use ($pd): string {
+                                        $v = $pd[$key] ?? null;
+                                        if ($v === null) {
+                                            return '';
+                                        }
+                                        if (is_string($v)) {
+                                            return trim($v);
+                                        }
+
+                                        return trim((string) $v);
+                                    };
+                                    $pdisp = static function (string $s): string {
+                                        return $s === '' ? '—' : htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
+                                    };
+                                    ?>
                                     <div>
                                         <h3 class="text-lg font-bold border-b border-white/50 pb-2 mb-4 text-[#005af5]">Personal Details</h3>
                                         <dl class="space-y-3 text-sm">
-                                            <?php if (!empty($profile_data['phone'])): ?>
-                                                <div class="flex justify-between border-b border-white/50 pb-2">
-                                                    <span class="text-slate-500">Phone</span>
-                                                    <span
-                                                        class="text-white"><?php echo htmlspecialchars($profile_data['phone']); ?></span>
-                                                </div>
-                                            <?php endif; ?>
-                                            <?php if (!empty($profile_data['dob'])): ?>
-                                                <div class="flex justify-between border-b border-white/50 pb-2">
-                                                    <span class="text-slate-500">Date of Birth</span>
-                                                    <span
-                                                        class="text-white"><?php echo date('M j, Y', strtotime($profile_data['dob'])); ?></span>
-                                                </div>
-                                            <?php endif; ?>
-                                            <?php if (!empty($profile_data['gender'])): ?>
-                                                <div class="flex justify-between border-b border-white/50 pb-2">
-                                                    <span class="text-slate-500">Gender</span>
-                                                    <span
-                                                        class="text-white"><?php echo htmlspecialchars($profile_data['gender']); ?></span>
-                                                </div>
-                                            <?php endif; ?>
-                                            <?php if (!empty($profile_data['address'])): ?>
-                                                <div class="border-b border-white/50 pb-2">
-                                                    <span class="text-slate-500 block mb-1">Address</span>
-                                                    <span
-                                                        class="text-white"><?php echo nl2br(htmlspecialchars($profile_data['address'])); ?></span>
-                                                    <?php if (!empty($profile_data['state']) || !empty($profile_data['postal_code'])): ?>
-                                                        <span
-                                                            class="text-slate-500 text-xs block mt-1"><?php echo htmlspecialchars(trim(($profile_data['state'] ?? '') . ' ' . ($profile_data['postal_code'] ?? ''))); ?></span>
-                                                    <?php endif; ?>
-                                                </div>
-                                            <?php endif; ?>
+                                            <div class="flex justify-between border-b border-white/50 pb-2 gap-4">
+                                                <span class="text-slate-500 shrink-0">Phone</span>
+                                                <span class="text-[#0a192f] text-right"><?php echo $pdisp($pv('phone')); ?></span>
+                                            </div>
+                                            <div class="flex justify-between border-b border-white/50 pb-2 gap-4">
+                                                <span class="text-slate-500 shrink-0">Date of Birth</span>
+                                                <span class="text-[#0a192f] text-right"><?php
+                                                    $dobv = $pv('dob');
+                                                    echo $dobv !== '' && strtotime($dobv) ? htmlspecialchars(date('M j, Y', strtotime($dobv)), ENT_QUOTES, 'UTF-8') : '—';
+                                                ?></span>
+                                            </div>
+                                            <div class="flex justify-between border-b border-white/50 pb-2 gap-4">
+                                                <span class="text-slate-500 shrink-0">Gender</span>
+                                                <span class="text-[#0a192f] text-right"><?php echo $pdisp($pv('gender')); ?></span>
+                                            </div>
+                                            <div class="border-b border-white/50 pb-2">
+                                                <span class="text-slate-500 block mb-1">Address</span>
+                                                <span class="text-[#0a192f]"><?php
+                                                    $addr = $pv('address');
+                                                    echo $addr !== '' ? nl2br(htmlspecialchars($addr, ENT_QUOTES, 'UTF-8')) : '—';
+                                                ?></span>
+                                                <?php
+                                                $city = $pv('city');
+                                                $st = $pv('state');
+                                                $zip = $pv('postal_code');
+                                                $loc = trim($city . ($city !== '' && ($st !== '' || $zip !== '') ? ', ' : '') . $st . ($zip !== '' ? ' ' . $zip : ''));
+                                                ?>
+                                                <?php if ($loc !== ''): ?>
+                                                    <span class="text-slate-500 text-xs block mt-1"><?php echo htmlspecialchars($loc, ENT_QUOTES, 'UTF-8'); ?></span>
+                                                <?php endif; ?>
+                                            </div>
                                         </dl>
                                     </div>
                                     <div>
                                         <h3 class="text-lg font-bold border-b border-white/50 pb-2 mb-4 text-[#005af5]">Visit Information</h3>
                                         <dl class="space-y-3 text-sm">
-                                            <?php if (!empty($profile_data['sport_type'])): ?>
-                                                <div class="flex justify-between border-b border-white/50 pb-2">
-                                                    <span class="text-slate-500">Sport</span>
-                                                    <span
-                                                        class="text-white"><?php echo htmlspecialchars($profile_data['sport_type']); ?></span>
-                                                </div>
-                                            <?php endif; ?>
-                                            <?php if (!empty($profile_data['visit_purpose'])): ?>
-                                                <div class="flex justify-between border-b border-white/50 pb-2">
-                                                    <span class="text-slate-500">Visit Purpose</span>
-                                                    <span
-                                                        class="text-white"><?php echo htmlspecialchars($profile_data['visit_purpose']); ?></span>
-                                                </div>
-                                            <?php endif; ?>
-                                            <?php if (!empty($profile_data['reg_date'])): ?>
-                                                <div class="flex justify-between border-b border-white/50 pb-2">
-                                                    <span class="text-slate-500">Registered On</span>
-                                                    <span
-                                                        class="text-white"><?php echo date('M j, Y', strtotime($profile_data['reg_date'])); ?></span>
-                                                </div>
-                                            <?php endif; ?>
-                                            <?php if (!empty($profile_data['category'])): ?>
-                                                <div class="flex justify-between border-b border-white/50 pb-2">
-                                                    <span class="text-slate-500">Category</span>
-                                                    <span
-                                                        class="text-white"><?php echo htmlspecialchars(ucwords(str_replace('_', ' ', $profile_data['category']))); ?></span>
-                                                </div>
-                                            <?php endif; ?>
+                                            <div class="flex justify-between border-b border-white/50 pb-2 gap-4">
+                                                <span class="text-slate-500 shrink-0">Sport</span>
+                                                <span class="text-[#0a192f] text-right"><?php echo $pdisp($pv('sport_type')); ?></span>
+                                            </div>
+                                            <div class="flex justify-between border-b border-white/50 pb-2 gap-4">
+                                                <span class="text-slate-500 shrink-0">Visit Purpose</span>
+                                                <span class="text-[#0a192f] text-right"><?php echo $pdisp($pv('visit_purpose')); ?></span>
+                                            </div>
+                                            <div class="flex justify-between border-b border-white/50 pb-2 gap-4">
+                                                <span class="text-slate-500 shrink-0">Registered On</span>
+                                                <span class="text-[#0a192f] text-right"><?php
+                                                    $rd = $pv('reg_date');
+                                                    echo $rd !== '' && strtotime($rd) ? htmlspecialchars(date('M j, Y', strtotime($rd)), ENT_QUOTES, 'UTF-8') : '—';
+                                                ?></span>
+                                            </div>
+                                            <div class="flex justify-between border-b border-white/50 pb-2 gap-4">
+                                                <span class="text-slate-500 shrink-0">Category</span>
+                                                <span class="text-[#0a192f] text-right"><?php
+                                                    $catv = $pv('category');
+                                                    echo $catv !== '' ? htmlspecialchars(ucwords(str_replace('_', ' ', $catv)), ENT_QUOTES, 'UTF-8') : '—';
+                                                ?></span>
+                                            </div>
                                         </dl>
                                     </div>
                                 <?php else: ?>
@@ -1145,7 +1233,7 @@ if ($profile_data) {
                                         <div class="w-full h-2 rounded-full bg-slate-100 shadow-inner mb-4 overflow-hidden border border-slate-200">
                                             <div class="h-full bg-[#005af5] rounded-full transition-all duration-1000" style="width: <?php echo $pct; ?>%;"></div>
                                         </div>
-                                        <p class="text-xs text-slate-500 mb-3">Each box is a session in your package. Extra slots on the right are locked add-ons (not part of your current total).</p>
+                                        <p class="text-xs text-slate-500 mb-3">Progress uses your <strong>session allocations</strong> (excluding counselling), not cancelled, on or after your package start date, and either marked completed or already past. If that table is not in use, completed calendar appointments are used instead.</p>
                                         <div class="flex flex-wrap gap-2 justify-start">
                                             <?php for ($i = 1; $i <= $pkg_total_sessions; $i++): ?>
                                                 <?php $done = $i <= $pkg_used_sessions; ?>
