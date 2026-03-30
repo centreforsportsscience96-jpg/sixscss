@@ -231,7 +231,12 @@ if (!empty($profile['date_of_joining'])) {
     <?php $nav_active = 'profile'; include __DIR__ . '/includes/admin_sidebar.php'; ?>
     <?php else: ?>
     <!-- Super Admin Sidebar -->
-    <?php if (in_array($role, ['Super Admin', 'Director'], true)): ?>
+    <?php if ($role === 'Director'): ?>
+    <?php
+    $nav_active = 'profile';
+    require __DIR__ . '/includes/director_sidebar.php';
+    ?>
+    <?php elseif ($role === 'Super Admin'): ?>
     <?php
     $nav_active = 'profile';
     require __DIR__ . '/includes/super_admin_sidebar.php';

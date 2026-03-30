@@ -31,9 +31,11 @@ $dashboard_href = $sidebar_role === 'Director' ? 'director_dashboard.php' : 'sup
         <a href="super_admin_staff_attendance.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'staff_attendance' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             📋 Staff Attendance
         </a>
-        <a href="super_admin_my_attendance.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'attendance' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
-            🗓️ My Attendance
-        </a>
+        <?php if ($sidebar_role !== 'Director'): ?>
+            <a href="super_admin_my_attendance.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'attendance' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+                🗓️ My Attendance
+            </a>
+        <?php endif; ?>
         <a href="my_profile.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'profile' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             👤 My Profile
         </a>

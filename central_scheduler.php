@@ -130,8 +130,11 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
     <?php
     if (!$scheduler_embed) {
-        if (in_array($active_role, ['Super Admin', 'Director'], true)) {
+        if ($active_role === 'Super Admin') {
             include __DIR__ . '/includes/super_admin_sidebar.php';
+        } elseif ($active_role === 'Director') {
+            $nav_active = 'calendar';
+            include __DIR__ . '/includes/director_sidebar.php';
         } elseif (in_array($active_role, ['Admin', 'Frontdesk'], true)) {
             include __DIR__ . '/includes/admin_sidebar.php';
         } elseif ($active_role === 'IT Support') {
