@@ -817,9 +817,33 @@ if ($profile_data) {
                 $reg_id = $profile_data ? (int) ($profile_data['id'] ?? 0) : 0;
                 // Allocated sessions are written by `book_appointment.php` into `session_allocations`.
                 $athlete_session_allocations_list = [];
+                $appointment_lookup_reg_ids = [];
                 if ($reg_id > 0) {
+                    $appointment_lookup_reg_ids[$reg_id] = true;
+                }
+                $login_email_for_appts = strtolower(trim((string) ($user_row['username'] ?? '')));
+                if ($login_email_for_appts !== '') {
+                    $stIds = $conn->prepare("SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'special_athlete', 'visitor')");
+                    if ($stIds) {
+                        $stIds->bind_param('s', $login_email_for_appts);
+                        $stIds->execute();
+                        $rsIds = $stIds->get_result();
+                        while ($rsIds && ($idRow = $rsIds->fetch_assoc())) {
+                            $rid = (int) ($idRow['id'] ?? 0);
+                            if ($rid > 0) {
+                                $appointment_lookup_reg_ids[$rid] = true;
+                            }
+                        }
+                        $stIds->close();
+                    }
+                }
+                $appointment_lookup_reg_ids = array_map('intval', array_keys($appointment_lookup_reg_ids));
+
+                if (!empty($appointment_lookup_reg_ids)) {
                     $tblSa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
-                    if ($tblSa && $tblSa->num_rows > 0) {
+                    if ($tblSa && $tblSa->num_rows > 0 && !empty($appointment_lookup_reg_ids)) {
+                        $sa_placeholders = implode(',', array_fill(0, count($appointment_lookup_reg_ids), '?'));
+                        $sa_types = str_repeat('i', count($appointment_lookup_reg_ids));
                         $stSa = $conn->prepare("
                             SELECT
                                 sa.scheduled_date,
@@ -830,14 +854,14 @@ if ($profile_data) {
                                 COALESCE(st.department, '') AS dept_name
                             FROM session_allocations sa
                             LEFT JOIN staff st ON st.staff_id = sa.staff_id
-                            WHERE sa.registration_id = ?
+                            WHERE sa.registration_id IN ($sa_placeholders)
                               AND LOWER(TRIM(COALESCE(sa.session_type,''))) != 'counselling'
                               AND LOWER(TRIM(COALESCE(sa.status,''))) != 'cancelled'
                             ORDER BY sa.scheduled_date DESC, sa.scheduled_time ASC
                             LIMIT 200
                         ");
                         if ($stSa) {
-                            $stSa->bind_param('i', $reg_id);
+                            $stSa->bind_param($sa_types, ...$appointment_lookup_reg_ids);
                             $stSa->execute();
                             $resSa = $stSa->get_result();
                             if ($resSa) {
