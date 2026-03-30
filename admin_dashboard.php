@@ -564,14 +564,14 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                                 <button
                                                     type="button"
                                                     class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm transition"
-                                                    onclick="openQuickRescheduleModal(
-                                                        <?php echo $rq_reg; ?>,
-                                                        <?php echo $staff_id; ?>,
+                                                    onclick='openQuickRescheduleModal(
+                                                        <?php echo (int)$rq_reg; ?>,
+                                                        <?php echo (int)$staff_id; ?>,
                                                         <?php echo json_encode($default_res_date); ?>,
                                                         <?php echo json_encode($default_time_5); ?>,
                                                         <?php echo json_encode($rq_name); ?>,
                                                         <?php echo json_encode($badge_label); ?>
-                                                    )"
+                                                    )'
                                                 >
                                                     Reschedule
                                                 </button>
@@ -579,7 +579,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                                 <button
                                                     type="button"
                                                     class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm transition"
-                                                    onclick="openScheduleModal(<?php echo $rq_reg; ?>, <?php echo json_encode($rq_name); ?>)"
+                                                    onclick='openScheduleModal(<?php echo (int)$rq_reg; ?>, <?php echo json_encode($rq_name); ?>)'
                                                 >
                                                     Reschedule
                                                 </button>
