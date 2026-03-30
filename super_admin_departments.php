@@ -280,19 +280,12 @@ $conn->close();
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-<header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
-            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                </svg>
-            </button>
-            <div class="flex items-center justify-between flex-1">
-            <div>
-                <h1 class="text-2xl font-bold text-[#0a192f]">Departments</h1>
-                <p class="text-slate-500 text-sm mt-1">Create a department, then assign an HOD/Consultant (required). You can then add Specialists. They log in as <strong>Specialist</strong>.</p>
-            </div>
-            <a href="super_admin_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
-        </header>
+        <?php
+        $it_header_title = 'Departments';
+        $it_header_subtitle = 'Manage clinical departments, HODs, and Specialists.';
+        $it_header_extra = '<a href="super_admin_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-4 py-2 flex items-center gap-2 rounded-lg font-bold text-xs shadow-sm transition-all focus:ring-2 focus:ring-[#005af5]/20">&larr; Dashboard</a>';
+        require __DIR__ . '/includes/it_header.php';
+        ?>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
             <?php if ($success_msg): ?>

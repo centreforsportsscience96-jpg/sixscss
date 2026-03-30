@@ -134,26 +134,22 @@ if ($tab === 'feedback') {
     <?php $nav_active = 'interns'; include __DIR__ . '/includes/super_admin_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-transparent z-10 relative p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div class="flex items-center">
-                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                    </svg>
-                </button>
-                <div>
-                    <h1 class="text-2xl font-black text-[#0a192f]"><?php echo $tab === 'feedback' ? 'Intern feedback' : 'Intern Registry'; ?></h1>
-                    <p class="text-slate-500 text-sm mt-1"><?php echo $tab === 'feedback' ? 'Submissions from the internship program.' : 'Lifecycle management for academic and clinical intern cohorts.'; ?></p>
-                    <nav class="flex flex-wrap gap-2 mt-4" aria-label="Intern sections">
-                        <a href="super_admin_interns.php" class="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all <?php echo $tab === 'registry' ? 'bg-[#005af5] text-white shadow-md shadow-blue-500/20' : 'bg-white/80 text-slate-600 border border-slate-200 hover:border-blue-200'; ?>">Intern list</a>
-                        <a href="super_admin_interns.php?tab=feedback" class="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all <?php echo $tab === 'feedback' ? 'bg-[#005af5] text-white shadow-md shadow-blue-500/20' : 'bg-white/80 text-slate-600 border border-slate-200 hover:border-blue-200'; ?>">Feedback</a>
-                    </nav>
-                </div>
-            </div>
-            <a href="super_admin_dashboard.php" class="px-5 py-2.5 bg-white/80 hover:bg-white text-slate-600 border border-slate-200 rounded-xl font-bold text-xs shadow-sm transition-all flex items-center gap-2">
-                &larr; Dashboard
-            </a>
-        </header>
+        <?php
+        $it_header_title = $tab === 'feedback' ? 'Intern feedback' : 'Intern Registry';
+        $it_header_subtitle = $tab === 'feedback' ? 'Submissions from the internship program.' : 'Lifecycle management for academic and clinical intern cohorts.';
+        
+        ob_start();
+        ?>
+            <!-- Tabs -->
+            <nav class="flex items-center gap-1.5 p-1 bg-white/80 backdrop-blur-xl border border-slate-200 rounded-xl mr-auto sm:ml-6" aria-label="Intern sections">
+                <a href="super_admin_interns.php" class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all <?php echo $tab === 'registry' ? 'bg-[#005af5] text-white shadow-sm' : 'text-slate-500 hover:text-[#005af5] hover:bg-blue-50/50'; ?>">Registry</a>
+                <a href="super_admin_interns.php?tab=feedback" class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all <?php echo $tab === 'feedback' ? 'bg-[#005af5] text-white shadow-sm' : 'text-slate-500 hover:text-[#005af5] hover:bg-blue-50/50'; ?>">Feedback</a>
+            </nav>
+            <a href="super_admin_dashboard.php" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 flex items-center gap-2 rounded-lg font-bold text-xs shadow-sm transition-all focus:ring-2 focus:ring-[#005af5]/20">&larr; Dashboard</a>
+        <?php
+        $it_header_extra = ob_get_clean();
+        require __DIR__ . '/includes/it_header.php';
+        ?>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
             <?php if ($success_msg && $tab === 'registry'): ?>
