@@ -43,6 +43,29 @@ function registration_payment_completed_for_billing($amount_paid) {
     return (float) $normalized > 0;
 }
 
+/**
+ * Extract selected appointment timestamp from preferred_date + preferred_time_slot.
+ * Returns Unix timestamp or null when not parseable.
+ */
+function registration_selected_appointment_ts($preferred_date, $preferred_time_slot) {
+    $d = trim((string)($preferred_date ?? ''));
+    if ($d === '' || $d === '0000-00-00' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) {
+        return null;
+    }
+    $slot = trim((string)($preferred_time_slot ?? ''));
+    if ($slot === '') {
+        return null;
+    }
+    // Use first slot token (e.g. "10:00 AM - 11:00 AM" => "10:00 AM").
+    $first = preg_split('/\s*(?:-|–|to)\s*/i', $slot)[0] ?? $slot;
+    $first = trim((string)$first);
+    if ($first === '') {
+        return null;
+    }
+    $ts = strtotime($d . ' ' . $first);
+    return $ts !== false ? $ts : null;
+}
+
 // Ensure counselling_status column exists for Front Desk flow
 $cr_cs = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_status'");
 if (!$cr_cs || $cr_cs->num_rows === 0) {
@@ -78,6 +101,32 @@ if (!$cr_ref2 || $cr_ref2->num_rows === 0) {
 
 // 4. FETCH RECENT REGISTRATIONS
 $recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern' ORDER BY COALESCE(counselling_completed, 0) DESC, reg_date DESC LIMIT 20");
+
+// Urgent walk-in count (unattended only): selected appointment time +10 minutes exceeded.
+$registrations_urgent_count = 0;
+$now_ts_for_urgency = time();
+$has_counsellor_staff_col = false;
+$counsellor_col_res = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counsellor_staff_id'");
+if ($counsellor_col_res && $counsellor_col_res->num_rows > 0) {
+    $has_counsellor_staff_col = true;
+}
+$unattended_where = $has_counsellor_staff_col
+    ? "COALESCE(counselling_completed, 0) = 0 AND COALESCE(counsellor_staff_id, 0) = 0"
+    : "COALESCE(counselling_completed, 0) = 0";
+$urgent_scan = $conn->query("
+    SELECT preferred_date, preferred_time_slot
+    FROM registrations
+    WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern'
+      AND $unattended_where
+");
+if ($urgent_scan) {
+    while ($ur = $urgent_scan->fetch_assoc()) {
+        $appt_ts = registration_selected_appointment_ts($ur['preferred_date'] ?? '', $ur['preferred_time_slot'] ?? '');
+        if ($appt_ts !== null && ($now_ts_for_urgency - $appt_ts) > 600) {
+            $registrations_urgent_count++;
+        }
+    }
+}
 
 // --- Group Sessions (Frontdesk) ---
 // Create group session tables if missing.
@@ -215,6 +264,20 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             cursor: pointer;
             -webkit-tap-highlight-color: transparent;
         }
+        @keyframes urgentRowGlow {
+            0%, 100% {
+                transform: scale(1);
+                box-shadow: inset 4px 0 0 rgba(239, 68, 68, 0.55), 0 0 0 rgba(239, 68, 68, 0.0);
+            }
+            50% {
+                transform: scale(0.996);
+                box-shadow: inset 4px 0 0 rgba(239, 68, 68, 0.7), 0 0 14px rgba(239, 68, 68, 0.14);
+            }
+        }
+        tr.walkin-reg-row.urgent-glow {
+            animation: urgentRowGlow 2.2s ease-in-out infinite;
+            transform-origin: center;
+        }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -292,6 +355,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         class="frontdesk-tab-btn px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider bg-[#005af5] text-white shadow-sm"
                     >
                         Recent Walk-ins & Registrations
+                        <span id="walkinsUrgentTabBadge" class="<?php echo $registrations_urgent_count > 0 ? 'inline-flex' : 'hidden'; ?> ml-2 items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold"><?php echo (int)$registrations_urgent_count; ?></span>
                     </button>
                     <button
                         type="button"
@@ -354,8 +418,21 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     // Format Category text
                                     $display_category = ucwords(str_replace('_', ' ', $row['category']));
 
-                                    echo "<tr class='hover:bg-white/80 transition' id='row-" . (int)$row['id'] . "'>";
-                                    echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</td>";
+                                    $has_counsellor = isset($row['counsellor_staff_id']) && (int)$row['counsellor_staff_id'] > 0;
+                                    $is_unattended = empty($row['counselling_completed']) && !$has_counsellor;
+                                    $selected_appt_ts = registration_selected_appointment_ts($row['preferred_date'] ?? '', $row['preferred_time_slot'] ?? '');
+                                    $wait_mins = ($is_unattended && $selected_appt_ts !== null && $now_ts_for_urgency > $selected_appt_ts)
+                                        ? (int) floor(($now_ts_for_urgency - $selected_appt_ts) / 60)
+                                        : 0;
+                                    $is_urgent = $is_unattended && $wait_mins > 10;
+                                    $row_classes = "walkin-reg-row hover:bg-white/80 transition";
+                                    if ($is_urgent) {
+                                        $row_classes .= " bg-red-50/70 border-l-4 border-red-400";
+                                    }
+                                    echo "<tr class='" . $row_classes . "' id='row-" . (int)$row['id'] . "' data-unattended='" . ($is_unattended ? "1" : "0") . "' data-selected-appt-ts='" . ($selected_appt_ts !== null ? (int)$selected_appt_ts : "") . "'>";
+                                    echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']);
+                                    echo "<div class='walkin-wait-label mt-1 " . ($is_urgent ? "" : "hidden") . " text-[11px] font-semibold text-red-700'></div>";
+                                    echo "</td>";
                                     echo "<td class='p-4'><span class='px-3 py-1 rounded-full text-xs font-medium border " . $badge . "'>" . $display_category . "</span></td>";
                                     echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($purpose) . "</td>";
                                     echo "<td class='p-4 text-slate-500'>" . htmlspecialchars($row['phone']) . "</td>";
@@ -390,7 +467,6 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                             echo "<button type='button' onclick='openSendToDeptModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-amber-600 hover:bg-amber-500 text-white px-3 py-2 rounded border border-amber-600 text-xs transition shadow'>Send to Department</button>";
                                         }
                                     } else {
-                                        $has_counsellor = isset($row['counsellor_staff_id']) && (int)$row['counsellor_staff_id'] > 0;
                                         if ($has_counsellor) {
                                             echo "<span class='inline-block bg-indigo-100 text-indigo-700 px-3 py-2 rounded border border-indigo-200 text-xs font-semibold mr-2'>Assigned for counselling</span>";
                                         } else {
@@ -1642,6 +1718,59 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 }
             });
         });
+
+    function refreshWalkinUrgencyUI() {
+        var nowSec = Math.floor(Date.now() / 1000);
+        var urgentCount = 0;
+        document.querySelectorAll('tr.walkin-reg-row').forEach(function(row) {
+            var unattended = row.getAttribute('data-unattended') === '1';
+            var tsRaw = row.getAttribute('data-selected-appt-ts');
+            var apptTs = tsRaw ? parseInt(tsRaw, 10) : NaN;
+            var label = row.querySelector('.walkin-wait-label');
+            if (!unattended || !isFinite(apptTs)) {
+                if (label) {
+                    label.classList.add('hidden');
+                    label.textContent = '';
+                }
+                row.classList.remove('bg-red-50/70', 'border-l-4', 'border-red-400');
+                return;
+            }
+            var waitMins = Math.floor((nowSec - apptTs) / 60);
+            var isUrgent = waitMins > 10;
+            if (isUrgent) urgentCount++;
+            if (label) {
+                if (isUrgent) {
+                    label.classList.remove('hidden');
+                    label.textContent = 'Wait: ' + waitMins + ' m (Urgent)';
+                } else {
+                    label.classList.add('hidden');
+                    label.textContent = '';
+                }
+            }
+            row.classList.toggle('bg-red-50/70', isUrgent);
+            row.classList.toggle('border-l-4', isUrgent);
+            row.classList.toggle('border-red-400', isUrgent);
+            row.classList.toggle('urgent-glow', isUrgent);
+        });
+
+        var sidebarBadge = document.getElementById('registrationsUrgentBadge');
+        if (sidebarBadge) {
+            sidebarBadge.textContent = String(urgentCount);
+            sidebarBadge.classList.toggle('hidden', urgentCount <= 0);
+            sidebarBadge.classList.toggle('inline-flex', urgentCount > 0);
+        }
+        var tabBadge = document.getElementById('walkinsUrgentTabBadge');
+        if (tabBadge) {
+            tabBadge.textContent = String(urgentCount);
+            tabBadge.classList.toggle('hidden', urgentCount <= 0);
+            tabBadge.classList.toggle('inline-flex', urgentCount > 0);
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        refreshWalkinUrgencyUI();
+        setInterval(refreshWalkinUrgencyUI, 60000);
+    });
     </script>
 
 
