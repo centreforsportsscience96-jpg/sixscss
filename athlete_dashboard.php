@@ -815,13 +815,26 @@ if ($profile_data) {
             <?php elseif ($page === 'appointments'): ?>
                 <?php
                 $reg_id = $profile_data ? (int) ($profile_data['id'] ?? 0) : 0;
+                $login_email_for_appts = strtolower(trim((string) ($user_row['username'] ?? '')));
+                if ($reg_id <= 0 && $login_email_for_appts !== '') {
+                    $stReg = $conn->prepare("SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete','special_athlete','visitor') ORDER BY reg_date DESC, id DESC LIMIT 1");
+                    if ($stReg) {
+                        $stReg->bind_param('s', $login_email_for_appts);
+                        $stReg->execute();
+                        $rr = $stReg->get_result();
+                        if ($rr && ($rrow = $rr->fetch_assoc())) {
+                            $reg_id = (int) ($rrow['id'] ?? 0);
+                        }
+                        $stReg->close();
+                    }
+                }
+
                 // Allocated sessions are written by `book_appointment.php` into `session_allocations`.
                 $athlete_session_allocations_list = [];
                 $appointment_lookup_reg_ids = [];
                 if ($reg_id > 0) {
                     $appointment_lookup_reg_ids[$reg_id] = true;
                 }
-                $login_email_for_appts = strtolower(trim((string) ($user_row['username'] ?? '')));
                 if ($login_email_for_appts !== '') {
                     $stIds = $conn->prepare("SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'special_athlete', 'visitor')");
                     if ($stIds) {
@@ -869,13 +882,14 @@ if ($profile_data) {
                     }
                 }
 
-                $has_confirmed_appts = $reg_id > 0 && (
+                $has_confirmed_appts = (
                     count($athlete_appointments_list) > 0
                     || $athlete_reg_queue_slot !== null
                     || count($athlete_session_allocations_list) > 0
                 );
 
                 $can_book_appt = $reg_id > 0 && $appt_book_dept_id > 0 && $appt_book_dept_name !== '';
+                $show_appointments_cards = $has_confirmed_appts || count($athlete_appointment_requests) > 0 || $can_book_appt || $reg_id > 0;
 
                 // --- Your Session Balance (per-department remaining sessions) ---
                 // Matches the same "active package + validity_end_date >= today" logic as get_patient_package.php.
@@ -997,7 +1011,7 @@ if ($profile_data) {
                         </div>
                     <?php endif; ?>
 
-                    <?php if ($reg_id > 0): ?>
+                    <?php if ($show_appointments_cards): ?>
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                             <div class="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-3">
                                 <div>
@@ -1141,6 +1155,12 @@ if ($profile_data) {
                                         </tbody>
                                     </table>
                                 <?php endif; ?>
+                            </div>
+                        </div>
+                    <?php else: ?>
+                        <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                            <div class="p-6">
+                                <p class="text-slate-500 text-sm">No appointment data found for this account yet.</p>
                             </div>
                         </div>
                     <?php endif; ?>
