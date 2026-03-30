@@ -816,68 +816,55 @@ if ($profile_data) {
                 <?php
                 $reg_id = $profile_data ? (int) ($profile_data['id'] ?? 0) : 0;
                 $login_email_for_appts = strtolower(trim((string) ($user_row['username'] ?? '')));
-                if ($reg_id <= 0 && $login_email_for_appts !== '') {
-                    $stReg = $conn->prepare("SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete','special_athlete','visitor') ORDER BY reg_date DESC, id DESC LIMIT 1");
-                    if ($stReg) {
-                        $stReg->bind_param('s', $login_email_for_appts);
-                        $stReg->execute();
-                        $rr = $stReg->get_result();
-                        if ($rr && ($rrow = $rr->fetch_assoc())) {
-                            $reg_id = (int) ($rrow['id'] ?? 0);
+
+                // Build all registration IDs linked to this login email (handles duplicate/legacy registration rows).
+                $appointment_lookup_reg_ids = [];
+                if ($reg_id > 0) $appointment_lookup_reg_ids[$reg_id] = true;
+                if ($login_email_for_appts !== '') {
+                    $esc_email = $conn->real_escape_string($login_email_for_appts);
+                    $resIds = $conn->query("
+                        SELECT id
+                        FROM registrations
+                        WHERE LOWER(TRIM(COALESCE(email,''))) = '{$esc_email}'
+                          AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete','special_athlete','visitor')
+                        ORDER BY reg_date DESC, id DESC
+                    ");
+                    if ($resIds) {
+                        while ($rowId = $resIds->fetch_assoc()) {
+                            $rid = (int) ($rowId['id'] ?? 0);
+                            if ($rid > 0) $appointment_lookup_reg_ids[$rid] = true;
                         }
-                        $stReg->close();
                     }
+                }
+                $appointment_lookup_reg_ids = array_values(array_map('intval', array_keys($appointment_lookup_reg_ids)));
+                if ($reg_id <= 0 && !empty($appointment_lookup_reg_ids)) {
+                    $reg_id = (int) $appointment_lookup_reg_ids[0];
                 }
 
                 // Allocated sessions are written by `book_appointment.php` into `session_allocations`.
                 $athlete_session_allocations_list = [];
-                $appointment_lookup_reg_ids = [];
-                if ($reg_id > 0) {
-                    $appointment_lookup_reg_ids[$reg_id] = true;
-                }
-                if ($login_email_for_appts !== '') {
-                    $stIds = $conn->prepare("SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'special_athlete', 'visitor')");
-                    if ($stIds) {
-                        $stIds->bind_param('s', $login_email_for_appts);
-                        $stIds->execute();
-                        $rsIds = $stIds->get_result();
-                        while ($rsIds && ($idRow = $rsIds->fetch_assoc())) {
-                            $rid = (int) ($idRow['id'] ?? 0);
-                            if ($rid > 0) {
-                                $appointment_lookup_reg_ids[$rid] = true;
-                            }
-                        }
-                        $stIds->close();
-                    }
-                }
-                $appointment_lookup_reg_ids = array_map('intval', array_keys($appointment_lookup_reg_ids));
-
-                if (!empty($appointment_lookup_reg_ids)) {
-                    $tblSa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
-                    if ($tblSa && $tblSa->num_rows > 0 && !empty($appointment_lookup_reg_ids)) {
-                        $sa_ids_csv = implode(',', array_map('intval', $appointment_lookup_reg_ids));
-                        if ($sa_ids_csv !== '') {
-                            $resSa = $conn->query("
-                                SELECT
-                                    sa.scheduled_date,
-                                    sa.scheduled_time,
-                                    COALESCE(sa.status, '') AS alloc_status,
-                                    COALESCE(sa.session_type, '') AS session_type,
-                                    COALESCE(st.full_name, '') AS specialist_name,
-                                    COALESCE(st.department, '') AS dept_name
-                                FROM session_allocations sa
-                                LEFT JOIN staff st ON st.staff_id = sa.staff_id
-                                WHERE sa.registration_id IN ($sa_ids_csv)
-                                  AND LOWER(TRIM(COALESCE(sa.session_type,''))) != 'counselling'
-                                  AND LOWER(TRIM(COALESCE(sa.status,''))) != 'cancelled'
-                                ORDER BY sa.scheduled_date DESC, sa.scheduled_time ASC
-                                LIMIT 200
-                            ");
-                            if ($resSa) {
-                                while ($rowSa = $resSa->fetch_assoc()) {
-                                    $athlete_session_allocations_list[] = $rowSa;
-                                }
-                            }
+                $tblSa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+                if ($tblSa && $tblSa->num_rows > 0 && !empty($appointment_lookup_reg_ids)) {
+                    $sa_ids_csv = implode(',', array_map('intval', $appointment_lookup_reg_ids));
+                    $resSa = $conn->query("
+                        SELECT
+                            sa.scheduled_date,
+                            sa.scheduled_time,
+                            COALESCE(sa.status, '') AS alloc_status,
+                            COALESCE(sa.session_type, '') AS session_type,
+                            COALESCE(st.full_name, '') AS specialist_name,
+                            COALESCE(st.department, '') AS dept_name
+                        FROM session_allocations sa
+                        LEFT JOIN staff st ON st.staff_id = sa.staff_id
+                        WHERE sa.registration_id IN ({$sa_ids_csv})
+                          AND LOWER(TRIM(COALESCE(sa.session_type,''))) != 'counselling'
+                          AND LOWER(TRIM(COALESCE(sa.status,''))) != 'cancelled'
+                        ORDER BY sa.scheduled_date DESC, sa.scheduled_time ASC
+                        LIMIT 200
+                    ");
+                    if ($resSa) {
+                        while ($rowSa = $resSa->fetch_assoc()) {
+                            $athlete_session_allocations_list[] = $rowSa;
                         }
                     }
                 }
@@ -890,6 +877,22 @@ if ($profile_data) {
 
                 $can_book_appt = $reg_id > 0 && $appt_book_dept_id > 0 && $appt_book_dept_name !== '';
                 $show_appointments_cards = $has_confirmed_appts || count($athlete_appointment_requests) > 0 || $can_book_appt || $reg_id > 0;
+
+                // Temporary debug banner (only when explicitly enabled in URL)
+                if (isset($_GET['debug_sessions']) && (string) $_GET['debug_sessions'] === '1') {
+                    $matchedRegIds = is_array($appointment_lookup_reg_ids) ? $appointment_lookup_reg_ids : [];
+                    $matchedRegIds = array_values($matchedRegIds);
+                    echo '<div style="margin:16px auto 0; max-width:900px; padding:12px 14px; border:1px solid rgba(239,68,68,0.35); background:rgba(239,68,68,0.08); border-radius:12px; color:#b91c1c; font-size:13px;">';
+                    echo '<strong>DEBUG (appointments)</strong><br>';
+                    echo 'resolved profile reg_id: <strong>' . htmlspecialchars((string) $reg_id) . '</strong><br>';
+                    echo 'email-matched registration_ids: <strong>' . htmlspecialchars(implode(',', $matchedRegIds)) . '</strong><br>';
+                    echo 'athlete_appointments_list count: <strong>' . htmlspecialchars((string) count($athlete_appointments_list)) . '</strong><br>';
+                    echo 'athlete_reg_queue_slot present: <strong>' . htmlspecialchars($athlete_reg_queue_slot !== null ? 'yes' : 'no') . '</strong><br>';
+                    echo 'session_allocations fetched count: <strong>' . htmlspecialchars((string) count($athlete_session_allocations_list)) . '</strong><br>';
+                    echo 'appointment_requests count: <strong>' . htmlspecialchars((string) count($athlete_appointment_requests)) . '</strong><br>';
+                    echo 'show_appointments_cards: <strong>' . htmlspecialchars($show_appointments_cards ? 'true' : 'false') . '</strong>';
+                    echo '</div>';
+                }
 
                 // --- Your Session Balance (per-department remaining sessions) ---
                 // Matches the same "active package + validity_end_date >= today" logic as get_patient_package.php.
