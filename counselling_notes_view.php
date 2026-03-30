@@ -59,7 +59,7 @@ if ($conn->connect_error) {
 function esc($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 function nl2($s) { return nl2br(esc($s)); }
 $role_sess = $_SESSION['role'] ?? '';
-if ($role_sess === 'Specialist' || $role_sess === 'Department Head') {
+if (rbac_user_is_specialist_equivalent($role_sess) || $role_sess === 'Department Head') {
     $back_url = 'specialist_dashboard.php#counsellor';
 } elseif (isset($_SERVER['HTTP_REFERER']) && strpos($_SERVER['HTTP_REFERER'], 'central_scheduler') !== false) {
     $back_url = 'central_scheduler.php';

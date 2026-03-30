@@ -3,7 +3,7 @@ require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/biomech_module.php';
 header('Content-Type: application/json; charset=utf-8');
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
+if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']); exit;
 }
 $case_id = (int)($_POST['case_id'] ?? 0);

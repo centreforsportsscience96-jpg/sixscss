@@ -25,7 +25,7 @@ if ($appointment_id <= 0 || $start === '' || $end === '') {
 $role = $_SESSION['role'] ?? '';
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $can_edit = in_array($role, ['Super Admin', 'Admin', 'Frontdesk', 'IT Support'], true);
-if (!$can_edit && ($role === 'Specialist' || $role === 'Department Head')) {
+if (!$can_edit && (rbac_user_is_specialist_equivalent($role) || $role === 'Department Head')) {
     $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
     $hod = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'")->num_rows > 0;
     $stmt = $conn->prepare("SELECT u.staff_id, u.department_id, u.is_hod FROM users u WHERE u.id = ? LIMIT 1");

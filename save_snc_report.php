@@ -8,7 +8,7 @@ function snc_json(array $payload): void
     exit;
 }
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
+if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     snc_json(['ok' => false, 'message' => 'Unauthorized']);
 }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {

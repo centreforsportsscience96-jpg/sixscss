@@ -96,8 +96,8 @@ if ($conn->connect_error) {
                 $stmt->close();
             }
         }
-    } elseif ($role === 'Specialist') {
-        $dashboard_url = 'specialist_dashboard.php';
+    } elseif (rbac_user_is_specialist_equivalent($role)) {
+        $dashboard_url = $role === 'Centre Head' ? 'centre_head_dashboard.php' : 'specialist_dashboard.php';
         $display_name = 'Specialist';
         $profile['is_hod'] = false;
         if ($user_id > 0) {
@@ -221,7 +221,7 @@ if (!empty($profile['date_of_joining'])) {
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
-<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased <?php echo ($role === 'Admin' || $role === 'Specialist' || $role === 'Super Admin') ? 'flex h-screen overflow-hidden' : 'min-h-screen flex flex-col'; ?> relative">
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased <?php echo ($role === 'Admin' || rbac_user_is_specialist_equivalent($role) || $role === 'Super Admin') ? 'flex h-screen overflow-hidden' : 'min-h-screen flex flex-col'; ?> relative">
 
     <!-- Decorative background blobs -->
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
@@ -237,7 +237,7 @@ if (!empty($profile['date_of_joining'])) {
     require __DIR__ . '/includes/super_admin_sidebar.php';
     ?>
     <!-- Specialist Sidebar -->
-    <?php elseif ($role === 'Specialist'): ?>
+    <?php elseif (rbac_user_is_specialist_equivalent($role)): ?>
     <?php
     $can_mentor = false;
     $has_internship_coordinator_permission = false;
@@ -405,10 +405,10 @@ if (!empty($profile['date_of_joining'])) {
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl border border-white/50 p-6">
                     <h2 class="text-lg font-bold text-[#0a192f] border-b border-white/50 pb-3 mb-4">Professional Information</h2>
                     <div class="space-y-4">
-                        <?php if ($role === 'Specialist'): ?>
+                        <?php if (rbac_user_is_specialist_equivalent($role)): ?>
                         <div class="flex flex-wrap items-center gap-2 pb-3 border-b border-white/50">
                             <span class="text-sm font-medium text-slate-500">Role:</span>
-                            <span class="text-[#0a192f] font-medium">Specialist</span>
+                            <span class="text-[#0a192f] font-medium"><?php echo $role === 'Centre Head' ? 'Centre Head' : 'Specialist'; ?></span>
                             <?php if (!empty($profile['is_hod'])): ?>
                             <span class="inline-block px-2 py-1 rounded text-xs font-bold uppercase tracking-wider bg-amber-500/30 text-amber-300 border border-amber-500/50">Head of Department</span>
                             <?php if (!empty($profile['department_name'])): ?>

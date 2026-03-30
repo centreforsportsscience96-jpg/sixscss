@@ -3,7 +3,7 @@ require_once __DIR__ . '/includes/session_init.php';
 // Set the PHP timezone to Indian Standard Time
 date_default_timezone_set('Asia/Kolkata'); 
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
+if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     header("Location: login.html");
     exit;
 }

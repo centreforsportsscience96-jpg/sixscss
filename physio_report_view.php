@@ -89,7 +89,7 @@ if ($athlete_mode) {
     $hq->close();
     $conn->close();
 } else {
-    if ($role !== 'Specialist') {
+    if (!rbac_user_is_specialist_equivalent($role)) {
         $conn->close();
         header('Location: login.html');
         exit;

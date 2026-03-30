@@ -455,7 +455,7 @@ if (($is_super_admin || $show_counselling_notes) && $profile_id > 0) {
                     </div>
                 <?php endif; ?>
 
-                <?php if (!$show_counselling_notes && ($cat == 'athlete' || $cat == 'special_athlete' || $cat == 'visitor') && isset($_SESSION['role']) && $_SESSION['role'] === 'Specialist'): ?>
+                <?php if (!$show_counselling_notes && ($cat == 'athlete' || $cat == 'special_athlete' || $cat == 'visitor') && isset($_SESSION['role']) && rbac_user_is_specialist_equivalent($_SESSION['role'])): ?>
                     <?php
                     $counselling_reg_id = $profile_id;
                     $counselling_mark_complete = true;

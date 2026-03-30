@@ -3,7 +3,7 @@ require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/scheduling_buffer_rules.php';
 header('Content-Type: application/json; charset=utf-8');
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
+if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;
 }
@@ -64,7 +64,7 @@ if (!$belongs_to_hod) {
     exit;
 }
 
-$staff_row = $conn->query("SELECT s.staff_id, u.department_id FROM staff s LEFT JOIN users u ON u.id = s.user_id AND u.role = 'Specialist' WHERE s.staff_id = $staff_id LIMIT 1");
+$staff_row = $conn->query("SELECT s.staff_id, u.department_id FROM staff s LEFT JOIN users u ON u.id = s.user_id AND u.role IN ('Specialist','Centre Head') WHERE s.staff_id = $staff_id LIMIT 1");
 if (!$staff_row || $staff_row->num_rows === 0) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Invalid specialist']);

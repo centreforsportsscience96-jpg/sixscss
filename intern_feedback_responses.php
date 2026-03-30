@@ -60,9 +60,9 @@ if (!intern_feedback_user_can_view_responses($conn)) {
 
     $conn->close();
 
-    if ($role === 'Specialist') {
+    if (rbac_user_is_specialist_equivalent($role)) {
 
-        header('Location: specialist_dashboard.php');
+        header('Location: ' . ($role === 'Centre Head' ? 'centre_head_dashboard.php' : 'specialist_dashboard.php'));
 
     } elseif ($role === 'Admin') {
 
@@ -167,7 +167,7 @@ $ifb_detail = $detail;
 $ifb_base_url = 'intern_feedback_responses.php';
 $can_mentor = false;
 $has_internship_coordinator_permission = false;
-if (($role === 'Specialist' || $role === 'Admin' || $role === 'Super Admin') && isset($_SESSION['user_id'])) {
+if ((rbac_user_is_specialist_equivalent($role) || $role === 'Admin' || $role === 'Super Admin') && isset($_SESSION['user_id'])) {
     $perm_uid = (int)($_SESSION['user_id'] ?? 0);
     if ($perm_uid > 0) {
         $conn_perm = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
@@ -206,9 +206,9 @@ $use_coordinator_sidebar = $has_internship_coordinator_permission && in_array($r
 
 </head>
 
-<body class="<?php echo ($role === 'Specialist' || $use_coordinator_sidebar) ? 'bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative' : 'bg-slate-50 text-[#0a192f] min-h-screen'; ?>">
+<body class="<?php echo (rbac_user_is_specialist_equivalent($role) || $use_coordinator_sidebar) ? 'bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative' : 'bg-slate-50 text-[#0a192f] min-h-screen'; ?>">
 
-    <?php if ($role === 'Specialist' || $use_coordinator_sidebar): ?>
+    <?php if (rbac_user_is_specialist_equivalent($role) || $use_coordinator_sidebar): ?>
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
     <?php endif; ?>
@@ -219,7 +219,7 @@ $use_coordinator_sidebar = $has_internship_coordinator_permission && in_array($r
     $dashboard_url = ($role === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashboard.php';
     require __DIR__ . '/includes/internship_coordinator_sidebar.php';
     ?>
-    <?php elseif ($role === 'Specialist'): ?>
+    <?php elseif (rbac_user_is_specialist_equivalent($role)): ?>
     <?php
     $nav_active = 'intern_feedback';
     require __DIR__ . '/includes/specialist_sidebar.php';
@@ -286,7 +286,7 @@ $use_coordinator_sidebar = $has_internship_coordinator_permission && in_array($r
 
             <?php else: ?>
 
-                <a href="<?php echo $role === 'Specialist' ? 'specialist_dashboard.php' : 'internship_coordinator.php'; ?>" class="px-4 py-2 bg-slate-100 rounded-xl text-xs font-black uppercase tracking-widest">Back</a>
+                <a href="<?php echo rbac_user_is_specialist_equivalent($role) ? ($role === 'Centre Head' ? 'centre_head_dashboard.php' : 'specialist_dashboard.php') : 'internship_coordinator.php'; ?>" class="px-4 py-2 bg-slate-100 rounded-xl text-xs font-black uppercase tracking-widest">Back</a>
 
             <?php endif; ?>
 

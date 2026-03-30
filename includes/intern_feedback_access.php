@@ -26,7 +26,7 @@ function intern_feedback_user_can_view_responses(mysqli $conn): bool
     if (!empty($names['internship_coordinator'])) {
         return true;
     }
-    if ($role === 'Specialist' && !empty($names['mentor'])) {
+    if (function_exists('rbac_user_is_specialist_equivalent') && rbac_user_is_specialist_equivalent($role) && !empty($names['mentor'])) {
         return true;
     }
     return false;

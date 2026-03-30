@@ -74,7 +74,7 @@ $allotted_dept_id = (int)($reg['allotted_department_id'] ?? 0);
 $specialist_dept_id = 0;
 $asid = (int)($reg['allotted_staff_id'] ?? 0);
 if ($asid > 0) {
-    $sq = $conn->prepare("SELECT u.department_id, TRIM(COALESCE(s.department,'')) AS staff_dept_label FROM staff s INNER JOIN users u ON u.id = s.user_id AND u.role = 'Specialist' WHERE s.staff_id = ? LIMIT 1");
+    $sq = $conn->prepare("SELECT u.department_id, TRIM(COALESCE(s.department,'')) AS staff_dept_label FROM staff s INNER JOIN users u ON u.id = s.user_id AND u.role IN ('Specialist','Centre Head') WHERE s.staff_id = ? LIMIT 1");
     if ($sq) {
         $sq->bind_param('i', $asid);
         $sq->execute();

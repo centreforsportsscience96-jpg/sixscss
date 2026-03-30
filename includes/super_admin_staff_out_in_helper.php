@@ -48,7 +48,7 @@ function super_admin_fetch_out_in_map(mysqli $conn, array $list, $date) {
         }
         $map[$uid] = ['out_office' => '', 'in_office' => '', 'start_of_day' => ''];
         $role = $r['role'] ?? '';
-        if ($role === 'Specialist') {
+        if ($role === 'Specialist' || $role === 'Centre Head') {
             $specIds[] = $uid;
         } elseif ($role === 'Admin' || $role === 'IT Support') {
             $staffPairs[$uid . '|' . $role] = true;

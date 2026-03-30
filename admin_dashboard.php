@@ -145,7 +145,7 @@ if ($dept_list && $dept_list->num_rows > 0) {
 $counsellor_staff_list = $conn->query("
     SELECT s.staff_id, s.full_name, s.department
     FROM staff s
-    INNER JOIN users u ON u.id = s.user_id AND u.role = 'Specialist'
+    INNER JOIN users u ON u.id = s.user_id AND u.role IN ('Specialist','Centre Head')
     INNER JOIN specialist_attendance a ON a.user_id = u.id AND a.attendance_date = CURDATE() AND a.start_type = 'in_office' AND a.end_ts IS NULL
     WHERE s.user_id IS NOT NULL
     ORDER BY s.department, s.full_name

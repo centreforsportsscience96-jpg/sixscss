@@ -115,7 +115,7 @@ if ($page === 'appointments') {
             }
             $st = $c->prepare("SELECT u.department_id, d.name AS dept_join_name, TRIM(COALESCE(s.department,'')) AS staff_dept_label
                 FROM staff s
-                INNER JOIN users u ON u.id = s.user_id AND u.role = 'Specialist'
+                INNER JOIN users u ON u.id = s.user_id AND u.role IN ('Specialist','Centre Head')
                 LEFT JOIN departments d ON d.id = u.department_id
                 WHERE s.staff_id = ? LIMIT 1");
             if (!$st) {

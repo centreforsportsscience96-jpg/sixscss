@@ -2,7 +2,7 @@
 require_once __DIR__ . '/includes/session_init.php';
 
 $role = $_SESSION['role'] ?? '';
-$allowed = ($role === 'Specialist' || $role === 'Super Admin');
+$allowed = (rbac_user_is_specialist_equivalent($role) || $role === 'Super Admin');
 if (!isset($_SESSION['is_logged_in']) || !$allowed) {
     header("Location: login.html");
     exit;
@@ -44,7 +44,7 @@ if ($id > 0) {
         $conn->close();
     }
 }
-$active_role = $role === 'Super Admin' ? 'Super Admin' : 'Specialist';
+$active_role = $role === 'Super Admin' ? 'Super Admin' : (rbac_user_is_specialist_equivalent($role) ? 'Specialist' : $role);
 $nav_active = ($role === 'Specialist') ? 'interns' : '';
 ?>
 <!DOCTYPE html>

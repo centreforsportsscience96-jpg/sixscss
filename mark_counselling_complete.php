@@ -7,7 +7,7 @@ function sendJson($data) {
     exit;
 }
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
+if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     sendJson(['ok' => false, 'message' => 'Unauthorized']);
 }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {

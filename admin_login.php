@@ -148,10 +148,10 @@ $stmt->execute();
 $res = $stmt->get_result();
 $user = $res ? $res->fetch_assoc() : null;
 $stmt->close();
-$conn->close();
 
 if ($user && password_verify($password, $user['password_hash'])) {
     if ($role === 'Interns' && $has_active && isset($user['active']) && (int)$user['active'] === 0) {
+        $conn->close();
         echo "<script>alert('Your account has been deactivated. Please contact the administrator.'); window.location.href='login.html';</script>";
         exit;
     }
@@ -160,14 +160,44 @@ if ($user && password_verify($password, $user['password_hash'])) {
     $_SESSION['is_admin'] = true;
     $_SESSION['user_id'] = $user['id'];
     $_SESSION['login_username'] = $login_username;
+    $_SESSION['has_centre_head'] = false;
+    $_SESSION['centre_head_permission'] = false;
     if ($has_reg_id && isset($user['registration_id']) && $user['registration_id']) {
         $_SESSION['registration_id'] = (int) $user['registration_id'];
     }
+
+    if ($role === 'Centre Head') {
+        $_SESSION['has_centre_head'] = true;
+    } elseif ($role === 'Specialist') {
+        $conn->query("CREATE TABLE IF NOT EXISTS permissions (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            name VARCHAR(80) NOT NULL,
+            display_label VARCHAR(120) NOT NULL,
+            UNIQUE KEY uk_name (name)
+        )");
+        $conn->query("CREATE TABLE IF NOT EXISTS user_permissions (
+            user_id INT NOT NULL,
+            permission_id INT NOT NULL,
+            PRIMARY KEY (user_id, permission_id),
+            KEY idx_user (user_id),
+            KEY idx_permission (permission_id)
+        )");
+        $uid = (int) $user['id'];
+        $chk = $conn->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = {$uid} AND p.name = 'centre_head' LIMIT 1");
+        if ($chk && $chk->num_rows > 0) {
+            $_SESSION['has_centre_head'] = true;
+            $_SESSION['centre_head_permission'] = true;
+        }
+    }
+
+    $conn->close();
 
     if ($role === 'IT Support') {
         header("Location: it_my_attendance.php");
     } else if ($role === 'Specialist') {
         header("Location: specialist_dashboard.php");
+    } else if ($role === 'Centre Head') {
+        header("Location: centre_head_dashboard.php");
     } else if ($role === 'Interns') {
         header("Location: intern_attendance.php");
     } else if ($role === 'Coach') {
@@ -180,6 +210,7 @@ if ($user && password_verify($password, $user['password_hash'])) {
     exit;
 }
 
+$conn->close();
 echo "<script>alert('Invalid username or password for " . addslashes($role) . ".'); window.location.href='login.html';</script>";
 exit;
 ?>
