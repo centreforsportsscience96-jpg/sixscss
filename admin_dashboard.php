@@ -134,7 +134,7 @@ reschedule_queue_ensure_table($conn);
 $reschedule_queue_rows = [];
 $reschedule_q = $conn->query("
     SELECT rq.id, rq.original_appointment_date, rq.original_appointment_time, rq.reason, rq.created_at,
-           r.id AS reg_id, r.full_name
+           r.id AS reg_id, r.full_name, r.allotted_staff_id
     FROM reschedule_queue rq
     INNER JOIN registrations r ON r.id = rq.registration_id
     WHERE rq.status = 'pending'
@@ -549,13 +549,41 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                             <span class="px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wide <?php echo $badge_class; ?>"><?php echo htmlspecialchars($badge_label); ?></span>
                                         </td>
                                         <td class="p-4 text-right">
-                                            <button
-                                                type="button"
-                                                class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm transition"
-                                                onclick="openScheduleModal(<?php echo $rq_reg; ?>, <?php echo json_encode($rq_name); ?>)"
-                                            >
-                                                Reschedule
-                                            </button>
+                                            <?php
+                                                $staff_id = (int)($rq['allotted_staff_id'] ?? 0);
+                                                $today_str = date('Y-m-d');
+                                                $default_res_date = $rq_date;
+                                                if ($default_res_date === '' || $default_res_date === '0000-00-00') $default_res_date = $today_str;
+                                                if ($default_res_date < $today_str) $default_res_date = $today_str;
+                                                $default_time_5 = '';
+                                                if ($rq_time !== '' && $rq_time !== '00:00:00') {
+                                                    $default_time_5 = substr($rq_time, 0, 5);
+                                                }
+                                            ?>
+                                            <?php if ($staff_id > 0): ?>
+                                                <button
+                                                    type="button"
+                                                    class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm transition"
+                                                    onclick='openQuickRescheduleModal(
+                                                        <?php echo (int)$rq_reg; ?>,
+                                                        <?php echo (int)$staff_id; ?>,
+                                                        <?php echo json_encode($default_res_date); ?>,
+                                                        <?php echo json_encode($default_time_5); ?>,
+                                                        <?php echo json_encode($rq_name); ?>,
+                                                        <?php echo json_encode($badge_label); ?>
+                                                    )'
+                                                >
+                                                    Reschedule
+                                                </button>
+                                            <?php else: ?>
+                                                <button
+                                                    type="button"
+                                                    class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm transition"
+                                                    onclick='openScheduleModal(<?php echo (int)$rq_reg; ?>, <?php echo json_encode($rq_name); ?>)'
+                                                >
+                                                    Reschedule
+                                                </button>
+                                            <?php endif; ?>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -570,8 +598,40 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 <div class="p-4 bg-slate-50/80 border-t border-white/50">
                     <p class="text-[10px] text-slate-400 flex items-center gap-1">
                         <svg class="w-3 h-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                        Clicking &quot;Reschedule&quot; opens the specialist scheduler for that athlete (same as the Scheduler button on walk-ins).
+                        Click <strong>Reschedule</strong> to pick a new date and time slot, then confirm.
                     </p>
+                </div>
+            </div>
+
+            <!-- Quick Reschedule Modal -->
+            <div id="quickRescheduleModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true" aria-label="Quick reschedule">
+                <div class="flex min-h-full items-center justify-center p-4">
+                    <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeQuickRescheduleModal()"></div>
+                    <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-hidden flex flex-col">
+                        <div class="p-6 border-b border-white/50">
+                            <h3 class="text-xl font-bold">🕒 Reschedule Athlete</h3>
+                            <p id="quickRescheduleAthleteName" class="text-slate-500 text-sm mt-1">—</p>
+                            <p id="quickRescheduleReason" class="text-slate-500 text-xs mt-2">—</p>
+                        </div>
+                        <div class="p-6 space-y-4 overflow-y-auto flex-1">
+                            <div class="space-y-1">
+                                <label class="block text-sm font-medium text-slate-500">New date</label>
+                                <input type="date" id="quickResDate" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" />
+                            </div>
+                            <div class="space-y-2">
+                                <label class="block text-sm font-medium text-slate-500">Available time slots</label>
+                                <div id="quickResSlots" class="max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-white/60 p-3">
+                                    <p class="text-xs text-slate-500">Pick a date to load slots.</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="p-6 border-t border-white/50 flex justify-end gap-2">
+                            <button type="button" onclick="closeQuickRescheduleModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+                            <button type="button" id="quickResConfirm" onclick="confirmQuickReschedule()" disabled class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition disabled:opacity-50 disabled:cursor-not-allowed">
+                                Confirm
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -1413,6 +1473,175 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
         setActiveTab('walkins');
     })();
+    </script>
+
+    <!-- Quick Reschedule modal (date + slots + confirm) -->
+    <script>
+        var quickResRegId = 0;
+        var quickResStaffId = 0;
+        var quickResDefaultTime = '';
+        var quickResSelectedTime = '';
+
+        function closeQuickRescheduleModal() {
+            var modal = document.getElementById('quickRescheduleModal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.style.display = 'none';
+            }
+        }
+
+        function openQuickRescheduleModal(regId, staffId, defaultDate, defaultTime, athleteName, reasonLabel) {
+            quickResRegId = parseInt(regId, 10) || 0;
+            quickResStaffId = parseInt(staffId, 10) || 0;
+            quickResDefaultTime = defaultTime || '';
+            quickResSelectedTime = '';
+
+            var modal = document.getElementById('quickRescheduleModal');
+            if (!modal) return;
+
+            var nameEl = document.getElementById('quickRescheduleAthleteName');
+            if (nameEl) nameEl.textContent = athleteName || ('Registration #' + regId);
+
+            var reasonEl = document.getElementById('quickRescheduleReason');
+            if (reasonEl) reasonEl.textContent = reasonLabel ? String(reasonLabel) : '';
+
+            var dateInput = document.getElementById('quickResDate');
+            var slotsEl = document.getElementById('quickResSlots');
+            var confirmBtn = document.getElementById('quickResConfirm');
+            if (!dateInput || !slotsEl || !confirmBtn) return;
+
+            var today = new Date().toISOString().slice(0, 10);
+            dateInput.min = today;
+
+            if (defaultDate && String(defaultDate) >= today) {
+                dateInput.value = String(defaultDate);
+            } else {
+                dateInput.value = today;
+            }
+
+            confirmBtn.disabled = true;
+            slotsEl.innerHTML = '<p class="text-xs text-slate-500">Loading slots…</p>';
+
+            // Force-show in case CSS class toggling is disrupted for any reason.
+            modal.classList.remove('hidden');
+            modal.style.display = 'block';
+            loadQuickRescheduleSlots();
+        }
+
+        function loadQuickRescheduleSlots() {
+            var dateInput = document.getElementById('quickResDate');
+            var slotsEl = document.getElementById('quickResSlots');
+            var confirmBtn = document.getElementById('quickResConfirm');
+            if (!dateInput || !slotsEl || !confirmBtn) return;
+
+            var date = dateInput.value;
+            confirmBtn.disabled = true;
+            quickResSelectedTime = '';
+
+            if (!quickResStaffId || !date) {
+                slotsEl.innerHTML = '<p class="text-xs text-slate-500">Select a date.</p>';
+                return;
+            }
+
+            slotsEl.innerHTML = '<p class="text-xs text-slate-500">Loading slots…</p>';
+
+            fetch('get_available_slots.php?staff_id=' + encodeURIComponent(quickResStaffId) + '&date=' + encodeURIComponent(date), { credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (!data || !data.ok) {
+                        slotsEl.innerHTML = '<p class="text-xs text-red-500">Could not load slots.</p>';
+                        return;
+                    }
+
+                    var slots = data.slots || [];
+                    if (slots.length === 0) {
+                        slotsEl.innerHTML = '<p class="text-xs text-slate-500">No slots available.</p>';
+                        return;
+                    }
+
+                    var wrap = document.createElement('div');
+                    wrap.className = 'flex flex-wrap gap-2 justify-end';
+
+                    slots.forEach(function(slot) {
+                        var btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'quick-res-slot-btn px-2 py-1 rounded-lg border border-slate-300 bg-white/60 hover:bg-blue-900/20 hover:border-blue-500 text-slate-600 text-xs transition';
+                        btn.textContent = slot.label;
+                        btn.dataset.time = slot.time;
+                        btn.onclick = function() {
+                            wrap.querySelectorAll('button[data-time]').forEach(function(b) {
+                                b.classList.remove('border-blue-500', 'bg-blue-100', 'text-blue-800');
+                                b.classList.add('border-slate-300', 'text-slate-600');
+                            });
+                            btn.classList.remove('border-slate-300', 'text-slate-600');
+                            btn.classList.add('border-blue-500', 'bg-blue-100', 'text-blue-800');
+                            quickResSelectedTime = slot.time;
+                            confirmBtn.disabled = false;
+                        };
+                        wrap.appendChild(btn);
+                    });
+
+                    slotsEl.innerHTML = '';
+                    slotsEl.appendChild(wrap);
+
+                    if (quickResDefaultTime) {
+                        wrap.querySelectorAll('button[data-time]').forEach(function(b) {
+                            if (b.dataset.time === quickResDefaultTime) b.click();
+                        });
+                    }
+                })
+                .catch(function() {
+                    slotsEl.innerHTML = '<p class="text-xs text-red-500">Request failed.</p>';
+                });
+        }
+
+        function confirmQuickReschedule() {
+            var dateInput = document.getElementById('quickResDate');
+            var confirmBtn = document.getElementById('quickResConfirm');
+            if (!dateInput || !confirmBtn) return;
+
+            var date = dateInput.value;
+            var appointmentTime = quickResSelectedTime;
+
+            if (!quickResRegId || !quickResStaffId || !date || !appointmentTime) {
+                alert('Select a date and time slot first.');
+                return;
+            }
+
+            confirmBtn.disabled = true;
+
+            var fd = new FormData();
+            fd.append('registration_id', quickResRegId);
+            fd.append('staff_id', quickResStaffId);
+            fd.append('appointment_date', date);
+            fd.append('appointment_time', appointmentTime);
+
+            fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data && data.ok) {
+                        window.location.reload();
+                    } else {
+                        alert((data && data.message) ? data.message : 'Reschedule failed.');
+                        confirmBtn.disabled = false;
+                    }
+                })
+                .catch(function() {
+                    alert('Request failed.');
+                    confirmBtn.disabled = false;
+                });
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            var dateInput = document.getElementById('quickResDate');
+            if (!dateInput) return;
+            dateInput.addEventListener('change', function() {
+                var modal = document.getElementById('quickRescheduleModal');
+                if (modal && !modal.classList.contains('hidden')) {
+                    loadQuickRescheduleSlots();
+                }
+            });
+        });
     </script>
 
 
