@@ -379,6 +379,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             } else {
                                 echo "<tr><td colspan='9' class='p-8 text-center text-slate-500'>No walk-ins or registrations (excluding interns). View <a href='interns.php' class='text-yellow-400 hover:underline'>Interns</a> for intern listings.</td></tr>";
                             }
+                            
                             ?>
                         </tbody>
                     </table>
