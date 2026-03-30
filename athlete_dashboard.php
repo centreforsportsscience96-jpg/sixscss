@@ -842,34 +842,29 @@ if ($profile_data) {
                 if (!empty($appointment_lookup_reg_ids)) {
                     $tblSa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
                     if ($tblSa && $tblSa->num_rows > 0 && !empty($appointment_lookup_reg_ids)) {
-                        $sa_placeholders = implode(',', array_fill(0, count($appointment_lookup_reg_ids), '?'));
-                        $sa_types = str_repeat('i', count($appointment_lookup_reg_ids));
-                        $stSa = $conn->prepare("
-                            SELECT
-                                sa.scheduled_date,
-                                sa.scheduled_time,
-                                COALESCE(sa.status, '') AS alloc_status,
-                                COALESCE(sa.session_type, '') AS session_type,
-                                COALESCE(st.full_name, '') AS specialist_name,
-                                COALESCE(st.department, '') AS dept_name
-                            FROM session_allocations sa
-                            LEFT JOIN staff st ON st.staff_id = sa.staff_id
-                            WHERE sa.registration_id IN ($sa_placeholders)
-                              AND LOWER(TRIM(COALESCE(sa.session_type,''))) != 'counselling'
-                              AND LOWER(TRIM(COALESCE(sa.status,''))) != 'cancelled'
-                            ORDER BY sa.scheduled_date DESC, sa.scheduled_time ASC
-                            LIMIT 200
-                        ");
-                        if ($stSa) {
-                            $stSa->bind_param($sa_types, ...$appointment_lookup_reg_ids);
-                            $stSa->execute();
-                            $resSa = $stSa->get_result();
+                        $sa_ids_csv = implode(',', array_map('intval', $appointment_lookup_reg_ids));
+                        if ($sa_ids_csv !== '') {
+                            $resSa = $conn->query("
+                                SELECT
+                                    sa.scheduled_date,
+                                    sa.scheduled_time,
+                                    COALESCE(sa.status, '') AS alloc_status,
+                                    COALESCE(sa.session_type, '') AS session_type,
+                                    COALESCE(st.full_name, '') AS specialist_name,
+                                    COALESCE(st.department, '') AS dept_name
+                                FROM session_allocations sa
+                                LEFT JOIN staff st ON st.staff_id = sa.staff_id
+                                WHERE sa.registration_id IN ($sa_ids_csv)
+                                  AND LOWER(TRIM(COALESCE(sa.session_type,''))) != 'counselling'
+                                  AND LOWER(TRIM(COALESCE(sa.status,''))) != 'cancelled'
+                                ORDER BY sa.scheduled_date DESC, sa.scheduled_time ASC
+                                LIMIT 200
+                            ");
                             if ($resSa) {
                                 while ($rowSa = $resSa->fetch_assoc()) {
                                     $athlete_session_allocations_list[] = $rowSa;
                                 }
                             }
-                            $stSa->close();
                         }
                     }
                 }
