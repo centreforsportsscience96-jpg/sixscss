@@ -196,7 +196,7 @@ $conn->close();
                     </button>
                 </div>
             </div>
-            <a href="super_admin_dashboard.php" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 rounded-lg font-bold text-xs shadow-sm transition-all">&larr; Dashboard</a>
+            <a href="<?php echo (($_SESSION['role'] ?? '') === 'Director') ? 'director_dashboard.php' : 'super_admin_dashboard.php'; ?>" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 rounded-lg font-bold text-xs shadow-sm transition-all">&larr; Dashboard</a>
         <?php
         $it_header_extra = ob_get_clean();
         require __DIR__ . '/includes/it_header.php';

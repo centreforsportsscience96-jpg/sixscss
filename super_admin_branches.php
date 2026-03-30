@@ -29,7 +29,7 @@ if (!isset($_SESSION['is_logged_in']) || !in_array(($_SESSION['role'] ?? ''), ['
         <?php
         $it_header_title = 'Geographic Nodes';
         $it_header_subtitle = 'Management of physical infrastructure and branch operations.';
-        $it_header_extra = '<a href="super_admin_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-4 py-2 flex items-center gap-2 rounded-lg font-bold text-xs shadow-sm transition-all focus:ring-2 focus:ring-[#005af5]/20">&larr; Dashboard</a>';
+        $it_header_extra = '<a href="' . ((($_SESSION['role'] ?? '') === 'Director') ? 'director_dashboard.php' : 'super_admin_dashboard.php') . '" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-4 py-2 flex items-center gap-2 rounded-lg font-bold text-xs shadow-sm transition-all focus:ring-2 focus:ring-[#005af5]/20">&larr; Dashboard</a>';
         require __DIR__ . '/includes/it_header.php';
         ?>
 

@@ -46,7 +46,7 @@ $nav_active = 'leave_requests';
         <?php
         $it_header_title = 'Leave Requests';
         $it_header_subtitle = 'Approve or reject applications to automatically update scheduler allocation.';
-        $it_header_extra = '<a href="super_admin_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-4 py-2 flex items-center gap-2 rounded-lg font-bold text-xs shadow-sm transition-all focus:ring-2 focus:ring-[#005af5]/20">&larr; Dashboard</a>';
+        $it_header_extra = '<a href="' . ((($_SESSION['role'] ?? '') === 'Director') ? 'director_dashboard.php' : 'super_admin_dashboard.php') . '" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-4 py-2 flex items-center gap-2 rounded-lg font-bold text-xs shadow-sm transition-all focus:ring-2 focus:ring-[#005af5]/20">&larr; Dashboard</a>';
         require __DIR__ . '/includes/it_header.php';
         ?>
         <div class="flex-1 overflow-y-auto p-4 md:p-8">

@@ -8,7 +8,10 @@ header("Pragma: no-cache");
 header("Expires: 0");
 
 $active_role = $_SESSION['role'] ?? '';
-if (!isset($_SESSION['is_logged_in']) || !in_array($active_role, ['Admin', 'Frontdesk'], true)) {
+$is_super_admin = $active_role === 'Super Admin';
+$is_director = $active_role === 'Director';
+
+if (!isset($_SESSION['is_logged_in']) || !in_array($active_role, ['Admin', 'Frontdesk', 'Super Admin', 'Director'], true)) {
     header('Location: login.html');
     exit;
 }
@@ -124,7 +127,7 @@ $lunch_deadline_epoch_ms = ($lunch_timer_active && $lunch_ooo_deadline) ? (int) 
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="CSS Platform">
-    <title>My Attendance | Front Desk</title>
+    <title>My Attendance<?php echo $is_super_admin ? ' | Super Admin' : ($is_director ? ' | Director' : ' | Front Desk'); ?></title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
@@ -153,7 +156,16 @@ $lunch_deadline_epoch_ms = ($lunch_timer_active && $lunch_ooo_deadline) ? (int) 
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
-    <?php $nav_active = 'my_attendance'; include 'includes/admin_sidebar.php'; ?>
+    <?php
+    $nav_active = ($is_super_admin || $is_director) ? 'attendance' : 'my_attendance';
+    if ($is_director) {
+        include __DIR__ . '/includes/director_sidebar.php';
+    } elseif ($is_super_admin) {
+        include __DIR__ . '/includes/super_admin_sidebar.php';
+    } else {
+        include __DIR__ . '/includes/admin_sidebar.php';
+    }
+    ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
 
@@ -165,10 +177,11 @@ $lunch_deadline_epoch_ms = ($lunch_timer_active && $lunch_ooo_deadline) ? (int) 
                 </button>
                 <div>
                     <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">My Attendance</h1>
-                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Front Desk Logging</p>
+                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1"><?php echo $is_director ? 'Daily logging & official records' : ($is_super_admin ? 'Daily logging & official records' : 'Front Desk Logging'); ?></p>
                 </div>
             </div>
-            <a href="admin_dashboard.php" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">
+            <?php $dashUrl = $is_director ? 'director_dashboard.php' : ($is_super_admin ? 'super_admin_dashboard.php' : 'admin_dashboard.php'); ?>
+            <a href="<?php echo htmlspecialchars($dashUrl); ?>" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">
                 &#8592; Dashboard
             </a>
         </header>
@@ -193,7 +206,10 @@ $lunch_deadline_epoch_ms = ($lunch_timer_active && $lunch_ooo_deadline) ? (int) 
                     </div>
                 </div>
 
-                <?php $leave_apply_role = $active_role; require_once __DIR__ . '/includes/leave_apply_ui.php'; ?>
+                <?php
+                $leave_apply_role = ($is_super_admin || $is_director) ? 'Admin' : $active_role;
+                require_once __DIR__ . '/includes/leave_apply_ui.php';
+                ?>
 
                 <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
 

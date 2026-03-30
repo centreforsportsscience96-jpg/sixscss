@@ -1,12 +1,12 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 
-if (!isset($_SESSION['is_logged_in']) || !in_array(($_SESSION['role'] ?? ''), ['Super Admin', 'Director'], true)) {
+if (!isset($_SESSION['is_logged_in']) || !in_array(($_SESSION['role'] ?? ''), ['Super Admin'], true)) {
     header("Location: login.html");
     exit;
 }
 
-$page_role_label = ($_SESSION['role'] ?? '') === 'Director' ? 'Director' : 'Super Admin';
+$page_role_label = 'Super Admin';
 
 $servername = "localhost";
 $username = "ilitmysport_admin";
@@ -144,7 +144,7 @@ $max_reg = max($reg_chart_values) > 0 ? max($reg_chart_values) : 10;
 
     <main class="flex-1 flex flex-col overflow-hidden">
         <?php
-        $it_header_title = 'Director Dashboard';
+        $it_header_title = 'Super Admin Dashboard';
         $it_header_subtitle = 'System Overview, Security Control & Analytics';
         $it_header_extra = '<span class="px-3 py-1.5 bg-blue-50 text-blue-600 rounded-lg text-[10px] font-black uppercase tracking-widest border border-blue-100 italic flex-shrink-0">SYSTEM_STABLE</span>';
         require __DIR__ . '/includes/it_header.php';
