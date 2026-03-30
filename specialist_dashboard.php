@@ -659,6 +659,8 @@ if (!empty($specialist_list)) {
         if ($can_extend_now) {
             echo "<button type='button' class='extend-session-btn inline-block bg-amber-600 hover:bg-amber-700 text-white px-3 py-2 rounded border border-amber-600 text-xs font-semibold transition' data-registration-id='" . $reg_id . "' data-extend-window-end='" . (int)$window_end_ts . "'>Extend session</button>";
         }
+        echo "<button type='button' class='flag-reschedule-btn inline-block bg-rose-50 hover:bg-rose-100 text-rose-800 px-2 py-2 rounded border border-rose-200 text-xs font-semibold transition' data-registration-id='" . $reg_id . "' data-reason='late_arrival' title='Send to Front Desk reschedule queue'>Late</button>";
+        echo "<button type='button' class='flag-reschedule-btn inline-block bg-orange-50 hover:bg-orange-100 text-orange-800 px-2 py-2 rounded border border-orange-200 text-xs font-semibold transition' data-registration-id='" . $reg_id . "' data-reason='session_stopped' title='Send to Front Desk reschedule queue'>Stopped</button>";
         echo "<a href='" . htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8') . "' class='inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition'>Fill Report</a>";
         echo "</div></td>";
         echo "</tr>";
@@ -1460,6 +1462,30 @@ else {
                             window.location.reload();
                         } else {
                             alert(data.message || 'Could not extend session.');
+                        }
+                    })
+                    .catch(function() { alert('Request failed.'); });
+            });
+        });
+
+        document.querySelectorAll('.flag-reschedule-btn').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var regId = this.getAttribute('data-registration-id');
+                var reason = this.getAttribute('data-reason') || 'late_arrival';
+                if (!regId) return;
+                var label = reason === 'session_stopped' ? 'Session stopped' : 'Late arrival';
+                if (!confirm('Send this athlete to the Front Desk Reschedule queue (' + label + ')?')) return;
+                var fd = new FormData();
+                fd.append('registration_id', regId);
+                fd.append('reason', reason);
+                fetch('flag_reschedule_request.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        if (data.ok) {
+                            alert(data.message || 'Added to reschedule queue.');
+                            window.location.reload();
+                        } else {
+                            alert(data.message || 'Could not flag for reschedule.');
                         }
                     })
                     .catch(function() { alert('Request failed.'); });

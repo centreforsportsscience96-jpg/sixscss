@@ -224,6 +224,8 @@ try {
     }
 
     $conn->commit();
+    require_once __DIR__ . '/includes/reschedule_queue_helpers.php';
+    reschedule_queue_resolve_for_registration($conn, $registration_id);
 } catch (Exception $e) {
     $conn->rollback();
     $conn->close();

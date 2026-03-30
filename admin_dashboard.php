@@ -129,6 +129,23 @@ $group_sessions = $conn->query("
     LIMIT 10
 ");
 
+require_once __DIR__ . '/includes/reschedule_queue_helpers.php';
+reschedule_queue_ensure_table($conn);
+$reschedule_queue_rows = [];
+$reschedule_q = $conn->query("
+    SELECT rq.id, rq.original_appointment_date, rq.original_appointment_time, rq.reason, rq.created_at,
+           r.id AS reg_id, r.full_name
+    FROM reschedule_queue rq
+    INNER JOIN registrations r ON r.id = rq.registration_id
+    WHERE rq.status = 'pending'
+    ORDER BY rq.created_at ASC
+");
+if ($reschedule_q) {
+    while ($rq = $reschedule_q->fetch_assoc()) {
+        $reschedule_queue_rows[] = $rq;
+    }
+}
+
 $admin_has_internship_coordinator = false;
 if ($admin_user_id > 0) {
     $ap = $conn->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . $admin_user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
@@ -283,6 +300,14 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         class="frontdesk-tab-btn px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-slate-600 hover:text-[#005af5] hover:bg-white/80 transition"
                     >
                         Group Sessions
+                    </button>
+                    <button
+                        type="button"
+                        id="frontdeskTabRescheduleBtn"
+                        data-tab="reschedule"
+                        class="frontdesk-tab-btn px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-slate-600 hover:text-[#005af5] hover:bg-white/80 transition"
+                    >
+                        Reschedule
                     </button>
                 </div>
             </div>
@@ -451,6 +476,102 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             </div>
                         <?php endif; ?>
                     </div>
+                </div>
+            </div>
+
+            <!-- Reschedule queue (Front desk) -->
+            <div id="frontdeskReschedulePanel" class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden mt-6 hidden">
+                <div class="p-6 border-b border-white/50">
+                    <h2 class="text-lg font-bold text-[#0a192f]">🕒 Reschedule Queue</h2>
+                    <p class="text-xs text-slate-500 mt-1">Athletes who missed their slots or were marked &quot;Late&quot; or &quot;Stopped&quot; by specialists.</p>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50/50 text-slate-500 text-xs backdrop-blur-sm border-b border-white/50 uppercase tracking-wider">
+                                <th class="p-4 font-medium">Athlete Name</th>
+                                <th class="p-4 font-medium">Original Slot</th>
+                                <th class="p-4 font-medium">Reason / Status</th>
+                                <th class="p-4 font-medium text-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-white/50 text-sm">
+                            <?php if (!empty($reschedule_queue_rows)): ?>
+                                <?php foreach ($reschedule_queue_rows as $rq): ?>
+                                    <?php
+                                        $rq_reg = (int)($rq['reg_id'] ?? 0);
+                                        $rq_name = (string)($rq['full_name'] ?? '');
+                                        $rq_date = trim((string)($rq['original_appointment_date'] ?? ''));
+                                        $rq_time = trim((string)($rq['original_appointment_time'] ?? ''));
+                                        $slot_line1 = '—';
+                                        $slot_line2 = '';
+                                        if ($rq_date !== '' && $rq_date !== '0000-00-00') {
+                                            $tsd = strtotime($rq_date);
+                                            if ($tsd) {
+                                                $slot_line1 = date('M j, Y', $tsd);
+                                            }
+                                        }
+                                        if ($rq_time !== '') {
+                                            $t2 = $rq_time;
+                                            if (strlen($t2) === 5) {
+                                                $t2 .= ':00';
+                                            }
+                                            $base = ($rq_date !== '' && $rq_date !== '0000-00-00') ? ($rq_date . ' ' . $t2) : ('2000-01-01 ' . $t2);
+                                            $tst = strtotime($base);
+                                            if ($tst) {
+                                                $endt = $tst + 3600;
+                                                $slot_line2 = date('g:i A', $tst) . ' – ' . date('g:i A', $endt);
+                                            }
+                                        }
+                                        if ($slot_line1 === '—' && $slot_line2 === '' && $rq_time === '') {
+                                            $slot_line1 = 'Not on file';
+                                        }
+                                        $rq_reason = (string)($rq['reason'] ?? '');
+                                        $badge_class = 'bg-red-100 text-red-700 border border-red-200';
+                                        $badge_label = 'Late Arrival';
+                                        if ($rq_reason === 'session_stopped') {
+                                            $badge_class = 'bg-orange-100 text-orange-700 border border-orange-200';
+                                            $badge_label = 'Session Stopped';
+                                        }
+                                    ?>
+                                    <tr class="hover:bg-red-50/20 transition">
+                                        <td class="p-4">
+                                            <div class="font-bold text-[#0a192f]"><?php echo htmlspecialchars($rq_name); ?></div>
+                                            <div class="text-xs text-slate-400">ID: #<?php echo $rq_reg; ?></div>
+                                        </td>
+                                        <td class="p-4 text-slate-600">
+                                            <?php echo htmlspecialchars($slot_line1); ?>
+                                            <?php if ($slot_line2 !== ''): ?>
+                                                <br><span class="text-xs"><?php echo htmlspecialchars($slot_line2); ?></span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="p-4">
+                                            <span class="px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wide <?php echo $badge_class; ?>"><?php echo htmlspecialchars($badge_label); ?></span>
+                                        </td>
+                                        <td class="p-4 text-right">
+                                            <button
+                                                type="button"
+                                                class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm transition"
+                                                onclick="openScheduleModal(<?php echo $rq_reg; ?>, <?php echo json_encode($rq_name); ?>)"
+                                            >
+                                                Reschedule
+                                            </button>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php else: ?>
+                                <tr>
+                                    <td colspan="4" class="p-12 text-center text-slate-400 italic">No pending reschedules found.</td>
+                                </tr>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="p-4 bg-slate-50/80 border-t border-white/50">
+                    <p class="text-[10px] text-slate-400 flex items-center gap-1">
+                        <svg class="w-3 h-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Clicking &quot;Reschedule&quot; opens the specialist scheduler for that athlete (same as the Scheduler button on walk-ins).
+                    </p>
                 </div>
             </div>
 
@@ -1259,20 +1380,22 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         return isNaN(d.getTime()) ? str : d.toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' });
     }
 
-    // Frontdesk tabs: Walk-ins vs Group Sessions
+    // Frontdesk tabs: Walk-ins, Group Sessions, Reschedule
     (function() {
         var tabButtons = document.querySelectorAll('.frontdesk-tab-btn');
         var walkinsPanel = document.getElementById('frontdeskWalkinsPanel');
         var groupsPanel = document.getElementById('frontdeskGroupsPanel');
-        if (!tabButtons.length || !walkinsPanel || !groupsPanel) return;
+        var reschedulePanel = document.getElementById('frontdeskReschedulePanel');
+        if (!tabButtons.length || !walkinsPanel || !groupsPanel || !reschedulePanel) return;
 
         function setActiveTab(tab) {
-            var showWalkins = tab !== 'groups';
-            walkinsPanel.classList.toggle('hidden', !showWalkins);
-            groupsPanel.classList.toggle('hidden', showWalkins);
+            var t = tab || 'walkins';
+            walkinsPanel.classList.toggle('hidden', t !== 'walkins');
+            groupsPanel.classList.toggle('hidden', t !== 'groups');
+            reschedulePanel.classList.toggle('hidden', t !== 'reschedule');
 
             tabButtons.forEach(function(btn) {
-                var isActive = btn.getAttribute('data-tab') === (showWalkins ? 'walkins' : 'groups');
+                var isActive = btn.getAttribute('data-tab') === t;
                 btn.classList.toggle('bg-[#005af5]', isActive);
                 btn.classList.toggle('text-white', isActive);
                 btn.classList.toggle('shadow-sm', isActive);
