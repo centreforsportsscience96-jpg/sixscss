@@ -820,8 +820,127 @@ if ($profile_data) {
                     || $athlete_reg_queue_slot !== null
                 );
                 $can_book_appt = $reg_id > 0 && $appt_book_dept_id > 0 && $appt_book_dept_name !== '';
+
+                // --- Your Session Balance (per-department remaining sessions) ---
+                // Matches the same "active package + validity_end_date >= today" logic as get_patient_package.php.
+                $session_balance_cards = [];
+                if ($reg_id > 0) {
+                    $today = date('Y-m-d');
+                    $tblPp = $conn->query("SHOW TABLES LIKE 'patient_packages'");
+                    if ($tblPp && $tblPp->num_rows > 0) {
+                        $hasNutritionTotal = $conn->query("SHOW COLUMNS FROM patient_packages LIKE 'nutrition_total'")->num_rows > 0;
+                        $hasNutritionUsed = $conn->query("SHOW COLUMNS FROM patient_packages LIKE 'nutrition_used'")->num_rows > 0;
+                        $selectCols = "physio_total, physio_used, snc_total, snc_used, psych_total, psych_used";
+                        if ($hasNutritionTotal && $hasNutritionUsed) {
+                            $selectCols .= ", nutrition_total, nutrition_used";
+                        }
+
+                        $stmtPkg = $conn->prepare("
+                            SELECT $selectCols, validity_end_date, status
+                            FROM patient_packages
+                            WHERE registration_id = ? AND status = 'Active' AND validity_end_date >= ?
+                            ORDER BY id DESC LIMIT 1
+                        ");
+                        if ($stmtPkg) {
+                            $stmtPkg->bind_param('is', $reg_id, $today);
+                            $stmtPkg->execute();
+                            $resPkg = $stmtPkg->get_result();
+                            $pkgRow = $resPkg ? $resPkg->fetch_assoc() : null;
+                            $stmtPkg->close();
+
+                            if ($pkgRow) {
+                                $physio_total = (int) ($pkgRow['physio_total'] ?? 0);
+                                $physio_used = (int) ($pkgRow['physio_used'] ?? 0);
+                                $physio_remaining = max(0, $physio_total - $physio_used);
+                                if ($physio_total > 0) {
+                                    $session_balance_cards[] = [
+                                        'label' => 'Physiotherapy',
+                                        'total' => $physio_total,
+                                        'used' => $physio_used,
+                                        'remaining' => $physio_remaining,
+                                    ];
+                                }
+
+                                $snc_total = (int) ($pkgRow['snc_total'] ?? 0);
+                                $snc_used = (int) ($pkgRow['snc_used'] ?? 0);
+                                $snc_remaining = max(0, $snc_total - $snc_used);
+                                if ($snc_total > 0) {
+                                    $session_balance_cards[] = [
+                                        'label' => 'S&C',
+                                        'total' => $snc_total,
+                                        'used' => $snc_used,
+                                        'remaining' => $snc_remaining,
+                                    ];
+                                }
+
+                                $psych_total = (int) ($pkgRow['psych_total'] ?? 0);
+                                $psych_used = (int) ($pkgRow['psych_used'] ?? 0);
+                                $psych_remaining = max(0, $psych_total - $psych_used);
+                                if ($psych_total > 0) {
+                                    $session_balance_cards[] = [
+                                        'label' => 'Psychology',
+                                        'total' => $psych_total,
+                                        'used' => $psych_used,
+                                        'remaining' => $psych_remaining,
+                                    ];
+                                }
+
+                                if ($hasNutritionTotal && $hasNutritionUsed) {
+                                    $nut_total = (int) ($pkgRow['nutrition_total'] ?? 0);
+                                    $nut_used = (int) ($pkgRow['nutrition_used'] ?? 0);
+                                    $nut_remaining = max(0, $nut_total - $nut_used);
+                                    if ($nut_total > 0) {
+                                        $session_balance_cards[] = [
+                                            'label' => 'Nutrition',
+                                            'total' => $nut_total,
+                                            'used' => $nut_used,
+                                            'remaining' => $nut_remaining,
+                                        ];
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 ?>
                 <div class="max-w-4xl mx-auto space-y-6">
+                    <?php if ($reg_id > 0 && !empty($session_balance_cards)): ?>
+                        <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                            <div class="p-6 border-b border-white/50">
+                                <div>
+                                    <h2 class="text-xl font-bold text-[#0a192f]">Your Session Balance</h2>
+                                    <p class="text-slate-500 text-sm mt-1">Remaining sessions in your active package.</p>
+                                </div>
+                            </div>
+                            <div class="p-6">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                                    <?php foreach ($session_balance_cards as $c): ?>
+                                        <?php
+                                            $total = (int) ($c['total'] ?? 0);
+                                            $remaining = (int) ($c['remaining'] ?? 0);
+                                            $pct = $total > 0 ? (int) min(100, max(0, round(($remaining / $total) * 100))) : 0;
+                                        ?>
+                                        <div class="bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl p-4 shadow-sm">
+                                            <p class="text-slate-500 text-[0.65rem] font-black uppercase tracking-widest">
+                                                <?php echo htmlspecialchars((string) ($c['label'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
+                                            </p>
+                                            <div class="mt-3 w-full">
+                                                <div class="w-full h-2 rounded-full bg-slate-100 shadow-inner overflow-hidden border border-slate-200">
+                                                    <div class="h-full rounded-full bg-[#005af5] transition-all duration-300" style="width: <?php echo $pct; ?>%;"></div>
+                                                </div>
+                                                <div class="mt-2 text-xs text-slate-600 flex items-center justify-between gap-3">
+                                                    <span class="text-[#005af5] font-semibold tabular-nums">
+                                                        <?php echo $remaining; ?> / <?php echo $total; ?> Sessions Remaining
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endif; ?>
+
                     <?php if ($reg_id > 0): ?>
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                             <div class="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-3">
