@@ -815,10 +815,47 @@ if ($profile_data) {
             <?php elseif ($page === 'appointments'): ?>
                 <?php
                 $reg_id = $profile_data ? (int) ($profile_data['id'] ?? 0) : 0;
+                // Allocated sessions are written by `book_appointment.php` into `session_allocations`.
+                $athlete_session_allocations_list = [];
+                if ($reg_id > 0) {
+                    $tblSa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+                    if ($tblSa && $tblSa->num_rows > 0) {
+                        $stSa = $conn->prepare("
+                            SELECT
+                                sa.scheduled_date,
+                                sa.scheduled_time,
+                                COALESCE(sa.status, '') AS alloc_status,
+                                COALESCE(sa.session_type, '') AS session_type,
+                                COALESCE(st.full_name, '') AS specialist_name,
+                                COALESCE(st.department, '') AS dept_name
+                            FROM session_allocations sa
+                            LEFT JOIN staff st ON st.staff_id = sa.staff_id
+                            WHERE sa.registration_id = ?
+                              AND LOWER(TRIM(COALESCE(sa.session_type,''))) != 'counselling'
+                              AND LOWER(TRIM(COALESCE(sa.status,''))) != 'cancelled'
+                            ORDER BY sa.scheduled_date DESC, sa.scheduled_time ASC
+                            LIMIT 200
+                        ");
+                        if ($stSa) {
+                            $stSa->bind_param('i', $reg_id);
+                            $stSa->execute();
+                            $resSa = $stSa->get_result();
+                            if ($resSa) {
+                                while ($rowSa = $resSa->fetch_assoc()) {
+                                    $athlete_session_allocations_list[] = $rowSa;
+                                }
+                            }
+                            $stSa->close();
+                        }
+                    }
+                }
+
                 $has_confirmed_appts = $reg_id > 0 && (
                     count($athlete_appointments_list) > 0
                     || $athlete_reg_queue_slot !== null
+                    || count($athlete_session_allocations_list) > 0
                 );
+
                 $can_book_appt = $reg_id > 0 && $appt_book_dept_id > 0 && $appt_book_dept_name !== '';
 
                 // --- Your Session Balance (per-department remaining sessions) ---
@@ -981,7 +1018,51 @@ if ($profile_data) {
                                                     <td class="py-3"><span class="inline-flex px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-medium"><?php echo htmlspecialchars((string) ($arow['status'] ?? '')); ?></span></td>
                                                 </tr>
                                             <?php endforeach; ?>
-                                            <?php if ($athlete_reg_queue_slot !== null): ?>
+                                            <?php if (!empty($athlete_session_allocations_list)): ?>
+                                                <?php foreach ($athlete_session_allocations_list as $sa): ?>
+                                                    <?php
+                                                    $sd = trim((string) ($sa['scheduled_date'] ?? ''));
+                                                    $stRaw = trim((string) ($sa['scheduled_time'] ?? ''));
+                                                    $st5 = $stRaw !== '' ? substr($stRaw, 0, 5) : '';
+                                                    $ts = ($sd !== '' && $st5 !== '') ? strtotime($sd . ' ' . $st5) : false;
+                                                    $dtLabel = '—';
+                                                    if ($ts) {
+                                                        $dtLabel = date('d M Y, H:i', $ts) . ' – ' . date('H:i', $ts + (30 * 60));
+                                                    }
+
+                                                    $dept = (string) ($sa['dept_name'] ?? '');
+                                                    if (trim($dept) === '') $dept = '—';
+                                                    $spec = (string) ($sa['specialist_name'] ?? '');
+                                                    if (trim($spec) === '') $spec = '—';
+
+                                                    $sessionType = (string) ($sa['session_type'] ?? '');
+                                                    $typeDisp = $sessionType !== '' ? str_replace('_', ' ', $sessionType) : 'Session';
+                                                    if (strtolower(trim($typeDisp)) === 'regular') $typeDisp = 'Session';
+
+                                                    $allocStatusRaw = trim((string) ($sa['alloc_status'] ?? ''));
+                                                    $allocStatusLower = strtolower($allocStatusRaw);
+                                                    $statusText = 'Allotted';
+                                                    if (in_array($allocStatusLower, ['completed', 'complete', 'done'], true)) {
+                                                        $statusText = 'Completed';
+                                                    } elseif (in_array($allocStatusLower, ['scheduled', 'allotted'], true)) {
+                                                        $statusText = 'Allotted';
+                                                    } elseif ($allocStatusRaw !== '') {
+                                                        $statusText = $allocStatusRaw;
+                                                    }
+                                                    ?>
+                                                    <tr class="border-b border-slate-100 bg-emerald-50/30">
+                                                        <td class="py-3 pr-4 whitespace-nowrap"><?php echo htmlspecialchars($dtLabel); ?></td>
+                                                        <td class="py-3 pr-4"><?php echo htmlspecialchars($dept); ?></td>
+                                                        <td class="py-3 pr-4"><?php echo htmlspecialchars($spec); ?></td>
+                                                        <td class="py-3 pr-4"><?php echo htmlspecialchars($typeDisp); ?></td>
+                                                        <td class="py-3">
+                                                            <span class="inline-flex px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 text-xs font-medium">
+                                                                <?php echo htmlspecialchars($statusText); ?>
+                                                            </span>
+                                                        </td>
+                                                    </tr>
+                                                <?php endforeach; ?>
+                                            <?php elseif ($athlete_reg_queue_slot !== null): ?>
                                                 <?php
                                                 $q = $athlete_reg_queue_slot;
                                                 $qd = (string) ($q['appointment_date'] ?? '');
