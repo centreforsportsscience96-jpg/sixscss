@@ -1192,11 +1192,24 @@ else {
                 assignModalSlotWrap.classList.remove('hidden');
                 var now = new Date();
                 var todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
-                var nowParam = (date === todayStr) ? ('&now=' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0')) : '';
                 var overrideEl = document.getElementById('assignModalOverrideDeadline');
-                var overrideParam = (overrideEl && overrideEl.checked) ? '&override_same_day=1' : '';
-                fetch('get_hod_assign_slots.php?date=' + encodeURIComponent(date) + '&staff_id=' + encodeURIComponent(staffId) + '&department_id=' + encodeURIComponent(deptId) + nowParam + overrideParam)
-                    .then(function(r) { return r.json(); })
+                var slotsUrl;
+                try {
+                    slotsUrl = new URL('get_hod_assign_slots.php', window.location.href);
+                } catch (e0) {
+                    slotsUrl = new URL((typeof window.__SSE_API_BASE__ === 'string' ? window.__SSE_API_BASE__ : '') + 'get_hod_assign_slots.php', window.location.origin);
+                }
+                slotsUrl.searchParams.set('date', date);
+                slotsUrl.searchParams.set('staff_id', String(staffId));
+                slotsUrl.searchParams.set('department_id', String(deptId));
+                if (date === todayStr) {
+                    slotsUrl.searchParams.set('now', String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0'));
+                }
+                if (overrideEl && overrideEl.checked) {
+                    slotsUrl.searchParams.set('override_same_day', '1');
+                }
+                fetch(slotsUrl.toString(), { credentials: 'same-origin', cache: 'no-store' })
+                    .then(function(r) { return r.text().then(function(t) { try { return JSON.parse(t); } catch (e) { return { ok: false, message: 'Invalid JSON', _raw: t }; } }); })
                     .then(function(data) {
                         if (slotGrid) slotGrid.innerHTML = '';
                         if (data.ok && data.slots && data.slots.length > 0) {
@@ -1232,12 +1245,22 @@ else {
                                 assignModalSlotHint.textContent = base + 'Default: 30 min blocks.';
                             }
                         } else {
-                            assignModalSlotHint.textContent = data.message || 'Specialist may be out of office or all slots booked.';
+                            var emptyMsg = data.hint || data.message || 'No slots for this date.';
+                            if (!data.ok && data.debug) {
+                                emptyMsg = (data.message || '') + (data.debug.exception ? (' — ' + data.debug.exception) : '');
+                            }
+                            assignModalSlotHint.textContent = emptyMsg;
+                            if (slotGrid && (!data.ok || !data.slots || data.slots.length === 0)) {
+                                var info = document.createElement('p');
+                                info.className = 'text-amber-700 col-span-full py-2 text-xs';
+                                info.textContent = emptyMsg;
+                                slotGrid.appendChild(info);
+                            }
                         }
                         assignModalConfirm.disabled = true;
                     })
                     .catch(function() {
-                        if (slotGrid) slotGrid.innerHTML = '<p class="text-slate-500 col-span-full py-3">Error loading slots.</p>';
+                        if (slotGrid) slotGrid.innerHTML = '<p class="text-slate-500 col-span-full py-3">Network error loading slots.</p>';
                         assignModalConfirm.disabled = true;
                     });
             });
