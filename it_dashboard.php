@@ -80,6 +80,7 @@ $permission_seed = [
     'counsellor' => 'Counsellor',
     'people_allocated_to_department' => 'People Allocated to the Department',
     'appointment_requests' => 'Appointment Requests',
+    'centre_head' => 'Centre Head',
 ];
 foreach ($permission_seed as $p => $label) {
     $conn->query("INSERT IGNORE INTO permissions (name, display_label) VALUES ('" . $conn->real_escape_string($p) . "', '" . $conn->real_escape_string($label) . "')");
@@ -354,7 +355,7 @@ function it_format_usage_hms(int $sec): string
     return $h . ' h ' . $m . ' m ' . $s . ' s';
 }
 
-$roles_for_select = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Frontdesk', 'Department Head', 'Athlete', 'Visitor', 'Coach'];
+$roles_for_select = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Centre Head', 'Frontdesk', 'Department Head', 'Athlete', 'Visitor', 'Coach'];
 
 $tab_param = isset($_GET['tab']) ? trim($_GET['tab']) : 'users';
 if (!in_array($tab_param, ['users', 'logs', 'packages'], true)) $tab_param = 'users';

@@ -7,6 +7,8 @@ $nav_active = $nav_active ?? '';
 $can_mentor = $can_mentor ?? false;
 $has_internship_coordinator_permission = $has_internship_coordinator_permission ?? false;
 $is_hod = $is_hod ?? false;
+/** IT-granted “Centre Head” permission only (sidebar link); not the same as role Centre Head. */
+$show_centre_head_sidebar = $show_centre_head_sidebar ?? !empty($_SESSION['centre_head_permission']);
 ?>
 
 <!-- Sidebar Backdrop (Mobile) -->
@@ -32,6 +34,12 @@ $is_hod = $is_hod ?? false;
         <?php endif; ?>
 
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Main Menu</p>
+
+        <?php if ($show_centre_head_sidebar): ?>
+        <a href="centre_head_dashboard.php" class="flex items-center gap-3 px-4 py-3 mb-2 text-violet-700 hover:text-violet-800 hover:bg-violet-50 font-bold rounded-xl border border-violet-200 transition-all text-sm">
+            <span class="text-lg">🏛️</span> Centre Head Dashboard
+        </a>
+        <?php endif; ?>
         
         <a href="specialist_dashboard.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'dashboard' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             <span class="text-lg">🏠</span> Workspace

@@ -3,7 +3,7 @@ ini_set('display_errors', 1);
 error_reporting(E_ALL);
 require_once __DIR__ . '/includes/session_init.php';
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
+if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     header("Location: login.html");
     exit;
 }
@@ -35,7 +35,7 @@ $is_psych_specialist = false;
 if ($user_id > 0) {
     $cr = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
     if ($cr && $cr->num_rows > 0) {
-        $stmt = $conn->prepare("SELECT staff_id FROM users WHERE id = ? AND role = 'Specialist'");
+        $stmt = $conn->prepare("SELECT staff_id FROM users WHERE id = ? AND role IN ('Specialist','Centre Head')");
         $stmt->bind_param("i", $user_id);
         $stmt->execute();
         $r = $stmt->get_result();
@@ -90,7 +90,7 @@ if ($user_id > 0) {
     $hod_col = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'");
     $dept_col = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'");
     if ($hod_col && $hod_col->num_rows > 0 && $dept_col && $dept_col->num_rows > 0) {
-        $stmt = $conn->prepare("SELECT is_hod, department_id FROM users WHERE id = ? AND role = 'Specialist' LIMIT 1");
+        $stmt = $conn->prepare("SELECT is_hod, department_id FROM users WHERE id = ? AND role IN ('Specialist','Centre Head') LIMIT 1");
         if ($stmt) {
             $stmt->bind_param("i", $user_id);
             $stmt->execute();
@@ -134,7 +134,7 @@ if ($user_id > 0) {
         }
     }
     if ($current_user_name === '' || strpos($current_user_name, '@') !== false) {
-        $st = $conn->prepare("SELECT full_name, username FROM users WHERE id = ? AND role = 'Specialist' LIMIT 1");
+        $st = $conn->prepare("SELECT full_name, username FROM users WHERE id = ? AND role IN ('Specialist','Centre Head') LIMIT 1");
         if ($st) {
             $st->bind_param("i", $user_id);
             $st->execute();
@@ -297,7 +297,7 @@ if ($is_hod && $hod_department_id > 0) {
             LEFT JOIN departments d ON d.id = u.department_id
             INNER JOIN specialist_attendance a ON a.user_id = u.id AND a.attendance_date = '" . $conn->real_escape_string($today) . "'
             AND a.start_type = 'in_office' AND a.end_ts IS NULL
-            WHERE (u.role = 'Specialist' OR u.role = 'Department Head') AND u.department_id = " . $hod_department_id . "
+            WHERE (u.role IN ('Specialist','Centre Head') OR u.role = 'Department Head') AND u.department_id = " . $hod_department_id . "
             ORDER BY u.is_hod ASC, u.full_name ASC, u.username ASC
         ");
     }
@@ -306,7 +306,7 @@ if ($is_hod && $hod_department_id > 0) {
             SELECT u.id AS user_id, u.username, u.full_name, COALESCE(d.name, '') AS dept_name
             FROM users u
             LEFT JOIN departments d ON d.id = u.department_id
-            WHERE (u.role = 'Specialist' OR u.role = 'Department Head') AND u.department_id = " . $hod_department_id . "
+            WHERE (u.role IN ('Specialist','Centre Head') OR u.role = 'Department Head') AND u.department_id = " . $hod_department_id . "
             ORDER BY u.is_hod ASC, u.full_name ASC, u.username ASC
         ");
     }
@@ -483,8 +483,9 @@ $conn->close();
     <!-- Decorative background blobs -->
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
-    <?php $nav_active = 'dashboard';
-include __DIR__ . '/includes/specialist_sidebar.php'; ?>
+    <?php
+    $nav_active = 'dashboard';
+    include __DIR__ . '/includes/specialist_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
         <!-- Header -->

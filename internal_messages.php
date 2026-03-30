@@ -34,7 +34,7 @@ if ($dr && $dr->num_rows > 0) {
     while ($row = $dr->fetch_assoc()) $departments[] = $row;
 }
 
-$roles_for_to = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Coach'];
+$roles_for_to = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Centre Head', 'Coach'];
 
 $admin_has_internship_coordinator = false;
 if ($user_id > 0 && ($role === 'Admin' || $role === 'Super Admin')) {
@@ -43,7 +43,7 @@ if ($user_id > 0 && ($role === 'Admin' || $role === 'Super Admin')) {
 }
 $can_mentor = false;
 $has_internship_coordinator_permission = false;
-if ($user_id > 0 && $role === 'Specialist') {
+if ($user_id > 0 && rbac_user_is_specialist_equivalent($role)) {
     $conn_perm = new mysqli($servername, $username, $password, $dbname);
     if (!$conn_perm->connect_error) {
         $perm_res = $conn_perm->query("SELECT p.name FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . (int)$user_id);
@@ -59,7 +59,11 @@ if ($user_id > 0 && $role === 'Specialist') {
 $conn->close();
 
 $back_url = 'it_dashboard.php';
-if ($role === 'Specialist') $back_url = 'specialist_dashboard.php';
+if ($role === 'Centre Head') {
+    $back_url = 'centre_head_dashboard.php';
+} elseif (rbac_user_is_specialist_equivalent($role)) {
+    $back_url = 'specialist_dashboard.php';
+}
 elseif ($role === 'Admin' || $role === 'Super Admin') $back_url = 'admin_dashboard.php';
 
 $nav_active = 'internal_messages.php';
@@ -95,7 +99,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-    <?php if ($role === 'Specialist'): ?>
+    <?php if (rbac_user_is_specialist_equivalent($role)): ?>
         <?php
         $nav_active = 'messages';
         require __DIR__ . '/includes/specialist_sidebar.php';

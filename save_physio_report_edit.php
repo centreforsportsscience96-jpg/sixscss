@@ -3,7 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/report_edit_access.php';
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
+if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     header('Location: login.html');
     exit;
 }

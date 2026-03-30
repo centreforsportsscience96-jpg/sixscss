@@ -59,7 +59,7 @@ if ($conn->connect_error) {
 function esc($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 function nl2($s) { return nl2br(esc($s)); }
 $role_sess = $_SESSION['role'] ?? '';
-if ($role_sess === 'Specialist' || $role_sess === 'Department Head') {
+if (rbac_user_is_specialist_equivalent($role_sess) || $role_sess === 'Department Head') {
     $back_url = 'specialist_dashboard.php#counsellor';
 } elseif (isset($_SERVER['HTTP_REFERER']) && strpos($_SERVER['HTTP_REFERER'], 'central_scheduler') !== false) {
     $back_url = 'central_scheduler.php';
@@ -137,11 +137,28 @@ if ($role_sess === 'Specialist' || $role_sess === 'Department Head') {
                             <?php
                             $pkg = isset($form_data['selected_package']) ? trim((string)$form_data['selected_package']) : '';
                             if ($pkg !== ''):
-                                $pkgDisplay = str_replace('_', ' ', $pkg);
+                                if ($pkg === 'Custom_Package') {
+                                    $pkgDisplay = trim((string) ($form_data['custom_package_name'] ?? ''));
+                                    if ($pkgDisplay === '') {
+                                        $pkgDisplay = 'Custom package';
+                                    }
+                                    $cpPhys = (int) ($form_data['custom_physio_total'] ?? 0);
+                                    $cpSnc = (int) ($form_data['custom_snc_total'] ?? 0);
+                                    $cpPsych = (int) ($form_data['custom_psych_total'] ?? 0);
+                                    $cpDays = (int) ($form_data['custom_package_validity_days'] ?? 30);
+                                } else {
+                                    $pkgDisplay = str_replace('_', ' ', $pkg);
+                                }
                             ?>
                             <div class="p-4 rounded-lg bg-amber-900/30 border-2 border-amber-500/60">
                                 <div class="text-amber-300 font-bold uppercase tracking-wider text-xs mb-1">Recommended package</div>
                                 <div class="text-white font-semibold text-base"><?php echo esc($pkgDisplay); ?></div>
+                                <?php if ($pkg === 'Custom_Package'): ?>
+                                <div class="text-slate-300 text-sm mt-2 space-y-0.5">
+                                    <div>Physio: <?php echo (int) $cpPhys; ?> · S&amp;C: <?php echo (int) $cpSnc; ?> · Psychology: <?php echo (int) $cpPsych; ?></div>
+                                    <div>Validity: <?php echo max(1, $cpDays); ?> days</div>
+                                </div>
+                                <?php endif; ?>
                             </div>
                             <?php endif;
                             $labels = ['occupation' => 'Occupation', 'other_occupation' => 'Other occupation', 'department' => 'Target department', 'physio_complaint' => 'Chief complaint', 'problem_type' => 'Type of problem', 'pain_area' => 'Pain area', 'medical_history' => 'Medical history', 'bio_assessment_category' => 'Biomechanics category', 'snc_category' => 'S&C category', 'snc_goals' => 'S&C goals', 'integrated_goals' => 'Integrated goals', 'referred_to' => 'Referred to department', 'counsellor_remarks' => 'Counsellor remarks'];

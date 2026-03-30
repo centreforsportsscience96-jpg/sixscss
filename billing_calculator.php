@@ -299,6 +299,16 @@ function get_counselling_selected_package(mysqli $conn, int $athlete_id)
     $pkg = trim((string)($decoded['selected_package'] ?? ''));
     if ($pkg === '') return null;
 
+    if ($pkg === 'Custom_Package') {
+        $cn = trim((string) ($decoded['custom_package_name'] ?? ''));
+
+        return [
+            'selected_package' => $pkg,
+            'label' => $cn !== '' ? $cn : 'Custom package',
+            'amount' => 0.0,
+        ];
+    }
+
     $label = str_replace('_', ' ', $pkg);
     $amount = 0.0;
 

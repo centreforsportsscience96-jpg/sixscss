@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') {
+if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     header("Location: login.html");
     exit;
 }
@@ -75,12 +75,28 @@ $form_data = [
     'psych_params' => isset($_POST['psych_params']) && is_array($_POST['psych_params']) ? $_POST['psych_params'] : [],
     'integrated_goals' => trim($_POST['integrated_goals'] ?? ''),
     'selected_package' => trim($_POST['selected_package'] ?? ''),
+    'custom_package_name' => trim($_POST['custom_package_name'] ?? ''),
+    'custom_physio_total' => (int) ($_POST['custom_physio_total'] ?? 0),
+    'custom_snc_total' => (int) ($_POST['custom_snc_total'] ?? 0),
+    'custom_psych_total' => (int) ($_POST['custom_psych_total'] ?? 0),
+    'custom_package_validity_days' => (int) ($_POST['custom_package_validity_days'] ?? 30),
     'financial_consent' => isset($_POST['financial_consent']) && $_POST['financial_consent'] ? '1' : '0',
     'referred_to' => $referred_to,
     'vip' => isset($_POST['vip']) && $_POST['vip'] ? '1' : '0',
     'vip_referred_by' => trim($_POST['vip_referred_by'] ?? ''),
     'counsellor_remarks' => $counsellor_remarks,
 ];
+$form_data['custom_physio_total'] = max(0, min(500, (int) ($form_data['custom_physio_total'] ?? 0)));
+$form_data['custom_snc_total'] = max(0, min(500, (int) ($form_data['custom_snc_total'] ?? 0)));
+$form_data['custom_psych_total'] = max(0, min(500, (int) ($form_data['custom_psych_total'] ?? 0)));
+$form_data['custom_package_validity_days'] = max(1, min(365, (int) ($form_data['custom_package_validity_days'] ?? 30)));
+if (($form_data['selected_package'] ?? '') === 'Custom_Package') {
+    if ($form_data['custom_physio_total'] + $form_data['custom_snc_total'] + $form_data['custom_psych_total'] <= 0) {
+        $conn->close();
+        header('Location: view_profile.php?id=' . $registration_id . '&err=custom_pkg');
+        exit;
+    }
+}
 $form_data_json = json_encode($form_data);
 
 $stmt = $conn->prepare("INSERT INTO counselling_notes (registration_id, staff_id, note_date, note_text, refer_to_department, form_data) VALUES (?, ?, ?, ?, ?, ?)");

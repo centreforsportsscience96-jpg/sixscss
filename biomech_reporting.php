@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/biomech_module.php';
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Specialist') { header("Location: login.html"); exit; }
+if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) { header("Location: login.html"); exit; }
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $case_id = (int)($_GET['case_id'] ?? $_POST['case_id'] ?? 0);
 if ($case_id <= 0) { header("Location: specialist_dashboard.php#specialist"); exit; }
