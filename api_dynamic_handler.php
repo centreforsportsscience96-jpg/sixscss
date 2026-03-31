@@ -977,6 +977,57 @@ if ($action === 'delete_project') {
     exit;
 }
 
+if ($action === 'delete_projects_bulk') {
+    $idsRaw = $_POST['projectIds'] ?? [];
+    $ids = [];
+    if (is_array($idsRaw)) {
+        foreach ($idsRaw as $v) {
+            $id = (int)$v;
+            if ($id > 0) $ids[] = $id;
+        }
+    }
+    $ids = array_values(array_unique($ids));
+    if (empty($ids)) {
+        echo json_encode(['ok' => false, 'message' => 'Select at least one valid project.']);
+        exit;
+    }
+
+    $conn->begin_transaction();
+    try {
+        $delResults = $conn->prepare("DELETE FROM project_testee_results WHERE project_id = ?");
+        $delRegs = $conn->prepare("DELETE FROM registrations WHERE project_id = ?");
+        $delFields = $conn->prepare("DELETE FROM project_form_fields WHERE project_id = ?");
+        $delTestResults = $conn->prepare("DELETE FROM Test_Results WHERE ProjectID = ?");
+        $delFiles = $conn->prepare("DELETE FROM Project_Files WHERE ProjectID = ?");
+        $delLinks = $conn->prepare("DELETE FROM Project_Parameter_Link WHERE ProjectID = ?");
+        $delProj = $conn->prepare("DELETE FROM Projects WHERE ProjectID = ?");
+
+        foreach ($ids as $pid) {
+            $delResults->bind_param("i", $pid); $delResults->execute();
+            $delRegs->bind_param("i", $pid); $delRegs->execute();
+            $delFields->bind_param("i", $pid); $delFields->execute();
+            $delTestResults->bind_param("i", $pid); $delTestResults->execute();
+            $delFiles->bind_param("i", $pid); $delFiles->execute();
+            $delLinks->bind_param("i", $pid); $delLinks->execute();
+            $delProj->bind_param("i", $pid); $delProj->execute();
+        }
+
+        $delResults->close();
+        $delRegs->close();
+        $delFields->close();
+        $delTestResults->close();
+        $delFiles->close();
+        $delLinks->close();
+        $delProj->close();
+        $conn->commit();
+        echo json_encode(['ok' => true, 'message' => 'Selected projects deleted successfully.']);
+    } catch (Throwable $e) {
+        $conn->rollback();
+        echo json_encode(['ok' => false, 'message' => 'Bulk delete failed.']);
+    }
+    exit;
+}
+
 if ($action === 'get_project_form_fields') {
     $projectId = (int)($_GET['projectId'] ?? 0);
     if ($projectId <= 0) {

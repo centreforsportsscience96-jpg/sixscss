@@ -418,11 +418,19 @@ HTML;
                         </div>
                     </div>
                     <div class="mb-8">
-                        <h3 class="text-base font-bold text-[#0a192f] mb-3">Public Registration Projects</h3>
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="text-base font-bold text-[#0a192f]">Public Registration Projects</h3>
+                            <button type="button" onclick="deleteSelectedManagedProjects()" id="btn-delete-selected-projects"
+                                class="px-3 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-xs disabled:opacity-50"
+                                disabled>Delete Selected</button>
+                        </div>
                         <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white">
                             <table class="w-full text-sm">
                                 <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] tracking-wider">
                                     <tr>
+                                        <th class="p-3 text-left w-10">
+                                            <input type="checkbox" id="manage-projects-select-all" onchange="toggleManageProjectsSelectAll(this.checked)">
+                                        </th>
                                         <th class="p-3 text-left">Project</th>
                                         <th class="p-3 text-left">Status</th>
                                         <th class="p-3 text-left">Testee Count</th>
@@ -430,7 +438,7 @@ HTML;
                                     </tr>
                                 </thead>
                                 <tbody id="manage-public-projects-body" class="divide-y divide-slate-100">
-                                    <tr><td colspan="4" class="p-4 text-slate-400">Loading...</td></tr>
+                                    <tr><td colspan="5" class="p-4 text-slate-400">Loading...</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -1724,10 +1732,13 @@ HTML;
                 .then(data => {
                     const tbody = document.getElementById('manage-public-projects-body');
                     const projectSelect = document.getElementById('it-testee-project-select');
+                    const selectAll = document.getElementById('manage-projects-select-all');
                     if (!tbody) return;
                     if (!data.ok || !Array.isArray(data.projects) || data.projects.length === 0) {
-                        tbody.innerHTML = '<tr><td colspan="4" class="p-4 text-slate-400">No projects found.</td></tr>';
+                        tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-slate-400">No projects found.</td></tr>';
                         if (projectSelect) projectSelect.innerHTML = '<option value="">-- Select Project --</option>';
+                        if (selectAll) selectAll.checked = false;
+                        updateManagedDeleteSelectedState();
                         return;
                     }
                     tbody.innerHTML = '';
@@ -1738,6 +1749,7 @@ HTML;
                         const status = p.status || 'Draft';
                         const link = slug ? `https://ilitmysport.com/register.php?project=${encodeURIComponent(slug)}` : '—';
                         tr.innerHTML = `
+                            <td class="p-3"><input type="checkbox" class="manage-project-row-check" value="${Number(p.ProjectID || 0)}" onchange="updateManagedDeleteSelectedState()"></td>
                             <td class="p-3 font-semibold text-slate-700">${p.ProjectName || ''}</td>
                             <td class="p-3">${status}</td>
                             <td class="p-3">${Number(p.testee_count || 0)}</td>
@@ -1751,11 +1763,63 @@ HTML;
                             projectSelect.appendChild(op);
                         }
                     });
+                    if (selectAll) selectAll.checked = false;
+                    updateManagedDeleteSelectedState();
                 })
                 .catch(() => {
                     const tbody = document.getElementById('manage-public-projects-body');
-                    if (tbody) tbody.innerHTML = '<tr><td colspan="4" class="p-4 text-red-500">Failed to load projects.</td></tr>';
+                    if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-red-500">Failed to load projects.</td></tr>';
+                    const selectAll = document.getElementById('manage-projects-select-all');
+                    if (selectAll) selectAll.checked = false;
+                    updateManagedDeleteSelectedState();
                 });
+        }
+
+        function getCheckedManagedProjectIds() {
+            return Array.from(document.querySelectorAll('.manage-project-row-check:checked'))
+                .map(c => Number(c.value))
+                .filter(v => Number.isFinite(v) && v > 0);
+        }
+
+        function updateManagedDeleteSelectedState() {
+            const checked = getCheckedManagedProjectIds();
+            const btn = document.getElementById('btn-delete-selected-projects');
+            const selectAll = document.getElementById('manage-projects-select-all');
+            const allChecks = Array.from(document.querySelectorAll('.manage-project-row-check'));
+            if (btn) btn.disabled = checked.length === 0;
+            if (selectAll) {
+                selectAll.checked = allChecks.length > 0 && allChecks.every(c => c.checked);
+            }
+        }
+
+        function toggleManageProjectsSelectAll(checked) {
+            document.querySelectorAll('.manage-project-row-check').forEach(c => {
+                c.checked = !!checked;
+            });
+            updateManagedDeleteSelectedState();
+        }
+
+        function deleteSelectedManagedProjects() {
+            const ids = getCheckedManagedProjectIds();
+            if (!ids.length) {
+                alert('Select at least one project.');
+                return;
+            }
+            if (!confirm(`Delete ${ids.length} selected project(s)? This cannot be undone.`)) return;
+            const fd = new FormData();
+            fd.append('action', 'delete_projects_bulk');
+            ids.forEach(id => fd.append('projectIds[]', String(id)));
+            fetch('api_dynamic_handler.php', { method: 'POST', body: fd })
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.ok) {
+                        alert(data.message || 'Delete failed.');
+                        return;
+                    }
+                    alert(data.message || 'Selected projects deleted.');
+                    loadManageProjects();
+                })
+                .catch(() => alert('Delete request failed.'));
         }
 
         function loadTesteeSubmissions() {
