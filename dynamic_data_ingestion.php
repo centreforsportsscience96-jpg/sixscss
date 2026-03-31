@@ -170,10 +170,16 @@ HTML;
                                     Available Metrics
                                     <span class="bg-blue-100 text-blue-600 px-2 py-0.5 rounded-[4px] text-[10px] tracking-wider uppercase font-black">Auto-Discovered</span>
                                 </label>
-                                <button onclick="deleteDisplayedParameters()" class="text-xs font-bold text-red-500 bg-red-50 px-3 py-1.5 rounded-lg hover:bg-red-100 transition-colors flex items-center gap-1 border border-red-200 shadow-sm">
-                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                                    Delete Displayed
-                                </button>
+                                <div class="flex items-center gap-2">
+                                    <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg px-3 py-1.5">
+                                        <input type="checkbox" id="setup-select-all" onchange="toggleSelectAllMetrics(this.checked)">
+                                        Select all
+                                    </label>
+                                    <button onclick="deleteDisplayedParameters()" class="text-xs font-bold text-red-500 bg-red-50 px-3 py-1.5 rounded-lg hover:bg-red-100 transition-colors flex items-center gap-1 border border-red-200 shadow-sm">
+                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                        Delete Displayed
+                                    </button>
+                                </div>
                             </div>
                             <div id="parameters-list"
                                 class="space-y-2 max-h-[400px] overflow-y-auto p-4 bg-slate-50 rounded-xl border border-slate-200 shadow-inner">
@@ -257,6 +263,37 @@ HTML;
                             <button onclick="saveManualResult()"
                                 class="px-8 py-3 bg-green-600 hover:bg-green-700 text-white font-bold rounded-xl shadow-lg transition-all">Save
                                 Test Results</button>
+                        </div>
+                    </div>
+
+                    <div id="tester-entry-container" class="mt-10 border-t border-slate-100 pt-8">
+                        <h3 class="font-bold text-lg mb-4 flex items-center gap-2"><span class="p-2 bg-emerald-100 text-emerald-700 rounded-lg">🧪</span> Tester Data Entry (Project Testees)</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Project</label>
+                                <select id="tester-project-select" onchange="onTesterProjectChange()" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
+                                    <option value="">-- Choose Project --</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Testee</label>
+                                <select id="tester-testee-select" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
+                                    <option value="">-- Choose Testee --</option>
+                                </select>
+                            </div>
+                            <div class="flex items-end gap-2">
+                                <button type="button" onclick="saveTesterDataEntry()" class="px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold">Save Tester Data</button>
+                                <button type="button" id="tester-export-btn" onclick="exportTesterDataEntry()" class="px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold disabled:opacity-50" disabled>Export</button>
+                            </div>
+                        </div>
+                        <form id="tester-entry-form" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6"></form>
+                        <div class="overflow-x-auto border border-slate-100 rounded-xl">
+                            <table class="w-full text-left border-collapse text-sm">
+                                <thead id="tester-results-thead" class="bg-slate-50 text-slate-600 uppercase tracking-wider text-[10px] font-black"></thead>
+                                <tbody id="tester-results-tbody" class="divide-y divide-slate-100">
+                                    <tr><td class="p-4 text-slate-400">Select project to view tester results.</td></tr>
+                                </tbody>
+                            </table>
                         </div>
                     </div>
                 </div>
@@ -748,7 +785,10 @@ HTML;
                             `;
                             list.appendChild(div);
                         });
+                        bindMetricCheckboxEvents();
                     } else {
+                        const selectAll = document.getElementById('setup-select-all');
+                        if (selectAll) selectAll.checked = false;
                         list.innerHTML = `
                             <div class="text-center py-20 bg-slate-50/50 rounded-2xl border-2 border-dashed border-slate-100">
                                 <p class="text-slate-400 font-bold text-sm">No metrics found for this category.</p>
@@ -767,8 +807,27 @@ HTML;
                 });
         }
 
+        function bindMetricCheckboxEvents() {
+            const selectAll = document.getElementById('setup-select-all');
+            const checks = Array.from(document.querySelectorAll('input[name="param_check"]'));
+            if (!selectAll) return;
+            selectAll.checked = checks.length > 0 && checks.every(c => c.checked);
+            checks.forEach(c => c.addEventListener('change', () => {
+                const current = Array.from(document.querySelectorAll('input[name="param_check"]'));
+                selectAll.checked = current.length > 0 && current.every(x => x.checked);
+            }));
+        }
+
+        function toggleSelectAllMetrics(checked) {
+            document.querySelectorAll('input[name="param_check"]').forEach(c => {
+                c.checked = !!checked;
+            });
+        }
+
         let editModeProjectId = null;
         let formDesignerProjectId = 0;
+        let testerFields = [];
+        let testerResultsCache = [];
 
         function resetSetupMode() {
             editModeProjectId = null;
@@ -1043,13 +1102,21 @@ HTML;
                 .then(r => r.json())
                 .then(data => {
                     const sel = document.getElementById('entry-project-select');
+                    const testerSel = document.getElementById('tester-project-select');
                     sel.innerHTML = '<option value="">-- Choose a Project --</option>';
+                    if (testerSel) testerSel.innerHTML = '<option value="">-- Choose Project --</option>';
                     if (data.ok) {
                         data.projects.forEach(p => {
                             const opt = document.createElement('option');
                             opt.value = p.ProjectID;
                             opt.textContent = p.ProjectName;
                             sel.appendChild(opt);
+                            if (testerSel) {
+                                const tOpt = document.createElement('option');
+                                tOpt.value = p.ProjectID;
+                                tOpt.textContent = p.ProjectName;
+                                testerSel.appendChild(tOpt);
+                            }
                         });
                     }
                 });
@@ -1166,6 +1233,177 @@ HTML;
                         alert(data.message);
                     }
                 });
+        }
+
+        function onTesterProjectChange() {
+            const projectId = (document.getElementById('tester-project-select') || {}).value || '';
+            const testeeSel = document.getElementById('tester-testee-select');
+            const form = document.getElementById('tester-entry-form');
+            const exportBtn = document.getElementById('tester-export-btn');
+            testerFields = [];
+            testerResultsCache = [];
+            if (exportBtn) exportBtn.disabled = true;
+            if (testeeSel) testeeSel.innerHTML = '<option value="">-- Choose Testee --</option>';
+            if (form) form.innerHTML = '';
+            if (!projectId) {
+                renderTesterResults([], []);
+                return;
+            }
+
+            fetch(`api_dynamic_handler.php?action=get_project_testees&projectId=${encodeURIComponent(projectId)}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (!testeeSel) return;
+                    if (data.ok && Array.isArray(data.rows)) {
+                        data.rows.forEach(t => {
+                            const op = document.createElement('option');
+                            op.value = t.id;
+                            op.textContent = (t.unique_testee_id || '—') + ' · ' + (t.full_name || '');
+                            testeeSel.appendChild(op);
+                        });
+                    }
+                });
+
+            fetch(`api_dynamic_handler.php?action=get_project_testing_fields&projectId=${encodeURIComponent(projectId)}`)
+                .then(r => r.json())
+                .then(data => {
+                    testerFields = (data.ok && Array.isArray(data.fields)) ? data.fields : [];
+                    renderTesterFormFields();
+                    loadTesterResultsForProject(projectId);
+                })
+                .catch(() => {
+                    testerFields = [];
+                    renderTesterFormFields();
+                    renderTesterResults([], []);
+                });
+        }
+
+        function renderTesterFormFields() {
+            const form = document.getElementById('tester-entry-form');
+            if (!form) return;
+            form.innerHTML = '';
+            if (!testerFields.length) {
+                form.innerHTML = '<p class="text-slate-400 text-sm col-span-full">No testing parameters configured. Mark project fields as non-demographic in Form Designer.</p>';
+                return;
+            }
+            testerFields.forEach(f => {
+                const wrap = document.createElement('div');
+                const t = String(f.field_type || 'text').toLowerCase();
+                const typ = ['number', 'date', 'email', 'tel', 'text'].includes(t) ? t : 'text';
+                wrap.innerHTML = `
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">${f.field_label}${Number(f.is_mandatory) ? ' *' : ''}</label>
+                    <input type="${typ}" data-field-id="${f.id}" data-field-label="${(f.field_label || '').replace(/"/g, '&quot;')}" class="tester-metric-input w-full px-4 py-2 bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" ${Number(f.is_mandatory) ? 'required' : ''}>
+                `;
+                form.appendChild(wrap);
+            });
+        }
+
+        function saveTesterDataEntry() {
+            const projectId = (document.getElementById('tester-project-select') || {}).value || '';
+            const registrationId = (document.getElementById('tester-testee-select') || {}).value || '';
+            if (!projectId || !registrationId) {
+                alert('Select project and testee.');
+                return;
+            }
+
+            const metrics = {};
+            let missing = '';
+            document.querySelectorAll('.tester-metric-input').forEach(inp => {
+                const label = inp.getAttribute('data-field-label') || '';
+                const val = (inp.value || '').trim();
+                const req = inp.hasAttribute('required');
+                if (req && val === '' && !missing) missing = label || 'Required field';
+                metrics[label || ('field_' + (inp.getAttribute('data-field-id') || ''))] = val;
+            });
+            if (missing) {
+                alert('Please fill mandatory field: ' + missing);
+                return;
+            }
+
+            const fd = new FormData();
+            fd.append('action', 'save_project_testee_result');
+            fd.append('projectId', String(projectId));
+            fd.append('registrationId', String(registrationId));
+            fd.append('metrics_json', JSON.stringify(metrics));
+            fetch('api_dynamic_handler.php', { method: 'POST', body: fd })
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.ok) {
+                        alert(data.message || 'Failed to save.');
+                        return;
+                    }
+                    alert(data.message || 'Saved.');
+                    document.querySelectorAll('.tester-metric-input').forEach(i => i.value = '');
+                    loadTesterResultsForProject(projectId);
+                })
+                .catch(() => alert('Could not save tester data.'));
+        }
+
+        function loadTesterResultsForProject(projectId) {
+            fetch(`api_dynamic_handler.php?action=get_project_testee_results&projectId=${encodeURIComponent(projectId)}`)
+                .then(r => r.json())
+                .then(data => {
+                    testerResultsCache = (data.ok && Array.isArray(data.rows)) ? data.rows : [];
+                    renderTesterResults(testerResultsCache, testerFields);
+                    const exportBtn = document.getElementById('tester-export-btn');
+                    if (exportBtn) exportBtn.disabled = testerResultsCache.length === 0;
+                })
+                .catch(() => {
+                    testerResultsCache = [];
+                    renderTesterResults([], testerFields);
+                    const exportBtn = document.getElementById('tester-export-btn');
+                    if (exportBtn) exportBtn.disabled = true;
+                });
+        }
+
+        function renderTesterResults(rows, fields) {
+            const thead = document.getElementById('tester-results-thead');
+            const tbody = document.getElementById('tester-results-tbody');
+            if (!thead || !tbody) return;
+            const headers = ['Unique ID', 'Name', 'Phone', 'Email', 'Entered At'].concat((fields || []).map(f => f.field_label || 'Metric'));
+            thead.innerHTML = '<tr>' + headers.map(h => `<th class="p-3">${h}</th>`).join('') + '</tr>';
+            if (!rows || !rows.length) {
+                tbody.innerHTML = `<tr><td class="p-4 text-slate-400" colspan="${headers.length}">No tester entries yet.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = '';
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                const cols = [r.testee_unique_id || '—', r.full_name || '—', r.phone || '—', r.email || '—', r.created_at || '—'];
+                (fields || []).forEach(f => {
+                    const k = f.field_label || '';
+                    const v = (r.metrics && Object.prototype.hasOwnProperty.call(r.metrics, k)) ? r.metrics[k] : '—';
+                    cols.push(v === '' ? '—' : v);
+                });
+                tr.innerHTML = cols.map(v => `<td class="p-3 text-slate-600">${String(v)}</td>`).join('');
+                tbody.appendChild(tr);
+            });
+        }
+
+        function exportTesterDataEntry() {
+            if (!testerResultsCache.length) {
+                alert('No rows to export.');
+                return;
+            }
+            const projectSel = document.getElementById('tester-project-select');
+            const projectName = (projectSel && projectSel.options[projectSel.selectedIndex]) ? projectSel.options[projectSel.selectedIndex].textContent : 'project';
+            const labels = (testerFields || []).map(f => f.field_label || 'Metric');
+            const header = ['Unique ID', 'Name', 'Phone', 'Email', 'Entered At'].concat(labels);
+            const esc = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+            const lines = [header.map(esc).join(',')];
+            testerResultsCache.forEach(r => {
+                const row = [r.testee_unique_id || '', r.full_name || '', r.phone || '', r.email || '', r.created_at || ''];
+                labels.forEach(lb => row.push((r.metrics && r.metrics[lb] != null) ? r.metrics[lb] : ''));
+                lines.push(row.map(esc).join(','));
+            });
+            const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            const safeProject = String(projectName || 'project').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+            a.download = `tester_results_${safeProject}_${new Date().toISOString().slice(0, 10)}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
         }
 
         // Load Entry Files

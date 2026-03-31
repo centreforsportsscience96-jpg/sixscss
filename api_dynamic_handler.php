@@ -98,6 +98,17 @@ try {
         INDEX idx_project (project_id),
         CONSTRAINT fk_pff_project FOREIGN KEY (project_id) REFERENCES Projects(ProjectID) ON DELETE CASCADE
     )");
+    $conn->query("CREATE TABLE IF NOT EXISTS project_testee_results (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        project_id INT NOT NULL,
+        registration_id INT NOT NULL,
+        testee_unique_id VARCHAR(60) NULL,
+        metrics_json JSON NOT NULL,
+        entered_by INT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_ptr_project (project_id),
+        INDEX idx_ptr_reg (registration_id)
+    )");
 
     $regCols = [
         'project_id' => "INT NULL",
@@ -1093,6 +1104,114 @@ if ($action === 'get_project_registrations') {
         }
         unset($r['project_demographics_json']);
         $rows[] = $r;
+    }
+    $stmt->close();
+    echo json_encode(['ok' => true, 'rows' => $rows]);
+    exit;
+}
+
+if ($action === 'get_project_testees') {
+    $projectId = (int)($_GET['projectId'] ?? 0);
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Valid project required']);
+        exit;
+    }
+    $rows = [];
+    $stmt = $conn->prepare("
+        SELECT id, unique_testee_id, full_name, phone, email, reg_date
+        FROM registrations
+        WHERE project_id = ?
+        ORDER BY reg_date DESC, id DESC
+    ");
+    $stmt->bind_param("i", $projectId);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    while ($r = $res->fetch_assoc()) $rows[] = $r;
+    $stmt->close();
+    echo json_encode(['ok' => true, 'rows' => $rows]);
+    exit;
+}
+
+if ($action === 'get_project_testing_fields') {
+    $projectId = (int)($_GET['projectId'] ?? 0);
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Valid project required']);
+        exit;
+    }
+    $rows = [];
+    $stmt = $conn->prepare("
+        SELECT id, field_label, field_type, is_mandatory
+        FROM project_form_fields
+        WHERE project_id = ? AND is_demographic = 0
+        ORDER BY sort_order ASC, id ASC
+    ");
+    $stmt->bind_param("i", $projectId);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    while ($r = $res->fetch_assoc()) $rows[] = $r;
+    $stmt->close();
+    echo json_encode(['ok' => true, 'fields' => $rows]);
+    exit;
+}
+
+if ($action === 'save_project_testee_result') {
+    $projectId = (int)($_POST['projectId'] ?? 0);
+    $registrationId = (int)($_POST['registrationId'] ?? 0);
+    $metricsJson = (string)($_POST['metrics_json'] ?? '{}');
+    $enteredBy = (int)($_SESSION['user_id'] ?? 0);
+    $metrics = json_decode($metricsJson, true);
+    if ($projectId <= 0 || $registrationId <= 0 || !is_array($metrics)) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid payload']);
+        exit;
+    }
+    $chk = $conn->prepare("SELECT unique_testee_id FROM registrations WHERE id = ? AND project_id = ? LIMIT 1");
+    $chk->bind_param("ii", $registrationId, $projectId);
+    $chk->execute();
+    $reg = $chk->get_result()->fetch_assoc();
+    $chk->close();
+    if (!$reg) {
+        echo json_encode(['ok' => false, 'message' => 'Testee not found for this project.']);
+        exit;
+    }
+    $uid = (string)($reg['unique_testee_id'] ?? '');
+    $metricsJsonNorm = json_encode($metrics, JSON_UNESCAPED_UNICODE);
+    $ins = $conn->prepare("INSERT INTO project_testee_results (project_id, registration_id, testee_unique_id, metrics_json, entered_by) VALUES (?, ?, ?, ?, ?)");
+    $ins->bind_param("iissi", $projectId, $registrationId, $uid, $metricsJsonNorm, $enteredBy);
+    if ($ins->execute()) {
+        echo json_encode(['ok' => true, 'message' => 'Tester data saved.']);
+    } else {
+        echo json_encode(['ok' => false, 'message' => 'Save failed.']);
+    }
+    $ins->close();
+    exit;
+}
+
+if ($action === 'get_project_testee_results') {
+    $projectId = (int)($_GET['projectId'] ?? 0);
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Valid project required']);
+        exit;
+    }
+    $rows = [];
+    $stmt = $conn->prepare("
+        SELECT r.id, r.project_id, r.registration_id, r.testee_unique_id, r.metrics_json, r.created_at,
+               reg.full_name, reg.phone, reg.email
+        FROM project_testee_results r
+        INNER JOIN registrations reg ON reg.id = r.registration_id
+        WHERE r.project_id = ?
+        ORDER BY r.created_at DESC, r.id DESC
+    ");
+    $stmt->bind_param("i", $projectId);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    while ($rr = $res->fetch_assoc()) {
+        $rr['metrics'] = [];
+        if (!empty($rr['metrics_json'])) {
+            $dec = json_decode((string)$rr['metrics_json'], true);
+            if (is_array($dec)) $rr['metrics'] = $dec;
+        }
+        unset($rr['metrics_json']);
+        $rows[] = $rr;
     }
     $stmt->close();
     echo json_encode(['ok' => true, 'rows' => $rows]);
