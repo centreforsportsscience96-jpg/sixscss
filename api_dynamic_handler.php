@@ -992,38 +992,38 @@ if ($action === 'delete_projects_bulk') {
         exit;
     }
 
+    $tableExists = static function(mysqli $db, string $table): bool {
+        $safe = $db->real_escape_string($table);
+        $q = $db->query("SHOW TABLES LIKE '{$safe}'");
+        return $q && $q->num_rows > 0;
+    };
+
     $conn->begin_transaction();
     try {
-        $delResults = $conn->prepare("DELETE FROM project_testee_results WHERE project_id = ?");
-        $delRegs = $conn->prepare("DELETE FROM registrations WHERE project_id = ?");
-        $delFields = $conn->prepare("DELETE FROM project_form_fields WHERE project_id = ?");
-        $delTestResults = $conn->prepare("DELETE FROM Test_Results WHERE ProjectID = ?");
-        $delFiles = $conn->prepare("DELETE FROM Project_Files WHERE ProjectID = ?");
-        $delLinks = $conn->prepare("DELETE FROM Project_Parameter_Link WHERE ProjectID = ?");
-        $delProj = $conn->prepare("DELETE FROM Projects WHERE ProjectID = ?");
+        $statements = [];
+        if ($tableExists($conn, 'project_testee_results')) $statements[] = ['sql' => "DELETE FROM project_testee_results WHERE project_id = ?"];
+        if ($tableExists($conn, 'registrations')) $statements[] = ['sql' => "DELETE FROM registrations WHERE project_id = ?"];
+        if ($tableExists($conn, 'project_form_fields')) $statements[] = ['sql' => "DELETE FROM project_form_fields WHERE project_id = ?"];
+        if ($tableExists($conn, 'Test_Results')) $statements[] = ['sql' => "DELETE FROM Test_Results WHERE ProjectID = ?"];
+        if ($tableExists($conn, 'Project_Files')) $statements[] = ['sql' => "DELETE FROM Project_Files WHERE ProjectID = ?"];
+        if ($tableExists($conn, 'Project_Parameters')) $statements[] = ['sql' => "DELETE FROM Project_Parameters WHERE ProjectID = ?"];
+        if ($tableExists($conn, 'Projects')) $statements[] = ['sql' => "DELETE FROM Projects WHERE ProjectID = ?"];
 
         foreach ($ids as $pid) {
-            $delResults->bind_param("i", $pid); $delResults->execute();
-            $delRegs->bind_param("i", $pid); $delRegs->execute();
-            $delFields->bind_param("i", $pid); $delFields->execute();
-            $delTestResults->bind_param("i", $pid); $delTestResults->execute();
-            $delFiles->bind_param("i", $pid); $delFiles->execute();
-            $delLinks->bind_param("i", $pid); $delLinks->execute();
-            $delProj->bind_param("i", $pid); $delProj->execute();
+            foreach ($statements as $spec) {
+                $st = $conn->prepare($spec['sql']);
+                $st->bind_param("i", $pid);
+                $st->execute();
+                $st->close();
+            }
         }
 
-        $delResults->close();
-        $delRegs->close();
-        $delFields->close();
-        $delTestResults->close();
-        $delFiles->close();
-        $delLinks->close();
-        $delProj->close();
         $conn->commit();
         echo json_encode(['ok' => true, 'message' => 'Selected projects deleted successfully.']);
     } catch (Throwable $e) {
         $conn->rollback();
-        echo json_encode(['ok' => false, 'message' => 'Bulk delete failed.']);
+        $err = trim((string)$e->getMessage());
+        echo json_encode(['ok' => false, 'message' => 'Bulk delete failed: ' . ($err !== '' ? $err : 'Unknown error')]);
     }
     exit;
 }
