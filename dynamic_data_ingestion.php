@@ -398,6 +398,41 @@ HTML;
                             </table>
                         </div>
                     </div>
+                    <div class="mb-8">
+                        <h3 class="text-base font-bold text-[#0a192f] mb-3">Testee Submissions (IT View)</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Project</label>
+                                <select id="it-testee-project-select" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg">
+                                    <option value="">-- Select Project --</option>
+                                </select>
+                            </div>
+                            <div class="flex items-end gap-2">
+                                <button type="button" onclick="loadTesteeSubmissions()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-800 text-white font-bold text-xs">View Submissions</button>
+                                <button type="button" onclick="exportTesteeSubmissions()" id="it-export-testees-btn" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs disabled:opacity-50" disabled>Export CSV</button>
+                            </div>
+                            <div class="flex items-end">
+                                <span id="it-testee-summary" class="text-xs text-slate-500"></span>
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white">
+                            <table class="w-full text-sm">
+                                <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] tracking-wider">
+                                    <tr>
+                                        <th class="p-3 text-left">Unique ID</th>
+                                        <th class="p-3 text-left">Name</th>
+                                        <th class="p-3 text-left">Phone</th>
+                                        <th class="p-3 text-left">Email</th>
+                                        <th class="p-3 text-left">Submitted</th>
+                                        <th class="p-3 text-left">Demographics</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="it-testee-submissions-body" class="divide-y divide-slate-100">
+                                    <tr><td colspan="6" class="p-4 text-slate-400">Select a project to view submissions.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
 
                     <div class="flex flex-col md:flex-row gap-4 border-t border-slate-100 pt-8">
                         <div class="flex-1 bg-blue-50 rounded-xl p-6 border border-blue-200 flex flex-col justify-between">
@@ -1450,12 +1485,15 @@ HTML;
                 .then(r => r.json())
                 .then(data => {
                     const tbody = document.getElementById('manage-public-projects-body');
+                    const projectSelect = document.getElementById('it-testee-project-select');
                     if (!tbody) return;
                     if (!data.ok || !Array.isArray(data.projects) || data.projects.length === 0) {
                         tbody.innerHTML = '<tr><td colspan="4" class="p-4 text-slate-400">No projects found.</td></tr>';
+                        if (projectSelect) projectSelect.innerHTML = '<option value="">-- Select Project --</option>';
                         return;
                     }
                     tbody.innerHTML = '';
+                    if (projectSelect) projectSelect.innerHTML = '<option value="">-- Select Project --</option>';
                     data.projects.forEach(p => {
                         const tr = document.createElement('tr');
                         const slug = p.slug || '';
@@ -1468,12 +1506,73 @@ HTML;
                             <td class="p-3">${slug ? `<button type="button" onclick="copyProjectLink('${slug.replace(/'/g, "\\'")}')" class="px-3 py-1 rounded bg-blue-600 text-white text-xs font-bold">Copy Registration Link</button>` : '<span class="text-slate-400 text-xs">Publish required</span>'}</td>
                         `;
                         tbody.appendChild(tr);
+                        if (projectSelect) {
+                            const op = document.createElement('option');
+                            op.value = String(p.ProjectID || '');
+                            op.textContent = (p.ProjectName || 'Project') + ' (' + status + ')';
+                            projectSelect.appendChild(op);
+                        }
                     });
                 })
                 .catch(() => {
                     const tbody = document.getElementById('manage-public-projects-body');
                     if (tbody) tbody.innerHTML = '<tr><td colspan="4" class="p-4 text-red-500">Failed to load projects.</td></tr>';
                 });
+        }
+
+        function loadTesteeSubmissions() {
+            const projectId = (document.getElementById('it-testee-project-select') || {}).value || '';
+            const body = document.getElementById('it-testee-submissions-body');
+            const summary = document.getElementById('it-testee-summary');
+            const exportBtn = document.getElementById('it-export-testees-btn');
+            if (!body) return;
+            if (!projectId) {
+                body.innerHTML = '<tr><td colspan="6" class="p-4 text-slate-400">Select a project first.</td></tr>';
+                if (summary) summary.textContent = '';
+                if (exportBtn) exportBtn.disabled = true;
+                return;
+            }
+            body.innerHTML = '<tr><td colspan="6" class="p-4 text-slate-400">Loading...</td></tr>';
+            fetch(`api_dynamic_handler.php?action=get_project_registrations&projectId=${encodeURIComponent(projectId)}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.ok) throw new Error(data.message || 'Failed');
+                    const rows = Array.isArray(data.rows) ? data.rows : [];
+                    if (summary) summary.textContent = `Total submissions: ${rows.length}`;
+                    if (exportBtn) exportBtn.disabled = !rows.length;
+                    if (!rows.length) {
+                        body.innerHTML = '<tr><td colspan="6" class="p-4 text-slate-400">No submissions yet.</td></tr>';
+                        return;
+                    }
+                    body.innerHTML = '';
+                    rows.forEach(r => {
+                        const tr = document.createElement('tr');
+                        const demo = r.project_demographics ? JSON.stringify(r.project_demographics) : '';
+                        tr.innerHTML = `
+                            <td class="p-3 font-mono text-xs text-slate-700">${r.unique_testee_id || '—'}</td>
+                            <td class="p-3 text-slate-700">${r.full_name || '—'}</td>
+                            <td class="p-3 text-slate-600">${r.phone || '—'}</td>
+                            <td class="p-3 text-slate-600">${r.email || '—'}</td>
+                            <td class="p-3 text-slate-500">${r.reg_date || '—'}</td>
+                            <td class="p-3 text-slate-500 max-w-[420px] truncate" title="${(demo || '').replace(/"/g, '&quot;')}">${demo || '—'}</td>
+                        `;
+                        body.appendChild(tr);
+                    });
+                })
+                .catch(() => {
+                    body.innerHTML = '<tr><td colspan="6" class="p-4 text-red-500">Could not load submissions.</td></tr>';
+                    if (summary) summary.textContent = '';
+                    if (exportBtn) exportBtn.disabled = true;
+                });
+        }
+
+        function exportTesteeSubmissions() {
+            const projectId = (document.getElementById('it-testee-project-select') || {}).value || '';
+            if (!projectId) {
+                alert('Select a project first.');
+                return;
+            }
+            window.location.href = `export_project_testees.php?projectId=${encodeURIComponent(projectId)}`;
         }
 
         // Load Files for Manage Tab

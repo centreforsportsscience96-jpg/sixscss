@@ -109,7 +109,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $seq = $cnt + 1;
         $uniqueId = 'PROJ-' . $yr . '-' . str_pad((string)$seq, 3, '0', STR_PAD_LEFT);
 
-        $category = 'athlete';
+        $category = 'project_testee';
         $gender = 'Unspecified';
         $address = '';
         $city = '';
