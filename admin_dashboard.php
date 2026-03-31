@@ -73,9 +73,9 @@ if (!$cr_cs || $cr_cs->num_rows === 0) {
 }
 
 // 3. FETCH QUICK STATS
-$athlete_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category IN ('athlete', 'special_athlete')")->fetch_row()[0] ?? 0;
+$athlete_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category IN ('athlete', 'special_athlete') AND project_id IS NULL")->fetch_row()[0] ?? 0;
 $intern_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category='intern'")->fetch_row()[0] ?? 0;
-$visitor_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category='visitor'")->fetch_row()[0] ?? 0;
+$visitor_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category='visitor' AND project_id IS NULL")->fetch_row()[0] ?? 0;
 
 $batch_counts = [];
 $batch_res = $conn->query("SELECT batch_number, COUNT(*) AS c FROM registrations WHERE category = 'intern' AND batch_number IS NOT NULL GROUP BY batch_number ORDER BY batch_number");
@@ -100,7 +100,7 @@ if (!$cr_ref2 || $cr_ref2->num_rows === 0) {
 }
 
 // 4. FETCH RECENT REGISTRATIONS
-$recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern' ORDER BY COALESCE(counselling_completed, 0) DESC, reg_date DESC LIMIT 20");
+$recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern' AND project_id IS NULL ORDER BY COALESCE(counselling_completed, 0) DESC, reg_date DESC LIMIT 20");
 
 // Urgent walk-in count (unattended only): selected appointment time +10 minutes exceeded.
 $registrations_urgent_count = 0;
@@ -117,6 +117,7 @@ $urgent_scan = $conn->query("
     SELECT preferred_date, preferred_time_slot
     FROM registrations
     WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern'
+      AND project_id IS NULL
       AND $unattended_where
 ");
 if ($urgent_scan) {
