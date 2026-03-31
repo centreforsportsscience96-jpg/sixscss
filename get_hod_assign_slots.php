@@ -6,7 +6,8 @@
  * 1) specialist_attendance — no open row for that date, or not in_office (returns early with message).
  * 2) Same calendar day + override_same_day not set — each slot is hidden once "now" is past
  *    (slot_start − BOOKING_SAME_DAY_DEADLINE_MINS_BEFORE_START). Late in the day this can remove ALL slots.
- * 3) override_same_day=1 — the 41-minute rule is NOT applied; you still need attendance in (1).
+ * 3) override_same_day=1 — the 41-minute rule is NOT applied; slots still start after client "now"
+ *    on the same calendar day. Attendance in (1) still required.
  * 4) All generated starts are already booked in registrations for that staff/date.
  */
 require_once __DIR__ . '/includes/session_init.php';
@@ -169,10 +170,13 @@ try {
     if ($client_now !== '' && preg_match('/^(\d{1,2}):(\d{2})$/', $client_now, $nm)) {
         $client_now = sprintf('%02d:%02d', (int)$nm[1], (int)$nm[2]);
     }
-    $now_hm = $apply_same_day_deadline ? ($client_now !== '' ? $client_now : date('H:i')) : null;
+    $now_hm = null;
     $now_total = null;
-    if ($apply_same_day_deadline && $now_hm !== null && preg_match('/^(\d{1,2}):(\d{2})$/', $now_hm, $nm2)) {
-        $now_total = ((int)$nm2[1] * 60) + (int)$nm2[2];
+    if ($is_today) {
+        $now_hm = ($client_now !== '' ? $client_now : date('H:i'));
+        if (preg_match('/^(\d{1,2}):(\d{2})$/', $now_hm, $nm2)) {
+            $now_total = ((int)$nm2[1] * 60) + (int)$nm2[2];
+        }
     }
 
     $dept = $conn->query('SELECT name FROM departments WHERE id = ' . (int)$department_id . ' LIMIT 1');
@@ -192,6 +196,7 @@ try {
     $end_day_min = 21 * 60;
 
     $slots = [];
+    $skipped_past_due_to_now = 0;
     $cur = $start_day_min;
     while (true) {
         $slot_end_min = $cur + $slot_duration_min;
@@ -207,6 +212,12 @@ try {
                 $cur = $slot_end_min + $gap_min;
                 continue;
             }
+        }
+
+        if ($is_today && $override_same_day && $now_total !== null && $cur <= $now_total) {
+            $skipped_past_due_to_now++;
+            $cur = $slot_end_min + $gap_min;
+            continue;
         }
 
         $slots[] = [
@@ -259,6 +270,9 @@ try {
                 $slots_empty_reason = 'same_day_deadline';
                 $hint = 'All slots for today are past the same-day booking cutoff (41 minutes before each start). '
                     . 'Enable "Unlock same-day cutoff" or choose tomorrow\'s date.';
+            } elseif ($skipped_past_due_to_now > 0) {
+                $slots_empty_reason = 'all_past_today';
+                $hint = 'No slots left for the rest of today — all start times are before the current time.';
             } else {
                 $slots_empty_reason = 'no_slots_generated';
                 $hint = 'No slot windows in 9:00–21:00 for this department duration (unexpected).';
