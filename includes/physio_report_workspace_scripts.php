@@ -106,6 +106,10 @@
         ].filter(Boolean).join('\n---\n');
 
         let assess = collectSectionText('section-diagnosis');
+        const otherDetails = document.getElementById('physio-other-details');
+        if (otherDetails && String(otherDetails.value || '').trim()) {
+            assess = (assess ? assess + '\n' : '') + 'Other assessment details:\n' + String(otherDetails.value).trim();
+        }
         const clr = document.getElementById('clearanceStatus');
         if (clr) {
             assess = (assess ? assess + '\n' : '') + 'Clearance status: ' + clr.value;
@@ -224,7 +228,44 @@
         const reportDateInput = document.getElementById('report-date-input');
         if (reportDateInput && !reportDateInput.value) reportDateInput.value = new Date().toISOString().split('T')[0];
 
-        const sectionManager = document.getElementById('section-manager-select');
+        const hasInitialPayload = (function () {
+            const jsonField = document.getElementById('physio-report-json-field');
+            return !!(jsonField && String(jsonField.value || '').trim());
+        })();
+        function syncPhysioSectionToggles() {
+            document.querySelectorAll('.physio-section-toggle').forEach(function (cb) {
+                const targetId = cb.getAttribute('data-target');
+                const section = targetId ? document.getElementById(targetId) : null;
+                if (!section) return;
+                cb.checked = !section.classList.contains('hidden');
+            });
+        }
+        function applyDefaultPhysioVisibility() {
+            if (hasInitialPayload) return;
+            document.querySelectorAll('.physio-section-toggle').forEach(function (cb) {
+                const targetId = cb.getAttribute('data-target');
+                const section = targetId ? document.getElementById(targetId) : null;
+                if (!section) return;
+                cb.checked = false;
+                section.classList.add('hidden');
+            });
+        }
+        document.querySelectorAll('.physio-section-toggle').forEach(function (cb) {
+            cb.addEventListener('change', function () {
+                const targetId = cb.getAttribute('data-target');
+                const section = targetId ? document.getElementById(targetId) : null;
+                if (!section) return;
+                section.classList.toggle('hidden', !cb.checked);
+                if (cb.checked) section.classList.add('animate-fade-in');
+            });
+        });
+        const physioOtherToggle = document.getElementById('physio-other-toggle');
+        const physioOtherWrap = document.getElementById('physio-other-wrap');
+        function syncPhysioOther() {
+            if (!physioOtherWrap || !physioOtherToggle) return;
+            physioOtherWrap.classList.toggle('hidden', !physioOtherToggle.checked);
+        }
+        if (physioOtherToggle) physioOtherToggle.addEventListener('change', syncPhysioOther);
         document.querySelectorAll('.remove-section').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 const targetId = btn.getAttribute('data-target');
@@ -232,19 +273,12 @@
                     const t = document.getElementById(targetId);
                     if (t) t.classList.add('hidden');
                 }
+                syncPhysioSectionToggles();
             });
         });
-        if (sectionManager) {
-            sectionManager.addEventListener('change', function (e) {
-                const targetId = e.target.value;
-                const target = document.getElementById(targetId);
-                if (target) {
-                    target.classList.remove('hidden');
-                    target.classList.add('animate-fade-in');
-                    e.target.value = '';
-                }
-            });
-        }
+        applyDefaultPhysioVisibility();
+        syncPhysioSectionToggles();
+        syncPhysioOther();
 
         const vasSlider = document.getElementById('vas-slider');
         const vasDisplay = document.getElementById('vas-display');

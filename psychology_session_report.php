@@ -247,35 +247,22 @@ if (!empty($ath['dob'])) {
                 <?php endif; ?>
 
                 <div id="reportRoot" class="space-y-6">
-                    <div class="bg-indigo-50 border border-indigo-100 rounded-xl p-4 flex flex-col sm:flex-row items-center gap-4 no-print">
-                        <div class="text-xs font-bold text-indigo-500 uppercase tracking-widest flex items-center gap-2">
-                            <i class="fas fa-layer-group"></i> Restore Sections:
+                    <div class="bg-white border border-slate-200 rounded-xl p-4 no-print">
+                        <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3">Section visibility</p>
+                        <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 text-sm text-slate-700">
+                            <label class="inline-flex items-center gap-2"><input type="checkbox" class="psych-section-toggle" data-target="section-history"> Player's History</label>
+                            <label class="inline-flex items-center gap-2"><input type="checkbox" class="psych-section-toggle" data-target="section-stressors"> Psychological Stressors</label>
+                            <label class="inline-flex items-center gap-2"><input type="checkbox" class="psych-section-toggle" data-target="section-social"> Social & Family History</label>
+                            <label class="inline-flex items-center gap-2"><input type="checkbox" class="psych-section-toggle" data-target="section-concerns-detail"> Present Concerns</label>
+                            <label class="inline-flex items-center gap-2"><input type="checkbox" class="psych-section-toggle" data-target="section-brain-training"> Brain Training Assessment</label>
+                            <label class="inline-flex items-center gap-2"><input type="checkbox" class="psych-section-toggle" data-target="section-psych-assessment"> Psychological Assessment</label>
+                            <label class="inline-flex items-center gap-2"><input type="checkbox" class="psych-section-toggle" data-target="section-extra"> Extra Assessments</label>
+                            <label class="inline-flex items-center gap-2"><input type="checkbox" id="psych-other-toggle"> Other</label>
                         </div>
-                        <select id="section-restore-select" class="select-base mt-0 flex-1 sm:max-w-xs border-indigo-200 focus:ring-indigo-400">
-                            <option value="">+ Add / Restore Module</option>
-                            <optgroup label="General Sections">
-                                <option value="section-history">Player's History</option>
-                                <option value="section-stressors">Current Psychological Stressors</option>
-                                <option value="section-social">Social & Family History</option>
-                                <option value="section-concerns-detail">History of Present Concerns</option>
-                                <option value="section-extra">Extra Assessments</option>
-                            </optgroup>
-                            <optgroup label="Brain Training Sub-sections">
-                                <option value="section-brain-training">Full Brain Training Module</option>
-                                <option value="sub-sensory">1. Sensory Station</option>
-                                <option value="sub-neurofeedback">2. Neurofeedback Headset</option>
-                                <option value="sub-cognitive-trainer">3. Cognitive Trainer</option>
-                                <option value="sub-mot">4. Multiple Object Tracking</option>
-                                <option value="sub-reaction">5. Reaction & Hand-Eye</option>
-                            </optgroup>
-                            <optgroup label="Psychological Sub-sections">
-                                <option value="section-psych-assessment">Full Psychology Module</option>
-                                <option value="sub-anxiety">6. State Anxiety Test</option>
-                                <option value="sub-toughness">7. Mental Toughness Test</option>
-                                <option value="sub-bigfive">8. Big Five Personality</option>
-                            </optgroup>
-                        </select>
-                        <p class="text-[10px] text-indigo-400 italic">Restored items will appear in their original location.</p>
+                        <div id="psych-other-wrap" class="mt-3 hidden">
+                            <label class="form-label">Other assessment details</label>
+                            <textarea id="psych-other-details" class="textarea-base" rows="3" placeholder="Enter other assessment details"></textarea>
+                        </div>
                     </div>
 
                         <div id="section-basic" class="card-base">
@@ -586,6 +573,8 @@ function collectFields() {
         if (el.type === 'checkbox') payload[key] = el.checked ? '1' : '0';
         else payload[key] = el.value || '';
     });
+    const other = document.getElementById('psych-other-details');
+    payload.other_assessment_details = other ? String(other.value || '') : '';
     return payload;
 }
 function applyFields(payload) {
@@ -598,6 +587,12 @@ function applyFields(payload) {
         if (el.type === 'checkbox') el.checked = String(payload[key]) === '1';
         else el.value = String(payload[key] ?? '');
     });
+    const other = document.getElementById('psych-other-details');
+    const otherToggle = document.getElementById('psych-other-toggle');
+    if (other && typeof payload.other_assessment_details !== 'undefined') {
+        other.value = String(payload.other_assessment_details || '');
+        if (otherToggle) otherToggle.checked = other.value.trim() !== '';
+    }
 }
 function showSave(msg, ok) {
     const el = document.getElementById('saveMsg');
@@ -605,24 +600,47 @@ function showSave(msg, ok) {
     el.classList.remove('hidden');
     el.className = 'mb-3 rounded-lg border px-3 py-2 text-sm ' + (ok ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-red-50 border-red-200 text-red-700');
 }
-const restoreSelect = document.getElementById('section-restore-select');
+function applyDefaultPsychVisibility() {
+    if (latestPayload) return;
+    document.querySelectorAll('.psych-section-toggle').forEach((cb) => {
+        const targetId = cb.getAttribute('data-target');
+        const section = targetId ? document.getElementById(targetId) : null;
+        if (!section) return;
+        cb.checked = false;
+        section.classList.add('hidden');
+    });
+}
+function syncPsychSectionToggles() {
+    document.querySelectorAll('.psych-section-toggle').forEach((cb) => {
+        const targetId = cb.getAttribute('data-target');
+        const section = targetId ? document.getElementById(targetId) : null;
+        if (!section) return;
+        cb.checked = !section.classList.contains('hidden');
+    });
+}
+document.querySelectorAll('.psych-section-toggle').forEach((cb) => {
+    cb.addEventListener('change', () => {
+        const targetId = cb.getAttribute('data-target');
+        const section = targetId ? document.getElementById(targetId) : null;
+        if (!section) return;
+        section.classList.toggle('hidden', !cb.checked);
+        if (cb.checked) section.classList.add('animate-fade-in');
+    });
+});
+const psychOtherToggle = document.getElementById('psych-other-toggle');
+const psychOtherWrap = document.getElementById('psych-other-wrap');
+function syncPsychOther() {
+    if (!psychOtherWrap || !psychOtherToggle) return;
+    psychOtherWrap.classList.toggle('hidden', !psychOtherToggle.checked);
+}
+if (psychOtherToggle) psychOtherToggle.addEventListener('change', syncPsychOther);
 document.addEventListener('click', (e) => {
     const btn = e.target.closest('.remove-trigger');
     if (!btn) return;
     const targetId = btn.getAttribute('data-target');
     const section = document.getElementById(targetId);
     if (section) section.classList.add('hidden');
-});
-restoreSelect.addEventListener('change', (e) => {
-    const targetId = e.target.value;
-    if (!targetId) return;
-    const section = document.getElementById(targetId);
-    if (section) {
-        section.classList.remove('hidden');
-        section.classList.add('animate-fade-in');
-        section.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-    e.target.value = '';
+    syncPsychSectionToggles();
 });
 const btnAddConcern = document.getElementById('btn-add-concern');
 const concernsList = document.getElementById('concerns-list');
@@ -683,11 +701,13 @@ document.getElementById('saveReportBtn').addEventListener('click', () => {
 if (latestPayload) applyFields(latestPayload);
 applyRegistrationDefaults();
 updateToughnessTotal();
+applyDefaultPsychVisibility();
+syncPsychSectionToggles();
+syncPsychOther();
 if (selectedReportId > 0 && !canEditSelected) {
     const root = document.getElementById('reportRoot');
     if (root) {
         root.querySelectorAll('input, select, textarea, button').forEach((el) => {
-            if (el.id === 'section-restore-select') return;
             if (el.classList.contains('remove-trigger')) return;
             if (el.id === 'saveReportBtn') return;
             if (el.id === 'btnRequestEditAccess') return;

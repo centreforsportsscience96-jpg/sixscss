@@ -202,6 +202,42 @@ $res = $hr->get_result();
 while ($row = $res->fetch_assoc()) $history[] = $row;
 $hr->close();
 
+// Chief complaints: show only for first physiotherapy report of this case.
+$physio_show_chief_complaints = count($history) === 0;
+$physio_chief_complaint_prefill = '';
+if ($physio_show_chief_complaints) {
+    $cn_tbl = $conn->query("SHOW TABLES LIKE 'counselling_notes'");
+    if ($cn_tbl && $cn_tbl->num_rows > 0) {
+        $has_form_col = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'form_data'");
+        $cols = ($has_form_col && $has_form_col->num_rows > 0) ? 'note_text, form_data' : 'note_text';
+        $cn = $conn->prepare("SELECT $cols FROM counselling_notes WHERE registration_id = ? ORDER BY note_date DESC, created_at DESC LIMIT 1");
+        if ($cn) {
+            $cn->bind_param('i', $registration_id);
+            $cn->execute();
+            $cn_row = $cn->get_result()->fetch_assoc();
+            $cn->close();
+            if ($cn_row) {
+                $note_text = trim((string)($cn_row['note_text'] ?? ''));
+                if ($note_text !== '') {
+                    $physio_chief_complaint_prefill = $note_text;
+                }
+                if ($physio_chief_complaint_prefill === '' && !empty($cn_row['form_data']) && is_string($cn_row['form_data'])) {
+                    $fd = json_decode((string)$cn_row['form_data'], true);
+                    if (is_array($fd)) {
+                        foreach (['chief_complaints', 'current_concerns', 'presenting_complaints', 'main_issue', 'concern_notes'] as $k) {
+                            $v = trim((string)($fd[$k] ?? ''));
+                            if ($v !== '') {
+                                $physio_chief_complaint_prefill = $v;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 // Baseline report for phase 3 display: earliest finalized report from this case
 $baseline_report = null;
 $br = $conn->prepare("SELECT * FROM physio_session_reports WHERE case_id = ? AND report_status = 'Finalized' ORDER BY created_at ASC LIMIT 1");

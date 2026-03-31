@@ -105,10 +105,6 @@ $ro_btn = $snc_ro ? ' hidden' : '';
                 <label class="block text-xs font-medium text-slate-500 mb-1">Report Date</label>
                 <input type="date" name="basic_report_date" id="snc-report-date" class="input-base mt-0"<?php echo $snc_dis; ?>>
             </div>
-            <div>
-                <label class="block text-xs font-medium text-slate-500 mb-1">Therapist / Coach Name</label>
-                <input type="text" name="basic_therapist_name" class="input-base mt-0" placeholder="Name" value="<?php echo $spec_nm; ?>"<?php echo $snc_dis; ?>>
-            </div>
             <div class="lg:col-span-4">
                 <label class="block text-xs font-medium text-slate-500 mb-1">Injury History</label>
                 <input type="text" name="basic_injury_history" class="input-base mt-0" placeholder="Past injuries and surgeries"<?php echo $snc_dis; ?>>
@@ -150,20 +146,23 @@ $ro_btn = $snc_ro ? ' hidden' : '';
         </div>
     </div>
 
-    <div class="bg-slate-100 border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row items-center gap-4 no-print<?php echo $ro_btn ? ' hidden' : ''; ?>">
-        <div class="text-xs font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
-            <i class="fas fa-layer-group"></i> Restore Sections:
+    <div class="bg-white border border-slate-200 rounded-xl p-4 no-print<?php echo $ro_btn ? ' hidden' : ''; ?>">
+        <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3">Section visibility</p>
+        <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 text-sm text-slate-700">
+            <label class="inline-flex items-center gap-2"><input type="checkbox" class="snc-section-toggle" data-target="section-pdf"> Upload PDF</label>
+            <label class="inline-flex items-center gap-2"><input type="checkbox" class="snc-section-toggle" data-target="section-periodization"> Season Periodization</label>
+            <label class="inline-flex items-center gap-2"><input type="checkbox" class="snc-section-toggle" data-target="section-training"> Training Details</label>
+            <label class="inline-flex items-center gap-2"><input type="checkbox" class="snc-section-toggle" data-target="section-log"> Exercise Log</label>
+            <label class="inline-flex items-center gap-2"><input type="checkbox" class="snc-section-toggle" data-target="section-wellness"> Wellness Score</label>
+            <label class="inline-flex items-center gap-2"><input type="checkbox" class="snc-section-toggle" data-target="section-acwr"> ACWR Monitoring</label>
+            <label class="inline-flex items-center gap-2"><input type="checkbox" class="snc-section-toggle" data-target="section-screening"> Injury Risk Screening</label>
+            <label class="inline-flex items-center gap-2"><input type="checkbox" class="snc-section-toggle" data-target="section-coach-notes"> Coach Notes</label>
+            <label class="inline-flex items-center gap-2"><input type="checkbox" id="snc-other-toggle"> Other</label>
         </div>
-        <select id="section-restore-select" class="select-base mt-0 flex-1 sm:max-w-xs"<?php echo $snc_dis; ?>>
-            <option value="">+ Add/Restore Module</option>
-            <option value="section-pdf">Upload PDF Document</option>
-            <option value="section-periodization">Season Periodization</option>
-            <option value="section-training">Training Details</option>
-            <option value="section-log">Exercise Log</option>
-            <option value="section-wellness">Wellness Score</option>
-            <option value="section-acwr">ACWR Monitoring</option>
-            <option value="section-screening">Injury Risk Screening</option>
-        </select>
+        <div id="snc-other-wrap" class="mt-3 hidden">
+            <label class="form-label">Other assessment details</label>
+            <textarea name="other_assessment_details" class="textarea-base" rows="3" placeholder="Enter other assessment details"<?php echo $snc_dis; ?>></textarea>
+        </div>
     </div>
 
     <div id="sections-container" class="space-y-6">
@@ -458,6 +457,14 @@ $ro_btn = $snc_ro ? ' hidden' : '';
     <div id="section-coach-notes" class="card-base">
         <h2 class="card-title">Coach Notes</h2>
         <textarea name="coach_notes" rows="4" class="textarea-base" placeholder="Observations, technique, tweaks..."<?php echo $snc_dis; ?>></textarea>
+    </div>
+
+    <div id="section-snc-signature" class="card-base border-t-2 border-sky-100">
+        <h2 class="card-title">Specialist Signature</h2>
+        <div class="max-w-md">
+            <label class="form-label">Specialist Name</label>
+            <input type="text" name="basic_therapist_name" id="snc-specialist-signature-name" class="input-base mt-1" placeholder="Enter name" value="<?php echo $spec_nm; ?>"<?php echo $snc_dis; ?>>
+        </div>
     </div>
 
     <input type="hidden" name="report_payload" id="snc-report-payload-field" value="">

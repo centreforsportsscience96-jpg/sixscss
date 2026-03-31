@@ -17,6 +17,8 @@ if ($dob_raw !== '' && $dob_raw !== null) {
 }
 $prefill_dob = htmlspecialchars($dob_val, ENT_QUOTES, 'UTF-8');
 $prefill_spec = htmlspecialchars($spec_name, ENT_QUOTES, 'UTF-8');
+$show_chief_complaints = isset($physio_show_chief_complaints) ? (bool)$physio_show_chief_complaints : true;
+$chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_prefill ?? ''), ENT_QUOTES, 'UTF-8');
 ?>
 <div id="physio-report-root" class="min-h-svh px-2 py-4 sm:px-4 sm:py-6 print:px-4 print:py-4 relative">
     <div class="mx-auto max-w-5xl space-y-6 bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden">
@@ -49,35 +51,39 @@ $prefill_spec = htmlspecialchars($spec_name, ENT_QUOTES, 'UTF-8');
                         <label class="form-label">Assessment Name</label>
                         <input type="text" class="input-base" placeholder="Brief assessment title" />
                     </div>
+                    <?php if ($show_chief_complaints): ?>
                     <div class="lg:col-span-4">
                         <label class="form-label mb-1">Chief complaints</label>
                         <div id="chief-complaints-container" class="space-y-2">
                             <div class="flex items-start gap-2">
-                                <input type="text" class="input-base mt-0 flex-1" placeholder="Enter chief complaint">
+                                <input type="text" class="input-base mt-0 flex-1" placeholder="Enter chief complaint" value="<?php echo $chief_complaint_prefill; ?>">
                                 <button type="button" id="btn-add-complaint" class="btn-secondary px-3 py-2 shrink-0 text-sky-600">
                                     <i class="fas fa-plus"></i>
                                 </button>
                             </div>
                         </div>
                     </div>
+                    <?php endif; ?>
                 </div>
             </div>
 
-            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row items-center gap-4 no-print">
-                <div class="text-xs font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
-                    <i class="fas fa-layer-group"></i> Restore Sections:
+            <div class="bg-white border border-slate-200 rounded-xl p-4 no-print">
+                <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3">Section visibility</p>
+                <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 text-sm text-slate-700">
+                    <label class="inline-flex items-center gap-2"><input type="checkbox" class="physio-section-toggle" data-target="section-subjective"> Subjective Assessment</label>
+                    <label class="inline-flex items-center gap-2"><input type="checkbox" class="physio-section-toggle" data-target="section-pain"> Pain Assessment</label>
+                    <label class="inline-flex items-center gap-2"><input type="checkbox" class="physio-section-toggle" data-target="section-medical"> Medical History</label>
+                    <label class="inline-flex items-center gap-2"><input type="checkbox" class="physio-section-toggle" data-target="section-observation"> Observation</label>
+                    <label class="inline-flex items-center gap-2"><input type="checkbox" class="physio-section-toggle" data-target="section-palpation"> Palpation</label>
+                    <label class="inline-flex items-center gap-2"><input type="checkbox" class="physio-section-toggle" data-target="section-examination"> On Examination</label>
+                    <label class="inline-flex items-center gap-2"><input type="checkbox" class="physio-section-toggle" data-target="section-diagnosis"> Diagnosis & Investigation</label>
+                    <label class="inline-flex items-center gap-2"><input type="checkbox" class="physio-section-toggle" data-target="section-management"> Physiotherapy Management</label>
+                    <label class="inline-flex items-center gap-2"><input type="checkbox" id="physio-other-toggle"> Other</label>
                 </div>
-                <select id="section-manager-select" class="select-base mt-0 flex-1 sm:max-w-xs">
-                    <option value="">+ Add / Restore Assessment Section</option>
-                    <option value="section-subjective">1. Subjective Assessment</option>
-                    <option value="section-pain">2. Pain Assessment</option>
-                    <option value="section-medical">3. Medical History</option>
-                    <option value="section-observation">4. Objective Assessment - Observation</option>
-                    <option value="section-palpation">5. Objective Assessment - Palpation</option>
-                    <option value="section-examination">6. On Examination</option>
-                    <option value="section-diagnosis">7. Diagnosis & Investigation</option>
-                    <option value="section-management">8. Physiotherapy Management</option>
-                </select>
+                <div id="physio-other-wrap" class="mt-3 hidden">
+                    <label class="form-label">Other assessment details</label>
+                    <textarea id="physio-other-details" class="textarea-base" rows="3" placeholder="Enter other assessment details"></textarea>
+                </div>
             </div>
 
             <div id="section-subjective" class="mb-8 border-b border-slate-100 pb-8 transition-all duration-300">

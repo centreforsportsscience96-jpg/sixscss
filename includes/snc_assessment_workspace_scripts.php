@@ -7,13 +7,46 @@ declare(strict_types=1);
     const root = document.getElementById('snc-assessment-root');
     if (!root) return;
 
-    const restoreSelect = document.getElementById('section-restore-select');
+    function syncSncSectionToggles() {
+        document.querySelectorAll('.snc-section-toggle').forEach(function (cb) {
+            const targetId = cb.getAttribute('data-target');
+            const section = targetId ? document.getElementById(targetId) : null;
+            if (!section) return;
+            cb.checked = !section.classList.contains('hidden');
+        });
+    }
+    document.querySelectorAll('.snc-section-toggle').forEach(function (cb) {
+        cb.addEventListener('change', function () {
+            const targetId = cb.getAttribute('data-target');
+            const section = targetId ? document.getElementById(targetId) : null;
+            if (!section) return;
+            section.classList.toggle('hidden', !cb.checked);
+            if (cb.checked) section.classList.add('animate-fade-in');
+        });
+    });
+    function applyDefaultSncVisibility() {
+        document.querySelectorAll('.snc-section-toggle').forEach(function (cb) {
+            const targetId = cb.getAttribute('data-target');
+            const section = targetId ? document.getElementById(targetId) : null;
+            if (!section) return;
+            cb.checked = false;
+            section.classList.add('hidden');
+        });
+    }
+    const sncOtherToggle = document.getElementById('snc-other-toggle');
+    const sncOtherWrap = document.getElementById('snc-other-wrap');
+    function syncSncOther() {
+        if (!sncOtherWrap || !sncOtherToggle) return;
+        sncOtherWrap.classList.toggle('hidden', !sncOtherToggle.checked);
+    }
+    if (sncOtherToggle) sncOtherToggle.addEventListener('change', syncSncOther);
     document.addEventListener('click', function (e) {
         const btn = e.target.closest('.remove-trigger');
         if (btn && !btn.hasAttribute('disabled')) {
             const targetId = btn.getAttribute('data-target');
             const section = document.getElementById(targetId);
             if (section) section.classList.add('hidden');
+            syncSncSectionToggles();
         }
         const exDel = e.target.closest('.snc-ex-del');
         if (exDel && !exDel.hasAttribute('disabled')) {
@@ -22,20 +55,6 @@ declare(strict_types=1);
             if (tr && tb && tb.rows.length > 1) tr.remove();
         }
     });
-
-    if (restoreSelect) {
-        restoreSelect.addEventListener('change', function (ev) {
-            const targetId = ev.target.value;
-            if (!targetId) return;
-            const section = document.getElementById(targetId);
-            if (section) {
-                section.classList.remove('hidden');
-                section.classList.add('animate-fade-in');
-                section.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
-            ev.target.value = '';
-        });
-    }
 
     const reportDateInput = document.getElementById('snc-report-date');
     if (reportDateInput && !String(reportDateInput.value || '').trim()) {
@@ -215,6 +234,7 @@ declare(strict_types=1);
                 if (sec) sec.classList.add('hidden');
             });
         }
+        syncSncSectionToggles();
 
         const matchList = document.getElementById('match-list');
         const emptyMsg = document.getElementById('empty-match-msg');
@@ -277,5 +297,8 @@ declare(strict_types=1);
         updateCalculations();
         updateSessionLoadSummary();
     };
+    applyDefaultSncVisibility();
+    syncSncSectionToggles();
+    syncSncOther();
 })();
 </script>
