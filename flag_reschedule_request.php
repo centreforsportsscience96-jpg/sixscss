@@ -101,30 +101,51 @@ if ($t !== '') {
 }
 
 reschedule_queue_ensure_table($conn);
+$conn->begin_transaction();
+try {
+    if ($reason === 'late_arrival') {
+        // Late appointments move to reschedule and free the original slot.
+        $upd_reg = $conn->prepare("UPDATE registrations SET appointment_status = 'Late', appointment_date = NULL, appointment_time = NULL, allotted_staff_id = NULL WHERE id = ? AND allotted_staff_id = ?");
+        if ($upd_reg) {
+            $upd_reg->bind_param('ii', $registration_id, $staff_id);
+            $upd_reg->execute();
+            $upd_reg->close();
+        }
+    } elseif ($reason === 'session_stopped') {
+        $upd_reg = $conn->prepare("UPDATE registrations SET appointment_status = 'Stopped', appointment_date = NULL, appointment_time = NULL, allotted_staff_id = NULL WHERE id = ? AND allotted_staff_id = ?");
+        if ($upd_reg) {
+            $upd_reg->bind_param('ii', $registration_id, $staff_id);
+            $upd_reg->execute();
+            $upd_reg->close();
+        }
+    }
 
-$upd = $conn->prepare("UPDATE reschedule_queue SET status = 'resolved', resolved_at = NOW() WHERE registration_id = ? AND status = 'pending'");
-if ($upd) {
-    $upd->bind_param('i', $registration_id);
-    $upd->execute();
-    $upd->close();
-}
+    $upd = $conn->prepare("UPDATE reschedule_queue SET status = 'resolved', resolved_at = NOW() WHERE registration_id = ? AND status = 'pending'");
+    if ($upd) {
+        $upd->bind_param('i', $registration_id);
+        $upd->execute();
+        $upd->close();
+    }
 
-$ins = $conn->prepare("
-    INSERT INTO reschedule_queue (registration_id, original_appointment_date, original_appointment_time, reason, status, flagged_by_staff_id)
-    VALUES (?, ?, ?, ?, 'pending', ?)
-");
-if (!$ins) {
+    $ins = $conn->prepare("
+        INSERT INTO reschedule_queue (registration_id, original_appointment_date, original_appointment_time, reason, status, flagged_by_staff_id)
+        VALUES (?, ?, ?, ?, 'pending', ?)
+    ");
+    if (!$ins) {
+        throw new Exception('Could not save request.');
+    }
+
+    $ins->bind_param('isssi', $registration_id, $orig_date, $orig_time, $reason, $staff_id);
+    $ok = $ins->execute();
+    $ins->close();
+    if (!$ok) {
+        throw new Exception('Could not save request.');
+    }
+    $conn->commit();
     $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'Could not save request.']);
-    exit;
-}
-
-$ins->bind_param('isssi', $registration_id, $orig_date, $orig_time, $reason, $staff_id);
-$ok = $ins->execute();
-$ins->close();
-$conn->close();
-
-if (!$ok) {
+} catch (Throwable $e) {
+    $conn->rollback();
+    $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Could not save request.']);
     exit;
 }
