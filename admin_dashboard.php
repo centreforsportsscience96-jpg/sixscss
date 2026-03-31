@@ -1353,6 +1353,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         fd.append('staff_id', String(expressStaffId));
         fd.append('appointment_date', today);
         fd.append('appointment_time', time);
+        fd.append('express_booking', '1');
         fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
             .then(function(r) { return r.json(); })
             .then(function(data) {
