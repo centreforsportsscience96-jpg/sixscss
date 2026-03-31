@@ -18,6 +18,9 @@ $registration_id = (int) ($_POST['registration_id'] ?? 0);
 $staff_id = (int) ($_POST['staff_id'] ?? 0);
 $appointment_date = trim($_POST['appointment_date'] ?? '');
 $appointment_time = trim($_POST['appointment_time'] ?? '');
+$is_express_booking = (string)($_POST['express_booking'] ?? '') === '1';
+$session_role = strtolower(trim((string)($_SESSION['role'] ?? '')));
+$can_express_bypass_package = $is_express_booking && in_array($session_role, ['frontdesk', 'admin', 'super admin', 'director'], true);
 if ($registration_id <= 0 || $staff_id <= 0 || $appointment_date === '' || $appointment_time === '') {
     echo json_encode(['ok' => false, 'message' => 'Missing registration_id, staff_id, appointment_date, or appointment_time']);
     exit;
@@ -130,7 +133,7 @@ if (strpos($dept_lower, 'physio') !== false) {
 
 // Session Credit (Wallet): require active package with available credits for this department
 $tbl_pp = $conn->query("SHOW TABLES LIKE 'patient_packages'");
-if ($tbl_pp && $tbl_pp->num_rows > 0 && $credit_type !== null) {
+if (!$can_express_bypass_package && $tbl_pp && $tbl_pp->num_rows > 0 && $credit_type !== null) {
     $pkg = $conn->prepare("
         SELECT id, package_name, physio_total, physio_used, snc_total, snc_used, psych_total, psych_used
         FROM patient_packages
@@ -177,7 +180,7 @@ try {
     }
 
     // Deduct session credit and optionally mark package Completed
-    if ($tbl_pp && $tbl_pp->num_rows > 0 && $credit_type !== null) {
+    if (!$can_express_bypass_package && $tbl_pp && $tbl_pp->num_rows > 0 && $credit_type !== null) {
         $pkg2 = $conn->prepare("
             SELECT id, physio_total, physio_used, snc_total, snc_used, psych_total, psych_used
             FROM patient_packages
