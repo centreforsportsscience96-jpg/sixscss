@@ -73,8 +73,62 @@ try {
             }
         }
     }
+
+    // Public project registration workflow schema
+    $projCols = [
+        'slug' => "VARCHAR(160) NULL UNIQUE",
+        'status' => "VARCHAR(16) NOT NULL DEFAULT 'Draft'",
+        'created_by' => "INT NULL",
+    ];
+    foreach ($projCols as $c => $def) {
+        $check = $conn->query("SHOW COLUMNS FROM `Projects` LIKE '$c'");
+        if ($check && $check->num_rows == 0) {
+            $conn->query("ALTER TABLE `Projects` ADD COLUMN `$c` $def");
+        }
+    }
+    $conn->query("CREATE TABLE IF NOT EXISTS project_form_fields (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        project_id INT NOT NULL,
+        field_label VARCHAR(255) NOT NULL,
+        field_type VARCHAR(40) NOT NULL DEFAULT 'text',
+        is_mandatory TINYINT(1) NOT NULL DEFAULT 0,
+        is_demographic TINYINT(1) NOT NULL DEFAULT 1,
+        sort_order INT NOT NULL DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_project (project_id),
+        CONSTRAINT fk_pff_project FOREIGN KEY (project_id) REFERENCES Projects(ProjectID) ON DELETE CASCADE
+    )");
+
+    $regCols = [
+        'project_id' => "INT NULL",
+        'unique_testee_id' => "VARCHAR(60) NULL",
+        'project_demographics_json' => "JSON NULL",
+    ];
+    foreach ($regCols as $c => $def) {
+        $check = $conn->query("SHOW COLUMNS FROM `registrations` LIKE '$c'");
+        if ($check && $check->num_rows == 0) {
+            $conn->query("ALTER TABLE `registrations` ADD COLUMN `$c` $def");
+        }
+    }
+    $idx = $conn->query("SHOW INDEX FROM `registrations` WHERE Key_name = 'idx_project_id'");
+    if ($idx && $idx->num_rows == 0) {
+        $conn->query("ALTER TABLE `registrations` ADD INDEX idx_project_id (`project_id`)");
+    }
+    $uidx = $conn->query("SHOW INDEX FROM `registrations` WHERE Key_name = 'uk_unique_testee_id'");
+    if ($uidx && $uidx->num_rows == 0) {
+        $conn->query("ALTER TABLE `registrations` ADD UNIQUE INDEX uk_unique_testee_id (`unique_testee_id`)");
+    }
 } catch (Exception $e) {
     // If migration fails, we'll log it but try to proceed as the columns might already exist
+}
+
+if (!function_exists('slugify_project_name')) {
+    function slugify_project_name($name) {
+        $s = strtolower(trim((string)$name));
+        $s = preg_replace('/[^a-z0-9]+/', '-', $s);
+        $s = trim($s, '-');
+        return $s !== '' ? $s : ('project-' . date('YmdHis'));
+    }
 }
 
 // UUID Helper
@@ -513,8 +567,23 @@ if ($action === 'create_manual_project') {
         exit;
     }
 
-    $stmt = $conn->prepare("INSERT INTO Projects (ProjectName) VALUES (?)");
-    $stmt->bind_param("s", $name);
+    $slugBase = slugify_project_name($name);
+    $slug = $slugBase;
+    $seq = 2;
+    while (true) {
+        $chk = $conn->prepare("SELECT ProjectID FROM Projects WHERE slug = ? LIMIT 1");
+        $chk->bind_param("s", $slug);
+        $chk->execute();
+        $exists = $chk->get_result()->fetch_assoc();
+        $chk->close();
+        if (!$exists) break;
+        $slug = $slugBase . '-' . $seq;
+        $seq++;
+    }
+    $status = 'Draft';
+    $createdBy = (int)($_SESSION['user_id'] ?? 0);
+    $stmt = $conn->prepare("INSERT INTO Projects (ProjectName, slug, status, created_by) VALUES (?, ?, ?, ?)");
+    $stmt->bind_param("sssi", $name, $slug, $status, $createdBy);
     $stmt->execute();
     $projectId = $conn->insert_id;
     $stmt->close();
@@ -527,7 +596,7 @@ if ($action === 'create_manual_project') {
         $pstmt->close();
     }
 
-    echo json_encode(['ok' => true, 'message' => 'Project created', 'projectId' => $projectId]);
+    echo json_encode(['ok' => true, 'message' => 'Project created', 'projectId' => $projectId, 'slug' => $slug]);
     exit;
 }
 
@@ -584,7 +653,7 @@ if ($action === 'delete_parameters') {
 }
 
 if ($action === 'get_projects') {
-    $res = $conn->query("SELECT MIN(ProjectID) as ProjectID, ProjectName FROM Projects GROUP BY ProjectName ORDER BY MAX(DateCreated) DESC");
+    $res = $conn->query("SELECT MIN(ProjectID) as ProjectID, ProjectName, COALESCE(MAX(slug), '') AS slug, COALESCE(MAX(status), 'Draft') AS status FROM Projects GROUP BY ProjectName ORDER BY MAX(DateCreated) DESC");
     $list = [];
     while ($row = $res->fetch_assoc())
         $list[] = $row;
@@ -894,6 +963,107 @@ if ($action === 'delete_project') {
         echo json_encode(['ok' => false, 'message' => 'Failed to delete project.']);
     }
     $stmt->close();
+    exit;
+}
+
+if ($action === 'get_project_form_fields') {
+    $projectId = (int)($_GET['projectId'] ?? 0);
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Valid project required']);
+        exit;
+    }
+    $stmt = $conn->prepare("SELECT id, field_label, field_type, is_mandatory, is_demographic, sort_order FROM project_form_fields WHERE project_id = ? ORDER BY sort_order ASC, id ASC");
+    $stmt->bind_param("i", $projectId);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $rows = [];
+    while ($r = $res->fetch_assoc()) $rows[] = $r;
+    $stmt->close();
+    echo json_encode(['ok' => true, 'fields' => $rows]);
+    exit;
+}
+
+if ($action === 'save_project_form_fields') {
+    $projectId = (int)($_POST['projectId'] ?? 0);
+    $fieldsJson = (string)($_POST['fields_json'] ?? '[]');
+    $fields = json_decode($fieldsJson, true);
+    if ($projectId <= 0 || !is_array($fields)) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid payload']);
+        exit;
+    }
+    $conn->query("DELETE FROM project_form_fields WHERE project_id = " . (int)$projectId);
+    $ins = $conn->prepare("INSERT INTO project_form_fields (project_id, field_label, field_type, is_mandatory, is_demographic, sort_order) VALUES (?, ?, ?, ?, ?, ?)");
+    $sort = 1;
+    foreach ($fields as $f) {
+        $label = trim((string)($f['field_label'] ?? ''));
+        $type = trim((string)($f['field_type'] ?? 'text'));
+        $mandatory = !empty($f['is_mandatory']) ? 1 : 0;
+        $isDemo = !empty($f['is_demographic']) ? 1 : 0;
+        if ($label === '') continue;
+        if (!in_array($type, ['text', 'email', 'date', 'number', 'tel'], true)) $type = 'text';
+        $ins->bind_param("issiii", $projectId, $label, $type, $mandatory, $isDemo, $sort);
+        $ins->execute();
+        $sort++;
+    }
+    $ins->close();
+    echo json_encode(['ok' => true, 'message' => 'Form fields saved.']);
+    exit;
+}
+
+if ($action === 'publish_project_form') {
+    $projectId = (int)($_POST['projectId'] ?? 0);
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Valid project required']);
+        exit;
+    }
+    $stmt = $conn->prepare("SELECT ProjectName, COALESCE(slug, '') AS slug FROM Projects WHERE ProjectID = ? LIMIT 1");
+    $stmt->bind_param("i", $projectId);
+    $stmt->execute();
+    $p = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    if (!$p) {
+        echo json_encode(['ok' => false, 'message' => 'Project not found']);
+        exit;
+    }
+    $slug = trim((string)$p['slug']);
+    if ($slug === '') {
+        $base = slugify_project_name((string)$p['ProjectName']);
+        $slug = $base;
+        $n = 2;
+        while (true) {
+            $c = $conn->prepare("SELECT ProjectID FROM Projects WHERE slug = ? AND ProjectID != ? LIMIT 1");
+            $c->bind_param("si", $slug, $projectId);
+            $c->execute();
+            $exists = $c->get_result()->fetch_assoc();
+            $c->close();
+            if (!$exists) break;
+            $slug = $base . '-' . $n;
+            $n++;
+        }
+    }
+    $status = 'Published';
+    $up = $conn->prepare("UPDATE Projects SET slug = ?, status = ? WHERE ProjectID = ?");
+    $up->bind_param("ssi", $slug, $status, $projectId);
+    $up->execute();
+    $up->close();
+    $link = 'https://ilitmysport.com/register.php?project=' . rawurlencode($slug);
+    echo json_encode(['ok' => true, 'message' => 'Project published.', 'slug' => $slug, 'link' => $link]);
+    exit;
+}
+
+if ($action === 'get_manage_projects_registry') {
+    $rows = [];
+    $sql = "
+        SELECT p.ProjectID, p.ProjectName, COALESCE(p.slug, '') AS slug, COALESCE(p.status, 'Draft') AS status,
+               COUNT(r.id) AS testee_count
+        FROM Projects p
+        LEFT JOIN registrations r ON r.project_id = p.ProjectID
+        GROUP BY p.ProjectID, p.ProjectName, p.slug, p.status
+        ORDER BY p.DateCreated DESC
+    ";
+    $res = $conn->query($sql);
+    if ($res) while ($r = $res->fetch_assoc()) $rows[] = $r;
+    echo json_encode(['ok' => true, 'projects' => $rows]);
     exit;
 }
 
