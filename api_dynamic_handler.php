@@ -998,32 +998,47 @@ if ($action === 'delete_projects_bulk') {
         return $q && $q->num_rows > 0;
     };
 
-    $conn->begin_transaction();
-    try {
-        $statements = [];
-        if ($tableExists($conn, 'project_testee_results')) $statements[] = ['sql' => "DELETE FROM project_testee_results WHERE project_id = ?"];
-        if ($tableExists($conn, 'registrations')) $statements[] = ['sql' => "DELETE FROM registrations WHERE project_id = ?"];
-        if ($tableExists($conn, 'project_form_fields')) $statements[] = ['sql' => "DELETE FROM project_form_fields WHERE project_id = ?"];
-        if ($tableExists($conn, 'Test_Results')) $statements[] = ['sql' => "DELETE FROM Test_Results WHERE ProjectID = ?"];
-        if ($tableExists($conn, 'Project_Files')) $statements[] = ['sql' => "DELETE FROM Project_Files WHERE ProjectID = ?"];
-        if ($tableExists($conn, 'Project_Parameters')) $statements[] = ['sql' => "DELETE FROM Project_Parameters WHERE ProjectID = ?"];
-        if ($tableExists($conn, 'Projects')) $statements[] = ['sql' => "DELETE FROM Projects WHERE ProjectID = ?"];
+    $cleanupStatements = [];
+    if ($tableExists($conn, 'project_testee_results')) $cleanupStatements[] = ['label' => 'project_testee_results', 'sql' => "DELETE FROM project_testee_results WHERE project_id = ?"];
+    if ($tableExists($conn, 'registrations')) $cleanupStatements[] = ['label' => 'registrations', 'sql' => "DELETE FROM registrations WHERE project_id = ?"];
+    if ($tableExists($conn, 'project_form_fields')) $cleanupStatements[] = ['label' => 'project_form_fields', 'sql' => "DELETE FROM project_form_fields WHERE project_id = ?"];
+    if ($tableExists($conn, 'Test_Results')) $cleanupStatements[] = ['label' => 'Test_Results', 'sql' => "DELETE FROM Test_Results WHERE ProjectID = ?"];
+    if ($tableExists($conn, 'Project_Files')) $cleanupStatements[] = ['label' => 'Project_Files', 'sql' => "DELETE FROM Project_Files WHERE ProjectID = ?"];
+    if ($tableExists($conn, 'Project_Parameters')) $cleanupStatements[] = ['label' => 'Project_Parameters', 'sql' => "DELETE FROM Project_Parameters WHERE ProjectID = ?"];
 
-        foreach ($ids as $pid) {
-            foreach ($statements as $spec) {
+    $warnings = [];
+    $deletedProjects = 0;
+    foreach ($ids as $pid) {
+        foreach ($cleanupStatements as $spec) {
+            try {
                 $st = $conn->prepare($spec['sql']);
                 $st->bind_param("i", $pid);
                 $st->execute();
                 $st->close();
+            } catch (Throwable $e) {
+                $warnings[] = $spec['label'] . ': ' . trim((string)$e->getMessage());
             }
         }
+        try {
+            $delProj = $conn->prepare("DELETE FROM Projects WHERE ProjectID = ?");
+            $delProj->bind_param("i", $pid);
+            $delProj->execute();
+            $deletedProjects += (int)$delProj->affected_rows;
+            $delProj->close();
+        } catch (Throwable $e) {
+            $warnings[] = 'Projects: ' . trim((string)$e->getMessage());
+        }
+    }
 
-        $conn->commit();
-        echo json_encode(['ok' => true, 'message' => 'Selected projects deleted successfully.']);
-    } catch (Throwable $e) {
-        $conn->rollback();
-        $err = trim((string)$e->getMessage());
-        echo json_encode(['ok' => false, 'message' => 'Bulk delete failed: ' . ($err !== '' ? $err : 'Unknown error')]);
+    if ($deletedProjects > 0) {
+        $msg = 'Selected projects deleted successfully.';
+        if (!empty($warnings)) {
+            $msg .= ' Warnings: ' . implode(' | ', array_slice($warnings, 0, 3));
+        }
+        echo json_encode(['ok' => true, 'message' => $msg, 'deleted_count' => $deletedProjects]);
+    } else {
+        $detail = !empty($warnings) ? implode(' | ', array_slice($warnings, 0, 5)) : 'No matching projects deleted.';
+        echo json_encode(['ok' => false, 'message' => 'Bulk delete failed: ' . $detail]);
     }
     exit;
 }

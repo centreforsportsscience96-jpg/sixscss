@@ -1810,7 +1810,14 @@ HTML;
             fd.append('action', 'delete_projects_bulk');
             ids.forEach(id => fd.append('projectIds[]', String(id)));
             fetch('api_dynamic_handler.php', { method: 'POST', body: fd })
-                .then(r => r.json())
+                .then(async (r) => {
+                    const text = await r.text();
+                    try {
+                        return JSON.parse(text);
+                    } catch (e) {
+                        throw new Error(text || 'Invalid server response');
+                    }
+                })
                 .then(data => {
                     if (!data.ok) {
                         alert(data.message || 'Delete failed.');
@@ -1819,7 +1826,7 @@ HTML;
                     alert(data.message || 'Selected projects deleted.');
                     loadManageProjects();
                 })
-                .catch(() => alert('Delete request failed.'));
+                .catch((err) => alert('Delete request failed: ' + (err && err.message ? err.message : 'Unknown error')));
         }
 
         function loadTesteeSubmissions() {
