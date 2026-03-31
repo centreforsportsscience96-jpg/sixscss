@@ -360,11 +360,72 @@ $spq = $conn->query($sp_sql);
 if ($spq) {
     while ($sr = $spq->fetch_assoc()) {
         $specialist_breakdown[] = [
-            'name' => (string) ($sr['specialist_name'] ?? 'Unassigned'),
-            'total' => (float) ($sr['total'] ?? 0),
+            'name'  => (string) ($sr['specialist_name'] ?? 'Unassigned'),
+            'total' => (float)  ($sr['total'] ?? 0),
         ];
     }
 }
+
+// -------- Notifications --------
+$notifs = [];
+
+// 1. Pending leave requests
+$nq1 = $conn->query("SELECT COUNT(*) AS c FROM consultant_leave_applications WHERE LOWER(TRIM(status)) = 'pending'");
+if ($nq1 && ($nrow = $nq1->fetch_assoc())) {
+    $c1 = (int)($nrow['c'] ?? 0);
+    if ($c1 > 0) {
+        $notifs[] = [
+            'icon'  => '📋',
+            'label' => $c1 . ' pending leave request' . ($c1 > 1 ? 's' : ''),
+            'href'  => 'centre_head_leave_requests.php',
+            'type'  => 'warning',
+        ];
+    }
+}
+
+// 2. Pending promotions
+$nq2 = $conn->query("SELECT COUNT(*) AS c FROM promotions WHERE LOWER(TRIM(status)) = 'pending management approval'");
+if ($nq2 && ($nrow = $nq2->fetch_assoc())) {
+    $c2 = (int)($nrow['c'] ?? 0);
+    if ($c2 > 0) {
+        $notifs[] = [
+            'icon'  => '📣',
+            'label' => $c2 . ' promotion' . ($c2 > 1 ? 's' : '') . ' awaiting approval',
+            'href'  => 'centre_head_promotions.php',
+            'type'  => 'info',
+        ];
+    }
+}
+
+// 3. Upcoming meetings (next 7 days)
+$nq3 = $conn->query("SELECT COUNT(*) AS c FROM cross_department_meetings WHERE meeting_at >= NOW() AND meeting_at <= DATE_ADD(NOW(), INTERVAL 7 DAY)");
+if ($nq3 && ($nrow = $nq3->fetch_assoc())) {
+    $c3 = (int)($nrow['c'] ?? 0);
+    if ($c3 > 0) {
+        $notifs[] = [
+            'icon'  => '📅',
+            'label' => $c3 . ' meeting' . ($c3 > 1 ? 's' : '') . ' in the next 7 days',
+            'href'  => '#meet',
+            'type'  => 'success',
+        ];
+    }
+}
+
+// 4. Draft promotions reminder
+$nq4 = $conn->query("SELECT COUNT(*) AS c FROM promotions WHERE LOWER(TRIM(status)) = 'draft'");
+if ($nq4 && ($nrow = $nq4->fetch_assoc())) {
+    $c4 = (int)($nrow['c'] ?? 0);
+    if ($c4 > 0) {
+        $notifs[] = [
+            'icon'  => '✏️',
+            'label' => $c4 . ' draft campaign' . ($c4 > 1 ? 's' : '') . ' not yet submitted',
+            'href'  => 'centre_head_promotions.php',
+            'type'  => 'neutral',
+        ];
+    }
+}
+
+$notif_count = count($notifs);
 
 $conn->close();
 
@@ -378,54 +439,211 @@ $page_title = 'Centre Head';
     <title><?php echo htmlspecialchars($page_title); ?> — Sports Science Engine</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <style>
-        body { font-family: 'Inter', system-ui, sans-serif; }
+        * { box-sizing: border-box; }
+        body { font-family: 'Inter', system-ui, sans-serif; background: #f1f5f9; }
+        .kpi-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 20px 22px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+            transition: box-shadow 0.2s, transform 0.2s;
+        }
+        .kpi-card:hover {
+            box-shadow: 0 4px 16px rgba(37,99,235,0.10);
+            transform: translateY(-2px);
+        }
+        .section-title {
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.18em;
+            text-transform: uppercase;
+            color: #64748b;
+            margin-bottom: 14px;
+        }
+        .card-label {
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            color: #94a3b8;
+            margin-bottom: 6px;
+        }
+        .kpi-number {
+            font-size: 2.25rem;
+            font-weight: 900;
+            line-height: 1;
+            color: #1e293b;
+        }
+        .kpi-caption {
+            font-size: 11px;
+            color: #94a3b8;
+            margin-top: 5px;
+        }
+        .revenue-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 20px 22px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+        }
+        .section-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 22px 24px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+        }
+        .dash-select {
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 6px 10px;
+            font-size: 12px;
+            color: #334155;
+            outline: none;
+        }
+        .dash-select:focus { border-color: #3b82f6; }
+        .dash-input {
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 7px 12px;
+            font-size: 13px;
+            color: #334155;
+            outline: none;
+        }
+        .dash-input:focus { border-color: #3b82f6; }
+        .dash-table thead th {
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.12em;
+            color: #94a3b8;
+            padding: 10px 16px;
+            background: #f8fafc;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .dash-table tbody td {
+            padding: 10px 16px;
+            font-size: 13px;
+            color: #334155;
+            border-bottom: 1px solid #f1f5f9;
+        }
+        .dash-table tbody tr:hover { background: #f8fafc; }
+        .dash-table tbody tr:last-child td { border-bottom: none; }
+        .status-present { color: #16a34a; font-weight: 600; }
+        .status-absent  { color: #d97706; font-weight: 600; }
+        .status-leave   { color: #dc2626; font-weight: 600; }
     </style>
 </head>
-<body class="bg-[#0b1120] text-slate-100 antialiased flex h-screen min-h-0 overflow-hidden">
+<body class="antialiased flex h-screen min-h-0 overflow-hidden">
     <?php
     $nav_active = 'dashboard';
     include __DIR__ . '/includes/centre_head_context_sidebar.php';
     ?>
-    <main class="flex-1 flex flex-col min-w-0 min-h-0 overflow-y-auto relative">
-    <div class="fixed inset-0 bg-[radial-gradient(ellipse_at_top,_#1e293b_0%,_#0b1120_55%)] pointer-events-none"></div>
-    <div class="relative z-10 max-w-7xl mx-auto px-4 py-6 md:py-10 w-full">
-        <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-10 border-b border-slate-700/80 pb-6">
+    <main class="flex-1 flex flex-col min-w-0 min-h-0 overflow-y-auto" style="background:#f1f5f9;">
+    <div class="max-w-7xl mx-auto px-4 md:px-8 py-6 md:py-8 w-full">
+
+        <!-- Page header -->
+        <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8 pb-6 border-b border-slate-200">
             <div class="flex items-start gap-3 min-w-0">
-                <button type="button" id="mobile-menu-btn" class="md:hidden shrink-0 mt-0.5 p-2 rounded-xl text-slate-400 hover:bg-slate-800 hover:text-white border border-slate-700 focus:outline-none focus:ring-2 focus:ring-cyan-500/40" aria-label="Open menu">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                <button type="button" id="mobile-menu-btn" class="md:hidden shrink-0 mt-0.5 p-2 rounded-xl text-slate-500 hover:bg-slate-100 border border-slate-200" aria-label="Open menu">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
                     </svg>
                 </button>
                 <div class="min-w-0">
-                <p class="text-xs font-bold uppercase tracking-[0.25em] text-cyan-400/90 mb-1">Operations</p>
-                <h1 class="text-2xl md:text-3xl font-black text-white tracking-tight">Centre Head Dashboard</h1>
-                <p class="text-slate-400 text-sm mt-1">Cross-department monitoring, approvals, and campaigns (last 30 days for activity metrics).</p>
+                    <p class="text-xs font-bold uppercase tracking-widest text-blue-500 mb-1">Operations</p>
+                    <h1 class="text-2xl md:text-3xl font-black text-slate-800 tracking-tight leading-tight">Centre Head Dashboard</h1>
+                    <p class="text-slate-500 text-sm mt-1">Cross-department monitoring, approvals, and campaigns <span class="text-slate-400">(last 30 days for activity metrics)</span></p>
                 </div>
             </div>
-            <div class="flex flex-wrap gap-2">
-                <a href="specialist_dashboard.php" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-semibold border border-slate-600">Specialist workspace</a>
-                <a href="my_profile.php" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-semibold border border-slate-600">My profile</a>
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- Notification Bell -->
+                <div class="relative" id="notifWrapper">
+                    <button id="notifBtn" type="button"
+                        class="relative w-10 h-10 flex items-center justify-center rounded-xl border border-slate-200 bg-white hover:bg-slate-50 shadow-sm transition-colors"
+                        aria-label="Notifications">
+                        <svg class="w-5 h-5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+                        </svg>
+                        <?php if ($notif_count > 0): ?>
+                        <span class="absolute -top-1 -right-1 w-5 h-5 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-black shadow">
+                            <?php echo min($notif_count, 9); ?>
+                        </span>
+                        <?php endif; ?>
+                    </button>
+
+                    <!-- Dropdown panel -->
+                    <div id="notifPanel"
+                        class="absolute right-0 mt-2 w-80 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 hidden"
+                        style="top:100%;">
+                        <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+                            <p class="text-sm font-bold text-slate-800">Notifications</p>
+                            <?php if ($notif_count > 0): ?>
+                            <span class="text-xs font-bold bg-red-100 text-red-600 px-2 py-0.5 rounded-full"><?php echo $notif_count; ?> new</span>
+                            <?php else: ?>
+                            <span class="text-xs text-slate-400">All clear</span>
+                            <?php endif; ?>
+                        </div>
+                        <?php if (empty($notifs)): ?>
+                        <div class="px-4 py-6 text-center">
+                            <span class="text-2xl block mb-2">✅</span>
+                            <p class="text-sm text-slate-400 font-medium">No pending notifications</p>
+                        </div>
+                        <?php else: ?>
+                        <ul class="divide-y divide-slate-50 max-h-72 overflow-y-auto">
+                            <?php foreach ($notifs as $n): ?>
+                            <?php
+                                $iconBg = 'bg-slate-100';
+                                if ($n['type'] === 'warning') $iconBg = 'bg-amber-100';
+                                elseif ($n['type'] === 'info')    $iconBg = 'bg-blue-100';
+                                elseif ($n['type'] === 'success') $iconBg = 'bg-green-100';
+                            ?>
+                            <li>
+                                <a href="<?php echo htmlspecialchars($n['href']); ?>"
+                                   class="flex items-center gap-3 px-4 py-3 hover:bg-slate-50 transition-colors">
+                                    <span class="w-9 h-9 flex-shrink-0 flex items-center justify-center rounded-xl <?php echo $iconBg; ?> text-lg"><?php echo $n['icon']; ?></span>
+                                    <span class="text-sm text-slate-700 font-medium leading-snug"><?php echo htmlspecialchars($n['label']); ?></span>
+                                </a>
+                            </li>
+                            <?php endforeach; ?>
+                        </ul>
+                        <div class="px-4 py-3 border-t border-slate-100 text-center">
+                            <p class="text-xs text-slate-400">Click an item to view details</p>
+                        </div>
+                        <?php endif; ?>
+                    </div>
+                </div>
+
+                <a href="specialist_dashboard.php" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 shadow-sm transition-colors">Specialist workspace</a>
+                <a href="my_profile.php" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition-colors">My profile</a>
             </div>
         </header>
 
-        <section class="mb-10">
-            <h2 class="text-sm font-bold uppercase tracking-widest text-slate-500 mb-4">Departmental productivity</h2>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+        <!-- Departmental Productivity -->
+        <section class="mb-8">
+            <h2 class="section-title">Departmental Productivity</h2>
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
                 <?php foreach ($dept_labels as $label => $_needles): ?>
-                <div class="rounded-2xl border border-slate-700/80 bg-slate-900/60 p-4 backdrop-blur-sm">
-                    <p class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1"><?php echo htmlspecialchars($label); ?></p>
-                    <p class="text-3xl font-black text-white"><?php echo (int) ($dept_sessions[$label] ?? 0); ?></p>
-                    <p class="text-xs text-slate-500 mt-1"><?php echo htmlspecialchars($dept_kpi_caption); ?></p>
+                <div class="kpi-card">
+                    <p class="card-label"><?php echo htmlspecialchars($label); ?></p>
+                    <p class="kpi-number"><?php echo (int) ($dept_sessions[$label] ?? 0); ?></p>
+                    <p class="kpi-caption"><?php echo htmlspecialchars($dept_kpi_caption); ?></p>
                 </div>
                 <?php endforeach; ?>
             </div>
-            <div class="grid grid-cols-1 xl:grid-cols-2 gap-4 mt-4">
-                <div class="rounded-2xl border border-slate-700/80 bg-slate-900/60 p-4 backdrop-blur-sm">
-                    <div class="flex items-start justify-between gap-3 mb-3">
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-5 mt-5">
+                <!-- Intern Revenue -->
+                <div class="revenue-card">
+                    <div class="flex items-start justify-between gap-3 mb-4">
                         <div>
-                            <p class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Intern Revenue</p>
-                            <p class="text-3xl font-black text-emerald-300">₹<?php echo number_format($intern_revenue, 2); ?></p>
+                            <p class="card-label">Intern Revenue</p>
+                            <p class="text-3xl font-black text-slate-800">₹<?php echo number_format($intern_revenue, 2); ?></p>
                         </div>
                         <form method="get" class="flex items-center gap-2">
                             <?php
@@ -434,8 +652,8 @@ $page_title = 'Centre Head';
                                 echo '<input type="hidden" name="' . htmlspecialchars((string) $k) . '" value="' . htmlspecialchars((string) $v) . '">';
                             }
                             ?>
-                            <label class="text-xs font-bold text-slate-500">Month</label>
-                            <select name="intern_month" class="rounded-lg bg-slate-950 border border-slate-700 px-2 py-1.5 text-xs text-white" onchange="this.form.submit()">
+                            <label class="text-xs font-semibold text-slate-500">Month</label>
+                            <select name="intern_month" class="dash-select" onchange="this.form.submit()">
                                 <option value="all_time" <?php echo $intern_month_filter === 'all_time' ? 'selected' : ''; ?>>All time</option>
                                 <?php foreach ($month_options as $ym): ?>
                                     <option value="<?php echo htmlspecialchars($ym); ?>" <?php echo $intern_month_filter === $ym ? 'selected' : ''; ?>>
@@ -445,14 +663,15 @@ $page_title = 'Centre Head';
                             </select>
                         </form>
                     </div>
-                    <p class="text-xs text-slate-500">Intern registration revenue for the selected month window.</p>
+                    <p class="text-sm text-slate-400">Intern registration revenue for the selected month window.</p>
                 </div>
 
-                <div class="rounded-2xl border border-slate-700/80 bg-slate-900/60 p-4 backdrop-blur-sm">
-                    <div class="flex items-start justify-between gap-3 mb-3">
+                <!-- Other Revenue -->
+                <div class="revenue-card">
+                    <div class="flex items-start justify-between gap-3 mb-4">
                         <div>
-                            <p class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Other Revenue (Non-Intern)</p>
-                            <p class="text-3xl font-black text-cyan-300">₹<?php echo number_format($other_revenue_total, 2); ?></p>
+                            <p class="card-label">Other Revenue (Non-Intern)</p>
+                            <p class="text-3xl font-black text-blue-600">₹<?php echo number_format($other_revenue_total, 2); ?></p>
                         </div>
                         <form method="get" class="flex flex-wrap items-center gap-2">
                             <?php
@@ -461,8 +680,8 @@ $page_title = 'Centre Head';
                                 echo '<input type="hidden" name="' . htmlspecialchars((string) $k) . '" value="' . htmlspecialchars((string) $v) . '">';
                             }
                             ?>
-                            <label class="text-xs font-bold text-slate-500">Department</label>
-                            <select name="rev_department" class="rounded-lg bg-slate-950 border border-slate-700 px-2 py-1.5 text-xs text-white" onchange="this.form.submit()">
+                            <label class="text-xs font-semibold text-slate-500">Department</label>
+                            <select name="rev_department" class="dash-select" onchange="this.form.submit()">
                                 <option value="0" <?php echo $revenue_department_filter === 0 ? 'selected' : ''; ?>>All departments</option>
                                 <?php foreach ($meeting_departments as $d): ?>
                                     <?php $did = (int) ($d['id'] ?? 0); ?>
@@ -471,8 +690,8 @@ $page_title = 'Centre Head';
                                     </option>
                                 <?php endforeach; ?>
                             </select>
-                            <label class="text-xs font-bold text-slate-500">Month</label>
-                            <select name="rev_month" class="rounded-lg bg-slate-950 border border-slate-700 px-2 py-1.5 text-xs text-white" onchange="this.form.submit()">
+                            <label class="text-xs font-semibold text-slate-500">Month</label>
+                            <select name="rev_month" class="dash-select" onchange="this.form.submit()">
                                 <option value="all_time" <?php echo $revenue_month_filter === 'all_time' ? 'selected' : ''; ?>>All time</option>
                                 <?php foreach ($month_options as $ym): ?>
                                     <option value="<?php echo htmlspecialchars($ym); ?>" <?php echo $revenue_month_filter === $ym ? 'selected' : ''; ?>>
@@ -482,22 +701,22 @@ $page_title = 'Centre Head';
                             </select>
                         </form>
                     </div>
-                    <p class="text-xs text-slate-500 mb-3">Specialist-wise split for selected department and month.</p>
-                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 items-center">
-                        <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 min-h-[220px]">
+                    <p class="text-sm text-slate-400 mb-4">Specialist-wise split for selected department and month.</p>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-center">
+                        <div style="border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;padding:12px;min-height:220px;display:flex;align-items:center;justify-content:center;">
                             <canvas id="deptRevenuePieChart" class="w-full h-[200px]"></canvas>
                         </div>
                         <div>
-                            <p class="text-xs text-slate-500 mb-2">Total revenue in selected filter</p>
-                            <p class="text-2xl font-black text-white mb-3">₹<?php echo number_format($other_revenue_total, 2); ?></p>
-                            <div class="max-h-40 overflow-y-auto rounded-xl border border-slate-800 divide-y divide-slate-800">
+                            <p class="text-xs font-semibold text-slate-400 mb-1">Total revenue in selected filter</p>
+                            <p class="text-2xl font-black text-slate-800 mb-3">₹<?php echo number_format($other_revenue_total, 2); ?></p>
+                            <div class="max-h-40 overflow-y-auto rounded-xl" style="border:1px solid #e2e8f0;">
                                 <?php if (empty($specialist_breakdown)): ?>
-                                    <p class="px-3 py-3 text-xs text-slate-500">No specialist-linked revenue for selected filters.</p>
+                                    <p class="px-3 py-3 text-sm text-slate-400">No specialist-linked revenue for selected filters.</p>
                                 <?php else: ?>
                                     <?php foreach ($specialist_breakdown as $sp): ?>
-                                        <div class="px-3 py-2 flex items-center justify-between gap-2 text-xs">
-                                            <span class="text-slate-300"><?php echo htmlspecialchars((string) ($sp['name'] ?? 'Specialist')); ?></span>
-                                            <span class="font-semibold text-white">₹<?php echo number_format((float) ($sp['total'] ?? 0), 2); ?></span>
+                                        <div class="px-3 py-2 flex items-center justify-between gap-2 text-sm" style="border-bottom:1px solid #f1f5f9;">
+                                            <span class="text-slate-600"><?php echo htmlspecialchars((string) ($sp['name'] ?? 'Specialist')); ?></span>
+                                            <span class="font-bold text-slate-800">₹<?php echo number_format((float) ($sp['total'] ?? 0), 2); ?></span>
                                         </div>
                                     <?php endforeach; ?>
                                 <?php endif; ?>
@@ -508,82 +727,79 @@ $page_title = 'Centre Head';
             </div>
         </section>
 
-        <section class="mb-10 rounded-2xl border border-slate-700 bg-slate-900/50 p-5">
-            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-4">
+        <!-- Staff Attendance -->
+        <section class="mb-8 section-card">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-5">
                 <div>
-                    <h2 class="text-lg font-bold text-white">Staff attendance</h2>
-                    <p class="text-slate-500 text-sm mt-1">Cross-department presence for the selected date (same data as the staff registry).</p>
+                    <h2 class="text-lg font-bold text-slate-800 leading-tight">Staff Attendance</h2>
+                    <p class="text-slate-500 text-sm mt-1">Cross-department presence for the selected date.</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-3">
                     <form method="get" class="flex items-center gap-2">
                         <?php
                         foreach ($_GET as $k => $v) {
-                            if ($k === 'att_date') {
-                                continue;
-                            }
+                            if ($k === 'att_date') continue;
                             echo '<input type="hidden" name="' . htmlspecialchars((string) $k) . '" value="' . htmlspecialchars((string) $v) . '">';
                         }
                         ?>
-                        <label class="text-xs font-bold text-slate-500">Date</label>
+                        <label class="text-xs font-semibold text-slate-500">Date</label>
                         <input type="date" name="att_date" value="<?php echo htmlspecialchars($attendance_date_filter); ?>"
-                            onchange="this.form.submit()"
-                            class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white">
+                            onchange="this.form.submit()" class="dash-input">
                     </form>
                 </div>
             </div>
-            <div class="overflow-x-auto rounded-xl border border-slate-800">
-                <table class="min-w-full text-sm">
+            <div class="overflow-x-auto rounded-xl" style="border:1px solid #e2e8f0;">
+                <table class="min-w-full dash-table">
                     <thead>
-                        <tr class="text-left text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-slate-800">
-                            <th class="px-3 py-2">Staff</th>
-                            <th class="px-3 py-2">Role</th>
-                            <th class="px-3 py-2">Status</th>
-                            <th class="px-3 py-2">In</th>
-                            <th class="px-3 py-2">Out</th>
+                        <tr>
+                            <th class="text-left">Staff</th>
+                            <th class="text-left">Role</th>
+                            <th class="text-left">Status</th>
+                            <th class="text-left">In</th>
+                            <th class="text-left">Out</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php foreach ($staff_attendance_rows as $ar): ?>
                         <?php
                         $st = (string) ($ar['status'] ?? '');
-                        $stCls = 'text-slate-300';
-                        if ($st === 'Present') {
-                            $stCls = 'text-emerald-400 font-semibold';
-                        } elseif ($st === 'Absent' || $st === 'Sunday' || $st === 'Holiday') {
-                            $stCls = 'text-amber-300';
-                        } elseif ($st === 'On Leave') {
-                            $stCls = 'text-rose-400';
-                        }
+                        $stCls = '';
+                        if ($st === 'Present')     { $stCls = 'status-present'; }
+                        elseif ($st === 'Absent' || $st === 'Sunday' || $st === 'Holiday') { $stCls = 'status-absent'; }
+                        elseif ($st === 'On Leave') { $stCls = 'status-leave'; }
                         ?>
-                        <tr class="border-b border-slate-800/80 hover:bg-slate-800/40 cursor-pointer" data-attendance-user="<?php echo (int)($ar['user_id'] ?? 0); ?>" data-attendance-date="<?php echo htmlspecialchars($attendance_date_filter, ENT_QUOTES, 'UTF-8'); ?>">
-                            <td class="px-3 py-2 text-white font-medium"><?php echo htmlspecialchars((string) ($ar['staff_name'] ?? '')); ?></td>
-                            <td class="px-3 py-2 text-slate-400"><?php echo htmlspecialchars((string) ($ar['role'] ?? '')); ?></td>
-                            <td class="px-3 py-2 <?php echo $stCls; ?>"><?php echo htmlspecialchars($st); ?></td>
-                            <td class="px-3 py-2 text-slate-400"><?php echo $ar['start_ts'] ? htmlspecialchars((string) $ar['start_ts']) : '—'; ?></td>
-                            <td class="px-3 py-2 text-slate-400"><?php echo $ar['end_ts'] ? htmlspecialchars((string) $ar['end_ts']) : '—'; ?></td>
+                        <tr style="cursor:pointer;" data-attendance-user="<?php echo (int)($ar['user_id'] ?? 0); ?>" data-attendance-date="<?php echo htmlspecialchars($attendance_date_filter, ENT_QUOTES, 'UTF-8'); ?>">
+                            <td class="font-semibold text-slate-800"><?php echo htmlspecialchars((string) ($ar['staff_name'] ?? '')); ?></td>
+                            <td class="text-slate-500"><?php echo htmlspecialchars((string) ($ar['role'] ?? '')); ?></td>
+                            <td class="<?php echo $stCls; ?>"><?php echo htmlspecialchars($st); ?></td>
+                            <td class="text-slate-500"><?php echo $ar['start_ts'] ? htmlspecialchars((string) $ar['start_ts']) : '<span style="color:#cbd5e1">—</span>'; ?></td>
+                            <td class="text-slate-500"><?php echo $ar['end_ts'] ? htmlspecialchars((string) $ar['end_ts']) : '<span style="color:#cbd5e1">—</span>'; ?></td>
                         </tr>
                         <?php endforeach; ?>
                         <?php if (empty($staff_attendance_rows)): ?>
-                        <tr><td colspan="5" class="px-3 py-6 text-center text-slate-500">No staff rows for this filter.</td></tr>
+                        <tr><td colspan="5" style="padding:28px 16px;text-align:center;color:#94a3b8;">No staff rows for this filter.</td></tr>
                         <?php endif; ?>
                     </tbody>
                 </table>
             </div>
         </section>
 
-        <div class="mb-10">
-            <section class="rounded-2xl border border-slate-700 bg-slate-900/50 p-5">
-                <h2 class="text-lg font-bold text-white mb-4">Meeting scheduler</h2>
-                <button type="button" id="btnOpenMeeting" class="w-full md:w-auto px-4 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-bold text-sm mb-4">Schedule cross-department meeting</button>
-                <h3 class="text-xs font-bold uppercase text-slate-500 mb-2">Upcoming</h3>
+        <!-- Meeting Scheduler -->
+        <div class="mb-8">
+            <section class="section-card">
+                <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-5">
+                    <h2 class="text-lg font-bold text-slate-800">Meeting Scheduler</h2>
+                    <button type="button" id="btnOpenMeeting" class="w-full md:w-auto px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm transition-colors shadow-sm">+ Schedule Meeting</button>
+                </div>
+                <p class="text-xs font-bold uppercase tracking-widest text-blue-500 mb-3">Upcoming Meetings</p>
                 <?php if (empty($meetings_upcoming)): ?>
-                <p class="text-slate-500 text-sm">No upcoming meetings logged.</p>
+                <p class="text-slate-400 text-sm">No upcoming meetings logged.</p>
                 <?php else: ?>
-                <ul class="space-y-2 text-sm">
+                <ul class="space-y-2">
                     <?php foreach ($meetings_upcoming as $m): ?>
-                    <li class="flex justify-between gap-2 border-b border-slate-800 pb-2">
-                        <span class="text-white font-medium"><?php echo htmlspecialchars($m['title'] ?? ''); ?></span>
-                        <span class="text-slate-400 whitespace-nowrap"><?php echo htmlspecialchars((string) ($m['meeting_at'] ?? '')); ?></span>
+                    <li class="flex justify-between gap-2 pb-3" style="border-bottom:1px solid #f1f5f9;">
+                        <span class="text-slate-700 font-semibold text-sm"><?php echo htmlspecialchars($m['title'] ?? ''); ?></span>
+                        <span class="text-slate-400 text-sm whitespace-nowrap"><?php echo htmlspecialchars((string) ($m['meeting_at'] ?? '')); ?></span>
                     </li>
                     <?php endforeach; ?>
                 </ul>
@@ -591,31 +807,30 @@ $page_title = 'Centre Head';
             </section>
         </div>
 
-        <p class="text-center text-slate-600 text-xs pb-8">
-            <a href="login.html" class="underline hover:text-slate-400">Logout</a>
+        <p class="text-center text-slate-400 text-xs pb-8">
+            <a href="login.html" class="underline hover:text-blue-600 transition-colors">Logout</a>
         </p>
     </div>
     </main>
     <?php include __DIR__ . '/includes/staff_attendance_detail_modal.php'; ?>
-
     <div id="meetingModal" class="fixed inset-0 z-50 hidden overflow-y-auto">
-        <div class="absolute inset-0 bg-black/70" id="meetingModalBg"></div>
-        <div class="relative max-w-md mx-auto mt-12 mb-12 rounded-2xl border border-slate-600 bg-slate-900 p-6 shadow-xl">
-            <h3 class="text-lg font-bold text-white mb-4">Schedule meeting</h3>
-            <p class="text-xs text-slate-400 mb-3">Department: blocks allocations to the whole department for that window. One person: only that user’s slots are blocked.</p>
+        <div class="absolute inset-0 bg-black/40" id="meetingModalBg"></div>
+        <div class="relative max-w-md mx-auto mt-12 mb-12 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <h3 class="text-lg font-bold text-slate-800 mb-4">Schedule Meeting</h3>
+            <p class="text-xs text-slate-500 mb-4">Department: blocks allocations to the whole department for that window. One person: only that user's slots are blocked.</p>
             <form id="meetingForm" class="space-y-3">
                 <div>
-                    <label class="text-xs text-slate-500">Title</label>
-                    <input name="title" required class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white">
+                    <label class="text-xs font-semibold text-slate-500 block mb-1">Title</label>
+                    <input name="title" required class="w-full dash-input">
                 </div>
                 <div>
-                    <span class="text-xs text-slate-500 block mb-1">Who</span>
-                    <label class="inline-flex items-center gap-2 text-sm text-slate-200 mr-4"><input type="radio" name="scope" value="department" checked class="rounded border-slate-600"> Department</label>
-                    <label class="inline-flex items-center gap-2 text-sm text-slate-200"><input type="radio" name="scope" value="user" class="rounded border-slate-600"> One person</label>
+                    <span class="text-xs font-semibold text-slate-500 block mb-1">Who</span>
+                    <label class="inline-flex items-center gap-2 text-sm text-slate-700 mr-4"><input type="radio" name="scope" value="department" checked> Department</label>
+                    <label class="inline-flex items-center gap-2 text-sm text-slate-700"><input type="radio" name="scope" value="user"> One person</label>
                 </div>
                 <div id="meetingDeptWrap">
-                    <label class="text-xs text-slate-500">Department</label>
-                    <select name="department_id" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white">
+                    <label class="text-xs font-semibold text-slate-500 block mb-1">Department</label>
+                    <select name="department_id" class="w-full dash-select">
                         <option value="">— Select —</option>
                         <?php foreach ($meeting_departments as $d): ?>
                         <option value="<?php echo (int) $d['id']; ?>"><?php echo htmlspecialchars((string) ($d['name'] ?? '')); ?></option>
@@ -623,8 +838,8 @@ $page_title = 'Centre Head';
                     </select>
                 </div>
                 <div id="meetingUserWrap" class="hidden">
-                    <label class="text-xs text-slate-500">Team member</label>
-                    <select name="target_user_id" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white">
+                    <label class="text-xs font-semibold text-slate-500 block mb-1">Team member</label>
+                    <select name="target_user_id" class="w-full dash-select">
                         <option value="">— Select —</option>
                         <?php foreach ($meeting_staff_users as $su): ?>
                         <option value="<?php echo (int) $su['id']; ?>"><?php echo htmlspecialchars(trim(($su['dept_name'] ?? '') !== '' ? ($su['dept_name'] . ' — ') : '') . (string) ($su['display_name'] ?? '')); ?></option>
@@ -632,28 +847,29 @@ $page_title = 'Centre Head';
                     </select>
                 </div>
                 <div>
-                    <label class="text-xs text-slate-500">Start</label>
-                    <input name="meeting_at" type="datetime-local" required class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white">
+                    <label class="text-xs font-semibold text-slate-500 block mb-1">Start</label>
+                    <input name="meeting_at" type="datetime-local" required class="w-full dash-input">
                 </div>
                 <div>
-                    <label class="text-xs text-slate-500">End</label>
-                    <input name="meeting_end" type="datetime-local" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white">
+                    <label class="text-xs font-semibold text-slate-500 block mb-1">End</label>
+                    <input name="meeting_end" type="datetime-local" class="w-full dash-input">
                 </div>
                 <div>
-                    <label class="text-xs text-slate-500">Location</label>
-                    <input name="location" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white">
+                    <label class="text-xs font-semibold text-slate-500 block mb-1">Location</label>
+                    <input name="location" class="w-full dash-input">
                 </div>
                 <div>
-                    <label class="text-xs text-slate-500">Notes</label>
-                    <textarea name="notes" rows="2" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white"></textarea>
+                    <label class="text-xs font-semibold text-slate-500 block mb-1">Notes</label>
+                    <textarea name="notes" rows="2" class="w-full dash-input"></textarea>
                 </div>
                 <div class="flex justify-end gap-2 pt-2">
-                    <button type="button" id="meetingCancel" class="px-4 py-2 rounded-lg bg-slate-800 text-sm">Cancel</button>
-                    <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 text-sm font-bold">Save</button>
+                    <button type="button" id="meetingCancel" class="px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold hover:bg-slate-200">Cancel</button>
+                    <button type="submit" class="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-bold hover:bg-blue-700">Save</button>
                 </div>
             </form>
             <p id="meetingMsg" class="mt-2 text-sm hidden"></p>
         </div>
+    </div>        </div>
     </div>
 
     <script>
@@ -680,7 +896,7 @@ $page_title = 'Centre Head';
                 }
                 return;
             }
-            var colors = ['#22d3ee', '#60a5fa', '#a78bfa', '#f472b6', '#fb7185', '#f59e0b', '#34d399', '#818cf8', '#c084fc', '#2dd4bf'];
+            var colors = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#f97316', '#84cc16', '#ec4899', '#14b8a6'];
             deptRevenuePieChart = new Chart(canvas.getContext('2d'), {
                 type: 'pie',
                 data: {
@@ -688,8 +904,8 @@ $page_title = 'Centre Head';
                     datasets: [{
                         data: data,
                         backgroundColor: labels.map(function(_, i) { return colors[i % colors.length]; }),
-                        borderColor: '#0f172a',
-                        borderWidth: 1
+                        borderColor: '#ffffff',
+                        borderWidth: 2
                     }]
                 },
                 options: {
@@ -698,7 +914,7 @@ $page_title = 'Centre Head';
                     plugins: {
                         legend: {
                             position: 'bottom',
-                            labels: { color: '#cbd5e1', boxWidth: 10, boxHeight: 10, padding: 12, font: { size: 11 } }
+                            labels: { color: '#64748b', boxWidth: 10, boxHeight: 10, padding: 12, font: { size: 11 } }
                         },
                         tooltip: {
                             callbacks: {
@@ -766,6 +982,29 @@ $page_title = 'Centre Head';
         });
 
         renderDeptRevenuePie();
+
+        // ---- Notification bell toggle ----
+        (function() {
+            var btn   = document.getElementById('notifBtn');
+            var panel = document.getElementById('notifPanel');
+            if (!btn || !panel) return;
+            btn.addEventListener('click', function(e) {
+                e.stopPropagation();
+                panel.classList.toggle('hidden');
+            });
+            document.addEventListener('click', function(e) {
+                if (!panel.contains(e.target) && e.target !== btn) {
+                    panel.classList.add('hidden');
+                }
+            });
+            // Close when a notification link is clicked
+            panel.querySelectorAll('a').forEach(function(a) {
+                a.addEventListener('click', function() {
+                    panel.classList.add('hidden');
+                });
+            });
+        })();
+
     })();
     </script>
 </body>

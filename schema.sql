@@ -52,3 +52,29 @@ CREATE TABLE IF NOT EXISTS Test_Results (
     INDEX idx_sys_athlete_uid (SysAthleteUID),
     INDEX idx_sys_athlete_ref (system_athlete_ref)
 );
+
+-- Public project registration form workflow
+ALTER TABLE Projects
+    ADD COLUMN IF NOT EXISTS slug VARCHAR(160) NULL UNIQUE,
+    ADD COLUMN IF NOT EXISTS status VARCHAR(16) NOT NULL DEFAULT 'Draft',
+    ADD COLUMN IF NOT EXISTS created_by INT NULL;
+
+CREATE TABLE IF NOT EXISTS project_form_fields (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    project_id INT NOT NULL,
+    field_label VARCHAR(255) NOT NULL,
+    field_type VARCHAR(40) NOT NULL DEFAULT 'text',
+    is_mandatory TINYINT(1) NOT NULL DEFAULT 0,
+    is_demographic TINYINT(1) NOT NULL DEFAULT 1,
+    sort_order INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_project (project_id),
+    FOREIGN KEY (project_id) REFERENCES Projects(ProjectID) ON DELETE CASCADE
+);
+
+ALTER TABLE registrations
+    ADD COLUMN IF NOT EXISTS project_id INT NULL,
+    ADD COLUMN IF NOT EXISTS unique_testee_id VARCHAR(60) NULL,
+    ADD COLUMN IF NOT EXISTS project_demographics_json JSON NULL,
+    ADD INDEX idx_project_id (project_id),
+    ADD UNIQUE INDEX uk_unique_testee_id (unique_testee_id);

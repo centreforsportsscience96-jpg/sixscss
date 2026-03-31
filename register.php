@@ -1,0 +1,206 @@
+<?php
+date_default_timezone_set('Asia/Kolkata');
+
+$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+if ($conn->connect_error) {
+    http_response_code(500);
+    echo 'Database connection failed.';
+    exit;
+}
+$conn->set_charset('utf8mb4');
+
+// Defensive migrations for public registration linkage
+$conn->query("CREATE TABLE IF NOT EXISTS project_form_fields (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    project_id INT NOT NULL,
+    field_label VARCHAR(255) NOT NULL,
+    field_type VARCHAR(40) NOT NULL DEFAULT 'text',
+    is_mandatory TINYINT(1) NOT NULL DEFAULT 0,
+    is_demographic TINYINT(1) NOT NULL DEFAULT 1,
+    sort_order INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_project (project_id)
+)");
+foreach ([
+    'slug' => "ALTER TABLE Projects ADD COLUMN slug VARCHAR(160) NULL UNIQUE",
+    'status' => "ALTER TABLE Projects ADD COLUMN status VARCHAR(16) NOT NULL DEFAULT 'Draft'",
+    'created_by' => "ALTER TABLE Projects ADD COLUMN created_by INT NULL",
+    'project_id' => "ALTER TABLE registrations ADD COLUMN project_id INT NULL",
+    'unique_testee_id' => "ALTER TABLE registrations ADD COLUMN unique_testee_id VARCHAR(60) NULL",
+    'project_demographics_json' => "ALTER TABLE registrations ADD COLUMN project_demographics_json JSON NULL",
+] as $col => $sql) {
+    $cr = $conn->query("SHOW COLUMNS FROM " . (strpos($col, 'project_') === 0 || $col === 'unique_testee_id' ? "registrations" : "Projects") . " LIKE '" . $conn->real_escape_string($col) . "'");
+    if ($cr && $cr->num_rows === 0) {
+        @$conn->query($sql);
+    }
+}
+$idx = $conn->query("SHOW INDEX FROM registrations WHERE Key_name = 'uk_unique_testee_id'");
+if ($idx && $idx->num_rows === 0) {
+    @$conn->query("ALTER TABLE registrations ADD UNIQUE INDEX uk_unique_testee_id (unique_testee_id)");
+}
+
+$slug = trim((string)($_GET['project'] ?? ''));
+if ($slug === '') {
+    http_response_code(400);
+    echo 'Missing project slug.';
+    exit;
+}
+
+$pstmt = $conn->prepare("SELECT ProjectID, ProjectName, COALESCE(status, 'Draft') AS status, COALESCE(slug, '') AS slug FROM Projects WHERE slug = ? LIMIT 1");
+$pstmt->bind_param("s", $slug);
+$pstmt->execute();
+$project = $pstmt->get_result()->fetch_assoc();
+$pstmt->close();
+if (!$project || strtolower((string)$project['status']) !== 'published') {
+    http_response_code(404);
+    echo 'Project form not found or not published.';
+    exit;
+}
+$projectId = (int)$project['ProjectID'];
+
+$fields = [];
+$fstmt = $conn->prepare("SELECT id, field_label, field_type, is_mandatory FROM project_form_fields WHERE project_id = ? AND is_demographic = 1 ORDER BY sort_order ASC, id ASC");
+$fstmt->bind_param("i", $projectId);
+$fstmt->execute();
+$res = $fstmt->get_result();
+while ($r = $res->fetch_assoc()) $fields[] = $r;
+$fstmt->close();
+if (!$fields) {
+    $fields = [
+        ['id' => 0, 'field_label' => 'Full Name', 'field_type' => 'text', 'is_mandatory' => 1],
+        ['id' => 0, 'field_label' => 'Phone', 'field_type' => 'tel', 'is_mandatory' => 1],
+    ];
+}
+
+$success = false;
+$error = '';
+$uniqueId = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $payload = [];
+    foreach ($fields as $f) {
+        $key = 'field_' . (int)$f['id'];
+        if ((int)$f['id'] === 0) {
+            $key = 'field_' . strtolower(preg_replace('/[^a-z0-9]+/i', '_', (string)$f['field_label']));
+        }
+        $value = trim((string)($_POST[$key] ?? ''));
+        if (!empty($f['is_mandatory']) && $value === '') {
+            $error = 'Please fill required field: ' . $f['field_label'];
+            break;
+        }
+        $payload[$f['field_label']] = $value;
+    }
+
+    if ($error === '') {
+        $fullName = trim((string)($payload['Full Name'] ?? $payload['Name'] ?? $payload['Athlete Name'] ?? ''));
+        $phone = trim((string)($payload['Phone'] ?? $payload['Phone Number'] ?? $payload['Contact'] ?? ''));
+        $email = trim((string)($payload['Email'] ?? ''));
+        $dob = trim((string)($payload['DOB'] ?? $payload['Date of Birth'] ?? ''));
+        if ($fullName === '') $fullName = 'Project Testee';
+        if ($phone === '') $phone = '0000000000';
+        if ($dob === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dob)) $dob = '1990-01-01';
+
+        $yr = date('Y');
+        $countStmt = $conn->prepare("SELECT COUNT(*) AS c FROM registrations WHERE project_id = ?");
+        $countStmt->bind_param("i", $projectId);
+        $countStmt->execute();
+        $cnt = (int)($countStmt->get_result()->fetch_assoc()['c'] ?? 0);
+        $countStmt->close();
+        $seq = $cnt + 1;
+        $uniqueId = 'PROJ-' . $yr . '-' . str_pad((string)$seq, 3, '0', STR_PAD_LEFT);
+
+        $category = 'athlete';
+        $gender = 'Unspecified';
+        $address = '';
+        $city = '';
+        $state = '';
+        $postal = '';
+        $sportType = (string)$project['ProjectName'];
+        $visitPurpose = 'Project Registration';
+        $college = '';
+        $courseType = '';
+        $degreeYear = '';
+        $coordName = '';
+        $coordPhone = '';
+        $coordEmail = '';
+        $s1 = '';
+        $s2 = '';
+        $s3 = '';
+        $referredBy = 'Public Project Link';
+        $coachName = '';
+        $coachPhone = '';
+        $coachEmail = '';
+        $paymentMode = '';
+        $utrNo = '';
+        $demographicsJson = json_encode($payload, JSON_UNESCAPED_UNICODE);
+
+        $ins = $conn->prepare("INSERT INTO registrations (
+            full_name, dob, gender, phone, email, address, city, state, postal_code,
+            category, sport_type, visit_purpose, college, course_type, degree_year,
+            coord_name, coord_phone, coord_email, strong_area_1, strong_area_2, strong_area_3,
+            referred_by, coach_name, coach_phone, coach_email, payment_mode, utr_no,
+            project_id, unique_testee_id, project_demographics_json
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+        if ($ins) {
+            $ins->bind_param(
+                'sssssssssssssssssssssssssssiss',
+                $fullName, $dob, $gender, $phone, $email, $address, $city, $state, $postal,
+                $category, $sportType, $visitPurpose, $college, $courseType, $degreeYear,
+                $coordName, $coordPhone, $coordEmail, $s1, $s2, $s3,
+                $referredBy, $coachName, $coachPhone, $coachEmail, $paymentMode, $utrNo,
+                $projectId, $uniqueId, $demographicsJson
+            );
+            if ($ins->execute()) {
+                $success = true;
+            } else {
+                $error = 'Could not save registration.';
+            }
+            $ins->close();
+        } else {
+            $error = 'Could not prepare registration.';
+        }
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Project Registration</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-800">
+    <div class="max-w-2xl mx-auto p-6">
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+            <h1 class="text-2xl font-bold mb-1">Project Registration</h1>
+            <p class="text-slate-500 mb-6"><?php echo htmlspecialchars((string)$project['ProjectName']); ?></p>
+
+            <?php if ($success): ?>
+                <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800">
+                    <p class="font-semibold">Registration Successful</p>
+                    <p class="text-sm mt-1">Your Unique ID: <strong><?php echo htmlspecialchars($uniqueId); ?></strong></p>
+                </div>
+            <?php else: ?>
+                <?php if ($error !== ''): ?>
+                    <div class="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm mb-4"><?php echo htmlspecialchars($error); ?></div>
+                <?php endif; ?>
+                <form method="post" class="space-y-4">
+                    <?php foreach ($fields as $f): ?>
+                        <?php
+                            $idPart = (int)$f['id'] === 0 ? strtolower(preg_replace('/[^a-z0-9]+/i', '_', (string)$f['field_label'])) : (string)(int)$f['id'];
+                            $name = (int)$f['id'] === 0 ? ('field_' . $idPart) : ('field_' . (int)$f['id']);
+                            $type = in_array($f['field_type'], ['text', 'email', 'date', 'number', 'tel'], true) ? $f['field_type'] : 'text';
+                        ?>
+                        <div>
+                            <label class="block text-sm font-semibold mb-1"><?php echo htmlspecialchars((string)$f['field_label']); ?><?php echo !empty($f['is_mandatory']) ? ' *' : ''; ?></label>
+                            <input type="<?php echo htmlspecialchars($type); ?>" name="<?php echo htmlspecialchars($name); ?>" value="<?php echo htmlspecialchars((string)($_POST[$name] ?? '')); ?>" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg" <?php echo !empty($f['is_mandatory']) ? 'required' : ''; ?>>
+                        </div>
+                    <?php endforeach; ?>
+                    <button type="submit" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold">Submit Registration</button>
+                </form>
+            <?php endif; ?>
+        </div>
+    </div>
+</body>
+</html>

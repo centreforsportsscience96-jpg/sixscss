@@ -182,6 +182,29 @@ HTML;
                             </div>
                         </div>
                     </div>
+                    <div id="form-designer-panel" class="mt-8 hidden border-t border-slate-100 pt-8">
+                        <h3 class="text-lg font-bold text-[#0a192f] mb-2">Form Designer</h3>
+                        <p class="text-sm text-slate-500 mb-4">Mark which fields are Demographic (public testee form) vs Testing Parameters (specialist entry later).</p>
+                        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                            <table class="w-full text-sm">
+                                <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] tracking-wider">
+                                    <tr>
+                                        <th class="p-3 text-left">Field Label</th>
+                                        <th class="p-3 text-left">Type</th>
+                                        <th class="p-3 text-left">Mandatory</th>
+                                        <th class="p-3 text-left">Demographic</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="form-designer-body" class="divide-y divide-slate-100"></tbody>
+                            </table>
+                        </div>
+                        <div class="mt-4 flex flex-wrap gap-3">
+                            <button type="button" onclick="addDesignerFieldRow('', 'text', false, true)" class="px-4 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 font-semibold text-xs">+ Add Field</button>
+                            <button type="button" onclick="saveFormDesignerDraft()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-800 text-white font-semibold text-xs">Save Draft</button>
+                            <button type="button" onclick="publishFormDesigner()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs">Publish</button>
+                            <span id="form-designer-publish-link" class="text-xs text-emerald-700 font-semibold"></span>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -355,6 +378,24 @@ HTML;
                                 class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50">
                                 <option value="">-- Choose Project First --</option>
                             </select>
+                        </div>
+                    </div>
+                    <div class="mb-8">
+                        <h3 class="text-base font-bold text-[#0a192f] mb-3">Public Registration Projects</h3>
+                        <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white">
+                            <table class="w-full text-sm">
+                                <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] tracking-wider">
+                                    <tr>
+                                        <th class="p-3 text-left">Project</th>
+                                        <th class="p-3 text-left">Status</th>
+                                        <th class="p-3 text-left">Testee Count</th>
+                                        <th class="p-3 text-left">Link</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="manage-public-projects-body" class="divide-y divide-slate-100">
+                                    <tr><td colspan="4" class="p-4 text-slate-400">Loading...</td></tr>
+                                </tbody>
+                            </table>
                         </div>
                     </div>
 
@@ -692,6 +733,7 @@ HTML;
         }
 
         let editModeProjectId = null;
+        let formDesignerProjectId = 0;
 
         function resetSetupMode() {
             editModeProjectId = null;
@@ -755,13 +797,148 @@ HTML;
                 .then(r => r.json())
                 .then(data => {
                     if (data.ok) {
-                        alert(data.message);
-                        document.getElementById('manual-project-name').value = '';
-                        loadParameters();
+                        formDesignerProjectId = Number(data.projectId || 0);
+                        if (!formDesignerProjectId) {
+                            alert('Project created but form designer could not open.');
+                            return;
+                        }
+                        openFormDesigner(formDesignerProjectId);
                     } else {
                         alert(data.message);
                     }
                 });
+        }
+
+        function openFormDesigner(projectId) {
+            formDesignerProjectId = Number(projectId || 0);
+            const panel = document.getElementById('form-designer-panel');
+            const body = document.getElementById('form-designer-body');
+            const link = document.getElementById('form-designer-publish-link');
+            if (!panel || !body) return;
+            panel.classList.remove('hidden');
+            body.innerHTML = '<tr><td colspan="4" class="p-3 text-slate-400">Loading fields...</td></tr>';
+            if (link) link.textContent = '';
+
+            fetch(`api_dynamic_handler.php?action=get_project_params&projectId=${formDesignerProjectId}`)
+                .then(r => r.json())
+                .then(pData => {
+                    const params = (pData && pData.ok && Array.isArray(pData.parameters)) ? pData.parameters : [];
+                    return fetch(`api_dynamic_handler.php?action=get_project_form_fields&projectId=${formDesignerProjectId}`)
+                        .then(r => r.json())
+                        .then(fData => ({ params, fields: (fData && fData.ok && Array.isArray(fData.fields)) ? fData.fields : [] }));
+                })
+                .then(({ params, fields }) => {
+                    body.innerHTML = '';
+                    if (fields.length > 0) {
+                        fields.forEach(f => addDesignerFieldRow(f.field_label, f.field_type, Number(f.is_mandatory) === 1, Number(f.is_demographic) === 1));
+                        return;
+                    }
+                    // Seed defaults + selected metrics as testing parameters
+                    addDesignerFieldRow('Full Name', 'text', true, true);
+                    addDesignerFieldRow('Email', 'email', false, true);
+                    addDesignerFieldRow('Phone', 'tel', true, true);
+                    params.forEach(p => addDesignerFieldRow(p.ParameterName || '', 'number', false, false));
+                })
+                .catch(() => {
+                    body.innerHTML = '<tr><td colspan="4" class="p-3 text-red-500">Could not load form designer.</td></tr>';
+                });
+        }
+
+        function addDesignerFieldRow(label, type, mandatory, demographic) {
+            const body = document.getElementById('form-designer-body');
+            if (!body) return;
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td class="p-3"><input type="text" class="designer-label w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg" value="${(label || '').replace(/"/g, '&quot;')}"></td>
+                <td class="p-3">
+                    <select class="designer-type w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg">
+                        <option value="text">text</option>
+                        <option value="email">email</option>
+                        <option value="date">date</option>
+                        <option value="number">number</option>
+                        <option value="tel">tel</option>
+                    </select>
+                </td>
+                <td class="p-3"><input type="checkbox" class="designer-mandatory" ${mandatory ? 'checked' : ''}></td>
+                <td class="p-3"><input type="checkbox" class="designer-demographic" ${demographic ? 'checked' : ''}></td>
+            `;
+            body.appendChild(tr);
+            tr.querySelector('.designer-type').value = type || 'text';
+        }
+
+        function collectDesignerFields() {
+            const rows = Array.from(document.querySelectorAll('#form-designer-body tr'));
+            const out = [];
+            rows.forEach((row) => {
+                const label = (row.querySelector('.designer-label') || {}).value || '';
+                const type = (row.querySelector('.designer-type') || {}).value || 'text';
+                const mandatory = !!((row.querySelector('.designer-mandatory') || {}).checked);
+                const demographic = !!((row.querySelector('.designer-demographic') || {}).checked);
+                if (label.trim() !== '') {
+                    out.push({
+                        field_label: label.trim(),
+                        field_type: type,
+                        is_mandatory: mandatory ? 1 : 0,
+                        is_demographic: demographic ? 1 : 0
+                    });
+                }
+            });
+            return out;
+        }
+
+        function saveFormDesignerDraft() {
+            if (!formDesignerProjectId) {
+                alert('Create/select a project first.');
+                return;
+            }
+            const fields = collectDesignerFields();
+            if (!fields.length) {
+                alert('Add at least one field.');
+                return;
+            }
+            const fd = new FormData();
+            fd.append('action', 'save_project_form_fields');
+            fd.append('projectId', String(formDesignerProjectId));
+            fd.append('fields_json', JSON.stringify(fields));
+            fetch('api_dynamic_handler.php', { method: 'POST', body: fd })
+                .then(r => r.json())
+                .then(data => alert(data.message || (data.ok ? 'Saved.' : 'Failed.')))
+                .catch(() => alert('Failed to save draft.'));
+        }
+
+        function publishFormDesigner() {
+            if (!formDesignerProjectId) {
+                alert('Create/select a project first.');
+                return;
+            }
+            const fields = collectDesignerFields();
+            if (!fields.length) {
+                alert('Add at least one field.');
+                return;
+            }
+            const fd1 = new FormData();
+            fd1.append('action', 'save_project_form_fields');
+            fd1.append('projectId', String(formDesignerProjectId));
+            fd1.append('fields_json', JSON.stringify(fields));
+            fetch('api_dynamic_handler.php', { method: 'POST', body: fd1 })
+                .then(r => r.json())
+                .then(s => {
+                    if (!s.ok) throw new Error(s.message || 'Save failed');
+                    const fd2 = new FormData();
+                    fd2.append('action', 'publish_project_form');
+                    fd2.append('projectId', String(formDesignerProjectId));
+                    return fetch('api_dynamic_handler.php', { method: 'POST', body: fd2 });
+                })
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.ok) throw new Error(data.message || 'Publish failed');
+                    const el = document.getElementById('form-designer-publish-link');
+                    if (el) {
+                        el.innerHTML = `Published: <a href="${data.link}" target="_blank" class="underline">${data.link}</a>`;
+                    }
+                    loadManageProjects();
+                })
+                .catch((e) => alert(e.message || 'Publish failed.'));
         }
 
         function updateManualProject(projectId) {
@@ -1259,6 +1436,43 @@ HTML;
                             sel.appendChild(opt);
                         });
                     }
+                });
+            loadManageProjectRegistry();
+        }
+
+        function copyProjectLink(slug) {
+            const link = `https://ilitmysport.com/register.php?project=${encodeURIComponent(slug || '')}`;
+            navigator.clipboard.writeText(link).then(() => alert('Registration link copied.'));
+        }
+
+        function loadManageProjectRegistry() {
+            fetch('api_dynamic_handler.php?action=get_manage_projects_registry')
+                .then(r => r.json())
+                .then(data => {
+                    const tbody = document.getElementById('manage-public-projects-body');
+                    if (!tbody) return;
+                    if (!data.ok || !Array.isArray(data.projects) || data.projects.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="4" class="p-4 text-slate-400">No projects found.</td></tr>';
+                        return;
+                    }
+                    tbody.innerHTML = '';
+                    data.projects.forEach(p => {
+                        const tr = document.createElement('tr');
+                        const slug = p.slug || '';
+                        const status = p.status || 'Draft';
+                        const link = slug ? `https://ilitmysport.com/register.php?project=${encodeURIComponent(slug)}` : '—';
+                        tr.innerHTML = `
+                            <td class="p-3 font-semibold text-slate-700">${p.ProjectName || ''}</td>
+                            <td class="p-3">${status}</td>
+                            <td class="p-3">${Number(p.testee_count || 0)}</td>
+                            <td class="p-3">${slug ? `<button type="button" onclick="copyProjectLink('${slug.replace(/'/g, "\\'")}')" class="px-3 py-1 rounded bg-blue-600 text-white text-xs font-bold">Copy Registration Link</button>` : '<span class="text-slate-400 text-xs">Publish required</span>'}</td>
+                        `;
+                        tbody.appendChild(tr);
+                    });
+                })
+                .catch(() => {
+                    const tbody = document.getElementById('manage-public-projects-body');
+                    if (tbody) tbody.innerHTML = '<tr><td colspan="4" class="p-4 text-red-500">Failed to load projects.</td></tr>';
                 });
         }
 

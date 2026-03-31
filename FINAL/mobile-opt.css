@@ -1,0 +1,149 @@
+/* Mobile Optimization CSS */
+
+/* 1. Global Touch Targets & Typography */
+:root {
+    --primary-blue: #005af5;
+    --learning-accent: #f59e0b; /* Amber */
+}
+
+body {
+    font-size: 16px !important;
+    -webkit-text-size-adjust: 100%;
+}
+
+a, button, [role="button"] {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* 2. Responsive Layout Stacking */
+@media (max-width: 768px) {
+    .grid {
+        grid-template-cols: 1fr !important;
+    }
+    
+    .flex-row {
+        flex-direction: column !important;
+    }
+    
+    main {
+        padding-top: 60px !important; /* Spacing for mobile header */
+    }
+    
+    #mobile-sidebar {
+        width: 100% !important;
+        max-width: 280px !important;
+    }
+}
+
+/* 3. Table to Card Transformation */
+@media (max-width: 768px) {
+    table, thead, tbody, th, td, tr {
+        display: block !important;
+    }
+
+    thead tr {
+        position: absolute;
+        top: -9999px;
+        left: -9999px;
+    }
+
+    tr {
+        margin-bottom: 20px;
+        background: rgba(255, 255, 255, 0.95);
+        border: 1px solid rgba(0, 0, 0, 0.05);
+        border-radius: 16px;
+        padding: 16px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+    }
+
+    td {
+        border: none !important;
+        position: relative;
+        padding-left: 50% !important;
+        text-align: right !important;
+        margin-bottom: 12px;
+        min-height: 24px;
+    }
+
+    td::before {
+        content: attr(data-label);
+        position: absolute;
+        left: 0;
+        width: 45%;
+        padding-right: 10px;
+        white-space: nowrap;
+        text-align: left;
+        font-weight: 800;
+        text-transform: uppercase;
+        font-size: 10px;
+        color: #64748b;
+        letter-spacing: 0.05em;
+    }
+    
+    td:last-child {
+        margin-bottom: 0;
+        border-top: 1px solid #f1f5f9 !important;
+        padding-top: 16px !important;
+        padding-left: 0 !important;
+        text-align: center !important;
+    }
+    
+    td:last-child::before {
+        display: none !important;
+    }
+}
+
+/* 4. Learning Priority Highlights */
+.learning-step {
+    border-left: 4px solid var(--learning-accent) !important;
+    background: rgba(245, 158, 11, 0.05) !important;
+}
+
+.training-path {
+    box-shadow: 0 0 0 2px var(--learning-accent) !important;
+    animation: pulse-learning 2s infinite;
+}
+
+@keyframes pulse-learning {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.02); }
+    100% { transform: scale(1); }
+}
+
+/* 5. Mobile Header (Hamburger) */
+.mobile-header {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 60px;
+    background: rgba(255, 255, 255, 0.8);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+    z-index: 1000;
+    padding: 0 16px;
+    align-items: center;
+    justify-content: space-between;
+}
+
+@media (max-width: 768px) {
+    .mobile-header {
+        display: flex;
+    }
+}
+
+/* 6. mxGraph Specific Responsive Fixes */
+.mxgraph {
+    width: 100% !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+}
+
+svg {
+    max-width: 100% !important;
+}
