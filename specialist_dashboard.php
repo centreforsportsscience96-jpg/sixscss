@@ -228,7 +228,7 @@ if (!empty($specialist_list)) {
         $reg_ids = array_values(array_unique($reg_ids));
         if (!empty($reg_ids)) {
             $in_ids = implode(',', $reg_ids);
-            $ext_res = $conn->query("SELECT registration_id, COUNT(*) AS c FROM session_extensions WHERE registration_id IN ($in_ids) GROUP BY registration_id");
+            $ext_res = $conn->query("SELECT registration_id, COUNT(*) AS c FROM session_extensions WHERE registration_id IN ($in_ids) AND COALESCE(extension_status,'pending') IN ('pending','approved') GROUP BY registration_id");
             if ($ext_res) {
                 while ($er = $ext_res->fetch_assoc()) {
                     $session_extended_by_registration[(int)$er['registration_id']] = (int)$er['c'] > 0;
@@ -238,6 +238,10 @@ if (!empty($specialist_list)) {
     }
 }
 $allotted_count = count($specialist_list);
+$dept_allocated_count = count($dept_allocated_list);
+$appointment_requests_count = count($appointment_requests_list);
+$counsellor_count = count($counsellor_list);
+$specialist_role_badge_count = $allotted_count + $dept_allocated_count + $appointment_requests_count;
 $completed_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE appointment_status='Completed' AND LOWER(TRIM(COALESCE(category,''))) != 'intern'")->fetch_row()[0] ?? 0;
 
 // --- Tab 2: Mentor — clicking the tab goes directly to specialist_interns.php (no content here)
@@ -437,6 +441,23 @@ function specialist_dashboard_session_time_label(array $row) {
     return htmlspecialchars($d . ' · ' . $short, ENT_QUOTES, 'UTF-8');
 }
 
+/**
+ * Infer session duration from department name.
+ */
+function specialist_dashboard_session_duration_min(string $department_name): int {
+    $dept = strtolower(trim($department_name));
+    if ((strpos($dept, 'strength') !== false && strpos($dept, 'conditioning') !== false) || strpos($dept, 's&c') !== false || $dept === 's and c') {
+        return 60;
+    }
+    if (strpos($dept, 'psych') !== false) {
+        return 45;
+    }
+    if (strpos($dept, 'biomech') !== false) {
+        return 60;
+    }
+    return 30;
+}
+
 $conn->close();
 ?>
 <!DOCTYPE html>
@@ -485,6 +506,8 @@ $conn->close();
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
     <?php
     $nav_active = 'dashboard';
+    // Pass allocation counts so the sidebar Workspace badge is correct
+    $sidebar_workspace_badge = ($specialist_role_badge_count + $counsellor_count);
     include __DIR__ . '/includes/specialist_sidebar.php'; ?>
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
@@ -541,10 +564,24 @@ endif; ?>
 
         <!-- Tab bar -->
         <div class="flex gap-1 px-6 pt-4 pb-0 border-b border-white/50 bg-white/90 backdrop-blur-2xl shadow-sm/50 flex-shrink-0">
-            <button type="button" id="tabSpecialist" class="role-tab px-5 py-3 rounded-t-lg font-medium transition bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold" data-role="specialist">Specialist</button>
+            <button type="button" id="tabSpecialist" class="role-tab relative px-5 py-3 rounded-t-lg font-medium transition bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold" data-role="specialist">
+                Specialist
+                <?php if ($specialist_role_badge_count > 0): ?>
+                <span id="badge-tab-specialist" class="allocation-badge ml-1.5 inline-flex items-center justify-center min-w-[48px] h-5 px-2 text-[10px] font-black text-white bg-red-500 rounded-full shadow-sm">🔴 <?php echo min($specialist_role_badge_count, 99); ?></span>
+                <?php else: ?>
+                <span id="badge-tab-specialist" class="allocation-badge ml-1.5 inline-flex items-center justify-center min-w-[48px] h-5 px-2 text-[10px] font-black text-white bg-red-500 rounded-full shadow-sm hidden">🔴 0</span>
+                <?php endif; ?>
+            </button>
             <?php if ($can_mentor): ?><button type="button" id="tabMentor" class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-role="mentor">Mentor</button><?php
 endif; ?>
-            <?php if ($can_counsellor): ?><button type="button" id="tabCounsellor" class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-role="counsellor">Counsellor</button><?php
+            <?php if ($can_counsellor): ?><button type="button" id="tabCounsellor" class="role-tab relative px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-role="counsellor">
+                Counsellor
+                <?php if ($counsellor_count > 0): ?>
+                <span id="badge-tab-counsellor" class="allocation-badge ml-1.5 inline-flex items-center justify-center min-w-[48px] h-5 px-2 text-[10px] font-black text-white bg-red-500 rounded-full shadow-sm">🔴 <?php echo min($counsellor_count, 99); ?></span>
+                <?php else: ?>
+                <span id="badge-tab-counsellor" class="allocation-badge ml-1.5 inline-flex items-center justify-center min-w-[48px] h-5 px-2 text-[10px] font-black text-white bg-red-500 rounded-full shadow-sm hidden">🔴 0</span>
+                <?php endif; ?>
+            </button><?php
 endif; ?>
         </div>
 
@@ -580,10 +617,10 @@ endif; ?>
                 <?php if ($show_patient_subtabs): ?>
                 <div class="flex flex-wrap gap-1 mb-4 border-b border-white/50">
                     <?php if ($is_hod): ?>
-                    <button type="button" id="patientTabAllotted" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold" data-list="allotted">People Allocated to You</button>
-                    <button type="button" id="patientTabDept" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-list="dept">People Allocated to the Department</button>
+                    <button type="button" id="patientTabAllotted" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold" data-list="allotted">People Allocated to You <span id="badge-subtab-allotted" class="allocation-badge ml-1.5 inline-flex items-center justify-center min-w-[48px] h-5 px-2 text-[10px] font-black text-white bg-red-500 rounded-full shadow-sm<?php echo $allotted_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($allotted_count, 99); ?></span></button>
+                    <button type="button" id="patientTabDept" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-list="dept">People Allocated to the Department <span id="badge-subtab-dept" class="allocation-badge ml-1.5 inline-flex items-center justify-center min-w-[48px] h-5 px-2 text-[10px] font-black text-white bg-red-500 rounded-full shadow-sm<?php echo $dept_allocated_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($dept_allocated_count, 99); ?></span></button>
                     <?php endif; ?>
-                    <button type="button" id="patientTabApptRequests" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition <?php echo $is_hod ? 'text-slate-500 hover:text-[#005af5] hover:bg-white' : 'bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold'; ?>" data-list="appt_requests">Appointment Requests</button>
+                    <button type="button" id="patientTabApptRequests" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition <?php echo $is_hod ? 'text-slate-500 hover:text-[#005af5] hover:bg-white' : 'bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold'; ?>" data-list="appt_requests">Appointment Requests <span id="badge-subtab-appt" class="allocation-badge ml-1.5 inline-flex items-center justify-center min-w-[48px] h-5 px-2 text-[10px] font-black text-white bg-red-500 rounded-full shadow-sm<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($appointment_requests_count, 99); ?></span></button>
                 </div>
                 <?php endif; ?>
                 <div id="patientListAllotted" class="patient-list-panel<?php echo (!$is_hod && $can_appt_requests) ? ' hidden' : ''; ?>">
@@ -625,7 +662,6 @@ if (!empty($specialist_list)) {
         if ($session_info !== '')
             $purpose .= $session_info;
         $reg_id = (int)($row['id'] ?? 0);
-        $is_physio = (strpos($dept, 'physio') !== false);
         if ($is_physio_specialist) {
             $fill_report_url = "specialist_clinical_workspace.php?registration_id=" . $reg_id . "&source=dashboard";
         } elseif ($is_snc_specialist) {
@@ -637,44 +673,25 @@ if (!empty($specialist_list)) {
         } else {
             $fill_report_url = "view_profile.php?id=" . $reg_id;
         }
-        $can_extend_now = false;
-        if ($is_physio && !empty($row['appointment_date']) && !empty($row['appointment_time']) && empty($session_extended_by_registration[$reg_id])) {
-            $raw_time = trim((string)$row['appointment_time']);
-            if (preg_match('/^\d{1,2}:\d{2}/', $raw_time, $tm)) {
-                $raw_time = $tm[0] . ':00';
-            }
-            $start_ts = strtotime((string)$row['appointment_date'] . ' ' . $raw_time);
-            if ($start_ts) {
-                $now_ts = time();
-                $window_end_ts = $start_ts + (25 * 60);
-                $can_extend_now = ($now_ts >= $start_ts && $now_ts <= $window_end_ts);
-            }
+        $raw_time = trim((string)($row['appointment_time'] ?? ''));
+        if (preg_match('/^\d{1,2}:\d{2}/', $raw_time, $tm)) {
+            $raw_time = $tm[0] . ':00';
         }
-        $session_date_attr = trim((string)($row['appointment_date'] ?? ''));
-        $session_time_attr = trim((string)($row['appointment_time'] ?? ''));
-        if (preg_match('/^(\d{1,2}):(\d{2})/', $session_time_attr, $tm_attr)) {
-            $session_time_attr = sprintf('%02d:%02d:00', (int)$tm_attr[1], (int)$tm_attr[2]);
-        }
-        $can_stop_now = false;
-        if ($session_date_attr !== '' && $session_time_attr !== '') {
-            $stop_start_ts = strtotime($session_date_attr . ' ' . $session_time_attr);
-            if ($stop_start_ts) {
-                $stop_end_ts = $stop_start_ts + (15 * 60);
-                $now_stop_ts = time();
-                $can_stop_now = ($now_stop_ts >= $stop_start_ts && $now_stop_ts <= $stop_end_ts);
-            }
-        }
+        $start_ts = (!empty($row['appointment_date']) && $raw_time !== '') ? strtotime((string)$row['appointment_date'] . ' ' . $raw_time) : false;
+        $session_duration_min = specialist_dashboard_session_duration_min((string)($row['department'] ?? ''));
+        $session_start_ts = $start_ts ? (int)$start_ts : 0;
+        $session_end_ts = $session_start_ts > 0 ? ($session_start_ts + ($session_duration_min * 60)) : 0;
+        $session_has_extended = !empty($session_extended_by_registration[$reg_id]) ? 1 : 0;
         echo "<tr class='hover:bg-white/80 transition'>";
         echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</td>";
         echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($purpose) . "</td>";
         echo "<td class='p-4 text-blue-400 font-medium'>" . htmlspecialchars($row['specialist_name'] ?? '—') . "</td>";
         echo "<td class='p-4 text-slate-600'><span class='bg-slate-50 px-2 py-1 rounded text-xs font-medium'>" . specialist_dashboard_session_time_label($row) . "</span></td>";
-        echo "<td class='p-4 text-right'><div class='inline-flex flex-wrap justify-end gap-2 specialist-session-actions' data-registration-id='" . $reg_id . "' data-session-date='" . htmlspecialchars($session_date_attr, ENT_QUOTES) . "' data-session-time='" . htmlspecialchars($session_time_attr, ENT_QUOTES) . "'>";
-        if ($can_extend_now) {
-            echo "<button type='button' class='extend-session-btn inline-block bg-amber-600 hover:bg-amber-700 text-white px-3 py-2 rounded border border-amber-600 text-xs font-semibold transition' data-registration-id='" . $reg_id . "' data-extend-window-end='" . (int)$window_end_ts . "'>Extend session</button>";
-        }
-        echo "<button type='button' class='session-stop-btn inline-block bg-rose-600 hover:bg-rose-700 text-white px-2.5 py-2 rounded border border-rose-600 text-xs font-semibold transition" . ($can_stop_now ? '' : " hidden") . "' data-registration-id='" . $reg_id . "' title='Stop session (first 15 mins only)'>Stop Session</button>";
-        echo "<button type='button' class='flag-reschedule-btn late-flag-btn inline-block bg-rose-50 hover:bg-rose-100 text-rose-800 px-2 py-2 rounded border border-rose-200 text-xs font-semibold transition hidden' data-registration-id='" . $reg_id . "' data-reason='late_arrival' title='Mark late and move to Front Desk reschedule'>Late</button>";
+        $appt_date_attr = htmlspecialchars((string)($row['appointment_date'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $appt_time_attr = htmlspecialchars((string)($row['appointment_time'] ?? ''), ENT_QUOTES, 'UTF-8');
+        echo "<td class='p-4 text-right'><div class='inline-flex flex-wrap justify-end gap-2 specialist-session-actions' data-registration-id='" . $reg_id . "' data-session-start-ts='" . $session_start_ts . "' data-session-end-ts='" . $session_end_ts . "' data-session-duration-min='" . $session_duration_min . "' data-session-has-extended='" . $session_has_extended . "' data-session-date='" . $appt_date_attr . "' data-session-time='" . $appt_time_attr . "'>";
+        echo "<button type='button' class='session-stop-btn hidden inline-block bg-rose-600 hover:bg-rose-700 text-white px-3 py-2 rounded border border-rose-600 text-xs font-semibold transition' data-registration-id='" . $reg_id . "'>Stop Session</button>";
+        echo "<button type='button' class='extend-session-btn hidden inline-block bg-amber-600 hover:bg-amber-700 text-white px-3 py-2 rounded border border-amber-600 text-xs font-semibold transition' data-registration-id='" . $reg_id . "'>Extend Session</button>";
         echo "<a href='" . htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8') . "' class='inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition'>Fill Report</a>";
         echo "</div></td>";
         echo "</tr>";
@@ -1681,136 +1698,131 @@ else {
             });
         }
 
-        document.querySelectorAll('.extend-session-btn').forEach(function(btn) {
-            btn.addEventListener('click', function() {
-                var regId = this.getAttribute('data-registration-id');
-                if (!regId) return;
-                if (!confirm('Extend this session to the next department slot?')) return;
-                var fd = new FormData();
-                fd.append('registration_id', regId);
-                fetch('extend_specialist_session.php', { method: 'POST', body: fd })
-                    .then(function(r) { return r.json(); })
-                    .then(function(data) {
-                        if (data.ok) {
-                            alert(data.message || 'Session extended.');
-                            window.location.reload();
-                        } else {
-                            alert(data.message || 'Could not extend session.');
-                        }
-                    })
-                    .catch(function() { alert('Request failed.'); });
-            });
-        });
+        function nearestSessionActionWrapFrom(el) {
+            return el ? el.closest('.specialist-session-actions') : null;
+        }
 
-        document.querySelectorAll('.flag-reschedule-btn').forEach(function(btn) {
-            btn.addEventListener('click', function() {
-                var regId = this.getAttribute('data-registration-id');
-                var reason = this.getAttribute('data-reason') || 'late_arrival';
-                if (!regId) return;
-                var label = reason === 'session_stopped' ? 'Session stopped' : 'Late arrival';
-                if (!confirm('Send this athlete to the Front Desk Reschedule queue (' + label + ')?')) return;
-                var fd = new FormData();
-                fd.append('registration_id', regId);
-                fd.append('reason', reason);
-                fetch('flag_reschedule_request.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                    .then(function(r) { return r.json(); })
-                    .then(function(data) {
-                        if (data.ok) {
-                            alert(data.message || 'Added to reschedule queue.');
-                            window.location.reload();
-                        } else {
-                            alert(data.message || 'Could not flag for reschedule.');
-                        }
-                    })
-                    .catch(function() { alert('Request failed.'); });
-            });
-        });
+        function removeSessionRowByRegId(regId) {
+            var wrap = document.querySelector('.specialist-session-actions[data-registration-id="' + String(regId) + '"]');
+            if (!wrap) return;
+            var tr = wrap.closest('tr');
+            if (tr) tr.remove();
+        }
 
-        document.querySelectorAll('.session-stop-btn').forEach(function(btn) {
-            btn.addEventListener('click', function() {
-                var regId = this.getAttribute('data-registration-id');
+        function parseSessionStartFromLocalAttrs(wrap) {
+            var ds = wrap.getAttribute('data-session-date') || '';
+            var ts = wrap.getAttribute('data-session-time') || '';
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(ds)) return 0;
+            var m = String(ts).match(/^(\d{1,2}):(\d{2})/);
+            if (!m) return 0;
+            var hh = parseInt(m[1], 10), mm = parseInt(m[2], 10);
+            if (isNaN(hh) || isNaN(mm)) return 0;
+            var d = new Date(ds + 'T' + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ':00');
+            if (isNaN(d.getTime())) return 0;
+            return Math.floor(d.getTime() / 1000);
+        }
+
+        function refreshSessionControlButtonsByTime() {
+            var nowSec = Math.floor(Date.now() / 1000);
+            document.querySelectorAll('.specialist-session-actions').forEach(function(wrap) {
+                var startTs = parseSessionStartFromLocalAttrs(wrap);
+                if (startTs <= 0) {
+                    startTs = parseInt(wrap.getAttribute('data-session-start-ts') || '0', 10);
+                }
+                var durationMin = parseInt(wrap.getAttribute('data-session-duration-min') || '0', 10);
+                if (!durationMin || durationMin <= 0) durationMin = 30;
+                var endTs = startTs > 0 ? (startTs + durationMin * 60) : parseInt(wrap.getAttribute('data-session-end-ts') || '0', 10);
+                var hasExtended = wrap.getAttribute('data-session-has-extended') === '1';
+                var stopBtn = wrap.querySelector('.session-stop-btn');
+                var extendBtn = wrap.querySelector('.extend-session-btn');
+                if (!stopBtn || !extendBtn || startTs <= 0 || endTs <= 0 || endTs <= startTs) {
+                    if (stopBtn) stopBtn.classList.add('hidden');
+                    if (extendBtn) extendBtn.classList.add('hidden');
+                    return;
+                }
+                var stopWindowEnd = startTs + (15 * 60);
+                var extendWindowStart = endTs - (15 * 60);
+                var showStop = (nowSec >= startTs && nowSec <= stopWindowEnd);
+                var showExtend = (!hasExtended && nowSec >= extendWindowStart && nowSec <= endTs);
+                stopBtn.classList.toggle('hidden', !showStop);
+                extendBtn.classList.toggle('hidden', !showExtend);
+            });
+        }
+
+        function refreshSessionExtensionStatesFromServer() {
+            var wraps = Array.prototype.slice.call(document.querySelectorAll('.specialist-session-actions'));
+            if (!wraps.length) return;
+            var ids = wraps
+                .map(function(w) { return parseInt(w.getAttribute('data-registration-id') || '0', 10); })
+                .filter(function(v) { return v > 0; });
+            if (!ids.length) return;
+            fetch('get_session_extension_states.php?registration_ids=' + encodeURIComponent(ids.join(',')), { credentials: 'same-origin', cache: 'no-store' })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (!data || !data.ok || !data.states) return;
+                    wraps.forEach(function(w) {
+                        var rid = String(parseInt(w.getAttribute('data-registration-id') || '0', 10));
+                        if (!rid || rid === '0') return;
+                        var hasActive = !!data.states[rid];
+                        w.setAttribute('data-session-has-extended', hasActive ? '1' : '0');
+                    });
+                    refreshSessionControlButtonsByTime();
+                })
+                .catch(function() {});
+        }
+
+        document.addEventListener('click', function(e) {
+            var stopBtn = e.target.closest('.session-stop-btn');
+            if (stopBtn) {
+                var regId = stopBtn.getAttribute('data-registration-id');
                 if (!regId) return;
-                if (!confirm('Stop this session now? This will mark it as Stopped and send it to Front Desk Reschedule.')) return;
+                if (!confirm('Stop this session now? This will mark it as interrupted and send it to Front Desk reschedule queue.')) return;
                 var fdStop = new FormData();
                 fdStop.append('registration_id', regId);
                 fetch('stop_specialist_session.php', { method: 'POST', body: fdStop, credentials: 'same-origin' })
                     .then(function(r) { return r.json(); })
                     .then(function(data) {
                         if (data && data.ok) {
-                            alert(data.message || 'Session stopped.');
-                            window.location.reload();
+                            removeSessionRowByRegId(regId);
+                            refreshSessionControlButtonsByTime();
+                            alert(data.message || 'Session stopped and sent to reschedule queue.');
                         } else {
                             alert((data && data.message) ? data.message : 'Could not stop session.');
                         }
                     })
                     .catch(function() { alert('Request failed.'); });
-            });
+                return;
+            }
+
+            var extendBtn = e.target.closest('.extend-session-btn');
+            if (extendBtn) {
+                var regIdEx = extendBtn.getAttribute('data-registration-id');
+                if (!regIdEx) return;
+                if (!confirm('Extend this session to the next department slot?')) return;
+                var fdEx = new FormData();
+                fdEx.append('registration_id', regIdEx);
+                fetch('extend_specialist_session.php', { method: 'POST', body: fdEx, credentials: 'same-origin' })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        if (data && data.ok) {
+                            var wrap = nearestSessionActionWrapFrom(extendBtn);
+                            if (wrap) {
+                                wrap.setAttribute('data-session-has-extended', '1');
+                            }
+                            refreshSessionControlButtonsByTime();
+                            alert(data.message || 'Session extended.');
+                        } else {
+                            alert((data && data.message) ? data.message : 'Could not extend session.');
+                        }
+                    })
+                    .catch(function() { alert('Request failed.'); });
+            }
         });
 
-        function sessionStartTsFromWrap(wrap) {
-            if (!wrap) return 0;
-            var d = (wrap.getAttribute('data-session-date') || '').trim();
-            var t = (wrap.getAttribute('data-session-time') || '').trim();
-            if (!d || !t) return 0;
-            var t5 = t.length >= 5 ? t.substring(0, 5) : t;
-            var dt = new Date(d + 'T' + t5 + ':00');
-            var ts = dt.getTime();
-            return isNaN(ts) ? 0 : Math.floor(ts / 1000);
-        }
-
-        function autoFlagLate(regId, btnEl) {
-            if (!regId || !btnEl) return;
-            if (btnEl.getAttribute('data-auto-late-sent') === '1') return;
-            btnEl.setAttribute('data-auto-late-sent', '1');
-            var fd = new FormData();
-            fd.append('registration_id', regId);
-            fd.append('reason', 'late_arrival');
-            fetch('flag_reschedule_request.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                .then(function(r) { return r.json(); })
-                .then(function(data) {
-                    if (data && data.ok) {
-                        window.location.reload();
-                    } else {
-                        btnEl.removeAttribute('data-auto-late-sent');
-                    }
-                })
-                .catch(function() {
-                    btnEl.removeAttribute('data-auto-late-sent');
-                });
-        }
-
-        function refreshTimedSessionActionButtons() {
-            var nowSec = Math.floor(Date.now() / 1000);
-            document.querySelectorAll('.specialist-session-actions').forEach(function(wrap) {
-                var startTs = sessionStartTsFromWrap(wrap);
-                if (!startTs) return;
-                var stopBtn = wrap.querySelector('.session-stop-btn');
-                var lateBtn = wrap.querySelector('.late-flag-btn');
-                var stopWindowEnd = startTs + (15 * 60);
-                var showStop = (nowSec >= startTs && nowSec <= stopWindowEnd);
-                var showLate = (nowSec > stopWindowEnd);
-                if (stopBtn) stopBtn.classList.toggle('hidden', !showStop);
-                if (lateBtn) lateBtn.classList.toggle('hidden', !showLate);
-                if (showLate && lateBtn) {
-                    var regId = wrap.getAttribute('data-registration-id') || '';
-                    autoFlagLate(regId, lateBtn);
-                }
-            });
-        }
-
-        function refreshExtendButtonsByTime() {
-            var nowSec = Math.floor(Date.now() / 1000);
-            document.querySelectorAll('.extend-session-btn').forEach(function(btn) {
-                var endTs = parseInt(btn.getAttribute('data-extend-window-end') || '0', 10);
-                if (endTs > 0 && nowSec > endTs) {
-                    btn.remove();
-                }
-            });
-        }
-        refreshTimedSessionActionButtons();
-        setInterval(refreshTimedSessionActionButtons, 15000);
-        refreshExtendButtonsByTime();
-        setInterval(refreshExtendButtonsByTime, 30000);
+        refreshSessionControlButtonsByTime();
+        setInterval(refreshSessionControlButtonsByTime, 15000);
+        refreshSessionExtensionStatesFromServer();
+        setInterval(refreshSessionExtensionStatesFromServer, 30000);
     });
     </script>
 
@@ -1930,6 +1942,39 @@ else {
     });
     setInterval(fetchNotifications, 30000);
     fetchNotifications();
+})();
+</script>
+
+<script>
+// ---- Allocation Badge Real-time Polling ----
+(function() {
+    function setBadge(el, count) {
+        if (!el) return;
+        if (count > 0) {
+            el.textContent = '🔴 ' + (count > 99 ? '99+' : count);
+            el.classList.remove('hidden');
+        } else {
+            el.classList.add('hidden');
+        }
+    }
+
+    function updateAllocationBadges() {
+        fetch('ajax_get_allocation_counts.php', { credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+                setBadge(document.getElementById('badge-tab-specialist'),   d.specialist_total || 0);
+                setBadge(document.getElementById('badge-tab-counsellor'),   d.counsellor || 0);
+                setBadge(document.getElementById('badge-sidebar-workspace'), d.workspace_total || 0);
+                setBadge(document.getElementById('badge-subtab-allotted'),  d.specialist_allotted || 0);
+                setBadge(document.getElementById('badge-subtab-dept'),      d.specialist_department || 0);
+                setBadge(document.getElementById('badge-subtab-appt'),      d.specialist_requests || 0);
+            })
+            .catch(function() { /* silently fail — don't break the UI */ });
+    }
+
+    // Run on load, then every 30 seconds
+    updateAllocationBadges();
+    setInterval(updateAllocationBadges, 30000);
 })();
 </script>
 

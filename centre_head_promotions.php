@@ -30,14 +30,13 @@ if ($rp) {
         $recent_promotions[] = $row;
     }
 }
-$conn->close();
-
 $nav_active = 'promotions';
 
 // Quick notification count for bell badge
 $_notif_promo = 0;
 $_nq_p = $conn->query("SELECT COUNT(*) AS c FROM promotions WHERE LOWER(TRIM(status)) IN ('pending management approval','draft')");
 if ($_nq_p && ($_npr = $_nq_p->fetch_assoc())) $_notif_promo = (int)($_npr['c'] ?? 0);
+$conn->close();
 ?>
 <!DOCTYPE html>
 <html lang="en">

@@ -58,7 +58,7 @@ if ($staff_id === null || $staff_id <= 0) {
 }
 
 $q = $conn->prepare("
-    SELECT r.id, r.appointment_date, r.appointment_time, COALESCE(s.department, '') AS department_name
+    SELECT r.id, r.appointment_date, r.appointment_time, COALESCE(s.department, '') AS department_name, r.appointment_status
     FROM registrations r
     INNER JOIN staff s ON s.staff_id = r.allotted_staff_id
     WHERE r.id = ? AND r.allotted_staff_id = ? AND r.appointment_date IS NOT NULL AND r.appointment_time IS NOT NULL
@@ -76,9 +76,9 @@ if (!$row) {
 }
 
 $dept_name = strtolower(trim((string)$row['department_name']));
-if (strpos($dept_name, 'physio') === false) {
+if (strcasecmp((string)($row['appointment_status'] ?? ''), 'Allotted') !== 0) {
     $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'Extend session is available only for Physiotherapy specialist sessions.']);
+    echo json_encode(['ok' => false, 'message' => 'Only allotted sessions can be extended.']);
     exit;
 }
 
@@ -94,13 +94,6 @@ if (!$start_ts) {
 }
 
 $now_ts = time();
-$window_end = $start_ts + (25 * 60);
-if ($now_ts < $start_ts || $now_ts > $window_end) {
-    $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'Extend session is allowed only in the first 25 minutes after session start.']);
-    exit;
-}
-
 $duration_min = 30;
 if ((strpos($dept_name, 'strength') !== false && strpos($dept_name, 'conditioning') !== false) || strpos($dept_name, 's&c') !== false || $dept_name === 's and c') {
     $duration_min = 60;
@@ -109,7 +102,14 @@ if ((strpos($dept_name, 'strength') !== false && strpos($dept_name, 'conditionin
 } elseif (strpos($dept_name, 'biomech') !== false) {
     $duration_min = 60;
 }
-$current_end_ts = $start_ts + ($duration_min * 60);
+$session_end_ts = $start_ts + ($duration_min * 60);
+$window_start = $session_end_ts - (15 * 60);
+if ($now_ts < $window_start || $now_ts > $session_end_ts) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Extend Session is available only during the last 15 minutes of the scheduled session.']);
+    exit;
+}
+$current_end_ts = $session_end_ts;
 $buf_mins_gap = scheduling_booking_buffer_minutes_for_department_name($dept_name);
 $extended_start_ts = $current_end_ts + ($buf_mins_gap * 60);
 $extended_end_ts = $extended_start_ts + ($duration_min * 60);
@@ -130,8 +130,24 @@ if (!$ext_tbl || $ext_tbl->num_rows === 0) {
         INDEX idx_ext_reg (registration_id)
     )");
 }
+// New approval workflow columns (safe if they already exist).
+$ext_cols = [
+    "extension_status VARCHAR(20) NOT NULL DEFAULT 'pending'",
+    "athlete_response_reason VARCHAR(40) NULL DEFAULT NULL",
+    "athlete_response_note TEXT NULL",
+    "athlete_notified_at DATETIME NULL",
+    "athlete_responded_at DATETIME NULL",
+    "active_block TINYINT(1) NOT NULL DEFAULT 1",
+];
+foreach ($ext_cols as $colDef) {
+    $colName = explode(' ', trim($colDef))[0];
+    $chk = $conn->query("SHOW COLUMNS FROM session_extensions LIKE '" . $conn->real_escape_string($colName) . "'");
+    if (!$chk || $chk->num_rows === 0) {
+        $conn->query("ALTER TABLE session_extensions ADD COLUMN " . $colDef);
+    }
+}
 
-$dup = $conn->prepare("SELECT id FROM session_extensions WHERE registration_id = ? AND staff_id = ? AND original_start = ? LIMIT 1");
+$dup = $conn->prepare("SELECT id FROM session_extensions WHERE registration_id = ? AND staff_id = ? AND original_start = ? AND COALESCE(extension_status,'pending') IN ('pending','approved') LIMIT 1");
 $orig_start_sql = date('Y-m-d H:i:s', $start_ts);
 $dup->bind_param("iis", $registration_id, $staff_id, $orig_start_sql);
 $dup->execute();
@@ -191,8 +207,8 @@ if ($next_appt_row) {
 
 $ins = $conn->prepare("
     INSERT INTO session_extensions
-    (registration_id, staff_id, original_start, original_end, extended_start, extended_end, department_name)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    (registration_id, staff_id, original_start, original_end, extended_start, extended_end, department_name, extension_status, active_block)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 1)
 ");
 $orig_end_sql = date('Y-m-d H:i:s', $current_end_ts);
 $ext_start_sql = date('Y-m-d H:i:s', $extended_start_ts);
@@ -207,6 +223,6 @@ if (!$ok) {
     echo json_encode(['ok' => false, 'message' => 'Could not extend session.']);
     exit;
 }
-echo json_encode(['ok' => true, 'message' => 'Session extended successfully.']);
+echo json_encode(['ok' => true, 'message' => 'Extension request created. Athlete confirmation will be asked after session ends.']);
 exit;
 

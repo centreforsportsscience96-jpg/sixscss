@@ -30,14 +30,13 @@ if ($q) {
         $rows[] = $r;
     }
 }
-$conn->close();
-
 $nav_active = 'leave_requests';
 
 // Quick notification count for bell badge
 $_notif_leave = 0;
 $_nq_leave = $conn->query("SELECT COUNT(*) AS c FROM consultant_leave_applications WHERE LOWER(TRIM(status)) = 'pending'");
 if ($_nq_leave && ($_nr = $_nq_leave->fetch_assoc())) $_notif_leave = (int)($_nr['c'] ?? 0);
+$conn->close();
 ?>
 <!DOCTYPE html>
 <html lang="en">
