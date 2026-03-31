@@ -1067,5 +1067,37 @@ if ($action === 'get_manage_projects_registry') {
     exit;
 }
 
+if ($action === 'get_project_registrations') {
+    $projectId = (int)($_GET['projectId'] ?? 0);
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Valid project required']);
+        exit;
+    }
+    $rows = [];
+    $stmt = $conn->prepare("
+        SELECT r.id, r.unique_testee_id, r.full_name, r.phone, r.email, r.reg_date, r.project_demographics_json
+        FROM registrations r
+        WHERE r.project_id = ?
+        ORDER BY r.reg_date DESC, r.id DESC
+        LIMIT 2000
+    ");
+    $stmt->bind_param("i", $projectId);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    while ($r = $res->fetch_assoc()) {
+        $json = $r['project_demographics_json'] ?? null;
+        $r['project_demographics'] = null;
+        if (is_string($json) && trim($json) !== '') {
+            $dec = json_decode($json, true);
+            if (is_array($dec)) $r['project_demographics'] = $dec;
+        }
+        unset($r['project_demographics_json']);
+        $rows[] = $r;
+    }
+    $stmt->close();
+    echo json_encode(['ok' => true, 'rows' => $rows]);
+    exit;
+}
+
 // Default error
 echo json_encode(['ok' => false, 'message' => 'Unknown action']);
