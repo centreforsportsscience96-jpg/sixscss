@@ -232,7 +232,8 @@ try {
 
     $booked = $conn->query(
         'SELECT appointment_time FROM registrations WHERE allotted_staff_id = ' . (int)$staff_id
-        . " AND appointment_date = '" . $conn->real_escape_string($date) . "' AND appointment_time IS NOT NULL"
+    . " AND appointment_date = '" . $conn->real_escape_string($date) . "' AND appointment_time IS NOT NULL"
+    . " AND COALESCE(appointment_status,'') = 'Allotted'"
     );
     $taken_norm = [];
     if ($booked && $booked->num_rows > 0) {
@@ -313,4 +314,34 @@ try {
             'line' => $e->getLine(),
         ],
     ]);
+}
+
+// Block pending/approved extension windows for this specialist too.
+$ext_tbl = $conn->query("SHOW TABLES LIKE 'session_extensions'");
+if ($ext_tbl && $ext_tbl->num_rows > 0) {
+    $ext_col = $conn->query("SHOW COLUMNS FROM session_extensions LIKE 'extension_status'");
+    if ($ext_col && $ext_col->num_rows > 0) {
+        $ext_q = $conn->query("
+            SELECT extended_start, extended_end
+            FROM session_extensions
+            WHERE staff_id = " . (int)$staff_id . "
+              AND active_block = 1
+              AND COALESCE(extension_status,'pending') IN ('pending','approved')
+              AND DATE(extended_start) = '" . $conn->real_escape_string($date) . "'
+        ");
+        if ($ext_q) {
+            while ($er = $ext_q->fetch_assoc()) {
+                $sTs = strtotime((string)($er['extended_start'] ?? ''));
+                $eTs = strtotime((string)($er['extended_end'] ?? ''));
+                if (!$sTs || !$eTs || $eTs <= $sTs) {
+                    continue;
+                }
+                $cur = $sTs;
+                while ($cur < $eTs) {
+                    $taken_norm[] = date('H:i:00', $cur);
+                    $cur += 60;
+                }
+            }
+        }
+    }
 }

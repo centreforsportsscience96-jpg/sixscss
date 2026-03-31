@@ -57,6 +57,44 @@ if ($has_date && $has_time) {
     }
 }
 
+// Block slots if a pending/approved extension occupies an extra window for this specialist.
+$ext_tbl = $conn->query("SHOW TABLES LIKE 'session_extensions'");
+if ($ext_tbl && $ext_tbl->num_rows > 0) {
+    $ext_cols = $conn->query("SHOW COLUMNS FROM session_extensions LIKE 'extension_status'");
+    if ($ext_cols && $ext_cols->num_rows > 0) {
+        $esc_date = $conn->real_escape_string($date);
+        $ext_q = $conn->query("
+            SELECT extended_start, extended_end
+            FROM session_extensions
+            WHERE staff_id = " . (int)$staff_id . "
+              AND active_block = 1
+              AND COALESCE(extension_status,'pending') IN ('pending','approved')
+              AND DATE(extended_start) = '" . $esc_date . "'
+        ");
+        $ext_ranges = [];
+        if ($ext_q) {
+            while ($er = $ext_q->fetch_assoc()) {
+                $s = strtotime((string)($er['extended_start'] ?? ''));
+                $e = strtotime((string)($er['extended_end'] ?? ''));
+                if ($s && $e && $e > $s) {
+                    $ext_ranges[] = [$s, $e];
+                }
+            }
+        }
+        if (!empty($ext_ranges)) {
+            $booked_times = array_values(array_unique($booked_times));
+            foreach ($ext_ranges as $rg) {
+                [$sTs, $eTs] = $rg;
+                $cur = $sTs;
+                while ($cur < $eTs) {
+                    $booked_times[] = date('H:i', $cur);
+                    $cur += 60; // mark by minute granularity at slot starts in this app
+                }
+            }
+        }
+    }
+}
+
 // When date is today, only show slots that start after current time
 $today = date('Y-m-d');
 $is_today = ($date === $today);

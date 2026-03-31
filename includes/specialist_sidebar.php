@@ -42,7 +42,13 @@ $show_centre_head_sidebar = $show_centre_head_sidebar ?? !empty($_SESSION['centr
         <?php endif; ?>
         
         <a href="specialist_dashboard.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'dashboard' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
-            <span class="text-lg">🏠</span> Workspace
+            <span class="text-lg">🏠</span>
+            <span class="flex-1">Workspace</span>
+            <?php $__wb = (int)($sidebar_workspace_badge ?? 0); if ($__wb > 0): ?>
+            <span id="badge-sidebar-workspace" class="allocation-badge inline-flex items-center justify-center min-w-[48px] h-5 px-2 text-[10px] font-black text-white bg-red-500 rounded-full shadow-sm">🔴 <?php echo min($__wb, 99); ?></span>
+            <?php else: ?>
+            <span id="badge-sidebar-workspace" class="allocation-badge inline-flex items-center justify-center min-w-[48px] h-5 px-2 text-[10px] font-black text-white bg-red-500 rounded-full shadow-sm hidden">🔴 0</span>
+            <?php endif; ?>
         </a>
         
         <a href="my_profile.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'profile' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">

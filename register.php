@@ -1,5 +1,6 @@
 <?php
 date_default_timezone_set('Asia/Kolkata');
+mysqli_report(MYSQLI_REPORT_OFF);
 
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if ($conn->connect_error) {
@@ -8,6 +9,25 @@ if ($conn->connect_error) {
     exit;
 }
 $conn->set_charset('utf8mb4');
+
+function resolve_table_name(mysqli $conn, array $candidates): ?string
+{
+    foreach ($candidates as $name) {
+        $q = $conn->query("SHOW TABLES LIKE '" . $conn->real_escape_string($name) . "'");
+        if ($q && $q->num_rows > 0) {
+            return $name;
+        }
+    }
+    return null;
+}
+
+$projectsTable = resolve_table_name($conn, ['Projects', 'projects']);
+$registrationsTable = resolve_table_name($conn, ['registrations', 'Registrations']);
+if ($projectsTable === null || $registrationsTable === null) {
+    http_response_code(500);
+    echo 'Required database tables are missing.';
+    exit;
+}
 
 // Defensive migrations for public registration linkage
 $conn->query("CREATE TABLE IF NOT EXISTS project_form_fields (
@@ -22,21 +42,22 @@ $conn->query("CREATE TABLE IF NOT EXISTS project_form_fields (
     INDEX idx_project (project_id)
 )");
 foreach ([
-    'slug' => "ALTER TABLE Projects ADD COLUMN slug VARCHAR(160) NULL UNIQUE",
-    'status' => "ALTER TABLE Projects ADD COLUMN status VARCHAR(16) NOT NULL DEFAULT 'Draft'",
-    'created_by' => "ALTER TABLE Projects ADD COLUMN created_by INT NULL",
-    'project_id' => "ALTER TABLE registrations ADD COLUMN project_id INT NULL",
-    'unique_testee_id' => "ALTER TABLE registrations ADD COLUMN unique_testee_id VARCHAR(60) NULL",
-    'project_demographics_json' => "ALTER TABLE registrations ADD COLUMN project_demographics_json JSON NULL",
+    'slug' => "ALTER TABLE `$projectsTable` ADD COLUMN slug VARCHAR(160) NULL UNIQUE",
+    'status' => "ALTER TABLE `$projectsTable` ADD COLUMN status VARCHAR(16) NOT NULL DEFAULT 'Draft'",
+    'created_by' => "ALTER TABLE `$projectsTable` ADD COLUMN created_by INT NULL",
+    'project_id' => "ALTER TABLE `$registrationsTable` ADD COLUMN project_id INT NULL",
+    'unique_testee_id' => "ALTER TABLE `$registrationsTable` ADD COLUMN unique_testee_id VARCHAR(60) NULL",
+    'project_demographics_json' => "ALTER TABLE `$registrationsTable` ADD COLUMN project_demographics_json JSON NULL",
 ] as $col => $sql) {
-    $cr = $conn->query("SHOW COLUMNS FROM " . (strpos($col, 'project_') === 0 || $col === 'unique_testee_id' ? "registrations" : "Projects") . " LIKE '" . $conn->real_escape_string($col) . "'");
+    $targetTable = (strpos($col, 'project_') === 0 || $col === 'unique_testee_id') ? $registrationsTable : $projectsTable;
+    $cr = $conn->query("SHOW COLUMNS FROM `$targetTable` LIKE '" . $conn->real_escape_string($col) . "'");
     if ($cr && $cr->num_rows === 0) {
         @$conn->query($sql);
     }
 }
-$idx = $conn->query("SHOW INDEX FROM registrations WHERE Key_name = 'uk_unique_testee_id'");
+$idx = $conn->query("SHOW INDEX FROM `$registrationsTable` WHERE Key_name = 'uk_unique_testee_id'");
 if ($idx && $idx->num_rows === 0) {
-    @$conn->query("ALTER TABLE registrations ADD UNIQUE INDEX uk_unique_testee_id (unique_testee_id)");
+    @$conn->query("ALTER TABLE `$registrationsTable` ADD UNIQUE INDEX uk_unique_testee_id (unique_testee_id)");
 }
 
 $slug = trim((string)($_GET['project'] ?? ''));
@@ -46,11 +67,14 @@ if ($slug === '') {
     exit;
 }
 
-$pstmt = $conn->prepare("SELECT ProjectID, ProjectName, COALESCE(status, 'Draft') AS status, COALESCE(slug, '') AS slug FROM Projects WHERE slug = ? LIMIT 1");
-$pstmt->bind_param("s", $slug);
-$pstmt->execute();
-$project = $pstmt->get_result()->fetch_assoc();
-$pstmt->close();
+$project = null;
+$pstmt = $conn->prepare("SELECT ProjectID, ProjectName, COALESCE(status, 'Draft') AS status, COALESCE(slug, '') AS slug FROM `$projectsTable` WHERE slug = ? LIMIT 1");
+if ($pstmt) {
+    $pstmt->bind_param("s", $slug);
+    $pstmt->execute();
+    $project = $pstmt->get_result()->fetch_assoc();
+    $pstmt->close();
+}
 if (!$project || strtolower((string)$project['status']) !== 'published') {
     http_response_code(404);
     echo 'Project form not found or not published.';
@@ -60,11 +84,13 @@ $projectId = (int)$project['ProjectID'];
 
 $fields = [];
 $fstmt = $conn->prepare("SELECT id, field_label, field_type, is_mandatory FROM project_form_fields WHERE project_id = ? AND is_demographic = 1 ORDER BY sort_order ASC, id ASC");
-$fstmt->bind_param("i", $projectId);
-$fstmt->execute();
-$res = $fstmt->get_result();
-while ($r = $res->fetch_assoc()) $fields[] = $r;
-$fstmt->close();
+if ($fstmt) {
+    $fstmt->bind_param("i", $projectId);
+    $fstmt->execute();
+    $res = $fstmt->get_result();
+    while ($r = $res->fetch_assoc()) $fields[] = $r;
+    $fstmt->close();
+}
 if (!$fields) {
     $fields = [
         ['id' => 0, 'field_label' => 'Full Name', 'field_type' => 'text', 'is_mandatory' => 1],
@@ -101,15 +127,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($dob === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dob)) $dob = '1990-01-01';
 
         $yr = date('Y');
-        $countStmt = $conn->prepare("SELECT COUNT(*) AS c FROM registrations WHERE project_id = ?");
-        $countStmt->bind_param("i", $projectId);
-        $countStmt->execute();
-        $cnt = (int)($countStmt->get_result()->fetch_assoc()['c'] ?? 0);
-        $countStmt->close();
-        $seq = $cnt + 1;
+        $seq = 1;
+        $pattern = 'PROJ-' . $yr . '-%';
+        $seqStmt = $conn->prepare("SELECT unique_testee_id FROM `$registrationsTable` WHERE unique_testee_id LIKE ?");
+        if ($seqStmt) {
+            $seqStmt->bind_param("s", $pattern);
+            $seqStmt->execute();
+            $seqRes = $seqStmt->get_result();
+            $maxFound = 0;
+            while ($seqRes && ($sr = $seqRes->fetch_assoc())) {
+                $uid = (string)($sr['unique_testee_id'] ?? '');
+                if (preg_match('/^PROJ\-' . preg_quote($yr, '/') . '\-(\d{3,})$/', $uid, $m)) {
+                    $n = (int)$m[1];
+                    if ($n > $maxFound) $maxFound = $n;
+                }
+            }
+            $seqStmt->close();
+            $seq = $maxFound + 1;
+        }
         $uniqueId = 'PROJ-' . $yr . '-' . str_pad((string)$seq, 3, '0', STR_PAD_LEFT);
 
-        $category = 'project_testee';
+        // Keep category compatible with existing registrations schema constraints.
+        $category = 'athlete';
         $gender = 'Unspecified';
         $address = '';
         $city = '';
@@ -134,7 +173,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $utrNo = '';
         $demographicsJson = json_encode($payload, JSON_UNESCAPED_UNICODE);
 
-        $ins = $conn->prepare("INSERT INTO registrations (
+        $ins = $conn->prepare("INSERT INTO `$registrationsTable` (
             full_name, dob, gender, phone, email, address, city, state, postal_code,
             category, sport_type, visit_purpose, college, course_type, degree_year,
             coord_name, coord_phone, coord_email, strong_area_1, strong_area_2, strong_area_3,
@@ -153,7 +192,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($ins->execute()) {
                 $success = true;
             } else {
-                $error = 'Could not save registration.';
+                $error = 'Could not save registration: ' . $ins->error;
             }
             $ins->close();
         } else {

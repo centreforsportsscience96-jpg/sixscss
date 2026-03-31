@@ -96,6 +96,7 @@ $my_booking_dept_name = null;
 $athlete_appointments_list = [];
 $athlete_appointment_requests = [];
 $athlete_reg_queue_slot = null;
+$pending_extension_prompts = [];
 $appt_book_dept_id = 0;
 $appt_book_dept_name = '';
 if ($page === 'appointments') {
@@ -238,6 +239,34 @@ if ($page === 'appointments') {
                 'specialist_name' => $specName,
                 'dept_name' => $deptNameQ,
             ];
+        }
+
+        // Persistent extension confirmation prompt (shows after original session end until athlete responds).
+        $ext_tbl = $conn->query("SHOW TABLES LIKE 'session_extensions'");
+        if ($ext_tbl && $ext_tbl->num_rows > 0) {
+            $ext_cols = $conn->query("SHOW COLUMNS FROM session_extensions LIKE 'extension_status'");
+            if ($ext_cols && $ext_cols->num_rows > 0) {
+                $ext_sql = $conn->prepare("
+                    SELECT se.id, se.original_start, se.original_end, se.extended_start, se.extended_end,
+                           se.department_name, st.full_name AS specialist_name
+                    FROM session_extensions se
+                    LEFT JOIN staff st ON st.staff_id = se.staff_id
+                    WHERE se.registration_id = ?
+                      AND COALESCE(se.extension_status,'pending') = 'pending'
+                      AND (se.athlete_responded_at IS NULL OR se.athlete_responded_at = '0000-00-00 00:00:00')
+                      AND NOW() >= se.original_end
+                    ORDER BY se.created_at ASC
+                ");
+                if ($ext_sql) {
+                    $ext_sql->bind_param('i', $aid);
+                    $ext_sql->execute();
+                    $ext_res = $ext_sql->get_result();
+                    while ($ext_res && ($er = $ext_res->fetch_assoc())) {
+                        $pending_extension_prompts[] = $er;
+                    }
+                    $ext_sql->close();
+                }
+            }
         }
 
         $refId = (int) ($profile_data['referred_to_department_id'] ?? 0);
@@ -484,6 +513,105 @@ if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
     });
 }
 
+// -------- Athlete Notifications --------
+$athlete_notifs = [];
+
+if ($profile_data && !empty($profile_data['id'])) {
+    $_aid = (int) $profile_data['id'];
+
+    // 1. Upcoming confirmed appointments (next 7 days)
+    $nq1 = $conn->query("SHOW TABLES LIKE 'appointments'");
+    if ($nq1 && $nq1->num_rows > 0) {
+        $nq1s = $conn->prepare("SELECT COUNT(*) AS c FROM appointments
+            WHERE registration_id = ? AND status NOT IN ('Cancelled','Completed')
+            AND start_time >= NOW() AND start_time <= DATE_ADD(NOW(), INTERVAL 7 DAY)");
+        if ($nq1s) {
+            $nq1s->bind_param('i', $_aid);
+            $nq1s->execute();
+            $nq1r = $nq1s->get_result()->fetch_assoc();
+            $nq1s->close();
+            $c1 = (int)($nq1r['c'] ?? 0);
+            if ($c1 > 0) {
+                $athlete_notifs[] = [
+                    'icon'  => '📅',
+                    'label' => $c1 . ' upcoming appointment' . ($c1 > 1 ? 's' : '') . ' in the next 7 days',
+                    'href'  => 'athlete_dashboard.php?page=appointments',
+                    'type'  => 'info',
+                ];
+            }
+        }
+    }
+
+    // 2. Pending appointment requests
+    $nq2 = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
+    if ($nq2 && $nq2->num_rows > 0) {
+        $nq2s = $conn->prepare("SELECT COUNT(*) AS c FROM appointment_requests
+            WHERE registration_id = ? AND LOWER(TRIM(status)) = 'pending'");
+        if ($nq2s) {
+            $nq2s->bind_param('i', $_aid);
+            $nq2s->execute();
+            $nq2r = $nq2s->get_result()->fetch_assoc();
+            $nq2s->close();
+            $c2 = (int)($nq2r['c'] ?? 0);
+            if ($c2 > 0) {
+                $athlete_notifs[] = [
+                    'icon'  => '⏳',
+                    'label' => $c2 . ' appointment request' . ($c2 > 1 ? 's' : '') . ' awaiting confirmation',
+                    'href'  => 'athlete_dashboard.php?page=appointments',
+                    'type'  => 'warning',
+                ];
+            }
+        }
+    }
+
+    // 3. New session reports (last 7 days)
+    $_new_reports = 0;
+    foreach (['snc_session_reports' => 'athlete_id', 'physio_session_reports|physio_cases' => '', 'psychology_session_reports' => 'athlete_id'] as $_tbl => $_col) {
+        // Simple count per table
+    }
+    // Count across all report tables added in last 7 days
+    $report_tables = [
+        ['snc_session_reports', 'athlete_id'],
+        ['psychology_session_reports', 'athlete_id'],
+    ];
+    foreach ($report_tables as [$rtbl, $rcol]) {
+        $rchk = $conn->query("SHOW TABLES LIKE '$rtbl'");
+        if ($rchk && $rchk->num_rows > 0) {
+            $colchk = $conn->query("SHOW COLUMNS FROM `$rtbl` LIKE 'created_at'");
+            if ($colchk && $colchk->num_rows > 0) {
+                $rqs = $conn->prepare("SELECT COUNT(*) AS c FROM `$rtbl` WHERE `$rcol` = ? AND created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)");
+                if ($rqs) {
+                    $rqs->bind_param('i', $_aid);
+                    $rqs->execute();
+                    $rqr = $rqs->get_result()->fetch_assoc();
+                    $rqs->close();
+                    $_new_reports += (int)($rqr['c'] ?? 0);
+                }
+            }
+        }
+    }
+    if ($_new_reports > 0) {
+        $athlete_notifs[] = [
+            'icon'  => '📋',
+            'label' => $_new_reports . ' new session report' . ($_new_reports > 1 ? 's' : '') . ' available',
+            'href'  => 'athlete_dashboard.php?page=reports',
+            'type'  => 'success',
+        ];
+    }
+
+    // 4. Pending session extension prompts
+    if (!empty($pending_extension_prompts)) {
+        $ec = count($pending_extension_prompts);
+        $athlete_notifs[] = [
+            'icon'  => '🔔',
+            'label' => $ec . ' session extension' . ($ec > 1 ? 's' : '') . ' awaiting your response',
+            'href'  => 'athlete_dashboard.php?page=appointments',
+            'type'  => 'warning',
+        ];
+    }
+}
+$athlete_notif_count = count($athlete_notifs);
+
 $conn->close();
 
 $display_name = '';
@@ -612,10 +740,71 @@ if ($profile_data) {
                     </h1>
                     <p class="text-slate-500 text-sm mt-1"><?php echo htmlspecialchars($display_name); ?></p>
                 </div>
-                <a href="athlete_dashboard.php?page=scheduler"
-                    class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#005af5]/20 bg-white text-[#005af5] hover:bg-[#005af5] hover:text-white text-sm font-semibold transition">
-                    Scheduler
-                </a>
+                <div class="flex items-center gap-3">
+                    <!-- Notification Bell -->
+                    <div class="relative" id="ath-notif-wrapper">
+                        <button id="ath-notif-btn" type="button"
+                            class="relative w-10 h-10 flex items-center justify-center rounded-xl border border-slate-200 bg-white/80 backdrop-blur hover:bg-white shadow-sm transition-all"
+                            aria-label="Notifications">
+                            <svg class="w-5 h-5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+                            </svg>
+                            <?php if ($athlete_notif_count > 0): ?>
+                            <span class="absolute -top-1 -right-1 w-5 h-5 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-black shadow">
+                                <?php echo min($athlete_notif_count, 9); ?>
+                            </span>
+                            <?php endif; ?>
+                        </button>
+
+                        <!-- Dropdown panel -->
+                        <div id="ath-notif-panel"
+                            class="absolute right-0 mt-2 w-80 bg-white border border-slate-200 rounded-2xl shadow-2xl z-50 hidden"
+                            style="top:100%;">
+                            <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+                                <p class="text-sm font-bold text-slate-800">Notifications</p>
+                                <?php if ($athlete_notif_count > 0): ?>
+                                <span class="text-xs font-bold bg-red-100 text-red-600 px-2 py-0.5 rounded-full"><?php echo $athlete_notif_count; ?> new</span>
+                                <?php else: ?>
+                                <span class="text-xs text-slate-400">All clear</span>
+                                <?php endif; ?>
+                            </div>
+                            <?php if (empty($athlete_notifs)): ?>
+                            <div class="px-4 py-6 text-center">
+                                <span class="text-3xl block mb-2">✅</span>
+                                <p class="text-sm text-slate-400 font-medium">No new notifications</p>
+                                <p class="text-xs text-slate-300 mt-1">You're all up to date!</p>
+                            </div>
+                            <?php else: ?>
+                            <ul class="divide-y divide-slate-50 max-h-72 overflow-y-auto">
+                                <?php foreach ($athlete_notifs as $n): ?>
+                                <?php
+                                    $notif_bg = 'bg-slate-100';
+                                    if ($n['type'] === 'warning') $notif_bg = 'bg-amber-100';
+                                    elseif ($n['type'] === 'info')    $notif_bg = 'bg-blue-100';
+                                    elseif ($n['type'] === 'success') $notif_bg = 'bg-green-100';
+                                ?>
+                                <li>
+                                    <a href="<?php echo htmlspecialchars($n['href']); ?>"
+                                        class="flex items-center gap-3 px-4 py-3 hover:bg-slate-50 transition-colors">
+                                        <span class="w-9 h-9 flex-shrink-0 flex items-center justify-center rounded-xl <?php echo $notif_bg; ?> text-lg"><?php echo $n['icon']; ?></span>
+                                        <span class="text-sm text-slate-700 font-medium leading-snug"><?php echo htmlspecialchars($n['label']); ?></span>
+                                    </a>
+                                </li>
+                                <?php endforeach; ?>
+                            </ul>
+                            <div class="px-4 py-3 border-t border-slate-100 text-center">
+                                <p class="text-xs text-slate-400">Tap a notification to navigate</p>
+                            </div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+
+                    <a href="athlete_dashboard.php?page=scheduler"
+                        class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#005af5]/20 bg-white text-[#005af5] hover:bg-[#005af5] hover:text-white text-sm font-semibold transition">
+                        Scheduler
+                    </a>
+                </div>
             </div>
         </header>
 
@@ -822,6 +1011,44 @@ if ($profile_data) {
                 $can_book_appt = $reg_id > 0 && $appt_book_dept_id > 0 && $appt_book_dept_name !== '';
                 ?>
                 <div class="max-w-4xl mx-auto space-y-6">
+                    <?php if (!empty($pending_extension_prompts)): ?>
+                        <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-amber-300 rounded-2xl overflow-hidden">
+                            <div class="p-6 border-b border-amber-200 bg-amber-50/70">
+                                <h2 class="text-xl font-bold text-amber-900">Session Extension Confirmation</h2>
+                                <p class="text-amber-800 text-sm mt-1">Please confirm if your completed session was extended. This request remains until you respond.</p>
+                            </div>
+                            <div class="p-6 space-y-4">
+                                <?php foreach ($pending_extension_prompts as $px): ?>
+                                    <?php
+                                    $px_id = (int)($px['id'] ?? 0);
+                                    $orig = trim((string)($px['original_start'] ?? ''));
+                                    $exts = trim((string)($px['extended_start'] ?? ''));
+                                    $exte = trim((string)($px['extended_end'] ?? ''));
+                                    ?>
+                                    <div class="rounded-xl border border-amber-200 p-4 bg-amber-50/40" data-extension-card="<?php echo $px_id; ?>">
+                                        <p class="text-sm text-[#0a192f] font-semibold">
+                                            Was the session extended?
+                                        </p>
+                                        <p class="text-xs text-slate-600 mt-1">
+                                            Specialist: <strong><?php echo htmlspecialchars((string)($px['specialist_name'] ?? '—')); ?></strong>
+                                            · Original: <strong><?php echo htmlspecialchars($orig !== '' ? date('d M Y H:i', strtotime($orig)) : '—'); ?></strong>
+                                            · Extended window: <strong><?php echo htmlspecialchars($exts !== '' ? date('H:i', strtotime($exts)) : '—'); ?>–<?php echo htmlspecialchars($exte !== '' ? date('H:i', strtotime($exte)) : '—'); ?></strong>
+                                        </p>
+                                        <div class="mt-3 flex flex-wrap gap-2">
+                                            <button type="button" class="ext-response-btn px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold" data-extension-id="<?php echo $px_id; ?>" data-decision="approved">Yes, it was extended</button>
+                                            <button type="button" class="ext-response-btn px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold" data-extension-id="<?php echo $px_id; ?>" data-decision="rejected" data-reason="not_extended">No, not extended</button>
+                                            <button type="button" class="ext-response-other-btn px-3 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold" data-extension-id="<?php echo $px_id; ?>">No (Other reason)</button>
+                                        </div>
+                                        <div class="mt-2 hidden" data-extension-other-wrap="<?php echo $px_id; ?>">
+                                            <input type="text" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="Enter reason" data-extension-other-input="<?php echo $px_id; ?>">
+                                            <button type="button" class="mt-2 ext-response-btn px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold" data-extension-id="<?php echo $px_id; ?>" data-decision="rejected" data-reason="other" data-use-other-input="1">Submit reason</button>
+                                        </div>
+                                        <p class="mt-2 text-xs text-slate-500 hidden" data-extension-msg="<?php echo $px_id; ?>"></p>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    <?php endif; ?>
                     <?php if ($reg_id > 0): ?>
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                             <div class="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-3">
@@ -1065,6 +1292,61 @@ if ($profile_data) {
                         </div>
                     <?php endif; ?>
                 </div>
+                <script>
+                    (function() {
+                        function postExtensionResponse(btn) {
+                            var extensionId = btn.getAttribute('data-extension-id');
+                            var decision = btn.getAttribute('data-decision');
+                            var reason = btn.getAttribute('data-reason') || '';
+                            var useOther = btn.getAttribute('data-use-other-input') === '1';
+                            var note = '';
+                            if (useOther) {
+                                var input = document.querySelector('[data-extension-other-input="' + extensionId + '"]');
+                                note = input ? String(input.value || '').trim() : '';
+                                if (!note) {
+                                    alert('Please enter reason');
+                                    return;
+                                }
+                            }
+                            var fd = new FormData();
+                            fd.append('extension_id', extensionId);
+                            fd.append('decision', decision);
+                            if (reason) fd.append('reason', reason);
+                            if (note) fd.append('note', note);
+                            fetch('respond_session_extension.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                                .then(function(r) { return r.json(); })
+                                .then(function(data) {
+                                    var msg = document.querySelector('[data-extension-msg="' + extensionId + '"]');
+                                    if (msg) {
+                                        msg.classList.remove('hidden');
+                                        msg.textContent = data && data.message ? data.message : (data && data.ok ? 'Saved' : 'Failed');
+                                    }
+                                    if (data && data.ok) {
+                                        var card = document.querySelector('[data-extension-card="' + extensionId + '"]');
+                                        if (card) card.remove();
+                                    }
+                                })
+                                .catch(function() { alert('Request failed'); });
+                        }
+                        document.addEventListener('click', function(e) {
+                            var otherBtn = e.target.closest('.ext-response-other-btn');
+                            if (otherBtn) {
+                                var extensionId = otherBtn.getAttribute('data-extension-id');
+                                var wrap = document.querySelector('[data-extension-other-wrap="' + extensionId + '"]');
+                                if (wrap) wrap.classList.toggle('hidden');
+                                return;
+                            }
+                            var btn = e.target.closest('.ext-response-btn');
+                            if (!btn) return;
+                            postExtensionResponse(btn);
+                        });
+                        setInterval(function() {
+                            if (document.querySelector('[data-extension-card]')) {
+                                window.location.reload();
+                            }
+                        }, 60000);
+                    })();
+                </script>
             <?php elseif ($page === 'scheduler'): ?>
                 <?php $reg_id = $profile_data ? (int) ($profile_data['id'] ?? 0) : 0; ?>
                 <div class="max-w-6xl mx-auto">
@@ -1286,6 +1568,34 @@ if ($profile_data) {
 
                 mobileMenuBtn.addEventListener('click', toggleSidebar);
                 sidebarBackdrop.addEventListener('click', toggleSidebar);
+            }
+
+            // ---- Notification bell toggle ----
+            var notifBtn   = document.getElementById('ath-notif-btn');
+            var notifPanel = document.getElementById('ath-notif-panel');
+            if (notifBtn && notifPanel) {
+                notifBtn.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    notifPanel.classList.toggle('hidden');
+                    // Small animation
+                    if (!notifPanel.classList.contains('hidden')) {
+                        notifPanel.style.opacity = '0';
+                        notifPanel.style.transform = 'translateY(-6px)';
+                        notifPanel.style.transition = 'opacity 0.18s ease, transform 0.18s ease';
+                        requestAnimationFrame(function () {
+                            notifPanel.style.opacity = '1';
+                            notifPanel.style.transform = 'translateY(0)';
+                        });
+                    }
+                });
+                document.addEventListener('click', function (e) {
+                    if (!notifPanel.contains(e.target) && e.target !== notifBtn) {
+                        notifPanel.classList.add('hidden');
+                    }
+                });
+                notifPanel.querySelectorAll('a').forEach(function (a) {
+                    a.addEventListener('click', function () { notifPanel.classList.add('hidden'); });
+                });
             }
         });
     </script>

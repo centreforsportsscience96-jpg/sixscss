@@ -61,7 +61,7 @@ $booked_staff_ids = [];
 if ($slot_date !== '' && $slot_time !== '') {
     $esc_date = $conn->real_escape_string($slot_date);
     $esc_time = $conn->real_escape_string($slot_time);
-    $bok1 = $conn->query("SELECT allotted_staff_id AS sid FROM registrations WHERE allotted_staff_id IS NOT NULL AND appointment_date = '$esc_date' AND (appointment_time = '$esc_time' OR TIME(appointment_time) = TIME('$esc_time'))");
+    $bok1 = $conn->query("SELECT allotted_staff_id AS sid FROM registrations WHERE allotted_staff_id IS NOT NULL AND appointment_date = '$esc_date' AND COALESCE(appointment_status,'') = 'Allotted' AND (appointment_time = '$esc_time' OR TIME(appointment_time) = TIME('$esc_time'))");
     if ($bok1 && $bok1->num_rows > 0) {
         while ($b = $bok1->fetch_assoc()) {
             if (!empty($b['sid'])) $booked_staff_ids[(int)$b['sid']] = true;
