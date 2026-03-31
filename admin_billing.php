@@ -29,6 +29,69 @@ $rq = $conn->query("SELECT i.invoice_id, i.billed_to, i.total_amount, i.status, 
                     ORDER BY i.created_at DESC LIMIT 20");
 while ($rq && ($r = $rq->fetch_assoc())) $recent[] = $r;
 
+$pending_unbilled_sessions = [];
+$pending_unbilled_sql = "
+    SELECT
+        a.id AS appointment_id,
+        a.registration_id,
+        COALESCE(r.full_name, CONCAT('Registration #', a.registration_id)) AS athlete_name,
+        COALESCE(NULLIF(TRIM(d.name), ''), NULLIF(TRIM(a.service_type), ''), 'General') AS department_name,
+        COALESCE(NULLIF(TRIM(s.full_name), ''), 'Specialist') AS specialist_name,
+        COALESCE(NULLIF(TRIM(a.service_type), ''), 'Session') AS session_type,
+        DATE(a.start_time) AS session_date,
+        TIME(a.start_time) AS session_time,
+        CASE
+            WHEN LOWER(TRIM(COALESCE(d.name, a.service_type, ''))) LIKE '%physio%' THEN 'physio'
+            WHEN LOWER(TRIM(COALESCE(d.name, a.service_type, ''))) LIKE '%strength%' OR LOWER(TRIM(COALESCE(d.name, a.service_type, ''))) LIKE '%conditioning%' OR LOWER(TRIM(COALESCE(d.name, a.service_type, ''))) = 's and c' THEN 'snc'
+            WHEN LOWER(TRIM(COALESCE(d.name, a.service_type, ''))) LIKE '%psych%' THEN 'psych'
+            ELSE ''
+        END AS dept_credit_type,
+        CASE
+            WHEN LOWER(TRIM(COALESCE(d.name, a.service_type, ''))) LIKE '%physio%' THEN GREATEST(COALESCE(pp.physio_total, 0) - COALESCE(pp.physio_used, 0), 0)
+            WHEN LOWER(TRIM(COALESCE(d.name, a.service_type, ''))) LIKE '%strength%' OR LOWER(TRIM(COALESCE(d.name, a.service_type, ''))) LIKE '%conditioning%' OR LOWER(TRIM(COALESCE(d.name, a.service_type, ''))) = 's and c' THEN GREATEST(COALESCE(pp.snc_total, 0) - COALESCE(pp.snc_used, 0), 0)
+            WHEN LOWER(TRIM(COALESCE(d.name, a.service_type, ''))) LIKE '%psych%' THEN GREATEST(COALESCE(pp.psych_total, 0) - COALESCE(pp.psych_used, 0), 0)
+            ELSE 0
+        END AS package_remaining_for_dept,
+        COALESCE(tp.amount, tp.full_body_amount, tp.per_region_amount, 500.00) AS treatment_cost
+    FROM appointments a
+    INNER JOIN registrations r ON r.id = a.registration_id
+    LEFT JOIN departments d ON d.id = a.department_id
+    LEFT JOIN staff s ON s.staff_id = a.staff_id
+    LEFT JOIN patient_packages pp
+        ON pp.id = (
+            SELECT p2.id
+            FROM patient_packages p2
+            WHERE p2.registration_id = a.registration_id
+              AND LOWER(TRIM(COALESCE(p2.status, ''))) = 'active'
+              AND p2.validity_end_date >= DATE(a.start_time)
+            ORDER BY p2.id DESC
+            LIMIT 1
+        )
+    LEFT JOIN treatment_prices tp
+        ON (
+            LOWER(TRIM(tp.treatment_name)) = LOWER(TRIM(COALESCE(a.service_type, '')))
+            OR LOWER(TRIM(tp.treatment_code)) = LOWER(REPLACE(TRIM(COALESCE(a.service_type, '')), ' ', '_'))
+        )
+    WHERE LOWER(TRIM(COALESCE(a.status, ''))) = 'completed'
+      AND LOWER(TRIM(COALESCE(a.billing_status, 'unbilled'))) = 'unbilled'
+      AND (
+            pp.id IS NULL
+            OR (
+                CASE
+                    WHEN LOWER(TRIM(COALESCE(d.name, a.service_type, ''))) LIKE '%physio%' THEN GREATEST(COALESCE(pp.physio_total, 0) - COALESCE(pp.physio_used, 0), 0)
+                    WHEN LOWER(TRIM(COALESCE(d.name, a.service_type, ''))) LIKE '%strength%' OR LOWER(TRIM(COALESCE(d.name, a.service_type, ''))) LIKE '%conditioning%' OR LOWER(TRIM(COALESCE(d.name, a.service_type, ''))) = 's and c' THEN GREATEST(COALESCE(pp.snc_total, 0) - COALESCE(pp.snc_used, 0), 0)
+                    WHEN LOWER(TRIM(COALESCE(d.name, a.service_type, ''))) LIKE '%psych%' THEN GREATEST(COALESCE(pp.psych_total, 0) - COALESCE(pp.psych_used, 0), 0)
+                    ELSE 0
+                END
+            ) <= 0
+      )
+    ORDER BY a.start_time DESC, a.id DESC
+";
+$pq = $conn->query($pending_unbilled_sql);
+while ($pq && ($row = $pq->fetch_assoc())) {
+    $pending_unbilled_sessions[] = $row;
+}
+
 $preselected_athlete_id = isset($_GET['athlete_id']) ? (int)$_GET['athlete_id'] : 0;
 $is_embed = isset($_GET['embed']) && (string)$_GET['embed'] === '1';
 $conn->close();
@@ -148,6 +211,63 @@ $conn->close();
                     <span id="saveMsg" class="text-sm text-slate-500"></span>
                 </div>
             </form>
+        </div>
+
+        <div class="mt-8 bg-white/90 border border-white/50 rounded-2xl shadow p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div>
+                    <h2 class="text-lg font-bold">Pending Billing Queue (Pay-As-You-Go)</h2>
+                    <p class="text-slate-500 text-sm">One row per completed, unbilled session where no active package credit is available for that department.</p>
+                </div>
+                <button type="button" id="groupInvoiceBtn" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold disabled:opacity-50" disabled>Group into Single Invoice</button>
+            </div>
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
+                        <tr>
+                            <th class="p-3"><input type="checkbox" id="selectAllPending"></th>
+                            <th class="p-3">Date</th>
+                            <th class="p-3">Athlete Name</th>
+                            <th class="p-3">Department / Specialist</th>
+                            <th class="p-3">Session Type</th>
+                            <th class="p-3 text-right">Amount Due</th>
+                            <th class="p-3 text-right">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (empty($pending_unbilled_sessions)): ?>
+                            <tr>
+                                <td colspan="7" class="p-6 text-center text-slate-500">No unbilled completed sessions in pay-as-you-go queue.</td>
+                            </tr>
+                        <?php else: ?>
+                            <?php foreach ($pending_unbilled_sessions as $row): ?>
+                                <?php
+                                    $appt_id = (int)($row['appointment_id'] ?? 0);
+                                    $athlete_id = (int)($row['registration_id'] ?? 0);
+                                    $session_date = trim((string)($row['session_date'] ?? ''));
+                                    $session_time = trim((string)($row['session_time'] ?? ''));
+                                    $date_label = $session_date !== '' ? date('M j, Y', strtotime($session_date)) : '—';
+                                    $time_label = $session_time !== '' ? date('g:i A', strtotime('2000-01-01 ' . $session_time)) : '';
+                                    $amount = (float)($row['treatment_cost'] ?? 0);
+                                ?>
+                                <tr class="border-b border-slate-100 hover:bg-slate-50 pending-session-row">
+                                    <td class="p-3">
+                                        <input type="checkbox" class="pending-session-checkbox" value="<?php echo $appt_id; ?>" data-athlete-id="<?php echo $athlete_id; ?>">
+                                    </td>
+                                    <td class="p-3 text-slate-600"><?php echo htmlspecialchars($date_label . ($time_label !== '' ? ' · ' . $time_label : '')); ?></td>
+                                    <td class="p-3 font-semibold text-[#0a192f]"><?php echo htmlspecialchars((string)($row['athlete_name'] ?? '')); ?></td>
+                                    <td class="p-3 text-slate-600"><?php echo htmlspecialchars((string)($row['department_name'] ?? '')); ?> / <?php echo htmlspecialchars((string)($row['specialist_name'] ?? 'Specialist')); ?></td>
+                                    <td class="p-3 text-slate-600"><?php echo htmlspecialchars((string)($row['session_type'] ?? 'Session')); ?></td>
+                                    <td class="p-3 text-right font-semibold text-[#0a192f]">Rs. <?php echo number_format($amount, 2); ?></td>
+                                    <td class="p-3 text-right">
+                                        <button type="button" class="single-invoice-btn px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded text-xs font-semibold" data-appointment-id="<?php echo $appt_id; ?>">Generate Invoice</button>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 
@@ -595,6 +715,82 @@ $conn->close();
     if (preselectedAthleteId > 0) {
         openBillingForAthlete(preselectedAthleteId);
     }
+
+    function postGenerateInvoice(appointmentIds) {
+        var fd = new FormData();
+        appointmentIds.forEach(function(id) {
+            fd.append('appointment_ids[]', String(id));
+        });
+        return fetch('ajax_generate_invoice.php', {
+            method: 'POST',
+            credentials: 'same-origin',
+            body: fd
+        }).then(function(r) { return r.json(); });
+    }
+
+    var pendingChecks = Array.prototype.slice.call(document.querySelectorAll('.pending-session-checkbox'));
+    var groupBtn = document.getElementById('groupInvoiceBtn');
+    var selectAllPending = document.getElementById('selectAllPending');
+
+    function refreshGroupButtonState() {
+        if (!groupBtn) return;
+        var selected = pendingChecks.filter(function(c) { return c.checked; });
+        groupBtn.disabled = selected.length === 0;
+    }
+
+    pendingChecks.forEach(function(chk) {
+        chk.addEventListener('change', refreshGroupButtonState);
+    });
+    if (selectAllPending) {
+        selectAllPending.addEventListener('change', function() {
+            pendingChecks.forEach(function(chk) { chk.checked = !!selectAllPending.checked; });
+            refreshGroupButtonState();
+        });
+    }
+    if (groupBtn) {
+        groupBtn.addEventListener('click', function() {
+            var ids = pendingChecks.filter(function(c) { return c.checked; }).map(function(c) { return c.value; });
+            if (!ids.length) return;
+            if (!confirm('Generate one invoice for ' + ids.length + ' selected session(s)?')) return;
+            groupBtn.disabled = true;
+            postGenerateInvoice(ids)
+                .then(function(data) {
+                    if (data && data.ok) {
+                        alert('Invoice generated: ' + (data.invoice_id || '—'));
+                        window.location.reload();
+                    } else {
+                        alert((data && data.message) ? data.message : 'Failed to generate invoice.');
+                        groupBtn.disabled = false;
+                    }
+                })
+                .catch(function() {
+                    alert('Request failed.');
+                    groupBtn.disabled = false;
+                });
+        });
+    }
+
+    Array.prototype.slice.call(document.querySelectorAll('.single-invoice-btn')).forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var id = btn.getAttribute('data-appointment-id') || '';
+            if (!id) return;
+            btn.disabled = true;
+            postGenerateInvoice([id])
+                .then(function(data) {
+                    if (data && data.ok) {
+                        alert('Invoice generated: ' + (data.invoice_id || '—'));
+                        window.location.reload();
+                    } else {
+                        alert((data && data.message) ? data.message : 'Failed to generate invoice.');
+                        btn.disabled = false;
+                    }
+                })
+                .catch(function() {
+                    alert('Request failed.');
+                    btn.disabled = false;
+                });
+        });
+    });
 })();
 </script>
 </body>

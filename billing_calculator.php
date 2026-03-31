@@ -252,6 +252,37 @@ function ensure_billing_schema(mysqli $conn) {
             $ins->close();
         }
     }
+
+    // Per-session billing tracking on appointments for pay-as-you-go queue.
+    $conn->query("CREATE TABLE IF NOT EXISTS appointments (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        registration_id INT NOT NULL,
+        staff_id INT NOT NULL,
+        department_id INT NOT NULL,
+        service_type VARCHAR(100) NULL,
+        resource_id INT NULL,
+        start_time DATETIME NOT NULL,
+        end_time DATETIME NOT NULL,
+        status ENUM('Scheduled', 'Completed', 'Cancelled', 'No-Show') NOT NULL DEFAULT 'Scheduled',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        KEY idx_staff (staff_id),
+        KEY idx_department (department_id),
+        KEY idx_resource (resource_id),
+        KEY idx_start (start_time)
+    )");
+    $acol = $conn->query("SHOW COLUMNS FROM appointments LIKE 'billing_status'");
+    if (!$acol || $acol->num_rows === 0) {
+        $conn->query("ALTER TABLE appointments ADD COLUMN billing_status ENUM('Unbilled','Invoiced','Paid') NOT NULL DEFAULT 'Unbilled' AFTER status");
+    }
+    $acol = $conn->query("SHOW COLUMNS FROM appointments LIKE 'invoice_id'");
+    if (!$acol || $acol->num_rows === 0) {
+        $conn->query("ALTER TABLE appointments ADD COLUMN invoice_id INT NULL DEFAULT NULL AFTER billing_status");
+    }
+    $idx = $conn->query("SHOW INDEX FROM appointments WHERE Key_name = 'idx_billing_queue'");
+    if (!$idx || $idx->num_rows === 0) {
+        $conn->query("CREATE INDEX idx_billing_queue ON appointments (status, billing_status, registration_id, department_id, start_time)");
+    }
 }
 
 function fetch_athlete_row(mysqli $conn, int $athlete_id) {
