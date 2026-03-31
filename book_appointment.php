@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/scheduling_hod_override.php';
+require_once __DIR__ . '/includes/appointment_mail_helper.php';
 header('Content-Type: application/json; charset=utf-8');
 
 if (!isset($_SESSION['is_logged_in'])) {
@@ -243,5 +244,6 @@ try {
 require_once __DIR__ . '/includes/workspace_notifications.php';
 workspace_clear_dept_allocation_notifications($conn, $registration_id);
 workspace_notify_allotted_to_specialist($conn, $registration_id, $staff_id);
+send_appointment_booked_mail($conn, $registration_id, $staff_id, $appointment_date, $appointment_time);
 $conn->close();
 echo json_encode(['ok' => true, 'message' => 'Appointment booked successfully']);

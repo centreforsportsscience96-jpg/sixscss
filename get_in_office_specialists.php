@@ -7,157 +7,157 @@ if (!isset($_SESSION['is_logged_in'])) {
     exit;
 }
 
+function dept_norm(string $v): string
+{
+    $v = strtolower(trim($v));
+    $v = str_replace('&', ' and ', $v);
+    $v = preg_replace('/\s+/', ' ', $v);
+    return trim((string) $v);
+}
+
+function dept_key(string $v): string
+{
+    $n = dept_norm($v);
+    if ($n === 's and c' || $n === 'strength and conditioning') {
+        return 'strength and conditioning';
+    }
+    if (strpos($n, 'physio') !== false) {
+        return 'physiotherapy';
+    }
+    if (strpos($n, 'psych') !== false) {
+        return 'psychology';
+    }
+    if (strpos($n, 'biomech') !== false) {
+        return 'biomechanics';
+    }
+    return $n;
+}
+
 $department = trim($_GET['department'] ?? $_POST['department'] ?? '');
-if ($department === '') {
+$department_id = (int)($_GET['department_id'] ?? $_POST['department_id'] ?? 0);
+if ($department === '' && $department_id <= 0) {
     echo json_encode(['ok' => true, 'specialists' => []]);
     exit;
 }
 
-// Map UI dropdown to department name (for matching departments.name or staff.department)
-$dept_map = [
-    'S and C' => 'Strength & Conditioning',
-];
-$target_department = $dept_map[$department] ?? $department;
-$is_specialists_general = ($department === 'Specialists');
-
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
-$conn = new mysqli($servername, $username, $password, $dbname);
-if ($conn->connect_error) {
-    echo json_encode(['ok' => false, 'specialists' => []]);
-    exit;
-}
-require_once __DIR__ . '/includes/consultant_leave_helper.php';
-consultant_leave_ensure_schema($conn);
-$leave_block_map = [];
-if ($slot_date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $slot_date)) {
-    foreach (consultant_leave_blocked_staff_ids_on_date($conn, $slot_date) as $lb) {
-        $leave_block_map[(int) $lb] = true;
-    }
-}
-
-// Ensure tables/columns exist
-$conn->query("CREATE TABLE IF NOT EXISTS departments (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
-$cr = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'");
-if (!$cr || $cr->num_rows === 0) $conn->query("ALTER TABLE users ADD COLUMN department_id INT NULL");
-$cr2 = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'");
-if (!$cr2 || $cr2->num_rows === 0) $conn->query("ALTER TABLE users ADD COLUMN is_hod TINYINT(1) NOT NULL DEFAULT 0");
-$col = $conn->query("SHOW COLUMNS FROM staff LIKE 'user_id'");
-if (!$col || $col->num_rows === 0) $conn->query("ALTER TABLE staff ADD COLUMN user_id INT NULL DEFAULT NULL");
-$cr3 = $conn->query("SHOW COLUMNS FROM users LIKE 'full_name'");
-if (!$cr3 || $cr3->num_rows === 0) $conn->query("ALTER TABLE users ADD COLUMN full_name VARCHAR(120) NULL DEFAULT NULL");
-
-$today = date('Y-m-d');
 $slot_date = trim($_GET['date'] ?? $_GET['appointment_date'] ?? $_POST['date'] ?? '');
 $slot_time = trim($_GET['time'] ?? $_GET['appointment_time'] ?? $_POST['time'] ?? '');
 if ($slot_time !== '' && preg_match('/^(\d{1,2}):(\d{2})/', $slot_time, $m)) {
     $slot_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
-} else {
+}
+else {
     $slot_time = '';
 }
 
-// Use selected date for "in office" when it's today or in the past; for future dates use today (no future attendance yet)
-$attendance_date = $today;
-if ($slot_date !== '' && $slot_date <= $today) {
-    $attendance_date = $slot_date;
-}
+$target_key = dept_key($department);
 
-// 1) Get all Specialist / Department Head users who are in office on attendance_date (from specialist_attendance)
-$sql = "SELECT u.id AS user_id, u.username, u.full_name, u.department_id, u.is_hod,
-               COALESCE(d.name, 'General') AS department_name
-        FROM specialist_attendance a
-        INNER JOIN users u ON u.id = a.user_id AND (u.role = 'Specialist' OR u.role = 'Department Head')
-        LEFT JOIN departments d ON d.id = u.department_id
-        WHERE a.attendance_date = ? AND a.start_type = 'in_office' AND a.end_ts IS NULL
-        ORDER BY u.is_hod DESC, u.username";
-$stmt = $conn->prepare($sql);
-if (!$stmt) {
-    $conn->close();
+$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+if ($conn->connect_error) {
     echo json_encode(['ok' => false, 'specialists' => []]);
     exit;
 }
-$stmt->bind_param("s", $attendance_date);
-$stmt->execute();
-$result = $stmt->get_result();
-$stmt->close();
 
-// If slot date/time provided, get staff_id list that are booked at that slot (exclude from list)
+require_once __DIR__ . '/includes/consultant_leave_helper.php';
+consultant_leave_ensure_schema($conn);
+
+// Sunday / IT-holiday: no specialist available for booking.
+if ($slot_date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $slot_date)) {
+    $dow = (int) date('w', strtotime($slot_date));
+    if ($dow === 0) {
+        $conn->close();
+        echo json_encode(['ok' => true, 'specialists' => []]);
+        exit;
+    }
+    $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
+        holiday_date DATE NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uk_holiday_date (holiday_date)
+    )");
+    $hStmt = $conn->prepare("SELECT 1 FROM staff_holidays WHERE holiday_date = ? LIMIT 1");
+    if ($hStmt) {
+        $hStmt->bind_param('s', $slot_date);
+        $hStmt->execute();
+        $hRes = $hStmt->get_result();
+        $isHoliday = ($hRes && $hRes->num_rows > 0);
+        $hStmt->close();
+        if ($isHoliday) {
+            $conn->close();
+            echo json_encode(['ok' => true, 'specialists' => []]);
+            exit;
+        }
+    }
+}
+
+$leave_block_map = [];
+if ($slot_date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $slot_date)) {
+    foreach (consultant_leave_blocked_staff_ids_on_date($conn, $slot_date) as $sid) {
+        $leave_block_map[(int) $sid] = true;
+    }
+}
+
 $booked_staff_ids = [];
 if ($slot_date !== '' && $slot_time !== '') {
     $esc_date = $conn->real_escape_string($slot_date);
     $esc_time = $conn->real_escape_string($slot_time);
-    $bok1 = $conn->query("SELECT allotted_staff_id AS sid FROM registrations WHERE allotted_staff_id IS NOT NULL AND appointment_date = '$esc_date' AND (appointment_time = '$esc_time' OR TIME(appointment_time) = TIME('$esc_time'))");
-    if ($bok1 && $bok1->num_rows > 0) {
-        while ($b = $bok1->fetch_assoc()) {
-            if (!empty($b['sid'])) $booked_staff_ids[(int)$b['sid']] = true;
+    $q1 = $conn->query("SELECT allotted_staff_id AS sid FROM registrations WHERE allotted_staff_id IS NOT NULL AND appointment_date = '$esc_date' AND (appointment_time = '$esc_time' OR TIME(appointment_time) = TIME('$esc_time'))");
+    if ($q1) {
+        while ($r = $q1->fetch_assoc()) {
+            $sid = (int)($r['sid'] ?? 0);
+            if ($sid > 0) $booked_staff_ids[$sid] = true;
         }
     }
-    $cs_col = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_scheduled_date'");
-    $has_cs = $cs_col && $cs_col->num_rows > 0;
-    if ($has_cs) {
-        $bok2 = $conn->query("SELECT counsellor_staff_id AS sid FROM registrations WHERE counsellor_staff_id IS NOT NULL AND counselling_scheduled_date = '$esc_date' AND (counselling_scheduled_time = '$esc_time' OR TIME(counselling_scheduled_time) = TIME('$esc_time'))");
-        if ($bok2 && $bok2->num_rows > 0) {
-            while ($b = $bok2->fetch_assoc()) {
-                if (!empty($b['sid'])) $booked_staff_ids[(int)$b['sid']] = true;
-            }
+    $q2 = $conn->query("SELECT staff_id AS sid FROM session_allocations WHERE scheduled_date = '$esc_date' AND (scheduled_time = '$esc_time' OR TIME(scheduled_time) = TIME('$esc_time'))");
+    if ($q2) {
+        while ($r = $q2->fetch_assoc()) {
+            $sid = (int)($r['sid'] ?? 0);
+            if ($sid > 0) $booked_staff_ids[$sid] = true;
         }
     }
 }
 
+$sql = "SELECT
+            s.staff_id,
+            COALESCE(NULLIF(TRIM(s.full_name), ''), NULLIF(TRIM(u.full_name), ''), u.username, CONCAT('Staff #', s.staff_id)) AS full_name,
+            COALESCE(NULLIF(TRIM(s.department), ''), COALESCE(d.name, ''), 'General') AS department_name,
+            COALESCE(u.department_id, 0) AS department_id,
+            COALESCE(u.role, s.role, '') AS role_name
+        FROM staff s
+        LEFT JOIN users u ON u.id = s.user_id
+        LEFT JOIN departments d ON d.id = u.department_id
+        WHERE 1=1
+        ORDER BY full_name";
+$res = $conn->query($sql);
+if (!$res) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'specialists' => []]);
+    exit;
+}
+
 $specialists = [];
-while ($row = $result->fetch_assoc()) {
-    $dept_name = trim($row['department_name'] ?? '') ?: 'General';
-    // Filter by selected department: "Specialists" = show all in-office; else match department name (HOD only their dept)
-    if (!$is_specialists_general && $dept_name !== $target_department) continue;
-
-    $user_id = (int) $row['user_id'];
-    $role = !empty($row['is_hod']) ? 'Department Head' : 'Specialist';
-    // Prefer name from profile (users.full_name); else friendly name from email (e.g. gayatri@css.com -> Gayatri)
-    $raw_name = trim($row['full_name'] ?? '');
-    if ($raw_name !== '') {
-        $display_name = $raw_name;
-    } else {
-        $un = $row['username'];
-        $at = strpos($un, '@');
-        $display_name = ($at !== false) ? ucfirst(strtolower(substr($un, 0, $at))) : $un;
-    }
-
-    // 2) Get or create staff row so booking can use staff_id
-    $staff_row = $conn->query("SELECT staff_id, full_name, department FROM staff WHERE user_id = $user_id LIMIT 1");
-    if ($staff_row && $staff_row->num_rows > 0) {
-        $s = $staff_row->fetch_assoc();
-        $sid = (int)$s['staff_id'];
-        if (isset($booked_staff_ids[$sid])) continue;
-        $show_name = trim($s['full_name'] ?? '') !== '' && strpos($s['full_name'], '@') === false ? $s['full_name'] : $display_name;
-        if (!isset($leave_block_map[$sid])) {
-            $specialists[] = [
-                'staff_id' => $sid,
-                'full_name' => $show_name,
-                'department' => $s['department'],
-            ];
-        }
+while ($row = $res->fetch_assoc()) {
+    $sid = (int)($row['staff_id'] ?? 0);
+    if ($sid <= 0) continue;
+    $role_name = strtolower(trim((string)($row['role_name'] ?? '')));
+    if ($role_name !== '' && in_array($role_name, ['admin', 'super admin', 'frontdesk', 'it support', 'centre head'], true)) {
         continue;
     }
-    // Auto-create staff row for this specialist user (use display name, not email)
-    $ins = $conn->prepare("INSERT INTO staff (full_name, role, department, user_id) VALUES (?, ?, ?, ?)");
-    if ($ins) {
-        $ins->bind_param("sssi", $display_name, $role, $dept_name, $user_id);
-        if ($ins->execute()) {
-            $staff_id = $conn->insert_id;
-            if (isset($booked_staff_ids[$staff_id])) { $ins->close(); continue; }
-            $sid = (int) $staff_id;
-            if (!isset($leave_block_map[$sid])) {
-                $specialists[] = [
-                    'staff_id' => $sid,
-                    'full_name' => $display_name,
-                    'department' => $dept_name,
-                ];
-            }
-        }
-        $ins->close();
+
+    $row_dept_id = (int)($row['department_id'] ?? 0);
+    $row_dept_name = (string)($row['department_name'] ?? '');
+    if ($department_id > 0) {
+        if ($row_dept_id > 0 && $row_dept_id !== $department_id) continue;
+    } elseif ($target_key !== '' && $department !== 'Specialists') {
+        if (dept_key($row_dept_name) !== $target_key) continue;
     }
+
+    if (isset($leave_block_map[$sid])) continue;
+    if (isset($booked_staff_ids[$sid])) continue;
+
+    $specialists[] = [
+        'staff_id' => $sid,
+        'full_name' => (string)($row['full_name'] ?? ('Staff #' . $sid)),
+        'department' => $row_dept_name !== '' ? $row_dept_name : 'General',
+    ];
 }
 
 $conn->close();

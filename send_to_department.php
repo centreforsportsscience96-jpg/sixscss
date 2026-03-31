@@ -14,6 +14,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 $registration_id = (int)($_POST['registration_id'] ?? 0);
 $department_name = trim($_POST['department'] ?? '');
+$appointment_date = trim((string)($_POST['appointment_date'] ?? ''));
+$appointment_time = trim((string)($_POST['appointment_time'] ?? ''));
 if ($registration_id <= 0 || $department_name === '') {
     echo json_encode(['ok' => false, 'message' => 'Missing registration_id or department']);
     exit;
@@ -51,14 +53,29 @@ if ($dept_id === null) {
     exit;
 }
 
-$upd = $conn->prepare("UPDATE registrations SET allotted_department_id = ?, allotted_staff_id = NULL, appointment_status = 'Allocated to Dept', appointment_date = NULL, appointment_time = NULL WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) != 'intern'");
+if ($appointment_date !== '') {
+    $ts = strtotime($appointment_date);
+    if (!$ts || date('Y-m-d', $ts) !== $appointment_date) {
+        $conn->close();
+        echo json_encode(['ok' => false, 'message' => 'Invalid appointment date']);
+        exit;
+    }
+    $appointment_date = date('Y-m-d', $ts);
+}
+if ($appointment_time !== '' && preg_match('/^(\d{1,2}):(\d{2})/', $appointment_time, $m)) {
+    $appointment_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
+}
+
+$upd = $conn->prepare("UPDATE registrations SET allotted_department_id = ?, allotted_staff_id = NULL, appointment_status = 'Allocated to Dept', appointment_date = ?, appointment_time = ? WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) != 'intern'");
 if (!$upd) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Update failed']);
     exit;
 }
 
-$upd->bind_param("ii", $dept_id, $registration_id);
+$dateVal = ($appointment_date !== '') ? $appointment_date : null;
+$timeVal = ($appointment_time !== '') ? $appointment_time : null;
+$upd->bind_param("issi", $dept_id, $dateVal, $timeVal, $registration_id);
 $ok = $upd->execute() && $upd->affected_rows > 0;
 $upd->close();
 if ($ok) {
@@ -72,5 +89,5 @@ if (!$ok) {
     exit;
 }
 
-echo json_encode(['ok' => true, 'message' => 'Allocated to department. HOD can now assign to a specialist.']);
+echo json_encode(['ok' => true, 'message' => 'Department slot booked. HOD can now assign to a specialist.']);
 

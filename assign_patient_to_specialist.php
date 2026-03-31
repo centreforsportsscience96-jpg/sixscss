@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/scheduling_buffer_rules.php';
+require_once __DIR__ . '/includes/appointment_mail_helper.php';
 header('Content-Type: application/json; charset=utf-8');
 
 if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
@@ -120,6 +121,28 @@ if ($meetingBlock !== null) {
     exit;
 }
 
+// Hard guard: prevent double-booking specialist on the same slot.
+$conflictStmt = $conn->prepare(
+    "SELECT id
+     FROM registrations
+     WHERE id <> ?
+       AND allotted_staff_id = ?
+       AND appointment_date = ?
+       AND (appointment_time = ? OR TIME(appointment_time) = TIME(?))
+     LIMIT 1"
+);
+if ($conflictStmt) {
+    $conflictStmt->bind_param("iisss", $registration_id, $staff_id, $appointment_date, $appointment_time, $appointment_time);
+    $conflictStmt->execute();
+    $conflictRow = $conflictStmt->get_result()->fetch_assoc();
+    $conflictStmt->close();
+    if ($conflictRow) {
+        $conn->close();
+        echo json_encode(['ok' => false, 'message' => 'Selected specialist is no longer available in this slot. Please refresh available specialists.']);
+        exit;
+    }
+}
+
 $upd = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ?, allotted_department_id = NULL, referred_to_department_id = NULL WHERE id = ?");
 $upd->bind_param("issi", $staff_id, $appointment_date, $appointment_time, $registration_id);
 $done = $upd->execute() && $upd->affected_rows > 0;
@@ -155,6 +178,7 @@ if ($done) {
     require_once __DIR__ . '/includes/workspace_notifications.php';
     workspace_clear_dept_allocation_notifications($conn, $registration_id);
     workspace_notify_allotted_to_specialist($conn, $registration_id, $staff_id);
+    send_appointment_booked_mail($conn, $registration_id, $staff_id, $appointment_date, $appointment_time);
 }
 $conn->close();
 
