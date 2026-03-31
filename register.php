@@ -127,18 +127,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($dob === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dob)) $dob = '1990-01-01';
 
         $yr = date('Y');
-        $cnt = 0;
-        $countStmt = $conn->prepare("SELECT COUNT(*) AS c FROM `$registrationsTable` WHERE project_id = ?");
-        if ($countStmt) {
-            $countStmt->bind_param("i", $projectId);
-            $countStmt->execute();
-            $cnt = (int)($countStmt->get_result()->fetch_assoc()['c'] ?? 0);
-            $countStmt->close();
+        $seq = 1;
+        $pattern = 'PROJ-' . $yr . '-%';
+        $seqStmt = $conn->prepare("SELECT unique_testee_id FROM `$registrationsTable` WHERE unique_testee_id LIKE ?");
+        if ($seqStmt) {
+            $seqStmt->bind_param("s", $pattern);
+            $seqStmt->execute();
+            $seqRes = $seqStmt->get_result();
+            $maxFound = 0;
+            while ($seqRes && ($sr = $seqRes->fetch_assoc())) {
+                $uid = (string)($sr['unique_testee_id'] ?? '');
+                if (preg_match('/^PROJ\-' . preg_quote($yr, '/') . '\-(\d{3,})$/', $uid, $m)) {
+                    $n = (int)$m[1];
+                    if ($n > $maxFound) $maxFound = $n;
+                }
+            }
+            $seqStmt->close();
+            $seq = $maxFound + 1;
         }
-        $seq = $cnt + 1;
         $uniqueId = 'PROJ-' . $yr . '-' . str_pad((string)$seq, 3, '0', STR_PAD_LEFT);
 
-        $category = 'project_testee';
+        // Keep category compatible with existing registrations schema constraints.
+        $category = 'athlete';
         $gender = 'Unspecified';
         $address = '';
         $city = '';
@@ -182,7 +192,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($ins->execute()) {
                 $success = true;
             } else {
-                $error = 'Could not save registration.';
+                $error = 'Could not save registration: ' . $ins->error;
             }
             $ins->close();
         } else {
