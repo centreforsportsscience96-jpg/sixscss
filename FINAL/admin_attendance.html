@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>My Attendance | Front Desk - I Lit My Sport</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        @supports (padding-top: env(safe-area-inset-top)) {
+            body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+        }
+        * { -webkit-tap-highlight-color: transparent; }
+        @keyframes slide-up { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .animate-in { animation: slide-up 0.4s ease-out forwards; }
+    </style>
+</head>
+
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+
+    <!-- Decorative background blobs -->
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+
+    <!-- Global Navigation -->
+    <div class="fixed bottom-6 right-6 flex gap-4 z-[9999]">
+        <a href="FRONT DESK.drawio.html"
+            class="flex items-center justify-center w-14 h-14 bg-white/80 backdrop-blur-md border border-slate-200 rounded-full shadow-xl hover:bg-white transition-all active:scale-95 group">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-slate-600 group-hover:text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+        </a>
+        <a href="IT.drawio (1).html"
+            class="flex items-center justify-center w-14 h-14 bg-blue-600 border border-blue-500 rounded-full shadow-xl hover:bg-blue-700 transition-all active:scale-95 group">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+            </svg>
+        </a>
+    </div>
+
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-black/60 z-40 hidden md:hidden"></div>
+
+    <!-- Sidebar -->
+    <aside id="mobile-sidebar"
+        class="w-72 bg-white/80 backdrop-blur-2xl border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0">
+        <div class="p-8 border-b border-slate-50">
+            <div class="flex items-center gap-3 mb-6">
+                <span class="text-[#005af5] text-3xl">⚡</span>
+                <div class="font-black text-xl tracking-tighter text-[#1e293b] leading-tight uppercase">Sports Science<br>Engineer</div>
+            </div>
+            <div class="flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-100">
+                <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold shadow-lg shadow-blue-200">A</div>
+                <div>
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Logged in</p>
+                    <p class="text-xs font-bold text-slate-800">Admin Portal</p>
+                </div>
+            </div>
+        </div>
+
+        <nav class="p-6 space-y-2 flex-1 overflow-y-auto">
+            <a href="admin_dashboard.html" class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
+                Dashboard Hub
+            </a>
+            <a href="admin_intern.html" class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                Intern Registry
+            </a>
+            <a href="admin_calender.html" class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                Scheduler
+            </a>
+            <a href="billing.html" class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
+                Billing
+            </a>
+            <a href="admin_attendance.html" class="flex items-center gap-4 px-4 py-4 bg-blue-600 text-white rounded-[2rem] shadow-xl shadow-blue-200 transition-all font-black uppercase tracking-widest text-[10px]">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+                My Attendance
+            </a>
+        </nav>
+
+        <div class="p-6 border-t border-slate-50">
+            <button id="close-sidebar" class="w-full flex items-center gap-3 px-4 py-3 text-slate-400 hover:text-slate-700 rounded-2xl transition text-xs font-bold md:hidden">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                Close Menu
+            </button>
+        </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
+
+        <!-- Header -->
+        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center flex-shrink-0">
+            <div class="flex items-center">
+                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                    </svg>
+                </button>
+                <div>
+                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">My Attendance</h1>
+                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Front Desk Logging</p>
+                </div>
+            </div>
+            <a href="admin_dashboard.html" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">
+                &#8592; Dashboard
+            </a>
+        </header>
+
+        <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
+            <div class="max-w-5xl mx-auto">
+
+                <!-- Date / Status Card -->
+                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-[2rem] p-6 shadow-sm mb-8 animate-in">
+                    <p class="text-[0.6rem] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Active Session</p>
+                    <div class="flex items-center justify-between flex-wrap gap-3">
+                        <p id="todayDateDisplay" class="text-xl font-black text-slate-800 tracking-tight"></p>
+                        <span id="statusBadge" class="px-4 py-1.5 rounded-full text-[0.65rem] font-black uppercase tracking-widest border bg-blue-50 text-blue-600 border-blue-100">Pending</span>
+                    </div>
+                </div>
+
+                <!-- Message Bar -->
+                <div id="message" class="hidden mb-6 p-4 rounded-xl text-sm"></div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+
+                    <!-- Left: Action Area -->
+                    <div class="lg:col-span-7 space-y-6">
+
+                        <!-- START OF DAY panel (default shown) -->
+                        <div id="startPanel" class="bg-white/95 backdrop-blur-2xl border border-white/50 rounded-[2.5rem] shadow-sm p-8 animate-in">
+                            <h2 class="text-xl font-black text-slate-800 border-b border-slate-100 pb-5 mb-7 flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-600 shadow-sm">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                </div>
+                                Start of Day
+                            </h2>
+                            <p class="text-slate-500 text-sm mb-6">Choose how you are starting today. You can only mark start once per day.</p>
+                            <div class="space-y-6">
+                                <div class="flex flex-wrap gap-4">
+                                    <button type="button" id="btnStartInOffice"
+                                        class="px-8 py-3.5 font-black text-xs uppercase tracking-widest rounded-2xl border-2 transition active:scale-[0.98] bg-emerald-50 text-emerald-700 border-emerald-100 hover:bg-emerald-100">
+                                        In Office
+                                    </button>
+                                    <button type="button" id="btnStartOutOfOffice"
+                                        class="px-8 py-3.5 font-black text-xs uppercase tracking-widest rounded-2xl border-2 transition active:scale-[0.98] bg-amber-50 text-amber-700 border-amber-100 hover:bg-amber-100">
+                                        Out of Office
+                                    </button>
+                                </div>
+
+                                <!-- In Office Fields -->
+                                <div id="inOfficeFieldsStart" class="hidden space-y-4 pt-6 border-t border-slate-50 animate-in">
+                                    <div>
+                                        <label for="locationSelectStart" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Workstation Location <span class="text-red-500">*</span></label>
+                                        <select id="locationSelectStart" class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3.5 px-5 font-semibold text-sm text-slate-700 appearance-none cursor-pointer focus:ring-2 focus:ring-blue-500 outline-none">
+                                            <option value="">— Select Location —</option>
+                                            <option value="CSS Kanteerva">CSS Kanteerva</option>
+                                            <option value="Others">Others</option>
+                                        </select>
+                                        <div id="locationOthersWrapStart" class="mt-3 hidden">
+                                            <input type="text" id="locationOthersTextStart" placeholder="Specify Location" class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3.5 px-5 font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none" maxlength="255">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Out of Office Fields -->
+                                <div id="outOfOfficeFieldsStart" class="hidden space-y-4 pt-6 border-t border-slate-50 animate-in">
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                        <div>
+                                            <label for="startOutOfOfficeLocation" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Field Location <span class="text-red-500">*</span></label>
+                                            <input type="text" id="startOutOfOfficeLocation" placeholder="e.g. Field Visit" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none" maxlength="255">
+                                        </div>
+                                        <div>
+                                            <label for="startOutOfOfficeReason" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Reason <span class="text-red-500">*</span></label>
+                                            <textarea id="startOutOfOfficeReason" rows="2" placeholder="Purpose of visit" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 resize-none focus:ring-2 focus:ring-blue-500 outline-none" maxlength="2000"></textarea>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Save Button -->
+                                <div id="saveStartWrap" class="hidden pt-6 border-t border-slate-50">
+                                    <button type="button" id="btnSubmitStart" class="bg-blue-600 hover:bg-blue-700 text-white px-10 py-4 rounded-[1.5rem] font-black text-xs uppercase tracking-widest shadow-lg shadow-blue-500/20 transition-all flex items-center gap-3">
+                                        Start Recording
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>
+                                    </button>
+                                    <p class="text-xs text-slate-400 mt-3">After saving, you can mark Out of Office or Mark End of Day.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- ONGOING ACTIONS panel (hidden by default) -->
+                        <div id="ongoingPanel" class="hidden bg-white/95 backdrop-blur-2xl border border-white/50 rounded-[2.5rem] shadow-sm p-8 animate-in">
+                            <h2 class="text-xl font-black text-slate-800 mb-1">Shift in Progress</h2>
+                            <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-7">What would you like to do next?</p>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <button type="button" id="btnOutOfOffice"
+                                    class="flex items-center justify-center gap-3 p-5 rounded-[1.5rem] border-2 border-amber-100 bg-amber-50 text-amber-700 hover:bg-amber-100 transition-all font-black text-[0.65rem] uppercase tracking-widest">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                    Out of Office
+                                </button>
+                                <button type="button" id="btnEndOfDay"
+                                    class="flex items-center justify-center gap-3 p-5 rounded-[1.5rem] border-2 border-slate-100 bg-slate-50 text-slate-600 hover:bg-slate-100 transition-all font-black text-[0.65rem] uppercase tracking-widest">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+                                    Mark End of Day
+                                </button>
+                            </div>
+
+                            <!-- Out of Office expand -->
+                            <div id="outOfOfficeFields" class="hidden mt-8 pt-8 border-t border-slate-100 animate-in space-y-5">
+                                <div>
+                                    <label for="switchReasonCategory" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Reason <span class="text-red-500">*</span></label>
+                                    <select id="switchReasonCategory" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                                        <option value="">— Select reason —</option>
+                                        <option value="lunch">Lunch</option>
+                                        <option value="other">Other</option>
+                                    </select>
+                                </div>
+                                <div id="switchReasonOtherWrap" class="hidden">
+                                    <label for="switchReasonOther" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Other (describe) <span class="text-red-500">*</span></label>
+                                    <textarea id="switchReasonOther" rows="2" placeholder="e.g. External camp" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 resize-none focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+                                </div>
+                                <div id="switchLocationWrap" class="hidden">
+                                    <label for="switchLocation" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">New Location <span class="text-red-500">*</span></label>
+                                    <input type="text" id="switchLocation" placeholder="e.g. Field visit, Home" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none" maxlength="255">
+                                </div>
+                                <button type="button" id="btnSwitchOutOfOffice"
+                                    class="bg-amber-500 hover:bg-amber-600 text-white px-8 py-3.5 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg transition-all active:scale-95">
+                                    Confirm — Mark Out of Office
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- COMPLETED panel (hidden by default) -->
+                        <div id="completedPanel" class="hidden bg-emerald-50/60 backdrop-blur-xl border border-emerald-100 p-10 rounded-[2.5rem] text-center shadow-sm animate-in">
+                            <div class="w-16 h-16 bg-emerald-500 text-white rounded-3xl flex items-center justify-center mx-auto mb-5 shadow-lg shadow-emerald-200">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            </div>
+                            <h3 class="text-2xl font-black text-emerald-900 mb-2">Workday Finalized</h3>
+                            <p class="text-sm font-bold text-emerald-600">Your total hours and activities have been submitted.</p>
+                        </div>
+
+                    </div>
+
+                    <!-- Right: Timeline -->
+                    <div class="lg:col-span-5">
+                        <div class="bg-white/60 backdrop-blur-xl rounded-[2.5rem] border border-white/50 p-7 shadow-sm h-full">
+                            <h3 class="text-lg font-black text-slate-800 mb-7 flex items-center gap-3">
+                                <div class="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center text-blue-600">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                </div>
+                                Today's Record
+                            </h3>
+
+                            <!-- Empty state -->
+                            <div id="timelineEmpty" class="py-16 text-center opacity-30 flex flex-col items-center gap-3">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-12 h-12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                <p class="text-xs font-black uppercase tracking-[0.2em]">No Activity Logged</p>
+                            </div>
+
+                            <!-- Log entries -->
+                            <div id="timelineEntries" class="hidden space-y-6 relative before:absolute before:left-[23px] before:top-4 before:bottom-4 before:w-[2px] before:bg-slate-100">
+                                <!-- Dynamically injected -->
+                            </div>
+                        </div>
+                    </div>
+
+                </div><!-- end grid -->
+            </div><!-- end max-w -->
+        </div><!-- end scroll -->
+    </main>
+
+    <script>
+    (function () {
+        // ── State ──────────────────────────────────────────────────────────────
+        var appState = 'start';   // 'start' | 'ongoing' | 'completed'
+        var currentStartType = '';
+        var logEntries = [];
+
+        // ── Helpers ────────────────────────────────────────────────────────────
+        function el(id) { return document.getElementById(id); }
+
+        function now() {
+            return new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+        }
+
+        function todayFull() {
+            return new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+        }
+
+        function showMessage(text, isError) {
+            var m = el('message');
+            m.textContent = text;
+            m.className = 'mb-6 p-4 rounded-xl text-sm ' + (isError
+                ? 'bg-red-50 border border-red-200 text-red-700'
+                : 'bg-emerald-50 border border-emerald-200 text-emerald-700');
+            m.classList.remove('hidden');
+            setTimeout(function () { m.classList.add('hidden'); }, 4000);
+        }
+
+        function setStatusBadge(label, cls) {
+            var b = el('statusBadge');
+            b.textContent = label;
+            b.className = 'px-4 py-1.5 rounded-full text-[0.65rem] font-black uppercase tracking-widest border ' + cls;
+        }
+
+        function addLog(action, location, isEnd) {
+            logEntries.push({ action: action, location: location, time: now(), isEnd: isEnd || false });
+            renderTimeline();
+        }
+
+        function renderTimeline() {
+            var empty = el('timelineEmpty');
+            var entries = el('timelineEntries');
+            if (logEntries.length === 0) {
+                empty.classList.remove('hidden');
+                entries.classList.add('hidden');
+                return;
+            }
+            empty.classList.add('hidden');
+            entries.classList.remove('hidden');
+            entries.innerHTML = '';
+            logEntries.forEach(function (log) {
+                var dotCls = log.isEnd ? 'bg-red-500' : 'bg-blue-600';
+                var icon = log.isEnd
+                    ? '<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>'
+                    : '<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>';
+                var html = '<div class="relative pl-14">'
+                    + '<div class="absolute left-0 top-1 w-12 h-12 rounded-full border-4 border-white shadow-sm flex items-center justify-center z-10 ' + dotCls + ' text-white">' + icon + '</div>'
+                    + '<div class="flex justify-between items-start mb-1">'
+                    + '<h4 class="font-black text-slate-800 text-sm leading-tight">' + log.action + '</h4>'
+                    + '<span class="text-[0.6rem] font-black text-blue-500 bg-blue-50 px-2 py-1 rounded-full whitespace-nowrap">' + log.time + '</span>'
+                    + '</div>'
+                    + (log.location ? '<p class="text-[0.7rem] font-bold text-slate-400 flex items-center gap-1 mt-1"><svg xmlns="http://www.w3.org/2000/svg" class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg> ' + log.location + '</p>' : '')
+                    + '</div>';
+                entries.insertAdjacentHTML('beforeend', html);
+            });
+        }
+
+        function switchPanel(state) {
+            appState = state;
+            el('startPanel').classList.toggle('hidden', state !== 'start');
+            el('ongoingPanel').classList.toggle('hidden', state !== 'ongoing');
+            el('completedPanel').classList.toggle('hidden', state !== 'completed');
+            if (state === 'ongoing') {
+                setStatusBadge('Online', 'bg-emerald-50 text-emerald-600 border-emerald-100');
+            } else if (state === 'completed') {
+                setStatusBadge('Completed', 'bg-slate-100 text-slate-500 border-slate-200');
+            } else {
+                setStatusBadge('Pending', 'bg-blue-50 text-blue-600 border-blue-100');
+            }
+        }
+
+        // ── Init ───────────────────────────────────────────────────────────────
+        el('todayDateDisplay').textContent = todayFull();
+
+        // ── Sidebar ────────────────────────────────────────────────────────────
+        el('mobile-menu-btn').onclick = function () {
+            el('mobile-sidebar').classList.remove('-translate-x-full');
+            el('sidebar-backdrop').classList.remove('hidden');
+        };
+        el('sidebar-backdrop').onclick = function () {
+            el('mobile-sidebar').classList.add('-translate-x-full');
+            el('sidebar-backdrop').classList.add('hidden');
+        };
+        el('close-sidebar').onclick = function () {
+            el('mobile-sidebar').classList.add('-translate-x-full');
+            el('sidebar-backdrop').classList.add('hidden');
+        };
+
+        // ── Start of Day Buttons ────────────────────────────────────────────────
+        el('btnStartInOffice').onclick = function () {
+            currentStartType = 'in_office';
+            el('inOfficeFieldsStart').classList.remove('hidden');
+            el('outOfOfficeFieldsStart').classList.add('hidden');
+            el('saveStartWrap').classList.remove('hidden');
+            el('btnStartInOffice').classList.add('ring-2', 'ring-emerald-400');
+            el('btnStartOutOfOffice').classList.remove('ring-2', 'ring-amber-400');
+        };
+
+        el('btnStartOutOfOffice').onclick = function () {
+            currentStartType = 'out_of_office';
+            el('outOfOfficeFieldsStart').classList.remove('hidden');
+            el('inOfficeFieldsStart').classList.add('hidden');
+            el('saveStartWrap').classList.remove('hidden');
+            el('btnStartOutOfOffice').classList.add('ring-2', 'ring-amber-400');
+            el('btnStartInOffice').classList.remove('ring-2', 'ring-emerald-400');
+        };
+
+        el('locationSelectStart').onchange = function () {
+            el('locationOthersWrapStart').classList.toggle('hidden', this.value !== 'Others');
+        };
+
+        el('btnSubmitStart').onclick = function () {
+            var location = '';
+            if (currentStartType === 'in_office') {
+                var loc = el('locationSelectStart').value;
+                if (!loc) { showMessage('Please select a workstation location.', true); return; }
+                location = loc === 'Others' ? el('locationOthersTextStart').value.trim() : loc;
+                if (loc === 'Others' && !location) { showMessage('Please specify the location.', true); return; }
+            } else if (currentStartType === 'out_of_office') {
+                location = el('startOutOfOfficeLocation').value.trim();
+                var reason = el('startOutOfOfficeReason').value.trim();
+                if (!location) { showMessage('Field location is required.', true); return; }
+                if (!reason) { showMessage('Reason is required.', true); return; }
+            } else {
+                showMessage('Please select In Office or Out of Office.', true); return;
+            }
+            var label = currentStartType === 'in_office' ? 'In Office' : 'Out of Office';
+            addLog(label, location, false);
+            showMessage('Shift started successfully!');
+            switchPanel('ongoing');
+            // Update Ongoing button text if out of office
+            if (currentStartType === 'out_of_office') {
+                el('btnOutOfOffice').innerHTML = el('btnOutOfOffice').innerHTML.replace('Out of Office', 'Return to Office');
+            }
+        };
+
+        // ── Ongoing Actions ───────────────────────────────────────────────────
+        el('btnOutOfOffice').onclick = function () {
+            el('outOfOfficeFields').classList.toggle('hidden');
+        };
+
+        el('switchReasonCategory').onchange = function () {
+            var cat = this.value;
+            el('switchReasonOtherWrap').classList.toggle('hidden', cat !== 'other');
+            el('switchLocationWrap').classList.toggle('hidden', cat !== 'lunch' && cat !== 'other');
+        };
+
+        el('btnSwitchOutOfOffice').onclick = function () {
+            var cat = el('switchReasonCategory').value;
+            var loc = el('switchLocation') ? el('switchLocation').value.trim() : '';
+            if (!cat) { showMessage('Please select a reason.', true); return; }
+            if (!loc) { showMessage('Location is required.', true); return; }
+            if (cat === 'other' && !el('switchReasonOther').value.trim()) { showMessage('Please describe the reason.', true); return; }
+            addLog('Out of Office (' + (cat === 'lunch' ? 'Lunch' : 'Other') + ')', loc, false);
+            showMessage('Marked out of office.');
+            el('outOfOfficeFields').classList.add('hidden');
+            el('switchReasonCategory').value = '';
+            el('switchLocation') && (el('switchLocation').value = '');
+            el('switchReasonOtherWrap').classList.add('hidden');
+            el('switchLocationWrap').classList.add('hidden');
+        };
+
+        el('btnEndOfDay').onclick = function () {
+            addLog('End of Day', '', true);
+            showMessage('Workday finalized!');
+            switchPanel('completed');
+        };
+    })();
+    </script>
+
+</body>
+
+</html>
