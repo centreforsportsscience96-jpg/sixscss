@@ -356,26 +356,42 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
     </div>
 </div>
 
-<div id="library-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm px-4 py-6">
-    <div class="w-full max-w-2xl h-[80vh] rounded-2xl border border-slate-200 bg-white shadow-2xl flex flex-col overflow-hidden animate-fade-in">
-        <header class="flex items-center justify-between border-b border-slate-100 px-6 py-4 flex-shrink-0 bg-slate-50">
+<div id="library-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm px-3 py-6 sm:px-4">
+    <div class="w-full max-w-3xl h-[85vh] max-h-[900px] rounded-2xl border border-slate-200 bg-white shadow-2xl flex flex-col overflow-hidden animate-fade-in">
+        <header class="flex items-center justify-between border-b border-slate-100 px-5 sm:px-6 py-4 flex-shrink-0 bg-white">
             <div>
                 <h2 id="library-title" class="text-lg font-bold text-slate-900">Library</h2>
-                <p class="text-xs text-slate-500">Select items to add to the assessment</p>
+                <p id="library-subtitle" class="text-xs text-slate-500 mt-0.5">Select items to add to the assessment</p>
             </div>
-            <button type="button" onclick="closeLibrary()" class="rounded-full p-2 text-slate-400 hover:bg-slate-200 hover:text-slate-600 transition-colors">
+            <button type="button" onclick="closeLibrary()" class="rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors" aria-label="Close">
                 <i class="fas fa-times"></i>
             </button>
         </header>
-        <div class="p-6 border-b border-slate-100 bg-white">
-            <div class="relative">
-                <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
-                <input type="text" id="library-search" onkeyup="filterLibrary()" class="input-base pl-10 mt-0 py-2.5" placeholder="Search for tests or exercises...">
+
+        <div id="library-tabs-wrap" class="hidden flex-shrink-0 bg-white border-b border-slate-100" role="tablist" aria-label="Library sections">
+            <div class="flex gap-1 px-5 sm:px-6">
+                <button type="button" id="library-tab-joint" role="tab" aria-selected="true" class="library-st-tab px-4 py-3 text-sm font-semibold text-teal-700 border-b-2 border-teal-500 -mb-px bg-white">By Joint</button>
+                <button type="button" id="library-tab-condition" role="tab" aria-selected="false" class="library-st-tab px-4 py-3 text-sm font-semibold text-slate-500 border-b-2 border-transparent hover:text-slate-800 -mb-px">By Condition</button>
+                <button type="button" id="library-tab-search" role="tab" aria-selected="false" class="library-st-tab px-4 py-3 text-sm font-semibold text-slate-500 border-b-2 border-transparent hover:text-slate-800 -mb-px">Search</button>
             </div>
         </div>
-        <div id="library-content" class="flex-1 overflow-y-auto p-6 space-y-8 bg-white"></div>
-        <footer class="border-t border-slate-100 p-4 bg-slate-50 flex justify-end">
-            <button type="button" onclick="closeLibrary()" class="btn-secondary">Close</button>
+
+        <div id="library-search-strip" class="hidden flex-shrink-0 px-5 sm:px-6 py-3 bg-slate-50 border-b border-slate-100">
+            <div class="relative">
+                <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none"></i>
+                <input type="text" id="library-search" autocomplete="off" class="input-base pl-10 mt-0 py-2.5 w-full bg-white" placeholder="Search tests or exercises...">
+            </div>
+        </div>
+
+        <div id="library-content" class="flex-1 overflow-y-auto min-h-0 p-4 sm:p-6 bg-slate-50/40"></div>
+
+        <footer id="library-modal-footer" class="border-t border-slate-100 px-5 sm:px-6 py-3 bg-slate-50 flex items-center justify-between gap-3 flex-shrink-0">
+            <div class="min-h-[40px] flex items-center">
+                <button type="button" id="btn-add-selected-tests" class="hidden inline-flex items-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold px-4 py-2.5 shadow-sm transition-colors">
+                    <i class="fas fa-plus-circle"></i> Add selected to report
+                </button>
+            </div>
+            <button type="button" onclick="closeLibrary()" class="btn-secondary shrink-0">Close</button>
         </footer>
     </div>
 </div>
