@@ -1,18 +1,218 @@
+<?php
+declare(strict_types=1);
+$_physio_st_lib = require __DIR__ . '/physio_special_tests_library_data.php';
+$specialTestsByJointJson = json_encode(
+    $_physio_st_lib['byJoint'] ?? [],
+    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+);
+$specialTestsByConditionJson = json_encode(
+    $_physio_st_lib['byCondition'] ?? [],
+    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+);
+if ($specialTestsByJointJson === false) {
+    $specialTestsByJointJson = '[]';
+}
+if ($specialTestsByConditionJson === false) {
+    $specialTestsByConditionJson = '[]';
+}
+unset($_physio_st_lib);
+$_physio_ex_lib = require __DIR__ . '/physio_exercise_library_data.php';
+$exercisesByJointJson = json_encode(
+    $_physio_ex_lib['byJoint'] ?? [],
+    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+);
+$exercisesByConditionJson = json_encode(
+    $_physio_ex_lib['byCondition'] ?? [],
+    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+);
+if ($exercisesByJointJson === false) {
+    $exercisesByJointJson = '[]';
+}
+if ($exercisesByConditionJson === false) {
+    $exercisesByConditionJson = '[]';
+}
+unset($_physio_ex_lib);
+?>
 <script>
 (function () {
-    const SPECIAL_TESTS_LIBRARY = [
-        { category: 'Shoulder', items: ['Hawkins-Kennedy Test', 'Neers Test', "Speed's Test", 'Empty Can Test', 'Apprehension Test'] },
-        { category: 'Knee', items: ['Lachman Test', 'Anterior Drawer Test', 'McMurray Test', 'Valgus Stress Test', "Apley's Compression"] },
-        { category: 'Cervical Spine', items: ["Spurling's Test", 'Distraction Test', "Jackson's Compression"] },
-        { category: 'Ankle', items: ['Talar Tilt Test', 'Thompson Test', 'Squeeze Test'] },
-        { category: 'Hip', items: ['Faber Test', 'Thomas Test', 'Trendelenburg Sign', "Ober's Test"] }
-    ];
-    const EXERCISES_LIBRARY = [
-        { category: 'Mobility', items: ['Cat-Camel', 'Dynamic Thoracic Extension', '90/90 Hip Switches', 'Ankle Dorsiflexion PNF'] },
-        { category: 'Strength', items: ['Goblet Squats', 'Deadlifts', 'Single Leg Press', 'Isometric Shoulder Rotation'] },
-        { category: 'Stability', items: ['Plank with Shoulder Taps', 'Bird-Dog', 'Dead-Bug', 'Pallof Press'] },
-        { category: 'Plyometrics', items: ['Box Jumps', 'Single Leg Hops', 'Drop Jumps'] }
-    ];
+    const SPECIAL_TESTS_BY_JOINT = <?php echo $specialTestsByJointJson; ?>;
+    const SPECIAL_TESTS_BY_CONDITION = <?php echo $specialTestsByConditionJson; ?>;
+    const EXERCISES_BY_JOINT = <?php echo $exercisesByJointJson; ?>;
+    const EXERCISES_BY_CONDITION = <?php echo $exercisesByConditionJson; ?>;
+    let libraryActiveTab = 'joint';
+    var searchIndexCache = null;
+    var searchIndexForType = '';
+
+    var SPECIAL_CONDITION_SUMMARIES = {
+        'Cervical Radiculopathy': 'Nerve root compression (C5–C8) with radicular pain, dermatomal symptoms, or referred upper-limb complaints.',
+        'Cervical Myelopathy (RED FLAG)': 'Spinal cord dysfunction — bilateral or upper motor neuron signs; requires urgent escalation.',
+        'Rotator Cuff Tendinopathy / Tear': 'Supraspinatus, infraspinatus, and subscapularis involvement with pain or weakness on resisted testing.',
+        'Subacromial Impingement Syndrome': 'Compression or irritation of subacromial structures — often painful arc and positive impingement tests.',
+        'Shoulder Instability (Anterior)': 'Anterior labrum and capsule — apprehension with abduction/external rotation.',
+        'SLAP / Labral Lesion': 'Superior labral involvement — deep joint pain, clicking, overhead symptoms.',
+        'Lateral Epicondylitis (Tennis Elbow)': 'Extensor tendon origin overload — pain with resisted wrist extension.',
+        'Medial Epicondylitis (Golfer\'s Elbow)': 'Flexor–pronator mass irritation at the medial epicondyle.',
+        'Carpal Tunnel Syndrome': 'Median nerve compression at the carpal tunnel — nocturnal symptoms and thenar involvement possible.',
+        'De Quervain\'s Tenosynovitis': 'First dorsal compartment tendinopathy — pain over the radial styloid.',
+        'Femoroacetabular Impingement (FAI)': 'Cam/pincer morphology — deep groin pain, limited internal rotation.',
+        'Hip Labral Tear': 'Intra-articular hip pathology — clicking, locking, pivot-related pain.',
+        'ACL Injury': 'Anterior tibial translation — pivot shift and Lachman often key.',
+        'PCL Injury': 'Posterior tibial sag — posterior drawer and sag sign.',
+        'Meniscal Injury': 'Joint-line symptoms — McMurray / Thessaly cluster with mechanical locking.',
+        'Patellofemoral Pain Syndrome': 'Anterior knee pain — maltracking and load-related symptoms.',
+        'Lateral Ankle Sprain (ATFL)': 'Inversion injury — anterior drawer and talar tilt.',
+        'Achilles Tendon Rupture': 'Sudden calf pain — Thompson / squeeze test.',
+        'Plantar Fasciitis': 'Proximal plantar fascia overload — first-step pain and medial heel tenderness.',
+        'Sacroiliac Joint Dysfunction': 'SI cluster tests — thigh thrust, compression, distraction, Gaenslen, FABER.'
+    };
+
+    var EXERCISE_CONDITION_SUMMARIES = {
+        'Rotator Cuff Tendinopathy / Partial Tear': 'Progressive loading for pain-free ROM, cuff and scapular control, then overhead demand.',
+        'Frozen Shoulder (Adhesive Capsulitis)': 'Capsular mobility first; strengthen within available range — pain-guided pacing.',
+        'ACL Reconstruction (Post-op)': 'Criteria-based phases from activation through running and return to sport.',
+        'Meniscal Injury (Conservative / Post-op)': 'Protect healing tissue; closed-chain strength then agility — depth progressed carefully.',
+        'Patellofemoral Pain Syndrome (PFPS)': 'Hip and quad control with squat mechanics and load progression.',
+        'Lumbar Disc Bulge / Prolapse': 'Symptom modulation, then core stability and graded functional loading.',
+        'Mechanical Low Back Pain': 'Movement, core endurance, and task-specific retraining.',
+        'Scoliosis (Adolescent / Adult)': 'Curve-aware exercises — not generic symmetrical programmes alone.',
+        'Ankle Sprain (Grade I–III)': 'ROM → strength → proprioception → return to run/cut.',
+        'Plantar Fasciitis': 'Tissue capacity, calf mobility, and progressive heel loading.',
+        'Tennis / Golfer\'s Elbow': 'Isometrics → eccentrics → functional grip and sport load.',
+        'Hip OA / Hip Pain': 'Mobility, strength, and function for daily and recreational goals.'
+    };
+
+    function getGoalsLine(cat) {
+        if (!cat.groups) return '';
+        for (var gi = 0; gi < cat.groups.length; gi++) {
+            var L = cat.groups[gi].label;
+            if (L && /^goals$/i.test(String(L).trim())) {
+                var it = cat.groups[gi].items;
+                return (it && it.length) ? it.join(', ') : '';
+            }
+        }
+        return '';
+    }
+
+    function getFocusLine(cat) {
+        if (!cat.groups) return '';
+        for (var gi = 0; gi < cat.groups.length; gi++) {
+            var L = cat.groups[gi].label;
+            if (L && /^focus$/i.test(String(L).trim())) {
+                var it = cat.groups[gi].items;
+                return (it && it.length) ? it.join(', ') : '';
+            }
+        }
+        return '';
+    }
+
+    function getStructuresLine(cat) {
+        if (!cat.groups) return '';
+        var g = null;
+        for (var si = 0; si < cat.groups.length; si++) {
+            var L = cat.groups[si].label;
+            if (L && /^structures$/i.test(String(L).trim())) {
+                g = cat.groups[si];
+                break;
+            }
+        }
+        if (!g || !g.items || !g.items.length) return '';
+        return g.items.join(', ');
+    }
+
+    function getConditionCardSummary(cat, libType) {
+        if (cat.summary) return cat.summary;
+        if (libType === 'exercise') {
+            var se = EXERCISE_CONDITION_SUMMARIES[cat.category];
+            if (se) return se;
+            var g = getGoalsLine(cat);
+            if (g) return 'Goals: ' + g + '.';
+            var f = getFocusLine(cat);
+            if (f) return 'Focus: ' + f + '.';
+            return 'Phased exercises and progressions for this presentation.';
+        }
+        var s = SPECIAL_CONDITION_SUMMARIES[cat.category];
+        if (s) return s;
+        var st = getStructuresLine(cat);
+        return st ? ('Structures involved: ' + st + '.') : 'Clinical tests and documentation for this condition.';
+    }
+
+    function getCardPreviewLine(cat, libType) {
+        if (libType === 'exercise') {
+            var goals = getGoalsLine(cat);
+            if (goals) return { label: 'Goals', text: goals };
+            var focus = getFocusLine(cat);
+            if (focus) return { label: 'Focus', text: focus };
+            return null;
+        }
+        var st = getStructuresLine(cat);
+        return st ? { label: 'Structures', text: st } : null;
+    }
+
+    function formatConditionProtocol(cat) {
+        var lines = [cat.category, ''];
+        if (cat.groups) {
+            cat.groups.forEach(function (g) {
+                if (!g.items || !g.items.length) return;
+                lines.push(g.label + ':');
+                g.items.forEach(function (it) { lines.push('  • ' + it); });
+                lines.push('');
+            });
+        } else if (cat.items) {
+            cat.items.forEach(function (it) { lines.push('• ' + it); });
+        }
+        return lines.join('\n').replace(/\n+$/, '');
+    }
+
+    function appendToSpecialTests(text) {
+        var ta = document.getElementById('textarea-special-tests');
+        if (!ta || !text) return;
+        var cur = ta.value.trim();
+        ta.value = cur ? (cur + '\n\n' + text) : text;
+    }
+
+    function appendToExercises(text) {
+        var ta = document.getElementById('textarea-exercises');
+        if (!ta || !text) return;
+        var cur = ta.value.trim();
+        ta.value = cur ? (cur + '\n\n' + text) : text;
+    }
+
+    function appendToActiveLibrary(text) {
+        if (currentLibraryType === 'exercises') appendToExercises(text);
+        else appendToSpecialTests(text);
+    }
+
+    function buildSearchIndex() {
+        if (searchIndexCache && searchIndexCache.length && searchIndexForType === currentLibraryType) {
+            return searchIndexCache;
+        }
+        searchIndexCache = [];
+        searchIndexForType = currentLibraryType || '';
+        function walk(cats, kind) {
+            cats.forEach(function (cat) {
+                if (cat.is_intro) return;
+                if (cat.groups) {
+                    cat.groups.forEach(function (g) {
+                        (g.items || []).forEach(function (item) {
+                            searchIndexCache.push({ text: item, ctx: cat.category, sub: g.label || '', kind: kind });
+                        });
+                    });
+                } else if (cat.items) {
+                    cat.items.forEach(function (item) {
+                        searchIndexCache.push({ text: item, ctx: cat.category, sub: '', kind: kind });
+                    });
+                }
+            });
+        }
+        if (currentLibraryType === 'exercises') {
+            walk(EXERCISES_BY_JOINT, 'joint');
+            walk(EXERCISES_BY_CONDITION, 'condition');
+        } else {
+            walk(SPECIAL_TESTS_BY_JOINT, 'joint');
+            walk(SPECIAL_TESTS_BY_CONDITION, 'condition');
+        }
+        return searchIndexCache;
+    }
     let currentLibraryType = '';
     const JOINT_DATA = {
         'Cervical Spine': ['Flexion', 'Extension', 'Lateral Flexion Left', 'Lateral Flexion Right', 'Rotation Left', 'Rotation Right'],
@@ -124,43 +324,235 @@
         ].filter(Boolean).join('\n---\n');
     }
 
+    function syncLibraryTabButtons() {
+        var tabs = [
+            { id: 'library-tab-joint', key: 'joint' },
+            { id: 'library-tab-condition', key: 'condition' },
+            { id: 'library-tab-search', key: 'search' }
+        ];
+        var active = 'px-4 py-3 text-sm font-semibold text-teal-700 border-b-2 border-teal-500 -mb-px bg-white library-st-tab';
+        var idle = 'px-4 py-3 text-sm font-semibold text-slate-500 border-b-2 border-transparent hover:text-slate-800 -mb-px library-st-tab';
+        tabs.forEach(function (t) {
+            var el = document.getElementById(t.id);
+            if (!el) return;
+            el.className = (libraryActiveTab === t.key ? active : idle);
+            el.setAttribute('aria-selected', libraryActiveTab === t.key ? 'true' : 'false');
+        });
+    }
+
+    function updateLibraryChrome() {
+        var strip = document.getElementById('library-search-strip');
+        var addBtn = document.getElementById('btn-add-selected-tests');
+        var sub = document.getElementById('library-subtitle');
+        var isEx = currentLibraryType === 'exercises';
+        if (strip) {
+            strip.classList.toggle('hidden', libraryActiveTab !== 'search');
+        }
+        if (addBtn) {
+            addBtn.classList.toggle('hidden', libraryActiveTab !== 'joint');
+        }
+        if (sub) {
+            if (libraryActiveTab === 'joint') {
+                sub.textContent = isEx
+                    ? 'Expand a region, tick exercises, then add to treatment notes.'
+                    : 'Expand a joint, tick tests, then add to the report.';
+            } else if (libraryActiveTab === 'condition') {
+                sub.textContent = isEx
+                    ? 'Insert a full exercise bundle or open phased details.'
+                    : 'Insert a full protocol or open details for a diagnosis.';
+            } else {
+                sub.textContent = isEx
+                    ? 'Search all exercises and tap to add.'
+                    : 'Search across all tests and tap to add.';
+            }
+        }
+    }
+
     window.openLibrary = function (type) {
         currentLibraryType = type;
-        const modal = document.getElementById('library-modal');
-        const title = document.getElementById('library-title');
-        const search = document.getElementById('library-search');
+        var modal = document.getElementById('library-modal');
+        var title = document.getElementById('library-title');
+        var search = document.getElementById('library-search');
+        var tabsWrap = document.getElementById('library-tabs-wrap');
         if (!modal || !title) return;
         if (search) search.value = '';
+        searchIndexCache = null;
         modal.classList.remove('hidden');
         modal.classList.add('flex');
         if (type === 'specialTests') {
             title.textContent = 'Special Tests Library';
-            renderLibraryContent(SPECIAL_TESTS_LIBRARY);
+            libraryActiveTab = 'joint';
+            if (tabsWrap) tabsWrap.classList.remove('hidden');
+            syncLibraryTabButtons();
+            renderLibraryBody();
         } else {
             title.textContent = 'Exercise Library';
-            renderLibraryContent(EXERCISES_LIBRARY);
+            libraryActiveTab = 'joint';
+            if (tabsWrap) tabsWrap.classList.remove('hidden');
+            syncLibraryTabButtons();
+            renderLibraryBody();
         }
     };
 
-    function renderLibraryContent(data) {
-        const container = document.getElementById('library-content');
+    function renderJointAccordionView(data) {
+        var container = document.getElementById('library-content');
         if (!container) return;
-        container.innerHTML = data.map(function (cat) {
-            return '<div class="library-category">' +
-                '<h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-3">' + escapeHtml(cat.category) + '</h3>' +
-                '<div class="grid gap-2 sm:grid-cols-2">' +
-                cat.items.map(function (item) {
-                    return '<button type="button" class="library-item w-full text-left" data-item="' + escapeAttr(item) + '">' +
-                        '<span class="text-sm font-medium text-slate-700">' + escapeHtml(item) + '</span>' +
-                        '<i class="fas fa-plus text-sky-400 group-hover:text-sky-600 text-xs"></i></button>';
-                }).join('') +
-                '</div></div>';
-        }).join('');
-        container.querySelectorAll('.library-item').forEach(function (btn) {
+        var html = [];
+        var firstAccDone = false;
+        data.forEach(function (cat, ci) {
+            if (!cat.category) return;
+            if (String(cat.category).indexOf('MASTER LIBRARY') !== -1) {
+                var intro = (cat.items && cat.items[0]) ? cat.items[0] : '';
+                html.push('<div class="mb-4 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600 leading-relaxed">' + escapeHtml(intro) + '</div>');
+                return;
+            }
+            var title = String(cat.category).replace(/^[\d.\s]+/, '').trim();
+            var open = !firstAccDone;
+            firstAccDone = true;
+            var bodyInner = '';
+            if (cat.groups && cat.groups.length) {
+                cat.groups.forEach(function (g) {
+                    if (!g.items || !g.items.length) return;
+                    bodyInner += '<div class="mb-4 last:mb-0">';
+                    bodyInner += '<p class="text-[11px] font-bold uppercase tracking-wide text-slate-400 mb-2">' + escapeHtml(g.label || '') + '</p>';
+                    bodyInner += '<div class="space-y-2">';
+                    g.items.forEach(function (item) {
+                        bodyInner += '<label class="flex items-start gap-3 cursor-pointer rounded-lg border border-slate-100 bg-slate-50/50 px-3 py-2.5 hover:bg-sky-50/60 transition-colors">' +
+                            '<input type="checkbox" class="st-joint-cb mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-sky-600 focus:ring-sky-500">' +
+                            '<span class="text-sm text-slate-800 leading-snug">' + escapeHtml(item) + '</span></label>';
+                    });
+                    bodyInner += '</div></div>';
+                });
+            } else if (cat.items && cat.items.length) {
+                bodyInner += '<div class="space-y-2">';
+                cat.items.forEach(function (item) {
+                    bodyInner += '<label class="flex items-start gap-3 cursor-pointer rounded-lg border border-slate-100 bg-slate-50/50 px-3 py-2.5 hover:bg-sky-50/60 transition-colors">' +
+                        '<input type="checkbox" class="st-joint-cb mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-sky-600 focus:ring-sky-500">' +
+                        '<span class="text-sm text-slate-800 leading-snug">' + escapeHtml(item) + '</span></label>';
+                });
+                bodyInner += '</div>';
+            }
+            html.push('<div class="st-acc mb-2 rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm">' +
+                '<button type="button" class="st-acc-head w-full flex items-center justify-between gap-2 px-4 py-3.5 text-left bg-slate-50 hover:bg-slate-100/80 transition-colors">' +
+                '<span class="font-semibold text-slate-900">' + escapeHtml(title) + '</span>' +
+                '<i class="fas fa-chevron-down st-acc-icon text-slate-400 text-sm transition-transform ' + (open ? 'rotate-180' : '') + '"></i></button>' +
+                '<div class="st-acc-body border-t border-slate-100 px-4 py-4 ' + (open ? '' : 'hidden') + '">' + bodyInner + '</div></div>');
+        });
+        container.innerHTML = html.join('');
+        container.querySelectorAll('.st-acc-head').forEach(function (btn) {
             btn.addEventListener('click', function () {
-                selectLibraryItem(btn.getAttribute('data-item') || '');
+                var acc = btn.closest('.st-acc');
+                if (!acc) return;
+                var body = acc.querySelector('.st-acc-body');
+                var icon = acc.querySelector('.st-acc-icon');
+                if (!body) return;
+                body.classList.toggle('hidden');
+                var hidden = body.classList.contains('hidden');
+                if (icon) icon.classList.toggle('rotate-180', !hidden);
             });
         });
+    }
+
+    function renderConditionCardsView(data, libType) {
+        libType = libType || 'special';
+        var container = document.getElementById('library-content');
+        if (!container) return;
+        var parts = [];
+        var insertLabel = libType === 'exercise' ? 'Insert bundle' : 'Insert protocol';
+        data.forEach(function (cat, idx) {
+            if (cat.is_intro) {
+                parts.push('<div class="mb-4 rounded-lg bg-teal-50 border border-teal-100 px-3 py-2.5 text-xs text-teal-900 leading-relaxed">' +
+                    escapeHtml((cat.items && cat.items[0]) ? cat.items[0] : '') + '</div>');
+                return;
+            }
+            var summary = getConditionCardSummary(cat, libType);
+            var preview = getCardPreviewLine(cat, libType);
+            var previewHtml = preview
+                ? '<p class="text-xs text-slate-600 mt-2"><span class="font-semibold text-slate-700">' + escapeHtml(preview.label) + ':</span> ' + escapeHtml(preview.text) + '</p>'
+                : '';
+            var red = libType === 'special' && (cat.red_flag === true || String(cat.category).indexOf('RED FLAG') !== -1);
+            var redBanner = red
+                ? '<div class="flex items-center gap-2 text-red-600 text-xs font-bold mt-2"><i class="fas fa-exclamation-triangle"></i> RED FLAG — Immediate referral</div>'
+                : '';
+            var detailHtml = '';
+            if (cat.groups) {
+                cat.groups.forEach(function (g) {
+                    if (!g.items || !g.items.length) return;
+                    detailHtml += '<div class="mb-3"><p class="text-[11px] font-bold uppercase text-slate-400 mb-1">' + escapeHtml(g.label || '') + '</p><ul class="list-disc list-inside text-sm text-slate-700 space-y-0.5">';
+                    g.items.forEach(function (it) { detailHtml += '<li>' + escapeHtml(it) + '</li>'; });
+                    detailHtml += '</ul></div>';
+                });
+            }
+            parts.push('<div class="st-cond-card relative rounded-xl border border-slate-200 bg-white p-4 shadow-sm mb-4">' +
+                '<div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">' +
+                '<div class="min-w-0 flex-1 order-2 sm:order-1">' +
+                '<h3 class="font-bold text-slate-900 text-base leading-tight">' + escapeHtml(cat.category) + '</h3>' +
+                '<p class="text-sm text-slate-600 mt-1.5 leading-relaxed">' + escapeHtml(summary) + '</p>' +
+                redBanner +
+                previewHtml +
+                '<div class="mt-3"><button type="button" class="st-view-details text-sm font-semibold text-sky-600 hover:text-sky-700 hover:underline">View details</button></div>' +
+                '</div>' +
+                '<button type="button" class="st-insert-protocol order-1 sm:order-2 shrink-0 self-start rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold px-3 py-2 shadow-sm transition-colors" data-cidx="' + idx + '" data-lib-type="' + escapeAttr(libType) + '">' + escapeHtml(insertLabel) + '</button>' +
+                '</div>' +
+                '<div class="st-details hidden mt-4 pt-4 border-t border-slate-100">' + detailHtml + '</div>' +
+                '</div>');
+        });
+        container.innerHTML = parts.join('');
+    }
+
+    function renderSearchTabView() {
+        var container = document.getElementById('library-content');
+        if (!container) return;
+        buildSearchIndex();
+        container.innerHTML = '<p class="text-xs text-slate-500 mb-3">Results update as you type in the search bar above.</p><div id="library-search-results" class="space-y-2"></div>';
+        filterSearchTab();
+    }
+
+    function filterSearchTab() {
+        var input = document.getElementById('library-search');
+        var wrap = document.getElementById('library-search-results');
+        if (!input || !wrap) return;
+        var term = (input.value || '').toLowerCase().trim();
+        buildSearchIndex();
+        var rows = searchIndexCache.filter(function (row) {
+            return !term || (row.text + ' ' + row.ctx + ' ' + row.sub).toLowerCase().indexOf(term) !== -1;
+        });
+        if (!rows.length) {
+            wrap.innerHTML = '<p class="text-sm text-slate-500 py-6 text-center">No results. Try another term.</p>';
+            return;
+        }
+        wrap.innerHTML = rows.slice(0, 400).map(function (row) {
+            return '<button type="button" class="library-search-hit w-full text-left rounded-lg border border-slate-200 bg-white px-3 py-2.5 hover:bg-sky-50 transition-colors" data-item="' + escapeAttr(row.text) + '">' +
+                '<span class="text-sm font-medium text-slate-800">' + escapeHtml(row.text) + '</span>' +
+                '<span class="block text-[10px] text-slate-400 mt-0.5">' + escapeHtml(row.kind === 'joint' ? 'Joint — ' : 'Condition — ') + escapeHtml(row.ctx) +
+                (row.sub ? ' · ' + escapeHtml(row.sub) : '') + '</span></button>';
+        }).join('');
+        wrap.querySelectorAll('.library-search-hit').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                appendToActiveLibrary('• ' + (btn.getAttribute('data-item') || ''));
+            });
+        });
+    }
+
+    function renderLibraryBody() {
+        if (currentLibraryType === 'specialTests') {
+            if (libraryActiveTab === 'joint') {
+                renderJointAccordionView(SPECIAL_TESTS_BY_JOINT);
+            } else if (libraryActiveTab === 'condition') {
+                renderConditionCardsView(SPECIAL_TESTS_BY_CONDITION, 'special');
+            } else {
+                renderSearchTabView();
+            }
+        } else if (currentLibraryType === 'exercises') {
+            if (libraryActiveTab === 'joint') {
+                renderJointAccordionView(EXERCISES_BY_JOINT);
+            } else if (libraryActiveTab === 'condition') {
+                renderConditionCardsView(EXERCISES_BY_CONDITION, 'exercise');
+            } else {
+                renderSearchTabView();
+            }
+        }
+        updateLibraryChrome();
     }
 
     function escapeHtml(s) {
@@ -173,24 +565,10 @@
     }
 
     window.filterLibrary = function () {
-        const term = (document.getElementById('library-search').value || '').toLowerCase();
-        document.querySelectorAll('.library-item').forEach(function (item) {
-            const text = (item.textContent || '').toLowerCase();
-            item.classList.toggle('hidden', !text.includes(term));
-        });
-        document.querySelectorAll('.library-category').forEach(function (cat) {
-            const visible = cat.querySelectorAll('.library-item:not(.hidden)').length > 0;
-            cat.classList.toggle('hidden', !visible);
-        });
+        if ((currentLibraryType === 'specialTests' || currentLibraryType === 'exercises') && libraryActiveTab === 'search') {
+            filterSearchTab();
+        }
     };
-
-    function selectLibraryItem(item) {
-        const targetId = currentLibraryType === 'specialTests' ? 'textarea-special-tests' : 'textarea-exercises';
-        const textarea = document.getElementById(targetId);
-        if (!textarea) return;
-        const currentVal = textarea.value.trim();
-        textarea.value = currentVal ? (currentVal + '\n• ' + item) : ('• ' + item);
-    }
 
     window.closeLibrary = function () {
         const modal = document.getElementById('library-modal');
@@ -279,6 +657,70 @@
         applyDefaultPhysioVisibility();
         syncPhysioSectionToggles();
         syncPhysioOther();
+
+        function switchLibraryTab(tab) {
+            if (currentLibraryType !== 'specialTests' && currentLibraryType !== 'exercises') return;
+            libraryActiveTab = tab;
+            var s = document.getElementById('library-search');
+            if (s) s.value = '';
+            searchIndexCache = null;
+            searchIndexForType = '';
+            syncLibraryTabButtons();
+            renderLibraryBody();
+            if (tab === 'search' && s) {
+                setTimeout(function () { s.focus(); }, 50);
+            }
+        }
+        var tabJoint = document.getElementById('library-tab-joint');
+        var tabCondition = document.getElementById('library-tab-condition');
+        var tabSearch = document.getElementById('library-tab-search');
+        if (tabJoint) tabJoint.addEventListener('click', function () { switchLibraryTab('joint'); });
+        if (tabCondition) tabCondition.addEventListener('click', function () { switchLibraryTab('condition'); });
+        if (tabSearch) tabSearch.addEventListener('click', function () { switchLibraryTab('search'); });
+
+        var libSearch = document.getElementById('library-search');
+        if (libSearch) {
+            libSearch.addEventListener('input', function () { filterLibrary(); });
+            libSearch.addEventListener('keyup', function () { filterLibrary(); });
+        }
+
+        var btnAddSel = document.getElementById('btn-add-selected-tests');
+        if (btnAddSel) {
+            btnAddSel.addEventListener('click', function () {
+                var labels = [];
+                document.querySelectorAll('#library-content .st-joint-cb:checked').forEach(function (cb) {
+                    var lbl = cb.closest('label');
+                    if (lbl) {
+                        var span = lbl.querySelector('span');
+                        if (span) labels.push(span.textContent.trim());
+                    }
+                });
+                if (!labels.length) return;
+                var block = labels.map(function (t) { return '• ' + t; }).join('\n');
+                appendToActiveLibrary(block);
+            });
+        }
+
+        document.body.addEventListener('click', function (e) {
+            if (!e.target.closest('#library-modal')) return;
+            var vd = e.target.closest('.st-view-details');
+            if (vd) {
+                var card = vd.closest('.st-cond-card');
+                var det = card && card.querySelector('.st-details');
+                if (det) det.classList.toggle('hidden');
+                return;
+            }
+            var ins = e.target.closest('.st-insert-protocol');
+            if (ins) {
+                var idx = parseInt(ins.getAttribute('data-cidx'), 10);
+                if (isNaN(idx)) return;
+                var lt = ins.getAttribute('data-lib-type') || 'special';
+                var cat = lt === 'exercise' ? EXERCISES_BY_CONDITION[idx] : SPECIAL_TESTS_BY_CONDITION[idx];
+                if (cat && !cat.is_intro) {
+                    appendToActiveLibrary(formatConditionProtocol(cat));
+                }
+            }
+        });
 
         const vasSlider = document.getElementById('vas-slider');
         const vasDisplay = document.getElementById('vas-display');

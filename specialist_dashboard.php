@@ -681,7 +681,7 @@ else {
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                     <div class="p-6 border-b border-white/50">
                         <h2 class="text-lg font-bold text-[#0a192f]">People Allocated to the Department</h2>
-                        <p class="text-slate-500 text-sm mt-1">Patients sent to <?php echo $hod_department_name !== '' ? htmlspecialchars($hod_department_name) : 'your department'; ?> by Front desk (after payment). Only specialists marked <strong>In Office</strong> today are listed. Click Assign to choose date and time slot (30 min + 5 min break for this department; S&amp;C uses 1 hr + 5 min). <strong>Session time</strong> is saved when you pick a slot in the modal (before Confirm) and stored until you assign the patient or remove the allocation.</p>
+                        <p class="text-slate-500 text-sm mt-1">Patients sent to <?php echo $hod_department_name !== '' ? htmlspecialchars($hod_department_name) : 'your department'; ?> by Front desk (after payment). Specialist dropdown is based on this row's <strong>Session time</strong>: all specialists in this department are shown by default, except those already booked in that slot or on leave. Click Assign to confirm specialist assignment.</p>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
@@ -703,17 +703,24 @@ else {
                 if (!empty($row['sport_type']))
                     $purpose = $row['sport_type'] . ' – ' . $purpose;
                 $rid = (int)$row['id'];
-                echo "<tr class='hover:bg-white/80 transition' data-reg-id='" . $rid . "'>";
+                $row_date = trim((string)($row['appointment_date'] ?? ''));
+                $row_time_raw = trim((string)($row['appointment_time'] ?? ''));
+                $row_time = $row_time_raw;
+                if (preg_match('/^(\d{1,2}):(\d{2})/', $row_time_raw, $tm)) {
+                    $row_time = sprintf('%02d:%02d:00', (int)$tm[1], (int)$tm[2]);
+                }
+                echo "<tr class='hover:bg-white/80 transition' data-reg-id='" . $rid . "' data-session-date='" . htmlspecialchars($row_date, ENT_QUOTES) . "' data-session-time='" . htmlspecialchars($row_time, ENT_QUOTES) . "'>";
                 echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</td>";
                 echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($purpose) . "</td>";
                 echo "<td class='p-4 text-slate-600'><span class='bg-slate-50 px-2 py-1 rounded text-xs font-medium dept-session-time'>" . specialist_dashboard_session_time_label($row) . "</span></td>";
                 echo "<td class='p-4 text-slate-500'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
                 echo "<td class='p-4'>";
-                echo "<select class='assign-specialist-select w-full max-w-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm' data-reg-id='" . $rid . "'>";
-                echo "<option value=''>— Select specialist —</option>";
-                foreach ($hod_department_specialists as $spec) {
-                    echo "<option value='" . (int)$spec['staff_id'] . "'>" . htmlspecialchars($spec['full_name']) . "</option>";
+                $row_dept_name = trim((string)($row['department'] ?? ''));
+                if ($row_dept_name === '') {
+                    $row_dept_name = trim((string)$hod_department_name);
                 }
+                echo "<select class='assign-specialist-select w-full max-w-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm' data-reg-id='" . $rid . "' data-department='" . htmlspecialchars($row_dept_name, ENT_QUOTES) . "' data-department-id='" . (int)$hod_department_id . "'>";
+                echo "<option value=''>— Select specialist —</option>";
                 echo "</select>";
                 echo "</td>";
                 echo "<td class='p-4 text-right'><button type='button' class='assign-patient-btn bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-reg-id='" . $rid . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "'>Assign</button></td>";
@@ -836,6 +843,29 @@ else {
                         <div class="mt-6 flex justify-end gap-3">
                             <button type="button" id="assignModalCancel" class="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded-lg transition">Cancel</button>
                             <button type="button" id="assignModalConfirm" class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg font-medium transition disabled:opacity-50" disabled>Confirm Assign</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="confirmDeptAssignModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-hidden="true">
+                <div class="flex min-h-full items-center justify-center p-4">
+                    <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity" id="confirmDeptAssignBackdrop"></div>
+                    <div class="relative bg-white/90 backdrop-blur-2xl border border-white rounded-2xl shadow-xl max-w-md w-full p-6">
+                        <h3 class="text-lg font-bold text-[#0a192f] mb-4">Confirm Assignment</h3>
+                        <input type="hidden" id="confirmDeptAssignRegId" value="">
+                        <input type="hidden" id="confirmDeptAssignStaffId" value="">
+                        <input type="hidden" id="confirmDeptAssignDate" value="">
+                        <input type="hidden" id="confirmDeptAssignTime" value="">
+                        <div class="space-y-2 text-sm text-slate-700">
+                            <p><span class="font-semibold text-slate-500">Patient:</span> <span id="confirmDeptAssignPatient">—</span></p>
+                            <p><span class="font-semibold text-slate-500">Specialist:</span> <span id="confirmDeptAssignSpecialist">—</span></p>
+                            <p><span class="font-semibold text-slate-500">Date:</span> <span id="confirmDeptAssignDateLabel">—</span></p>
+                            <p><span class="font-semibold text-slate-500">Time:</span> <span id="confirmDeptAssignTimeLabel">—</span></p>
+                        </div>
+                        <div class="mt-6 flex justify-end gap-3">
+                            <button type="button" id="confirmDeptAssignCancel" class="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded-lg transition">Cancel</button>
+                            <button type="button" id="confirmDeptAssignBtn" class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg font-medium transition">Confirm Assigning this person to the Specialist</button>
                         </div>
                     </div>
                 </div>
@@ -1139,7 +1169,8 @@ else {
             specialistSelect.innerHTML = '<option value="">Loading…</option>';
             specialistWrap.classList.remove('hidden');
             var preStaffId = assignModalStaffId ? assignModalStaffId.value : '';
-            fetch('get_in_office_specialists.php?department=' + encodeURIComponent(deptName) + '&date=' + encodeURIComponent(date) + '&time=' + encodeURIComponent(time))
+            var deptId = assignModalDeptId ? (assignModalDeptId.value || '') : '';
+            fetch('get_in_office_specialists.php?department=' + encodeURIComponent(deptName) + '&department_id=' + encodeURIComponent(deptId) + '&date=' + encodeURIComponent(date) + '&time=' + encodeURIComponent(time))
                 .then(function(r) { return r.json(); })
                 .then(function(data) {
                     specialistSelect.innerHTML = '<option value="">— Choose specialist —</option>';
@@ -1306,6 +1337,119 @@ else {
             });
         }
 
+        function formatDisplayDate(isoDate) {
+            if (!isoDate) return '—';
+            var d = new Date(isoDate + 'T00:00:00');
+            return isNaN(d.getTime()) ? isoDate : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+        }
+        function formatDisplayTime(hms) {
+            if (!hms) return '—';
+            var t = String(hms).substring(0, 5);
+            var d = new Date('2000-01-01T' + t + ':00');
+            return isNaN(d.getTime()) ? t : d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+        }
+        var HOD_DEPARTMENT_NAME = <?php echo json_encode((string)($hod_department_name ?? ''), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
+        function parseSessionLabelToIsoParts(label) {
+            var out = { date: '', time: '' };
+            if (!label) return out;
+            var normalized = String(label).replace(/\u00b7/g, ' ').replace(/\s+/g, ' ').trim();
+            var m = normalized.match(/([A-Za-z]{3,9}\s+\d{1,2},\s+\d{4}).*?(\d{1,2}):(\d{2})\s*([AP]M)/i);
+            if (!m) return out;
+            var monthMap = { jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4, may: 5, jun: 6, june: 6, jul: 7, july: 7, aug: 8, august: 8, sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12 };
+            var dm = m[1].match(/^([A-Za-z]{3,9})\s+(\d{1,2}),\s*(\d{4})$/);
+            if (!dm) return out;
+            var mon = monthMap[(dm[1] || '').toLowerCase()];
+            var day = parseInt(dm[2], 10);
+            var year = parseInt(dm[3], 10);
+            if (!mon || !day || !year) return out;
+            var hh = parseInt(m[2], 10);
+            var mm = parseInt(m[3], 10);
+            var ap = (m[4] || '').toUpperCase();
+            if (ap === 'PM' && hh < 12) hh += 12;
+            if (ap === 'AM' && hh === 12) hh = 0;
+            out.date = String(year) + '-' + String(mon).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+            out.time = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ':00';
+            return out;
+        }
+        function loadDeptRowSpecialists(selectEl) {
+            if (!selectEl) return;
+            var row = selectEl.closest('tr');
+            if (!row) return;
+            var date = row.getAttribute('data-session-date') || '';
+            var time = row.getAttribute('data-session-time') || '';
+            if (!date || !time) {
+                var sessionTextEl = row.querySelector('.dept-session-time');
+                var parsed = parseSessionLabelToIsoParts(sessionTextEl ? sessionTextEl.textContent : '');
+                if (!date) date = parsed.date || '';
+                if (!time) time = parsed.time || '';
+            }
+            var deptName = selectEl.getAttribute('data-department') || '';
+            if (!deptName) {
+                var deptNameEl = document.getElementById('assignModalDeptName');
+                deptName = deptNameEl ? (deptNameEl.value || '') : '';
+            }
+            if (!deptName) deptName = HOD_DEPARTMENT_NAME || '';
+            if (!date || !time || !deptName) {
+                selectEl.innerHTML = '<option value="">— Slot/department missing —</option>';
+                selectEl.disabled = false;
+                return;
+            }
+            selectEl.disabled = true;
+            selectEl.innerHTML = '<option value="">Loading…</option>';
+            var deptId = selectEl.getAttribute('data-department-id') || '';
+            fetch('get_in_office_specialists.php?department=' + encodeURIComponent(deptName) + '&department_id=' + encodeURIComponent(deptId) + '&date=' + encodeURIComponent(date) + '&time=' + encodeURIComponent(time), { credentials: 'same-origin', cache: 'no-store' })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    selectEl.innerHTML = '<option value="">— Select specialist —</option>';
+                    if (data && data.ok && Array.isArray(data.specialists) && data.specialists.length) {
+                        data.specialists.forEach(function(s) {
+                            var opt = document.createElement('option');
+                            opt.value = s.staff_id;
+                            opt.textContent = s.full_name;
+                            selectEl.appendChild(opt);
+                        });
+                        selectEl.disabled = false;
+                    } else {
+                        selectEl.innerHTML = '<option value="">— No specialist available —</option>';
+                        selectEl.disabled = false;
+                    }
+                })
+                .catch(function() {
+                    selectEl.innerHTML = '<option value="">— Could not load —</option>';
+                    selectEl.disabled = false;
+                });
+        }
+        document.querySelectorAll('.assign-specialist-select').forEach(function(sel) {
+            sel.addEventListener('focus', function() { loadDeptRowSpecialists(sel); });
+            sel.addEventListener('mousedown', function() { if (sel.options.length <= 1) loadDeptRowSpecialists(sel); });
+            sel.addEventListener('click', function() { if (sel.options.length <= 1) loadDeptRowSpecialists(sel); });
+        });
+        function preloadDeptSpecialistDropdowns() {
+            document.querySelectorAll('#patientListDept .assign-specialist-select').forEach(function(sel) {
+                loadDeptRowSpecialists(sel);
+            });
+        }
+        var patientTabDeptEl = document.getElementById('patientTabDept');
+        if (patientTabDeptEl) {
+            patientTabDeptEl.addEventListener('click', function() {
+                setTimeout(preloadDeptSpecialistDropdowns, 50);
+            });
+        }
+        var patientListDeptEl = document.getElementById('patientListDept');
+        if (patientListDeptEl && !patientListDeptEl.classList.contains('hidden')) {
+            setTimeout(preloadDeptSpecialistDropdowns, 50);
+        }
+
+        var confirmDeptAssignModal = document.getElementById('confirmDeptAssignModal');
+        var confirmDeptAssignBackdrop = document.getElementById('confirmDeptAssignBackdrop');
+        var confirmDeptAssignCancel = document.getElementById('confirmDeptAssignCancel');
+        var confirmDeptAssignBtn = document.getElementById('confirmDeptAssignBtn');
+        function closeConfirmDeptAssignModal() {
+            if (confirmDeptAssignModal) confirmDeptAssignModal.classList.add('hidden');
+        }
+        if (confirmDeptAssignBackdrop) confirmDeptAssignBackdrop.addEventListener('click', closeConfirmDeptAssignModal);
+        if (confirmDeptAssignCancel) confirmDeptAssignCancel.addEventListener('click', closeConfirmDeptAssignModal);
+
         document.querySelectorAll('.assign-patient-btn').forEach(function(btn) {
             btn.addEventListener('click', function() {
                 var regId = this.getAttribute('data-reg-id');
@@ -1313,14 +1457,60 @@ else {
                 var row = this.closest('tr');
                 var select = row ? row.querySelector('.assign-specialist-select') : null;
                 var staffId = select ? select.value : '';
-                var specialistName = select ? select.options[select.selectedIndex].text : '';
+                var specialistName = select && select.selectedIndex >= 0 ? select.options[select.selectedIndex].text : '';
+                var date = row ? (row.getAttribute('data-session-date') || '') : '';
+                var time = row ? (row.getAttribute('data-session-time') || '') : '';
                 if (!staffId) {
-                    alert('Please select a specialist first.');
+                    alert('Please select an available specialist first.');
                     return;
                 }
-                openAssignModal(regId, name, staffId, specialistName);
+                if (!date || !time) {
+                    alert('Session time is missing for this patient. Ask Front Desk to book department slot first.');
+                    return;
+                }
+                document.getElementById('confirmDeptAssignRegId').value = regId || '';
+                document.getElementById('confirmDeptAssignStaffId').value = staffId || '';
+                document.getElementById('confirmDeptAssignDate').value = date || '';
+                document.getElementById('confirmDeptAssignTime').value = time || '';
+                document.getElementById('confirmDeptAssignPatient').textContent = name;
+                document.getElementById('confirmDeptAssignSpecialist').textContent = specialistName || '—';
+                document.getElementById('confirmDeptAssignDateLabel').textContent = formatDisplayDate(date);
+                document.getElementById('confirmDeptAssignTimeLabel').textContent = formatDisplayTime(time);
+                if (confirmDeptAssignBtn) confirmDeptAssignBtn.disabled = false;
+                if (confirmDeptAssignModal) confirmDeptAssignModal.classList.remove('hidden');
             });
         });
+        if (confirmDeptAssignBtn) {
+            confirmDeptAssignBtn.addEventListener('click', function() {
+                var regId = document.getElementById('confirmDeptAssignRegId').value || '';
+                var staffId = document.getElementById('confirmDeptAssignStaffId').value || '';
+                var date = document.getElementById('confirmDeptAssignDate').value || '';
+                var time = document.getElementById('confirmDeptAssignTime').value || '';
+                if (!regId || !staffId || !date || !time) return;
+                var fd = new FormData();
+                fd.append('registration_id', regId);
+                fd.append('staff_id', staffId);
+                fd.append('appointment_date', date);
+                fd.append('appointment_time', time);
+                confirmDeptAssignBtn.disabled = true;
+                fetch('assign_patient_to_specialist.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        if (data && data.ok) {
+                            alert(data.message || 'Assigned.');
+                            closeConfirmDeptAssignModal();
+                            window.location.reload();
+                        } else {
+                            alert((data && data.message) ? data.message : 'Failed.');
+                            confirmDeptAssignBtn.disabled = false;
+                        }
+                    })
+                    .catch(function() {
+                        alert('Request failed.');
+                        confirmDeptAssignBtn.disabled = false;
+                    });
+            });
+        }
 
         // HOD: Remove from department allocation list
         document.querySelectorAll('.remove-dept-allocation-btn').forEach(function(btn) {

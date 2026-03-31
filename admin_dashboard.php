@@ -379,7 +379,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             <div id="frontdeskWalkinsPanel" class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                 <div class="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-2">
                     <h2 class="text-lg font-bold text-[#0a192f]">Recent Walk-ins & Registrations</h2>
-                    <p class="text-xs text-slate-500">1) Use <strong class="text-indigo-400">Assign for counselling</strong> first. 2) After counselling complete, use <strong class="text-green-400">Proceed to pay</strong>. 3) After payment, <strong class="text-amber-400">Send to Department</strong>.</p>
+                    <p class="text-xs text-slate-500">1) Use <strong class="text-indigo-400">Assign for counselling</strong> or <strong class="text-slate-700">Express Booking</strong>. 2) After counselling is complete, use <strong class="text-green-400">Proceed to pay</strong> and <strong class="text-amber-400">Book Department Slot</strong>.</p>
                 </div>
                 
                 <div class="overflow-x-auto">
@@ -464,15 +464,15 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                         }
                                         $allotted_dept = (int)($row['allotted_department_id'] ?? 0);
                                         if ($allotted_dept === 0) {
-                                            echo "<button type='button' onclick='openSendToDeptModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-amber-600 hover:bg-amber-500 text-white px-3 py-2 rounded border border-amber-600 text-xs transition shadow'>Send to Department</button>";
+                                            echo "<button type='button' onclick='openSendToDeptModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-amber-600 hover:bg-amber-500 text-white px-3 py-2 rounded border border-amber-600 text-xs transition shadow'>Book Department Slot</button>";
                                         }
                                     } else {
                                         if ($has_counsellor) {
-                                            echo "<span class='inline-block bg-indigo-100 text-indigo-700 px-3 py-2 rounded border border-indigo-200 text-xs font-semibold mr-2'>Assigned for counselling</span>";
+                                            echo "<span class='inline-block bg-indigo-100 text-indigo-700 px-3 py-2 rounded border border-indigo-200 text-xs font-semibold mr-2'>With Counsellor</span>";
                                         } else {
                                             echo "<button type='button' onclick='openCounsellorModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded border border-indigo-600 text-xs transition shadow mr-2'>Assign for counselling</button>";
+                                            echo "<button type='button' onclick='openExpressBypassModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-white hover:bg-slate-50 text-[#0a192f] border border-slate-200 shadow-sm px-3 py-2 rounded text-xs transition shadow' title='Same-day direct assignment'>Express Booking</button>";
                                         }
-                                        echo "<button type='button' onclick='openScheduleModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-white hover:bg-slate-50 text-[#0a192f] border border-slate-200 shadow-sm px-3 py-2 rounded border border-slate-300 text-xs transition shadow' title='Use after counselling is complete'>Scheduler</button>";
                                     }
                                     echo "</td>";
                                     echo "</tr>";
@@ -820,6 +820,45 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             </div>
         </div>
 
+        <div id="expressBypassModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
+            <div class="flex min-h-full items-center justify-center p-4">
+                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeExpressBypassModal()"></div>
+                <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+                    <div class="p-6 border-b border-white/50">
+                        <h3 class="text-xl font-bold">Same-Day Walk-In Assignment</h3>
+                        <p id="expressRegName" class="text-slate-500 text-sm mt-1"></p>
+                    </div>
+                    <div class="p-6 space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-500 mb-2">Select department</label>
+                            <select id="expressDepartment" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" onchange="loadExpressSpecialists()">
+                                <option value="">— Choose department —</option>
+                                <option value="Physiotherapy">Physiotherapy</option>
+                                <option value="Biomechanics">Biomechanics</option>
+                                <option value="S and C">S and C</option>
+                                <option value="Physiology">Physiology</option>
+                                <option value="Psychology">Psychology</option>
+                                <option value="Nutrition">Nutrition</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-500 mb-2">Select time slot (today)</label>
+                            <input type="time" id="expressTime" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" step="300" onchange="loadExpressSpecialists()">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-500 mb-2">Available specialists</label>
+                            <div id="expressSpecialists" class="space-y-2 max-h-48 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner"></div>
+                            <p id="expressSpecialistsNone" class="text-slate-500 text-sm mt-2 hidden">No available specialists for this department and time slot.</p>
+                        </div>
+                    </div>
+                    <div class="p-6 border-t border-white/50 flex justify-end gap-2">
+                        <button type="button" onclick="closeExpressBypassModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+                        <button type="button" id="expressAssignBtn" onclick="submitExpressBypass()" disabled class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition disabled:opacity-50 disabled:cursor-not-allowed">Assign Specialist</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div id="counsellorModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
             <div class="flex min-h-full items-center justify-center p-4">
                 <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeCounsellorModal()"></div>
@@ -861,10 +900,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeSendToDeptModal()"></div>
                 <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-md">
                     <div class="p-6 border-b border-white/50">
-                        <h3 class="text-xl font-bold">Send to Department</h3>
+                        <h3 class="text-xl font-bold">Book Department Slot</h3>
                         <p id="sendToDeptRegName" class="text-slate-500 text-sm mt-1"></p>
                     </div>
-                    <div class="p-6">
+                    <div class="p-6 space-y-3">
                         <label class="block text-sm font-medium text-slate-500 mb-2">Select department</label>
                         <select id="sendToDeptDepartment" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-amber-500 outline-none">
                             <option value="">— Choose department —</option>
@@ -872,11 +911,21 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             <option value="<?php echo htmlspecialchars($d['name'], ENT_QUOTES); ?>"><?php echo htmlspecialchars($d['name']); ?></option>
                             <?php endforeach; ?>
                         </select>
-                        <p class="text-slate-500 text-xs mt-2">Athlete will appear in that department's HOD "Allocated to the Department" list.</p>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-500 mb-1">Select date</label>
+                            <input type="date" id="sendToDeptDate" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-amber-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-500 mb-1">Select time slot</label>
+                            <select id="sendToDeptTime" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-amber-500 outline-none">
+                                <option value="">— Choose time —</option>
+                            </select>
+                        </div>
+                        <p class="text-slate-500 text-xs mt-2">The patient goes to department queue for HOD assignment. Chosen date/time is saved as the proposed slot.</p>
                     </div>
                     <div class="p-6 border-t border-white/50 flex justify-end gap-2">
                         <button type="button" onclick="closeSendToDeptModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
-                        <button type="button" id="sendToDeptBtn" onclick="submitSendToDept()" class="px-4 py-2 rounded-lg bg-amber-600 text-white hover:bg-amber-500 transition">Send</button>
+                        <button type="button" id="sendToDeptBtn" onclick="submitSendToDept()" class="px-4 py-2 rounded-lg bg-amber-600 text-white hover:bg-amber-500 transition">Book Slot</button>
                     </div>
                 </div>
             </div>
@@ -1232,6 +1281,92 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             .catch(function() { alert('Request failed.'); });
     }
 
+    // Same-day walk-in express booking (bypass HOD allocation queue)
+    var expressRegId = 0;
+    var expressStaffId = 0;
+    var expressSelectedTime = '';
+    function openExpressBypassModal(regId, regName) {
+        expressRegId = parseInt(regId, 10) || 0;
+        expressStaffId = 0;
+        expressSelectedTime = '';
+        document.getElementById('expressRegName').textContent = regName || ('Registration #' + regId);
+        document.getElementById('expressDepartment').value = '';
+        document.getElementById('expressTime').value = '';
+        document.getElementById('expressSpecialists').innerHTML = '';
+        document.getElementById('expressSpecialistsNone').classList.add('hidden');
+        document.getElementById('expressAssignBtn').disabled = true;
+        document.getElementById('expressBypassModal').classList.remove('hidden');
+    }
+    function closeExpressBypassModal() {
+        document.getElementById('expressBypassModal').classList.add('hidden');
+    }
+    function loadExpressSpecialists() {
+        var dept = document.getElementById('expressDepartment').value;
+        var time = document.getElementById('expressTime').value;
+        var list = document.getElementById('expressSpecialists');
+        var noneEl = document.getElementById('expressSpecialistsNone');
+        list.innerHTML = '';
+        noneEl.classList.add('hidden');
+        expressStaffId = 0;
+        document.getElementById('expressAssignBtn').disabled = true;
+        if (!dept || !time) return;
+        var today = new Date().toISOString().slice(0, 10);
+        var url = 'get_in_office_specialists.php?department=' + encodeURIComponent(dept) + '&date=' + encodeURIComponent(today) + '&time=' + encodeURIComponent(time);
+        fetch(url)
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.ok && data.specialists && data.specialists.length > 0) {
+                    data.specialists.forEach(function(s) {
+                        var btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'block w-full text-left px-3 py-2 rounded-lg border border-slate-300 hover:border-green-500 hover:bg-green-100 text-slate-600 transition';
+                        btn.textContent = s.full_name;
+                        btn.dataset.staffId = s.staff_id;
+                        btn.onclick = function() {
+                            list.querySelectorAll('button').forEach(function(b) {
+                                b.classList.remove('border-green-500', 'bg-green-100', 'text-green-800');
+                                b.classList.add('border-slate-300', 'text-slate-600');
+                            });
+                            btn.classList.remove('border-slate-300', 'text-slate-600');
+                            btn.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
+                            expressStaffId = parseInt(btn.dataset.staffId, 10) || 0;
+                            document.getElementById('expressAssignBtn').disabled = !(expressStaffId > 0);
+                        };
+                        list.appendChild(btn);
+                    });
+                } else {
+                    noneEl.classList.remove('hidden');
+                }
+            })
+            .catch(function() { noneEl.classList.remove('hidden'); });
+    }
+    function submitExpressBypass() {
+        var dept = document.getElementById('expressDepartment').value;
+        var time = document.getElementById('expressTime').value;
+        if (!dept || !time || expressRegId <= 0 || expressStaffId <= 0) {
+            alert('Please select department, time slot, and specialist.');
+            return;
+        }
+        var today = new Date().toISOString().slice(0, 10);
+        var fd = new FormData();
+        fd.append('registration_id', String(expressRegId));
+        fd.append('staff_id', String(expressStaffId));
+        fd.append('appointment_date', today);
+        fd.append('appointment_time', time);
+        fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data && data.ok) {
+                    alert(data.message || 'Assigned successfully.');
+                    closeExpressBypassModal();
+                    window.location.reload();
+                } else {
+                    alert((data && data.message) ? data.message : 'Assignment failed.');
+                }
+            })
+            .catch(function() { alert('Request failed.'); });
+    }
+
     // Counsellor Assignment
     var counsellorSelectedTime = '';
     function openCounsellorModal(regId, regName) {
@@ -1373,12 +1508,39 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             .catch(function() { alert('Request failed.'); });
     }
 
-    // Send to Department
+    // Book department slot (for HOD assignment flow)
     var sendToDeptRegId = 0;
+    function fillDeptTimeOptions(selectEl, startHour, endHour) {
+        if (!selectEl) return;
+        selectEl.innerHTML = '<option value="">— Choose time —</option>';
+        for (var h = startHour; h <= endHour; h++) {
+            [0, 30].forEach(function(min) {
+                if (h === endHour && min > 0) return;
+                var hh = String(h).padStart(2, '0');
+                var mm = String(min).padStart(2, '0');
+                var val = hh + ':' + mm;
+                var d = new Date();
+                d.setHours(h, min, 0, 0);
+                var label = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+                var opt = document.createElement('option');
+                opt.value = val;
+                opt.textContent = label;
+                selectEl.appendChild(opt);
+            });
+        }
+    }
     function openSendToDeptModal(regId, regName) {
         sendToDeptRegId = regId;
         document.getElementById('sendToDeptRegName').textContent = regName || ('Registration #' + regId);
         document.getElementById('sendToDeptDepartment').value = '';
+        var d = document.getElementById('sendToDeptDate');
+        var t = document.getElementById('sendToDeptTime');
+        var today = new Date().toISOString().slice(0, 10);
+        if (d) {
+            d.min = today;
+            d.value = today;
+        }
+        fillDeptTimeOptions(t, 8, 20);
         document.getElementById('sendToDeptModal').classList.remove('hidden');
     }
     
@@ -1388,18 +1550,22 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
     function submitSendToDept() {
         var dept = document.getElementById('sendToDeptDepartment').value;
-        if (!dept || sendToDeptRegId <= 0) {
-            alert('Please select a department.');
+        var date = document.getElementById('sendToDeptDate').value;
+        var time = document.getElementById('sendToDeptTime').value;
+        if (!dept || !date || !time || sendToDeptRegId <= 0) {
+            alert('Please select department, date, and time slot.');
             return;
         }
         var fd = new FormData();
         fd.append('registration_id', sendToDeptRegId);
         fd.append('department', dept);
+        fd.append('appointment_date', date);
+        fd.append('appointment_time', time);
         fetch('send_to_department.php', { method: 'POST', body: fd })
             .then(function(r) { return r.json(); })
             .then(function(data) {
                 if (data.ok) {
-                    alert(data.message || 'Sent to department. HOD can now assign to a specialist.');
+                    alert(data.message || 'Department slot booked. HOD can now assign specialist.');
                     closeSendToDeptModal();
                     window.location.reload();
                 } else {
