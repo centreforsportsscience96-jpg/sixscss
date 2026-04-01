@@ -417,11 +417,10 @@ HTML;
                                         <th class="p-3 text-left">Phone</th>
                                         <th class="p-3 text-left">Email</th>
                                         <th class="p-3 text-left">Submitted</th>
-                                        <th class="p-3 text-left">Demographics</th>
                                     </tr>
                                 </thead>
                                 <tbody id="it-testee-submissions-body" class="divide-y divide-slate-100">
-                                    <tr><td colspan="6" class="p-4 text-slate-400">Select a project to view submissions.</td></tr>
+                                    <tr><td colspan="5" class="p-4 text-slate-400">Select a project to view submissions.</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -1963,12 +1962,12 @@ HTML;
             const exportBtn = document.getElementById('it-export-testees-btn');
             if (!body) return;
             if (!projectId) {
-                body.innerHTML = '<tr><td colspan="6" class="p-4 text-slate-400">Select a project first.</td></tr>';
+                body.innerHTML = '<tr><td colspan="5" class="p-4 text-slate-400">Select a project first.</td></tr>';
                 if (summary) summary.textContent = '';
                 if (exportBtn) exportBtn.disabled = true;
                 return;
             }
-            body.innerHTML = '<tr><td colspan="6" class="p-4 text-slate-400">Loading...</td></tr>';
+            body.innerHTML = '<tr><td colspan="5" class="p-4 text-slate-400">Loading...</td></tr>';
             fetch(`api_dynamic_handler.php?action=get_project_registrations&projectId=${encodeURIComponent(projectId)}`)
                 .then(r => r.json())
                 .then(data => {
@@ -1977,26 +1976,24 @@ HTML;
                     if (summary) summary.textContent = `Total submissions: ${rows.length}`;
                     if (exportBtn) exportBtn.disabled = !rows.length;
                     if (!rows.length) {
-                        body.innerHTML = '<tr><td colspan="6" class="p-4 text-slate-400">No submissions yet.</td></tr>';
+                        body.innerHTML = '<tr><td colspan="5" class="p-4 text-slate-400">No submissions yet.</td></tr>';
                         return;
                     }
                     body.innerHTML = '';
                     rows.forEach(r => {
                         const tr = document.createElement('tr');
-                        const demo = r.project_demographics ? JSON.stringify(r.project_demographics) : '';
                         tr.innerHTML = `
                             <td class="p-3 font-mono text-xs text-slate-700">${r.unique_testee_id || '—'}</td>
                             <td class="p-3 text-slate-700">${r.full_name || '—'}</td>
                             <td class="p-3 text-slate-600">${r.phone || '—'}</td>
                             <td class="p-3 text-slate-600">${r.email || '—'}</td>
                             <td class="p-3 text-slate-500">${r.reg_date || '—'}</td>
-                            <td class="p-3 text-slate-500 max-w-[420px] truncate" title="${(demo || '').replace(/"/g, '&quot;')}">${demo || '—'}</td>
                         `;
                         body.appendChild(tr);
                     });
                 })
                 .catch(() => {
-                    body.innerHTML = '<tr><td colspan="6" class="p-4 text-red-500">Could not load submissions.</td></tr>';
+                    body.innerHTML = '<tr><td colspan="5" class="p-4 text-red-500">Could not load submissions.</td></tr>';
                     if (summary) summary.textContent = '';
                     if (exportBtn) exportBtn.disabled = true;
                 });
