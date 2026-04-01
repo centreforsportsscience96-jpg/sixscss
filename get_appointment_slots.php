@@ -5,7 +5,7 @@ header('Content-Type: application/json; charset=utf-8');
 // Align "today" and clock with clinic operations (same as registration / attendance).
 date_default_timezone_set('Asia/Kolkata');
 
-if (!isset($_SESSION['is_logged_in']) || !in_array(($_SESSION['role'] ?? ''), ['Athlete', 'Visitor'], true)) {
+if (!rbac_session_is_athlete_or_visitor()) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;
 }

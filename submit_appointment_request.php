@@ -4,7 +4,7 @@ require_once __DIR__ . '/includes/booking_department_helpers.php';
 require_once __DIR__ . '/includes/patient_package_helpers.php';
 header('Content-Type: application/json; charset=utf-8');
 
-if (!isset($_SESSION['is_logged_in']) || !in_array(($_SESSION['role'] ?? ''), ['Athlete', 'Visitor'], true)) {
+if (!rbac_session_is_athlete_or_visitor()) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;
 }

@@ -106,6 +106,33 @@ function rbac_is_super_user_centre_head_view(): bool
     return rbac_super_user_emulated_role() === 'Centre Head';
 }
 
+function rbac_is_super_user_athlete_view(): bool
+{
+    return rbac_super_user_emulated_role() === 'Athlete';
+}
+
+function rbac_is_super_user_visitor_view(): bool
+{
+    return rbac_super_user_emulated_role() === 'Visitor';
+}
+
+function rbac_is_super_user_intern_view(): bool
+{
+    return rbac_super_user_emulated_role() === 'Interns';
+}
+
+function rbac_session_is_athlete_or_visitor(): bool
+{
+    return isset($_SESSION['is_logged_in'])
+        && in_array(rbac_session_effective_role(), ['Athlete', 'Visitor'], true);
+}
+
+function rbac_session_is_intern(): bool
+{
+    return isset($_SESSION['is_logged_in'])
+        && rbac_session_effective_role() === 'Interns';
+}
+
 /**
  * Logged-in user may use IT console routes (IT Support or Super Admin, including Super User emulation).
  */

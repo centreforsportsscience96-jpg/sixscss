@@ -7,7 +7,7 @@ function sendJson($data) {
     exit;
 }
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Interns') {
+if (!rbac_session_is_intern()) {
     sendJson(['status' => 'pending', 'message' => 'Unauthorized']);
 }
 

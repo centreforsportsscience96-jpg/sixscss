@@ -6,7 +6,7 @@
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/intern_feedback_db.php';
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Interns') {
+if (!rbac_session_is_intern()) {
     session_write_close();
     header('Location: login.html');
     exit;
