@@ -210,7 +210,7 @@ $conn->close();
                     <p class="text-sm text-slate-600">Base Rs. 500 billed to <span class="font-bold">GETHNA</span>.</p>
                 </div>
 
-                <!-- VIP Options (Now available for both VIP and Regular) -->
+                <!-- VIP Options (shown only for VIP category) -->
                 <div id="vipDecisionPanel" class="hidden p-4 rounded-xl border border-amber-200 bg-amber-50">
                     <label class="block text-sm font-bold mb-3 text-amber-900 border-b border-amber-200 pb-2">VIP BILLING OPTIONS</label>
                     <div class="flex flex-wrap gap-6">
@@ -269,62 +269,6 @@ $conn->close();
             </form>
         </div>
 
-        <div class="mt-8 bg-white/90 border border-white/50 rounded-2xl shadow p-6">
-            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-                <div>
-                    <h2 class="text-lg font-bold">Pending Billing Queue (Pay-As-You-Go)</h2>
-                    <p class="text-slate-500 text-sm">One row per completed, unbilled session where no active package credit is available for that department.</p>
-                </div>
-                <button type="button" id="groupInvoiceBtn" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold disabled:opacity-50" disabled>Group into Single Invoice</button>
-            </div>
-            <div class="overflow-x-auto border border-slate-200 rounded-xl">
-                <table class="w-full text-left text-sm">
-                    <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
-                        <tr>
-                            <th class="p-3"><input type="checkbox" id="selectAllPending"></th>
-                            <th class="p-3">Date</th>
-                            <th class="p-3">Athlete Name</th>
-                            <th class="p-3">Department / Specialist</th>
-                            <th class="p-3">Session Type</th>
-                            <th class="p-3 text-right">Amount Due</th>
-                            <th class="p-3 text-right">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php if (empty($pending_unbilled_sessions)): ?>
-                            <tr>
-                                <td colspan="7" class="p-6 text-center text-slate-500">No unbilled completed sessions in pay-as-you-go queue.</td>
-                            </tr>
-                        <?php else: ?>
-                            <?php foreach ($pending_unbilled_sessions as $row): ?>
-                                <?php
-                                    $appt_id = (int)($row['appointment_id'] ?? 0);
-                                    $athlete_id = (int)($row['registration_id'] ?? 0);
-                                    $session_date = trim((string)($row['session_date'] ?? ''));
-                                    $session_time = trim((string)($row['session_time'] ?? ''));
-                                    $date_label = $session_date !== '' ? date('M j, Y', strtotime($session_date)) : '—';
-                                    $time_label = $session_time !== '' ? date('g:i A', strtotime('2000-01-01 ' . $session_time)) : '';
-                                    $amount = (float)($row['treatment_cost'] ?? 0);
-                                ?>
-                                <tr class="border-b border-slate-100 hover:bg-slate-50 pending-session-row">
-                                    <td class="p-3">
-                                        <input type="checkbox" class="pending-session-checkbox" value="<?php echo $appt_id; ?>" data-athlete-id="<?php echo $athlete_id; ?>">
-                                    </td>
-                                    <td class="p-3 text-slate-600"><?php echo htmlspecialchars($date_label . ($time_label !== '' ? ' · ' . $time_label : '')); ?></td>
-                                    <td class="p-3 font-semibold text-[#0a192f]"><?php echo htmlspecialchars((string)($row['athlete_name'] ?? '')); ?></td>
-                                    <td class="p-3 text-slate-600"><?php echo htmlspecialchars((string)($row['department_name'] ?? '')); ?> / <?php echo htmlspecialchars((string)($row['specialist_name'] ?? 'Specialist')); ?></td>
-                                    <td class="p-3 text-slate-600"><?php echo htmlspecialchars((string)($row['session_type'] ?? 'Session')); ?></td>
-                                    <td class="p-3 text-right font-semibold text-[#0a192f]">Rs. <?php echo number_format($amount, 2); ?></td>
-                                    <td class="p-3 text-right">
-                                        <button type="button" class="single-invoice-btn px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded text-xs font-semibold" data-appointment-id="<?php echo $appt_id; ?>">Generate Invoice</button>
-                                    </td>
-                                </tr>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </tbody>
-                </table>
-            </div>
-        </div>
     </div>
 
 <script>
@@ -435,8 +379,8 @@ $conn->close();
         dyesPanel.classList.toggle('hidden', cat !== 'DYES');
         gethnaPanel.classList.toggle('hidden', cat !== 'GETHNA');
 
-        // Show VIP options for both VIP category and Regular category (as requested).
-        vipDecisionPanel.classList.toggle('hidden', cat !== 'VIP' && cat !== 'Regular');
+        // VIP options must appear only for VIP category.
+        vipDecisionPanel.classList.toggle('hidden', cat !== 'VIP');
         
         regularPanel.classList.toggle('hidden', cat !== 'Regular');
         extraWrap.classList.toggle('hidden', !(cat === 'DYES' || cat === 'GETHNA'));
@@ -668,7 +612,7 @@ $conn->close();
         var base = sum(baseItems);
         var extra = extraCheck.checked ? sum(extraItems) : 0;
         var html = '';
-        if (currentCategory === 'VIP' || currentCategory === 'Regular') {
+        if (currentCategory === 'VIP') {
             var mode = (document.querySelector('input[name="vip_billing_mode"]:checked') || {}).value || 'regular';
             if (mode === 'vip_not_pays') {
                 splitPreview.classList.remove('hidden');
@@ -833,81 +777,6 @@ $conn->close();
         openBillingForAthlete(preselectedAthleteId);
     }
 
-    function postGenerateInvoice(appointmentIds) {
-        var fd = new FormData();
-        appointmentIds.forEach(function(id) {
-            fd.append('appointment_ids[]', String(id));
-        });
-        return fetch('ajax_generate_invoice.php', {
-            method: 'POST',
-            credentials: 'same-origin',
-            body: fd
-        }).then(function(r) { return r.json(); });
-    }
-
-    var pendingChecks = Array.prototype.slice.call(document.querySelectorAll('.pending-session-checkbox'));
-    var groupBtn = document.getElementById('groupInvoiceBtn');
-    var selectAllPending = document.getElementById('selectAllPending');
-
-    function refreshGroupButtonState() {
-        if (!groupBtn) return;
-        var selected = pendingChecks.filter(function(c) { return c.checked; });
-        groupBtn.disabled = selected.length === 0;
-    }
-
-    pendingChecks.forEach(function(chk) {
-        chk.addEventListener('change', refreshGroupButtonState);
-    });
-    if (selectAllPending) {
-        selectAllPending.addEventListener('change', function() {
-            pendingChecks.forEach(function(chk) { chk.checked = !!selectAllPending.checked; });
-            refreshGroupButtonState();
-        });
-    }
-    if (groupBtn) {
-        groupBtn.addEventListener('click', function() {
-            var ids = pendingChecks.filter(function(c) { return c.checked; }).map(function(c) { return c.value; });
-            if (!ids.length) return;
-            if (!confirm('Generate one invoice for ' + ids.length + ' selected session(s)?')) return;
-            groupBtn.disabled = true;
-            postGenerateInvoice(ids)
-                .then(function(data) {
-                    if (data && data.ok) {
-                        alert('Invoice generated: ' + (data.invoice_id || '—'));
-                        window.location.reload();
-                    } else {
-                        alert((data && data.message) ? data.message : 'Failed to generate invoice.');
-                        groupBtn.disabled = false;
-                    }
-                })
-                .catch(function() {
-                    alert('Request failed.');
-                    groupBtn.disabled = false;
-                });
-        });
-    }
-
-    Array.prototype.slice.call(document.querySelectorAll('.single-invoice-btn')).forEach(function(btn) {
-        btn.addEventListener('click', function() {
-            var id = btn.getAttribute('data-appointment-id') || '';
-            if (!id) return;
-            btn.disabled = true;
-            postGenerateInvoice([id])
-                .then(function(data) {
-                    if (data && data.ok) {
-                        alert('Invoice generated: ' + (data.invoice_id || '—'));
-                        window.location.reload();
-                    } else {
-                        alert((data && data.message) ? data.message : 'Failed to generate invoice.');
-                        btn.disabled = false;
-                    }
-                })
-                .catch(function() {
-                    alert('Request failed.');
-                    btn.disabled = false;
-                });
-        });
-    });
 })();
 </script>
 </body>
