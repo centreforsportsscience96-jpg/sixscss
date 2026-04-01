@@ -144,6 +144,9 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
         .fc .fc-col-header-cell-cushion.fc-scrollgrid-sync-inner { padding: 10px 8px; font-weight: 500; font-size: 0.875rem; }
         .fc-direction-ltr .fc-timegrid-slot-label-frame { text-align: center; padding: 2px 4px; font-size: 0.8125rem; color: #64748b; }
         .fc .fc-timegrid-slot { height: 48px; }
+        /* Fill flex column so time grid scrolls inside FullCalendar (9am–9pm), not clipped at ~noon */
+        #calendar { min-height: 0; }
+        #calendar .fc { height: 100%; }
         .fc .fc-event .fc-event-main { padding: 6px 8px; }
         .fc .fc-event-title { font-weight: 600; font-size: 0.8125rem; }
         .fab-btn { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: white; border: 1px solid #e2e8f0; color: #64748b; box-shadow: 0 4px 12px rgba(0,0,0,0.08); transition: all 0.2s; }
@@ -182,7 +185,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
     ?>
 
     <!-- Main Content -->
-    <main class="flex-1 flex flex-col h-full relative min-w-0">
+    <main class="flex-1 flex flex-col h-full min-h-0 relative min-w-0">
         <?php if (($active_role === 'IT Support' || in_array($active_role, ['Super Admin', 'Director'], true)) && empty($scheduler_embed)) {
             $it_header_title = 'Scheduler';
             $it_header_subtitle = 'Central Clinic Management';
@@ -264,9 +267,9 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
             </div>
         </div>
 
-        <!-- Calendar Grid (FullCalendar renders here) -->
-        <div class="flex-1 overflow-auto bg-white/60 relative p-4">
-            <div class="flex flex-wrap items-center gap-4 text-xs text-slate-500 mb-3">
+        <!-- Calendar Grid (FullCalendar renders here): flex-1 + min-h-0 so height isn’t collapsed (was clipping after ~12pm) -->
+        <div class="flex-1 min-h-0 flex flex-col overflow-hidden bg-white/60 relative p-4">
+            <div class="flex flex-wrap items-center gap-4 text-xs text-slate-500 mb-3 shrink-0">
                 <span class="font-semibold text-slate-600">Legend</span>
                 <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#2563eb]"></span>Appointment</span>
                 <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#059669]"></span>Allotted</span>
@@ -274,7 +277,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                 <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#4b5563]"></span>Completed</span>
                 <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#dc2626]"></span>No-show</span>
             </div>
-            <div id="calendar" class="h-[calc(100%-2.5rem)] min-h-[500px] bg-white rounded-xl border border-slate-200 shadow-sm"></div>
+            <div id="calendar" class="flex-1 min-h-0 w-full bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden"></div>
 
             <!-- Floating action buttons (bottom-right) removed for cleaner UI -->
         </div>
@@ -1154,6 +1157,9 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
             if (!wrap) return;
             if (wrap) wrap.classList.add('hidden');
             if (cal) cal.style.display = '';
+            if (calendar) {
+                requestAnimationFrame(function() { calendar.updateSize(); });
+            }
         }
 
         function loadOptions() {
@@ -2042,6 +2048,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                 initialView: 'timeGridWeek',
                 timeZone: 'local',
                 headerToolbar: { left: 'prev,next today', center: 'title', right: '' },
+                height: '100%',
                 slotMinTime: '09:00:00',
                 slotMaxTime: '21:00:00',
                 allDaySlot: true,
@@ -2181,6 +2188,20 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
             calendar.render();
             calendar.refetchEvents();
 
+            function syncCalendarSize() {
+                if (calendar) {
+                    calendar.updateSize();
+                }
+            }
+            requestAnimationFrame(syncCalendarSize);
+            setTimeout(syncCalendarSize, 50);
+            setTimeout(syncCalendarSize, 300);
+            window.addEventListener('resize', syncCalendarSize);
+            if (typeof ResizeObserver !== 'undefined' && calendarEl) {
+                var calResizeObs = new ResizeObserver(syncCalendarSize);
+                calResizeObs.observe(calendarEl);
+            }
+
             currentWeekStart = new Date(calendar.getDate());
             showCustomWeekView();
 
@@ -2213,6 +2234,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                         calendar.changeView(view);
                         setViewBtnActive(view);
                     }
+                    requestAnimationFrame(syncCalendarSize);
                 }
             });
 
