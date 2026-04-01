@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Interns') {
+if (!rbac_session_is_intern()) {
     header("Location: login.html");
     exit;
 }

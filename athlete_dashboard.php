@@ -3,8 +3,8 @@ require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/booking_department_helpers.php';
 require_once __DIR__ . '/includes/patient_package_helpers.php';
 
-$session_role = $_SESSION['role'] ?? '';
-if (!isset($_SESSION['is_logged_in']) || !in_array($session_role, ['Athlete', 'Visitor'], true)) {
+$session_role = rbac_session_effective_role();
+if (!rbac_session_is_athlete_or_visitor()) {
     header("Location: login.html");
     exit;
 }

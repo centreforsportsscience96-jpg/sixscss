@@ -124,6 +124,12 @@ if ($conn->connect_error) {
             $dashboard_url = 'it_main_dashboard.php';
         } elseif (function_exists('rbac_is_super_user_centre_head_view') && rbac_is_super_user_centre_head_view()) {
             $dashboard_url = 'centre_head_dashboard.php';
+        } elseif (function_exists('rbac_is_super_user_athlete_view') && rbac_is_super_user_athlete_view()) {
+            $dashboard_url = 'athlete_dashboard.php';
+        } elseif (function_exists('rbac_is_super_user_visitor_view') && rbac_is_super_user_visitor_view()) {
+            $dashboard_url = 'athlete_dashboard.php';
+        } elseif (function_exists('rbac_is_super_user_intern_view') && rbac_is_super_user_intern_view()) {
+            $dashboard_url = 'intern_dashboard.php';
         } elseif (function_exists('rbac_is_super_user_specialist_view') && rbac_is_super_user_specialist_view()) {
             $dashboard_url = 'specialist_dashboard.php';
         }
