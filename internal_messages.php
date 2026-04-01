@@ -63,7 +63,7 @@ $back_url = 'it_dashboard.php';
 if (rbac_is_super_user_it_support_view()) {
     $back_url = 'it_main_dashboard.php';
 }
-if ($role === 'Centre Head') {
+if ($effective_role === 'Centre Head') {
     $back_url = 'centre_head_dashboard.php';
 } elseif (rbac_user_is_specialist_equivalent($effective_role)) {
     $back_url = 'specialist_dashboard.php';
@@ -103,7 +103,12 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-    <?php if (rbac_user_is_specialist_equivalent($effective_role)): ?>
+    <?php if ($effective_role === 'Centre Head'): ?>
+        <?php
+        $nav_active = 'messages';
+        require __DIR__ . '/includes/centre_head_context_sidebar.php';
+        ?>
+    <?php elseif (rbac_user_is_specialist_equivalent($effective_role)): ?>
         <?php
         $nav_active = 'messages';
         require __DIR__ . '/includes/specialist_sidebar.php';
