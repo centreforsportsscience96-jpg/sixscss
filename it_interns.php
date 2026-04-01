@@ -1,12 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
-
-$role = trim((string)($_SESSION['role'] ?? ''));
-$allowed = (stripos($role, 'Super Admin') !== false) || (stripos($role, 'IT Support') !== false);
-if (!isset($_SESSION['is_logged_in']) || !$_SESSION['is_logged_in'] || !$allowed) {
-    header("Location: login.html");
-    exit;
-}
+rbac_require_it_console_access();
 
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if ($conn->connect_error) {

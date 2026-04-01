@@ -56,7 +56,7 @@ $display_name = trim((string) ($_SESSION['login_username'] ?? ''));
             <p class="text-slate-600 text-base leading-relaxed max-w-2xl mb-8">
                 Open other role dashboards in a supervised session. Your account stays <strong>Super User</strong>; actions use your user id and normal permissions where the app requires them.
             </p>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 max-w-5xl">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-4 max-w-5xl">
                 <a href="super_user_open_dashboard.php?target=admin"
                    class="group flex flex-col items-start gap-3 p-6 rounded-2xl border border-slate-200 bg-white shadow-sm hover:border-[#005af5]/40 hover:shadow-md transition text-left">
                     <span class="text-2xl">🛡️</span>
@@ -83,6 +83,15 @@ $display_name = trim((string) ($_SESSION['login_username'] ?? ''));
                         <div class="text-sm text-slate-500 mt-1">Users &amp; access, staff attendance, interns, departments, IT accounts.</div>
                     </div>
                     <span class="text-xs font-bold uppercase tracking-widest text-purple-600 mt-auto">Open →</span>
+                </a>
+                <a href="super_user_open_dashboard.php?target=it"
+                   class="group flex flex-col items-start gap-3 p-6 rounded-2xl border border-slate-200 bg-white shadow-sm hover:border-cyan-500/40 hover:shadow-md transition text-left">
+                    <span class="text-2xl">💻</span>
+                    <div>
+                        <div class="font-bold text-[#0a192f] text-lg group-hover:text-cyan-700 transition-colors">IT Support</div>
+                        <div class="text-sm text-slate-500 mt-1">IT control panel, onboarding, attendance registry, billing tools, and system logs.</div>
+                    </div>
+                    <span class="text-xs font-bold uppercase tracking-widest text-cyan-700 mt-auto">Open →</span>
                 </a>
             </div>
         </div>

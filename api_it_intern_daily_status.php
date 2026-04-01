@@ -6,8 +6,7 @@ require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
 header('Content-Type: application/json; charset=utf-8');
 
-$role = $_SESSION['role'] ?? '';
-if (!isset($_SESSION['is_logged_in']) || !in_array($role, ['IT Support', 'Super Admin'], true)) {
+if (!rbac_session_has_it_console_access()) {
     echo json_encode(['ok' => false, 'error' => 'Unauthorized']);
     exit;
 }

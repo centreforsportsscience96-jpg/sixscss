@@ -60,6 +60,9 @@ if ($user_id > 0 && rbac_user_is_specialist_equivalent($role)) {
 $conn->close();
 
 $back_url = 'it_dashboard.php';
+if (rbac_is_super_user_it_support_view()) {
+    $back_url = 'it_main_dashboard.php';
+}
 if ($role === 'Centre Head') {
     $back_url = 'centre_head_dashboard.php';
 } elseif (rbac_user_is_specialist_equivalent($role)) {
@@ -110,7 +113,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
         $nav_active = 'messages';
         require __DIR__ . '/includes/admin_sidebar.php';
         ?>
-    <?php elseif ($role === 'IT Support'): ?>
+    <?php elseif ($effective_role === 'IT Support'): ?>
         <?php
         $it_nav_active = 'messages';
         $it_on_dashboard = false;
@@ -176,7 +179,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0">
         <?php
-        if ($role === 'IT Support' || $role === 'Super Admin') {
+        if ($effective_role === 'IT Support' || $role === 'Super Admin') {
             $it_header_title = $page_title;
             $it_header_subtitle = 'Inbox, sent, and compose';
             $it_header_extra = '<a href="' . htmlspecialchars($back_url) . '" class="flex-shrink-0 px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 rounded-lg font-medium transition text-xs shadow-sm">← Back</a>';
