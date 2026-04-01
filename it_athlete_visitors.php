@@ -241,8 +241,8 @@ $query_visitor = "
 ";
 $list_visitor = $conn->query($query_visitor);
 
-// 3) Coach / Colleges (list unique coach_email + college from registrations)
-$query_coach = "
+// 3) College / Company identities (have coach_email + college)
+$query_college_company = "
     SELECT MAX(r.id) AS id,
            MAX(COALESCE(r.coach_name,'')) AS coach_name,
            MAX(COALESCE(r.coach_email,'')) AS coach_email,
@@ -250,8 +250,27 @@ $query_coach = "
            MAX(r.reg_date) AS reg_date,
            NULL AS photo_path
     FROM registrations r
-    WHERE COALESCE(TRIM(r.coach_email),'') <> '' AND LOWER(TRIM(COALESCE(r.coach_email,''))) LIKE '%@%'
+    WHERE COALESCE(TRIM(r.coach_email),'') <> ''
+      AND LOWER(TRIM(COALESCE(r.coach_email,''))) LIKE '%@%'
+      AND COALESCE(TRIM(r.college),'') <> ''
     GROUP BY r.coach_email, r.college
+    ORDER BY reg_date DESC
+";
+$list_college_company = $conn->query($query_college_company);
+
+// 4) Coach identities (have coach_email but no college value)
+$query_coach = "
+    SELECT MAX(r.id) AS id,
+           MAX(COALESCE(r.coach_name,'')) AS coach_name,
+           MAX(COALESCE(r.coach_email,'')) AS coach_email,
+           '' AS college,
+           MAX(r.reg_date) AS reg_date,
+           NULL AS photo_path
+    FROM registrations r
+    WHERE COALESCE(TRIM(r.coach_email),'') <> ''
+      AND LOWER(TRIM(COALESCE(r.coach_email,''))) LIKE '%@%'
+      AND COALESCE(TRIM(r.college),'') = ''
+    GROUP BY r.coach_email
     ORDER BY reg_date DESC
 ";
 $list_coach = $conn->query($query_coach);
@@ -310,12 +329,19 @@ $list_coach = $conn->query($query_coach);
             <div class="mb-6 flex gap-2 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in p-2">
                 <button type="button" class="onboard-tab-btn px-4 py-2 rounded-2xl text-xs font-black tracking-widest transition-all bg-blue-600 text-white onboard-tab-active" data-tab="athlete">Athlete</button>
                 <button type="button" class="onboard-tab-btn px-4 py-2 rounded-2xl text-xs font-black tracking-widest transition-all bg-white text-slate-600 hover:bg-blue-50 onboard-tab" data-tab="visitor">Visitor</button>
-                <button type="button" class="onboard-tab-btn px-4 py-2 rounded-2xl text-xs font-black tracking-widest transition-all bg-white text-slate-600 hover:bg-blue-50 onboard-tab" data-tab="coach">College / Coach</button>
+                <button type="button" class="onboard-tab-btn px-4 py-2 rounded-2xl text-xs font-black tracking-widest transition-all bg-white text-slate-600 hover:bg-blue-50 onboard-tab" data-tab="college-company">College / Company</button>
+                <button type="button" class="onboard-tab-btn px-4 py-2 rounded-2xl text-xs font-black tracking-widest transition-all bg-white text-slate-600 hover:bg-blue-50 onboard-tab" data-tab="coach">Coach</button>
             </div>
 
             <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
                 <div class="overflow-x-auto">
                     <div id="tab-athlete" class="tab-panel">
+                        <div class="p-4 border-b border-slate-100 bg-slate-50/40">
+                            <div class="relative max-w-md">
+                                <span class="absolute inset-y-0 left-3 flex items-center text-slate-400">🔍</span>
+                                <input type="text" class="tab-search-input w-full bg-white border border-slate-200 rounded-xl py-2.5 pl-9 pr-3 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-200 transition-all shadow-sm" data-tab-search="athlete" placeholder="Search athletes by name or email...">
+                            </div>
+                        </div>
                         <table class="w-full text-left">
                             <thead>
                                 <tr class="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
@@ -391,6 +417,12 @@ $list_coach = $conn->query($query_coach);
                     </div>
 
                     <div id="tab-visitor" class="tab-panel hidden">
+                        <div class="p-4 border-b border-slate-100 bg-slate-50/40">
+                            <div class="relative max-w-md">
+                                <span class="absolute inset-y-0 left-3 flex items-center text-slate-400">🔍</span>
+                                <input type="text" class="tab-search-input w-full bg-white border border-slate-200 rounded-xl py-2.5 pl-9 pr-3 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-200 transition-all shadow-sm" data-tab-search="visitor" placeholder="Search visitors by name or email...">
+                            </div>
+                        </div>
                         <table class="w-full text-left">
                             <thead>
                                 <tr class="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
@@ -462,7 +494,13 @@ $list_coach = $conn->query($query_coach);
                         </table>
                     </div>
 
-                    <div id="tab-coach" class="tab-panel hidden">
+                    <div id="tab-college-company" class="tab-panel hidden">
+                        <div class="p-4 border-b border-slate-100 bg-slate-50/40">
+                            <div class="relative max-w-md">
+                                <span class="absolute inset-y-0 left-3 flex items-center text-slate-400">🔍</span>
+                                <input type="text" class="tab-search-input w-full bg-white border border-slate-200 rounded-xl py-2.5 pl-9 pr-3 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-200 transition-all shadow-sm" data-tab-search="college-company" placeholder="Search college/company by name or email...">
+                            </div>
+                        </div>
                         <table class="w-full text-left">
                             <thead>
                                 <tr class="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
@@ -473,15 +511,15 @@ $list_coach = $conn->query($query_coach);
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100">
-                                <?php if ($list_coach && $list_coach->num_rows > 0): ?>
-                                    <?php while ($row = $list_coach->fetch_assoc()): ?>
+                                <?php if ($list_college_company && $list_college_company->num_rows > 0): ?>
+                                    <?php while ($row = $list_college_company->fetch_assoc()): ?>
                                         <?php
                                             $coach_email = trim((string)($row['coach_email'] ?? ''));
                                             $coach_name = (string)($row['coach_name'] ?? '');
                                             $college = (string)($row['college'] ?? '');
                                             $searchText = strtolower(($coach_name ?: $college) . ' ' . $coach_email);
                                         ?>
-                                        <tr class="hover:bg-slate-50/50 transition-colors list-row" data-tab="coach" data-search="<?php echo htmlspecialchars($searchText); ?>">
+                                        <tr class="hover:bg-slate-50/50 transition-colors list-row" data-tab="college-company" data-search="<?php echo htmlspecialchars($searchText); ?>">
                                             <td class="p-5">
                                                 <div class="flex items-center gap-4">
                                                     <div class="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 text-xs font-black shrink-0 overflow-hidden">
@@ -498,7 +536,7 @@ $list_coach = $conn->query($query_coach);
                                             </td>
                                             <td class="p-5">
                                                 <span class="px-3 py-1 bg-white border border-slate-100 rounded-lg text-[9px] font-black uppercase tracking-widest text-slate-500">
-                                                    <?php echo htmlspecialchars($college !== '' ? 'COLLEGE' : 'COACH'); ?>
+                                                    COLLEGE / COMPANY
                                                 </span>
                                             </td>
                                             <td class="p-5 text-center">
@@ -515,7 +553,69 @@ $list_coach = $conn->query($query_coach);
                                         </tr>
                                     <?php endwhile; ?>
                                 <?php else: ?>
-                                    <tr><td colspan="4" class="p-20 text-center text-slate-400 font-bold text-sm">No coach/college identities found.</td></tr>
+                                    <tr><td colspan="4" class="p-20 text-center text-slate-400 font-bold text-sm">No college/company identities found.</td></tr>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div id="tab-coach" class="tab-panel hidden">
+                        <div class="p-4 border-b border-slate-100 bg-slate-50/40">
+                            <div class="relative max-w-md">
+                                <span class="absolute inset-y-0 left-3 flex items-center text-slate-400">🔍</span>
+                                <input type="text" class="tab-search-input w-full bg-white border border-slate-200 rounded-xl py-2.5 pl-9 pr-3 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-200 transition-all shadow-sm" data-tab-search="coach" placeholder="Search coaches by name or email...">
+                            </div>
+                        </div>
+                        <table class="w-full text-left">
+                            <thead>
+                                <tr class="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                    <th class="p-5">Registry Identity</th>
+                                    <th class="p-5">Classification</th>
+                                    <th class="p-5 text-center">Dispatch Status</th>
+                                    <th class="p-5 text-right">Access Control</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <?php if ($list_coach && $list_coach->num_rows > 0): ?>
+                                    <?php while ($row = $list_coach->fetch_assoc()): ?>
+                                        <?php
+                                            $coach_email = trim((string)($row['coach_email'] ?? ''));
+                                            $coach_name = (string)($row['coach_name'] ?? '');
+                                            $searchText = strtolower(($coach_name !== '' ? $coach_name : 'Coach') . ' ' . $coach_email);
+                                        ?>
+                                        <tr class="hover:bg-slate-50/50 transition-colors list-row" data-tab="coach" data-search="<?php echo htmlspecialchars($searchText); ?>">
+                                            <td class="p-5">
+                                                <div class="flex items-center gap-4">
+                                                    <div class="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 text-xs font-black shrink-0 overflow-hidden">
+                                                        <?php
+                                                            $first = strtoupper(substr(($coach_name !== '' ? $coach_name : 'Coach'), 0, 1));
+                                                            echo $first !== '' ? $first : 'C';
+                                                        ?>
+                                                    </div>
+                                                    <div class="flex flex-col">
+                                                        <span class="text-sm font-black text-[#0a192f] line-clamp-1"><?php echo htmlspecialchars($coach_name !== '' ? $coach_name : 'Coach'); ?></span>
+                                                        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($coach_email); ?></span>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td class="p-5">
+                                                <span class="px-3 py-1 bg-white border border-slate-100 rounded-lg text-[9px] font-black uppercase tracking-widest text-slate-500">COACH</span>
+                                            </td>
+                                            <td class="p-5 text-center">
+                                                <span class="px-3 py-1 bg-slate-100 text-slate-400 border border-slate-200 rounded-lg text-[9px] font-black uppercase tracking-widest">Pending Onboard</span>
+                                            </td>
+                                            <td class="p-5 text-right">
+                                                <form method="POST" class="inline">
+                                                    <input type="hidden" name="onboard" value="1">
+                                                    <input type="hidden" name="onboard_type" value="coach">
+                                                    <input type="hidden" name="registration_id" value="<?php echo (int)($row['id'] ?? 0); ?>">
+                                                    <button type="submit" class="px-6 py-2.5 bg-[#0a192f] hover:bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-slate-200 active:scale-95">Onboard Access</button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    <?php endwhile; ?>
+                                <?php else: ?>
+                                    <tr><td colspan="4" class="p-20 text-center text-slate-400 font-bold text-sm">No coach identities found.</td></tr>
                                 <?php endif; ?>
                             </tbody>
                         </table>
@@ -529,6 +629,12 @@ $list_coach = $conn->query($query_coach);
         (function(){
             var activeTab = 'athlete';
             var saSearch = document.getElementById('saSearch');
+            var tabSearchInputs = document.querySelectorAll('.tab-search-input');
+            var tabSearchState = {};
+            tabSearchInputs.forEach(function(input){
+                var tabKey = input.getAttribute('data-tab-search') || '';
+                if (tabKey !== '') tabSearchState[tabKey] = '';
+            });
 
             function applyPanelVisibility(){
                 document.querySelectorAll('.tab-panel').forEach(function(p){
@@ -539,7 +645,8 @@ $list_coach = $conn->query($query_coach);
             }
 
             function filterRows(){
-                var q = saSearch ? saSearch.value.toLowerCase().trim() : '';
+                var globalQ = saSearch ? saSearch.value.toLowerCase().trim() : '';
+                var localQ = (tabSearchState[activeTab] || '').toLowerCase().trim();
                 document.querySelectorAll('.list-row').forEach(function(row){
                     var tab = row.getAttribute('data-tab') || '';
                     if (tab !== activeTab) {
@@ -547,7 +654,9 @@ $list_coach = $conn->query($query_coach);
                         return;
                     }
                     var txt = row.getAttribute('data-search') || '';
-                    row.style.display = (q === '' || txt.indexOf(q) !== -1) ? '' : 'none';
+                    var localOk = (localQ === '' || txt.indexOf(localQ) !== -1);
+                    var globalOk = (globalQ === '' || txt.indexOf(globalQ) !== -1);
+                    row.style.display = (localOk && globalOk) ? '' : 'none';
                 });
             }
 
@@ -555,7 +664,13 @@ $list_coach = $conn->query($query_coach);
                 btn.addEventListener('click', function(){
                     activeTab = this.getAttribute('data-tab') || 'athlete';
                     document.querySelectorAll('.onboard-tab-btn').forEach(function(b){
-                        b.classList.toggle('onboard-tab-active', b === btn);
+                        var isActive = (b === btn);
+                        b.classList.toggle('onboard-tab-active', isActive);
+                        b.classList.toggle('bg-blue-600', isActive);
+                        b.classList.toggle('text-white', isActive);
+                        b.classList.toggle('bg-white', !isActive);
+                        b.classList.toggle('text-slate-600', !isActive);
+                        b.classList.toggle('hover:bg-blue-50', !isActive);
                     });
                     applyPanelVisibility();
                     filterRows();
@@ -565,6 +680,13 @@ $list_coach = $conn->query($query_coach);
             if (saSearch) {
                 saSearch.addEventListener('input', function(){ filterRows(); });
             }
+            tabSearchInputs.forEach(function(input){
+                input.addEventListener('input', function(){
+                    var tabKey = this.getAttribute('data-tab-search') || '';
+                    if (tabKey !== '') tabSearchState[tabKey] = this.value || '';
+                    filterRows();
+                });
+            });
 
             applyPanelVisibility();
             filterRows();

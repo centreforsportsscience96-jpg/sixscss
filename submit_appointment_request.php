@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/booking_department_helpers.php';
+require_once __DIR__ . '/includes/patient_package_helpers.php';
 header('Content-Type: application/json; charset=utf-8');
 
 if (!isset($_SESSION['is_logged_in']) || !in_array(($_SESSION['role'] ?? ''), ['Athlete', 'Visitor'], true)) {
@@ -69,6 +70,46 @@ if (!$res || $res->num_rows === 0) {
     exit;
 }
 $reg = $res->fetch_assoc();
+
+// Booking guard for Athlete users: block new requests when package sessions are fully completed.
+if (($_SESSION['role'] ?? '') === 'Athlete') {
+    $tblPp = $conn->query("SHOW TABLES LIKE 'patient_packages'");
+    if ($tblPp && $tblPp->num_rows > 0) {
+        $has_pp_created_col = $conn->query("SHOW COLUMNS FROM patient_packages LIKE 'created_at'")->num_rows > 0;
+        $pkg = $conn->prepare(
+            $has_pp_created_col
+                ? 'SELECT physio_total, snc_total, psych_total, physio_used, snc_used, psych_used, created_at FROM patient_packages WHERE registration_id = ? ORDER BY id DESC LIMIT 1'
+                : 'SELECT physio_total, snc_total, psych_total, physio_used, snc_used, psych_used FROM patient_packages WHERE registration_id = ? ORDER BY id DESC LIMIT 1'
+        );
+        if ($pkg) {
+            $pkg->bind_param('i', $registration_id);
+            $pkg->execute();
+            $rp = $pkg->get_result();
+            if ($rp && ($w = $rp->fetch_assoc())) {
+                $pkg_total = (int) ($w['physio_total'] ?? 0) + (int) ($w['snc_total'] ?? 0) + (int) ($w['psych_total'] ?? 0);
+                if ($pkg_total > 0) {
+                    $pkg_used = (int) ($w['physio_used'] ?? 0) + (int) ($w['snc_used'] ?? 0) + (int) ($w['psych_used'] ?? 0);
+                    $pkg_started_at_mysql = !empty($w['created_at'] ?? '') ? (string) $w['created_at'] : null;
+                    $tbl_sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+                    if ($tbl_sa && $tbl_sa->num_rows > 0) {
+                        $from_prog = patient_package_count_session_allocations($conn, $registration_id, $pkg_started_at_mysql);
+                        $pkg_used = max($pkg_used, max(0, (int) $from_prog));
+                    } else {
+                        $from_appt = patient_package_count_completed_appointments($conn, $registration_id, $pkg_started_at_mysql);
+                        $pkg_used = max($pkg_used, max(0, (int) $from_appt));
+                    }
+                    if ($pkg_used >= $pkg_total) {
+                        $conn->close();
+                        echo json_encode(['ok' => false, 'message' => 'All sessions in your package are completed. New appointment booking is disabled.']);
+                        exit;
+                    }
+                }
+            }
+            $pkg->close();
+        }
+    }
+}
+
 $referred_dept_id = (int)($reg['referred_to_department_id'] ?? 0);
 $allotted_dept_id = (int)($reg['allotted_department_id'] ?? 0);
 $specialist_dept_id = 0;
