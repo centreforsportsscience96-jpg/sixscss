@@ -8,7 +8,7 @@ if (!isset($_SESSION['is_logged_in'])) {
 }
 $effective = rbac_session_effective_role();
 // Match front-desk access: billing.php is reachable for Admin/Frontdesk tile users (session role may be Admin, Frontdesk, or Admin/Frontdesk).
-$billing_allowed_roles = ['Admin', 'Frontdesk', 'Super Admin', 'Admin/Frontdesk'];
+$billing_allowed_roles = ['Admin', 'Frontdesk', 'Super Admin', 'Admin/Frontdesk', 'IT Support'];
 if (!in_array($effective, $billing_allowed_roles, true)) {
     header("Location: login.html");
     exit;
@@ -156,15 +156,9 @@ $conn->close();
 
             <form id="billingForm" class="space-y-5">
                 <div>
-                    <label class="block text-sm font-semibold mb-2">Selected Athlete</label>
-                    <select id="athlete_id" name="athlete_id" required class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2">
-                        <option value="">Choose athlete / visitor</option>
-                        <?php foreach ($athletes as $a): ?>
-                            <option value="<?php echo (int)$a['id']; ?>">
-                                <?php echo htmlspecialchars($a['full_name']); ?> (<?php echo htmlspecialchars($a['category']); ?>)
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
+                    <label class="block text-sm font-semibold mb-2">Athlete Name</label>
+                    <input type="hidden" id="athlete_id" name="athlete_id" required value="<?php echo (int)$preselected_athlete_id; ?>">
+                    <input type="text" id="athlete_name_display" readonly class="w-full bg-slate-100 border border-slate-300 rounded-lg px-3 py-2 text-slate-700" value="<?php echo $preselected_athlete_id > 0 ? ('Registration #' . (int)$preselected_athlete_id) : ''; ?>">
                 </div>
 
                 <div id="categoryBadge" class="hidden p-3 rounded-lg border text-sm font-semibold"></div>
@@ -323,6 +317,7 @@ $conn->close();
 (function () {
     var billingModuleCard = document.getElementById('billingModuleCard');
     var athleteSel = document.getElementById('athlete_id');
+    var athleteNameDisplay = document.getElementById('athlete_name_display');
     var categoryBadge = document.getElementById('categoryBadge');
     var treatmentPicker = document.getElementById('treatment_picker');
     var addBaseTreatmentBtn = document.getElementById('add_base_treatment_btn');
@@ -673,6 +668,11 @@ $conn->close();
             .then(function (data) {
                 if (!data.ok) throw new Error(data.message || 'Failed to load context');
                 currentCategory = data.athlete.billing_category;
+                if (athleteNameDisplay) {
+                    var nm = String((data.athlete && data.athlete.full_name) || '').trim();
+                    var cat = String((data.athlete && data.athlete.registration_category) || '').trim();
+                    athleteNameDisplay.value = nm ? (cat ? (nm + ' (' + cat + ')') : nm) : '';
+                }
                 billingCategoryHidden.value = currentCategory;
                 currentTreatments = data.treatments || [];
                 currentSuggestedBaseIds = data.suggested_base_treatment_ids || [];

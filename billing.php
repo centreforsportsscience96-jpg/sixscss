@@ -58,16 +58,40 @@ if ($q_completed) {
 // Pending bills: from session_allocations (regular sessions) + unpaid registrations
 $pending_bills = [];
 $has_session_allocations = false;
+$has_billing_category_col = false;
 $sa_tbl = $conn->query("SHOW TABLES LIKE 'session_allocations'");
 if ($sa_tbl && $sa_tbl->num_rows > 0) {
     $has_session_allocations = true;
 }
+$bc_col = $conn->query("SHOW COLUMNS FROM registrations LIKE 'billing_category'");
+if ($bc_col && $bc_col->num_rows > 0) {
+    $has_billing_category_col = true;
+}
 if ($has_session_allocations) {
-    $q_pending = $conn->query("
+    $pending_sql = $has_billing_category_col
+        ? "
         SELECT
             r.id,
             r.full_name,
             r.category,
+            COALESCE(r.billing_category, '') AS billing_category,
+            r.phone,
+            r.reg_date,
+            MAX(TIMESTAMP(sa.scheduled_date, COALESCE(sa.scheduled_time, '00:00:00'))) AS latest_session_ts
+        FROM registrations r
+        INNER JOIN session_allocations sa ON sa.registration_id = r.id
+        WHERE LOWER(TRIM(COALESCE(sa.session_type, ''))) = 'regular'
+          AND LOWER(TRIM(COALESCE(sa.status, ''))) IN ('completed', 'complete', 'done')
+          AND (r.amount_paid IS NULL OR TRIM(COALESCE(r.amount_paid, '')) = '')
+        GROUP BY r.id, r.full_name, r.category, r.billing_category, r.phone, r.reg_date
+        ORDER BY latest_session_ts DESC, r.reg_date DESC
+    "
+        : "
+        SELECT
+            r.id,
+            r.full_name,
+            r.category,
+            '' AS billing_category,
             r.phone,
             r.reg_date,
             MAX(TIMESTAMP(sa.scheduled_date, COALESCE(sa.scheduled_time, '00:00:00'))) AS latest_session_ts
@@ -78,14 +102,18 @@ if ($has_session_allocations) {
           AND (r.amount_paid IS NULL OR TRIM(COALESCE(r.amount_paid, '')) = '')
         GROUP BY r.id, r.full_name, r.category, r.phone, r.reg_date
         ORDER BY latest_session_ts DESC, r.reg_date DESC
-    ");
+    ";
+    $q_pending = $conn->query($pending_sql);
     if ($q_pending) {
         while ($row = $q_pending->fetch_assoc()) $pending_bills[] = $row;
     }
 }
 // Fallback if session_allocations is unavailable or has no matching rows.
 if (empty($pending_bills)) {
-    $q_pending = $conn->query("SELECT id, full_name, category, phone, reg_date FROM registrations WHERE (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '') ORDER BY reg_date DESC");
+    $pending_fallback_sql = $has_billing_category_col
+        ? "SELECT id, full_name, category, COALESCE(billing_category, '') AS billing_category, phone, reg_date FROM registrations WHERE (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '') ORDER BY reg_date DESC"
+        : "SELECT id, full_name, category, '' AS billing_category, phone, reg_date FROM registrations WHERE (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '') ORDER BY reg_date DESC";
+    $q_pending = $conn->query($pending_fallback_sql);
     if ($q_pending) {
         while ($row = $q_pending->fetch_assoc()) $pending_bills[] = $row;
     }
@@ -493,8 +521,10 @@ function fmtMoney($n) {
                                     $rid = (int)($b['id'] ?? 0);
                                     $pname = htmlspecialchars($b['full_name'] ?? '');
                                     $pphone = htmlspecialchars($b['phone'] ?? '');
+                                    $is_vip = (strtoupper(trim((string)($b['billing_category'] ?? ''))) === 'VIP') || is_vip_from_counselling($conn, $rid);
+                                    $vip_badge = $is_vip ? " <span class='inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300' title='VIP'>👑 VIP</span>" : '';
                                     echo "<tr class='bill-row pending-row border-b border-white/50 hover:bg-slate-50' data-bill-category=\"" . htmlspecialchars($filter_cat) . "\" data-reg-id=\"" . $rid . "\" data-name=\"" . $pname . "\" data-phone=\"" . $pphone . "\">";
-                                    echo "<td class='py-3 pr-4 font-medium text-[#0a192f]'>" . $pname . "</td>";
+                                    echo "<td class='py-3 pr-4 font-medium text-[#0a192f]'>" . $pname . $vip_badge . "</td>";
                                     echo "<td class='py-3 pr-4 text-[#0a192f]'>" . htmlspecialchars($cat_display) . "</td>";
                                     echo "<td class='py-3 pr-4 text-slate-500'>" . $pphone . "</td>";
                                     echo "<td class='py-3 pr-4 text-slate-500'>" . $date . "</td>";

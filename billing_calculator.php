@@ -307,7 +307,10 @@ function is_vip_from_counselling(mysqli $conn, int $athlete_id) {
     if (!$row || empty($row['form_data'])) return false;
     $decoded = json_decode((string)$row['form_data'], true);
     if (!is_array($decoded)) return false;
-    return (string)($decoded['vip'] ?? '') === '1';
+    $vip_raw = $decoded['vip'] ?? '';
+    if (is_bool($vip_raw)) return $vip_raw;
+    $vip_norm = strtolower(trim((string)$vip_raw));
+    return in_array($vip_norm, ['1', 'true', 'yes', 'y', 'on'], true);
 }
 
 /**
