@@ -137,6 +137,9 @@ if ($is_super_user_specialist_view) {
             $hod_department_name = trim((string)($dnrow['name'] ?? ''));
         }
     }
+    if ($hod_department_id > 0) {
+        $_SESSION['super_user_hod_department_id'] = $hod_department_id;
+    }
 }
 
 // Logged-in user display name and photo for header
@@ -268,6 +271,9 @@ if (!empty($specialist_list)) {
         }
     }
 }
+$dept_allocated_list = $dept_allocated_list ?? [];
+$appointment_requests_list = $appointment_requests_list ?? [];
+$counsellor_list = $counsellor_list ?? [];
 $allotted_count = count($specialist_list);
 $dept_allocated_count = count($dept_allocated_list);
 $appointment_requests_count = count($appointment_requests_list);
@@ -447,6 +453,13 @@ if ($ar_department_name === '' && $ar_department_id > 0) {
         $ar_department_name = trim((string) ($adrow['name'] ?? ''));
     }
 }
+
+// Recompute counts after all specialist/HOD lists are fully built.
+$allotted_count = count($specialist_list);
+$dept_allocated_count = count($dept_allocated_list);
+$appointment_requests_count = count($appointment_requests_list);
+$counsellor_count = count($counsellor_list);
+$specialist_role_badge_count = $allotted_count + $dept_allocated_count + $appointment_requests_count;
 
 /**
  * @param array<string,mixed> $row Registration row with appointment_date, appointment_time

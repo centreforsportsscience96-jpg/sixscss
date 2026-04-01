@@ -10,6 +10,10 @@ if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) 
 $active_role = rbac_session_effective_role();
 $nav_active = 'scheduler';
 $user_id = (int)($_SESSION['user_id'] ?? 0);
+$is_super_user_specialist_view = function_exists('rbac_is_super_user_specialist_view') && rbac_is_super_user_specialist_view();
+$forced_hod_department_id = $is_super_user_specialist_view
+    ? (int)($_GET['hod_department_id'] ?? ($_SESSION['super_user_hod_department_id'] ?? 0))
+    : 0;
 $can_mentor = false;
 $has_internship_coordinator_permission = false;
 $is_hod = false;
@@ -49,6 +53,25 @@ if ($user_id > 0) {
                 }
             }
             $stmt->close();
+        }
+
+        if ($is_super_user_specialist_view && $forced_hod_department_id > 0) {
+            $is_hod = true;
+            $hod_department_id = $forced_hod_department_id;
+            $deptStmt = $conn->prepare("SELECT name FROM departments WHERE id = ? LIMIT 1");
+            if ($deptStmt) {
+                $deptStmt->bind_param("i", $hod_department_id);
+                if ($deptStmt->execute()) {
+                    $deptNameResult = $deptStmt->get_result();
+                    if ($deptNameResult && ($deptRow = $deptNameResult->fetch_assoc())) {
+                        $hod_department_name = (string)($deptRow['name'] ?? '');
+                    }
+                }
+                $deptStmt->close();
+            }
+            if ($hod_department_id > 0) {
+                $_SESSION['super_user_hod_department_id'] = $hod_department_id;
+            }
         }
 
         $stf = $conn->prepare("SELECT staff_id FROM staff WHERE user_id = ? LIMIT 1");
@@ -164,7 +187,7 @@ if ($user_id > 0) {
                     </div>
                 </div>
                 <?php endif; ?>
-                <a href="specialist_dashboard.php" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center justify-center gap-2 flex-shrink-0">&#8592; Workspace</a>
+                <a href="<?php echo htmlspecialchars('specialist_dashboard.php' . (($is_super_user_specialist_view && $hod_department_id > 0) ? ('?hod_department_id=' . (int)$hod_department_id) : '')); ?>" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center justify-center gap-2 flex-shrink-0">&#8592; Workspace</a>
             </div>
         </header>
 
@@ -977,8 +1000,14 @@ if ($user_id > 0) {
                     }
                     function specialistFilterQuery() {
                         var sel = document.getElementById('hodSpecialistFilter');
-                        if (!sel || !sel.value) return '';
-                        return '?filter_staff_id=' + encodeURIComponent(sel.value);
+                        var q = [];
+                        if (isHodScheduler && hodDepartmentId > 0) {
+                            q.push('hod_department_id=' + encodeURIComponent(String(hodDepartmentId)));
+                        }
+                        if (sel && sel.value) {
+                            q.push('filter_staff_id=' + encodeURIComponent(sel.value));
+                        }
+                        return q.length ? ('?' + q.join('&')) : '';
                     }
                     var cacheKey = specialistFilterQuery();
                     if (allEventsCache !== null && allEventsCacheKey === cacheKey) {

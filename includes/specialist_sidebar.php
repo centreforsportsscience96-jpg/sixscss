@@ -10,6 +10,13 @@ $is_hod = $is_hod ?? false;
 /** IT-granted “Centre Head” permission only (sidebar link); not the same as role Centre Head. */
 $show_centre_head_sidebar = $show_centre_head_sidebar ?? !empty($_SESSION['centre_head_permission']);
 $is_super_user_specialist = function_exists('rbac_is_super_user_specialist_view') && rbac_is_super_user_specialist_view();
+$current_hod_department_id = (int)($hod_department_id ?? ($_SESSION['super_user_hod_department_id'] ?? 0));
+$workspace_href = 'specialist_dashboard.php';
+$scheduler_href = 'specialist_scheduler.php';
+if ($is_super_user_specialist && $current_hod_department_id > 0) {
+    $workspace_href .= '?hod_department_id=' . $current_hod_department_id;
+    $scheduler_href .= '?hod_department_id=' . $current_hod_department_id;
+}
 ?>
 
 <!-- Sidebar Backdrop (Mobile) -->
@@ -48,7 +55,7 @@ $is_super_user_specialist = function_exists('rbac_is_super_user_specialist_view'
         </a>
         <?php endif; ?>
         
-        <a href="specialist_dashboard.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'dashboard' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+        <a href="<?php echo htmlspecialchars($workspace_href); ?>" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'dashboard' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             <span class="text-lg">🏠</span>
             <span class="flex-1">Workspace</span>
             <?php $__wb = (int)($sidebar_workspace_badge ?? 0); if ($__wb > 0): ?>
@@ -66,7 +73,7 @@ $is_super_user_specialist = function_exists('rbac_is_super_user_specialist_view'
             <span class="text-lg">📋</span> My Attendance
         </a>
         
-        <a href="specialist_scheduler.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'scheduler' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+        <a href="<?php echo htmlspecialchars($scheduler_href); ?>" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'scheduler' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             <span class="text-lg">📅</span> <?php echo (!empty($is_hod)) ? 'HOD scheduler' : 'My Schedule'; ?>
         </a>
 

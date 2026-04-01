@@ -15,6 +15,10 @@ if ($user_id <= 0) {
 }
 
 $filter_staff_request = isset($_GET['filter_staff_id']) ? (int) $_GET['filter_staff_id'] : 0;
+$is_super_user_specialist_view = function_exists('rbac_is_super_user_specialist_view') && rbac_is_super_user_specialist_view();
+$requested_hod_department_id = $is_super_user_specialist_view
+    ? (int)($_GET['hod_department_id'] ?? ($_SESSION['super_user_hod_department_id'] ?? 0))
+    : 0;
 
 $servername = "localhost";
 $username = "ilitmysport_admin";
@@ -56,6 +60,13 @@ if ($stmt_u) {
     }
     $stmt_u->close();
 }
+
+if ($is_super_user_specialist_view && $requested_hod_department_id > 0) {
+    // Super User emulation does not have specialist/staff rows; force HOD scope to selected department.
+    $is_hod = true;
+    $hod_department_id = $requested_hod_department_id;
+    $_SESSION['super_user_hod_department_id'] = $hod_department_id;
+}
 if ($staff_id === null) {
     $stmt_s = $conn->prepare("SELECT staff_id FROM staff WHERE user_id = ? LIMIT 1");
     if ($stmt_s) {
@@ -69,20 +80,18 @@ if ($staff_id === null) {
 
 // Staff IDs to include: only this specialist, or all specialists in department if HOD
 $staff_ids = [];
-if ($staff_id !== null) {
-    if ($is_hod && $hod_department_id > 0) {
-        $st = $conn->prepare("SELECT s.staff_id FROM staff s INNER JOIN users u ON u.id = s.user_id WHERE u.role = 'Specialist' AND u.department_id = ?");
-        if ($st) {
-            $st->bind_param("i", $hod_department_id);
-            $st->execute();
-            $rr = $st->get_result();
-            while ($rr && $row = $rr->fetch_assoc()) $staff_ids[] = (int)$row['staff_id'];
-            $st->close();
-        }
-        if (empty($staff_ids)) $staff_ids = [$staff_id];
-    } else {
-        $staff_ids = [$staff_id];
+if ($is_hod && $hod_department_id > 0) {
+    $st = $conn->prepare("SELECT s.staff_id FROM staff s INNER JOIN users u ON u.id = s.user_id WHERE u.role = 'Specialist' AND u.department_id = ?");
+    if ($st) {
+        $st->bind_param("i", $hod_department_id);
+        $st->execute();
+        $rr = $st->get_result();
+        while ($rr && $row = $rr->fetch_assoc()) $staff_ids[] = (int)$row['staff_id'];
+        $st->close();
     }
+    if (empty($staff_ids) && $staff_id !== null) $staff_ids = [$staff_id];
+} elseif ($staff_id !== null) {
+    $staff_ids = [$staff_id];
 }
 
 // HOD only: narrow calendar to one department specialist (must belong to same department list).
