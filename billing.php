@@ -82,7 +82,13 @@ if ($has_session_allocations) {
         INNER JOIN session_allocations sa ON sa.registration_id = r.id
         WHERE LOWER(TRIM(COALESCE(sa.session_type, ''))) = 'regular'
           AND LOWER(TRIM(COALESCE(sa.status, ''))) IN ('completed', 'complete', 'done')
-          AND (r.amount_paid IS NULL OR TRIM(COALESCE(r.amount_paid, '')) = '')
+          AND (
+                r.amount_paid IS NULL
+                OR TRIM(COALESCE(r.amount_paid, '')) = ''
+                OR TRIM(COALESCE(r.amount_paid, '')) = '0'
+                OR TRIM(COALESCE(r.amount_paid, '')) = '0.00'
+                OR UPPER(TRIM(COALESCE(r.amount_paid, ''))) = 'N/A'
+              )
         GROUP BY r.id, r.full_name, r.category, r.billing_category, r.phone, r.reg_date
         ORDER BY latest_session_ts DESC, r.reg_date DESC
     "
@@ -99,7 +105,13 @@ if ($has_session_allocations) {
         INNER JOIN session_allocations sa ON sa.registration_id = r.id
         WHERE LOWER(TRIM(COALESCE(sa.session_type, ''))) = 'regular'
           AND LOWER(TRIM(COALESCE(sa.status, ''))) IN ('completed', 'complete', 'done')
-          AND (r.amount_paid IS NULL OR TRIM(COALESCE(r.amount_paid, '')) = '')
+          AND (
+                r.amount_paid IS NULL
+                OR TRIM(COALESCE(r.amount_paid, '')) = ''
+                OR TRIM(COALESCE(r.amount_paid, '')) = '0'
+                OR TRIM(COALESCE(r.amount_paid, '')) = '0.00'
+                OR UPPER(TRIM(COALESCE(r.amount_paid, ''))) = 'N/A'
+              )
         GROUP BY r.id, r.full_name, r.category, r.phone, r.reg_date
         ORDER BY latest_session_ts DESC, r.reg_date DESC
     ";
@@ -111,8 +123,8 @@ if ($has_session_allocations) {
 // Fallback if session_allocations is unavailable or has no matching rows.
 if (empty($pending_bills)) {
     $pending_fallback_sql = $has_billing_category_col
-        ? "SELECT id, full_name, category, COALESCE(billing_category, '') AS billing_category, phone, reg_date FROM registrations WHERE (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '') ORDER BY reg_date DESC"
-        : "SELECT id, full_name, category, '' AS billing_category, phone, reg_date FROM registrations WHERE (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '') ORDER BY reg_date DESC";
+        ? "SELECT id, full_name, category, COALESCE(billing_category, '') AS billing_category, phone, reg_date FROM registrations WHERE (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '' OR TRIM(COALESCE(amount_paid,'')) = '0' OR TRIM(COALESCE(amount_paid,'')) = '0.00' OR UPPER(TRIM(COALESCE(amount_paid,''))) = 'N/A') ORDER BY reg_date DESC"
+        : "SELECT id, full_name, category, '' AS billing_category, phone, reg_date FROM registrations WHERE (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '' OR TRIM(COALESCE(amount_paid,'')) = '0' OR TRIM(COALESCE(amount_paid,'')) = '0.00' OR UPPER(TRIM(COALESCE(amount_paid,''))) = 'N/A') ORDER BY reg_date DESC";
     $q_pending = $conn->query($pending_fallback_sql);
     if ($q_pending) {
         while ($row = $q_pending->fetch_assoc()) $pending_bills[] = $row;
@@ -204,6 +216,26 @@ try {
 }
 while ($pq && ($row = $pq->fetch_assoc())) {
     $pending_unbilled_sessions[] = $row;
+}
+
+// Hard fallback: if pending list is still empty, derive one pending row per registration
+// from completed-unbilled sessions so front desk always has a payable queue.
+if (empty($pending_bills) && !empty($pending_unbilled_sessions)) {
+    $pending_ids = [];
+    foreach ($pending_unbilled_sessions as $srow) {
+        $rid = (int)($srow['registration_id'] ?? 0);
+        if ($rid > 0) $pending_ids[$rid] = true;
+    }
+    if (!empty($pending_ids)) {
+        $id_list = implode(',', array_map('intval', array_keys($pending_ids)));
+        $pending_from_sessions_sql = $has_billing_category_col
+            ? "SELECT id, full_name, category, COALESCE(billing_category, '') AS billing_category, phone, reg_date FROM registrations WHERE id IN (" . $id_list . ") ORDER BY reg_date DESC"
+            : "SELECT id, full_name, category, '' AS billing_category, phone, reg_date FROM registrations WHERE id IN (" . $id_list . ") ORDER BY reg_date DESC";
+        $q_pending_from_sessions = $conn->query($pending_from_sessions_sql);
+        while ($q_pending_from_sessions && ($row = $q_pending_from_sessions->fetch_assoc())) {
+            $pending_bills[] = $row;
+        }
+    }
 }
 
 // Front Desk deep link: billing.php?pay=REG_ID — server confirms pending so modal can open without relying on DOM queries
@@ -315,7 +347,7 @@ function bank_accounts_to_text($cfg) {
 $active_tpl_cfg['bank_details_text'] = bank_accounts_to_text($active_tpl_cfg);
 $intern_tpl_cfg['bank_details_text'] = bank_accounts_to_text($intern_tpl_cfg);
 
-$conn->close();
+// $conn->close(); moved to the end of the file to prevent premature closure during loops.
 
 function fmtMoney($n) {
     return '₹' . number_format($n, 2);
@@ -1569,5 +1601,11 @@ function fmtMoney($n) {
 
 </body>
 </html>
+<?php
+// Close the database connection at the very end.
+if (isset($conn) && $conn instanceof mysqli) {
+    try { @$conn->close(); } catch (Throwable $e) {}
+}
+?>
 
 

@@ -64,13 +64,19 @@ try {
     $athlete_id = (int)($_POST['athlete_id'] ?? 0);
     $billing_category = trim((string)($_POST['billing_category'] ?? ''));
     $extra_treatment = !empty($_POST['extra_treatment']) && $_POST['extra_treatment'] !== '0';
+    
+    // New VIP override fields
+    $vip_billing_mode = trim((string)($_POST['vip_billing_mode'] ?? 'regular'));
+    $vip_custom_amount = (float)($_POST['vip_custom_amount'] ?? 0);
+    
     $payment_applicable = !isset($_POST['payment_applicable']) || $_POST['payment_applicable'] !== '0';
+    if ($vip_billing_mode === 'vip_not_pays') $payment_applicable = false;
+
     $module_payment_mode = trim((string)($_POST['payment_mode'] ?? ''));
     $utr_last4 = trim((string)($_POST['utr_last4'] ?? ''));
     $opted_for_installment = !empty($_POST['opted_for_installment']) && $_POST['opted_for_installment'] !== '0';
     $number_of_installments = (int)($_POST['number_of_installments'] ?? 1);
-    if ($number_of_installments <= 0)
-        $number_of_installments = 1;
+    if ($number_of_installments <= 0) $number_of_installments = 1;
 
     $treatment_ids = parse_ids($_POST['treatment_ids'] ?? []);
     $extra_treatment_ids = parse_extra_selections($_POST['extra_treatment_ids'] ?? []);
@@ -93,6 +99,8 @@ try {
     $computed = billing_compute_payment($conn, [
         'athlete_id' => $athlete_id,
         'billing_category' => $billing_category,
+        'vip_billing_mode' => $vip_billing_mode,
+        'vip_custom_amount' => $vip_custom_amount,
         'extra_treatment' => $extra_treatment,
         'payment_applicable' => $payment_applicable,
         'opted_for_installment' => $opted_for_installment,
