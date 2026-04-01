@@ -1,8 +1,10 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 
-$role = $_SESSION['role'] ?? '';
-$allowed = (rbac_user_is_specialist_equivalent($role) || in_array($role, ['Super Admin', 'Director'], true));
+$sessionRole = trim((string)($_SESSION['role'] ?? ''));
+$effectiveRole = rbac_session_effective_role();
+$allowed = rbac_user_is_specialist_equivalent($sessionRole)
+    || in_array($effectiveRole, ['Super Admin', 'Director', 'Admin'], true);
 if (!isset($_SESSION['is_logged_in']) || !$allowed) {
     header("Location: login.html");
     exit;
@@ -44,8 +46,9 @@ if ($id > 0) {
         $conn->close();
     }
 }
-$active_role = in_array($role, ['Super Admin', 'Director'], true) ? 'Super Admin' : (rbac_user_is_specialist_equivalent($role) ? 'Specialist' : $role);
 $nav_active = 'interns';
+
+$internsListHref = $effectiveRole === 'Director' ? 'director_interns.php' : ($effectiveRole === 'Super Admin' ? 'super_admin_interns.php' : 'specialist_interns.php');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -55,7 +58,7 @@ $nav_active = 'interns';
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="CSS Platform">
-    <title>Intern Details<?php echo in_array($role, ['Super Admin', 'Director'], true) ? ' | Super Admin' : ' | Specialist'; ?></title>
+    <title>Intern Details<?php echo in_array($effectiveRole, ['Super Admin', 'Director', 'Admin'], true) ? ' | Staff' : ' | Specialist'; ?></title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
@@ -67,10 +70,12 @@ $nav_active = 'interns';
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
     <?php
-    if ($role === 'Director') {
+    if ($effectiveRole === 'Director') {
         include __DIR__ . '/includes/director_sidebar.php';
-    } elseif ($role === 'Super Admin') {
+    } elseif ($effectiveRole === 'Super Admin') {
         include __DIR__ . '/includes/super_admin_sidebar.php';
+    } elseif ($effectiveRole === 'Admin') {
+        include __DIR__ . '/includes/admin_sidebar.php';
     } else {
         $can_mentor = true;
         include __DIR__ . '/includes/specialist_sidebar.php';
@@ -105,7 +110,7 @@ $nav_active = 'interns';
             <?php if (!$intern): ?>
                 <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-10 text-center">
                     <p class="text-slate-500">Intern not found or you do not have access to this record.</p>
-                    <a href="<?php echo ($role === 'Director') ? 'director_interns.php' : (($role === 'Super Admin') ? 'super_admin_interns.php' : 'specialist_interns.php'); ?>" class="inline-block mt-4 text-green-400 hover:text-green-300">← Back to Interns</a>
+                    <a href="<?php echo htmlspecialchars($internsListHref); ?>" class="inline-block mt-4 text-green-400 hover:text-green-300">← Back to Interns</a>
                 </div>
             <?php else:
                 $d = $intern;

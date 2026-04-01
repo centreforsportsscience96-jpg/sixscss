@@ -2,10 +2,7 @@
 require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
 
-if (!isset($_SESSION['is_logged_in']) || !in_array(($_SESSION['role'] ?? ''), ['Director'], true)) {
-    header('Location: login.html');
-    exit;
-}
+rbac_require_director_dashboard();
 
 $servername = "localhost";
 $username = "ilitmysport_admin";
@@ -46,9 +43,8 @@ $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
 $date_filter = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['date'])
     ? (string)$_GET['date']
     : date('Y-m-d');
-$session_role = (string)($_SESSION['role'] ?? '');
-$allow_visible_super_admin_users = $session_role === 'Director';
-$page_role_label = $session_role === 'Director' ? 'Director' : 'Super Admin';
+$allow_visible_super_admin_users = rbac_session_effective_role() === 'Director';
+$page_role_label = 'Director';
 $isSunday = date('w', strtotime($date_filter)) === '0';
 $isHoliday = false;
 

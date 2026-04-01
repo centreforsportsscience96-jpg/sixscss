@@ -11,9 +11,10 @@ if (!isset($_SESSION['is_logged_in'])) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;
 }
-$role = (string)($_SESSION['role'] ?? '');
-$isHodSpecialist = $role === 'Specialist' && !empty($_SESSION['is_hod']);
-$allowed = in_array($role, ['Director', 'Super Admin', 'Department Head'], true) || $isHodSpecialist;
+$effective = rbac_session_effective_role();
+$sessionRole = (string)($_SESSION['role'] ?? '');
+$isHodSpecialist = $sessionRole === 'Specialist' && !empty($_SESSION['is_hod']);
+$allowed = in_array($effective, ['Director', 'Super Admin', 'Department Head'], true) || $isHodSpecialist;
 if (!$allowed) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;

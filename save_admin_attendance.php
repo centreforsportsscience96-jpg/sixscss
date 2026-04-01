@@ -9,7 +9,8 @@ function sendJson($data) {
 }
 
 $session_role = $_SESSION['role'] ?? '';
-if (!isset($_SESSION['is_logged_in']) || !in_array($session_role, ['Admin', 'Frontdesk', 'Super Admin', 'Director'], true)) {
+$effective_role = rbac_session_effective_role();
+if (!isset($_SESSION['is_logged_in']) || !in_array($effective_role, ['Admin', 'Frontdesk', 'Super Admin', 'Director'], true)) {
     sendJson(['ok' => false, 'message' => 'Unauthorized']);
 }
 
@@ -35,7 +36,7 @@ $conn->query("SET time_zone = '+05:30'");
 
 $today = date('Y-m-d');
 $now = date('Y-m-d H:i:s');
-$role = $session_role;
+$role = $effective_role;
 
 // Ensure staff_attendance has start_type, location, reason for Admin
 $tbl = $conn->query("SHOW TABLES LIKE 'staff_attendance'");

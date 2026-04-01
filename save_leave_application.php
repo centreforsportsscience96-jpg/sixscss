@@ -8,7 +8,7 @@ function sendJson($data) {
     exit;
 }
 
-$role = $_SESSION['role'] ?? '';
+$role = rbac_session_effective_role();
 $allowed = in_array($role, ['Specialist', 'Admin', 'IT Support', 'Frontdesk', 'Centre Head', 'Super Admin', 'Director', 'Department Head'], true);
 if (!isset($_SESSION['is_logged_in']) || !$allowed) {
     sendJson(['ok' => false, 'message' => 'Unauthorized']);

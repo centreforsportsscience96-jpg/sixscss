@@ -12,6 +12,9 @@ function intern_feedback_user_can_view_responses(mysqli $conn): bool
     if ($role === 'Super Admin' || $role === 'IT Support') {
         return true;
     }
+    if (function_exists('rbac_is_super_user_admin_view') && rbac_is_super_user_admin_view()) {
+        return true;
+    }
     $uid = (int)($_SESSION['user_id'] ?? 0);
     if ($uid <= 0) {
         return false;

@@ -12,11 +12,12 @@ if (!isset($_SESSION['is_logged_in'])) {
 }
 
 require_once __DIR__ . '/includes/rbac.php';
-$role = trim((string)($_SESSION['role'] ?? ''));
+/** Use effective role so Super User in Admin/Frontdesk view gets the same calendar scope as Admin. */
+$role = trim((string) rbac_session_effective_role());
 /** Lowercase role for tolerant matching (sidebar/UI may differ from DB casing). */
 $roleNorm = strtolower($role);
 $is_centre_head_mgmt = function_exists('rbac_has_centre_head_dashboard') && rbac_has_centre_head_dashboard();
-$allowed_role_norms = ['super admin', 'admin', 'frontdesk', 'it support', 'specialist', 'department head'];
+$allowed_role_norms = ['super admin', 'director', 'admin', 'frontdesk', 'it support', 'specialist', 'department head'];
 if (!in_array($roleNorm, $allowed_role_norms, true) && !$is_centre_head_mgmt) {
     echo json_encode([]);
     exit;
@@ -43,7 +44,7 @@ $scope_department_id = null; // HOD: only their department
 $viewer_department_id = 0; // Always the user's department row (for Centre Head meeting visibility)
 $can_see_all = false;
 
-if (in_array($roleNorm, ['super admin', 'admin', 'frontdesk', 'it support'], true) || $is_centre_head_mgmt) {
+if (in_array($roleNorm, ['super admin', 'director', 'admin', 'frontdesk', 'it support'], true) || $is_centre_head_mgmt) {
     $can_see_all = true;
 } elseif ($roleNorm === 'specialist' || $roleNorm === 'department head') {
     $staff_id_col = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'")->num_rows > 0;

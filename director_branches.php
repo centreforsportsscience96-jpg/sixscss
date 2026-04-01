@@ -1,10 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 
-if (!isset($_SESSION['is_logged_in']) || !in_array(($_SESSION['role'] ?? ''), ['Director'], true)) {
-    header("Location: login.html");
-    exit;
-}
+rbac_require_director_dashboard();
 ?>
 <!DOCTYPE html>
 <html lang="en">

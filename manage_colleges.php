@@ -18,8 +18,9 @@ if ($user_id > 0 && !$is_super_admin) {
         $conn_check->close();
     }
 }
-if (!$is_super_admin && !$has_coordinator_permission) {
-    header("Location: " . ($role === 'Admin' ? 'admin_dashboard.php' : 'specialist_dashboard.php'));
+if (!$is_super_admin && !$has_coordinator_permission && !rbac_is_super_user_admin_view()) {
+    $eff = rbac_session_effective_role();
+    header("Location: " . ($eff === 'Admin' ? 'admin_dashboard.php' : 'specialist_dashboard.php'));
     exit;
 }
 
@@ -137,7 +138,7 @@ if ($res && $res->num_rows > 0) {
     while ($row = $res->fetch_assoc()) $colleges[] = $row;
 }
 
-$dashboard_url = ($role === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashboard.php';
+$dashboard_url = (rbac_session_effective_role() === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashboard.php';
 $conn->close();
 ?>
 <!DOCTYPE html>

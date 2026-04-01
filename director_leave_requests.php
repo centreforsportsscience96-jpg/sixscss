@@ -2,10 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/includes/session_init.php';
 
-if (!isset($_SESSION['is_logged_in']) || !in_array(($_SESSION['role'] ?? ''), ['Director'], true)) {
-    header('Location: login.html');
-    exit;
-}
+rbac_require_director_dashboard();
 
 $conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
 if ($conn->connect_error) {

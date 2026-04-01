@@ -3,8 +3,9 @@ require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
 
 $role = $_SESSION['role'] ?? '';
+$effective = rbac_session_effective_role();
 $staff_hub_allowed = isset($_SESSION['is_logged_in']) && (
-    in_array($role, ['Admin', 'Super Admin'], true)
+    in_array($effective, ['Admin', 'Super Admin'], true)
     || (function_exists('rbac_has_centre_head_dashboard') && rbac_has_centre_head_dashboard())
 );
 if (!$staff_hub_allowed) {

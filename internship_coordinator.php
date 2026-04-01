@@ -24,8 +24,9 @@ if ($user_id > 0 && !$is_super_admin) {
         $conn_check->close();
     }
 }
-if (!$is_super_admin && !$has_coordinator_permission) {
-    header("Location: " . ($role === 'Admin' ? 'admin_dashboard.php' : 'specialist_dashboard.php'));
+if (!$is_super_admin && !$has_coordinator_permission && !rbac_is_super_user_admin_view()) {
+    $eff = rbac_session_effective_role();
+    header("Location: " . ($eff === 'Admin' ? 'admin_dashboard.php' : 'specialist_dashboard.php'));
     exit;
 }
 
@@ -302,7 +303,7 @@ if ($mar && $mar->num_rows > 0) {
 
 $view = $_GET['view'] ?? '';
 $coord_view = $view === 'mentor' ? 'mentor' : ($view === 'past' ? 'past' : ($view === 'certificate' ? 'certificate' : 'interns'));
-$dashboard_url = ($role === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashboard.php';
+$dashboard_url = (rbac_session_effective_role() === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashboard.php';
 
 $cohort_has_only_completed = ($cohort_total_count > 0 && empty($interns));
 

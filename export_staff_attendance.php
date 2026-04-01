@@ -2,7 +2,8 @@
 require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
 
-if (!isset($_SESSION['is_logged_in']) || !in_array(($_SESSION['role'] ?? ''), ['Super Admin', 'Director'], true)) {
+$eff_role = rbac_session_effective_role();
+if (!isset($_SESSION['is_logged_in']) || !in_array($eff_role, ['Super Admin', 'Director'], true)) {
     http_response_code(403);
     exit('Unauthorized');
 }

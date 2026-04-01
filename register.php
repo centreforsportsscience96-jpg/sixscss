@@ -173,30 +173,96 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $utrNo = '';
         $demographicsJson = json_encode($payload, JSON_UNESCAPED_UNICODE);
 
-        $ins = $conn->prepare("INSERT INTO `$registrationsTable` (
-            full_name, dob, gender, phone, email, address, city, state, postal_code,
-            category, sport_type, visit_purpose, college, course_type, degree_year,
-            coord_name, coord_phone, coord_email, strong_area_1, strong_area_2, strong_area_3,
-            referred_by, coach_name, coach_phone, coach_email, payment_mode, utr_no,
-            project_id, unique_testee_id, project_demographics_json
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
-        if ($ins) {
-            $ins->bind_param(
-                'sssssssssssssssssssssssssssiss',
-                $fullName, $dob, $gender, $phone, $email, $address, $city, $state, $postal,
-                $category, $sportType, $visitPurpose, $college, $courseType, $degreeYear,
-                $coordName, $coordPhone, $coordEmail, $s1, $s2, $s3,
-                $referredBy, $coachName, $coachPhone, $coachEmail, $paymentMode, $utrNo,
-                $projectId, $uniqueId, $demographicsJson
-            );
-            if ($ins->execute()) {
-                $success = true;
-            } else {
-                $error = 'Could not save registration: ' . $ins->error;
+        $columnsAvailable = [];
+        $crCols = $conn->query("SHOW COLUMNS FROM `$registrationsTable`");
+        if ($crCols) {
+            while ($c = $crCols->fetch_assoc()) {
+                $columnsAvailable[strtolower((string)$c['Field'])] = true;
             }
-            $ins->close();
+        }
+
+        $allData = [
+            'full_name' => $fullName,
+            'dob' => $dob,
+            'gender' => $gender,
+            'phone' => $phone,
+            'email' => $email,
+            'address' => $address,
+            'city' => $city,
+            'state' => $state,
+            'postal_code' => $postal,
+            'category' => $category,
+            'sport_type' => $sportType,
+            'visit_purpose' => $visitPurpose,
+            'college' => $college,
+            'course_type' => $courseType,
+            'degree_year' => $degreeYear,
+            'coord_name' => $coordName,
+            'coord_phone' => $coordPhone,
+            'coord_email' => $coordEmail,
+            'strong_area_1' => $s1,
+            'strong_area_2' => $s2,
+            'strong_area_3' => $s3,
+            'referred_by' => $referredBy,
+            'coach_name' => $coachName,
+            'coach_phone' => $coachPhone,
+            'coach_email' => $coachEmail,
+            'payment_mode' => $paymentMode,
+            'utr_no' => $utrNo,
+            'project_id' => $projectId,
+            'unique_testee_id' => $uniqueId,
+            'project_demographics_json' => $demographicsJson,
+        ];
+
+        $insertCols = [];
+        $insertVals = [];
+        $insertTypes = '';
+        foreach ($allData as $colName => $val) {
+            if (!empty($columnsAvailable[strtolower($colName)])) {
+                $insertCols[] = $colName;
+                $insertVals[] = $val;
+                $insertTypes .= ($colName === 'project_id') ? 'i' : 's';
+            }
+        }
+
+        if (empty($insertCols)) {
+            $error = 'Could not save registration: no compatible columns found.';
         } else {
-            $error = 'Could not prepare registration.';
+            $ph = implode(',', array_fill(0, count($insertCols), '?'));
+            $sql = "INSERT INTO `$registrationsTable` (" . implode(', ', $insertCols) . ") VALUES ($ph)";
+            $ins = $conn->prepare($sql);
+            if ($ins) {
+                $ins->bind_param($insertTypes, ...$insertVals);
+                if ($ins->execute()) {
+                    $success = true;
+                } else {
+                    // Retry once on unique testee ID collision.
+                    if (stripos((string)$ins->error, 'unique_testee_id') !== false) {
+                        $seq++;
+                        $uniqueId = 'PROJ-' . $yr . '-' . str_pad((string)$seq, 3, '0', STR_PAD_LEFT);
+                        foreach ($insertCols as $idx => $cname) {
+                            if ($cname === 'unique_testee_id') $insertVals[$idx] = $uniqueId;
+                        }
+                        $ins2 = $conn->prepare($sql);
+                        if ($ins2) {
+                            $ins2->bind_param($insertTypes, ...$insertVals);
+                            if ($ins2->execute()) {
+                                $success = true;
+                            } else {
+                                $error = 'Could not save registration: ' . $ins2->error;
+                            }
+                            $ins2->close();
+                        } else {
+                            $error = 'Could not prepare registration.';
+                        }
+                    } else {
+                        $error = 'Could not save registration: ' . $ins->error;
+                    }
+                }
+                $ins->close();
+            } else {
+                $error = 'Could not prepare registration.';
+            }
         }
     }
 }

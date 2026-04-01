@@ -15,7 +15,13 @@ if (!isset($_SESSION['is_logged_in'])) {
     exit;
 }
 
-$active_role = $_SESSION['role'] ?? 'Admin';
+$session_role = trim((string)($_SESSION['role'] ?? ''));
+if ($session_role === 'Super User' && !rbac_is_super_user_admin_view()) {
+    header('Location: super_user_dashboard.php');
+    exit;
+}
+
+$active_role = rbac_session_effective_role();
 $admin_user_id = (int)($_SESSION['user_id'] ?? 0);
 
 // 2. DATABASE CONNECTION (Update these if needed)

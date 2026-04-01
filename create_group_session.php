@@ -11,7 +11,7 @@ if (!isset($_SESSION['is_logged_in'])) {
     exit;
 }
 
-$role = trim((string)($_SESSION['role'] ?? ''));
+$role = rbac_session_effective_role();
 $allowed = in_array($role, ['Admin', 'Frontdesk', 'Super Admin'], true);
 if (!$allowed) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);

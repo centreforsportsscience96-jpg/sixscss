@@ -6,10 +6,10 @@ if (!isset($_SESSION['is_logged_in'])) {
     header("Location: login.html");
     exit;
 }
-$role = $_SESSION['role'] ?? '';
+$effective = rbac_session_effective_role();
 // Match front-desk access: billing.php is reachable for Admin/Frontdesk tile users (session role may be Admin, Frontdesk, or Admin/Frontdesk).
 $billing_allowed_roles = ['Admin', 'Frontdesk', 'Super Admin', 'Admin/Frontdesk'];
-if (!in_array($role, $billing_allowed_roles, true)) {
+if (!in_array($effective, $billing_allowed_roles, true)) {
     header("Location: login.html");
     exit;
 }

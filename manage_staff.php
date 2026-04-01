@@ -7,7 +7,10 @@ if (!isset($_SESSION['is_logged_in'])) {
     exit;
 }
 
-$active_role = $_SESSION['role'] ?? 'Admin';
+$active_role = rbac_session_effective_role();
+if ($active_role === '') {
+    $active_role = 'Admin';
+}
 
 // 2. DATABASE CONNECTION (Update these!)
 $servername = "localhost";

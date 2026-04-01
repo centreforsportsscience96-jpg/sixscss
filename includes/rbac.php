@@ -31,3 +31,58 @@ function rbac_require_centre_head_dashboard(): void
         exit;
     }
 }
+
+/** Director area: real Director or Super User emulating Director. */
+function rbac_require_director_dashboard(): void
+{
+    if (!isset($_SESSION['is_logged_in'])) {
+        header('Location: login.html');
+        exit;
+    }
+    if (rbac_session_effective_role() !== 'Director') {
+        $r = trim((string)($_SESSION['role'] ?? ''));
+        header('Location: ' . ($r === 'Super User' ? 'super_user_dashboard.php' : 'login.html'));
+        exit;
+    }
+}
+
+/**
+ * Emulated dashboard role when logged in as Super User (empty if not emulating).
+ */
+function rbac_super_user_emulated_role(): string
+{
+    if ((string)($_SESSION['role'] ?? '') !== 'Super User') {
+        return '';
+    }
+
+    return trim((string)($_SESSION['super_user_view_as'] ?? ''));
+}
+
+/**
+ * Super User viewing Admin/Frontdesk tools.
+ */
+function rbac_is_super_user_admin_view(): bool
+{
+    return rbac_super_user_emulated_role() === 'Admin';
+}
+
+/**
+ * Super User viewing Director tools.
+ */
+function rbac_is_super_user_director_view(): bool
+{
+    return rbac_super_user_emulated_role() === 'Director';
+}
+
+/**
+ * Role used for UI and access checks (Super User emulation overrides session role).
+ */
+function rbac_session_effective_role(): string
+{
+    $emu = rbac_super_user_emulated_role();
+    if ($emu !== '') {
+        return $emu;
+    }
+
+    return (string)($_SESSION['role'] ?? '');
+}

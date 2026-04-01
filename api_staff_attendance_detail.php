@@ -3,7 +3,7 @@ require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
 header('Content-Type: application/json; charset=utf-8');
 
-$role = (string)($_SESSION['role'] ?? '');
+$role = rbac_session_effective_role();
 $allowed = in_array($role, ['Super Admin', 'Director', 'Frontdesk', 'IT Support', 'Centre Head', 'Admin'], true)
     || (function_exists('rbac_has_centre_head_dashboard') && rbac_has_centre_head_dashboard());
 if (!isset($_SESSION['is_logged_in']) || !$allowed) {
