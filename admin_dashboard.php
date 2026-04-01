@@ -552,7 +552,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                         }
                                     }
                                     if ($has_initial_booking) {
-                                        echo "<button type='button' onclick='openBookAgainModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ", " . json_encode($default_book_again_dept) . ")' class='inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition shadow mr-2'>Book Again</button>";
+                                        $assigned_spec_name = trim((string)($row['specialist_name'] ?? ''));
+                                        echo "<button type='button' onclick='openBookAgainModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ", " . json_encode($default_book_again_dept) . ", " . (int)$allotted_staff . ", " . json_encode($assigned_spec_name) . ")' class='inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition shadow mr-2'>Book Again</button>";
                                         echo "<button type='button' onclick='openExpressBypassModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-white hover:bg-slate-50 text-[#0a192f] border border-slate-200 shadow-sm px-3 py-2 rounded text-xs transition shadow' title='Same-day direct assignment'>Express Booking</button>";
                                     } elseif (!empty($row['counselling_completed'])) {
                                         $has_payment = registration_payment_completed_for_billing($row['amount_paid'] ?? null);
@@ -1056,7 +1057,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                     <div class="p-6 space-y-4">
                         <div>
                             <label class="block text-sm font-medium text-slate-500 mb-2">Department</label>
-                            <select id="bookAgainDepartment" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" onchange="loadBookAgainSpecialists()">
+                            <select id="bookAgainDepartment" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" onchange="loadBookAgainSlots()">
                                 <option value="">— Choose department —</option>
                                 <?php foreach ($dept_options as $d): ?>
                                 <option value="<?php echo htmlspecialchars($d['name'], ENT_QUOTES); ?>"><?php echo htmlspecialchars($d['name']); ?></option>
@@ -1064,17 +1065,18 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             </select>
                         </div>
                         <div>
+                            <label class="block text-sm font-medium text-slate-500 mb-2">Assigned specialist</label>
+                            <input type="text" id="bookAgainAssignedSpecialist" class="w-full bg-slate-100 border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm outline-none" readonly>
+                            <p id="bookAgainAssignedHint" class="text-slate-500 text-xs mt-2">HOD-assigned specialist is required before booking.</p>
+                        </div>
+                        <div>
                             <label class="block text-sm font-medium text-slate-500 mb-2">Date</label>
-                            <input type="date" id="bookAgainDate" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" onchange="loadBookAgainSpecialists()">
+                            <input type="date" id="bookAgainDate" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" onchange="loadBookAgainSlots()">
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-slate-500 mb-2">Time slot</label>
-                            <input type="time" id="bookAgainTime" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" step="300" onchange="loadBookAgainSpecialists()">
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-slate-500 mb-2">Specialist</label>
-                            <div id="bookAgainSpecialists" class="space-y-2 max-h-48 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner"></div>
-                            <p id="bookAgainSpecialistsNone" class="text-slate-500 text-sm mt-2 hidden">No specialists available for selected date and time.</p>
+                            <label class="block text-sm font-medium text-slate-500 mb-2">Time slots</label>
+                            <div id="bookAgainSlots" class="flex flex-wrap gap-2 max-h-48 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner"></div>
+                            <p id="bookAgainSlotsNone" class="text-slate-500 text-sm mt-2 hidden">No available slots for selected date.</p>
                         </div>
                     </div>
                     <div class="p-6 border-t border-white/50 flex justify-end gap-2">
@@ -1585,15 +1587,18 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
     var bookAgainRegId = 0;
     var bookAgainStaffId = 0;
-    function openBookAgainModal(regId, regName, defaultDepartment) {
+    var bookAgainSelectedTime = '';
+    function openBookAgainModal(regId, regName, defaultDepartment, assignedStaffId, assignedStaffName) {
         bookAgainRegId = parseInt(regId, 10) || 0;
-        bookAgainStaffId = 0;
+        bookAgainStaffId = parseInt(assignedStaffId, 10) || 0;
+        bookAgainSelectedTime = '';
         document.getElementById('bookAgainRegName').textContent = regName || ('Registration #' + regId);
         var deptEl = document.getElementById('bookAgainDepartment');
         var dateEl = document.getElementById('bookAgainDate');
-        var timeEl = document.getElementById('bookAgainTime');
-        var list = document.getElementById('bookAgainSpecialists');
-        var noneEl = document.getElementById('bookAgainSpecialistsNone');
+        var specialistEl = document.getElementById('bookAgainAssignedSpecialist');
+        var slotsEl = document.getElementById('bookAgainSlots');
+        var noneEl = document.getElementById('bookAgainSlotsNone');
+        var hintEl = document.getElementById('bookAgainAssignedHint');
         var btn = document.getElementById('bookAgainBtn');
         var today = new Date().toISOString().slice(0, 10);
         if (deptEl) deptEl.value = defaultDepartment || '';
@@ -1601,37 +1606,71 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             dateEl.min = today;
             dateEl.value = today;
         }
-        if (timeEl) timeEl.value = '';
-        if (list) list.innerHTML = '';
+        if (specialistEl) specialistEl.value = assignedStaffName || '';
+        if (hintEl) {
+            if (bookAgainStaffId > 0) {
+                hintEl.classList.add('hidden');
+            } else {
+                hintEl.classList.remove('hidden');
+            }
+        }
+        if (slotsEl) slotsEl.innerHTML = '';
         if (noneEl) noneEl.classList.add('hidden');
         if (btn) btn.disabled = true;
+        if (bookAgainRegId > 0) {
+            fetch('get_athlete_info.php?registration_id=' + encodeURIComponent(String(bookAgainRegId)), { credentials: 'same-origin', cache: 'no-store' })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (!data || !data.ok || !data.athlete) {
+                        loadBookAgainSlots();
+                        return;
+                    }
+                    var ath = data.athlete || {};
+                    var sid = parseInt(ath.allotted_staff_id || '0', 10) || 0;
+                    var sname = String(ath.specialist_name || '').trim();
+                    if (sid > 0) {
+                        bookAgainStaffId = sid;
+                    }
+                    if (specialistEl) {
+                        specialistEl.value = sname || specialistEl.value || '';
+                    }
+                    if (hintEl) {
+                        hintEl.classList.toggle('hidden', bookAgainStaffId > 0);
+                    }
+                    loadBookAgainSlots();
+                })
+                .catch(function() {
+                    loadBookAgainSlots();
+                });
+        } else {
+            loadBookAgainSlots();
+        }
         document.getElementById('bookAgainModal').classList.remove('hidden');
     }
     function closeBookAgainModal() {
         document.getElementById('bookAgainModal').classList.add('hidden');
     }
-    function loadBookAgainSpecialists() {
+    function loadBookAgainSlots() {
         var dept = document.getElementById('bookAgainDepartment').value;
         var date = document.getElementById('bookAgainDate').value;
-        var time = document.getElementById('bookAgainTime').value;
-        var list = document.getElementById('bookAgainSpecialists');
-        var noneEl = document.getElementById('bookAgainSpecialistsNone');
+        var list = document.getElementById('bookAgainSlots');
+        var noneEl = document.getElementById('bookAgainSlotsNone');
         list.innerHTML = '';
         noneEl.classList.add('hidden');
-        bookAgainStaffId = 0;
+        bookAgainSelectedTime = '';
         document.getElementById('bookAgainBtn').disabled = true;
-        if (!dept || !date || !time) return;
-        var url = 'get_in_office_specialists.php?department=' + encodeURIComponent(dept) + '&date=' + encodeURIComponent(date) + '&time=' + encodeURIComponent(time);
+        if (!dept || !date || bookAgainStaffId <= 0) return;
+        var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(bookAgainStaffId)) + '&date=' + encodeURIComponent(date);
         fetch(url, { credentials: 'same-origin', cache: 'no-store' })
             .then(function(r) { return r.json(); })
             .then(function(data) {
-                if (data && data.ok && Array.isArray(data.specialists) && data.specialists.length > 0) {
-                    data.specialists.forEach(function(s) {
+                if (data && data.ok && Array.isArray(data.slots) && data.slots.length > 0) {
+                    data.slots.forEach(function(s) {
                         var btn = document.createElement('button');
                         btn.type = 'button';
-                        btn.className = 'block w-full text-left px-3 py-2 rounded-lg border border-slate-300 hover:border-green-500 hover:bg-green-100 text-slate-600 transition';
-                        btn.textContent = s.full_name;
-                        btn.dataset.staffId = String(s.staff_id || '');
+                        btn.className = 'px-3 py-2 rounded-lg border border-slate-300 hover:border-green-500 hover:bg-green-100 text-slate-600 transition';
+                        btn.textContent = s.label || s.time;
+                        btn.dataset.time = String(s.time || '');
                         btn.onclick = function() {
                             list.querySelectorAll('button').forEach(function(b) {
                                 b.classList.remove('border-green-500', 'bg-green-100', 'text-green-800');
@@ -1639,8 +1678,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             });
                             btn.classList.remove('border-slate-300', 'text-slate-600');
                             btn.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
-                            bookAgainStaffId = parseInt(btn.dataset.staffId, 10) || 0;
-                            document.getElementById('bookAgainBtn').disabled = !(bookAgainStaffId > 0);
+                            bookAgainSelectedTime = String(btn.dataset.time || '');
+                            document.getElementById('bookAgainBtn').disabled = !(bookAgainStaffId > 0 && bookAgainSelectedTime !== '');
                         };
                         list.appendChild(btn);
                     });
@@ -1655,9 +1694,9 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
     function submitBookAgain() {
         var dept = document.getElementById('bookAgainDepartment').value;
         var date = document.getElementById('bookAgainDate').value;
-        var time = document.getElementById('bookAgainTime').value;
+        var time = bookAgainSelectedTime;
         if (!dept || !date || !time || bookAgainRegId <= 0 || bookAgainStaffId <= 0) {
-            alert('Please select department, date, time slot, and specialist.');
+            alert('Please select department, date, and a time slot. HOD-assigned specialist is required.');
             return;
         }
         var fd = new FormData();
