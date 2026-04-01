@@ -27,8 +27,22 @@ $col_disp = $conn->query("SHOW COLUMNS FROM users LIKE 'password_display'");
 if (!$col_disp || $col_disp->num_rows === 0) {
     $conn->query("ALTER TABLE users ADD COLUMN password_display VARCHAR(255) NULL DEFAULT NULL");
 }
+$col_active = $conn->query("SHOW COLUMNS FROM users LIKE 'active'");
+if (!$col_active || $col_active->num_rows === 0) {
+    $conn->query("ALTER TABLE users ADD COLUMN active TINYINT(1) NOT NULL DEFAULT 1");
+}
+$col_coach_access = $conn->query("SHOW COLUMNS FROM registrations LIKE 'coach_access_active'");
+if (!$col_coach_access || $col_coach_access->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN coach_access_active TINYINT(1) NOT NULL DEFAULT 1");
+}
+$col_coach_onboarded = $conn->query("SHOW COLUMNS FROM registrations LIKE 'coach_onboarded'");
+if (!$col_coach_onboarded || $col_coach_onboarded->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN coach_onboarded TINYINT(1) NOT NULL DEFAULT 0");
+}
 $has_password_display = $col_disp && $col_disp->num_rows > 0;
+$has_users_active = $col_active && $col_active->num_rows > 0;
 $sel_password = $has_password_display ? ', COALESCE(u_reg.password_display, u_em.password_display) AS password_display' : '';
+$sel_user_active = $has_users_active ? ', COALESCE(u_reg.active, u_em.active, 1) AS user_active' : ', 1 AS user_active';
 $sel_user_id = ', COALESCE(u_reg.id, u_em.id) AS user_id';
 $join_users_athlete_visitor = "
     LEFT JOIN users u_reg ON u_reg.registration_id = r.id AND u_reg.role IN ('Athlete', 'Visitor')
@@ -39,6 +53,45 @@ $join_users_athlete_visitor = "
 
 $onboard_msg = '';
 $resend_msg = '';
+$deactivate_msg = '';
+
+// Handle deactivate access action
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['deactivate']) && isset($_POST['registration_id'])) {
+    $rid = (int)$_POST['registration_id'];
+    $onboard_type = trim((string)($_POST['onboard_type'] ?? 'identity'));
+    if ($rid > 0) {
+        if ($onboard_type === 'coach') {
+            $coach_email = strtolower(trim((string)($_POST['coach_email'] ?? '')));
+            if ($coach_email !== '') {
+                $upd = $conn->prepare("UPDATE registrations SET coach_access_active = 0 WHERE LOWER(TRIM(COALESCE(coach_email,''))) = ?");
+                if ($upd) {
+                    $upd->bind_param("s", $coach_email);
+                    $upd->execute();
+                    $deactivate_msg = ($upd->affected_rows >= 0) ? 'success' : 'error';
+                    $upd->close();
+                } else {
+                    $deactivate_msg = 'error';
+                }
+            } else {
+                $deactivate_msg = 'error';
+            }
+        } else {
+            $upd = $conn->prepare("UPDATE users SET active = 0 WHERE registration_id = ? AND role IN ('Athlete', 'Visitor')");
+            if ($upd) {
+                $upd->bind_param("i", $rid);
+                $upd->execute();
+                $deactivate_msg = ($upd->affected_rows > 0) ? 'success' : 'error';
+                $upd->close();
+            } else {
+                $deactivate_msg = 'error';
+            }
+        }
+    }
+    if ($deactivate_msg === '') $deactivate_msg = 'error';
+    ob_end_clean();
+    header('Location: it_athlete_visitors.php?deactivate=' . $deactivate_msg);
+    exit;
+}
 
 // Handle Resend welcome email (for already onboarded users)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['resend']) && isset($_POST['registration_id'])) {
@@ -114,7 +167,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['onboard']) && isset($
                         $body = build_portal_credentials_body($display_name, $role_label, 'https://ilitmysport.com/login.html', 'Your coach/college dashboard gives you access to athlete onboarding and communications.');
                         if (function_exists('send_portal_credentials_mail')) {
                             $ok = send_portal_credentials_mail($coach_email, $subject, $body, $coach_email);
-                            $onboard_msg = $ok ? 'coach_success' : 'coach_error';
+                            if ($ok) {
+                                $upd = $conn->prepare("UPDATE registrations SET coach_access_active = 1, coach_onboarded = 1 WHERE LOWER(TRIM(COALESCE(coach_email,''))) = ?");
+                                if ($upd) {
+                                    $email_norm = strtolower($coach_email);
+                                    $upd->bind_param("s", $email_norm);
+                                    $upd->execute();
+                                    $upd->close();
+                                }
+                                $onboard_msg = 'coach_success';
+                            } else {
+                                $onboard_msg = 'coach_error';
+                            }
                         } else {
                             $onboard_msg = 'coach_error';
                         }
@@ -217,12 +281,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['onboard']) && isset($
 
 $get_onboard = $_GET['onboard'] ?? '';
 $get_resend = $_GET['resend'] ?? '';
+$get_deactivate = $_GET['deactivate'] ?? '';
 
 // Prepare 3 lists for tabs.
 // 1) Athletes (athlete + special_athlete)
 $query_athlete = "
     SELECT r.id, r.full_name, r.email, r.category, r.reg_date, r.photo_path
-           $sel_user_id $sel_password
+           $sel_user_id $sel_password $sel_user_active
     FROM registrations r
     $join_users_athlete_visitor
     WHERE LOWER(TRIM(COALESCE(r.category,''))) IN ('athlete', 'special_athlete')
@@ -233,7 +298,7 @@ $list_athlete = $conn->query($query_athlete);
 // 2) Visitors
 $query_visitor = "
     SELECT r.id, r.full_name, r.email, r.category, r.reg_date, r.photo_path
-           $sel_user_id $sel_password
+           $sel_user_id $sel_password $sel_user_active
     FROM registrations r
     $join_users_athlete_visitor
     WHERE LOWER(TRIM(COALESCE(r.category,''))) IN ('visitor')
@@ -247,6 +312,8 @@ $query_college_company = "
            MAX(COALESCE(r.coach_name,'')) AS coach_name,
            MAX(COALESCE(r.coach_email,'')) AS coach_email,
            MAX(COALESCE(r.college,'')) AS college,
+           MIN(COALESCE(r.coach_access_active, 1)) AS coach_access_active,
+           MAX(COALESCE(r.coach_onboarded, 0)) AS coach_onboarded,
            MAX(r.reg_date) AS reg_date,
            NULL AS photo_path
     FROM registrations r
@@ -264,6 +331,8 @@ $query_coach = "
            MAX(COALESCE(r.coach_name,'')) AS coach_name,
            MAX(COALESCE(r.coach_email,'')) AS coach_email,
            '' AS college,
+           MIN(COALESCE(r.coach_access_active, 1)) AS coach_access_active,
+           MAX(COALESCE(r.coach_onboarded, 0)) AS coach_onboarded,
            MAX(r.reg_date) AS reg_date,
            NULL AS photo_path
     FROM registrations r
@@ -325,6 +394,11 @@ $list_coach = $conn->query($query_coach);
             <?php elseif ($get_resend === 'error'): ?>
                 <div class="mb-6 p-4 bg-red-500/10 border border-red-500/20 text-red-600 rounded-2xl text-sm font-bold animate-in">Failed to dispatch credentials.</div>
             <?php endif; ?>
+            <?php if ($get_deactivate === 'success'): ?>
+                <div class="mb-6 p-4 bg-amber-500/10 border border-amber-500/20 text-amber-700 rounded-2xl text-sm font-bold animate-in">User access has been deactivated successfully.</div>
+            <?php elseif ($get_deactivate === 'error'): ?>
+                <div class="mb-6 p-4 bg-red-500/10 border border-red-500/20 text-red-600 rounded-2xl text-sm font-bold animate-in">Failed to deactivate user access.</div>
+            <?php endif; ?>
 
             <div class="mb-6 flex gap-2 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in p-2">
                 <button type="button" class="onboard-tab-btn px-4 py-2 rounded-2xl text-xs font-black tracking-widest transition-all bg-blue-600 text-white onboard-tab-active" data-tab="athlete">Athlete</button>
@@ -357,6 +431,7 @@ $list_coach = $conn->query($query_coach);
                                         <?php
                                             $cat = strtolower(trim($row['category'] ?? ''));
                                             $onflow = (int)($row['user_id'] ?? 0) > 0;
+                                            $is_access_active = (int)($row['user_active'] ?? 1) === 1;
                                             $searchText = strtolower(($row['full_name'] ?? '') . ' ' . ($row['email'] ?? ''));
                                         ?>
                                         <tr class="hover:bg-slate-50/50 transition-colors list-row" data-tab="athlete" data-search="<?php echo htmlspecialchars($searchText); ?>">
@@ -381,11 +456,13 @@ $list_coach = $conn->query($query_coach);
                                                 </span>
                                             </td>
                                             <td class="p-5 text-center">
-                                                <?php if ($onflow): ?>
+                                                <?php if ($onflow && $is_access_active): ?>
                                                     <div class="flex flex-col items-center">
                                                         <span class="px-3 py-1 bg-emerald-50 text-emerald-600 border border-emerald-100 rounded-lg text-[9px] font-black uppercase tracking-widest">Access Active</span>
                                                         <span class="text-[9px] text-slate-400 font-bold mt-1">Logged: <?php echo date('M j', strtotime($row['reg_date'])); ?></span>
                                                     </div>
+                                                <?php elseif ($onflow && !$is_access_active): ?>
+                                                    <span class="px-3 py-1 bg-red-50 text-red-600 border border-red-100 rounded-lg text-[9px] font-black uppercase tracking-widest">Deactivated</span>
                                                 <?php else: ?>
                                                     <span class="px-3 py-1 bg-slate-100 text-slate-400 border border-slate-200 rounded-lg text-[9px] font-black uppercase tracking-widest">Pending Onboard</span>
                                                 <?php endif; ?>
@@ -404,6 +481,13 @@ $list_coach = $conn->query($query_coach);
                                                             <input type="hidden" name="registration_id" value="<?php echo $row['id']; ?>">
                                                             <button type="submit" class="px-4 py-2 bg-white hover:bg-blue-50 text-blue-600 border border-slate-200 hover:border-blue-100 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Onboard Access</button>
                                                         </form>
+                                                        <?php if ($is_access_active): ?>
+                                                            <form method="POST" class="inline" onsubmit="return confirm('Deactivate this user? They will not be able to login.');">
+                                                                <input type="hidden" name="deactivate" value="1">
+                                                                <input type="hidden" name="registration_id" value="<?php echo $row['id']; ?>">
+                                                                <button type="submit" class="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Deactivate</button>
+                                                            </form>
+                                                        <?php endif; ?>
                                                     </div>
                                                 <?php endif; ?>
                                             </td>
@@ -438,6 +522,7 @@ $list_coach = $conn->query($query_coach);
                                         <?php
                                             $cat = strtolower(trim($row['category'] ?? ''));
                                             $onflow = (int)($row['user_id'] ?? 0) > 0;
+                                            $is_access_active = (int)($row['user_active'] ?? 1) === 1;
                                             $searchText = strtolower(($row['full_name'] ?? '') . ' ' . ($row['email'] ?? ''));
                                         ?>
                                         <tr class="hover:bg-slate-50/50 transition-colors list-row" data-tab="visitor" data-search="<?php echo htmlspecialchars($searchText); ?>">
@@ -462,8 +547,10 @@ $list_coach = $conn->query($query_coach);
                                                 </span>
                                             </td>
                                             <td class="p-5 text-center">
-                                                <?php if ($onflow): ?>
+                                                <?php if ($onflow && $is_access_active): ?>
                                                     <span class="px-3 py-1 bg-emerald-50 text-emerald-600 border border-emerald-100 rounded-lg text-[9px] font-black uppercase tracking-widest">Access Active</span>
+                                                <?php elseif ($onflow && !$is_access_active): ?>
+                                                    <span class="px-3 py-1 bg-red-50 text-red-600 border border-red-100 rounded-lg text-[9px] font-black uppercase tracking-widest">Deactivated</span>
                                                 <?php else: ?>
                                                     <span class="px-3 py-1 bg-slate-100 text-slate-400 border border-slate-200 rounded-lg text-[9px] font-black uppercase tracking-widest">Pending Onboard</span>
                                                 <?php endif; ?>
@@ -482,6 +569,13 @@ $list_coach = $conn->query($query_coach);
                                                             <input type="hidden" name="registration_id" value="<?php echo $row['id']; ?>">
                                                             <button type="submit" class="px-4 py-2 bg-white hover:bg-blue-50 text-blue-600 border border-slate-200 hover:border-blue-100 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Onboard Access</button>
                                                         </form>
+                                                        <?php if ($is_access_active): ?>
+                                                            <form method="POST" class="inline" onsubmit="return confirm('Deactivate this user? They will not be able to login.');">
+                                                                <input type="hidden" name="deactivate" value="1">
+                                                                <input type="hidden" name="registration_id" value="<?php echo $row['id']; ?>">
+                                                                <button type="submit" class="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Deactivate</button>
+                                                            </form>
+                                                        <?php endif; ?>
                                                     </div>
                                                 <?php endif; ?>
                                             </td>
@@ -516,6 +610,8 @@ $list_coach = $conn->query($query_coach);
                                         <?php
                                             $coach_email = trim((string)($row['coach_email'] ?? ''));
                                             $coach_name = (string)($row['coach_name'] ?? '');
+                                            $is_access_active = (int)($row['coach_access_active'] ?? 1) === 1;
+                                            $is_onboarded = (int)($row['coach_onboarded'] ?? 0) === 1;
                                             $college = (string)($row['college'] ?? '');
                                             $searchText = strtolower(($coach_name ?: $college) . ' ' . $coach_email);
                                         ?>
@@ -540,15 +636,26 @@ $list_coach = $conn->query($query_coach);
                                                 </span>
                                             </td>
                                             <td class="p-5 text-center">
-                                                <span class="px-3 py-1 bg-slate-100 text-slate-400 border border-slate-200 rounded-lg text-[9px] font-black uppercase tracking-widest">Pending Onboard</span>
+                                                <span class="px-3 py-1 <?php echo !$is_onboarded ? 'bg-slate-100 text-slate-400 border-slate-200' : ($is_access_active ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : 'bg-red-50 text-red-600 border-red-100'); ?> border rounded-lg text-[9px] font-black uppercase tracking-widest"><?php echo !$is_onboarded ? 'Pending Onboard' : ($is_access_active ? 'Access Active' : 'Deactivated'); ?></span>
                                             </td>
                                             <td class="p-5 text-right">
-                                                <form method="POST" class="inline">
-                                                    <input type="hidden" name="onboard" value="1">
-                                                    <input type="hidden" name="onboard_type" value="coach">
-                                                    <input type="hidden" name="registration_id" value="<?php echo (int)($row['id'] ?? 0); ?>">
-                                                    <button type="submit" class="px-6 py-2.5 bg-[#0a192f] hover:bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-slate-200 active:scale-95">Onboard Access</button>
-                                                </form>
+                                                <div class="flex items-center justify-end gap-2">
+                                                    <form method="POST" class="inline">
+                                                        <input type="hidden" name="onboard" value="1">
+                                                        <input type="hidden" name="onboard_type" value="coach">
+                                                        <input type="hidden" name="registration_id" value="<?php echo (int)($row['id'] ?? 0); ?>">
+                                                        <button type="submit" class="px-4 py-2 bg-white hover:bg-blue-50 text-blue-600 border border-slate-200 hover:border-blue-100 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Onboard Access</button>
+                                                    </form>
+                                                    <?php if ($is_onboarded && $is_access_active): ?>
+                                                        <form method="POST" class="inline" onsubmit="return confirm('Deactivate this user? They will not be able to login.');">
+                                                            <input type="hidden" name="deactivate" value="1">
+                                                            <input type="hidden" name="onboard_type" value="coach">
+                                                            <input type="hidden" name="registration_id" value="<?php echo (int)($row['id'] ?? 0); ?>">
+                                                            <input type="hidden" name="coach_email" value="<?php echo htmlspecialchars($coach_email); ?>">
+                                                            <button type="submit" class="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Deactivate</button>
+                                                        </form>
+                                                    <?php endif; ?>
+                                                </div>
                                             </td>
                                         </tr>
                                     <?php endwhile; ?>
@@ -581,6 +688,8 @@ $list_coach = $conn->query($query_coach);
                                         <?php
                                             $coach_email = trim((string)($row['coach_email'] ?? ''));
                                             $coach_name = (string)($row['coach_name'] ?? '');
+                                            $is_access_active = (int)($row['coach_access_active'] ?? 1) === 1;
+                                            $is_onboarded = (int)($row['coach_onboarded'] ?? 0) === 1;
                                             $searchText = strtolower(($coach_name !== '' ? $coach_name : 'Coach') . ' ' . $coach_email);
                                         ?>
                                         <tr class="hover:bg-slate-50/50 transition-colors list-row" data-tab="coach" data-search="<?php echo htmlspecialchars($searchText); ?>">
@@ -602,15 +711,26 @@ $list_coach = $conn->query($query_coach);
                                                 <span class="px-3 py-1 bg-white border border-slate-100 rounded-lg text-[9px] font-black uppercase tracking-widest text-slate-500">COACH</span>
                                             </td>
                                             <td class="p-5 text-center">
-                                                <span class="px-3 py-1 bg-slate-100 text-slate-400 border border-slate-200 rounded-lg text-[9px] font-black uppercase tracking-widest">Pending Onboard</span>
+                                                <span class="px-3 py-1 <?php echo !$is_onboarded ? 'bg-slate-100 text-slate-400 border-slate-200' : ($is_access_active ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : 'bg-red-50 text-red-600 border-red-100'); ?> border rounded-lg text-[9px] font-black uppercase tracking-widest"><?php echo !$is_onboarded ? 'Pending Onboard' : ($is_access_active ? 'Access Active' : 'Deactivated'); ?></span>
                                             </td>
                                             <td class="p-5 text-right">
-                                                <form method="POST" class="inline">
-                                                    <input type="hidden" name="onboard" value="1">
-                                                    <input type="hidden" name="onboard_type" value="coach">
-                                                    <input type="hidden" name="registration_id" value="<?php echo (int)($row['id'] ?? 0); ?>">
-                                                    <button type="submit" class="px-6 py-2.5 bg-[#0a192f] hover:bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-slate-200 active:scale-95">Onboard Access</button>
-                                                </form>
+                                                <div class="flex items-center justify-end gap-2">
+                                                    <form method="POST" class="inline">
+                                                        <input type="hidden" name="onboard" value="1">
+                                                        <input type="hidden" name="onboard_type" value="coach">
+                                                        <input type="hidden" name="registration_id" value="<?php echo (int)($row['id'] ?? 0); ?>">
+                                                        <button type="submit" class="px-4 py-2 bg-white hover:bg-blue-50 text-blue-600 border border-slate-200 hover:border-blue-100 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Onboard Access</button>
+                                                    </form>
+                                                    <?php if ($is_onboarded && $is_access_active): ?>
+                                                        <form method="POST" class="inline" onsubmit="return confirm('Deactivate this user? They will not be able to login.');">
+                                                            <input type="hidden" name="deactivate" value="1">
+                                                            <input type="hidden" name="onboard_type" value="coach">
+                                                            <input type="hidden" name="registration_id" value="<?php echo (int)($row['id'] ?? 0); ?>">
+                                                            <input type="hidden" name="coach_email" value="<?php echo htmlspecialchars($coach_email); ?>">
+                                                            <button type="submit" class="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Deactivate</button>
+                                                        </form>
+                                                    <?php endif; ?>
+                                                </div>
                                             </td>
                                         </tr>
                                     <?php endwhile; ?>

@@ -62,6 +62,9 @@ if ($role === 'Super Admin' || $role === 'Director') {
 if (($role === 'Coach' || $role === 'College/Company') && $login_username !== '') {
     $conn_cc = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
     if (!$conn_cc->connect_error) {
+        $has_coach_access_active = false;
+        $cac = $conn_cc->query("SHOW COLUMNS FROM registrations LIKE 'coach_access_active'");
+        if ($cac && $cac->num_rows > 0) $has_coach_access_active = true;
         $conn_cc->query("CREATE TABLE IF NOT EXISTS app_settings (id INT AUTO_INCREMENT PRIMARY KEY, setting_key VARCHAR(100) NOT NULL, setting_value TEXT, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, UNIQUE KEY uk_setting_key (setting_key))");
         $hash_row = $conn_cc->query("SELECT setting_value FROM app_settings WHERE setting_key = 'coach_default_password_hash' LIMIT 1");
         $coach_password_hash = ($hash_row && $hash_row->num_rows > 0) ? $hash_row->fetch_assoc()['setting_value'] : null;
@@ -74,7 +77,10 @@ if (($role === 'Coach' || $role === 'College/Company') && $login_username !== ''
         if ($password_ok) {
             $email_norm = strtolower(trim($login_username));
             if ($role === 'College/Company') {
-                $stmt_coord = $conn_cc->prepare("SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(coord_email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern' LIMIT 1");
+                $coord_sql = "SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(coord_email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'";
+                if ($has_coach_access_active) $coord_sql .= " AND COALESCE(coach_access_active, 1) = 1";
+                $coord_sql .= " LIMIT 1";
+                $stmt_coord = $conn_cc->prepare($coord_sql);
                 $stmt_coord->bind_param("s", $email_norm);
                 $stmt_coord->execute();
                 $r_coord = $stmt_coord->get_result();
@@ -90,7 +96,10 @@ if (($role === 'Coach' || $role === 'College/Company') && $login_username !== ''
                     exit;
                 }
             } else {
-                $stmt_coach = $conn_cc->prepare("SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(coach_email,''))) = ? LIMIT 1");
+                $coach_sql = "SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(coach_email,''))) = ?";
+                if ($has_coach_access_active) $coach_sql .= " AND COALESCE(coach_access_active, 1) = 1";
+                $coach_sql .= " LIMIT 1";
+                $stmt_coach = $conn_cc->prepare($coach_sql);
                 $stmt_coach->bind_param("s", $email_norm);
                 $stmt_coach->execute();
                 $r_coach = $stmt_coach->get_result();
@@ -158,7 +167,7 @@ $user = $res ? $res->fetch_assoc() : null;
 $stmt->close();
 
 if ($user && password_verify($password, $user['password_hash'])) {
-    if ($role === 'Interns' && $has_active && isset($user['active']) && (int)$user['active'] === 0) {
+    if (in_array($role, ['Interns', 'Athlete', 'Visitor'], true) && $has_active && isset($user['active']) && (int)$user['active'] === 0) {
         $conn->close();
         echo "<script>alert('Your account has been deactivated. Please contact the administrator.'); window.location.href='login.html';</script>";
         exit;

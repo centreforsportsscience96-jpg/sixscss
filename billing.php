@@ -568,56 +568,60 @@ function fmtMoney($n) {
                         </tbody>
                     </table>
                 </div>
-            </div>
-
-            <div class="order-3 mt-8 bg-white/90 backdrop-blur-2xl border border-white/50 p-6 rounded-2xl">
-                <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-                    <div>
-                        <h2 class="text-lg font-bold text-[#0a192f]">Pending Billing Queue (Per Session)</h2>
-                        <p class="text-slate-500 text-sm">Each completed unbilled session appears as a separate row when package credits are unavailable.</p>
-                    </div>
-                    <button type="button" id="paygGroupInvoiceBtn" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold disabled:opacity-50" disabled>Group into Single Invoice</button>
                 </div>
-                <div class="overflow-x-auto border border-slate-200 rounded-xl">
-                    <table class="w-full text-left text-sm">
-                        <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
-                            <tr>
-                                <th class="p-3"><input type="checkbox" id="paygSelectAll"></th>
-                                <th class="p-3">Date</th>
-                                <th class="p-3">Athlete Name</th>
-                                <th class="p-3">Department / Specialist</th>
-                                <th class="p-3">Session Type</th>
-                                <th class="p-3 text-right">Amount Due</th>
-                                <th class="p-3 text-right">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php if (empty($pending_unbilled_sessions)): ?>
-                                <tr><td colspan="7" class="p-6 text-center text-slate-500">No per-session unbilled records in queue.</td></tr>
-                            <?php else: ?>
-                                <?php foreach ($pending_unbilled_sessions as $row): ?>
-                                    <?php
-                                        $appt_id = (int)($row['appointment_id'] ?? 0);
-                                        $athlete_id = (int)($row['registration_id'] ?? 0);
-                                        $session_date = trim((string)($row['session_date'] ?? ''));
-                                        $session_time = trim((string)($row['session_time'] ?? ''));
-                                        $date_label = $session_date !== '' ? date('M j, Y', strtotime($session_date)) : '—';
-                                        $time_label = $session_time !== '' ? date('g:i A', strtotime('2000-01-01 ' . $session_time)) : '';
-                                        $amount = (float)($row['treatment_cost'] ?? 0);
-                                    ?>
-                                    <tr class="border-b border-slate-100 hover:bg-slate-50">
-                                        <td class="p-3"><input type="checkbox" class="payg-session-checkbox" value="<?php echo $appt_id; ?>" data-athlete-id="<?php echo $athlete_id; ?>"></td>
-                                        <td class="p-3 text-slate-600"><?php echo htmlspecialchars($date_label . ($time_label !== '' ? ' · ' . $time_label : '')); ?></td>
-                                        <td class="p-3 font-semibold text-[#0a192f]"><?php echo htmlspecialchars((string)($row['athlete_name'] ?? '')); ?></td>
-                                        <td class="p-3 text-slate-600"><?php echo htmlspecialchars((string)($row['department_name'] ?? '')); ?> / <?php echo htmlspecialchars((string)($row['specialist_name'] ?? 'Specialist')); ?></td>
-                                        <td class="p-3 text-slate-600"><?php echo htmlspecialchars((string)($row['session_type'] ?? 'Session')); ?></td>
-                                        <td class="p-3 text-right font-semibold text-[#0a192f]">Rs. <?php echo number_format($amount, 2); ?></td>
-                                        <td class="p-3 text-right"><button type="button" class="payg-single-invoice-btn px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded text-xs font-semibold" data-appointment-id="<?php echo $appt_id; ?>">Generate Invoice</button></td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            <?php endif; ?>
-                        </tbody>
-                    </table>
+                
+                <!-- Integrated Pending Billing Queue (Per Session) -->
+                <div id="perSessionQueueWrap" class="mt-10 pt-8 border-t border-slate-100">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                        <div>
+                            <h3 class="text-md font-bold text-[#0a192f]">Per-Session Pending Queue (Athletes Only)</h3>
+                            <p class="text-slate-500 text-xs mt-1">Unbilled sessions where package credits are unavailable.</p>
+                        </div>
+                        <button type="button" id="paygGroupInvoiceBtn" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold disabled:opacity-50" disabled>Group into Single Invoice</button>
+                    </div>
+                    <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-slate-50 border-b border-slate-200 text-slate-500">
+                                <tr>
+                                    <th class="p-3"><input type="checkbox" id="paygSelectAll"></th>
+                                    <th class="p-3">Date</th>
+                                    <th class="p-3">Athlete Name</th>
+                                    <th class="p-3">Dept / Specialist</th>
+                                    <th class="p-3">Type</th>
+                                    <th class="p-3 text-right">Amount</th>
+                                    <th class="p-3 text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php if (empty($pending_unbilled_sessions)): ?>
+                                    <tr id="paygEmpty"><td colspan="7" class="p-6 text-center text-slate-500">No per-session records in queue.</td></tr>
+                                <?php else: ?>
+                                    <tr id="paygNoMatch" class="hidden"><td colspan="7" class="p-6 text-center text-slate-500">No matching records.</td></tr>
+                                    <?php foreach ($pending_unbilled_sessions as $row): ?>
+                                        <?php
+                                            $appt_id = (int)($row['appointment_id'] ?? 0);
+                                            $athlete_id = (int)($row['registration_id'] ?? 0);
+                                            $session_date = trim((string)($row['session_date'] ?? ''));
+                                            $session_time = trim((string)($row['session_time'] ?? ''));
+                                            $date_label = $session_date !== '' ? date('M j, Y', strtotime($session_date)) : '—';
+                                            $time_label = $session_time !== '' ? date('g:i A', strtotime('2000-01-01 ' . $session_time)) : '';
+                                            $amount = (float)($row['treatment_cost'] ?? 0);
+                                            $ath_name = (string)($row['athlete_name'] ?? '');
+                                        ?>
+                                        <tr class="payg-row border-b border-slate-100 hover:bg-slate-50 transition-colors" data-bill-category="athlete" data-athlete-id="<?php echo $athlete_id; ?>" data-name="<?php echo htmlspecialchars($ath_name, ENT_QUOTES); ?>">
+                                            <td class="p-3"><input type="checkbox" class="payg-session-checkbox" value="<?php echo $appt_id; ?>" data-athlete-id="<?php echo $athlete_id; ?>"></td>
+                                            <td class="p-3 text-slate-600"><?php echo htmlspecialchars($date_label . ($time_label !== '' ? ' · ' . $time_label : '')); ?></td>
+                                            <td class="p-3 font-semibold text-[#0a192f]"><?php echo htmlspecialchars($ath_name); ?></td>
+                                            <td class="p-3 text-slate-500"><?php echo htmlspecialchars((string)($row['department_name'] ?? '')); ?> / <?php echo htmlspecialchars((string)($row['specialist_name'] ?? 'Specialist')); ?></td>
+                                            <td class="p-3 text-slate-500"><?php echo htmlspecialchars((string)($row['session_type'] ?? 'Session')); ?></td>
+                                            <td class="p-3 text-right font-bold text-[#0a192f]">Rs. <?php echo number_format($amount, 2); ?></td>
+                                            <td class="p-3 text-right"><button type="button" class="payg-single-invoice-btn px-3 py-1.5 bg-green-600 hover:bg-green-500 text-white rounded text-xs font-semibold transition" data-appointment-id="<?php echo $appt_id; ?>">Pay</button></td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>
@@ -838,7 +842,17 @@ function fmtMoney($n) {
         }
         function initFilters() {
             function runCompleted() { filterTable('filterCompleted', 'searchCompleted', 'completed-row', 'completedEmpty', 'completedNoMatch'); }
-            function runPending() { filterTable('filterPending', 'searchPending', 'pending-row', 'pendingEmpty', 'pendingNoMatch'); }
+            function runPending() { 
+                filterTable('filterPending', 'searchPending', 'pending-row', 'pendingEmpty', 'pendingNoMatch'); 
+                filterTable('filterPending', 'searchPending', 'payg-row', 'paygEmpty', 'paygNoMatch'); 
+                
+                // Show/hide the whole Per-Session section based on category filter
+                var filterValue = (document.getElementById('filterPending') || {}).value;
+                var paygWrap = document.getElementById('perSessionQueueWrap');
+                if (paygWrap) {
+                    paygWrap.style.display = (!filterValue || filterValue === 'athlete') ? '' : 'none';
+                }
+            }
             var completedSel = document.getElementById('filterCompleted');
             var pendingSel = document.getElementById('filterPending');
             var searchCompleted = document.getElementById('searchCompleted');
