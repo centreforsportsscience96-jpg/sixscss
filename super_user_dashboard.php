@@ -35,7 +35,7 @@ $display_name = trim((string) ($_SESSION['login_username'] ?? ''));
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased min-h-screen flex flex-col">
     <header class="border-b border-white/60 bg-white/70 backdrop-blur-xl">
-        <div class="max-w-5xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+        <div class="max-w-7xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
             <div>
                 <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest">Sports Science Engine</p>
                 <h1 class="text-xl md:text-2xl font-black text-[#0a192f] tracking-tight">Super User</h1>
@@ -49,14 +49,14 @@ $display_name = trim((string) ($_SESSION['login_username'] ?? ''));
         </div>
     </header>
 
-    <main class="flex-1 max-w-5xl w-full mx-auto px-6 py-10">
+    <main class="flex-1 max-w-7xl w-full mx-auto px-6 py-10">
         <div class="bg-white/90 backdrop-blur-xl border border-white/60 rounded-[2rem] shadow-sm p-8 md:p-12">
             <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-100/80 text-amber-900 text-xs font-bold uppercase tracking-wider mb-4">Workspace</div>
             <h2 class="text-2xl md:text-3xl font-black text-[#0a192f] mb-3">Welcome</h2>
             <p class="text-slate-600 text-base leading-relaxed max-w-2xl mb-8">
                 Open other role dashboards in a supervised session. Your account stays <strong>Super User</strong>; actions use your user id and normal permissions where the app requires them.
             </p>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-4 max-w-5xl">
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 max-w-none">
                 <a href="super_user_open_dashboard.php?target=admin"
                    class="group flex flex-col items-start gap-3 p-6 rounded-2xl border border-slate-200 bg-white shadow-sm hover:border-[#005af5]/40 hover:shadow-md transition text-left">
                     <span class="text-2xl">🛡️</span>
@@ -92,6 +92,33 @@ $display_name = trim((string) ($_SESSION['login_username'] ?? ''));
                         <div class="text-sm text-slate-500 mt-1">IT control panel, onboarding, attendance registry, billing tools, and system logs.</div>
                     </div>
                     <span class="text-xs font-bold uppercase tracking-widest text-cyan-700 mt-auto">Open →</span>
+                </a>
+                <a href="super_user_open_dashboard.php?target=specialist"
+                   class="group flex flex-col items-start gap-3 p-6 rounded-2xl border border-slate-200 bg-white shadow-sm hover:border-emerald-500/40 hover:shadow-md transition text-left">
+                    <span class="text-2xl">🩺</span>
+                    <div>
+                        <div class="font-bold text-[#0a192f] text-lg group-hover:text-emerald-700 transition-colors">Specialist</div>
+                        <div class="text-sm text-slate-500 mt-1">Specialist workspace with sessions, reports, schedule, and attendance.</div>
+                    </div>
+                    <span class="text-xs font-bold uppercase tracking-widest text-emerald-700 mt-auto">Open →</span>
+                </a>
+                <a href="super_user_open_dashboard.php?target=hod"
+                   class="group flex flex-col items-start gap-3 p-6 rounded-2xl border border-slate-200 bg-white shadow-sm hover:border-orange-500/40 hover:shadow-md transition text-left">
+                    <span class="text-2xl">🏷️</span>
+                    <div>
+                        <div class="font-bold text-[#0a192f] text-lg group-hover:text-orange-700 transition-colors">Department HOD</div>
+                        <div class="text-sm text-slate-500 mt-1">Open any department HOD dashboard view in Specialist context.</div>
+                    </div>
+                    <span class="text-xs font-bold uppercase tracking-widest text-orange-700 mt-auto">Open →</span>
+                </a>
+                <a href="super_user_open_dashboard.php?target=centre_head"
+                   class="group flex flex-col items-start gap-3 p-6 rounded-2xl border border-slate-200 bg-white shadow-sm hover:border-violet-500/40 hover:shadow-md transition text-left">
+                    <span class="text-2xl">🏢</span>
+                    <div>
+                        <div class="font-bold text-[#0a192f] text-lg group-hover:text-violet-700 transition-colors">Centre Head</div>
+                        <div class="text-sm text-slate-500 mt-1">Centre Head dashboard with scheduler, leave requests, promotions, and cross-department oversight.</div>
+                    </div>
+                    <span class="text-xs font-bold uppercase tracking-widest text-violet-700 mt-auto">Open →</span>
                 </a>
             </div>
         </div>
