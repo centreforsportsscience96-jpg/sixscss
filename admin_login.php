@@ -58,8 +58,8 @@ if ($role === 'Super Admin' || $role === 'Director') {
     exit;
 }
 
-// Coach/College/Company: login by email from Coach/Trainer or Internship Coordinator; password from app_settings in DB
-if ($role === 'Coach' && $login_username !== '') {
+// Coach: coach_email only | College/Company: internship coordinator (coord_email) only. Shared password in app_settings.
+if (($role === 'Coach' || $role === 'College/Company') && $login_username !== '') {
     $conn_cc = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
     if (!$conn_cc->connect_error) {
         $conn_cc->query("CREATE TABLE IF NOT EXISTS app_settings (id INT AUTO_INCREMENT PRIMARY KEY, setting_key VARCHAR(100) NOT NULL, setting_value TEXT, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, UNIQUE KEY uk_setting_key (setting_key))");
@@ -73,43 +73,51 @@ if ($role === 'Coach' && $login_username !== '') {
         $password_ok = $coach_password_hash && password_verify($password, $coach_password_hash);
         if ($password_ok) {
             $email_norm = strtolower(trim($login_username));
-            $stmt_coord = $conn_cc->prepare("SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(coord_email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern' LIMIT 1");
-            $stmt_coord->bind_param("s", $email_norm);
-            $stmt_coord->execute();
-            $r_coord = $stmt_coord->get_result();
-            $is_coordinator = $r_coord && $r_coord->num_rows > 0;
-            $stmt_coord->close();
-            if ($is_coordinator) {
-                $_SESSION['is_logged_in'] = true;
-                $_SESSION['role'] = 'Coach';
-                $_SESSION['coach_email'] = $email_norm;
-                $_SESSION['coach_login_type'] = 'coordinator';
+            if ($role === 'College/Company') {
+                $stmt_coord = $conn_cc->prepare("SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(coord_email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern' LIMIT 1");
+                $stmt_coord->bind_param("s", $email_norm);
+                $stmt_coord->execute();
+                $r_coord = $stmt_coord->get_result();
+                $is_coordinator = $r_coord && $r_coord->num_rows > 0;
+                $stmt_coord->close();
                 $conn_cc->close();
-                header("Location: coach_dashboard.php");
-                exit;
+                if ($is_coordinator) {
+                    $_SESSION['is_logged_in'] = true;
+                    $_SESSION['role'] = 'Coach';
+                    $_SESSION['coach_email'] = $email_norm;
+                    $_SESSION['coach_login_type'] = 'coordinator';
+                    header("Location: coach_dashboard.php");
+                    exit;
+                }
+            } else {
+                $stmt_coach = $conn_cc->prepare("SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(coach_email,''))) = ? LIMIT 1");
+                $stmt_coach->bind_param("s", $email_norm);
+                $stmt_coach->execute();
+                $r_coach = $stmt_coach->get_result();
+                $is_coach = $r_coach && $r_coach->num_rows > 0;
+                $stmt_coach->close();
+                $conn_cc->close();
+                if ($is_coach) {
+                    $_SESSION['is_logged_in'] = true;
+                    $_SESSION['role'] = 'Coach';
+                    $_SESSION['coach_email'] = $email_norm;
+                    $_SESSION['coach_login_type'] = 'coach';
+                    header("Location: coach_dashboard.php");
+                    exit;
+                }
             }
-            $stmt_coach = $conn_cc->prepare("SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(coach_email,''))) = ? LIMIT 1");
-            $stmt_coach->bind_param("s", $email_norm);
-            $stmt_coach->execute();
-            $r_coach = $stmt_coach->get_result();
-            $is_coach = $r_coach && $r_coach->num_rows > 0;
-            $stmt_coach->close();
+        } else {
             $conn_cc->close();
-            if ($is_coach) {
-                $_SESSION['is_logged_in'] = true;
-                $_SESSION['role'] = 'Coach';
-                $_SESSION['coach_email'] = $email_norm;
-                $_SESSION['coach_login_type'] = 'coach';
-                header("Location: coach_dashboard.php");
-                exit;
-            }
         }
     }
-    echo "<script>alert('Invalid email or password for Coach/College/Company. Use the email from Coach/Trainer or Internship Coordinator and the configured password.'); window.location.href='login.html';</script>";
+    $hint = $role === 'College/Company'
+        ? ' Use your Internship Coordinator email and the configured password.'
+        : ' Use the email registered as Coach/Trainer and the configured password.';
+    echo "<script>alert('Invalid email or password for " . addslashes($role) . "." . addslashes($hint) . "'); window.location.href='login.html';</script>";
     exit;
 }
-if ($role === 'Coach') {
-    echo "<script>alert('Invalid email or password for Coach/College/Company.'); window.location.href='login.html';</script>";
+if ($role === 'Coach' || $role === 'College/Company') {
+    echo "<script>alert('Invalid email or password for " . addslashes($role) . ".'); window.location.href='login.html';</script>";
     exit;
 }
 

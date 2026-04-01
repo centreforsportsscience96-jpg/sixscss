@@ -204,11 +204,22 @@
                 <div onclick="selectRole('Coach')" data-role="Coach"
                     class="role-card p-4 rounded-2xl border border-white/50 bg-white/40 backdrop-blur-sm shadow-[0_4px_12px_rgba(0,0,0,0.02)] flex items-center gap-4 group">
                     <div
+                        class="w-12 h-12 rounded-xl bg-sky-100/80 flex items-center justify-center text-sky-600 text-xl shadow-sm group-hover:scale-110 transition-transform">
+                        🎯</div>
+                    <div>
+                        <div class="font-bold text-[1.05rem] text-[#0a192f]">Coach</div>
+                        <div class="text-xs text-gray-500 font-medium">Coach / Trainer email &amp; dashboard</div>
+                    </div>
+                </div>
+
+                <div onclick="selectRole('College/Company')" data-role="College/Company"
+                    class="role-card p-4 rounded-2xl border border-white/50 bg-white/40 backdrop-blur-sm shadow-[0_4px_12px_rgba(0,0,0,0.02)] flex items-center gap-4 group">
+                    <div
                         class="w-12 h-12 rounded-xl bg-cyan-100/80 flex items-center justify-center text-cyan-600 text-xl shadow-sm group-hover:scale-110 transition-transform">
                         🏫</div>
                     <div>
-                        <div class="font-bold text-[1.05rem] text-[#0a192f]">Coach/College/Company</div>
-                        <div class="text-xs text-gray-500 font-medium">Coaches, College Coordinator</div>
+                        <div class="font-bold text-[1.05rem] text-[#0a192f]">College / Company</div>
+                        <div class="text-xs text-gray-500 font-medium">Internship coordinator &amp; organization</div>
                     </div>
                 </div>
 
@@ -344,8 +355,8 @@
                 loginPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
 
-            // 4. Update the text and hidden input value (display "Coach/College" for Coach; backend expects "Admin" for Admin/Frontdesk)
-            document.getElementById('role-display').innerText = role === 'Coach' ? 'Coach/College/Company' : role;
+            // 4. Display label; map Admin/Frontdesk → Admin for backend users table
+            document.getElementById('role-display').innerText = role;
             document.getElementById('role-input').value = (role === 'Admin/Frontdesk') ? 'Admin' : role;
         }
     </script>

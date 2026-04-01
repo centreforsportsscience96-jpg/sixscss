@@ -8,6 +8,7 @@ if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Coach') 
 
 $coach_email = $_SESSION['coach_email'] ?? '';
 $login_type = $_SESSION['coach_login_type'] ?? 'coach'; // 'coordinator' | 'coach'
+$role_display_label = ($login_type === 'coordinator') ? 'College / Company' : 'Coach';
 if ($coach_email === '') {
     session_destroy();
     header("Location: login.html");
@@ -48,7 +49,7 @@ $conn->close();
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="CSS Platform">
-    <title>Coach/College/Company Dashboard - I Lit My Sport</title>
+    <title><?php echo htmlspecialchars($role_display_label); ?> Dashboard - I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
@@ -81,7 +82,7 @@ $conn->close();
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-[#005af5] text-2xl">🏫</span> Sports Science Engine
             </div>
-            <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-[#005af5] font-bold">Coach/College/Company</span></p>
+            <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-[#005af5] font-bold"><?php echo htmlspecialchars($role_display_label); ?></span></p>
         </div>
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <a href="coach_dashboard.php" class="block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold rounded-lg font-medium transition">🏠 Dashboard</a>
