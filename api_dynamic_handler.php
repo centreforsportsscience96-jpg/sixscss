@@ -1228,6 +1228,41 @@ if ($action === 'get_project_testing_fields') {
     exit;
 }
 
+if ($action === 'update_project_testee_demographics') {
+    $projectId = (int)($_POST['projectId'] ?? 0);
+    $registrationId = (int)($_POST['registrationId'] ?? 0);
+    $fullName = trim((string)($_POST['full_name'] ?? ''));
+    $phone = trim((string)($_POST['phone'] ?? ''));
+    $email = trim((string)($_POST['email'] ?? ''));
+    $demographicsJson = (string)($_POST['demographics_json'] ?? '{}');
+    $demographics = json_decode($demographicsJson, true);
+    if ($projectId <= 0 || $registrationId <= 0 || !is_array($demographics)) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid demographics payload.']);
+        exit;
+    }
+
+    $chk = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND project_id = ? LIMIT 1");
+    $chk->bind_param("ii", $registrationId, $projectId);
+    $chk->execute();
+    $row = $chk->get_result()->fetch_assoc();
+    $chk->close();
+    if (!$row) {
+        echo json_encode(['ok' => false, 'message' => 'Testee not found for this project.']);
+        exit;
+    }
+
+    $normJson = json_encode($demographics, JSON_UNESCAPED_UNICODE);
+    $up = $conn->prepare("UPDATE registrations SET full_name = ?, phone = ?, email = ?, project_demographics_json = ? WHERE id = ? AND project_id = ?");
+    $up->bind_param("ssssii", $fullName, $phone, $email, $normJson, $registrationId, $projectId);
+    if ($up->execute()) {
+        echo json_encode(['ok' => true, 'message' => 'Demographics updated.']);
+    } else {
+        echo json_encode(['ok' => false, 'message' => 'Failed to update demographics.']);
+    }
+    $up->close();
+    exit;
+}
+
 if ($action === 'save_project_testee_result') {
     $projectId = (int)($_POST['projectId'] ?? 0);
     $registrationId = (int)($_POST['registrationId'] ?? 0);

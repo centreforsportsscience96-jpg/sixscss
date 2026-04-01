@@ -284,7 +284,7 @@ HTML;
                                 </div>
                             </div>
                             <div class="flex items-end gap-2">
-                                <button type="button" onclick="saveTesterDataEntry()" class="px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold">Save Tester Data</button>
+                                <button type="button" onclick="saveTesterDataEntry()" class="px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold">Save Complete Form</button>
                                 <button type="button" id="tester-export-btn" onclick="exportTesterDataEntry()" class="px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold disabled:opacity-50" disabled>Export</button>
                             </div>
                         </div>
@@ -843,6 +843,7 @@ HTML;
         let testerFields = [];
         let testerResultsCache = [];
         let testerTesteesCache = [];
+        let testerSelectedTestee = null;
 
         function resetSetupMode() {
             editModeProjectId = null;
@@ -1259,6 +1260,7 @@ HTML;
             testerFields = [];
             testerResultsCache = [];
             testerTesteesCache = [];
+            testerSelectedTestee = null;
             if (exportBtn) exportBtn.disabled = true;
             if (searchInput) searchInput.value = '';
             if (testeeSel) testeeSel.innerHTML = '<option value="">-- Choose Testee --</option>';
@@ -1302,10 +1304,12 @@ HTML;
             const sel = document.getElementById('tester-testee-select');
             const regId = Number((sel || {}).value || 0);
             if (!regId) {
+                testerSelectedTestee = null;
                 renderTesterDemographics(null);
                 return;
             }
             const row = testerTesteesCache.find(t => Number(t.id) === regId) || null;
+            testerSelectedTestee = row;
             renderTesterDemographics(row);
         }
 
@@ -1323,6 +1327,7 @@ HTML;
                 return;
             }
             sel.value = String(found.id);
+            testerSelectedTestee = found;
             onTesterTesteeChange();
         }
 
@@ -1335,21 +1340,33 @@ HTML;
                 panel.classList.add('hidden');
                 return;
             }
+            const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             const demo = testeeRow.project_demographics && typeof testeeRow.project_demographics === 'object'
                 ? testeeRow.project_demographics
                 : {};
-            const base = {
-                'Unique ID': testeeRow.unique_testee_id || '—',
-                'Name': testeeRow.full_name || '—',
-                'Phone': testeeRow.phone || '—',
-                'Email': testeeRow.email || '—'
-            };
-            const all = Object.assign({}, base, demo);
-            Object.keys(all).forEach(k => {
-                const val = all[k] == null || String(all[k]).trim() === '' ? '—' : String(all[k]);
+            const core = [
+                { label: 'Unique ID', key: 'Unique ID', value: testeeRow.unique_testee_id || '', readonly: true, cls: 'tester-demographic-core' },
+                { label: 'Name', key: 'Name', value: testeeRow.full_name || '', readonly: false, cls: 'tester-demographic-core editable' },
+                { label: 'Phone', key: 'Phone', value: testeeRow.phone || '', readonly: false, cls: 'tester-demographic-core editable' },
+                { label: 'Email', key: 'Email', value: testeeRow.email || '', readonly: false, cls: 'tester-demographic-core editable' }
+            ];
+            core.forEach(f => {
                 const d = document.createElement('div');
                 d.className = 'bg-white border border-emerald-100 rounded-lg p-3';
-                d.innerHTML = `<p class="text-[10px] uppercase tracking-wider font-bold text-emerald-700">${k}</p><p class="text-sm text-slate-700 mt-1">${val.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`;
+                d.innerHTML = `
+                    <p class="text-[10px] uppercase tracking-wider font-bold text-emerald-700">${esc(f.label)}</p>
+                    <input type="text" class="tester-demographic-input ${f.cls}" data-key="${esc(f.key)}" value="${esc(f.value)}" ${f.readonly ? 'readonly' : ''} ${f.readonly ? 'style="background:#f8fafc;"' : ''}>
+                `;
+                body.appendChild(d);
+            });
+            Object.keys(demo).forEach(k => {
+                const val = demo[k] == null ? '' : String(demo[k]);
+                const d = document.createElement('div');
+                d.className = 'bg-white border border-emerald-100 rounded-lg p-3';
+                d.innerHTML = `
+                    <p class="text-[10px] uppercase tracking-wider font-bold text-emerald-700">${esc(k)}</p>
+                    <input type="text" class="tester-demographic-input" data-key="${esc(k)}" value="${esc(val)}">
+                `;
                 body.appendChild(d);
             });
             panel.classList.remove('hidden');
@@ -1397,23 +1414,64 @@ HTML;
                 return;
             }
 
-            const fd = new FormData();
-            fd.append('action', 'save_project_testee_result');
-            fd.append('projectId', String(projectId));
-            fd.append('registrationId', String(registrationId));
-            fd.append('metrics_json', JSON.stringify(metrics));
-            fetch('api_dynamic_handler.php', { method: 'POST', body: fd })
+            const demographics = {};
+            let fullName = '';
+            let phone = '';
+            let email = '';
+            document.querySelectorAll('.tester-demographic-input').forEach(inp => {
+                const key = String(inp.getAttribute('data-key') || '').trim();
+                const val = String(inp.value || '').trim();
+                if (!key || key === 'Unique ID') return;
+                if (key === 'Name') fullName = val;
+                if (key === 'Phone') phone = val;
+                if (key === 'Email') email = val;
+                demographics[key] = val;
+            });
+
+            const fdDemo = new FormData();
+            fdDemo.append('action', 'update_project_testee_demographics');
+            fdDemo.append('projectId', String(projectId));
+            fdDemo.append('registrationId', String(registrationId));
+            fdDemo.append('full_name', fullName);
+            fdDemo.append('phone', phone);
+            fdDemo.append('email', email);
+            fdDemo.append('demographics_json', JSON.stringify(demographics));
+
+            const fdMetrics = new FormData();
+            fdMetrics.append('action', 'save_project_testee_result');
+            fdMetrics.append('projectId', String(projectId));
+            fdMetrics.append('registrationId', String(registrationId));
+            fdMetrics.append('metrics_json', JSON.stringify(metrics));
+
+            fetch('api_dynamic_handler.php', { method: 'POST', body: fdDemo })
+                .then(r => r.json())
+                .then(demoRes => {
+                    if (!demoRes.ok) throw new Error(demoRes.message || 'Failed to save demographics.');
+                    return fetch('api_dynamic_handler.php', { method: 'POST', body: fdMetrics });
+                })
                 .then(r => r.json())
                 .then(data => {
-                    if (!data.ok) {
-                        alert(data.message || 'Failed to save.');
-                        return;
-                    }
-                    alert(data.message || 'Saved.');
+                    if (!data.ok) throw new Error(data.message || 'Failed to save metrics.');
+                    alert('Complete form saved successfully.');
                     document.querySelectorAll('.tester-metric-input').forEach(i => i.value = '');
+                    const regIdNum = Number(registrationId);
+                    const row = testerTesteesCache.find(t => Number(t.id) === regIdNum);
+                    if (row) {
+                        row.full_name = fullName || row.full_name;
+                        row.phone = phone || row.phone;
+                        row.email = email || row.email;
+                        row.project_demographics = demographics;
+                        testerSelectedTestee = row;
+                        renderTesterDemographics(row);
+                        const dd = document.getElementById('tester-testee-select');
+                        if (dd) {
+                            const opt = Array.from(dd.options).find(o => Number(o.value) === regIdNum);
+                            if (opt) opt.textContent = (row.unique_testee_id || '—') + ' · ' + (row.full_name || '');
+                        }
+                    }
                     loadTesterResultsForProject(projectId);
                 })
-                .catch(() => alert('Could not save tester data.'));
+                .catch((e) => alert(e && e.message ? e.message : 'Could not save complete form.'));
         }
 
         function loadTesterResultsForProject(projectId) {
