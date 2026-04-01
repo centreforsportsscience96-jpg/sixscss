@@ -2,10 +2,7 @@
 require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
 
-if (!isset($_SESSION['is_logged_in']) || !in_array(($_SESSION['role'] ?? ''), ['Super Admin', 'Director'], true)) {
-    header('Location: login.html');
-    exit;
-}
+rbac_require_super_admin_or_director();
 
 $servername = "localhost";
 $username = "ilitmysport_admin";
@@ -46,9 +43,8 @@ $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
 $date_filter = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['date'])
     ? (string)$_GET['date']
     : date('Y-m-d');
-$session_role = (string)($_SESSION['role'] ?? '');
-$allow_visible_super_admin_users = $session_role === 'Director';
-$page_role_label = $session_role === 'Director' ? 'Director' : 'Super Admin';
+$allow_visible_super_admin_users = rbac_session_effective_role() === 'Director';
+$page_role_label = rbac_session_effective_role() === 'Director' ? 'Director' : 'Super Admin';
 $isSunday = date('w', strtotime($date_filter)) === '0';
 $isHoliday = false;
 
@@ -196,7 +192,7 @@ $conn->close();
                     </button>
                 </div>
             </div>
-            <a href="<?php echo (($_SESSION['role'] ?? '') === 'Director') ? 'director_dashboard.php' : 'super_admin_dashboard.php'; ?>" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 rounded-lg font-bold text-xs shadow-sm transition-all">&larr; Dashboard</a>
+            <a href="<?php echo htmlspecialchars(rbac_super_admin_area_dashboard_href()); ?>" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 rounded-lg font-bold text-xs shadow-sm transition-all">&larr; Dashboard</a>
         <?php
         $it_header_extra = ob_get_clean();
         require __DIR__ . '/includes/it_header.php';

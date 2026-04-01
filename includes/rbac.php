@@ -75,6 +75,53 @@ function rbac_is_super_user_director_view(): bool
 }
 
 /**
+ * Super User viewing Super Admin tools (Users & Access home and related).
+ */
+function rbac_is_super_user_super_admin_view(): bool
+{
+    return rbac_super_user_emulated_role() === 'Super Admin';
+}
+
+/**
+ * Super Admin dashboard only (not Director): real Super Admin or Super User emulating Super Admin.
+ */
+function rbac_require_super_admin_dashboard(): void
+{
+    if (!isset($_SESSION['is_logged_in'])) {
+        header('Location: login.html');
+        exit;
+    }
+    if (rbac_session_effective_role() !== 'Super Admin') {
+        $r = trim((string)($_SESSION['role'] ?? ''));
+        header('Location: ' . ($r === 'Super User' ? 'super_user_dashboard.php' : 'login.html'));
+        exit;
+    }
+}
+
+/**
+ * Pages shared by Super Admin and Director (branches, departments, …).
+ */
+function rbac_require_super_admin_or_director(): void
+{
+    if (!isset($_SESSION['is_logged_in'])) {
+        header('Location: login.html');
+        exit;
+    }
+    $eff = rbac_session_effective_role();
+    if (!in_array($eff, ['Super Admin', 'Director'], true)) {
+        $r = trim((string)($_SESSION['role'] ?? ''));
+        header('Location: ' . ($r === 'Super User' ? 'super_user_dashboard.php' : 'login.html'));
+        exit;
+    }
+}
+
+/** Dashboard link in Super Admin / Director shared chrome. */
+function rbac_super_admin_area_dashboard_href(): string
+{
+    return rbac_session_effective_role() === 'Director' ? 'director_dashboard.php' : 'super_admin_dashboard.php';
+}
+
+/**
  * Role used for UI and access checks (Super User emulation overrides session role).
  */
 function rbac_session_effective_role(): string

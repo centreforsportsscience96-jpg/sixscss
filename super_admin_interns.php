@@ -1,10 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 
-if (!isset($_SESSION['is_logged_in']) || !in_array(($_SESSION['role'] ?? ''), ['Super Admin', 'Director'], true)) {
-    header("Location: login.html");
-    exit;
-}
+rbac_require_super_admin_or_director();
 
 $servername = "localhost";
 $username = "ilitmysport_admin";
@@ -145,7 +142,7 @@ if ($tab === 'feedback') {
                 <a href="super_admin_interns.php" class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all <?php echo $tab === 'registry' ? 'bg-[#005af5] text-white shadow-sm' : 'text-slate-500 hover:text-[#005af5] hover:bg-blue-50/50'; ?>">Registry</a>
                 <a href="super_admin_interns.php?tab=feedback" class="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all <?php echo $tab === 'feedback' ? 'bg-[#005af5] text-white shadow-sm' : 'text-slate-500 hover:text-[#005af5] hover:bg-blue-50/50'; ?>">Feedback</a>
             </nav>
-            <a href="<?php echo (($_SESSION['role'] ?? '') === 'Director') ? 'director_dashboard.php' : 'super_admin_dashboard.php'; ?>" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 flex items-center gap-2 rounded-lg font-bold text-xs shadow-sm transition-all focus:ring-2 focus:ring-[#005af5]/20">&larr; Dashboard</a>
+            <a href="<?php echo htmlspecialchars(rbac_super_admin_area_dashboard_href()); ?>" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 flex items-center gap-2 rounded-lg font-bold text-xs shadow-sm transition-all focus:ring-2 focus:ring-[#005af5]/20">&larr; Dashboard</a>
         <?php
         $it_header_extra = ob_get_clean();
         require __DIR__ . '/includes/it_header.php';

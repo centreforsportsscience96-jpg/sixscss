@@ -1,10 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 
-if (!isset($_SESSION['is_logged_in']) || !in_array(($_SESSION['role'] ?? ''), ['Super Admin'], true)) {
-    header("Location: login.html");
-    exit;
-}
+rbac_require_super_admin_dashboard();
 
 $page_role_label = 'Super Admin';
 

@@ -2,10 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/includes/session_init.php';
 
-if (!isset($_SESSION['is_logged_in']) || !in_array(($_SESSION['role'] ?? ''), ['Super Admin', 'Director'], true)) {
-    header('Location: login.html');
-    exit;
-}
+rbac_require_super_admin_or_director();
 
 $conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
 if ($conn->connect_error) {
@@ -46,7 +43,7 @@ $nav_active = 'leave_requests';
         <?php
         $it_header_title = 'Leave Requests';
         $it_header_subtitle = 'Approve or reject applications to automatically update scheduler allocation.';
-        $it_header_extra = '<a href="' . ((($_SESSION['role'] ?? '') === 'Director') ? 'director_dashboard.php' : 'super_admin_dashboard.php') . '" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-4 py-2 flex items-center gap-2 rounded-lg font-bold text-xs shadow-sm transition-all focus:ring-2 focus:ring-[#005af5]/20">&larr; Dashboard</a>';
+        $it_header_extra = '<a href="' . rbac_super_admin_area_dashboard_href() . '" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-4 py-2 flex items-center gap-2 rounded-lg font-bold text-xs shadow-sm transition-all focus:ring-2 focus:ring-[#005af5]/20">&larr; Dashboard</a>';
         require __DIR__ . '/includes/it_header.php';
         ?>
         <div class="flex-1 overflow-y-auto p-4 md:p-8">
