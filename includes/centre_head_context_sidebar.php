@@ -4,6 +4,7 @@
  * Expects: $nav_active optional: 'calendar' | 'dashboard' | 'leave_requests' | 'promotions'
  */
 $nav_active = $nav_active ?? 'calendar';
+$is_super_user_centre_head = function_exists('rbac_is_super_user_centre_head_view') && rbac_is_super_user_centre_head_view();
 ?>
 
 <!-- Sidebar Backdrop (Mobile) -->
@@ -18,10 +19,16 @@ $nav_active = $nav_active ?? 'calendar';
             <div class="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-lg shadow-md shadow-blue-500/20">C</div>
             <div>
                 <p class="font-black text-slate-800 tracking-tight leading-tight text-sm">Sports Science Engine</p>
-                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">Centre Head</p>
+                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">Centre Head<?php if ($is_super_user_centre_head): ?> <span class="text-amber-600 font-semibold normal-case">(Super User)</span><?php endif; ?></p>
             </div>
         </div>
     </div>
+
+    <?php if ($is_super_user_centre_head): ?>
+    <div class="px-5 pb-2">
+        <a href="super_user_clear_view.php" class="block w-full text-center px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold hover:bg-amber-100 transition">← Super User hub</a>
+    </div>
+    <?php endif; ?>
 
     <!-- Nav -->
     <nav class="p-5 space-y-1 flex-1 min-h-0 overflow-y-auto">

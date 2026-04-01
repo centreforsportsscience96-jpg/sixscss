@@ -17,7 +17,7 @@ function rbac_user_is_specialist_equivalent(?string $role = null): bool
  */
 function rbac_has_centre_head_dashboard(): bool
 {
-    if (($_SESSION['role'] ?? '') === 'Centre Head') {
+    if (rbac_session_effective_role() === 'Centre Head') {
         return true;
     }
 
@@ -96,6 +96,14 @@ function rbac_is_super_user_it_support_view(): bool
 function rbac_is_super_user_specialist_view(): bool
 {
     return rbac_super_user_emulated_role() === 'Specialist';
+}
+
+/**
+ * Super User viewing Centre Head workspace.
+ */
+function rbac_is_super_user_centre_head_view(): bool
+{
+    return rbac_super_user_emulated_role() === 'Centre Head';
 }
 
 /**

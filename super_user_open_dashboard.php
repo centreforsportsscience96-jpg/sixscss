@@ -50,5 +50,11 @@ if ($target === 'hod' || $target === 'department_hod') {
     exit;
 }
 
+if ($target === 'centre_head' || $target === 'center_head') {
+    $_SESSION['super_user_view_as'] = 'Centre Head';
+    header('Location: centre_head_dashboard.php');
+    exit;
+}
+
 header('Location: super_user_dashboard.php');
 exit;
