@@ -107,8 +107,8 @@ if (!$cr_ref2 || $cr_ref2->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN referred_to_department_id INT NULL DEFAULT NULL");
 }
 
-// 4. FETCH RECENT REGISTRATIONS
-$recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern' AND project_id IS NULL ORDER BY COALESCE(counselling_completed, 0) DESC, reg_date DESC LIMIT 20");
+// 4. FETCH RECENT REGISTRATIONS (Latest on top)
+$recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern' AND project_id IS NULL ORDER BY reg_date DESC LIMIT 25");
 
 // VIP map for recent registrations (based on latest counselling form_data.vip = '1')
 $recent_reg_vip_map = [];
@@ -328,13 +328,29 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             -webkit-tap-highlight-color: transparent;
         }
         @keyframes urgentRowPulseBackground {
-            0% { background-color: rgba(239, 68, 68, 0.05); }
-            50% { background-color: rgba(239, 68, 68, 0.22); }
-            100% { background-color: rgba(239, 68, 68, 0.05); }
+            0% { 
+                background-color: rgba(239, 68, 68, 0.05);
+                box-shadow: inset 0 0 0 rgba(239, 68, 68, 0);
+            }
+            50% { 
+                background-color: rgba(239, 68, 68, 0.15);
+                box-shadow: inset 0 0 15px rgba(239, 68, 68, 0.1);
+            }
+            100% { 
+                background-color: rgba(239, 68, 68, 0.05);
+                box-shadow: inset 0 0 0 rgba(239, 68, 68, 0);
+            }
+        }
+        @keyframes urgentGlowShadow {
+            0% { box-shadow: 0 0 5px rgba(239, 68, 68, 0.1); }
+            50% { box-shadow: 0 0 20px rgba(239, 68, 68, 0.4); }
+            100% { box-shadow: 0 0 5px rgba(239, 68, 68, 0.1); }
         }
         tr.walkin-reg-row.urgent-glow {
-            animation: urgentRowPulseBackground 2.0s ease-in-out infinite;
-            transform-origin: center;
+            animation: urgentRowPulseBackground 2.0s ease-in-out infinite, urgentGlowShadow 2.0s ease-in-out infinite;
+            border-left: 4px solid #ef4444 !important;
+            position: relative;
+            z-index: 1;
         }
         /* Ensure cells inherit background properly if they have separate defaults */
         tr.urgent-glow td {
@@ -483,13 +499,13 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     $has_counsellor = isset($row['counsellor_staff_id']) && (int)$row['counsellor_staff_id'] > 0;
                                     $is_unattended = empty($row['counselling_completed']) && !$has_counsellor;
                                     $selected_appt_ts = registration_selected_appointment_ts($row['preferred_date'] ?? '', $row['preferred_time_slot'] ?? '');
-                                    
+                                    $reg_ts = strtotime($row['reg_date'] ?? '');
+
                                     $wait_mins = 0;
                                     if ($is_unattended) {
                                         if ($selected_appt_ts !== null) {
                                             if ($now_ts_for_urgency > $selected_appt_ts) $wait_mins = (int) floor(($now_ts_for_urgency - $selected_appt_ts) / 60);
                                         } else {
-                                            $reg_ts = strtotime($row['reg_date'] ?? '');
                                             if ($reg_ts && $now_ts_for_urgency > $reg_ts) $wait_mins = (int) floor(($now_ts_for_urgency - $reg_ts) / 60);
                                         }
                                     }
@@ -497,9 +513,9 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     $is_urgent = $is_unattended && $wait_mins > 10;
                                     $row_classes = "walkin-reg-row hover:bg-white/80 transition";
                                     if ($is_urgent) {
-                                        $row_classes .= " bg-red-50/70 border-l-4 border-red-400 urgent-glow";
+                                        $row_classes .= " urgent-glow";
                                     }
-                                    echo "<tr class='" . $row_classes . "' id='row-" . (int)$row['id'] . "' data-unattended='" . ($is_unattended ? "1" : "0") . "' data-selected-appt-ts='" . ($selected_appt_ts !== null ? (int)$selected_appt_ts : "") . "'>";
+                                    echo "<tr class='" . $row_classes . "' id='row-" . (int)$row['id'] . "' data-unattended='" . ($is_unattended ? "1" : "0") . "' data-selected-appt-ts='" . ($selected_appt_ts !== null ? (int)$selected_appt_ts : "") . "' data-reg-ts='" . ($reg_ts !== false ? (int)$reg_ts : "") . "'>";
                                     $is_vip_recent = !empty($recent_reg_vip_map[(int)$row['id']]);
                                     echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']);
                                     if ($is_vip_recent) {
@@ -2235,6 +2251,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         });
 
     function refreshWalkinUrgencyUI() {
+        var nowSec = Math.floor(Date.now() / 1000);
         var urgentCount = 0;
         document.querySelectorAll('tr.walkin-reg-row').forEach(function(row) {
             var unattended = row.getAttribute('data-unattended') === '1';
@@ -2246,14 +2263,14 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             var label = row.querySelector('.walkin-wait-label');
             if (!unattended) {
                 if (label) { label.classList.add('hidden'); label.textContent = ''; }
-                row.classList.remove('bg-red-50/70', 'border-l-4', 'border-red-400', 'urgent-glow');
+                row.classList.remove('urgent-glow');
                 return;
             }
             
             var baseTs = isFinite(apptTs) ? apptTs : regTs;
             if (!isFinite(baseTs)) {
                 if (label) { label.classList.add('hidden'); label.textContent = ''; }
-                row.classList.remove('bg-red-50/70', 'border-l-4', 'border-red-400', 'urgent-glow');
+                row.classList.remove('urgent-glow');
                 return;
             }
             
@@ -2264,16 +2281,12 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             if (label) {
                 if (isUrgent) {
                     label.classList.remove('hidden');
-                    label.classList.add('animate-pulse');
-                    label.textContent = '⚠️ Unassigned (' + waitMins + 'm)';
+                    label.textContent = '🕒 Waiting ' + waitMins + 'm';
                 } else {
                     label.classList.add('hidden');
                     label.textContent = '';
                 }
             }
-            row.classList.toggle('bg-red-50/70', isUrgent);
-            row.classList.toggle('border-l-4', isUrgent);
-            row.classList.toggle('border-red-400', isUrgent);
             row.classList.toggle('urgent-glow', isUrgent);
         });
 
@@ -2293,7 +2306,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
     document.addEventListener('DOMContentLoaded', function() {
         refreshWalkinUrgencyUI();
-        setInterval(refreshWalkinUrgencyUI, 60000);
+        setInterval(refreshWalkinUrgencyUI, 20000);
     });
     </script>
 
