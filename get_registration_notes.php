@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/patient_package_helpers.php';
 header('Content-Type: application/json; charset=utf-8');
 
 function sendJson($data) {
@@ -61,7 +62,48 @@ if ($tbl && $tbl->num_rows > 0) {
             'created_at' => $row['created_at'],
         ];
         if ($has_form && !empty($row['form_data'])) {
-            $note['form_data'] = is_string($row['form_data']) ? json_decode($row['form_data'], true) : $row['form_data'];
+            $fd = is_string($row['form_data']) ? json_decode($row['form_data'], true) : $row['form_data'];
+            if (is_array($fd)) {
+                $note['form_data'] = $fd;
+
+                $pkgName = trim((string)($fd['selected_package'] ?? ''));
+                if ($pkgName !== '') {
+                    $phys = (int)($fd['package_physio_sessions'] ?? 0);
+                    $snc = (int)($fd['package_snc_sessions'] ?? 0);
+                    $psy = (int)($fd['package_psych_sessions'] ?? 0);
+
+                    if ($phys <= 0 && $snc <= 0 && $psy <= 0) {
+                        $directPhys = max(0, (int)($fd['custom_physio_total'] ?? $fd['physio_total'] ?? $fd['physiotherapy_total'] ?? 0));
+                        $directSnc = max(0, (int)($fd['custom_snc_total'] ?? $fd['snc_total'] ?? $fd['strength_total'] ?? 0));
+                        $directPsy = max(0, (int)($fd['custom_psych_total'] ?? $fd['psych_total'] ?? $fd['psychology_total'] ?? 0));
+                        if ($directPhys > 0 || $directSnc > 0 || $directPsy > 0) {
+                            $phys = $directPhys;
+                            $snc = $directSnc;
+                            $psy = $directPsy;
+                        } else {
+                            $custom = patient_package_custom_totals_from_form_data($fd);
+                            $resolved = $custom ?? patient_package_catalog_session_totals($pkgName);
+                            $phys = (int)($resolved['physio'] ?? 0);
+                            $snc = (int)($resolved['snc'] ?? 0);
+                            $psy = (int)($resolved['psych'] ?? 0);
+                        }
+                    }
+
+                    $label = $pkgName === 'Custom_Package'
+                        ? (trim((string)($fd['custom_package_name'] ?? '')) ?: 'Custom Package')
+                        : str_replace('_', ' ', $pkgName);
+
+                    $note['package_breakdown'] = [
+                        'package_name' => $pkgName,
+                        'package_label' => $label,
+                        'physio' => $phys,
+                        'snc' => $snc,
+                        'psych' => $psy,
+                        'total' => $phys + $snc + $psy,
+                        'validity_days' => (int)($fd['custom_package_validity_days'] ?? 0),
+                    ];
+                }
+            }
         }
         $notes[] = $note;
     }

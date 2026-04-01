@@ -715,6 +715,22 @@ $athlete_package_kpi_title = '';
 if ($profile_data && !empty($profile_data['id'])) {
     $kpi_reg_id = (int) ($profile_data['id'] ?? 0);
     if ($kpi_reg_id > 0) {
+        // Primary source: package totals stored on athlete record at counselling save time.
+        $stored_pkg_name = trim((string)($profile_data['package_selected'] ?? ''));
+        $stored_physio = max(0, (int)($profile_data['package_physio_sessions'] ?? 0));
+        $stored_snc = max(0, (int)($profile_data['package_snc_sessions'] ?? 0));
+        $stored_psych = max(0, (int)($profile_data['package_psych_sessions'] ?? 0));
+        if ($stored_pkg_name !== '' || $stored_physio > 0 || $stored_snc > 0 || $stored_psych > 0) {
+            $athlete_package_kpi_title = $stored_pkg_name;
+            $athlete_package_kpi_cards = [
+                ['department' => 'Physiotherapy', 'sessions' => $stored_physio],
+                ['department' => 'Strength & Conditioning', 'sessions' => $stored_snc],
+                ['department' => 'Psychology', 'sessions' => $stored_psych],
+            ];
+        }
+
+        // Fallback source: latest counselling notes form_data.
+        if (empty($athlete_package_kpi_cards)) {
         $tblNotesKpi = $conn->query("SHOW TABLES LIKE 'counselling_notes'");
         if ($tblNotesKpi && $tblNotesKpi->num_rows > 0) {
             $hasFormDataKpi = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'form_data'");
@@ -738,7 +754,37 @@ if ($profile_data && !empty($profile_data['id'])) {
                     }
 
                     if (is_array($formDataKpi)) {
-                        $totalsKpi = patient_package_custom_totals_from_form_data($formDataKpi);
+                        // Prefer direct department totals from counselling notes form_data.
+                        $getFormInt = static function (array $src, array $keys): ?int {
+                            foreach ($keys as $k) {
+                                if (!array_key_exists($k, $src)) {
+                                    continue;
+                                }
+                                $v = $src[$k];
+                                if ($v === null || $v === '') {
+                                    continue;
+                                }
+                                return max(0, (int) $v);
+                            }
+                            return null;
+                        };
+
+                        $directPhysio = $getFormInt($formDataKpi, ['custom_physio_total', 'physio_total', 'physiotherapy_total']);
+                        $directSnc = $getFormInt($formDataKpi, ['custom_snc_total', 'snc_total', 'strength_total']);
+                        $directPsych = $getFormInt($formDataKpi, ['custom_psych_total', 'psych_total', 'psychology_total']);
+
+                        $totalsKpi = null;
+                        if ($directPhysio !== null || $directSnc !== null || $directPsych !== null) {
+                            $totalsKpi = [
+                                'physio' => (int) ($directPhysio ?? 0),
+                                'snc' => (int) ($directSnc ?? 0),
+                                'psych' => (int) ($directPsych ?? 0),
+                            ];
+                        }
+
+                        if ($totalsKpi === null) {
+                            $totalsKpi = patient_package_custom_totals_from_form_data($formDataKpi);
+                        }
                         if ($totalsKpi === null && $athlete_package_kpi_title !== '') {
                             $totalsKpi = patient_package_catalog_session_totals($athlete_package_kpi_title);
                         }
@@ -748,13 +794,11 @@ if ($profile_data && !empty($profile_data['id'])) {
                                 ['department' => 'Strength & Conditioning', 'sessions' => (int) ($totalsKpi['snc'] ?? 0)],
                                 ['department' => 'Psychology', 'sessions' => (int) ($totalsKpi['psych'] ?? 0)],
                             ];
-                            $athlete_package_kpi_cards = array_values(array_filter($athlete_package_kpi_cards, static function (array $row): bool {
-                                return (int) ($row['sessions'] ?? 0) > 0;
-                            }));
                         }
                     }
                 }
             }
+        }
         }
     }
 }

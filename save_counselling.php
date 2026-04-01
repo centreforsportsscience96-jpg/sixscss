@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/patient_package_helpers.php';
 
 if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     header("Location: login.html");
@@ -33,6 +34,27 @@ if (!$cr || $cr->num_rows === 0) {
 $cr2 = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'form_data'");
 if (!$cr2 || $cr2->num_rows === 0) {
     $conn->query("ALTER TABLE counselling_notes ADD COLUMN form_data JSON NULL");
+}
+// Persist package mapping on athlete record for dashboard sync.
+$pkgSelCol = $conn->query("SHOW COLUMNS FROM registrations LIKE 'package_selected'");
+if (!$pkgSelCol || $pkgSelCol->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN package_selected VARCHAR(120) NULL DEFAULT NULL");
+}
+$pkgPhysioCol = $conn->query("SHOW COLUMNS FROM registrations LIKE 'package_physio_sessions'");
+if (!$pkgPhysioCol || $pkgPhysioCol->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN package_physio_sessions INT NULL DEFAULT NULL");
+}
+$pkgSncCol = $conn->query("SHOW COLUMNS FROM registrations LIKE 'package_snc_sessions'");
+if (!$pkgSncCol || $pkgSncCol->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN package_snc_sessions INT NULL DEFAULT NULL");
+}
+$pkgPsychCol = $conn->query("SHOW COLUMNS FROM registrations LIKE 'package_psych_sessions'");
+if (!$pkgPsychCol || $pkgPsychCol->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN package_psych_sessions INT NULL DEFAULT NULL");
+}
+$pkgSyncCol = $conn->query("SHOW COLUMNS FROM registrations LIKE 'package_synced_at'");
+if (!$pkgSyncCol || $pkgSyncCol->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN package_synced_at DATETIME NULL DEFAULT NULL");
 }
 
 $user_id = (int)($_SESSION['user_id'] ?? 0);
@@ -97,12 +119,51 @@ if (($form_data['selected_package'] ?? '') === 'Custom_Package') {
         exit;
     }
 }
+
+// Normalize and persist package department totals in form_data for consistent note rendering.
+$selected_pkg_for_note = trim((string)($form_data['selected_package'] ?? ''));
+$note_pkg_totals = null;
+if ($selected_pkg_for_note !== '') {
+    $note_pkg_totals = patient_package_custom_totals_from_form_data($form_data);
+    if ($note_pkg_totals === null) {
+        $note_pkg_totals = patient_package_catalog_session_totals($selected_pkg_for_note);
+    }
+}
+$form_data['package_physio_sessions'] = (int)($note_pkg_totals['physio'] ?? 0);
+$form_data['package_snc_sessions'] = (int)($note_pkg_totals['snc'] ?? 0);
+$form_data['package_psych_sessions'] = (int)($note_pkg_totals['psych'] ?? 0);
+$form_data['package_total_sessions'] = $form_data['package_physio_sessions'] + $form_data['package_snc_sessions'] + $form_data['package_psych_sessions'];
+
 $form_data_json = json_encode($form_data);
 
 $stmt = $conn->prepare("INSERT INTO counselling_notes (registration_id, staff_id, note_date, note_text, refer_to_department, form_data) VALUES (?, ?, ?, ?, ?, ?)");
 $stmt->bind_param("iissss", $registration_id, $staff_id, $note_date, $note_text, $referred_to, $form_data_json);
 $stmt->execute();
 $stmt->close();
+
+// Keep package-to-athlete mapping in registrations for direct dashboard reads.
+$package_selected = trim((string)($form_data['selected_package'] ?? ''));
+$pkg_totals = null;
+if ($package_selected !== '') {
+    $pkg_totals = patient_package_custom_totals_from_form_data($form_data);
+    if ($pkg_totals === null) {
+        $pkg_totals = patient_package_catalog_session_totals($package_selected);
+    }
+}
+$pkg_physio = (int)($pkg_totals['physio'] ?? 0);
+$pkg_snc = (int)($pkg_totals['snc'] ?? 0);
+$pkg_psych = (int)($pkg_totals['psych'] ?? 0);
+$sync_now = date('Y-m-d H:i:s');
+if ($package_selected !== '' || $pkg_physio > 0 || $pkg_snc > 0 || $pkg_psych > 0) {
+    $upd_pkg = $conn->prepare("UPDATE registrations
+        SET package_selected = ?, package_physio_sessions = ?, package_snc_sessions = ?, package_psych_sessions = ?, package_synced_at = ?
+        WHERE id = ?");
+    if ($upd_pkg) {
+        $upd_pkg->bind_param("siiisi", $package_selected, $pkg_physio, $pkg_snc, $pkg_psych, $sync_now, $registration_id);
+        $upd_pkg->execute();
+        $upd_pkg->close();
+    }
+}
 
 $referred_to_department_id = null;
 if ($referred_to !== '') {

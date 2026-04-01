@@ -1877,6 +1877,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                     if (n.form_data && typeof n.form_data === 'object') {
                         var fd = n.form_data;
                         var packageVal = '';
+                        var packageBreakdown = n.package_breakdown && typeof n.package_breakdown === 'object' ? n.package_breakdown : null;
                         if (fd.selected_package) {
                             if (fd.selected_package === 'Custom_Package') {
                                 var cname = fd.custom_package_name && String(fd.custom_package_name).trim() ? String(fd.custom_package_name).trim() : 'Custom package';
@@ -1892,6 +1893,27 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         formBlock = '<div class="mt-3 pt-3 border-t border-slate-200 text-sm space-y-2">';
                         if (packageVal) {
                             formBlock += '<div class="p-4 rounded-lg bg-amber-900/30 border-2 border-amber-500/60"><div class="text-amber-300 font-bold uppercase tracking-wider text-xs mb-1">Recommended package</div><div class="text-white font-semibold text-base">' + esc(packageVal) + '</div></div>';
+                        }
+                        if (packageBreakdown) {
+                            var pbPhys = parseInt(packageBreakdown.physio, 10) || 0;
+                            var pbSnc = parseInt(packageBreakdown.snc, 10) || 0;
+                            var pbPsych = parseInt(packageBreakdown.psych, 10) || 0;
+                            var pbTotal = parseInt(packageBreakdown.total, 10) || (pbPhys + pbSnc + pbPsych);
+                            var pbLabel = packageBreakdown.package_label ? esc(packageBreakdown.package_label) : '';
+                            var pbValidity = parseInt(packageBreakdown.validity_days, 10) || 0;
+
+                            formBlock += '<div class="p-4 rounded-lg bg-white border border-slate-200">';
+                            formBlock += '<div class="text-[11px] font-black uppercase tracking-wider text-slate-500 mb-2">Package Session Breakdown</div>';
+                            if (pbLabel) {
+                                formBlock += '<div class="text-sm font-semibold text-slate-700 mb-3">' + pbLabel + '</div>';
+                            }
+                            formBlock += '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">';
+                            formBlock += '<div class="rounded-md border border-slate-200 px-3 py-2"><div class="text-[10px] uppercase tracking-wide text-slate-500">Physiotherapy</div><div class="text-base font-black text-slate-800">' + pbPhys + '</div></div>';
+                            formBlock += '<div class="rounded-md border border-slate-200 px-3 py-2"><div class="text-[10px] uppercase tracking-wide text-slate-500">Strength & Conditioning</div><div class="text-base font-black text-slate-800">' + pbSnc + '</div></div>';
+                            formBlock += '<div class="rounded-md border border-slate-200 px-3 py-2"><div class="text-[10px] uppercase tracking-wide text-slate-500">Psychology</div><div class="text-base font-black text-slate-800">' + pbPsych + '</div></div>';
+                            formBlock += '</div>';
+                            formBlock += '<div class="mt-3 text-xs text-slate-600"><span class="font-semibold">Total sessions:</span> ' + pbTotal + (pbValidity > 0 ? (' <span class="ml-2"><span class="font-semibold">Validity:</span> ' + pbValidity + ' day(s)</span>') : '') + '</div>';
+                            formBlock += '</div>';
                         }
                         var labels = { occupation: 'Occupation', other_occupation: 'Other occupation', department: 'Target department', physio_complaint: 'Chief complaint', problem_type: 'Type of problem', pain_area: 'Pain area', medical_history: 'Medical history', bio_assessment_category: 'Biomechanics category', snc_category: 'S&C category', snc_goals: 'S&C goals', integrated_goals: 'Integrated goals', referred_to: 'Referred to department', counsellor_remarks: 'Counsellor remarks', financial_consent: 'Financial consent', vip: 'VIP', vip_referred_by: 'VIP referred by' };
                         ['occupation', 'other_occupation', 'department', 'physio_complaint', 'problem_type', 'pain_area', 'medical_history', 'bio_assessment_category', 'snc_category', 'snc_goals', 'integrated_goals', 'referred_to', 'counsellor_remarks'].forEach(function(k) {
