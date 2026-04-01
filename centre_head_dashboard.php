@@ -620,7 +620,10 @@ $page_title = 'Centre Head';
                     </div>
                 </div>
 
-                <a href="specialist_dashboard.php" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 shadow-sm transition-colors">Specialist workspace</a>
+                <button type="button" disabled aria-disabled="true" title="Specialist workspace is currently disabled"
+                    class="px-4 py-2 rounded-xl bg-slate-100 border border-slate-200 text-slate-400 text-sm font-semibold shadow-sm cursor-not-allowed">
+                    Specialist workspace
+                </button>
                 <a href="my_profile.php" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition-colors">My profile</a>
             </div>
         </header>

@@ -319,6 +319,52 @@ if ($page === 'appointments' || $page === 'scheduler') {
     }
 }
 
+// Booking eligibility guard: athletes cannot request new slots once package sessions are fully used.
+$athlete_pkg_total_sessions = 0;
+$athlete_pkg_used_sessions = 0;
+$athlete_pkg_limit_reached = false;
+if (($role ?? '') === 'Athlete' && $profile_data && !empty($profile_data['id'])) {
+    $regIdForBooking = (int) ($profile_data['id'] ?? 0);
+    $tblPpBooking = $conn->query("SHOW TABLES LIKE 'patient_packages'");
+    if ($tblPpBooking && $tblPpBooking->num_rows > 0) {
+        $has_pp_created_col_booking = $conn->query("SHOW COLUMNS FROM patient_packages LIKE 'created_at'")->num_rows > 0;
+        $stPpBooking = $conn->prepare(
+            $has_pp_created_col_booking
+                ? 'SELECT physio_total, snc_total, psych_total, physio_used, snc_used, psych_used, created_at FROM patient_packages WHERE registration_id = ? ORDER BY id DESC LIMIT 1'
+                : 'SELECT physio_total, snc_total, psych_total, physio_used, snc_used, psych_used FROM patient_packages WHERE registration_id = ? ORDER BY id DESC LIMIT 1'
+        );
+        if ($stPpBooking) {
+            $stPpBooking->bind_param('i', $regIdForBooking);
+            $stPpBooking->execute();
+            $rpBook = $stPpBooking->get_result();
+            if ($rpBook && ($wBook = $rpBook->fetch_assoc())) {
+                $athlete_pkg_total_sessions = (int) ($wBook['physio_total'] ?? 0) + (int) ($wBook['snc_total'] ?? 0) + (int) ($wBook['psych_total'] ?? 0);
+                $wallet_used = (int) ($wBook['physio_used'] ?? 0) + (int) ($wBook['snc_used'] ?? 0) + (int) ($wBook['psych_used'] ?? 0);
+                $athlete_pkg_used_sessions = max(0, $wallet_used);
+                if ($athlete_pkg_total_sessions > 0) {
+                    $pkg_started_at_mysql_booking = null;
+                    if (!empty($wBook['created_at'] ?? '')) {
+                        $pkg_started_at_mysql_booking = (string) $wBook['created_at'];
+                    }
+                    $tbl_sa_booking = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+                    if ($tbl_sa_booking && $tbl_sa_booking->num_rows > 0) {
+                        $from_prog_booking = patient_package_count_session_allocations($conn, $regIdForBooking, $pkg_started_at_mysql_booking);
+                        $athlete_pkg_used_sessions = max($athlete_pkg_used_sessions, max(0, (int) $from_prog_booking));
+                    } else {
+                        $from_appt_booking = patient_package_count_completed_appointments($conn, $regIdForBooking, $pkg_started_at_mysql_booking);
+                        $athlete_pkg_used_sessions = max($athlete_pkg_used_sessions, max(0, (int) $from_appt_booking));
+                    }
+                    if ($athlete_pkg_used_sessions > $athlete_pkg_total_sessions) {
+                        $athlete_pkg_used_sessions = $athlete_pkg_total_sessions;
+                    }
+                    $athlete_pkg_limit_reached = $athlete_pkg_used_sessions >= $athlete_pkg_total_sessions;
+                }
+            }
+            $stPpBooking->close();
+        }
+    }
+}
+
 // Reports page: counselling label, package wallet (multi-session boxes), specialist-saved reports only
 $report_package = null;
 $report_package_wallet = null;
@@ -1059,7 +1105,7 @@ if ($profile_data) {
                     count($athlete_appointments_list) > 0
                     || $athlete_reg_queue_slot !== null
                 );
-                $can_book_appt = $reg_id > 0 && $appt_book_dept_id > 0 && $appt_book_dept_name !== '';
+                $can_book_appt = $reg_id > 0 && $appt_book_dept_id > 0 && $appt_book_dept_name !== '' && !$athlete_pkg_limit_reached;
                 ?>
                 <div class="max-w-4xl mx-auto space-y-6">
                     <?php if (!empty($pending_extension_prompts)): ?>
@@ -1401,7 +1447,7 @@ if ($profile_data) {
             <?php elseif ($page === 'scheduler'): ?>
                 <?php 
                 $reg_id = $profile_data ? (int) ($profile_data['id'] ?? 0) : 0; 
-                $can_book_appt = $reg_id > 0 && $appt_book_dept_id > 0 && $appt_book_dept_name !== '';
+                $can_book_appt = $reg_id > 0 && $appt_book_dept_id > 0 && $appt_book_dept_name !== '' && !$athlete_pkg_limit_reached;
                 ?>
                 <div class="max-w-6xl mx-auto">
                     <?php if ($reg_id <= 0): ?>
@@ -1419,7 +1465,7 @@ if ($profile_data) {
                             <div class="hidden md:block p-6 border-b border-white/50">
                                 <h2 class="text-xl font-bold text-[#0a192f]">My Scheduler</h2>
                                 <p class="text-slate-500 text-sm mt-1">View your counselling sessions and specialist
-                                    appointments. This view is read-only.</p>
+                                    appointments. You can book appointments by clicking an available slot in the scheduler.</p>
                                 <div class="mt-4 flex flex-wrap gap-3 text-xs text-slate-600">
                                     <span class="inline-flex items-center gap-2"><span
                                             class="w-3 h-3 rounded-full bg-blue-600"></span> Appointment</span>
@@ -1522,7 +1568,11 @@ if ($profile_data) {
                                     <?php else: ?>
                                         <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-900">
                                             <p class="font-semibold mb-1">Booking not available yet</p>
-                                            <p>To request a new time slot, you need a counselling department referral, front-desk allocation to a department, or an assigned specialist.</p>
+                                            <?php if ($athlete_pkg_limit_reached): ?>
+                                                <p>You cannot book new slots because all sessions in your current package are completed (<?php echo (int) $athlete_pkg_used_sessions; ?> / <?php echo (int) $athlete_pkg_total_sessions; ?>).</p>
+                                            <?php else: ?>
+                                                <p>To request a new time slot, you need a counselling department referral, front-desk allocation to a department, or an assigned specialist.</p>
+                                            <?php endif; ?>
                                         </div>
                                     <?php endif; ?>
                                 </div>
@@ -1692,8 +1742,15 @@ if ($profile_data) {
                                             }
                                             openBookingModal(clickedDate, timeStr);
                                         <?php else: ?>
-                                            var m = document.getElementById('bookingModal');
-                                            if (m) m.classList.remove('hidden');
+                                            if (errorEl) {
+                                                <?php if ($athlete_pkg_limit_reached): ?>
+                                                errorEl.textContent = 'Booking is unavailable: all sessions in your package are completed.';
+                                                <?php else: ?>
+                                                errorEl.textContent = 'Booking is currently unavailable.';
+                                                <?php endif; ?>
+                                                errorEl.classList.remove('hidden');
+                                                setTimeout(function () { errorEl.classList.add('hidden'); }, 3500);
+                                            }
                                         <?php endif; ?>
                                     },
                                     eventClick: function (info) {
