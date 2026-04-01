@@ -1183,7 +1183,7 @@ if ($action === 'get_project_testees') {
     }
     $rows = [];
     $stmt = $conn->prepare("
-        SELECT id, unique_testee_id, full_name, phone, email, reg_date
+        SELECT id, unique_testee_id, full_name, phone, email, reg_date, project_demographics_json
         FROM registrations
         WHERE project_id = ?
         ORDER BY reg_date DESC, id DESC
@@ -1191,7 +1191,16 @@ if ($action === 'get_project_testees') {
     $stmt->bind_param("i", $projectId);
     $stmt->execute();
     $res = $stmt->get_result();
-    while ($r = $res->fetch_assoc()) $rows[] = $r;
+    while ($r = $res->fetch_assoc()) {
+        $r['project_demographics'] = null;
+        $json = $r['project_demographics_json'] ?? null;
+        if (is_string($json) && trim($json) !== '') {
+            $dec = json_decode($json, true);
+            if (is_array($dec)) $r['project_demographics'] = $dec;
+        }
+        unset($r['project_demographics_json']);
+        $rows[] = $r;
+    }
     $stmt->close();
     echo json_encode(['ok' => true, 'rows' => $rows]);
     exit;

@@ -58,8 +58,6 @@ $it_nav_active = 'dynamic_ingestion';
         $it_header_title = 'Dynamic Ingestion Engine';
         $it_header_subtitle = 'Metadata-driven CSV imports and dynamic entry forms';
         $it_header_extra = <<<HTML
-            <button onclick="switchTab('importer')" id="btn-importer"
-                class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-[#0a192f] text-white shadow-sm transition-colors">CSV Importer</button>
             <button onclick="resetSetupMode(); switchTab('setup');" id="btn-setup"
                 class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 transition-colors">Project Setup</button>
             <button onclick="switchTab('entry')" id="btn-entry"
@@ -68,6 +66,8 @@ $it_nav_active = 'dynamic_ingestion';
                 class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 transition-colors">Data Explorer</button>
             <button onclick="switchTab('manage')" id="btn-manage"
                 class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-500 border border-slate-200 hover:bg-slate-50 transition-colors">Manage Projects</button>
+            <button onclick="switchTab('importer')" id="btn-importer"
+                class="tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-[#0a192f] text-white shadow-sm transition-colors">CSV Importer</button>
 HTML;
         require __DIR__ . '/includes/it_header.php';
         ?>
@@ -263,7 +263,7 @@ HTML;
 
                     <div id="tester-entry-container" class="mt-10 border-t border-slate-100 pt-8">
                         <h3 class="font-bold text-lg mb-4 flex items-center gap-2"><span class="p-2 bg-emerald-100 text-emerald-700 rounded-lg">🧪</span> Tester Data Entry (Project Testees)</h3>
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
+                        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-5">
                             <div>
                                 <label class="block text-sm font-semibold text-slate-700 mb-1">Project</label>
                                 <select id="tester-project-select" onchange="onTesterProjectChange()" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
@@ -272,14 +272,25 @@ HTML;
                             </div>
                             <div>
                                 <label class="block text-sm font-semibold text-slate-700 mb-1">Testee</label>
-                                <select id="tester-testee-select" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
+                                <select id="tester-testee-select" onchange="onTesterTesteeChange()" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
                                     <option value="">-- Choose Testee --</option>
                                 </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Search by Testee ID</label>
+                                <div class="flex gap-2">
+                                    <input type="text" id="tester-testee-id-search" placeholder="e.g. PROJ-2026-002" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
+                                    <button type="button" onclick="searchTesterByUniqueId()" class="px-4 py-3 bg-slate-700 hover:bg-slate-800 text-white rounded-xl text-xs font-bold">Search</button>
+                                </div>
                             </div>
                             <div class="flex items-end gap-2">
                                 <button type="button" onclick="saveTesterDataEntry()" class="px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold">Save Tester Data</button>
                                 <button type="button" id="tester-export-btn" onclick="exportTesterDataEntry()" class="px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold disabled:opacity-50" disabled>Export</button>
                             </div>
+                        </div>
+                        <div id="tester-demographics-panel" class="mb-6 p-4 rounded-xl border border-emerald-200 bg-emerald-50/40 hidden">
+                            <h4 class="text-sm font-bold text-emerald-800 mb-2">Testee Demographics</h4>
+                            <div id="tester-demographics-body" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
                         </div>
                         <form id="tester-entry-form" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6"></form>
                         <div class="overflow-x-auto border border-slate-100 rounded-xl">
@@ -380,6 +391,41 @@ HTML;
                     <div id="explorer-empty" class="text-center py-20 text-slate-400 hidden">
                         <p>No results found for this project.</p>
                     </div>
+                    <div class="mt-8 border-t border-slate-100 pt-8">
+                        <h3 class="text-base font-bold text-[#0a192f] mb-3">Testee Submissions (IT View)</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Project</label>
+                                <select id="it-testee-project-select" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg">
+                                    <option value="">-- Select Project --</option>
+                                </select>
+                            </div>
+                            <div class="flex items-end gap-2">
+                                <button type="button" onclick="loadTesteeSubmissions()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-800 text-white font-bold text-xs">View Submissions</button>
+                                <button type="button" onclick="exportTesteeSubmissions()" id="it-export-testees-btn" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs disabled:opacity-50" disabled>Export CSV</button>
+                            </div>
+                            <div class="flex items-end">
+                                <span id="it-testee-summary" class="text-xs text-slate-500"></span>
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white">
+                            <table class="w-full text-sm">
+                                <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] tracking-wider">
+                                    <tr>
+                                        <th class="p-3 text-left">Unique ID</th>
+                                        <th class="p-3 text-left">Name</th>
+                                        <th class="p-3 text-left">Phone</th>
+                                        <th class="p-3 text-left">Email</th>
+                                        <th class="p-3 text-left">Submitted</th>
+                                        <th class="p-3 text-left">Demographics</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="it-testee-submissions-body" class="divide-y divide-slate-100">
+                                    <tr><td colspan="6" class="p-4 text-slate-400">Select a project to view submissions.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -438,42 +484,6 @@ HTML;
                             </table>
                         </div>
                     </div>
-                    <div class="mb-8">
-                        <h3 class="text-base font-bold text-[#0a192f] mb-3">Testee Submissions (IT View)</h3>
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
-                            <div>
-                                <label class="block text-xs font-semibold text-slate-600 mb-1">Project</label>
-                                <select id="it-testee-project-select" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg">
-                                    <option value="">-- Select Project --</option>
-                                </select>
-                            </div>
-                            <div class="flex items-end gap-2">
-                                <button type="button" onclick="loadTesteeSubmissions()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-800 text-white font-bold text-xs">View Submissions</button>
-                                <button type="button" onclick="exportTesteeSubmissions()" id="it-export-testees-btn" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs disabled:opacity-50" disabled>Export CSV</button>
-                            </div>
-                            <div class="flex items-end">
-                                <span id="it-testee-summary" class="text-xs text-slate-500"></span>
-                            </div>
-                        </div>
-                        <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white">
-                            <table class="w-full text-sm">
-                                <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] tracking-wider">
-                                    <tr>
-                                        <th class="p-3 text-left">Unique ID</th>
-                                        <th class="p-3 text-left">Name</th>
-                                        <th class="p-3 text-left">Phone</th>
-                                        <th class="p-3 text-left">Email</th>
-                                        <th class="p-3 text-left">Submitted</th>
-                                        <th class="p-3 text-left">Demographics</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="it-testee-submissions-body" class="divide-y divide-slate-100">
-                                    <tr><td colspan="6" class="p-4 text-slate-400">Select a project to view submissions.</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-
                     <div class="flex flex-col md:flex-row gap-4 border-t border-slate-100 pt-8">
                         <div class="flex-1 bg-blue-50 rounded-xl p-6 border border-blue-200 flex flex-col justify-between">
                             <div>
@@ -534,6 +544,7 @@ HTML;
             if (tab === 'explorer') {
                 loadExplorerProjects();
                 loadExplorerKPIs();
+                loadManageProjectRegistry();
             }
             if (tab === 'manage') {
                 loadManageProjects();
@@ -831,6 +842,7 @@ HTML;
         let formDesignerProjectId = 0;
         let testerFields = [];
         let testerResultsCache = [];
+        let testerTesteesCache = [];
 
         function resetSetupMode() {
             editModeProjectId = null;
@@ -1243,11 +1255,15 @@ HTML;
             const testeeSel = document.getElementById('tester-testee-select');
             const form = document.getElementById('tester-entry-form');
             const exportBtn = document.getElementById('tester-export-btn');
+            const searchInput = document.getElementById('tester-testee-id-search');
             testerFields = [];
             testerResultsCache = [];
+            testerTesteesCache = [];
             if (exportBtn) exportBtn.disabled = true;
+            if (searchInput) searchInput.value = '';
             if (testeeSel) testeeSel.innerHTML = '<option value="">-- Choose Testee --</option>';
             if (form) form.innerHTML = '';
+            renderTesterDemographics(null);
             if (!projectId) {
                 renderTesterResults([], []);
                 return;
@@ -1258,6 +1274,7 @@ HTML;
                 .then(data => {
                     if (!testeeSel) return;
                     if (data.ok && Array.isArray(data.rows)) {
+                        testerTesteesCache = data.rows;
                         data.rows.forEach(t => {
                             const op = document.createElement('option');
                             op.value = t.id;
@@ -1279,6 +1296,63 @@ HTML;
                     renderTesterFormFields();
                     renderTesterResults([], []);
                 });
+        }
+
+        function onTesterTesteeChange() {
+            const sel = document.getElementById('tester-testee-select');
+            const regId = Number((sel || {}).value || 0);
+            if (!regId) {
+                renderTesterDemographics(null);
+                return;
+            }
+            const row = testerTesteesCache.find(t => Number(t.id) === regId) || null;
+            renderTesterDemographics(row);
+        }
+
+        function searchTesterByUniqueId() {
+            const input = document.getElementById('tester-testee-id-search');
+            const sel = document.getElementById('tester-testee-select');
+            const raw = String((input || {}).value || '').trim().toLowerCase();
+            if (!raw) {
+                alert('Enter Testee ID to search.');
+                return;
+            }
+            const found = testerTesteesCache.find(t => String(t.unique_testee_id || '').toLowerCase() === raw);
+            if (!found || !sel) {
+                alert('No testee found for this ID in selected project.');
+                return;
+            }
+            sel.value = String(found.id);
+            onTesterTesteeChange();
+        }
+
+        function renderTesterDemographics(testeeRow) {
+            const panel = document.getElementById('tester-demographics-panel');
+            const body = document.getElementById('tester-demographics-body');
+            if (!panel || !body) return;
+            body.innerHTML = '';
+            if (!testeeRow) {
+                panel.classList.add('hidden');
+                return;
+            }
+            const demo = testeeRow.project_demographics && typeof testeeRow.project_demographics === 'object'
+                ? testeeRow.project_demographics
+                : {};
+            const base = {
+                'Unique ID': testeeRow.unique_testee_id || '—',
+                'Name': testeeRow.full_name || '—',
+                'Phone': testeeRow.phone || '—',
+                'Email': testeeRow.email || '—'
+            };
+            const all = Object.assign({}, base, demo);
+            Object.keys(all).forEach(k => {
+                const val = all[k] == null || String(all[k]).trim() === '' ? '—' : String(all[k]);
+                const d = document.createElement('div');
+                d.className = 'bg-white border border-emerald-100 rounded-lg p-3';
+                d.innerHTML = `<p class="text-[10px] uppercase tracking-wider font-bold text-emerald-700">${k}</p><p class="text-sm text-slate-700 mt-1">${val.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`;
+                body.appendChild(d);
+            });
+            panel.classList.remove('hidden');
         }
 
         function renderTesterFormFields() {
