@@ -281,7 +281,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS intern_mentor_assignments (
 )");
 $specialists = [];
 $sr = $conn->query("
-    SELECT u.id, COALESCE(NULLIF(TRIM(u.full_name),''), u.username) AS display_name
+    SELECT u.id, COALESCE(NULLIF(TRIM(u.full_name),''), NULLIF(TRIM(REPLACE(REPLACE(SUBSTRING_INDEX(u.username,'@',1),'.',' '),'_',' ')),''), u.username) AS display_name
     FROM users u
     INNER JOIN user_permissions up ON up.user_id = u.id
     INNER JOIN permissions p ON p.id = up.permission_id AND p.name = 'mentor'
@@ -304,6 +304,12 @@ if ($mar && $mar->num_rows > 0) {
 $view = $_GET['view'] ?? '';
 $coord_view = $view === 'mentor' ? 'mentor' : ($view === 'past' ? 'past' : ($view === 'certificate' ? 'certificate' : 'interns'));
 $dashboard_url = (rbac_session_effective_role() === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashboard.php';
+
+$mentor_import_flash = null;
+if (isset($_SESSION['mentor_import_notice'])) {
+    $mentor_import_flash = $_SESSION['mentor_import_notice'];
+    unset($_SESSION['mentor_import_notice']);
+}
 
 $cohort_has_only_completed = ($cohort_total_count > 0 && empty($interns));
 
@@ -509,6 +515,18 @@ $conn->close();
                 <div class="p-5 border-b border-slate-100 bg-slate-50/50">
                     <h2 class="text-lg font-bold text-slate-800">Mentor Management</h2>
                     <p class="text-slate-500 text-sm mt-1">Assign a mentor (Specialist) for each 6-working-day block. Interns have 4 blocks (Days 1-6, 7-12, 13-18, 19-24). Use Auto-Rotate to fill 4 different specialists for an intern, then Save Schedule.</p>
+                    <?php if (!empty($mentor_import_flash)): ?>
+                    <div class="mt-4 rounded-xl border px-4 py-3 text-sm <?php echo (!empty($mentor_import_flash['ok']) && empty($mentor_import_flash['errors'])) ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-950'; ?>">
+                        <p class="font-semibold"><?php echo htmlspecialchars($mentor_import_flash['message'] ?? '', ENT_QUOTES, 'UTF-8'); ?></p>
+                        <?php if (!empty($mentor_import_flash['errors'])): ?>
+                        <ul class="mt-2 list-disc pl-5 text-xs space-y-1 text-amber-900/90">
+                            <?php foreach ($mentor_import_flash['errors'] as $er): ?>
+                            <li><?php echo htmlspecialchars((string)$er, ENT_QUOTES, 'UTF-8'); ?></li>
+                            <?php endforeach; ?>
+                        </ul>
+                        <?php endif; ?>
+                    </div>
+                    <?php endif; ?>
                     <form method="get" action="internship_coordinator.php" class="mt-4 flex flex-wrap items-end gap-4">
                         <input type="hidden" name="view" value="mentor">
                         <div class="min-w-[200px]">
@@ -520,11 +538,21 @@ $conn->close();
                             </select>
                         </div>
                     </form>
-                    <div class="mt-4 relative max-w-sm">
-                        <label class="sr-only" for="mentorSearch">Search interns</label>
-                        <span class="absolute inset-y-0 left-3 flex items-center text-slate-400">🔍</span>
-                        <input type="text" id="mentorSearch" placeholder="Search by name, email, or phone..." class="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 text-slate-800 rounded-lg text-sm focus:border-amber-500 focus:ring-1 focus:ring-amber-500 outline-none transition-shadow shadow-sm">
+                    <div class="mt-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3">
+                        <div class="relative flex-1 min-w-[200px] max-w-sm">
+                            <label class="sr-only" for="mentorSearch">Search interns</label>
+                            <span class="absolute inset-y-0 left-3 flex items-center text-slate-400">🔍</span>
+                            <input type="text" id="mentorSearch" placeholder="Search by name, email, or phone..." class="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 text-slate-800 rounded-lg text-sm focus:border-amber-500 focus:ring-1 focus:ring-amber-500 outline-none transition-shadow shadow-sm">
+                        </div>
+                        <form method="post" action="import_intern_coordinator_mentor_schedule.php" enctype="multipart/form-data" class="inline" id="mentorImportForm">
+                            <input type="hidden" name="batch" value="<?php echo htmlspecialchars($selected_batch, ENT_QUOTES, 'UTF-8'); ?>">
+                            <input type="file" name="mentor_csv" id="mentorCsvInput" accept=".csv,text/csv,text/plain,.txt" class="sr-only" tabindex="-1" aria-label="Choose CSV file to import">
+                            <button type="button" id="mentorImportBtn" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-white hover:bg-slate-50 text-slate-800 shadow-sm border border-slate-300 transition-colors whitespace-nowrap shrink-0">
+                                <span aria-hidden="true">📥</span> Import Excel
+                            </button>
+                        </form>
                     </div>
+                    <p class="text-xs text-slate-500 mt-3 max-w-3xl leading-relaxed">Use a <strong>CSV</strong> file (in Excel: <em>Save As → CSV UTF-8</em>). Columns must include Intern Name, Email, and Week 1–4 mentor names. Match each mentor name exactly to the Specialist list (same as the dropdowns). Rows are matched by <strong>Email</strong> when present, otherwise by <strong>Intern Name</strong> (add Email if two interns share a name).</p>
                 </div>
                 <div class="overflow-x-auto max-h-[calc(100vh-20rem)] overflow-y-auto w-full custom-scrollbar block">
                     <table class="w-full text-left text-sm whitespace-nowrap">
@@ -608,6 +636,16 @@ $conn->close();
             <script>
             (function() {
                 var specialists = <?php echo json_encode(array_column($specialists, 'id')); ?>;
+                var csvInput = document.getElementById('mentorCsvInput');
+                var importBtn = document.getElementById('mentorImportBtn');
+                if (importBtn && csvInput) {
+                    importBtn.addEventListener('click', function() { csvInput.click(); });
+                    csvInput.addEventListener('change', function() {
+                        if (this.files && this.files.length) {
+                            this.form.submit();
+                        }
+                    });
+                }
                 document.getElementById('mentorSearch').addEventListener('input', function() {
                     var q = (this.value || '').trim().toLowerCase();
                     var visible = 0;
@@ -759,10 +797,16 @@ $conn->close();
                             </select>
                         </div>
                     </form>
-                    <div class="mt-4 relative max-w-sm">
-                        <label class="sr-only" for="coordInternSearch">Search interns</label>
-                        <span class="absolute inset-y-0 left-3 flex items-center text-slate-400">🔍</span>
-                        <input type="text" id="coordInternSearch" placeholder="Search by name, email, or phone..." class="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 text-slate-800 rounded-lg text-sm focus:border-amber-500 focus:ring-1 focus:ring-amber-500 outline-none transition-shadow shadow-sm">
+                    <div class="mt-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3">
+                        <div class="relative flex-1 min-w-[200px] max-w-sm">
+                            <label class="sr-only" for="coordInternSearch">Search interns</label>
+                            <span class="absolute inset-y-0 left-3 flex items-center text-slate-400">🔍</span>
+                            <input type="text" id="coordInternSearch" placeholder="Search by name, email, or phone..." class="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 text-slate-800 rounded-lg text-sm focus:border-amber-500 focus:ring-1 focus:ring-amber-500 outline-none transition-shadow shadow-sm">
+                        </div>
+                        <a href="export_intern_coordinator_intern_names.php?<?php echo htmlspecialchars(http_build_query(['batch' => $selected_batch]), ENT_QUOTES, 'UTF-8'); ?>"
+                            class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm border border-emerald-700/20 transition-colors whitespace-nowrap shrink-0">
+                            <span aria-hidden="true">📊</span> Export Excel
+                        </a>
                     </div>
                 </div>
                 <div class="overflow-x-auto max-h-[calc(100vh-20rem)] overflow-y-auto w-full custom-scrollbar block">
