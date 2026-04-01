@@ -9,6 +9,7 @@ $has_internship_coordinator_permission = $has_internship_coordinator_permission 
 $is_hod = $is_hod ?? false;
 /** IT-granted “Centre Head” permission only (sidebar link); not the same as role Centre Head. */
 $show_centre_head_sidebar = $show_centre_head_sidebar ?? !empty($_SESSION['centre_head_permission']);
+$is_super_user_specialist = function_exists('rbac_is_super_user_specialist_view') && rbac_is_super_user_specialist_view();
 ?>
 
 <!-- Sidebar Backdrop (Mobile) -->
@@ -21,10 +22,16 @@ $show_centre_head_sidebar = $show_centre_head_sidebar ?? !empty($_SESSION['centr
             <div class="w-10 h-10 bg-[#005af5] rounded-xl flex items-center justify-center text-white font-black text-xl shadow-lg shadow-blue-500/20">C</div>
             <div>
                 <p class="font-black text-slate-800 tracking-tight leading-tight text-sm">Sports Science Engine</p>
-                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">Specialist Workspace</p>
+                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">Specialist Workspace<?php if ($is_super_user_specialist): ?> <span class="text-amber-600 font-semibold normal-case">(Super User)</span><?php endif; ?></p>
             </div>
         </div>
     </div>
+
+    <?php if ($is_super_user_specialist): ?>
+    <div class="px-6 pb-2">
+        <a href="super_user_clear_view.php" class="block w-full text-center px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold hover:bg-amber-100 transition">← Super User hub</a>
+    </div>
+    <?php endif; ?>
 
     <nav class="p-6 space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
         <?php if ($has_internship_coordinator_permission ?? false): ?>

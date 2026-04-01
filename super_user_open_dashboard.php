@@ -38,5 +38,17 @@ if ($target === 'it' || $target === 'it_support') {
     exit;
 }
 
+if ($target === 'specialist') {
+    $_SESSION['super_user_view_as'] = 'Specialist';
+    header('Location: specialist_dashboard.php');
+    exit;
+}
+
+if ($target === 'hod' || $target === 'department_hod') {
+    $_SESSION['super_user_view_as'] = 'Specialist';
+    header('Location: super_user_hod_dashboards.php');
+    exit;
+}
+
 header('Location: super_user_dashboard.php');
 exit;

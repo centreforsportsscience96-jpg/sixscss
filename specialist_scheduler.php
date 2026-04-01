@@ -7,7 +7,7 @@ if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) 
     exit;
 }
 
-$active_role = $_SESSION['role'] ?? 'Specialist';
+$active_role = rbac_session_effective_role();
 $nav_active = 'scheduler';
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $can_mentor = false;
