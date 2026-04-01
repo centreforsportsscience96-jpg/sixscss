@@ -336,6 +336,24 @@ if ($log_sub === 'active_login') {
     }
 }
 
+require_once __DIR__ . '/includes/reschedule_queue_helpers.php';
+reschedule_queue_ensure_table($conn);
+$it_revoke_rows = [];
+$it_revoke_q = $conn->query("
+    SELECT rq.id, rq.registration_id, rq.original_appointment_date, rq.original_appointment_time, rq.created_at,
+           r.full_name
+    FROM reschedule_queue rq
+    INNER JOIN registrations r ON r.id = rq.registration_id
+    WHERE rq.status = 'pending'
+      AND rq.reason = 'session_stopped'
+    ORDER BY rq.created_at ASC
+");
+if ($it_revoke_q) {
+    while ($rr = $it_revoke_q->fetch_assoc()) {
+        $it_revoke_rows[] = $rr;
+    }
+}
+
 /**
  * @param int $sec Total seconds (non-negative).
  */
@@ -420,6 +438,65 @@ $it_on_dashboard = true;
 
             <!-- Tab 1: User Onboarding & Access Control -->
             <div id="panel-users" class="tab-panel <?php echo $tab_param === 'users' ? 'active' : ''; ?>">
+                <div class="mb-6 bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                    <div class="p-6 border-b border-white/50">
+                        <h2 class="text-lg font-bold text-[#0a192f]">Revoke Stopped Sessions</h2>
+                        <p class="text-slate-500 text-sm mt-1">IT-only recovery action for sessions incorrectly marked as stopped.</p>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-slate-50/50 text-slate-500 uppercase tracking-wider text-xs">
+                                <tr>
+                                    <th class="p-4 font-medium">Athlete</th>
+                                    <th class="p-4 font-medium">Original Slot</th>
+                                    <th class="p-4 font-medium">Queued At</th>
+                                    <th class="p-4 font-medium text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <?php if (!empty($it_revoke_rows)): ?>
+                                    <?php foreach ($it_revoke_rows as $rr): ?>
+                                        <?php
+                                            $reg_id = (int)($rr['registration_id'] ?? 0);
+                                            $slot_date = trim((string)($rr['original_appointment_date'] ?? ''));
+                                            $slot_time = trim((string)($rr['original_appointment_time'] ?? ''));
+                                            $slot_label = 'Not on file';
+                                            if ($slot_date !== '' && $slot_date !== '0000-00-00') {
+                                                $slot_label = date('M j, Y', strtotime($slot_date));
+                                            }
+                                            $slot_time_label = '';
+                                            if ($slot_time !== '' && $slot_time !== '00:00:00') {
+                                                $slot_ts = strtotime(($slot_date !== '' && $slot_date !== '0000-00-00' ? $slot_date : date('Y-m-d')) . ' ' . $slot_time);
+                                                if ($slot_ts) {
+                                                    $slot_time_label = date('g:i A', $slot_ts);
+                                                }
+                                            }
+                                        ?>
+                                        <tr id="it-revoke-row-<?php echo $reg_id; ?>" class="hover:bg-slate-50/70">
+                                            <td class="p-4">
+                                                <div class="font-semibold text-[#0a192f]"><?php echo htmlspecialchars((string)($rr['full_name'] ?? 'Athlete')); ?></div>
+                                                <div class="text-xs text-slate-400">ID: #<?php echo $reg_id; ?></div>
+                                            </td>
+                                            <td class="p-4 text-slate-600">
+                                                <?php echo htmlspecialchars($slot_label); ?>
+                                                <?php if ($slot_time_label !== ''): ?>
+                                                    <br><span class="text-xs"><?php echo htmlspecialchars($slot_time_label); ?></span>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td class="p-4 text-slate-500 whitespace-nowrap"><?php echo htmlspecialchars((string)($rr['created_at'] ?? '—')); ?></td>
+                                            <td class="p-4 text-right">
+                                                <button type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm transition" onclick="revokeStoppedSessionIT(<?php echo $reg_id; ?>, this)">Revoke Stop</button>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                <?php else: ?>
+                                    <tr><td colspan="4" class="p-8 text-center text-slate-500">No pending stopped sessions to revoke.</td></tr>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
                 <div class="mb-6 bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6">
                     <h2 class="text-lg font-bold text-[#0a192f] border-b border-white/50 pb-2 mb-2">📧 Send email</h2>
                     <p class="text-slate-500 text-sm mb-4">Send the Intern Pre-Evaluation Reminder email to all registered interns (to their registered email address).</p>
@@ -820,6 +897,31 @@ $it_on_dashboard = true;
             document.getElementById('pkgCategory').value = category || '';
             document.getElementById('packageModalTitle').textContent = id ? 'Edit package' : 'Add package';
             document.getElementById('packageModal').classList.remove('hidden');
+        };
+        window.revokeStoppedSessionIT = function(regId, btn) {
+            var id = parseInt(regId, 10) || 0;
+            if (!id) return;
+            if (!confirm('Revoke this stopped session and restore the original slot?')) return;
+            if (btn) btn.disabled = true;
+
+            var fd = new FormData();
+            fd.append('registration_id', String(id));
+            fetch('revoke_stopped_session.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data && data.ok) {
+                        var row = document.getElementById('it-revoke-row-' + String(id));
+                        if (row) row.remove();
+                        window.location.reload();
+                    } else {
+                        alert((data && data.message) ? data.message : 'Could not revoke stop.');
+                        if (btn) btn.disabled = false;
+                    }
+                })
+                .catch(function() {
+                    alert('Request failed.');
+                    if (btn) btn.disabled = false;
+                });
         };
     })();
 

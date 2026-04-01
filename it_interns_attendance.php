@@ -33,6 +33,7 @@ if ($st_il) {
     }
     $st_il->close();
 }
+$stmt_il->close();
 
 $status_today = [];
 $tbl = $conn->query("SHOW TABLES LIKE 'intern_self_attendance'");
@@ -155,7 +156,7 @@ $conn->close();
                                             </div>
                                             <div class="flex flex-col">
                                                 <span class="text-sm font-bold text-[#0a192f] uppercase tracking-tight intern-name"><?php echo htmlspecialchars($intern['full_name']); ?></span>
-                                                <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($intern['batch_code'] ?? 'GENERAL'); ?></span>
+                                                <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($intern['batch_code'] ?? 'GENERAL'); ?>/<?php echo date('m/y', strtotime($intern['reg_date'] ?? 'now')); ?></span>
                                             </div>
                                         </div>
                                     </td>

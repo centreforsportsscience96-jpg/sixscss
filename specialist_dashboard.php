@@ -218,6 +218,10 @@ $session_extended_by_session_key = [];
 $dept_allocated_list = [];
 $appointment_requests_list = [];
 $counsellor_list = [];
+$session_extended_by_session_key = [];
+$dept_allocated_list = [];
+$appointment_requests_list = [];
+$counsellor_list = [];
 if (!empty($specialist_list)) {
     $ext_tbl = $conn->query("SHOW TABLES LIKE 'session_extensions'");
     if ($ext_tbl && $ext_tbl->num_rows > 0) {
@@ -237,8 +241,19 @@ if (!empty($specialist_list)) {
                 WHERE registration_id IN ($in_ids)
                   AND COALESCE(extension_status,'pending') IN ('pending','approved')
             ");
+            $ext_res = $conn->query("
+                SELECT registration_id, original_start
+                FROM session_extensions
+                WHERE registration_id IN ($in_ids)
+                  AND COALESCE(extension_status,'pending') IN ('pending','approved')
+            ");
             if ($ext_res) {
                 while ($er = $ext_res->fetch_assoc()) {
+                    $rid = (int)($er['registration_id'] ?? 0);
+                    $orig_start = trim((string)($er['original_start'] ?? ''));
+                    if ($rid > 0 && $orig_start !== '') {
+                        $session_extended_by_session_key[$rid . '|' . $orig_start] = true;
+                    }
                     $rid = (int)($er['registration_id'] ?? 0);
                     $orig_start = trim((string)($er['original_start'] ?? ''));
                     if ($rid > 0 && $orig_start !== '') {
@@ -498,6 +513,31 @@ function specialist_dashboard_session_duration_min(string $department_name): int
             }
         }
         * { -webkit-tap-highlight-color: transparent; }
+        /* Glassmorphism allocation badge */
+        .glass-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            min-width: 44px;
+            height: 22px;
+            padding: 0 8px;
+            font-size: 10px;
+            font-weight: 900;
+            letter-spacing: 0.02em;
+            color: #fff;
+            background: rgba(220, 38, 38, 0.75);
+            backdrop-filter: blur(12px) saturate(180%);
+            -webkit-backdrop-filter: blur(12px) saturate(180%);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 9999px;
+            box-shadow:
+                0 2px 8px rgba(220, 38, 38, 0.35),
+                inset 0 1px 2px rgba(255, 255, 255, 0.15);
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+        .glass-badge.hidden { display: none; }
         @keyframes notification-bell-swing {
             0%, 100% { transform-origin: top center; transform: rotate(0deg); }
             15% { transform: rotate(14deg); }
@@ -579,9 +619,9 @@ endif; ?>
             <button type="button" id="tabSpecialist" class="role-tab relative px-5 py-3 rounded-t-lg font-medium transition bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold" data-role="specialist">
                 Specialist
                 <?php if ($specialist_role_badge_count > 0): ?>
-                <span id="badge-tab-specialist" class="allocation-badge ml-1.5 inline-flex items-center justify-center min-w-[48px] h-5 px-2 text-[10px] font-black text-white bg-red-500 rounded-full shadow-sm">🔴 <?php echo min($specialist_role_badge_count, 99); ?></span>
+                <span id="badge-tab-specialist" class="glass-badge ml-1.5">🔴 <?php echo min($specialist_role_badge_count, 99); ?></span>
                 <?php else: ?>
-                <span id="badge-tab-specialist" class="allocation-badge ml-1.5 inline-flex items-center justify-center min-w-[48px] h-5 px-2 text-[10px] font-black text-white bg-red-500 rounded-full shadow-sm hidden">🔴 0</span>
+                <span id="badge-tab-specialist" class="glass-badge ml-1.5 hidden">🔴 0</span>
                 <?php endif; ?>
             </button>
             <?php if ($can_mentor): ?><button type="button" id="tabMentor" class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-role="mentor">Mentor</button><?php
@@ -589,9 +629,9 @@ endif; ?>
             <?php if ($can_counsellor): ?><button type="button" id="tabCounsellor" class="role-tab relative px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-role="counsellor">
                 Counsellor
                 <?php if ($counsellor_count > 0): ?>
-                <span id="badge-tab-counsellor" class="allocation-badge ml-1.5 inline-flex items-center justify-center min-w-[48px] h-5 px-2 text-[10px] font-black text-white bg-red-500 rounded-full shadow-sm">🔴 <?php echo min($counsellor_count, 99); ?></span>
+                <span id="badge-tab-counsellor" class="glass-badge ml-1.5">🔴 <?php echo min($counsellor_count, 99); ?></span>
                 <?php else: ?>
-                <span id="badge-tab-counsellor" class="allocation-badge ml-1.5 inline-flex items-center justify-center min-w-[48px] h-5 px-2 text-[10px] font-black text-white bg-red-500 rounded-full shadow-sm hidden">🔴 0</span>
+                <span id="badge-tab-counsellor" class="glass-badge ml-1.5 hidden">🔴 0</span>
                 <?php endif; ?>
             </button><?php
 endif; ?>
@@ -629,10 +669,10 @@ endif; ?>
                 <?php if ($show_patient_subtabs): ?>
                 <div class="flex flex-wrap gap-1 mb-4 border-b border-white/50">
                     <?php if ($is_hod): ?>
-                    <button type="button" id="patientTabAllotted" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold" data-list="allotted">People Allocated to You <span id="badge-subtab-allotted" class="allocation-badge ml-1.5 inline-flex items-center justify-center min-w-[48px] h-5 px-2 text-[10px] font-black text-white bg-red-500 rounded-full shadow-sm<?php echo $allotted_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($allotted_count, 99); ?></span></button>
-                    <button type="button" id="patientTabDept" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-list="dept">People Allocated to the Department <span id="badge-subtab-dept" class="allocation-badge ml-1.5 inline-flex items-center justify-center min-w-[48px] h-5 px-2 text-[10px] font-black text-white bg-red-500 rounded-full shadow-sm<?php echo $dept_allocated_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($dept_allocated_count, 99); ?></span></button>
+                    <button type="button" id="patientTabAllotted" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold" data-list="allotted">People Allocated to You <span id="badge-subtab-allotted" class="glass-badge ml-1.5<?php echo $allotted_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($allotted_count, 99); ?></span></button>
+                    <button type="button" id="patientTabDept" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-list="dept">People Allocated to the Department <span id="badge-subtab-dept" class="glass-badge ml-1.5<?php echo $dept_allocated_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($dept_allocated_count, 99); ?></span></button>
                     <?php endif; ?>
-                    <button type="button" id="patientTabApptRequests" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition <?php echo $is_hod ? 'text-slate-500 hover:text-[#005af5] hover:bg-white' : 'bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold'; ?>" data-list="appt_requests">Appointment Requests <span id="badge-subtab-appt" class="allocation-badge ml-1.5 inline-flex items-center justify-center min-w-[48px] h-5 px-2 text-[10px] font-black text-white bg-red-500 rounded-full shadow-sm<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($appointment_requests_count, 99); ?></span></button>
+                    <button type="button" id="patientTabApptRequests" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition <?php echo $is_hod ? 'text-slate-500 hover:text-[#005af5] hover:bg-white' : 'bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold'; ?>" data-list="appt_requests">Appointment Requests <span id="badge-subtab-appt" class="glass-badge ml-1.5<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($appointment_requests_count, 99); ?></span></button>
                 </div>
                 <?php endif; ?>
                 <div id="patientListAllotted" class="patient-list-panel<?php echo (!$is_hod && $can_appt_requests) ? ' hidden' : ''; ?>">
@@ -1833,7 +1873,34 @@ else {
                 }
             });
             ids = ids.filter(function(v, i, a) { return a.indexOf(v) === i; });
+            var ids = [];
+            var sessionKeys = [];
+            wraps.forEach(function(w) {
+                var rid = parseInt(w.getAttribute('data-registration-id') || '0', 10);
+                if (!rid || rid <= 0) return;
+                ids.push(rid);
+                var startTs = parseInt(w.getAttribute('data-session-start-ts') || '0', 10);
+                if (!startTs || startTs <= 0) {
+                    startTs = parseSessionStartFromLocalAttrs(w);
+                }
+                if (startTs && startTs > 0) {
+                    var dt = new Date(startTs * 1000);
+                    var yyyy = dt.getFullYear();
+                    var mm = String(dt.getMonth() + 1).padStart(2, '0');
+                    var dd = String(dt.getDate()).padStart(2, '0');
+                    var hh = String(dt.getHours()).padStart(2, '0');
+                    var mi = String(dt.getMinutes()).padStart(2, '0');
+                    var ss = String(dt.getSeconds()).padStart(2, '0');
+                    sessionKeys.push(String(rid) + '|' + (yyyy + '-' + mm + '-' + dd + ' ' + hh + ':' + mi + ':' + ss));
+                }
+            });
+            ids = ids.filter(function(v, i, a) { return a.indexOf(v) === i; });
             if (!ids.length) return;
+            var url = 'get_session_extension_states.php?registration_ids=' + encodeURIComponent(ids.join(','));
+            if (sessionKeys.length) {
+                url += '&session_keys=' + encodeURIComponent(sessionKeys.join(','));
+            }
+            fetch(url, { credentials: 'same-origin', cache: 'no-store' })
             var url = 'get_session_extension_states.php?registration_ids=' + encodeURIComponent(ids.join(','));
             if (sessionKeys.length) {
                 url += '&session_keys=' + encodeURIComponent(sessionKeys.join(','));

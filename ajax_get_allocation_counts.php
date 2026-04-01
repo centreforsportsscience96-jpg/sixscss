@@ -162,9 +162,17 @@ if ($staff_id !== null && $staff_id > 0) {
         }
     }
 
-    // Counsellor count
+    // Counsellor count — only incomplete counselling sessions
     if ($has_counsellor_col) {
-        $res2 = $conn->query("SELECT COUNT(*) AS c FROM registrations WHERE counsellor_staff_id = $staff_id");
+        $has_cc_col = false;
+        $cc_check = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_completed'");
+        if ($cc_check && $cc_check->num_rows > 0) $has_cc_col = true;
+
+        $c_where = "counsellor_staff_id = $staff_id";
+        if ($has_cc_col) {
+            $c_where .= " AND COALESCE(counselling_completed, 0) = 0";
+        }
+        $res2 = $conn->query("SELECT COUNT(*) AS c FROM registrations WHERE $c_where");
         if ($res2 && ($row2 = $res2->fetch_assoc())) {
             $counsellor_count = (int)$row2['c'];
         }

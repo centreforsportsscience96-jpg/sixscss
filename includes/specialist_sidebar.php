@@ -7,9 +7,37 @@ $nav_active = $nav_active ?? '';
 $can_mentor = $can_mentor ?? false;
 $has_internship_coordinator_permission = $has_internship_coordinator_permission ?? false;
 $is_hod = $is_hod ?? false;
-/** IT-granted “Centre Head” permission only (sidebar link); not the same as role Centre Head. */
+/** IT-granted "Centre Head" permission only (sidebar link); not the same as role Centre Head. */
 $show_centre_head_sidebar = $show_centre_head_sidebar ?? !empty($_SESSION['centre_head_permission']);
 ?>
+
+<!-- Glass-badge inline style (sidebar-scoped, idempotent) -->
+<style>
+.glass-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 44px;
+    height: 22px;
+    padding: 0 8px;
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 0.02em;
+    color: #fff;
+    background: rgba(220, 38, 38, 0.75);
+    backdrop-filter: blur(12px) saturate(180%);
+    -webkit-backdrop-filter: blur(12px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 9999px;
+    box-shadow:
+        0 2px 8px rgba(220, 38, 38, 0.35),
+        inset 0 1px 2px rgba(255, 255, 255, 0.15);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.glass-badge.hidden { display: none; }
+</style>
 
 <!-- Sidebar Backdrop (Mobile) -->
 <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
@@ -44,11 +72,7 @@ $show_centre_head_sidebar = $show_centre_head_sidebar ?? !empty($_SESSION['centr
         <a href="specialist_dashboard.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'dashboard' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             <span class="text-lg">🏠</span>
             <span class="flex-1">Workspace</span>
-            <?php $__wb = (int)($sidebar_workspace_badge ?? 0); if ($__wb > 0): ?>
-            <span id="badge-sidebar-workspace" class="allocation-badge inline-flex items-center justify-center min-w-[48px] h-5 px-2 text-[10px] font-black text-white bg-red-500 rounded-full shadow-sm">🔴 <?php echo min($__wb, 99); ?></span>
-            <?php else: ?>
-            <span id="badge-sidebar-workspace" class="allocation-badge inline-flex items-center justify-center min-w-[48px] h-5 px-2 text-[10px] font-black text-white bg-red-500 rounded-full shadow-sm hidden">🔴 0</span>
-            <?php endif; ?>
+            <span id="badge-sidebar-workspace" class="glass-badge hidden">🔴 0</span>
         </a>
         
         <a href="my_profile.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'profile' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
@@ -109,4 +133,33 @@ $show_centre_head_sidebar = $show_centre_head_sidebar ?? !empty($_SESSION['centr
             sidebarBackdrop.addEventListener('click', toggleSidebar);
         }
     });
+</script>
+
+<!-- Sidebar Workspace Badge Polling (works on ALL specialist pages) -->
+<script>
+(function() {
+    function updateSidebarBadge() {
+        var badge = document.getElementById('badge-sidebar-workspace');
+        if (!badge) return;
+        fetch('ajax_get_allocation_counts.php', { credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(d) {
+                var total = (d.workspace_total || 0);
+                if (total > 0) {
+                    badge.textContent = '\uD83D\uDD34 ' + (total > 99 ? '99+' : total);
+                    badge.classList.remove('hidden');
+                } else {
+                    badge.classList.add('hidden');
+                }
+            })
+            .catch(function() { /* silent */ });
+    }
+    // Run once on page load, then poll every 30s
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', updateSidebarBadge);
+    } else {
+        updateSidebarBadge();
+    }
+    setInterval(updateSidebarBadge, 30000);
+})();
 </script>

@@ -13,6 +13,7 @@ if ($raw === '') {
     exit;
 }
 $raw_keys = trim((string)($_GET['session_keys'] ?? ''));
+$raw_keys = trim((string)($_GET['session_keys'] ?? ''));
 $parts = array_filter(array_map('trim', explode(',', $raw)));
 $ids = [];
 foreach ($parts as $p) {

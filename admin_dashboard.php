@@ -24,6 +24,7 @@ if ($session_role === 'Super User' && !rbac_is_super_user_admin_view()) {
 
 $active_role = rbac_session_effective_role();
 $admin_user_id = (int)($_SESSION['user_id'] ?? 0);
+$can_revoke_stopped_session = in_array($active_role, ['IT Support', 'Super Admin'], true);
 
 // 2. DATABASE CONNECTION (Update these if needed)
 $servername = "localhost";
@@ -109,9 +110,8 @@ if (!$cr_ref2 || $cr_ref2->num_rows === 0) {
 // 4. FETCH RECENT REGISTRATIONS: Priority: Unattended first (0), then newest (reg_date DESC)
 $recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern' AND project_id IS NULL ORDER BY COALESCE(counselling_completed, 0) ASC, reg_date DESC LIMIT 20");
 
-// Urgent walk-in count (unattended only): selected appointment time +10 minutes exceeded.
+// Urgent walk-in count: any visible registration not yet assigned to counselling.
 $registrations_urgent_count = 0;
-$now_ts_for_urgency = time();
 $has_counsellor_staff_col = false;
 $counsellor_col_res = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counsellor_staff_id'");
 if ($counsellor_col_res && $counsellor_col_res->num_rows > 0) {
@@ -121,7 +121,7 @@ $unattended_where = $has_counsellor_staff_col
     ? "COALESCE(counselling_completed, 0) = 0 AND COALESCE(counsellor_staff_id, 0) = 0"
     : "COALESCE(counselling_completed, 0) = 0";
 $urgent_scan = $conn->query("
-    SELECT preferred_date, preferred_time_slot
+    SELECT id
     FROM registrations
     WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern'
       AND project_id IS NULL
@@ -654,7 +654,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                             $badge_label = 'Session Stopped';
                                         }
                                     ?>
-                                    <tr class="hover:bg-red-50/20 transition">
+                                    <tr class="hover:bg-red-50/20 transition" id="reschedule-row-<?php echo (int)$rq_reg; ?>">
                                         <td class="p-4">
                                             <div class="font-bold text-[#0a192f]"><?php echo htmlspecialchars($rq_name); ?></div>
                                             <div class="text-xs text-slate-400">ID: #<?php echo $rq_reg; ?></div>
@@ -669,6 +669,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                             <span class="px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wide <?php echo $badge_class; ?>"><?php echo htmlspecialchars($badge_label); ?></span>
                                         </td>
                                         <td class="p-4 text-right">
+                                            <div class="inline-flex items-center gap-2">
                                             <?php
                                                 $staff_id = (int)($rq['allotted_staff_id'] ?? 0);
                                                 $today_str = date('Y-m-d');
@@ -704,6 +705,16 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                                     Reschedule
                                                 </button>
                                             <?php endif; ?>
+                                            <?php if ($can_revoke_stopped_session && $rq_reason === 'session_stopped'): ?>
+                                                <button
+                                                    type="button"
+                                                    class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-sm transition"
+                                                    onclick="revokeStoppedSession(<?php echo (int)$rq_reg; ?>, this)"
+                                                >
+                                                    Revoke Stop
+                                                </button>
+                                            <?php endif; ?>
+                                            </div>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -2055,6 +2066,33 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 });
         }
 
+        function revokeStoppedSession(regId, btn) {
+            var id = parseInt(regId, 10) || 0;
+            if (!id) return;
+            if (!confirm('Revoke this stopped session and restore the original slot?')) return;
+
+            if (btn) btn.disabled = true;
+            var fd = new FormData();
+            fd.append('registration_id', String(id));
+
+            fetch('revoke_stopped_session.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data && data.ok) {
+                        var row = document.getElementById('reschedule-row-' + String(id));
+                        if (row) row.remove();
+                        window.location.reload();
+                    } else {
+                        alert((data && data.message) ? data.message : 'Could not revoke stop.');
+                        if (btn) btn.disabled = false;
+                    }
+                })
+                .catch(function() {
+                    alert('Request failed.');
+                    if (btn) btn.disabled = false;
+                });
+        }
+
         document.addEventListener('DOMContentLoaded', function() {
             var dateInput = document.getElementById('quickResDate');
             if (!dateInput) return;
@@ -2067,7 +2105,6 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         });
 
     function refreshWalkinUrgencyUI() {
-        var nowSec = Math.floor(Date.now() / 1000);
         var urgentCount = 0;
         document.querySelectorAll('tr.walkin-reg-row').forEach(function(row) {
             var unattended = row.getAttribute('data-unattended') === '1';
