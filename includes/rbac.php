@@ -83,6 +83,39 @@ function rbac_is_super_user_super_admin_view(): bool
 }
 
 /**
+ * Super User viewing IT Support tools.
+ */
+function rbac_is_super_user_it_support_view(): bool
+{
+    return rbac_super_user_emulated_role() === 'IT Support';
+}
+
+/**
+ * Logged-in user may use IT console routes (IT Support or Super Admin, including Super User emulation).
+ */
+function rbac_session_has_it_console_access(): bool
+{
+    return isset($_SESSION['is_logged_in'])
+        && in_array(rbac_session_effective_role(), ['IT Support', 'Super Admin'], true);
+}
+
+/**
+ * IT console: IT Support or Super Admin (real session or Super User emulation).
+ */
+function rbac_require_it_console_access(): void
+{
+    if (!rbac_session_has_it_console_access()) {
+        if (!isset($_SESSION['is_logged_in'])) {
+            header('Location: login.html');
+        } else {
+            $r = trim((string)($_SESSION['role'] ?? ''));
+            header('Location: ' . ($r === 'Super User' ? 'super_user_dashboard.php' : 'login.html'));
+        }
+        exit;
+    }
+}
+
+/**
  * Super Admin dashboard only (not Director): real Super Admin or Super User emulating Super Admin.
  */
 function rbac_require_super_admin_dashboard(): void

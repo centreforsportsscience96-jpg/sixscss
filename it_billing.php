@@ -2,10 +2,15 @@
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/billing_calculator.php';
 
-$role_norm = strtolower(trim((string)($_SESSION['role'] ?? '')));
+$role_norm = strtolower(trim(rbac_session_effective_role()));
 $allowed = isset($_SESSION['is_logged_in']) && in_array($role_norm, ['it support', 'super admin', 'it'], true);
 if (!$allowed) {
-    header('Location: login.html');
+    if (!isset($_SESSION['is_logged_in'])) {
+        header('Location: login.html');
+    } else {
+        $r = trim((string)($_SESSION['role'] ?? ''));
+        header('Location: ' . ($r === 'Super User' ? 'super_user_dashboard.php' : 'login.html'));
+    }
     exit;
 }
 

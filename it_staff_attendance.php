@@ -2,11 +2,7 @@
 require_once __DIR__ . '/includes/session_init.php';
 date_default_timezone_set('Asia/Kolkata');
 
-$role = $_SESSION['role'] ?? '';
-if (!isset($_SESSION['is_logged_in']) || !in_array($role, ['IT Support', 'Super Admin'], true)) {
-    header('Location: login.html');
-    exit;
-}
+rbac_require_it_console_access();
 
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if ($conn->connect_error) {

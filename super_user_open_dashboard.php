@@ -32,5 +32,11 @@ if ($target === 'superadmin' || $target === 'super_admin') {
     exit;
 }
 
+if ($target === 'it' || $target === 'it_support') {
+    $_SESSION['super_user_view_as'] = 'IT Support';
+    header('Location: it_main_dashboard.php');
+    exit;
+}
+
 header('Location: super_user_dashboard.php');
 exit;

@@ -8,7 +8,7 @@ $it_on_dashboard = !empty($it_on_dashboard);
 
 $it_pending_report_requests = 0;
 if (!isset($it_skip_request_count) && isset($_SESSION['is_logged_in'])) {
-    $it_role_sidebar = $_SESSION['role'] ?? '';
+    $it_role_sidebar = function_exists('rbac_session_effective_role') ? rbac_session_effective_role() : (string)($_SESSION['role'] ?? '');
     if ($it_role_sidebar === 'IT Support' || $it_role_sidebar === 'Super Admin') {
         require_once __DIR__ . '/report_edit_access.php';
         $it_count_conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
@@ -61,6 +61,12 @@ function it_nav_tab($label, $tab_id, $is_active, $icon = '') {
             </div>
         </div>
     </div>
+
+    <?php if (function_exists('rbac_is_super_user_it_support_view') && rbac_is_super_user_it_support_view()): ?>
+    <div class="px-6 pb-2">
+        <a href="super_user_clear_view.php" class="block w-full text-center px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold hover:bg-amber-100 transition">← Super User hub</a>
+    </div>
+    <?php endif; ?>
 
     <nav class="p-6 space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Overview</p>

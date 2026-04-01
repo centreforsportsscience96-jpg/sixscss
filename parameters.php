@@ -2,8 +2,7 @@
 require_once __DIR__ . '/includes/session_init.php';
 
 // Security Check
-$allowed_role = ($_SESSION['role'] ?? '') === 'Super Admin' || ($_SESSION['role'] ?? '') === 'IT Support';
-if (!isset($_SESSION['is_logged_in']) || !$allowed_role) {
+if (!rbac_session_has_it_console_access()) {
     header('Content-Type: application/json');
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;

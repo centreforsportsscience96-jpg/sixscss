@@ -173,6 +173,8 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
         } elseif (in_array($active_role, ['Admin', 'Frontdesk'], true)) {
             include __DIR__ . '/includes/admin_sidebar.php';
         } elseif ($active_role === 'IT Support') {
+            $it_nav_active = 'calendar';
+            $it_on_dashboard = false;
             include __DIR__ . '/includes/it_sidebar.php';
         } elseif ($is_centre_head_mgmt) {
             $nav_active = 'calendar';

@@ -3,11 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/report_edit_access.php';
 
-$allowed = ($_SESSION['role'] ?? '') === 'IT Support' || ($_SESSION['role'] ?? '') === 'Super Admin';
-if (!isset($_SESSION['is_logged_in']) || !$allowed) {
-    header('Location: login.html');
-    exit;
-}
+rbac_require_it_console_access();
 
 $it_user_id = (int)($_SESSION['user_id'] ?? 0);
 $detail_id = (int)($_GET['id'] ?? 0);

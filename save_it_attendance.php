@@ -8,7 +8,7 @@ function sendJson($data) {
     exit;
 }
 
-if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'IT Support') {
+if (!isset($_SESSION['is_logged_in']) || rbac_session_effective_role() !== 'IT Support') {
     sendJson(['ok' => false, 'message' => 'Unauthorized']);
 }
 

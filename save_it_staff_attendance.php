@@ -8,8 +8,7 @@ function sendJson($data) {
     exit;
 }
 
-$role = $_SESSION['role'] ?? '';
-if (!isset($_SESSION['is_logged_in']) || !in_array($role, ['IT Support', 'Super Admin'], true)) {
+if (!rbac_session_has_it_console_access()) {
     sendJson(['ok' => false, 'message' => 'Unauthorized']);
 }
 
