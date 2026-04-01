@@ -2,9 +2,13 @@
 require_once __DIR__ . '/includes/session_init.php';
 header('Content-Type: application/json; charset=utf-8');
 
-$role = trim((string)($_SESSION['role'] ?? ''));
-$allowed_roles = ['Specialist', 'Super Admin'];
-$allowed = !empty($_SESSION['is_logged_in']) && in_array($role, $allowed_roles, true);
+$sessionRole = trim((string)($_SESSION['role'] ?? ''));
+$effectiveRole = rbac_session_effective_role();
+$allowed = !empty($_SESSION['is_logged_in'])
+    && (
+        in_array($effectiveRole, ['Super Admin', 'Director', 'Admin'], true)
+        || rbac_user_is_specialist_equivalent($sessionRole)
+    );
 if (!$allowed) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;
