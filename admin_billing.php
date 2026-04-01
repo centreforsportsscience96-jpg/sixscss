@@ -30,7 +30,12 @@ $rq = $conn->query("SELECT i.invoice_id, i.billed_to, i.total_amount, i.status, 
 while ($rq && ($r = $rq->fetch_assoc())) $recent[] = $r;
 
 $pending_unbilled_sessions = [];
-$pending_unbilled_sql = "
+$has_patient_packages = false;
+$pp_tbl = $conn->query("SHOW TABLES LIKE 'patient_packages'");
+if ($pp_tbl && $pp_tbl->num_rows > 0) {
+    $has_patient_packages = true;
+}
+$pending_unbilled_sql = $has_patient_packages ? "
     SELECT
         a.id AS appointment_id,
         a.registration_id,
@@ -86,8 +91,37 @@ $pending_unbilled_sql = "
             ) <= 0
       )
     ORDER BY a.start_time DESC, a.id DESC
+"
+: "
+    SELECT
+        a.id AS appointment_id,
+        a.registration_id,
+        COALESCE(r.full_name, CONCAT('Registration #', a.registration_id)) AS athlete_name,
+        COALESCE(NULLIF(TRIM(d.name), ''), NULLIF(TRIM(a.service_type), ''), 'General') AS department_name,
+        COALESCE(NULLIF(TRIM(s.full_name), ''), 'Specialist') AS specialist_name,
+        COALESCE(NULLIF(TRIM(a.service_type), ''), 'Session') AS session_type,
+        DATE(a.start_time) AS session_date,
+        TIME(a.start_time) AS session_time,
+        COALESCE(tp.amount, tp.full_body_amount, tp.per_region_amount, 500.00) AS treatment_cost
+    FROM appointments a
+    INNER JOIN registrations r ON r.id = a.registration_id
+    LEFT JOIN departments d ON d.id = a.department_id
+    LEFT JOIN staff s ON s.staff_id = a.staff_id
+    LEFT JOIN treatment_prices tp
+        ON (
+            LOWER(TRIM(tp.treatment_name)) = LOWER(TRIM(COALESCE(a.service_type, '')))
+            OR LOWER(TRIM(tp.treatment_code)) = LOWER(REPLACE(TRIM(COALESCE(a.service_type, '')), ' ', '_'))
+        )
+    WHERE LOWER(TRIM(COALESCE(a.status, ''))) = 'completed'
+      AND LOWER(TRIM(COALESCE(a.billing_status, 'unbilled'))) = 'unbilled'
+    ORDER BY a.start_time DESC, a.id DESC
 ";
-$pq = $conn->query($pending_unbilled_sql);
+$pq = null;
+try {
+    $pq = $conn->query($pending_unbilled_sql);
+} catch (Throwable $e) {
+    $pq = null;
+}
 while ($pq && ($row = $pq->fetch_assoc())) {
     $pending_unbilled_sessions[] = $row;
 }
@@ -206,6 +240,20 @@ $conn->close();
                 <input type="hidden" id="billing_category" name="billing_category" value="">
                 <div id="splitPreview" class="hidden p-4 rounded-xl border border-slate-200 bg-slate-50 text-sm"></div>
 
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                        <label for="module_payment_mode" class="block text-sm font-semibold mb-2">Mode of payment</label>
+                        <select id="module_payment_mode" name="payment_mode" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2">
+                            <option value="Cash">Cash</option>
+                            <option value="Online">Online</option>
+                        </select>
+                    </div>
+                    <div id="module_utr_wrap" class="hidden">
+                        <label for="module_utr_last4" class="block text-sm font-semibold mb-2">Last 4 digits of UTR No.</label>
+                        <input type="text" id="module_utr_last4" name="utr_last4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="e.g. 4821" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2">
+                    </div>
+                </div>
+
                 <div class="flex items-center gap-2">
                     <button type="submit" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold">Complete payment</button>
                     <span id="saveMsg" class="text-sm text-slate-500"></span>
@@ -292,6 +340,9 @@ $conn->close();
     var extraCheck = document.getElementById('extra_treatment');
     var splitPreview = document.getElementById('splitPreview');
     var saveMsg = document.getElementById('saveMsg');
+    var modulePaymentMode = document.getElementById('module_payment_mode');
+    var moduleUtrWrap = document.getElementById('module_utr_wrap');
+    var moduleUtrLast4 = document.getElementById('module_utr_last4');
     var dyesPanel = document.getElementById('dyesPanel');
     var gethnaPanel = document.getElementById('gethnaPanel');
     var vipPanel = document.getElementById('vipPanel');
@@ -679,11 +730,31 @@ $conn->close();
             renderSplitPreview();
         });
     }
+    function syncModulePaymentMode() {
+        if (!modulePaymentMode || !moduleUtrWrap || !moduleUtrLast4) return;
+        var isOnline = String(modulePaymentMode.value || '').toLowerCase() === 'online';
+        moduleUtrWrap.classList.toggle('hidden', !isOnline);
+        moduleUtrLast4.required = isOnline;
+        if (!isOnline) moduleUtrLast4.value = '';
+    }
+    if (modulePaymentMode) {
+        modulePaymentMode.addEventListener('change', syncModulePaymentMode);
+        syncModulePaymentMode();
+    }
     document.getElementById('number_of_installments').addEventListener('input', renderSplitPreview);
 
     document.getElementById('billingForm').addEventListener('submit', function (e) {
         e.preventDefault();
         saveMsg.textContent = 'Completing payment...';
+        if (modulePaymentMode && moduleUtrLast4 && String(modulePaymentMode.value || '').toLowerCase() === 'online') {
+            var v = String(moduleUtrLast4.value || '').trim();
+            if (!/^\d{4}$/.test(v)) {
+                saveMsg.textContent = '';
+                alert('For Online payment, please enter exactly the last 4 digits of UTR No.');
+                moduleUtrLast4.focus();
+                return;
+            }
+        }
         var fd = new FormData(e.target);
         var ids = selectedBaseIds.slice();
         var extraIds = selectedExtraTokens.slice();

@@ -99,7 +99,7 @@ $athlete_reg_queue_slot = null;
 $pending_extension_prompts = [];
 $appt_book_dept_id = 0;
 $appt_book_dept_name = '';
-if ($page === 'appointments') {
+if ($page === 'appointments' || $page === 'scheduler') {
     $dept_res = $conn->query("SELECT id, name FROM departments ORDER BY name");
     if ($dept_res && $dept_res->num_rows > 0) {
         while ($d = $dept_res->fetch_assoc()) {
@@ -327,6 +327,7 @@ $pkg_used_sessions = 0;
 $pkg_show_session_boxes = false;
 $pkg_extra_locked_boxes = 4;
 $athlete_reports_feed = [];
+$athlete_counselling_notes_feed = [];
 $report_counselling_fd = null;
 if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
     $regIdForReport = (int) $profile_data['id'];
@@ -334,8 +335,10 @@ if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
     $tblNotes = $conn->query("SHOW TABLES LIKE 'counselling_notes'");
     if ($tblNotes && $tblNotes->num_rows > 0) {
         $hasFormCol = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'form_data'")->num_rows > 0;
+        $hasCnCreatedCol = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'created_at'")->num_rows > 0;
         if ($hasFormCol) {
-            $stmtPkg = $conn->prepare("SELECT form_data FROM counselling_notes WHERE registration_id = ? ORDER BY note_date DESC, created_at DESC LIMIT 1");
+            $pkgOrder = $hasCnCreatedCol ? "ORDER BY note_date DESC, created_at DESC" : "ORDER BY note_date DESC";
+            $stmtPkg = $conn->prepare("SELECT form_data FROM counselling_notes WHERE registration_id = ? $pkgOrder LIMIT 1");
             if ($stmtPkg) {
                 $stmtPkg->bind_param("i", $regIdForReport);
                 $stmtPkg->execute();
@@ -442,6 +445,54 @@ if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
         } elseif ($report_package_wallet !== null) {
             $from_prog = patient_package_count_completed_appointments($conn, $regIdForReport, null);
             $pkg_used_sessions = min($pkg_total_sessions, max(0, $from_prog));
+        }
+    }
+
+    $tblCounselling = $conn->query("SHOW TABLES LIKE 'counselling_notes'");
+    if ($tblCounselling && $tblCounselling->num_rows > 0) {
+        $cn_has_note_text = false;
+        $cn_has_refer_to_department = false;
+        $cn_has_created_at = false;
+        $cn_has_specialist_id = false;
+        $cc = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'note_text'");
+        if ($cc && $cc->num_rows > 0) $cn_has_note_text = true;
+        $cc = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'refer_to_department'");
+        if ($cc && $cc->num_rows > 0) $cn_has_refer_to_department = true;
+        $cc = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'created_at'");
+        if ($cc && $cc->num_rows > 0) $cn_has_created_at = true;
+        $cc = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'specialist_id'");
+        if ($cc && $cc->num_rows > 0) $cn_has_specialist_id = true;
+
+        $select_note_text = $cn_has_note_text ? "cn.note_text" : "'' AS note_text";
+        $select_refer = $cn_has_refer_to_department ? "cn.refer_to_department" : "'' AS refer_to_department";
+        $select_created = $cn_has_created_at ? "cn.created_at" : "NULL AS created_at";
+        $join_staff = $cn_has_specialist_id ? "LEFT JOIN staff s ON s.staff_id = cn.specialist_id" : "LEFT JOIN staff s ON 1=0";
+        $order_by = $cn_has_created_at
+            ? "ORDER BY cn.note_date DESC, cn.created_at DESC, cn.id DESC"
+            : "ORDER BY cn.note_date DESC, cn.id DESC";
+
+        $stCn = $conn->prepare("
+            SELECT
+                cn.id,
+                cn.note_date,
+                $select_note_text,
+                $select_refer,
+                $select_created,
+                COALESCE(s.full_name, '') AS specialist_name
+            FROM counselling_notes cn
+            $join_staff
+            WHERE cn.registration_id = ?
+            $order_by
+            LIMIT 100
+        ");
+        if ($stCn) {
+            $stCn->bind_param('i', $regIdForReport);
+            $stCn->execute();
+            $rCn = $stCn->get_result();
+            while ($rCn && ($rw = $rCn->fetch_assoc())) {
+                $athlete_counselling_notes_feed[] = $rw;
+            }
+            $stCn->close();
         }
     }
 
@@ -801,14 +852,14 @@ if ($profile_data) {
                     </div>
 
                     <a href="athlete_dashboard.php?page=scheduler"
-                        class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#005af5]/20 bg-white text-[#005af5] hover:bg-[#005af5] hover:text-white text-sm font-semibold transition">
+                        class="<?php echo $page === 'scheduler' ? 'hidden' : 'inline-flex'; ?> items-center gap-2 px-4 py-2 rounded-lg border border-[#005af5]/20 bg-white text-[#005af5] hover:bg-[#005af5] hover:text-white text-sm font-semibold transition">
                         Scheduler
                     </a>
                 </div>
             </div>
         </header>
 
-        <div class="flex-1 overflow-y-auto p-6 md:p-8">
+        <div class="flex-1 overflow-y-auto p-4 md:p-8">
             <?php if ($page === 'profile'): ?>
                 <div class="max-w-4xl mx-auto">
                     <?php if ($user_row): ?>
@@ -1348,7 +1399,10 @@ if ($profile_data) {
                     })();
                 </script>
             <?php elseif ($page === 'scheduler'): ?>
-                <?php $reg_id = $profile_data ? (int) ($profile_data['id'] ?? 0) : 0; ?>
+                <?php 
+                $reg_id = $profile_data ? (int) ($profile_data['id'] ?? 0) : 0; 
+                $can_book_appt = $reg_id > 0 && $appt_book_dept_id > 0 && $appt_book_dept_name !== '';
+                ?>
                 <div class="max-w-6xl mx-auto">
                     <?php if ($reg_id <= 0): ?>
                         <div
@@ -1362,7 +1416,7 @@ if ($profile_data) {
                         </div>
                     <?php else: ?>
                         <div class="bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden flex flex-col h-full transform hover:scale-[1.01]">
-                            <div class="p-6 border-b border-white/50">
+                            <div class="hidden md:block p-6 border-b border-white/50">
                                 <h2 class="text-xl font-bold text-[#0a192f]">My Scheduler</h2>
                                 <p class="text-slate-500 text-sm mt-1">View your counselling sessions and specialist
                                     appointments. This view is read-only.</p>
@@ -1375,28 +1429,236 @@ if ($profile_data) {
                                             class="w-3 h-3 rounded-full bg-amber-500"></span> Counselling</span>
                                 </div>
                             </div>
-                            <div class="p-6">
+                            <div class="p-2 md:p-6">
+                                <style>
+                                    @media (max-width: 768px) {
+                                        #athleteSchedulerCalendar .fc-header-toolbar {
+                                            flex-direction: column;
+                                            gap: 0.5rem;
+                                            margin-bottom: 0.75rem !important;
+                                        }
+                                        #athleteSchedulerCalendar .fc-toolbar-title {
+                                            font-size: 1.25rem !important;
+                                        }
+                                        #athleteSchedulerCalendar .fc-button {
+                                            padding: 0.25rem 0.5rem !important;
+                                            font-size: 0.875rem !important;
+                                            height: auto !important;
+                                        }
+                                        #athleteSchedulerCalendar .fc-timegrid-slot-label {
+                                            font-size: 0.75rem !important;
+                                        }
+                                        /* Stack FullCalendar header items on narrow screens to prevent sideways overflow */
+                                        #athleteSchedulerCalendar .fc-header-toolbar {
+                                            flex-wrap: wrap;
+                                            justify-content: center;
+                                            gap: 0.5rem;
+                                            position: relative;
+                                            z-index: 20;
+                                        }
+                                        #athleteSchedulerCalendar .fc-toolbar-title {
+                                            font-size: 1.25rem !important;
+                                        }
+                                        #athleteSchedulerCalendar .fc-button {
+                                            padding: 0.35rem 0.6rem !important;
+                                            font-size: 0.85rem !important;
+                                        }
+                                        /* Safe text-scaling for squeezed columns in Week view on mobile */
+                                        #athleteSchedulerCalendar .fc-timegrid-slot-label {
+                                            font-size: 0.75rem !important;
+                                        }
+                                        #athleteSchedulerCalendar .fc-col-header-cell-cushion {
+                                            font-size: 0.7rem !important;
+                                            padding: 2px !important;
+                                        }
+                                        #athleteSchedulerCalendar .fc-event-title,
+                                        #athleteSchedulerCalendar .fc-event-time {
+                                            font-size: 0.65rem !important;
+                                            line-height: 1.1 !important;
+                                        }
+                                    }
+                                </style>
                                 <div id="athleteSchedulerCalendar"
                                     class="bg-white rounded-xl border border-slate-100 shadow-inner min-h-[680px] p-2 md:p-4"></div>
                                 <p id="athleteSchedulerError" class="hidden mt-3 text-sm text-red-500"></p>
                             </div>
                         </div>
+
+                        <!-- Booking Modal -->
+                        <div id="bookingModal" class="fixed inset-0 z-[60] hidden overflow-y-auto" aria-modal="true">
+                            <div class="flex min-h-full items-center justify-center p-4">
+                                <div class="fixed inset-0 bg-black/60" onclick="closeBookingModal()"></div>
+                                <div class="relative bg-white rounded-2xl shadow-xl w-full max-w-md border border-slate-200 p-6 z-10">
+                                    <div class="flex justify-between items-center mb-4">
+                                        <h2 class="text-xl font-bold text-[#0a192f]">Book Appointment</h2>
+                                        <button type="button" onclick="closeBookingModal()" class="text-slate-500 hover:text-slate-700 p-1">✕</button>
+                                    </div>
+                                    <?php if ($can_book_appt): ?>
+                                        <div class="mb-4">
+                                            <label class="block text-slate-500 text-sm font-semibold mb-1">Department</label>
+                                            <p class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($appt_book_dept_name); ?></p>
+                                        </div>
+                                        <form id="schedulerBookingForm">
+                                            <input type="hidden" name="registration_id" value="<?php echo $reg_id; ?>">
+                                            <input type="hidden" name="department_id" value="<?php echo (int) $appt_book_dept_id; ?>">
+                                            <div class="space-y-4">
+                                                <div>
+                                                    <label class="block text-slate-500 text-sm font-semibold mb-1">Date</label>
+                                                    <input type="date" id="sBookingDate" name="requested_date" min="<?php echo date('Y-m-d'); ?>" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] px-4 py-2.5 rounded-lg focus:ring-2 focus:ring-[#005af5] outline-none" required readonly>
+                                                </div>
+                                                <div id="sSlotSection">
+                                                    <label class="block text-slate-500 text-sm font-semibold mb-1">Select time slot</label>
+                                                    <select id="sBookingSlot" name="slot" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] px-4 py-2.5 rounded-lg focus:ring-2 focus:ring-[#005af5] outline-none" required>
+                                                        <option value="">- Choose time -</option>
+                                                    </select>
+                                                    <p id="sSlotHint" class="text-slate-500 text-xs mt-1"></p>
+                                                </div>
+                                                <div class="pt-2">
+                                                    <button type="submit" id="sBookingSubmitBtn" class="w-full bg-[#005af5] hover:bg-blue-600 text-white font-semibold py-3 px-4 rounded-lg shadow-md transition-all duration-300 disabled:opacity-50" disabled>Submit request</button>
+                                                </div>
+                                                <p id="sBookingMessage" class="text-sm hidden"></p>
+                                            </div>
+                                        </form>
+                                    <?php else: ?>
+                                        <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-900">
+                                            <p class="font-semibold mb-1">Booking not available yet</p>
+                                            <p>To request a new time slot, you need a counselling department referral, front-desk allocation to a department, or an assigned specialist.</p>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        </div>
+
                         <script>
+                            function closeBookingModal() {
+                                var m = document.getElementById('bookingModal');
+                                if (m) m.classList.add('hidden');
+                            }
+                            function openBookingModal(dateStr, timeStr) {
+                                var m = document.getElementById('bookingModal');
+                                if (!m) return;
+                                var dateInput = document.getElementById('sBookingDate');
+                                if (dateInput) {
+                                    dateInput.value = dateStr;
+                                    loadSlotsForDate(dateStr, timeStr);
+                                }
+                                m.classList.remove('hidden');
+                            }
+
+                            <?php if ($can_book_appt): ?>
+                            function loadSlotsForDate(dateStr, timeStr) {
+                                var slotSelect = document.getElementById('sBookingSlot');
+                                var slotHint = document.getElementById('sSlotHint');
+                                var submitBtn = document.getElementById('sBookingSubmitBtn');
+                                var deptId = <?php echo (int)$appt_book_dept_id; ?>;
+                                
+                                slotSelect.innerHTML = '<option value="">Loading...</option>';
+                                submitBtn.disabled = true;
+                                
+                                fetch('get_appointment_slots.php?date=' + encodeURIComponent(dateStr) + '&department_id=' + encodeURIComponent(deptId))
+                                    .then(function (r) { return r.json(); })
+                                    .then(function (data) {
+                                        slotSelect.innerHTML = '<option value="">- Choose time -</option>';
+                                        if (data.ok && data.slots && data.slots.length) {
+                                            var foundTime = false;
+                                            data.slots.forEach(function (s) {
+                                                var opt = document.createElement('option');
+                                                opt.value = s.start + '|' + s.end;
+                                                opt.textContent = s.label;
+                                                slotSelect.appendChild(opt);
+                                                
+                                                if (timeStr && s.start.startsWith(timeStr)) {
+                                                    opt.selected = true;
+                                                    foundTime = true;
+                                                }
+                                            });
+                                            if (data.department && data.department.toLowerCase().indexOf('strength') !== -1) slotHint.textContent = '1-hour slots with 5-minute break (Strength & Conditioning).';
+                                            else slotHint.textContent = '30-minute slots with 5-minute break.';
+                                            
+                                            submitBtn.disabled = !foundTime;
+                                        } else {
+                                            slotSelect.innerHTML = '<option value="">No slots available</option>';
+                                        }
+                                    })
+                                    .catch(function () { slotSelect.innerHTML = '<option value="">Error loading slots</option>'; submitBtn.disabled = true; });
+                            }
+
+                            (function() {
+                                var form = document.getElementById('schedulerBookingForm');
+                                var slotSelect = document.getElementById('sBookingSlot');
+                                var submitBtn = document.getElementById('sBookingSubmitBtn');
+                                var msgEl = document.getElementById('sBookingMessage');
+                                
+                                if (slotSelect) {
+                                    slotSelect.addEventListener('change', function () { submitBtn.disabled = !this.value; });
+                                }
+
+                                if (form) {
+                                    form.addEventListener('submit', function (e) {
+                                        e.preventDefault();
+                                        var slotVal = slotSelect.value;
+                                        if (!slotVal) return;
+                                        var parts = slotVal.split('|');
+                                        var fd = new FormData(form);
+                                        fd.append('slot_start', parts[0]);
+                                        fd.append('slot_end', parts[1] || parts[0]);
+                                        
+                                        submitBtn.disabled = true;
+                                        fetch('submit_appointment_request.php', { method: 'POST', body: fd })
+                                            .then(function (r) { return r.json(); })
+                                            .then(function (data) {
+                                                if (data.ok) {
+                                                    msgEl.textContent = data.message;
+                                                    msgEl.className = 'text-sm text-green-400 mt-2 block';
+                                                    setTimeout(function () { window.location.reload(); }, 900);
+                                                } else {
+                                                    msgEl.textContent = data.message || 'Request failed.';
+                                                    msgEl.className = 'text-sm text-red-400 mt-2 block';
+                                                    submitBtn.disabled = false;
+                                                }
+                                            })
+                                            .catch(function () { 
+                                                msgEl.textContent = 'Request failed.';
+                                                msgEl.className = 'text-sm text-red-400 mt-2 block';
+                                                submitBtn.disabled = false; 
+                                            });
+                                    });
+                                }
+                            })();
+                            <?php endif; ?>
+
                             (function () {
                                 var calendarEl = document.getElementById('athleteSchedulerCalendar');
                                 var errorEl = document.getElementById('athleteSchedulerError');
                                 if (!calendarEl || typeof FullCalendar === 'undefined') return;
+                                
+                                var initialViewMode = window.innerWidth < 768 ? 'timeGridDay' : 'timeGridWeek';
+                                var rightToolbar = window.innerWidth < 768 ? 'timeGridDay,timeGridWeek,dayGridMonth' : 'timeGridWeek,timeGridDay,dayGridMonth';
+
                                 var calendar = new FullCalendar.Calendar(calendarEl, {
-                                    initialView: 'timeGridWeek',
+                                    initialView: initialViewMode,
                                     height: 'auto',
                                     nowIndicator: true,
                                     slotMinTime: '06:00:00',
                                     slotMaxTime: '22:00:00',
-                                    expandRows: true,
-                                    headerToolbar: { left: 'prev,next today', center: 'title', right: 'timeGridWeek,timeGridDay,dayGridMonth' },
-                                    buttonText: { today: 'today', week: 'week', day: 'day', month: 'month' },
+                                    customButtons: {
+                                        myCustomToday: {
+                                            text: 'today',
+                                            click: function() {
+                                                calendar.today();
+                                                if (window.innerWidth < 768) {
+                                                    calendar.changeView('timeGridDay');
+                                                }
+                                            }
+                                        }
+                                    },
+                                    headerToolbar: { left: 'prev,next myCustomToday', center: 'title', right: rightToolbar },
+                                    buttonText: { week: 'week', day: 'day', month: 'month' },
                                     events: function (fetchInfo, success, failure) {
-                                        fetch('fetch_athlete_scheduler_events.php?registration_id=<?php echo (int)$reg_id; ?>', { credentials: 'same-origin' })
+                                        var startD = fetchInfo.startStr.split('T')[0];
+                                        var endD = fetchInfo.endStr.split('T')[0];
+                                        var fetchUrl = 'fetch_athlete_scheduler_events.php?registration_id=<?php echo (int)$reg_id; ?>&start=' + encodeURIComponent(startD) + '&end=' + encodeURIComponent(endD);
+                                        fetch(fetchUrl, { credentials: 'same-origin' })
                                             .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
                                             .then(function (data) {
                                                 if (errorEl) errorEl.classList.add('hidden');
@@ -1410,6 +1672,30 @@ if ($profile_data) {
                                                 failure();
                                             });
                                     },
+                                    dateClick: function (info) {
+                                        <?php if ($can_book_appt): ?>
+                                            var clickedDate = info.dateStr.split('T')[0];
+                                            var timeStr = '';
+                                            if (info.dateStr.includes('T')) {
+                                                timeStr = info.dateStr.split('T')[1].substring(0, 5);
+                                            }
+                                            
+                                            var dtRaw = new Date();
+                                            var today = new Date(dtRaw.getTime() - (dtRaw.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
+                                            if (clickedDate < today) {
+                                                if (errorEl) {
+                                                    errorEl.textContent = 'Cannot book appointments on past dates.';
+                                                    errorEl.classList.remove('hidden');
+                                                    setTimeout(function() { errorEl.classList.add('hidden'); }, 3500);
+                                                }
+                                                return;
+                                            }
+                                            openBookingModal(clickedDate, timeStr);
+                                        <?php else: ?>
+                                            var m = document.getElementById('bookingModal');
+                                            if (m) m.classList.remove('hidden');
+                                        <?php endif; ?>
+                                    },
                                     eventClick: function (info) {
                                         var ep = info.event.extendedProps || {};
                                         var details = [];
@@ -1418,7 +1704,20 @@ if ($profile_data) {
                                         if (ep.specialistName) details.push('Specialist: ' + ep.specialistName);
                                         if (ep.counsellorName) details.push('Counsellor: ' + ep.counsellorName);
                                         if (ep.status) details.push('Status: ' + ep.status);
-                                        alert((info.event.title || 'Session') + (details.length ? '\n\n' + details.join('\n') : ''));
+                                        
+                                        var msg = (info.event.title || 'Session') + (details.length ? '\n\n' + details.join('\n') : '');
+                                        if (errorEl) {
+                                            errorEl.innerText = msg;
+                                            errorEl.style.whiteSpace = 'pre-wrap';
+                                            errorEl.classList.remove('text-red-500', 'hidden');
+                                            errorEl.classList.add('text-blue-600', 'p-3', 'bg-blue-50', 'rounded-lg');
+                                            
+                                            setTimeout(function() { 
+                                                errorEl.classList.add('hidden', 'text-red-500'); 
+                                                errorEl.classList.remove('text-blue-600', 'p-3', 'bg-blue-50', 'rounded-lg');
+                                                errorEl.innerText = '';
+                                            }, 7000);
+                                        }
                                     }
                                 });
                                 calendar.render();
@@ -1478,6 +1777,68 @@ if ($profile_data) {
                             <p class="text-sm text-slate-600"><span class="font-semibold text-[#0a192f]">Reports:</span> No specialist session reports on file yet. When your physiotherapy, strength &amp; conditioning, or psychology specialist saves a report after a session, it will appear here.</p>
                         </div>
                         <?php endif; ?>
+
+                        <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                            <div class="p-6 border-b border-white/50 flex items-center justify-between gap-4">
+                                <div>
+                                    <h2 class="text-xl font-bold text-[#0a192f]">Counselling notes</h2>
+                                    <p class="text-slate-500 text-sm mt-1">Notes saved by your counsellor are shown here.</p>
+                                </div>
+                                <div class="w-14 h-14 rounded-full bg-indigo-500/10 flex items-center justify-center text-sm font-bold text-indigo-700 shrink-0">CN</div>
+                            </div>
+                            <?php if (count($athlete_counselling_notes_feed) > 0): ?>
+                                <ul class="divide-y divide-slate-100">
+                                    <?php foreach ($athlete_counselling_notes_feed as $note): ?>
+                                        <?php
+                                            $nDate = trim((string)($note['note_date'] ?? ''));
+                                            $nCreated = trim((string)($note['created_at'] ?? ''));
+                                            $nWhen = $nDate !== '' ? date('M j, Y', strtotime($nDate)) : ($nCreated !== '' ? date('M j, Y g:i A', strtotime($nCreated)) : '—');
+                                            $nSpec = trim((string)($note['specialist_name'] ?? ''));
+                                            $nRefer = trim((string)($note['refer_to_department'] ?? ''));
+                                            $nTextRaw = trim((string)($note['note_text'] ?? ''));
+                                            $nText = $nTextRaw !== '' ? $nTextRaw : 'No note text provided.';
+                                            $nLimit = 180;
+                                            $nLen = function_exists('mb_strlen') ? mb_strlen($nText, 'UTF-8') : strlen($nText);
+                                            $nIsLong = $nLen > $nLimit;
+                                            if ($nIsLong) {
+                                                $nPreview = function_exists('mb_substr')
+                                                    ? mb_substr($nText, 0, $nLimit, 'UTF-8') . '...'
+                                                    : substr($nText, 0, $nLimit) . '...';
+                                            } else {
+                                                $nPreview = $nText;
+                                            }
+                                        ?>
+                                        <li class="p-4">
+                                            <div class="flex flex-wrap items-center gap-2 mb-1">
+                                                <span class="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-700">Counselling</span>
+                                                <span class="text-xs text-slate-500"><?php echo htmlspecialchars($nWhen); ?></span>
+                                                <?php if ($nSpec !== ''): ?>
+                                                    <span class="text-xs text-slate-500">· <?php echo htmlspecialchars($nSpec); ?></span>
+                                                <?php endif; ?>
+                                            </div>
+                                            <?php if ($nRefer !== ''): ?>
+                                                <p class="text-xs text-cyan-700 font-medium mb-1">Referred to: <?php echo htmlspecialchars($nRefer); ?></p>
+                                            <?php endif; ?>
+                                            <p class="text-sm text-slate-700 whitespace-pre-line counselling-note-preview"><?php echo htmlspecialchars($nPreview); ?></p>
+                                            <?php if ($nIsLong): ?>
+                                                <p class="text-sm text-slate-700 whitespace-pre-line hidden counselling-note-full mt-2"><?php echo htmlspecialchars($nText); ?></p>
+                                                <button
+                                                    type="button"
+                                                    class="mt-2 text-xs font-semibold text-[#005af5] hover:underline counselling-note-toggle"
+                                                    data-expanded="0"
+                                                >
+                                                    View full counselling note
+                                                </button>
+                                            <?php endif; ?>
+                                        </li>
+                                    <?php endforeach; ?>
+                                </ul>
+                            <?php else: ?>
+                                <div class="p-6">
+                                    <p class="text-sm text-slate-600"><span class="font-semibold text-[#0a192f]">Counselling notes:</span> No counselling notes on file yet.</p>
+                                </div>
+                            <?php endif; ?>
+                        </div>
 
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-8 space-y-6">
                             <div class="flex items-center justify-between gap-4 border-b border-white/50 pb-4">
@@ -1597,6 +1958,30 @@ if ($profile_data) {
                     a.addEventListener('click', function () { notifPanel.classList.add('hidden'); });
                 });
             }
+
+            // ---- Counselling notes expand/collapse ----
+            document.querySelectorAll('.counselling-note-toggle').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var li = btn.closest('li');
+                    if (!li) return;
+                    var preview = li.querySelector('.counselling-note-preview');
+                    var full = li.querySelector('.counselling-note-full');
+                    if (!preview || !full) return;
+
+                    var expanded = btn.getAttribute('data-expanded') === '1';
+                    if (expanded) {
+                        preview.classList.remove('hidden');
+                        full.classList.add('hidden');
+                        btn.setAttribute('data-expanded', '0');
+                        btn.textContent = 'View full counselling note';
+                    } else {
+                        preview.classList.add('hidden');
+                        full.classList.remove('hidden');
+                        btn.setAttribute('data-expanded', '1');
+                        btn.textContent = 'Hide full counselling note';
+                    }
+                });
+            });
         });
     </script>
 </body>
