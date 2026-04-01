@@ -4,7 +4,7 @@ if (!isset($_SESSION['is_logged_in'])) {
     header("Location: login.html");
     exit;
 }
-$active_role = $_SESSION['role'] ?? '';
+$active_role = rbac_session_effective_role();
 $is_director_scheduler = $active_role === 'Director';
 $is_super_admin_scheduler = $active_role === 'Super Admin';
 $is_hod_scheduler = $active_role === 'Department Head' || ($active_role === 'Specialist' && !empty($_SESSION['is_hod']));

@@ -4,7 +4,7 @@
  * Usage: $nav_active = 'dashboard'; include 'includes/admin_sidebar.php';
  */
 $nav_active = $nav_active ?? '';
-$active_role = $_SESSION['role'] ?? 'Admin';
+$active_role = function_exists('rbac_session_effective_role') ? rbac_session_effective_role() : ($_SESSION['role'] ?? 'Admin');
 $admin_user_id = (int)($_SESSION['user_id'] ?? 0);
 
 // Fetch internship_coordinator flag if parent did not set it (always define before use — avoids undefined var / strict errors).
@@ -43,8 +43,14 @@ if (!isset($admin_has_internship_coordinator)) {
         <div class="text-xl font-bold tracking-wider flex items-center gap-2">
             <span class="text-blue-500 text-2xl">⚡</span> Sports Science Engine
         </div>
-        <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span></p>
+        <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span><?php if (function_exists('rbac_is_super_user_admin_view') && rbac_is_super_user_admin_view()): ?> <span class="text-amber-600 font-semibold">(Super User)</span><?php endif; ?></p>
     </div>
+
+    <?php if (function_exists('rbac_is_super_user_admin_view') && rbac_is_super_user_admin_view()): ?>
+    <div class="px-4 pb-2">
+        <a href="super_user_clear_view.php" class="block w-full text-center px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold hover:bg-amber-100 transition">← Super User hub</a>
+    </div>
+    <?php endif; ?>
     
     <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
         <?php if ($admin_has_internship_coordinator): ?>

@@ -96,6 +96,22 @@ if ($conn->connect_error) {
                 $stmt->close();
             }
         }
+    } elseif ($role === 'Super User') {
+        $dashboard_url = rbac_is_super_user_admin_view() ? 'admin_dashboard.php' : 'super_user_dashboard.php';
+        $display_name = 'Super User';
+        if ($user_id > 0) {
+            $stmt = $conn->prepare('SELECT id, username, role, created_at FROM users WHERE id = ? AND role = ?');
+            if ($stmt) {
+                $stmt->bind_param('is', $user_id, $role);
+                $stmt->execute();
+                $res = $stmt->get_result();
+                if ($res && $res->num_rows > 0) {
+                    $profile = array_merge($profile, $res->fetch_assoc());
+                    $display_name = !empty($profile['full_name']) ? $profile['full_name'] : ($profile['username'] ?: $display_name);
+                }
+                $stmt->close();
+            }
+        }
     } elseif (rbac_user_is_specialist_equivalent($role)) {
         $dashboard_url = $role === 'Centre Head' ? 'centre_head_dashboard.php' : 'specialist_dashboard.php';
         $display_name = 'Specialist';
@@ -184,7 +200,7 @@ if ($conn->connect_error) {
 
     // Internship coordinator check for Admin sidebar
     $admin_has_internship_coordinator = false;
-    if ($role === 'Admin' && $user_id > 0) {
+    if (($role === 'Admin' || rbac_is_super_user_admin_view()) && $user_id > 0) {
         $ap = $conn->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . $user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
         if ($ap && $ap->num_rows > 0) $admin_has_internship_coordinator = true;
     }
@@ -221,13 +237,13 @@ if (!empty($profile['date_of_joining'])) {
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
-<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased <?php echo ($role === 'Admin' || rbac_user_is_specialist_equivalent($role) || in_array($role, ['Super Admin', 'Director'], true)) ? 'flex h-screen overflow-hidden' : 'min-h-screen flex flex-col'; ?> relative">
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased <?php echo ($role === 'Admin' || rbac_is_super_user_admin_view() || rbac_user_is_specialist_equivalent($role) || in_array($role, ['Super Admin', 'Director'], true)) ? 'flex h-screen overflow-hidden' : 'min-h-screen flex flex-col'; ?> relative">
 
     <!-- Decorative background blobs -->
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
-    <?php if ($role === 'Admin'): ?>
+    <?php if ($role === 'Admin' || rbac_is_super_user_admin_view()): ?>
     <?php $nav_active = 'profile'; include __DIR__ . '/includes/admin_sidebar.php'; ?>
     <?php else: ?>
     <!-- Super Admin Sidebar -->

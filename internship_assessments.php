@@ -15,7 +15,7 @@ if ($user_id > 0 && !$is_super_admin) {
         $c->close();
     }
 }
-if (!$is_super_admin && !$has_coordinator_permission) { header("Location: login.html"); exit; }
+if (!$is_super_admin && !$has_coordinator_permission && !rbac_is_super_user_admin_view()) { header("Location: login.html"); exit; }
 
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if ($conn->connect_error) die("Database connection failed.");
@@ -103,7 +103,7 @@ $pre_subj21 = (string)($sub[21] ?? $sub['21'] ?? 'What are your current strength
 $pre_subj22 = (string)($sub[22] ?? $sub['22'] ?? 'What do you think you can improve on?');
 
 $weekly_keys = ['weekly_1', 'weekly_2', 'weekly_3', 'weekly_4'];
-$dashboard_url = ($role === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashboard.php';
+$dashboard_url = (rbac_session_effective_role() === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashboard.php';
 ?>
 <!DOCTYPE html>
 <html lang="en">

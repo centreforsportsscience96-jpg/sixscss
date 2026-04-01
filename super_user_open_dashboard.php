@@ -1,0 +1,24 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/includes/session_init.php';
+
+if (!isset($_SESSION['is_logged_in'])) {
+    header('Location: login.html');
+    exit;
+}
+
+if (trim((string)($_SESSION['role'] ?? '')) !== 'Super User') {
+    header('Location: login.html');
+    exit;
+}
+
+$target = isset($_GET['target']) ? strtolower(trim((string)$_GET['target'])) : '';
+
+if ($target === 'admin') {
+    $_SESSION['super_user_view_as'] = 'Admin';
+    header('Location: admin_dashboard.php');
+    exit;
+}
+
+header('Location: super_user_dashboard.php');
+exit;

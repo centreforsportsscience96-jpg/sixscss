@@ -31,3 +31,24 @@ function rbac_require_centre_head_dashboard(): void
         exit;
     }
 }
+
+/**
+ * Super User may open other dashboards in read-through mode; session stores the emulated role.
+ */
+function rbac_is_super_user_admin_view(): bool
+{
+    return (string)($_SESSION['role'] ?? '') === 'Super User'
+        && (string)($_SESSION['super_user_view_as'] ?? '') === 'Admin';
+}
+
+/**
+ * Role used for UI and access checks when Super User is viewing as Admin (otherwise real session role).
+ */
+function rbac_session_effective_role(): string
+{
+    if (rbac_is_super_user_admin_view()) {
+        return 'Admin';
+    }
+
+    return (string)($_SESSION['role'] ?? '');
+}

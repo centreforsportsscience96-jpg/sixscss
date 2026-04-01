@@ -11,6 +11,7 @@ if (!isset($_SESSION['is_logged_in']) || empty($_SESSION['is_logged_in'])) {
 }
 
 $role = trim($_SESSION['role'] ?? '');
+$effective_role = rbac_session_effective_role();
 if ($role === 'Interns') {
     header("Location: intern_dashboard.php");
     exit;
@@ -37,7 +38,7 @@ if ($dr && $dr->num_rows > 0) {
 $roles_for_to = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Centre Head', 'Coach'];
 
 $admin_has_internship_coordinator = false;
-if ($user_id > 0 && ($role === 'Admin' || $role === 'Super Admin')) {
+if ($user_id > 0 && ($effective_role === 'Admin' || $role === 'Super Admin')) {
     $ap = $conn->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . (int)$user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
     if ($ap && $ap->num_rows > 0) $admin_has_internship_coordinator = true;
 }
@@ -64,7 +65,7 @@ if ($role === 'Centre Head') {
 } elseif (rbac_user_is_specialist_equivalent($role)) {
     $back_url = 'specialist_dashboard.php';
 }
-elseif ($role === 'Admin' || $role === 'Super Admin') $back_url = 'admin_dashboard.php';
+elseif ($effective_role === 'Admin' || $role === 'Super Admin') $back_url = 'admin_dashboard.php';
 
 $nav_active = 'internal_messages.php';
 $nav_link_class = 'block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition';
@@ -104,7 +105,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
         $nav_active = 'messages';
         require __DIR__ . '/includes/specialist_sidebar.php';
         ?>
-    <?php elseif ($role === 'Admin'): ?>
+    <?php elseif ($effective_role === 'Admin'): ?>
         <?php
         $nav_active = 'messages';
         require __DIR__ . '/includes/admin_sidebar.php';
@@ -127,7 +128,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
             <?php
             $is_it = ($role === 'IT Support' || $role === 'Super Admin');
-            $is_admin = ($role === 'Admin');
+            $is_admin = ($effective_role === 'Admin');
             $is_super_admin = ($role === 'Super Admin');
             $is_it_support = ($role === 'IT Support');
 

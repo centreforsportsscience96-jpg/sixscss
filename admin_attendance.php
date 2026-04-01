@@ -7,7 +7,7 @@ header("Cache-Control: post-check=0, pre-check=0", false);
 header("Pragma: no-cache");
 header("Expires: 0");
 
-$active_role = $_SESSION['role'] ?? '';
+$active_role = rbac_session_effective_role();
 $is_super_admin = $active_role === 'Super Admin';
 $is_director = $active_role === 'Director';
 

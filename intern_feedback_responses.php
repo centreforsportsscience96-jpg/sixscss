@@ -19,6 +19,7 @@ if (!isset($_SESSION['is_logged_in'])) {
 
 
 $role = $_SESSION['role'] ?? '';
+$effective_role = rbac_session_effective_role();
 
 
 
@@ -64,7 +65,7 @@ if (!intern_feedback_user_can_view_responses($conn)) {
 
         header('Location: ' . ($role === 'Centre Head' ? 'centre_head_dashboard.php' : 'specialist_dashboard.php'));
 
-    } elseif ($role === 'Admin') {
+    } elseif ($effective_role === 'Admin') {
 
         header('Location: admin_dashboard.php');
 
@@ -167,7 +168,7 @@ $ifb_detail = $detail;
 $ifb_base_url = 'intern_feedback_responses.php';
 $can_mentor = false;
 $has_internship_coordinator_permission = false;
-if ((rbac_user_is_specialist_equivalent($role) || $role === 'Admin' || $role === 'Super Admin') && isset($_SESSION['user_id'])) {
+if ((rbac_user_is_specialist_equivalent($role) || $effective_role === 'Admin' || $role === 'Super Admin') && isset($_SESSION['user_id'])) {
     $perm_uid = (int)($_SESSION['user_id'] ?? 0);
     if ($perm_uid > 0) {
         $conn_perm = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
@@ -184,7 +185,7 @@ if ((rbac_user_is_specialist_equivalent($role) || $role === 'Admin' || $role ===
     }
 }
 
-$use_coordinator_sidebar = $has_internship_coordinator_permission && in_array($role, ['Specialist', 'Admin'], true);
+$use_coordinator_sidebar = $has_internship_coordinator_permission && (in_array($role, ['Specialist'], true) || $effective_role === 'Admin');
 
 
 
@@ -216,7 +217,7 @@ $use_coordinator_sidebar = $has_internship_coordinator_permission && in_array($r
     <?php if ($use_coordinator_sidebar): ?>
     <?php
     $coord_nav_active = 'feedback';
-    $dashboard_url = ($role === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashboard.php';
+    $dashboard_url = ($effective_role === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashboard.php';
     require __DIR__ . '/includes/internship_coordinator_sidebar.php';
     ?>
     <?php elseif (rbac_user_is_specialist_equivalent($role)): ?>
