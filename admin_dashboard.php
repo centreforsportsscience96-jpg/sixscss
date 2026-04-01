@@ -112,6 +112,7 @@ $recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALES
 
 // Urgent walk-in count: any visible registration not yet assigned to counselling.
 $registrations_urgent_count = 0;
+$now_ts_for_urgency = time();
 $has_counsellor_staff_col = false;
 $counsellor_col_res = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counsellor_staff_id'");
 if ($counsellor_col_res && $counsellor_col_res->num_rows > 0) {
@@ -121,7 +122,7 @@ $unattended_where = $has_counsellor_staff_col
     ? "COALESCE(counselling_completed, 0) = 0 AND COALESCE(counsellor_staff_id, 0) = 0"
     : "COALESCE(counselling_completed, 0) = 0";
 $urgent_scan = $conn->query("
-    SELECT id
+    SELECT preferred_date, preferred_time_slot, reg_date
     FROM registrations
     WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern'
       AND project_id IS NULL
@@ -422,9 +423,9 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     if ($row['category'] == 'visitor') $badge = "bg-green-500/20 text-green-400 border-green-500/50";
 
                                     // Determine what to show in the "Purpose" column
-                                    $purpose = $row['visit_purpose'];
+                                    $purpose = (string)($row['visit_purpose'] ?? '');
                                     if (($row['category'] == 'athlete' || $row['category'] == 'special_athlete') && !empty($row['sport_type'])) {
-                                        $purpose = $row['sport_type'] . " - " . $row['visit_purpose'];
+                                        $purpose = (string)($row['sport_type'] ?? '') . " - " . (string)($row['visit_purpose'] ?? '');
                                     }
 
                                     // Format Category text
