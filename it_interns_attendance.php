@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/intern_batch_month_helper.php';
 date_default_timezone_set('Asia/Kolkata');
 
 rbac_require_it_console_access();
@@ -13,11 +14,24 @@ $conn->query("SET time_zone = '+05:30'");
 $selected_date = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date']) ? $_GET['date'] : date('Y-m-d');
 $total_attendance_days = 24;
 
+// Month cohort filter (same pattern as specialist_interns.php)
+$active_batch_default = getActiveBatchMonth();
+$selected_batch = resolveInternCohortBatch(isset($_GET['batch']) ? (string)$_GET['batch'] : null, $active_batch_default);
+$batch_month_options = fetchInternCohortMonthOptions($conn);
+$batch_month_options[$selected_batch] = formatInternCohortMonthLabel($selected_batch);
+uksort($batch_month_options, function ($a, $b) { return strcmp($b, $a); });
+
 $intern_list = [];
-$sql = "SELECT id, full_name, batch_code, batch_number, photo_path FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' ORDER BY batch_number ASC, full_name";
-$res = $conn->query($sql);
-if ($res && $res->num_rows > 0) {
-    while ($r = $res->fetch_assoc()) $intern_list[] = $r;
+$sql = "SELECT id, full_name, batch_code, batch_number, photo_path FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND DATE_FORMAT(reg_date, '%Y-%m') = ? ORDER BY batch_number ASC, full_name";
+$st_il = $conn->prepare($sql);
+if ($st_il) {
+    $st_il->bind_param('s', $selected_batch);
+    $st_il->execute();
+    $res = $st_il->get_result();
+    if ($res && $res->num_rows > 0) {
+        while ($r = $res->fetch_assoc()) $intern_list[] = $r;
+    }
+    $st_il->close();
 }
 
 $status_today = [];
@@ -76,11 +90,19 @@ $conn->close();
         require __DIR__ . '/includes/it_header.php';
         ?>
 
-        <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+        <div id="it-scroll-container" class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
                 <div class="bg-white/80 backdrop-blur-xl border border-white/50 p-4 rounded-2xl shadow-sm flex items-center gap-3">
                     <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Cycle Date</label>
                     <input type="date" id="attendance-date" value="<?php echo htmlspecialchars($selected_date); ?>" class="flex-1 bg-transparent border-none text-sm font-bold text-[#0a192f] focus:ring-0 cursor-pointer">
+                </div>
+                <div class="bg-white/80 backdrop-blur-xl border border-white/50 p-4 rounded-2xl shadow-sm flex items-center gap-3">
+                    <label for="month-filter" class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2 whitespace-nowrap">Reg. Month</label>
+                    <select id="month-filter" class="flex-1 bg-transparent border-none text-sm font-bold text-[#0a192f] focus:ring-0 cursor-pointer outline-none">
+                        <?php foreach ($batch_month_options as $ym => $label): ?>
+                            <option value="<?php echo htmlspecialchars($ym, ENT_QUOTES, 'UTF-8'); ?>"<?php echo $ym === $selected_batch ? ' selected' : ''; ?>><?php echo htmlspecialchars($label, ENT_QUOTES, 'UTF-8'); ?></option>
+                        <?php endforeach; ?>
+                    </select>
                 </div>
                 <div class="bg-white/80 backdrop-blur-xl border border-white/50 p-4 rounded-2xl shadow-sm flex items-center gap-3">
                     <svg class="w-4 h-4 text-slate-400 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
@@ -92,7 +114,7 @@ $conn->close();
                 <div class="p-8 border-b border-slate-100 flex items-center justify-between">
                     <div>
                         <h2 class="text-lg font-black text-[#0a192f]">Current Enrollment</h2>
-                        <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">Registry Log • <?php echo count($intern_list); ?> Active Entities</p>
+                        <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">Registry Log • <?php echo count($intern_list); ?> Active Entities · <?php echo htmlspecialchars(formatInternCohortMonthLabel($selected_batch)); ?></p>
                     </div>
                 </div>
 
@@ -178,16 +200,46 @@ $conn->close();
     <script>
     var IT_INTERN_ATTENDANCE_DATE = <?php echo json_encode($selected_date); ?>;
     document.addEventListener('DOMContentLoaded', function() {
+        var scrollKey = 'it_interns_scroll_y';
+        var scrollContainer = document.getElementById('it-scroll-container');
+        var currentParams = new URLSearchParams(window.location.search || '');
+        
+        if (currentParams.get('restore_scroll') === '1') {
+            var savedY = parseInt(sessionStorage.getItem(scrollKey) || '', 10);
+            if (!isNaN(savedY) && savedY >= 0) {
+                setTimeout(function() {
+                    if (scrollContainer) scrollContainer.scrollTop = savedY;
+                }, 100);
+            }
+            sessionStorage.removeItem(scrollKey);
+            currentParams.delete('restore_scroll');
+            var newUrl = window.location.pathname + (currentParams.toString() ? '?' + currentParams.toString() : '');
+            if (window.history && window.history.replaceState) window.history.replaceState({}, '', newUrl);
+        }
+
         var dateInp = document.getElementById('attendance-date');
         var searchInp = document.getElementById('intern-search');
         var rows = document.querySelectorAll('.intern-row');
 
+        var monthSel = document.getElementById('month-filter');
+        var currentBatch = <?php echo json_encode($selected_batch); ?>;
+        function buildUrl(date, batch) {
+            var params = [];
+            if (date) params.push('date=' + encodeURIComponent(date));
+            if (batch) params.push('batch=' + encodeURIComponent(batch));
+            return 'it_interns_attendance.php' + (params.length ? '?' + params.join('&') : '');
+        }
         if (dateInp) {
             dateInp.addEventListener('change', function() {
                 var d = this.value;
                 if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
-                    window.location.href = 'it_interns_attendance.php?date=' + d;
+                    window.location.href = buildUrl(d, monthSel ? monthSel.value : currentBatch);
                 }
+            });
+        }
+        if (monthSel) {
+            monthSel.addEventListener('change', function() {
+                window.location.href = buildUrl(dateInp ? dateInp.value : '', this.value);
             });
         }
 
@@ -223,7 +275,9 @@ $conn->close();
                         sel.disabled = false;
                         if (data.ok) {
                             el.setAttribute('data-prev', status);
-                            window.location.reload();
+                            var y = scrollContainer ? scrollContainer.scrollTop : 0;
+                            sessionStorage.setItem(scrollKey, String(y));
+                            window.location.href = buildUrl(IT_INTERN_ATTENDANCE_DATE, monthSel ? monthSel.value : currentBatch) + '&restore_scroll=1';
                             return;
                         }
                         alert(data.error || 'Could not save attendance.');

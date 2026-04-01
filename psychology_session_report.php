@@ -51,7 +51,7 @@ if (strpos($dept, 'psych') === false) {
 }
 
 $ath = null;
-$a = $conn->prepare("SELECT * FROM registrations WHERE id = ? AND allotted_staff_id = ? AND appointment_status = 'Allotted' LIMIT 1");
+$a = $conn->prepare("SELECT * FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
 $a->bind_param("ii", $registration_id, $staff_id);
 $a->execute();
 $ath = $a->get_result()->fetch_assoc();

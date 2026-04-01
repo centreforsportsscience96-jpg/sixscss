@@ -70,7 +70,7 @@ $athlete = null;
 $a = $conn->prepare("
     SELECT *
     FROM registrations
-    WHERE id = ? AND allotted_staff_id = ? AND appointment_status = 'Allotted'
+    WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended')
     LIMIT 1
 ");
 $a->bind_param('ii', $registration_id, $staff_id);

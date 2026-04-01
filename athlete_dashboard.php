@@ -200,7 +200,7 @@ if ($page === 'appointments' || $page === 'scheduler') {
         $appDate = trim((string) ($profile_data['appointment_date'] ?? ''));
         $appTime = trim((string) ($profile_data['appointment_time'] ?? ''));
         $appStat = trim((string) ($profile_data['appointment_status'] ?? ''));
-        if ($appDate !== '' && $appTime !== '' && in_array($appStat, ['Allotted', 'Pending', 'Allocated to Dept'], true)) {
+        if ($appDate !== '' && $appTime !== '' && in_array($appStat, ['Allotted', 'Extended', 'Pending', 'Allocated to Dept'], true)) {
             $specName = '';
             $sid = (int) ($profile_data['allotted_staff_id'] ?? 0);
             if ($sid > 0) {
@@ -663,6 +663,56 @@ if ($profile_data && !empty($profile_data['id'])) {
 }
 $athlete_notif_count = count($athlete_notifs);
 
+// Package KPI cards sourced from latest counselling notes form_data.
+$athlete_package_kpi_cards = [];
+$athlete_package_kpi_title = '';
+if ($profile_data && !empty($profile_data['id'])) {
+    $kpi_reg_id = (int) ($profile_data['id'] ?? 0);
+    if ($kpi_reg_id > 0) {
+        $tblNotesKpi = $conn->query("SHOW TABLES LIKE 'counselling_notes'");
+        if ($tblNotesKpi && $tblNotesKpi->num_rows > 0) {
+            $hasFormDataKpi = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'form_data'");
+            if ($hasFormDataKpi && $hasFormDataKpi->num_rows > 0) {
+                $hasCreatedAtKpi = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'created_at'");
+                $pkgOrderKpi = ($hasCreatedAtKpi && $hasCreatedAtKpi->num_rows > 0) ? "ORDER BY created_at DESC, id DESC" : "ORDER BY id DESC";
+                $stmtKpi = $conn->prepare("SELECT form_data FROM counselling_notes WHERE registration_id = ? {$pkgOrderKpi} LIMIT 1");
+                if ($stmtKpi) {
+                    $stmtKpi->bind_param('i', $kpi_reg_id);
+                    $stmtKpi->execute();
+                    $rowKpi = $stmtKpi->get_result()->fetch_assoc();
+                    $stmtKpi->close();
+
+                    $formDataKpi = null;
+                    if ($rowKpi && !empty($rowKpi['form_data'])) {
+                        $decodedKpi = is_string($rowKpi['form_data']) ? json_decode($rowKpi['form_data'], true) : $rowKpi['form_data'];
+                        if (is_array($decodedKpi)) {
+                            $formDataKpi = $decodedKpi;
+                            $athlete_package_kpi_title = trim((string) ($decodedKpi['selected_package'] ?? ''));
+                        }
+                    }
+
+                    if (is_array($formDataKpi)) {
+                        $totalsKpi = patient_package_custom_totals_from_form_data($formDataKpi);
+                        if ($totalsKpi === null && $athlete_package_kpi_title !== '') {
+                            $totalsKpi = patient_package_catalog_session_totals($athlete_package_kpi_title);
+                        }
+                        if (is_array($totalsKpi)) {
+                            $athlete_package_kpi_cards = [
+                                ['department' => 'Physiotherapy', 'sessions' => (int) ($totalsKpi['physio'] ?? 0)],
+                                ['department' => 'Strength & Conditioning', 'sessions' => (int) ($totalsKpi['snc'] ?? 0)],
+                                ['department' => 'Psychology', 'sessions' => (int) ($totalsKpi['psych'] ?? 0)],
+                            ];
+                            $athlete_package_kpi_cards = array_values(array_filter($athlete_package_kpi_cards, static function (array $row): bool {
+                                return (int) ($row['sessions'] ?? 0) > 0;
+                            }));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 $conn->close();
 
 $display_name = '';
@@ -862,6 +912,26 @@ if ($profile_data) {
         <div class="flex-1 overflow-y-auto p-4 md:p-8">
             <?php if ($page === 'profile'): ?>
                 <div class="max-w-4xl mx-auto">
+                    <?php if (!empty($athlete_package_kpi_cards)): ?>
+                        <div class="mb-6 bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl shadow-lg overflow-hidden">
+                            <div class="px-6 py-5 border-b border-white/60">
+                                <h2 class="text-lg font-bold text-[#0a192f]">Package Session Allocation</h2>
+                                <p class="text-sm text-slate-500 mt-1">
+                                    Department-wise sessions from your latest counselling notes<?php echo $athlete_package_kpi_title !== '' ? ' (' . htmlspecialchars(str_replace('_', ' ', $athlete_package_kpi_title), ENT_QUOTES, 'UTF-8') . ')' : ''; ?>.
+                                </p>
+                            </div>
+                            <div class="p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                <?php foreach ($athlete_package_kpi_cards as $card): ?>
+                                    <div class="rounded-xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 p-4">
+                                        <p class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Department</p>
+                                        <p class="text-base font-bold text-[#0a192f] mt-1"><?php echo htmlspecialchars((string) ($card['department'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
+                                        <p class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mt-3">Allocated Sessions</p>
+                                        <p class="text-2xl font-black text-[#005af5] mt-1"><?php echo (int) ($card['sessions'] ?? 0); ?></p>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    <?php endif; ?>
                     <?php if ($user_row): ?>
                         <div
                             class="bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden transform hover:scale-[1.01]">

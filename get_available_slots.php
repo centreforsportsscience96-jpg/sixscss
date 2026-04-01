@@ -50,7 +50,7 @@ $has_time = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_time
 $booked_times = [];
 if ($has_date && $has_time) {
     $esc_date = $conn->real_escape_string($date);
-    $r = $conn->query("SELECT appointment_time FROM registrations WHERE allotted_staff_id = $staff_id AND appointment_date = '$esc_date' AND COALESCE(appointment_status,'') = 'Allotted' AND appointment_time IS NOT NULL");
+    $r = $conn->query("SELECT appointment_time FROM registrations WHERE allotted_staff_id = $staff_id AND appointment_date = '$esc_date' AND COALESCE(appointment_status,'') IN ('Allotted','Extended') AND appointment_time IS NOT NULL");
     if ($r) while ($row = $r->fetch_assoc()) {
         $bt = $row['appointment_time'];
         $booked_times[] = is_string($bt) ? substr($bt, 0, 5) : $bt;

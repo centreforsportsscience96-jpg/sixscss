@@ -378,13 +378,13 @@ $conn->close();
                                 </form>
                             </div>
                             <?php else: ?>
-                            <div class="p-4 bg-amber-900/20 rounded-lg border border-amber-600/40">
-                                <p class="text-amber-200/90 text-sm mb-3">This department must have an HOD/Consultant. Add one below.</p>
+                            <div class="p-4 bg-amber-50 rounded-lg border border-amber-200">
+                                <p class="text-amber-700 text-sm mb-3 font-medium">This department must have an HOD/Consultant. Add one below.</p>
                                 <form method="post" class="space-y-3 max-w-md">
                                     <input type="hidden" name="add_hod" value="1">
                                     <input type="hidden" name="department_id" value="<?php echo $did; ?>">
-                                    <input type="text" name="hod_username" required placeholder="Username / email" class="w-full bg-white/90 backdrop-blur-2xl border border-white/50 rounded-lg px-3 py-2 text-white text-sm focus:border-purple-500 outline-none">
-                                    <input type="password" name="hod_password" required placeholder="Password" class="w-full bg-white/90 backdrop-blur-2xl border border-white/50 rounded-lg px-3 py-2 text-white text-sm focus:border-purple-500 outline-none">
+                                    <input type="text" name="hod_username" required placeholder="Username / email" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-slate-700 text-sm focus:border-blue-500 outline-none">
+                                    <input type="password" name="hod_password" required placeholder="Password" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-slate-700 text-sm focus:border-blue-500 outline-none">
                                     <button type="submit" class="bg-green-600 hover:bg-green-500 text-white text-sm font-medium px-4 py-2 rounded-lg transition">Create HOD</button>
                                 </form>
                             </div>
@@ -411,15 +411,15 @@ $conn->close();
                             </ul>
                             <?php endif; ?>
                             <details class="group">
-                                <summary class="cursor-pointer list-none flex items-center gap-2 p-3 bg-gray-900/30 rounded-lg border border-white/50 hover:border-slate-200 text-[#0a192f] text-sm">
-                                    <span class="text-purple-400">+</span> Add Specialist (optional)
+                                <summary class="cursor-pointer list-none flex items-center gap-2 p-3 bg-slate-50 rounded-lg border border-slate-200 hover:border-slate-300 text-slate-700 text-sm">
+                                    <span class="text-blue-600 font-bold">+</span> Add Specialist (optional)
                                 </summary>
-                                <div class="mt-2 p-4 bg-gray-900/30 rounded-lg border border-white/50">
+                                <div class="mt-2 p-4 bg-slate-50 border border-slate-100 rounded-lg">
                                     <form method="post" class="flex flex-wrap gap-2 max-w-2xl">
                                         <input type="hidden" name="add_specialist" value="1">
                                         <input type="hidden" name="department_id" value="<?php echo $did; ?>">
-                                        <input type="text" name="specialist_username" required placeholder="Specialist username" class="flex-1 min-w-[140px] bg-white/90 backdrop-blur-2xl border border-white/50 rounded-lg px-3 py-2 text-white text-sm focus:border-purple-500 outline-none">
-                                        <input type="password" name="specialist_password" required placeholder="Password" class="w-32 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-lg px-3 py-2 text-white text-sm focus:border-purple-500 outline-none">
+                                        <input type="text" name="specialist_username" required placeholder="Specialist username" class="flex-1 min-w-[140px] bg-white border border-slate-200 rounded-lg px-3 py-2 text-slate-700 text-sm focus:border-blue-500 outline-none">
+                                        <input type="password" name="specialist_password" required placeholder="Password" class="w-32 bg-white border border-slate-200 rounded-lg px-3 py-2 text-slate-700 text-sm focus:border-blue-500 outline-none">
                                         <button type="submit" class="bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium px-4 py-2 rounded-lg transition">Add Specialist</button>
                                     </form>
                                 </div>

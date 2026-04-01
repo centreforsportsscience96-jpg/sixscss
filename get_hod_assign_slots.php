@@ -233,7 +233,7 @@ try {
     $booked = $conn->query(
         'SELECT appointment_time FROM registrations WHERE allotted_staff_id = ' . (int)$staff_id
     . " AND appointment_date = '" . $conn->real_escape_string($date) . "' AND appointment_time IS NOT NULL"
-    . " AND COALESCE(appointment_status,'') = 'Allotted'"
+    . " AND COALESCE(appointment_status,'') IN ('Allotted','Extended')"
     );
     $taken_norm = [];
     if ($booked && $booked->num_rows > 0) {

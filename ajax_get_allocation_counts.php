@@ -112,7 +112,7 @@ if ($staff_id !== null && $staff_id > 0) {
     if ($counsellor_col && $counsellor_col->num_rows > 0) {
         $has_counsellor_col = true;
     }
-    $where = "appointment_status = 'Allotted' AND LOWER(TRIM(COALESCE(category,''))) != 'intern' AND allotted_staff_id = " . $staff_id;
+    $where = "COALESCE(appointment_status,'') IN ('Allotted','Extended') AND LOWER(TRIM(COALESCE(category,''))) != 'intern' AND allotted_staff_id = " . $staff_id;
     if ($has_counsellor_col) {
         $where .= " AND (COALESCE(counselling_completed, 0) = 1 OR counsellor_staff_id IS NULL)";
     }

@@ -40,7 +40,7 @@ if (strpos($dept, 'biomech') === false) {
 }
 
 $ath = null;
-$sa = $conn->prepare("SELECT id, full_name, sport_type, visit_purpose FROM registrations WHERE id = ? AND allotted_staff_id = ? AND appointment_status = 'Allotted' LIMIT 1");
+$sa = $conn->prepare("SELECT id, full_name, sport_type, visit_purpose FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
 $sa->bind_param("ii", $registration_id, $staff_id);
 $sa->execute();
 $ath = $sa->get_result()->fetch_assoc();

@@ -76,9 +76,9 @@ if (!$row) {
 }
 
 $dept_name = strtolower(trim((string)$row['department_name']));
-if (strcasecmp((string)($row['appointment_status'] ?? ''), 'Allotted') !== 0) {
+if (!in_array((string)($row['appointment_status'] ?? ''), ['Allotted', 'Extended'], true)) {
     $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'Only allotted sessions can be extended.']);
+    echo json_encode(['ok' => false, 'message' => 'Only allotted or extended sessions can be extended.']);
     exit;
 }
 
@@ -217,6 +217,16 @@ $dept_raw = (string)$row['department_name'];
 $ins->bind_param("iisssss", $registration_id, $staff_id, $orig_start_sql, $orig_end_sql, $ext_start_sql, $ext_end_sql, $dept_raw);
 $ok = $ins->execute();
 $ins->close();
+
+if ($ok) {
+    // Temporary status update while athlete confirmation is pending.
+    $upd_ext = $conn->prepare("UPDATE registrations SET appointment_status = 'Extended' WHERE id = ? AND allotted_staff_id = ?");
+    if ($upd_ext) {
+        $upd_ext->bind_param("ii", $registration_id, $staff_id);
+        $upd_ext->execute();
+        $upd_ext->close();
+    }
+}
 $conn->close();
 
 if (!$ok) {

@@ -75,67 +75,16 @@ if ($department_id > 0 && $target_key === '') {
     }
 }
 
-// Sunday / IT-holiday: no specialist available for booking.
-$_day_closed_reason = '';
-if ($slot_date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $slot_date)) {
-    $dow = (int) date('w', strtotime($slot_date));
-    if ($dow === 0) {
-        $_day_closed_reason = 'Sunday';
-    }
-    if ($_day_closed_reason === '') {
-        $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
-            holiday_date DATE NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            UNIQUE KEY uk_holiday_date (holiday_date)
-        )");
-        $hStmt = $conn->prepare("SELECT 1 FROM staff_holidays WHERE holiday_date = ? LIMIT 1");
-        if ($hStmt) {
-            $hStmt->bind_param('s', $slot_date);
-            $hStmt->execute();
-            $hRes = $hStmt->get_result();
-            $isHoliday = ($hRes && $hRes->num_rows > 0);
-            $hStmt->close();
-            if ($isHoliday) {
-                $_day_closed_reason = 'IT declared holiday';
-            }
-        }
-    }
-    if ($_day_closed_reason !== '' && !$include_all) {
-            $conn->close();
-            echo json_encode(['ok' => true, 'specialists' => []]);
-            exit;
-    }
+// Ensure staff has user_id column
+$col = $conn->query("SHOW COLUMNS FROM staff LIKE 'user_id'");
+if (!$col || $col->num_rows === 0) {
+    $conn->query("ALTER TABLE staff ADD COLUMN user_id INT NULL DEFAULT NULL");
 }
 
 $leave_block_map = [];
 if ($slot_date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $slot_date)) {
     foreach (consultant_leave_blocked_staff_ids_on_date($conn, $slot_date) as $sid) {
         $leave_block_map[(int) $sid] = true;
-    }
-}
-
-$booked_staff_ids = [];
-if ($slot_date !== '' && $slot_time !== '') {
-    $esc_date = $conn->real_escape_string($slot_date);
-    $esc_time = $conn->real_escape_string($slot_time);
-    $q1 = $conn->query("SELECT allotted_staff_id AS sid
-        FROM registrations
-        WHERE allotted_staff_id IS NOT NULL
-          AND appointment_date = '$esc_date'
-          AND (appointment_time = '$esc_time' OR TIME(appointment_time) = TIME('$esc_time'))
-          AND COALESCE(appointment_status,'') = 'Allotted'");
-    if ($q1) {
-        while ($r = $q1->fetch_assoc()) {
-            $sid = (int)($r['sid'] ?? 0);
-            if ($sid > 0) $booked_staff_ids[$sid] = true;
-        }
-    }
-    $q2 = $conn->query("SELECT staff_id AS sid FROM session_allocations WHERE scheduled_date = '$esc_date' AND (scheduled_time = '$esc_time' OR TIME(scheduled_time) = TIME('$esc_time'))");
-    if ($q2) {
-        while ($r = $q2->fetch_assoc()) {
-            $sid = (int)($r['sid'] ?? 0);
-            if ($sid > 0) $booked_staff_ids[$sid] = true;
-        }
     }
 }
 
@@ -169,6 +118,10 @@ while ($row = $res->fetch_assoc()) {
     $row_dept_id = (int)($row['department_id'] ?? 0);
     $row_dept_name = (string)($row['department_name'] ?? '');
     $row_dept_key = dept_key($row_dept_name);
+    $row_dept_id = (int)($row['department_id'] ?? 0);
+    $row_dept_name = (string)($row['department_name'] ?? '');
+    $row_dept_key = dept_key($row_dept_name);
+
     if ($department_id > 0) {
         $same_id = ($row_dept_id > 0 && $row_dept_id === $department_id);
         $same_name = ($target_key !== '' && $row_dept_key !== '' && $row_dept_key === $target_key);
@@ -177,28 +130,21 @@ while ($row = $res->fetch_assoc()) {
         if ($row_dept_key !== $target_key) continue;
     }
 
-    $available = true;
-    $reason = '';
-    if ($_day_closed_reason !== '') {
-        $available = false;
-        $reason = $_day_closed_reason;
-    } elseif (isset($leave_block_map[$sid])) {
-        $available = false;
-        $reason = 'On leave';
-    } elseif (isset($booked_staff_ids[$sid])) {
-        $available = false;
-        $reason = 'Already booked in this slot';
+    // Direct Assignment Strategy: Ignore holidays, Sundays, and overlapping bookings.
+    // However, if the specialist is explicitly on Leave, skip them entirely.
+    if (isset($leave_block_map[$sid])) {
+        continue;
     }
-    if (!$include_all && !$available) continue;
 
     $specialists[] = [
         'staff_id' => $sid,
         'full_name' => (string)($row['full_name'] ?? ('Staff #' . $sid)),
         'department' => $row_dept_name !== '' ? $row_dept_name : 'General',
-        'available' => $available,
-        'availability_message' => $available ? 'Available' : $reason,
+        'available' => true,
+        'availability_message' => 'Available',
     ];
 }
 
 $conn->close();
 echo json_encode(['ok' => true, 'specialists' => $specialists]);
+?>

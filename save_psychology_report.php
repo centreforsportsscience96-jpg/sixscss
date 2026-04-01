@@ -60,7 +60,7 @@ if (strpos($dept, 'psych') === false) {
     psych_json(['ok' => false, 'message' => 'Only Psychology specialists can save this report.']);
 }
 
-$rq = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND allotted_staff_id = ? AND appointment_status = 'Allotted' LIMIT 1");
+$rq = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
 $rq->bind_param("ii", $registration_id, $staff_id);
 $rq->execute();
 $reg = $rq->get_result()->fetch_assoc();

@@ -92,7 +92,7 @@ if (!$is_snc) {
 }
 
 // Registration must be actively allotted to this specialist.
-$rq = $conn->prepare("SELECT id, appointment_date, appointment_time FROM registrations WHERE id = ? AND allotted_staff_id = ? AND appointment_status = 'Allotted' LIMIT 1");
+$rq = $conn->prepare("SELECT id, appointment_date, appointment_time FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
 $rq->bind_param("ii", $registration_id, $staff_id);
 $rq->execute();
 $reg = $rq->get_result()->fetch_assoc();

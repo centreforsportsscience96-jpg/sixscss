@@ -67,7 +67,7 @@ if (!$ext_tbl || $ext_tbl->num_rows === 0) {
     exit;
 }
 
-$chk = $conn->prepare("SELECT id FROM session_extensions WHERE id = ? AND registration_id = ? AND COALESCE(extension_status,'pending') = 'pending' LIMIT 1");
+$chk = $conn->prepare("SELECT id, registration_id FROM session_extensions WHERE id = ? AND registration_id = ? AND COALESCE(extension_status,'pending') = 'pending' LIMIT 1");
 $chk->bind_param('ii', $extension_id, $reg_id);
 $chk->execute();
 $row = $chk->get_result()->fetch_assoc();
@@ -77,6 +77,7 @@ if (!$row) {
     echo json_encode(['ok' => false, 'message' => 'Request already handled or not found']);
     exit;
 }
+$reg_for_ext = (int)($row['registration_id'] ?? 0);
 
 $status = $decision === 'approved' ? 'approved' : 'rejected';
 $active_block = $decision === 'approved' ? 1 : 0;
@@ -87,6 +88,25 @@ $upd = $conn->prepare("UPDATE session_extensions SET extension_status = ?, athle
 $upd->bind_param('sssiii', $status, $resp_reason, $resp_note, $active_block, $extension_id, $reg_id);
 $ok = $upd->execute();
 $upd->close();
+
+if ($ok && $reg_for_ext > 0) {
+    if ($decision === 'approved') {
+        $sync = $conn->prepare("UPDATE registrations SET appointment_status = 'Extended' WHERE id = ?");
+        if ($sync) {
+            $sync->bind_param('i', $reg_for_ext);
+            $sync->execute();
+            $sync->close();
+        }
+    } else {
+        // Rejected means remove temporary extension state and unblock the extra time.
+        $sync = $conn->prepare("UPDATE registrations SET appointment_status = 'Allotted' WHERE id = ? AND COALESCE(appointment_status,'') = 'Extended'");
+        if ($sync) {
+            $sync->bind_param('i', $reg_for_ext);
+            $sync->execute();
+            $sync->close();
+        }
+    }
+}
 $conn->close();
 
 if (!$ok) {

@@ -191,7 +191,7 @@ if (!$cr_cs || $cr_cs->num_rows === 0) {
 }
 
 // --- Tab 1: Specialist — only show patients allotted for SESSION (after counselling done). If assigned for counselling only, they show in Counsellor tab only.
-$specialist_where = "r.appointment_status = 'Allotted' AND LOWER(TRIM(COALESCE(r.category,''))) != 'intern'";
+$specialist_where = "COALESCE(r.appointment_status,'') IN ('Allotted','Extended') AND LOWER(TRIM(COALESCE(r.category,''))) != 'intern'";
 if ($staff_id !== null) {
     $specialist_where .= " AND r.allotted_staff_id = " . $staff_id;
 }
@@ -214,7 +214,10 @@ if ($my_patients && $my_patients->num_rows > 0) {
     while ($row = $my_patients->fetch_assoc())
         $specialist_list[] = $row;
 }
-$session_extended_by_registration = [];
+$session_extended_by_session_key = [];
+$dept_allocated_list = [];
+$appointment_requests_list = [];
+$counsellor_list = [];
 if (!empty($specialist_list)) {
     $ext_tbl = $conn->query("SHOW TABLES LIKE 'session_extensions'");
     if ($ext_tbl && $ext_tbl->num_rows > 0) {
@@ -228,20 +231,25 @@ if (!empty($specialist_list)) {
         $reg_ids = array_values(array_unique($reg_ids));
         if (!empty($reg_ids)) {
             $in_ids = implode(',', $reg_ids);
-            $ext_res = $conn->query("SELECT registration_id, COUNT(*) AS c FROM session_extensions WHERE registration_id IN ($in_ids) AND COALESCE(extension_status,'pending') IN ('pending','approved') GROUP BY registration_id");
+            $ext_res = $conn->query("
+                SELECT registration_id, original_start
+                FROM session_extensions
+                WHERE registration_id IN ($in_ids)
+                  AND COALESCE(extension_status,'pending') IN ('pending','approved')
+            ");
             if ($ext_res) {
                 while ($er = $ext_res->fetch_assoc()) {
-                    $session_extended_by_registration[(int)$er['registration_id']] = (int)$er['c'] > 0;
+                    $rid = (int)($er['registration_id'] ?? 0);
+                    $orig_start = trim((string)($er['original_start'] ?? ''));
+                    if ($rid > 0 && $orig_start !== '') {
+                        $session_extended_by_session_key[$rid . '|' . $orig_start] = true;
+                    }
                 }
             }
         }
     }
 }
 $allotted_count = count($specialist_list);
-$dept_allocated_count = count($dept_allocated_list);
-$appointment_requests_count = count($appointment_requests_list);
-$counsellor_count = count($counsellor_list);
-$specialist_role_badge_count = $allotted_count + $dept_allocated_count + $appointment_requests_count;
 $completed_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE appointment_status='Completed' AND LOWER(TRIM(COALESCE(category,''))) != 'intern'")->fetch_row()[0] ?? 0;
 
 // --- Tab 2: Mentor — clicking the tab goes directly to specialist_interns.php (no content here)
@@ -409,6 +417,11 @@ if ($ar_department_id > 0 && empty($appointment_requests_list)) {
     }
 }
 
+$dept_allocated_count = count($dept_allocated_list);
+$appointment_requests_count = count($appointment_requests_list);
+$counsellor_count = count($counsellor_list);
+$specialist_role_badge_count = $allotted_count + $dept_allocated_count + $appointment_requests_count;
+
 $ar_department_name = $hod_department_name;
 if ($ar_department_name === '' && $ar_department_id > 0) {
     $adn = $conn->query('SELECT name FROM departments WHERE id = ' . (int) $ar_department_id . ' LIMIT 1');
@@ -458,7 +471,6 @@ function specialist_dashboard_session_duration_min(string $department_name): int
     return 30;
 }
 
-$conn->close();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -681,7 +693,53 @@ if (!empty($specialist_list)) {
         $session_duration_min = specialist_dashboard_session_duration_min((string)($row['department'] ?? ''));
         $session_start_ts = $start_ts ? (int)$start_ts : 0;
         $session_end_ts = $session_start_ts > 0 ? ($session_start_ts + ($session_duration_min * 60)) : 0;
-        $session_has_extended = !empty($session_extended_by_registration[$reg_id]) ? 1 : 0;
+        $session_start_sql = $session_start_ts > 0 ? date('Y-m-d H:i:s', $session_start_ts) : '';
+        $session_key = $reg_id . '|' . $session_start_sql;
+        $session_has_extended = ($session_start_sql !== '' && !empty($session_extended_by_session_key[$session_key])) ? 1 : 0;
+        $has_next_session = 0;
+        if ($session_start_sql !== '' && $staff_id !== null && $staff_id > 0) {
+            $next_reg = $conn->prepare("
+                SELECT id
+                FROM registrations
+                WHERE allotted_staff_id = ?
+                  AND id != ?
+                  AND appointment_date IS NOT NULL
+                  AND appointment_time IS NOT NULL
+                  AND LOWER(TRIM(COALESCE(appointment_status,''))) NOT IN ('cancelled','completed')
+                  AND STR_TO_DATE(CONCAT(appointment_date, ' ', appointment_time), '%Y-%m-%d %H:%i:%s') > ?
+                ORDER BY appointment_date ASC, appointment_time ASC
+                LIMIT 1
+            ");
+            if ($next_reg) {
+                $next_reg->bind_param('iis', $staff_id, $reg_id, $session_start_sql);
+                $next_reg->execute();
+                $nr = $next_reg->get_result();
+                if ($nr && $nr->fetch_assoc()) {
+                    $has_next_session = 1;
+                }
+                $next_reg->close();
+            }
+            if ($has_next_session === 0) {
+                $next_appt = $conn->prepare("
+                    SELECT id
+                    FROM appointments
+                    WHERE staff_id = ?
+                      AND status != 'Cancelled'
+                      AND start_time > ?
+                    ORDER BY start_time ASC
+                    LIMIT 1
+                ");
+                if ($next_appt) {
+                    $next_appt->bind_param('is', $staff_id, $session_start_sql);
+                    $next_appt->execute();
+                    $na = $next_appt->get_result();
+                    if ($na && $na->fetch_assoc()) {
+                        $has_next_session = 1;
+                    }
+                    $next_appt->close();
+                }
+            }
+        }
         echo "<tr class='hover:bg-white/80 transition'>";
         echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</td>";
         echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($purpose) . "</td>";
@@ -689,7 +747,7 @@ if (!empty($specialist_list)) {
         echo "<td class='p-4 text-slate-600'><span class='bg-slate-50 px-2 py-1 rounded text-xs font-medium'>" . specialist_dashboard_session_time_label($row) . "</span></td>";
         $appt_date_attr = htmlspecialchars((string)($row['appointment_date'] ?? ''), ENT_QUOTES, 'UTF-8');
         $appt_time_attr = htmlspecialchars((string)($row['appointment_time'] ?? ''), ENT_QUOTES, 'UTF-8');
-        echo "<td class='p-4 text-right'><div class='inline-flex flex-wrap justify-end gap-2 specialist-session-actions' data-registration-id='" . $reg_id . "' data-session-start-ts='" . $session_start_ts . "' data-session-end-ts='" . $session_end_ts . "' data-session-duration-min='" . $session_duration_min . "' data-session-has-extended='" . $session_has_extended . "' data-session-date='" . $appt_date_attr . "' data-session-time='" . $appt_time_attr . "'>";
+        echo "<td class='p-4 text-right'><div class='inline-flex flex-wrap justify-end gap-2 specialist-session-actions' data-registration-id='" . $reg_id . "' data-session-start-ts='" . $session_start_ts . "' data-session-end-ts='" . $session_end_ts . "' data-session-duration-min='" . $session_duration_min . "' data-session-has-extended='" . $session_has_extended . "' data-has-next-booked='" . $has_next_session . "' data-session-date='" . $appt_date_attr . "' data-session-time='" . $appt_time_attr . "'>";
         echo "<button type='button' class='session-stop-btn hidden inline-block bg-rose-600 hover:bg-rose-700 text-white px-3 py-2 rounded border border-rose-600 text-xs font-semibold transition' data-registration-id='" . $reg_id . "'>Stop Session</button>";
         echo "<button type='button' class='extend-session-btn hidden inline-block bg-amber-600 hover:bg-amber-700 text-white px-3 py-2 rounded border border-amber-600 text-xs font-semibold transition' data-registration-id='" . $reg_id . "'>Extend Session</button>";
         echo "<a href='" . htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8') . "' class='inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition'>Fill Report</a>";
@@ -1733,6 +1791,7 @@ else {
                 if (!durationMin || durationMin <= 0) durationMin = 30;
                 var endTs = startTs > 0 ? (startTs + durationMin * 60) : parseInt(wrap.getAttribute('data-session-end-ts') || '0', 10);
                 var hasExtended = wrap.getAttribute('data-session-has-extended') === '1';
+                var hasNextBooked = wrap.getAttribute('data-has-next-booked') === '1';
                 var stopBtn = wrap.querySelector('.session-stop-btn');
                 var extendBtn = wrap.querySelector('.extend-session-btn');
                 if (!stopBtn || !extendBtn || startTs <= 0 || endTs <= 0 || endTs <= startTs) {
@@ -1743,7 +1802,7 @@ else {
                 var stopWindowEnd = startTs + (15 * 60);
                 var extendWindowStart = endTs - (15 * 60);
                 var showStop = (nowSec >= startTs && nowSec <= stopWindowEnd);
-                var showExtend = (!hasExtended && nowSec >= extendWindowStart && nowSec <= endTs);
+                var showExtend = (!hasExtended && !hasNextBooked && nowSec >= extendWindowStart && nowSec <= endTs);
                 stopBtn.classList.toggle('hidden', !showStop);
                 extendBtn.classList.toggle('hidden', !showExtend);
             });
@@ -1752,11 +1811,34 @@ else {
         function refreshSessionExtensionStatesFromServer() {
             var wraps = Array.prototype.slice.call(document.querySelectorAll('.specialist-session-actions'));
             if (!wraps.length) return;
-            var ids = wraps
-                .map(function(w) { return parseInt(w.getAttribute('data-registration-id') || '0', 10); })
-                .filter(function(v) { return v > 0; });
+            var ids = [];
+            var sessionKeys = [];
+            wraps.forEach(function(w) {
+                var rid = parseInt(w.getAttribute('data-registration-id') || '0', 10);
+                if (!rid || rid <= 0) return;
+                ids.push(rid);
+                var startTs = parseInt(w.getAttribute('data-session-start-ts') || '0', 10);
+                if (!startTs || startTs <= 0) {
+                    startTs = parseSessionStartFromLocalAttrs(w);
+                }
+                if (startTs && startTs > 0) {
+                    var dt = new Date(startTs * 1000);
+                    var yyyy = dt.getFullYear();
+                    var mm = String(dt.getMonth() + 1).padStart(2, '0');
+                    var dd = String(dt.getDate()).padStart(2, '0');
+                    var hh = String(dt.getHours()).padStart(2, '0');
+                    var mi = String(dt.getMinutes()).padStart(2, '0');
+                    var ss = String(dt.getSeconds()).padStart(2, '0');
+                    sessionKeys.push(String(rid) + '|' + (yyyy + '-' + mm + '-' + dd + ' ' + hh + ':' + mi + ':' + ss));
+                }
+            });
+            ids = ids.filter(function(v, i, a) { return a.indexOf(v) === i; });
             if (!ids.length) return;
-            fetch('get_session_extension_states.php?registration_ids=' + encodeURIComponent(ids.join(',')), { credentials: 'same-origin', cache: 'no-store' })
+            var url = 'get_session_extension_states.php?registration_ids=' + encodeURIComponent(ids.join(','));
+            if (sessionKeys.length) {
+                url += '&session_keys=' + encodeURIComponent(sessionKeys.join(','));
+            }
+            fetch(url, { credentials: 'same-origin', cache: 'no-store' })
                 .then(function(r) { return r.json(); })
                 .then(function(data) {
                     if (!data || !data.ok || !data.states) return;
@@ -1978,5 +2060,6 @@ else {
 })();
 </script>
 
+<?php $conn->close(); ?>
 </body>
 </html>

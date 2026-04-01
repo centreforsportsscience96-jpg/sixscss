@@ -12,6 +12,7 @@ if ($raw === '') {
     echo json_encode(['ok' => true, 'states' => []]);
     exit;
 }
+$raw_keys = trim((string)($_GET['session_keys'] ?? ''));
 $parts = array_filter(array_map('trim', explode(',', $raw)));
 $ids = [];
 foreach ($parts as $p) {
@@ -35,21 +36,39 @@ $states = [];
 foreach ($ids as $id) {
     $states[(string)$id] = false;
 }
+$session_starts = [];
+if ($raw_keys !== '') {
+    $key_parts = array_filter(array_map('trim', explode(',', $raw_keys)));
+    foreach ($key_parts as $kp) {
+        $pair = explode('|', $kp, 2);
+        if (count($pair) !== 2) continue;
+        $rid = (int)$pair[0];
+        $start = trim((string)$pair[1]);
+        if ($rid > 0 && $start !== '') {
+            $session_starts[$rid] = $start;
+        }
+    }
+}
 $ext_tbl = $conn->query("SHOW TABLES LIKE 'session_extensions'");
 if ($ext_tbl && $ext_tbl->num_rows > 0) {
-    $in = implode(',', $ids);
-    $q = $conn->query("
-        SELECT registration_id, COUNT(*) AS c
-        FROM session_extensions
-        WHERE registration_id IN (" . $in . ")
-          AND COALESCE(extension_status,'pending') IN ('pending','approved')
-          AND active_block = 1
-        GROUP BY registration_id
-    ");
-    if ($q) {
-        while ($r = $q->fetch_assoc()) {
-            $rid = (string)((int)($r['registration_id'] ?? 0));
-            if ($rid !== '0') $states[$rid] = ((int)($r['c'] ?? 0) > 0);
+    if (!empty($session_starts)) {
+        $in = implode(',', $ids);
+        $q = $conn->query("
+            SELECT registration_id, original_start
+            FROM session_extensions
+            WHERE registration_id IN (" . $in . ")
+              AND COALESCE(extension_status,'pending') IN ('pending','approved')
+              AND active_block = 1
+        ");
+        if ($q) {
+            while ($r = $q->fetch_assoc()) {
+                $rid_i = (int)($r['registration_id'] ?? 0);
+                if ($rid_i <= 0 || empty($session_starts[$rid_i])) continue;
+                $orig_start = trim((string)($r['original_start'] ?? ''));
+                if ($orig_start !== '' && $orig_start === $session_starts[$rid_i]) {
+                    $states[(string)$rid_i] = true;
+                }
+            }
         }
     }
 }
