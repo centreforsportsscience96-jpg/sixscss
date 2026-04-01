@@ -79,50 +79,50 @@ if ($staff_dept_id !== $hod_dept_id) {
     exit;
 }
 
-if ($appointment_date === '' || $appointment_time === '') {
-    $appointment_date = date('Y-m-d');
-    $appointment_time = date('H:i:s');
-}
-$ts = strtotime($appointment_date);
-if ($ts) $appointment_date = date('Y-m-d', $ts);
-if (preg_match('/^(\d{1,2}):(\d{2})/', $appointment_time, $m)) {
-    $appointment_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
+$has_slot_payload = ($appointment_date !== '' && $appointment_time !== '');
+if ($has_slot_payload) {
+    $ts = strtotime($appointment_date);
+    if ($ts) $appointment_date = date('Y-m-d', $ts);
+    if (preg_match('/^(\d{1,2}):(\d{2})/', $appointment_time, $m)) {
+        $appointment_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
+    }
 }
 
 // Same-day assignment deadline (align with Central Scheduler): on or before (session start − BOOKING_SAME_DAY_DEADLINE_MINS_BEFORE_START). HOD may POST override_same_day_deadline=1.
-$session_ts = strtotime($appointment_date . ' ' . $appointment_time);
-if (!$session_ts) {
-    $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'Invalid appointment date/time']);
-    exit;
-}
-$override_deadline = !empty($_POST['override_same_day_deadline']) && (string) $_POST['override_same_day_deadline'] === '1';
-$slot_date = date('Y-m-d', $session_ts);
-$today = date('Y-m-d');
-if ($slot_date === $today && !$override_deadline) {
-    $deadline_ts = $session_ts - (BOOKING_SAME_DAY_DEADLINE_MINS_BEFORE_START * 60);
-    if (time() > $deadline_ts) {
+$session_ts = $has_slot_payload ? strtotime($appointment_date . ' ' . $appointment_time) : false;
+if ($has_slot_payload) {
+    if (!$session_ts) {
         $conn->close();
-        echo json_encode([
-            'ok' => false,
-            'message' => 'Same-day assignment deadline has passed (e.g. 9:00 AM session must be assigned on or before 8:19 AM). Last time was ' . date('g:i A', $deadline_ts) . '. Use “Unlock same-day cutoff” if appropriate.',
-            'rule' => 'SAME_DAY_BOOKING_DEADLINE',
-        ]);
+        echo json_encode(['ok' => false, 'message' => 'Invalid appointment date/time']);
+        exit;
+    }
+    $override_deadline = !empty($_POST['override_same_day_deadline']) && (string) $_POST['override_same_day_deadline'] === '1';
+    $slot_date = date('Y-m-d', $session_ts);
+    $today = date('Y-m-d');
+    if ($slot_date === $today && !$override_deadline) {
+        $deadline_ts = $session_ts - (BOOKING_SAME_DAY_DEADLINE_MINS_BEFORE_START * 60);
+        if (time() > $deadline_ts) {
+            $conn->close();
+            echo json_encode([
+                'ok' => false,
+                'message' => 'Same-day assignment deadline has passed (e.g. 9:00 AM session must be assigned on or before 8:19 AM). Last time was ' . date('g:i A', $deadline_ts) . '. Use “Unlock same-day cutoff” if appropriate.',
+                'rule' => 'SAME_DAY_BOOKING_DEADLINE',
+            ]);
+            exit;
+        }
+    }
+
+    require_once __DIR__ . '/includes/centre_head_meeting_helper.php';
+    $meetingBlock = centre_head_meeting_assignment_blocked_message($conn, $staff_id, $appointment_date, $appointment_time);
+    if ($meetingBlock !== null) {
+        $conn->close();
+        echo json_encode(['ok' => false, 'message' => $meetingBlock]);
         exit;
     }
 }
 
-require_once __DIR__ . '/includes/centre_head_meeting_helper.php';
-$meetingBlock = centre_head_meeting_assignment_blocked_message($conn, $staff_id, $appointment_date, $appointment_time);
-if ($meetingBlock !== null) {
-    $conn->close();
-    echo json_encode(['ok' => false, 'message' => $meetingBlock]);
-
-    exit;
-}
-
 // Hard guard: prevent double-booking specialist on the same slot.
-$conflictStmt = $conn->prepare(
+$conflictStmt = $has_slot_payload ? $conn->prepare(
     "SELECT id
      FROM registrations
      WHERE id <> ?
@@ -130,7 +130,7 @@ $conflictStmt = $conn->prepare(
        AND appointment_date = ?
        AND (appointment_time = ? OR TIME(appointment_time) = TIME(?))
      LIMIT 1"
-);
+): null;
 if ($conflictStmt) {
     $conflictStmt->bind_param("iisss", $registration_id, $staff_id, $appointment_date, $appointment_time, $appointment_time);
     $conflictStmt->execute();
@@ -143,8 +143,14 @@ if ($conflictStmt) {
     }
 }
 
-$upd = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ?, allotted_department_id = NULL, referred_to_department_id = NULL WHERE id = ?");
-$upd->bind_param("issi", $staff_id, $appointment_date, $appointment_time, $registration_id);
+$upd = $has_slot_payload
+    ? $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ?, allotted_department_id = NULL, referred_to_department_id = NULL WHERE id = ?")
+    : $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', allotted_department_id = NULL, referred_to_department_id = NULL WHERE id = ?");
+if ($has_slot_payload) {
+    $upd->bind_param("issi", $staff_id, $appointment_date, $appointment_time, $registration_id);
+} else {
+    $upd->bind_param("ii", $staff_id, $registration_id);
+}
 $done = $upd->execute() && $upd->affected_rows > 0;
 $upd->close();
 
@@ -164,13 +170,15 @@ if ($done) {
         INDEX idx_staff (staff_id),
         INDEX idx_scheduled (scheduled_date, scheduled_time)
     )");
-    $ins = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, session_type, scheduled_date, scheduled_time, status) VALUES (?, ?, 'regular', ?, ?, 'scheduled')");
-    if ($ins) {
-        $ins->bind_param("iiss", $registration_id, $staff_id, $appointment_date, $appointment_time);
-        if (!$ins->execute()) {
-            error_log('assign_patient_to_specialist: session_allocations INSERT failed: ' . $conn->error);
+    if ($has_slot_payload) {
+        $ins = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, session_type, scheduled_date, scheduled_time, status) VALUES (?, ?, 'regular', ?, ?, 'scheduled')");
+        if ($ins) {
+            $ins->bind_param("iiss", $registration_id, $staff_id, $appointment_date, $appointment_time);
+            if (!$ins->execute()) {
+                error_log('assign_patient_to_specialist: session_allocations INSERT failed: ' . $conn->error);
+            }
+            $ins->close();
         }
-        $ins->close();
     }
 }
 
@@ -186,4 +194,4 @@ if (!$done) {
     echo json_encode(['ok' => false, 'message' => 'Update failed']);
     exit;
 }
-echo json_encode(['ok' => true, 'message' => 'Patient assigned to specialist. The session will appear in the Central Scheduler calendar.']);
+echo json_encode(['ok' => true, 'message' => $has_slot_payload ? 'Patient assigned to specialist. The session will appear in the Central Scheduler calendar.' : 'Patient assigned to specialist successfully.']);

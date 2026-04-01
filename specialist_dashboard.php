@@ -1034,8 +1034,6 @@ else {
                         <h3 class="text-lg font-bold text-[#0a192f] mb-4">Confirm Assignment</h3>
                         <input type="hidden" id="confirmDeptAssignRegId" value="">
                         <input type="hidden" id="confirmDeptAssignStaffId" value="">
-                        <input type="hidden" id="confirmDeptAssignDate" value="">
-                        <input type="hidden" id="confirmDeptAssignTime" value="">
                         <div class="space-y-2 text-sm text-slate-700">
                             <p><span class="font-semibold text-slate-500">Patient:</span> <span id="confirmDeptAssignPatient">—</span></p>
                             <div>
@@ -1043,15 +1041,6 @@ else {
                                 <select id="confirmDeptAssignSpecialistSelect" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm">
                                     <option value="">— Select specialist —</option>
                                 </select>
-                                <p id="confirmDeptAssignSpecialistStatus" class="text-xs mt-2 text-slate-500">Select a specialist to check availability.</p>
-                            </div>
-                            <div>
-                                <label class="block text-slate-500 text-sm mb-1 font-semibold">Date</label>
-                                <input type="date" id="confirmDeptAssignDateInput" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm" readonly>
-                            </div>
-                            <div>
-                                <label class="block text-slate-500 text-sm mb-1 font-semibold">Time slot</label>
-                                <input type="text" id="confirmDeptAssignTimeInput" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm" readonly>
                             </div>
                         </div>
                         <div class="mt-6 flex justify-end gap-3">
@@ -1567,29 +1556,10 @@ else {
         var confirmDeptAssignCancel = document.getElementById('confirmDeptAssignCancel');
         var confirmDeptAssignBtn = document.getElementById('confirmDeptAssignBtn');
         var confirmDeptAssignSpecialistSelect = document.getElementById('confirmDeptAssignSpecialistSelect');
-        var confirmDeptAssignSpecialistStatus = document.getElementById('confirmDeptAssignSpecialistStatus');
-        var confirmDeptAssignDateInput = document.getElementById('confirmDeptAssignDateInput');
-        var confirmDeptAssignTimeInput = document.getElementById('confirmDeptAssignTimeInput');
         function updateConfirmDeptAssignAvailability() {
-            if (!confirmDeptAssignSpecialistSelect || !confirmDeptAssignBtn || !confirmDeptAssignSpecialistStatus) return;
+            if (!confirmDeptAssignSpecialistSelect || !confirmDeptAssignBtn) return;
             var selectedOption = confirmDeptAssignSpecialistSelect.options[confirmDeptAssignSpecialistSelect.selectedIndex];
-            if (!selectedOption || !selectedOption.value) {
-                confirmDeptAssignSpecialistStatus.textContent = 'Select a specialist to check availability.';
-                confirmDeptAssignSpecialistStatus.className = 'text-xs mt-2 text-slate-500';
-                confirmDeptAssignBtn.disabled = true;
-                return;
-            }
-            var available = selectedOption.getAttribute('data-available') === '1';
-            var msg = selectedOption.getAttribute('data-availability-message') || (available ? 'Available' : 'Unavailable');
-            if (available) {
-                confirmDeptAssignSpecialistStatus.textContent = 'Available for this slot.';
-                confirmDeptAssignSpecialistStatus.className = 'text-xs mt-2 text-emerald-600 font-semibold';
-                confirmDeptAssignBtn.disabled = false;
-            } else {
-                confirmDeptAssignSpecialistStatus.textContent = 'Not available: ' + msg + '.';
-                confirmDeptAssignSpecialistStatus.className = 'text-xs mt-2 text-red-600 font-semibold';
-                confirmDeptAssignBtn.disabled = true;
-            }
+            confirmDeptAssignBtn.disabled = !selectedOption || !selectedOption.value;
         }
         function closeConfirmDeptAssignModal() {
             if (confirmDeptAssignModal) confirmDeptAssignModal.classList.add('hidden');
@@ -1612,32 +1582,21 @@ else {
                 var time = row ? (row.getAttribute('data-session-time') || '') : '';
                 var deptName = this.getAttribute('data-department') || HOD_DEPARTMENT_NAME || '';
                 var deptId = this.getAttribute('data-department-id') || '';
-                if (!date || !time) {
-                    alert('Session time is missing for this patient. Ask Front Desk to book department slot first.');
-                    return;
-                }
                 if (!deptName) {
                     alert('Department is missing for this patient row.');
                     return;
                 }
                 document.getElementById('confirmDeptAssignRegId').value = regId || '';
                 document.getElementById('confirmDeptAssignStaffId').value = '';
-                document.getElementById('confirmDeptAssignDate').value = date || '';
-                document.getElementById('confirmDeptAssignTime').value = time || '';
                 document.getElementById('confirmDeptAssignPatient').textContent = name;
-                if (confirmDeptAssignDateInput) confirmDeptAssignDateInput.value = date;
-                if (confirmDeptAssignTimeInput) confirmDeptAssignTimeInput.value = formatDisplayTime(time);
                 if (confirmDeptAssignSpecialistSelect) {
                     confirmDeptAssignSpecialistSelect.innerHTML = '<option value="">Loading specialists…</option>';
                     confirmDeptAssignSpecialistSelect.disabled = true;
                 }
                 if (confirmDeptAssignModal) confirmDeptAssignModal.classList.remove('hidden');
-                if (confirmDeptAssignSpecialistStatus) {
-                    confirmDeptAssignSpecialistStatus.textContent = 'Checking specialists for this slot...';
-                    confirmDeptAssignSpecialistStatus.className = 'text-xs mt-2 text-slate-500';
-                }
                 if (confirmDeptAssignBtn) confirmDeptAssignBtn.disabled = true;
-                fetch('get_in_office_specialists.php?department=' + encodeURIComponent(deptName) + '&department_id=' + encodeURIComponent(deptId) + '&date=' + encodeURIComponent(date) + '&time=' + encodeURIComponent(time) + '&include_all=1', { credentials: 'same-origin', cache: 'no-store' })
+                var specialistsUrl = 'get_in_office_specialists.php?department=' + encodeURIComponent(deptName) + '&department_id=' + encodeURIComponent(deptId) + '&include_all=1';
+                fetch(specialistsUrl, { credentials: 'same-origin', cache: 'no-store' })
                     .then(function(r) { return r.json(); })
                     .then(function(data) {
                         if (!confirmDeptAssignSpecialistSelect) return;
@@ -1646,11 +1605,7 @@ else {
                             data.specialists.forEach(function(s) {
                                 var opt = document.createElement('option');
                                 opt.value = s.staff_id;
-                                var available = !!s.available;
-                                var statusText = s.availability_message || (available ? 'Available' : 'Unavailable');
-                                opt.textContent = available ? s.full_name : (s.full_name + ' (' + statusText + ')');
-                                opt.setAttribute('data-available', available ? '1' : '0');
-                                opt.setAttribute('data-availability-message', statusText);
+                                opt.textContent = s.full_name;
                                 confirmDeptAssignSpecialistSelect.appendChild(opt);
                             });
                             confirmDeptAssignSpecialistSelect.disabled = false;
@@ -1664,10 +1619,6 @@ else {
                         if (!confirmDeptAssignSpecialistSelect) return;
                         confirmDeptAssignSpecialistSelect.innerHTML = '<option value="">— Could not load specialists —</option>';
                         confirmDeptAssignSpecialistSelect.disabled = false;
-                        if (confirmDeptAssignSpecialistStatus) {
-                            confirmDeptAssignSpecialistStatus.textContent = 'Could not check availability right now.';
-                            confirmDeptAssignSpecialistStatus.className = 'text-xs mt-2 text-red-600 font-semibold';
-                        }
                         if (confirmDeptAssignBtn) confirmDeptAssignBtn.disabled = true;
                     });
             });
@@ -1676,14 +1627,10 @@ else {
             confirmDeptAssignBtn.addEventListener('click', function() {
                 var regId = document.getElementById('confirmDeptAssignRegId').value || '';
                 var staffId = document.getElementById('confirmDeptAssignStaffId').value || '';
-                var date = document.getElementById('confirmDeptAssignDate').value || '';
-                var time = document.getElementById('confirmDeptAssignTime').value || '';
-                if (!regId || !staffId || !date || !time) return;
+                if (!regId || !staffId) return;
                 var fd = new FormData();
                 fd.append('registration_id', regId);
                 fd.append('staff_id', staffId);
-                fd.append('appointment_date', date);
-                fd.append('appointment_time', time);
                 confirmDeptAssignBtn.disabled = true;
                 fetch('assign_patient_to_specialist.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                     .then(function(r) { return r.json(); })

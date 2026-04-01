@@ -19,7 +19,7 @@ if ($conn->connect_error) {
     exit;
 }
 
-$stmt = $conn->prepare("SELECT r.id, r.full_name, r.email, r.phone, r.category, r.visit_purpose, r.sport_type, r.reg_date, r.appointment_date, r.appointment_time, r.appointment_status, s.full_name AS specialist_name FROM registrations r LEFT JOIN staff s ON s.staff_id = r.allotted_staff_id WHERE r.id = ? LIMIT 1");
+$stmt = $conn->prepare("SELECT r.id, r.full_name, r.email, r.phone, r.category, r.visit_purpose, r.sport_type, r.reg_date, r.appointment_date, r.appointment_time, r.appointment_status, r.allotted_staff_id, s.full_name AS specialist_name FROM registrations r LEFT JOIN staff s ON s.staff_id = r.allotted_staff_id WHERE r.id = ? LIMIT 1");
 $stmt->bind_param("i", $registration_id);
 $stmt->execute();
 $res = $stmt->get_result();
