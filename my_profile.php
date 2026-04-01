@@ -97,7 +97,12 @@ if ($conn->connect_error) {
             }
         }
     } elseif ($role === 'Super User') {
-        $dashboard_url = rbac_is_super_user_admin_view() ? 'admin_dashboard.php' : 'super_user_dashboard.php';
+        $dashboard_url = 'super_user_dashboard.php';
+        if (rbac_is_super_user_admin_view()) {
+            $dashboard_url = 'admin_dashboard.php';
+        } elseif (rbac_is_super_user_director_view()) {
+            $dashboard_url = 'director_dashboard.php';
+        }
         $display_name = 'Super User';
         if ($user_id > 0) {
             $stmt = $conn->prepare('SELECT id, username, role, created_at FROM users WHERE id = ? AND role = ?');
@@ -237,7 +242,7 @@ if (!empty($profile['date_of_joining'])) {
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
-<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased <?php echo ($role === 'Admin' || rbac_is_super_user_admin_view() || rbac_user_is_specialist_equivalent($role) || in_array($role, ['Super Admin', 'Director'], true)) ? 'flex h-screen overflow-hidden' : 'min-h-screen flex flex-col'; ?> relative">
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased <?php echo ($role === 'Admin' || rbac_is_super_user_admin_view() || rbac_is_super_user_director_view() || rbac_user_is_specialist_equivalent($role) || in_array($role, ['Super Admin', 'Director'], true)) ? 'flex h-screen overflow-hidden' : 'min-h-screen flex flex-col'; ?> relative">
 
     <!-- Decorative background blobs -->
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
@@ -247,7 +252,7 @@ if (!empty($profile['date_of_joining'])) {
     <?php $nav_active = 'profile'; include __DIR__ . '/includes/admin_sidebar.php'; ?>
     <?php else: ?>
     <!-- Super Admin Sidebar -->
-    <?php if ($role === 'Director'): ?>
+    <?php if ($role === 'Director' || rbac_is_super_user_director_view()): ?>
     <?php
     $nav_active = 'profile';
     require __DIR__ . '/includes/director_sidebar.php';

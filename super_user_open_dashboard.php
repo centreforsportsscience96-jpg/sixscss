@@ -20,5 +20,11 @@ if ($target === 'admin') {
     exit;
 }
 
+if ($target === 'director') {
+    $_SESSION['super_user_view_as'] = 'Director';
+    header('Location: director_dashboard.php');
+    exit;
+}
+
 header('Location: super_user_dashboard.php');
 exit;

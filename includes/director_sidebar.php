@@ -17,10 +17,16 @@ $dashboard_href = 'director_dashboard.php';
             <div class="w-10 h-10 bg-[#005af5] rounded-xl flex items-center justify-center text-white font-black text-xl shadow-lg shadow-blue-500/20">C</div>
             <div>
                 <p class="font-black text-slate-800 tracking-tight leading-tight text-sm">Sports Science Engine</p>
-                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($sidebar_label); ?></p>
+                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($sidebar_label); ?><?php if (function_exists('rbac_is_super_user_director_view') && rbac_is_super_user_director_view()): ?> <span class="text-amber-600 font-semibold">(Super User)</span><?php endif; ?></p>
             </div>
         </div>
     </div>
+
+    <?php if (function_exists('rbac_is_super_user_director_view') && rbac_is_super_user_director_view()): ?>
+    <div class="px-6 pb-2">
+        <a href="super_user_clear_view.php" class="block w-full text-center px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold hover:bg-amber-100 transition">← Super User hub</a>
+    </div>
+    <?php endif; ?>
 
     <nav class="p-6 space-y-1.5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mb-2">Main Menu</p>
