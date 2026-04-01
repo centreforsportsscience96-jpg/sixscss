@@ -58,16 +58,23 @@ if ($q_completed) {
 // Pending bills: from session_allocations (regular sessions) + unpaid registrations
 $pending_bills = [];
 $has_session_allocations = false;
+$has_billing_category_col = false;
 $sa_tbl = $conn->query("SHOW TABLES LIKE 'session_allocations'");
 if ($sa_tbl && $sa_tbl->num_rows > 0) {
     $has_session_allocations = true;
 }
+$bc_col = $conn->query("SHOW COLUMNS FROM registrations LIKE 'billing_category'");
+if ($bc_col && $bc_col->num_rows > 0) {
+    $has_billing_category_col = true;
+}
 if ($has_session_allocations) {
-    $q_pending = $conn->query("
+    $pending_sql = $has_billing_category_col
+        ? "
         SELECT
             r.id,
             r.full_name,
             r.category,
+            COALESCE(r.billing_category, '') AS billing_category,
             r.phone,
             r.reg_date,
             MAX(TIMESTAMP(sa.scheduled_date, COALESCE(sa.scheduled_time, '00:00:00'))) AS latest_session_ts
@@ -75,17 +82,50 @@ if ($has_session_allocations) {
         INNER JOIN session_allocations sa ON sa.registration_id = r.id
         WHERE LOWER(TRIM(COALESCE(sa.session_type, ''))) = 'regular'
           AND LOWER(TRIM(COALESCE(sa.status, ''))) IN ('completed', 'complete', 'done')
-          AND (r.amount_paid IS NULL OR TRIM(COALESCE(r.amount_paid, '')) = '')
+          AND (
+                r.amount_paid IS NULL
+                OR TRIM(COALESCE(r.amount_paid, '')) = ''
+                OR TRIM(COALESCE(r.amount_paid, '')) = '0'
+                OR TRIM(COALESCE(r.amount_paid, '')) = '0.00'
+                OR UPPER(TRIM(COALESCE(r.amount_paid, ''))) = 'N/A'
+              )
+        GROUP BY r.id, r.full_name, r.category, r.billing_category, r.phone, r.reg_date
+        ORDER BY latest_session_ts DESC, r.reg_date DESC
+    "
+        : "
+        SELECT
+            r.id,
+            r.full_name,
+            r.category,
+            '' AS billing_category,
+            r.phone,
+            r.reg_date,
+            MAX(TIMESTAMP(sa.scheduled_date, COALESCE(sa.scheduled_time, '00:00:00'))) AS latest_session_ts
+        FROM registrations r
+        INNER JOIN session_allocations sa ON sa.registration_id = r.id
+        WHERE LOWER(TRIM(COALESCE(sa.session_type, ''))) = 'regular'
+          AND LOWER(TRIM(COALESCE(sa.status, ''))) IN ('completed', 'complete', 'done')
+          AND (
+                r.amount_paid IS NULL
+                OR TRIM(COALESCE(r.amount_paid, '')) = ''
+                OR TRIM(COALESCE(r.amount_paid, '')) = '0'
+                OR TRIM(COALESCE(r.amount_paid, '')) = '0.00'
+                OR UPPER(TRIM(COALESCE(r.amount_paid, ''))) = 'N/A'
+              )
         GROUP BY r.id, r.full_name, r.category, r.phone, r.reg_date
         ORDER BY latest_session_ts DESC, r.reg_date DESC
-    ");
+    ";
+    $q_pending = $conn->query($pending_sql);
     if ($q_pending) {
         while ($row = $q_pending->fetch_assoc()) $pending_bills[] = $row;
     }
 }
 // Fallback if session_allocations is unavailable or has no matching rows.
 if (empty($pending_bills)) {
-    $q_pending = $conn->query("SELECT id, full_name, category, phone, reg_date FROM registrations WHERE (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '') ORDER BY reg_date DESC");
+    $pending_fallback_sql = $has_billing_category_col
+        ? "SELECT id, full_name, category, COALESCE(billing_category, '') AS billing_category, phone, reg_date FROM registrations WHERE (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '' OR TRIM(COALESCE(amount_paid,'')) = '0' OR TRIM(COALESCE(amount_paid,'')) = '0.00' OR UPPER(TRIM(COALESCE(amount_paid,''))) = 'N/A') ORDER BY reg_date DESC"
+        : "SELECT id, full_name, category, '' AS billing_category, phone, reg_date FROM registrations WHERE (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '' OR TRIM(COALESCE(amount_paid,'')) = '0' OR TRIM(COALESCE(amount_paid,'')) = '0.00' OR UPPER(TRIM(COALESCE(amount_paid,''))) = 'N/A') ORDER BY reg_date DESC";
+    $q_pending = $conn->query($pending_fallback_sql);
     if ($q_pending) {
         while ($row = $q_pending->fetch_assoc()) $pending_bills[] = $row;
     }
@@ -176,6 +216,26 @@ try {
 }
 while ($pq && ($row = $pq->fetch_assoc())) {
     $pending_unbilled_sessions[] = $row;
+}
+
+// Hard fallback: if pending list is still empty, derive one pending row per registration
+// from completed-unbilled sessions so front desk always has a payable queue.
+if (empty($pending_bills) && !empty($pending_unbilled_sessions)) {
+    $pending_ids = [];
+    foreach ($pending_unbilled_sessions as $srow) {
+        $rid = (int)($srow['registration_id'] ?? 0);
+        if ($rid > 0) $pending_ids[$rid] = true;
+    }
+    if (!empty($pending_ids)) {
+        $id_list = implode(',', array_map('intval', array_keys($pending_ids)));
+        $pending_from_sessions_sql = $has_billing_category_col
+            ? "SELECT id, full_name, category, COALESCE(billing_category, '') AS billing_category, phone, reg_date FROM registrations WHERE id IN (" . $id_list . ") ORDER BY reg_date DESC"
+            : "SELECT id, full_name, category, '' AS billing_category, phone, reg_date FROM registrations WHERE id IN (" . $id_list . ") ORDER BY reg_date DESC";
+        $q_pending_from_sessions = $conn->query($pending_from_sessions_sql);
+        while ($q_pending_from_sessions && ($row = $q_pending_from_sessions->fetch_assoc())) {
+            $pending_bills[] = $row;
+        }
+    }
 }
 
 // Front Desk deep link: billing.php?pay=REG_ID — server confirms pending so modal can open without relying on DOM queries
@@ -287,7 +347,7 @@ function bank_accounts_to_text($cfg) {
 $active_tpl_cfg['bank_details_text'] = bank_accounts_to_text($active_tpl_cfg);
 $intern_tpl_cfg['bank_details_text'] = bank_accounts_to_text($intern_tpl_cfg);
 
-$conn->close();
+// $conn->close(); moved to the end of the file to prevent premature closure during loops.
 
 function fmtMoney($n) {
     return '₹' . number_format($n, 2);
@@ -493,8 +553,10 @@ function fmtMoney($n) {
                                     $rid = (int)($b['id'] ?? 0);
                                     $pname = htmlspecialchars($b['full_name'] ?? '');
                                     $pphone = htmlspecialchars($b['phone'] ?? '');
+                                    $is_vip = (strtoupper(trim((string)($b['billing_category'] ?? ''))) === 'VIP') || is_vip_from_counselling($conn, $rid);
+                                    $vip_badge = $is_vip ? " <span class='inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300' title='VIP'>👑 VIP</span>" : '';
                                     echo "<tr class='bill-row pending-row border-b border-white/50 hover:bg-slate-50' data-bill-category=\"" . htmlspecialchars($filter_cat) . "\" data-reg-id=\"" . $rid . "\" data-name=\"" . $pname . "\" data-phone=\"" . $pphone . "\">";
-                                    echo "<td class='py-3 pr-4 font-medium text-[#0a192f]'>" . $pname . "</td>";
+                                    echo "<td class='py-3 pr-4 font-medium text-[#0a192f]'>" . $pname . $vip_badge . "</td>";
                                     echo "<td class='py-3 pr-4 text-[#0a192f]'>" . htmlspecialchars($cat_display) . "</td>";
                                     echo "<td class='py-3 pr-4 text-slate-500'>" . $pphone . "</td>";
                                     echo "<td class='py-3 pr-4 text-slate-500'>" . $date . "</td>";
@@ -1539,5 +1601,11 @@ function fmtMoney($n) {
 
 </body>
 </html>
+<?php
+// Close the database connection at the very end.
+if (isset($conn) && $conn instanceof mysqli) {
+    try { @$conn->close(); } catch (Throwable $e) {}
+}
+?>
 
 

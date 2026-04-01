@@ -8,11 +8,14 @@ if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) 
     exit;
 }
 
-$active_role = $_SESSION['role'] ?? 'Specialist';
+$active_role = rbac_session_effective_role();
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $is_hod = false;
 $hod_department_id = 0;
 $hod_department_name = '';
+$is_super_user_specialist_view = function_exists('rbac_is_super_user_specialist_view') && rbac_is_super_user_specialist_view();
+$forced_hod_department_id = $is_super_user_specialist_view ? (int)($_GET['hod_department_id'] ?? 0) : 0;
+$super_user_hod_departments = [];
 
 // Specialists can always access the dashboard; attendance is not required for access.
 // My Attendance page still shows status (including "marked absent" if they failed to mark in time).
@@ -113,6 +116,32 @@ if ($user_id > 0) {
     }
 }
 
+if ($is_super_user_specialist_view) {
+    $fd_all = $conn->query("SELECT id, name FROM departments ORDER BY name ASC");
+    if ($fd_all) {
+        while ($fd_row = $fd_all->fetch_assoc()) {
+            $super_user_hod_departments[] = $fd_row;
+        }
+    }
+    if ($forced_hod_department_id <= 0) {
+        $fd = $conn->query("SELECT id FROM departments ORDER BY name ASC LIMIT 1");
+        if ($fd && ($fdrow = $fd->fetch_assoc())) {
+            $forced_hod_department_id = (int)($fdrow['id'] ?? 0);
+        }
+    }
+    if ($forced_hod_department_id > 0) {
+        $is_hod = true;
+        $hod_department_id = $forced_hod_department_id;
+        $dn = $conn->query("SELECT name FROM departments WHERE id = " . $hod_department_id . " LIMIT 1");
+        if ($dn && ($dnrow = $dn->fetch_assoc())) {
+            $hod_department_name = trim((string)($dnrow['name'] ?? ''));
+        }
+    }
+    if ($hod_department_id > 0) {
+        $_SESSION['super_user_hod_department_id'] = $hod_department_id;
+    }
+}
+
 // Logged-in user display name and photo for header
 $current_user_name = trim($_SESSION['login_username'] ?? '');
 $current_user_photo = '';
@@ -172,6 +201,11 @@ if ($user_id > 0) {
     $can_counsellor = !empty($perm_names['counsellor']);
     $can_people_dept = !empty($perm_names['people_allocated_to_department']);
     $can_appt_requests = !empty($perm_names['appointment_requests']);
+}
+if ($is_super_user_specialist_view) {
+    // Super User HOD mode: allow department allocation and request tabs for selected department.
+    $can_people_dept = true;
+    $can_appt_requests = true;
 }
 $user_department_id_for_tabs = 0;
 if ($user_id > 0) {
@@ -264,6 +298,9 @@ if (!empty($specialist_list)) {
         }
     }
 }
+$dept_allocated_list = $dept_allocated_list ?? [];
+$appointment_requests_list = $appointment_requests_list ?? [];
+$counsellor_list = $counsellor_list ?? [];
 $allotted_count = count($specialist_list);
 $completed_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE appointment_status='Completed' AND LOWER(TRIM(COALESCE(category,''))) != 'intern'")->fetch_row()[0] ?? 0;
 
@@ -445,6 +482,13 @@ if ($ar_department_name === '' && $ar_department_id > 0) {
     }
 }
 
+// Recompute counts after all specialist/HOD lists are fully built.
+$allotted_count = count($specialist_list);
+$dept_allocated_count = count($dept_allocated_list);
+$appointment_requests_count = count($appointment_requests_list);
+$counsellor_count = count($counsellor_list);
+$specialist_role_badge_count = $allotted_count + $dept_allocated_count + $appointment_requests_count;
+
 /**
  * @param array<string,mixed> $row Registration row with appointment_date, appointment_time
  */
@@ -573,6 +617,18 @@ function specialist_dashboard_session_duration_min(string $department_name): int
                     <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Clinical Workspace</h1>
                     <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Specialist<?php if ($is_hod): ?> <span class="text-blue-600 font-black">(HOD)</span><?php
 endif; ?></p>
+                    <?php if ($is_super_user_specialist_view): ?>
+                    <form method="get" action="specialist_dashboard.php" class="mt-2 flex items-center gap-2">
+                        <input type="hidden" name="super_user_hod" value="1">
+                        <label for="hod_department_id" class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Department</label>
+                        <select id="hod_department_id" name="hod_department_id" class="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-semibold text-slate-700" onchange="this.form.submit()">
+                            <?php foreach ($super_user_hod_departments as $sud): ?>
+                            <option value="<?php echo (int)$sud['id']; ?>"<?php echo ((int)$sud['id'] === (int)$hod_department_id) ? ' selected' : ''; ?>><?php echo htmlspecialchars((string)$sud['name']); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <a href="super_user_hod_dashboards.php" class="text-[11px] font-bold uppercase tracking-wider text-amber-700 hover:text-amber-800">All HOD views</a>
+                    </form>
+                    <?php endif; ?>
                 </div>
             </div>
            

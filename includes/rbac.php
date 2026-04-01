@@ -7,7 +7,7 @@ declare(strict_types=1);
 
 function rbac_user_is_specialist_equivalent(?string $role = null): bool
 {
-    $r = $role ?? ($_SESSION['role'] ?? '');
+    $r = $role ?? rbac_session_effective_role();
 
     return $r === 'Specialist' || $r === 'Centre Head';
 }
@@ -17,7 +17,7 @@ function rbac_user_is_specialist_equivalent(?string $role = null): bool
  */
 function rbac_has_centre_head_dashboard(): bool
 {
-    if (($_SESSION['role'] ?? '') === 'Centre Head') {
+    if (rbac_session_effective_role() === 'Centre Head') {
         return true;
     }
 
@@ -88,6 +88,49 @@ function rbac_is_super_user_super_admin_view(): bool
 function rbac_is_super_user_it_support_view(): bool
 {
     return rbac_super_user_emulated_role() === 'IT Support';
+}
+
+/**
+ * Super User viewing Specialist workspace.
+ */
+function rbac_is_super_user_specialist_view(): bool
+{
+    return rbac_super_user_emulated_role() === 'Specialist';
+}
+
+/**
+ * Super User viewing Centre Head workspace.
+ */
+function rbac_is_super_user_centre_head_view(): bool
+{
+    return rbac_super_user_emulated_role() === 'Centre Head';
+}
+
+function rbac_is_super_user_athlete_view(): bool
+{
+    return rbac_super_user_emulated_role() === 'Athlete';
+}
+
+function rbac_is_super_user_visitor_view(): bool
+{
+    return rbac_super_user_emulated_role() === 'Visitor';
+}
+
+function rbac_is_super_user_intern_view(): bool
+{
+    return rbac_super_user_emulated_role() === 'Interns';
+}
+
+function rbac_session_is_athlete_or_visitor(): bool
+{
+    return isset($_SESSION['is_logged_in'])
+        && in_array(rbac_session_effective_role(), ['Athlete', 'Visitor'], true);
+}
+
+function rbac_session_is_intern(): bool
+{
+    return isset($_SESSION['is_logged_in'])
+        && rbac_session_effective_role() === 'Interns';
 }
 
 /**

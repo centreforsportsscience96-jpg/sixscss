@@ -122,6 +122,16 @@ if ($conn->connect_error) {
             $dashboard_url = 'super_admin_dashboard.php';
         } elseif (rbac_is_super_user_it_support_view()) {
             $dashboard_url = 'it_main_dashboard.php';
+        } elseif (function_exists('rbac_is_super_user_centre_head_view') && rbac_is_super_user_centre_head_view()) {
+            $dashboard_url = 'centre_head_dashboard.php';
+        } elseif (function_exists('rbac_is_super_user_athlete_view') && rbac_is_super_user_athlete_view()) {
+            $dashboard_url = 'athlete_dashboard.php';
+        } elseif (function_exists('rbac_is_super_user_visitor_view') && rbac_is_super_user_visitor_view()) {
+            $dashboard_url = 'athlete_dashboard.php';
+        } elseif (function_exists('rbac_is_super_user_intern_view') && rbac_is_super_user_intern_view()) {
+            $dashboard_url = 'intern_dashboard.php';
+        } elseif (function_exists('rbac_is_super_user_specialist_view') && rbac_is_super_user_specialist_view()) {
+            $dashboard_url = 'specialist_dashboard.php';
         }
         $display_name = 'Super User';
         if ($user_id > 0) {
@@ -262,7 +272,7 @@ if (!empty($profile['date_of_joining'])) {
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
-<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased <?php echo ($role === 'Admin' || rbac_is_super_user_admin_view() || rbac_is_super_user_director_view() || rbac_is_super_user_super_admin_view() || rbac_is_super_user_it_support_view() || $role === 'IT Support' || rbac_user_is_specialist_equivalent($role) || in_array($role, ['Super Admin', 'Director'], true)) ? 'flex h-screen overflow-hidden' : 'min-h-screen flex flex-col'; ?> relative">
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased <?php echo ($role === 'Admin' || rbac_is_super_user_admin_view() || rbac_is_super_user_director_view() || rbac_is_super_user_super_admin_view() || rbac_is_super_user_it_support_view() || (function_exists('rbac_is_super_user_centre_head_view') && rbac_is_super_user_centre_head_view()) || (function_exists('rbac_is_super_user_specialist_view') && rbac_is_super_user_specialist_view()) || $role === 'IT Support' || rbac_user_is_specialist_equivalent($role) || in_array($role, ['Super Admin', 'Director'], true)) ? 'flex h-screen overflow-hidden' : 'min-h-screen flex flex-col'; ?> relative">
 
     <!-- Decorative background blobs -->
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
@@ -290,7 +300,13 @@ if (!empty($profile['date_of_joining'])) {
     require __DIR__ . '/includes/it_sidebar.php';
     ?>
     <!-- Specialist Sidebar -->
-    <?php elseif (rbac_user_is_specialist_equivalent($role)): ?>
+    <?php elseif ($role === 'Centre Head' || (function_exists('rbac_is_super_user_centre_head_view') && rbac_is_super_user_centre_head_view())): ?>
+    <?php
+    $nav_active = 'profile';
+    require __DIR__ . '/includes/centre_head_context_sidebar.php';
+    ?>
+    <!-- Specialist Sidebar -->
+    <?php elseif (rbac_user_is_specialist_equivalent($role) || (function_exists('rbac_is_super_user_specialist_view') && rbac_is_super_user_specialist_view())): ?>
     <?php
     $can_mentor = false;
     $has_internship_coordinator_permission = false;

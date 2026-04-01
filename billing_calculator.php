@@ -307,7 +307,10 @@ function is_vip_from_counselling(mysqli $conn, int $athlete_id) {
     if (!$row || empty($row['form_data'])) return false;
     $decoded = json_decode((string)$row['form_data'], true);
     if (!is_array($decoded)) return false;
-    return (string)($decoded['vip'] ?? '') === '1';
+    $vip_raw = $decoded['vip'] ?? '';
+    if (is_bool($vip_raw)) return $vip_raw;
+    $vip_norm = strtolower(trim((string)$vip_raw));
+    return in_array($vip_norm, ['1', 'true', 'yes', 'y', 'on'], true);
 }
 
 /**
@@ -386,9 +389,12 @@ function detect_billing_category(mysqli $conn, int $athlete_id) {
     $row = fetch_athlete_row($conn, $athlete_id);
     if (!$row) throw new Exception("Athlete not found.");
 
-    // Priority 1: explicit override from IT control.
+    // Priority 1: explicit override from IT control or VIP status from counselling
     $explicit = strtoupper(trim((string)($row['billing_category'] ?? '')));
-    if (in_array($explicit, ['DYES', 'GETHNA', 'VIP'], true)) {
+    if ($explicit === 'VIP' || is_vip_from_counselling($conn, $athlete_id)) {
+        return 'VIP';
+    }
+    if (in_array($explicit, ['DYES', 'GETHNA'], true)) {
         return $explicit;
     }
     if ($explicit === 'REGULAR') return 'Regular';
@@ -405,9 +411,6 @@ function detect_billing_category(mysqli $conn, int $athlete_id) {
         if (strpos($referred, 'GETHNA') !== false) return 'GETHNA';
         if (strpos($referred, 'VIP') !== false) return 'VIP';
     }
-
-    // Priority 3: VIP flag from counselling notes.
-    if (is_vip_from_counselling($conn, $athlete_id)) return 'VIP';
 
     // Default for all other referral sources/options.
     return 'Regular';
@@ -692,7 +695,18 @@ function billing_compute_payment(mysqli $conn, array $input) {
     else $category = 'Regular';
 
     $extra_treatment = !empty($input['extra_treatment']);
-    $payment_applicable = !empty($input['payment_applicable']);
+    $vip_billing_mode = trim((string)($input['vip_billing_mode'] ?? 'regular'));
+    $vip_custom_amount = (float)($input['vip_custom_amount'] ?? 0);
+    
+    // Payment applicability is derived from VIP billing mode if present.
+    if ($vip_billing_mode === 'vip_not_pays') {
+        $payment_applicable = false;
+    } elseif ($vip_billing_mode === 'vip_pays') {
+        $payment_applicable = true;
+    } else {
+        $payment_applicable = !empty($input['payment_applicable']);
+    }
+
     $opted_for_installment = !empty($input['opted_for_installment']);
     $number_of_installments = max(1, (int)($input['number_of_installments'] ?? 1));
     $treatment_ids = is_array($input['treatment_ids'] ?? null) ? $input['treatment_ids'] : [];
@@ -796,7 +810,18 @@ function billing_compute_payment(mysqli $conn, array $input) {
             break;
 
         case 'VIP':
-            if (!$payment_applicable) {
+            if ($vip_billing_mode === 'vip_pays') {
+                $invoice_payloads[] = [
+                    'athlete_id' => $athlete_id,
+                    'billed_to' => 'Athlete',
+                    'total_amount' => $vip_custom_amount,
+                    'installment_plan' => $opted_for_installment ? 1 : 0,
+                    'number_of_installments' => $opted_for_installment ? $number_of_installments : 1,
+                    'status' => 'Generated',
+                    'notes' => 'VIP Override - payment applicable.',
+                    'lines' => [['description' => 'VIP Custom Charge', 'amount' => $vip_custom_amount]],
+                ];
+            } elseif (!$payment_applicable || $vip_billing_mode === 'vip_not_pays') {
                 $invoice_payloads[] = [
                     'athlete_id' => $athlete_id,
                     'billed_to' => 'Athlete',
@@ -830,6 +855,32 @@ function billing_compute_payment(mysqli $conn, array $input) {
 
         case 'Regular':
         default:
+            if ($vip_billing_mode === 'vip_pays') {
+                $invoice_payloads[] = [
+                    'athlete_id' => $athlete_id,
+                    'billed_to' => 'Athlete',
+                    'total_amount' => $vip_custom_amount,
+                    'installment_plan' => $opted_for_installment ? 1 : 0,
+                    'number_of_installments' => $opted_for_installment ? $number_of_installments : 1,
+                    'status' => 'Generated',
+                    'notes' => 'VIP Override - payment applicable.',
+                    'lines' => [['description' => 'VIP Custom Charge', 'amount' => $vip_custom_amount]],
+                ];
+                break;
+            } elseif ($vip_billing_mode === 'vip_not_pays') {
+                $invoice_payloads[] = [
+                    'athlete_id' => $athlete_id,
+                    'billed_to' => 'Athlete',
+                    'total_amount' => 0,
+                    'installment_plan' => 0,
+                    'number_of_installments' => 1,
+                    'status' => 'Generated',
+                    'notes' => 'VIP Override - payment not applicable.',
+                    'lines' => [['description' => 'VIP Override (No charge)', 'amount' => 0]],
+                ];
+                break;
+            }
+
             $amount = 0.0;
             $lines = [];
             if ($package_amount > 0) {

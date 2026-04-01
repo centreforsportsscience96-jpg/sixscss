@@ -107,8 +107,57 @@ if (!$cr_ref2 || $cr_ref2->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN referred_to_department_id INT NULL DEFAULT NULL");
 }
 
-// 4. FETCH RECENT REGISTRATIONS: Priority: Unattended first (0), then newest (reg_date DESC)
-$recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern' AND project_id IS NULL ORDER BY COALESCE(counselling_completed, 0) ASC, reg_date DESC LIMIT 20");
+// 4. FETCH RECENT REGISTRATIONS
+$recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern' AND project_id IS NULL ORDER BY COALESCE(counselling_completed, 0) DESC, reg_date DESC LIMIT 20");
+
+// VIP map for recent registrations (based on latest counselling form_data.vip = '1')
+$recent_reg_vip_map = [];
+$recent_reg_ids = [];
+if ($recent_regs && $recent_regs->num_rows > 0) {
+    while ($rr = $recent_regs->fetch_assoc()) {
+        $rid = (int)($rr['id'] ?? 0);
+        if ($rid > 0) {
+            $recent_reg_ids[] = $rid;
+            $recent_reg_vip_map[$rid] = false;
+        }
+    }
+    // Rewind result pointer since we consumed it above for mapping.
+    $recent_regs->data_seek(0);
+}
+if (!empty($recent_reg_ids)) {
+    $in = implode(',', array_map('intval', $recent_reg_ids));
+    $cn_tbl = $conn->query("SHOW TABLES LIKE 'counselling_notes'");
+    if ($cn_tbl && $cn_tbl->num_rows > 0) {
+        $cn_has_form_data = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'form_data'")->num_rows > 0;
+        if ($cn_has_form_data) {
+            $vip_notes = $conn->query("
+                SELECT registration_id, form_data
+                FROM counselling_notes
+                WHERE registration_id IN ($in)
+                ORDER BY registration_id ASC, note_date DESC, id DESC
+            ");
+            if ($vip_notes) {
+                $seen = [];
+                while ($vn = $vip_notes->fetch_assoc()) {
+                    $rid = (int)($vn['registration_id'] ?? 0);
+                    if ($rid <= 0 || isset($seen[$rid])) continue;
+                    $seen[$rid] = true;
+                    $is_vip = false;
+                    $raw_fd = $vn['form_data'] ?? '';
+                    if (is_string($raw_fd) && trim($raw_fd) !== '') {
+                        $fd = json_decode($raw_fd, true);
+                        if (is_array($fd)) {
+                            $is_vip = ((string)($fd['vip'] ?? '') === '1');
+                        }
+                    } elseif (is_array($raw_fd)) {
+                        $is_vip = ((string)($raw_fd['vip'] ?? '') === '1');
+                    }
+                    $recent_reg_vip_map[$rid] = $is_vip;
+                }
+            }
+        }
+    }
+}
 
 // Urgent walk-in count: any visible registration not yet assigned to counselling.
 $registrations_urgent_count = 0;
@@ -450,12 +499,13 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     if ($is_urgent) {
                                         $row_classes .= " bg-red-50/70 border-l-4 border-red-400 urgent-glow";
                                     }
-                                    $reg_ts_val = strtotime($row['reg_date'] ?? '');
-                                    echo "<tr class='" . $row_classes . "' id='row-" . (int)$row['id'] . "' data-unattended='" . ($is_unattended ? "1" : "0") . "' data-selected-appt-ts='" . ($selected_appt_ts !== null ? (int)$selected_appt_ts : "") . "' data-reg-ts='" . ($reg_ts_val ? (int)$reg_ts_val : "") . "'>";
+                                    echo "<tr class='" . $row_classes . "' id='row-" . (int)$row['id'] . "' data-unattended='" . ($is_unattended ? "1" : "0") . "' data-selected-appt-ts='" . ($selected_appt_ts !== null ? (int)$selected_appt_ts : "") . "'>";
+                                    $is_vip_recent = !empty($recent_reg_vip_map[(int)$row['id']]);
                                     echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']);
-                                    if ($is_urgent) {
-                                        echo "<div class='walkin-wait-label mt-1 text-[11px] font-semibold text-red-700 animate-pulse'>⚠️ Unassigned (" . (int)$wait_mins . "m)</div>";
+                                    if ($is_vip_recent) {
+                                        echo " <span title='VIP' class='inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-300 text-[10px] font-black uppercase tracking-wider align-middle'>👑 VIP</span>";
                                     }
+                                    echo "<div class='walkin-wait-label mt-1 " . ($is_urgent ? "" : "hidden") . " text-[11px] font-semibold text-red-700'></div>";
                                     echo "</td>";
                                     echo "<td class='p-4'><span class='px-3 py-1 rounded-full text-xs font-medium border " . $badge . "'>" . $display_category . "</span></td>";
                                     echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($purpose) . "</td>";
@@ -1785,6 +1835,22 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 var reg = data.registration || null;
                 function esc(s) { return String(s || '').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
                 function nl(s) { return esc(s).replace(/\n/g, '<br>'); }
+                function hasVipFlag(notesArr) {
+                    if (!Array.isArray(notesArr)) return false;
+                    for (var i = 0; i < notesArr.length; i++) {
+                        var n = notesArr[i] || {};
+                        var fd = n.form_data;
+                        if (fd && typeof fd === 'object' && String(fd.vip || '') === '1') return true;
+                    }
+                    return false;
+                }
+                var vipBadge = '<span title="VIP" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-300 text-[10px] font-black uppercase tracking-wider">👑 VIP</span>';
+                var notesNameEl = document.getElementById('notesModalRegName');
+                var baseRegName = regName || ('Registration #' + regId);
+                var anyVip = hasVipFlag(notes);
+                if (notesNameEl) {
+                    notesNameEl.innerHTML = esc(baseRegName) + (anyVip ? (' ' + vipBadge) : '');
+                }
                 var html = '';
                 if (reg) {
                     html += '<div class="mb-6 p-4 bg-slate-50 border border-slate-200 shadow-inner border border-slate-300 rounded-xl text-sm">';

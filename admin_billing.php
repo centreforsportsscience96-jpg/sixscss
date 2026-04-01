@@ -8,7 +8,7 @@ if (!isset($_SESSION['is_logged_in'])) {
 }
 $effective = rbac_session_effective_role();
 // Match front-desk access: billing.php is reachable for Admin/Frontdesk tile users (session role may be Admin, Frontdesk, or Admin/Frontdesk).
-$billing_allowed_roles = ['Admin', 'Frontdesk', 'Super Admin', 'Admin/Frontdesk'];
+$billing_allowed_roles = ['Admin', 'Frontdesk', 'Super Admin', 'Admin/Frontdesk', 'IT Support'];
 if (!in_array($effective, $billing_allowed_roles, true)) {
     header("Location: login.html");
     exit;
@@ -156,15 +156,9 @@ $conn->close();
 
             <form id="billingForm" class="space-y-5">
                 <div>
-                    <label class="block text-sm font-semibold mb-2">Selected Athlete</label>
-                    <select id="athlete_id" name="athlete_id" required class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2">
-                        <option value="">Choose athlete / visitor</option>
-                        <?php foreach ($athletes as $a): ?>
-                            <option value="<?php echo (int)$a['id']; ?>">
-                                <?php echo htmlspecialchars($a['full_name']); ?> (<?php echo htmlspecialchars($a['category']); ?>)
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
+                    <label class="block text-sm font-semibold mb-2">Athlete Name</label>
+                    <input type="hidden" id="athlete_id" name="athlete_id" required value="<?php echo (int)$preselected_athlete_id; ?>">
+                    <input type="text" id="athlete_name_display" readonly class="w-full bg-slate-100 border border-slate-300 rounded-lg px-3 py-2 text-slate-700" value="<?php echo $preselected_athlete_id > 0 ? ('Registration #' . (int)$preselected_athlete_id) : ''; ?>">
                 </div>
 
                 <div id="categoryBadge" class="hidden p-3 rounded-lg border text-sm font-semibold"></div>
@@ -216,14 +210,28 @@ $conn->close();
                     <p class="text-sm text-slate-600">Base Rs. 500 billed to <span class="font-bold">GETHNA</span>.</p>
                 </div>
 
-                <div id="vipPanel" class="hidden p-4 rounded-xl border border-amber-200 bg-amber-50">
-                    <p class="font-semibold mb-2">VIP Payment Decision</p>
-                    <label class="inline-flex items-center gap-2 mr-4">
-                        <input type="radio" name="payment_applicable" value="1" checked> Payment Applicable
-                    </label>
-                    <label class="inline-flex items-center gap-2">
-                        <input type="radio" name="payment_applicable" value="0"> Payment Not Applicable
-                    </label>
+                <!-- VIP Options (Now available for both VIP and Regular) -->
+                <div id="vipDecisionPanel" class="hidden p-4 rounded-xl border border-amber-200 bg-amber-50">
+                    <label class="block text-sm font-bold mb-3 text-amber-900 border-b border-amber-200 pb-2">VIP BILLING OPTIONS</label>
+                    <div class="flex flex-wrap gap-6">
+                        <label class="inline-flex items-center gap-2 cursor-pointer group">
+                            <input type="radio" name="vip_billing_mode" value="regular" checked class="w-4 h-4 text-amber-600 focus:ring-amber-500">
+                            <span class="text-sm font-semibold group-hover:text-amber-800 transition">Regular Calculation</span>
+                        </label>
+                        <label class="inline-flex items-center gap-2 cursor-pointer group">
+                            <input type="radio" name="vip_billing_mode" value="vip_pays" class="w-4 h-4 text-amber-600 focus:ring-amber-500">
+                            <span class="text-sm font-semibold group-hover:text-amber-800 transition">VIP Pays (Enter Amount)</span>
+                        </label>
+                        <label class="inline-flex items-center gap-2 cursor-pointer group">
+                            <input type="radio" name="vip_billing_mode" value="vip_not_pays" class="w-4 h-4 text-amber-600 focus:ring-amber-500">
+                            <span class="text-sm font-semibold group-hover:text-amber-800 transition">VIP Not Pays (Rs. 0)</span>
+                        </label>
+                    </div>
+                    <div id="vipCustomAmountWrap" class="hidden mt-4 pt-3 border-t border-amber-200">
+                        <label class="block text-xs font-bold uppercase tracking-wider text-amber-700 mb-1">Custom Amount (Rs.)</label>
+                        <input type="number" step="0.01" id="vip_custom_amount" name="vip_custom_amount" class="w-full bg-white border border-amber-300 rounded-lg px-3 py-2 text-amber-900 placeholder-amber-400 focus:ring-amber-500 focus:border-amber-500 outline-none transition" placeholder="0.00">
+                        <p class="text-[10px] text-amber-600 mt-1 italic">Enter the custom amount to charge for this VIP.</p>
+                    </div>
                 </div>
 
                 <div id="regularPanel" class="hidden p-4 rounded-xl border border-emerald-200 bg-emerald-50">
@@ -323,6 +331,7 @@ $conn->close();
 (function () {
     var billingModuleCard = document.getElementById('billingModuleCard');
     var athleteSel = document.getElementById('athlete_id');
+    var athleteNameDisplay = document.getElementById('athlete_name_display');
     var categoryBadge = document.getElementById('categoryBadge');
     var treatmentPicker = document.getElementById('treatment_picker');
     var addBaseTreatmentBtn = document.getElementById('add_base_treatment_btn');
@@ -346,6 +355,9 @@ $conn->close();
     var dyesPanel = document.getElementById('dyesPanel');
     var gethnaPanel = document.getElementById('gethnaPanel');
     var vipPanel = document.getElementById('vipPanel');
+    var vipDecisionPanel = document.getElementById('vipDecisionPanel');
+    var vipCustomAmountWrap = document.getElementById('vipCustomAmountWrap');
+    var vipCustomAmount = document.getElementById('vip_custom_amount');
     var regularPanel = document.getElementById('regularPanel');
     var installmentWrap = document.getElementById('installmentWrap');
     var installmentCheck = document.getElementById('opted_for_installment');
@@ -422,7 +434,10 @@ $conn->close();
     function renderPanels(cat, dyesCount) {
         dyesPanel.classList.toggle('hidden', cat !== 'DYES');
         gethnaPanel.classList.toggle('hidden', cat !== 'GETHNA');
-        vipPanel.classList.toggle('hidden', cat !== 'VIP');
+
+        // Show VIP options for both VIP category and Regular category (as requested).
+        vipDecisionPanel.classList.toggle('hidden', cat !== 'VIP' && cat !== 'Regular');
+        
         regularPanel.classList.toggle('hidden', cat !== 'Regular');
         extraWrap.classList.toggle('hidden', !(cat === 'DYES' || cat === 'GETHNA'));
         if (cat !== 'DYES' && cat !== 'GETHNA') {
@@ -431,10 +446,26 @@ $conn->close();
             renderSelectedExtraTreatments();
         }
         if (cat === 'DYES') document.getElementById('dyesCount').textContent = String(dyesCount || 0);
+        
         categoryBadge.classList.remove('hidden');
         categoryBadge.className = 'p-3 rounded-lg border text-sm font-semibold border-blue-200 bg-blue-50';
         categoryBadge.textContent = 'Detected Billing Category: ' + cat;
+        
         syncExtraSelectorVisibility();
+        syncVipCustomAmountWrap();
+    }
+
+    function syncVipCustomAmountWrap() {
+        var mode = (document.querySelector('input[name="vip_billing_mode"]:checked') || {}).value;
+        vipCustomAmountWrap.classList.toggle('hidden', mode !== 'vip_pays');
+        if (mode === 'vip_pays' && vipCustomAmount && vipCustomAmount.value === '') {
+            // Pre-fill with current regular total if empty.
+            var baseItems = byIds(selectedBaseIds);
+            var extraItems = extraItemsFromSelections(selectedExtraTokens);
+            var pkgAmt = currentPackageDetails ? Number(currentPackageDetails.amount || 0) : 0;
+            var currentTotal = pkgAmt > 0 ? pkgAmt : (sum(baseItems) + (extraCheck.checked ? sum(extraItems) : 0));
+            document.getElementById('vip_custom_amount').value = currentTotal.toFixed(2);
+        }
     }
 
     function syncExtraSelectorVisibility() {
@@ -637,17 +668,21 @@ $conn->close();
         var base = sum(baseItems);
         var extra = extraCheck.checked ? sum(extraItems) : 0;
         var html = '';
+        if (currentCategory === 'VIP' || currentCategory === 'Regular') {
+            var mode = (document.querySelector('input[name="vip_billing_mode"]:checked') || {}).value || 'regular';
+            if (mode === 'vip_not_pays') {
+                splitPreview.classList.remove('hidden');
+                splitPreview.innerHTML = '<b>VIP Status:</b> Payment Not Applicable | <b>Amount to charge:</b> Rs. 0.00';
+                return;
+            } else if (mode === 'vip_pays') {
+                var custom = parseFloat(document.getElementById('vip_custom_amount').value || '0');
+                splitPreview.classList.remove('hidden');
+                splitPreview.innerHTML = '<b>VIP Status:</b> Payment Applicable | <b>Chargeable Amount:</b> ' + money(custom);
+                return;
+            }
+        }
+        
         if (currentCategory === 'DYES') {
-            var billedToDyes = 0;
-            var c = parseInt(document.getElementById('dyesCount').textContent || '0', 10);
-            if ((c + 1) > 500) billedToDyes = 500;
-            html = '<b>DYES pays:</b> ' + money(billedToDyes) + ' | <b>Athlete pays:</b> ' + money(extra);
-        } else if (currentCategory === 'GETHNA') {
-            html = '<b>GETHNA pays:</b> ' + money(500) + ' | <b>Athlete pays:</b> ' + money(extra);
-        } else if (currentCategory === 'VIP') {
-            var payApplicable = (document.querySelector('input[name="payment_applicable"]:checked') || {}).value !== '0';
-            html = payApplicable ? ('<b>VIP Athlete pays:</b> ' + money(base + extra)) : '<b>VIP Payment Not Applicable</b> (record invoice with Rs. 0)';
-        } else {
             var installments = installmentCheck && installmentCheck.checked ? Math.max(1, parseInt(document.getElementById('number_of_installments').value || '1', 10)) : 1;
             var total = base + extra;
             html = '<b>Athlete pays:</b> ' + money(total);
@@ -673,6 +708,11 @@ $conn->close();
             .then(function (data) {
                 if (!data.ok) throw new Error(data.message || 'Failed to load context');
                 currentCategory = data.athlete.billing_category;
+                if (athleteNameDisplay) {
+                    var nm = String((data.athlete && data.athlete.full_name) || '').trim();
+                    var cat = String((data.athlete && data.athlete.registration_category) || '').trim();
+                    athleteNameDisplay.value = nm ? (cat ? (nm + ' (' + cat + ')') : nm) : '';
+                }
                 billingCategoryHidden.value = currentCategory;
                 currentTreatments = data.treatments || [];
                 currentSuggestedBaseIds = data.suggested_base_treatment_ids || [];
@@ -723,7 +763,13 @@ $conn->close();
             renderSplitPreview();
         });
     }
-    document.querySelectorAll('input[name="payment_applicable"]').forEach(function (el) { el.addEventListener('change', renderSplitPreview); });
+    document.querySelectorAll('input[name="vip_billing_mode"]').forEach(function (el) { 
+        el.addEventListener('change', function() {
+            syncVipCustomAmountWrap();
+            renderSplitPreview();
+        }); 
+    });
+    document.getElementById('vip_custom_amount').addEventListener('input', renderSplitPreview);
     if (installmentCheck) {
         installmentCheck.addEventListener('change', function () {
             installmentWrap.classList.toggle('hidden', !installmentCheck.checked);
