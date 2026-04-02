@@ -277,7 +277,7 @@ function build_coordinator_intern_notification_body($coord_name, $intern_name, $
  * $role_label: "Athlete", "Intern", "Visitor", etc. (Assigned Role in body)
  * $dashboard_intro: optional short sentence about what they can do (default for Athlete)
  */
-function build_portal_credentials_body($full_name, $role_label, $login_url = 'https://ilitmysport.com/login.html', $dashboard_intro = null) {
+function build_portal_credentials_body($full_name, $role_label, $login_url = 'https://ilitmysport.com/login.html', $dashboard_intro = null, $password_plain = 'qwerty123') {
     $name = htmlspecialchars($full_name);
     $role = htmlspecialchars($role_label);
     $url = htmlspecialchars($login_url);
@@ -291,6 +291,7 @@ function build_portal_credentials_body($full_name, $role_label, $login_url = 'ht
         }
     }
     $intro = htmlspecialchars($dashboard_intro);
+    $pwd_disp = htmlspecialchars((string) $password_plain);
 
     return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#1f2937;line-height:1.6;background:#f9fafb;"> relative
 
@@ -309,7 +310,7 @@ function build_portal_credentials_body($full_name, $role_label, $login_url = 'ht
         . '<p style="margin:0 0 8px 0;font-weight:bold;">&#128310; Portal Access Details</p>'
         . '<p style="margin:4px 0;">Dashboard Link: <a href="' . $url . '" style="color:#1d4ed8;">' . $url . '</a></p>'
         . '<p style="margin:4px 0;">Username: <strong>{{USERNAME}}</strong></p>'
-        . '<p style="margin:4px 0;">Password: <strong>qwerty123</strong></p>'
+        . '<p style="margin:4px 0;">Password: <strong>' . $pwd_disp . '</strong></p>'
         . '<p style="margin:4px 0;">Assigned Role: <strong>' . $role . '</strong></p>'
         . '</div>'
         . '<p style="margin-top:16px;"><strong>&#9888;&#65039; Security Notice:</strong> For your security, please do not share these credentials with anyone. We highly recommend changing your password immediately after your first login by navigating to the &quot;My Profile&quot; section.</p>'

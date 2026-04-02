@@ -267,6 +267,13 @@ if (in_array($category, ['athlete', 'special_athlete', 'visitor'], true) && $reg
         $coach_body = build_coach_athlete_notification_body($coach_name, $full_name, $sport_type ?: $visit_purpose ?: '—', $reg_date_formatted);
         send_ilitmysport_mail($coach_email_trim, $coach_subject, $coach_body, 'registrations');
     }
+    if ($reg_id && in_array($category, ['athlete', 'special_athlete'], true) && $coach_email_trim !== '' && filter_var($coach_email_trim, FILTER_VALIDATE_EMAIL)) {
+        $c_ob = $conn->query("SHOW COLUMNS FROM registrations LIKE 'coach_onboarded'");
+        $c_ca = $conn->query("SHOW COLUMNS FROM registrations LIKE 'coach_access_active'");
+        if ($c_ob && $c_ob->num_rows > 0 && $c_ca && $c_ca->num_rows > 0) {
+            $conn->query("UPDATE registrations SET coach_onboarded = 0, coach_access_active = 0 WHERE id = " . (int) $reg_id);
+        }
+    }
 }
 
 // --- 3. INTERN: save files, batch code, create user ---
