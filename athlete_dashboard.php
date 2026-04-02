@@ -1874,7 +1874,6 @@ if ($profile_data) {
                                             try {
                                                 dateInput.dispatchEvent(new Event('change'));
                                             } catch (e) {
-                                                // Older browsers
                                                 dateInput.fireEvent('onchange');
                                             }
                                         }
@@ -2134,6 +2133,7 @@ if ($profile_data) {
                                                         <option value="">- Choose time -</option>
                                                     </select>
                                                     <p id="sSlotHint" class="text-slate-500 text-xs mt-1"></p>
+                                                    <p id="sAvailabilityMsg" class="text-xs mt-2 font-bold hidden"></p>
                                                 </div>
                                                 <div class="pt-2">
                                                     <button type="submit" id="sBookingSubmitBtn" class="w-full bg-[#005af5] hover:bg-blue-600 text-white font-semibold py-3 px-4 rounded-lg shadow-md transition-all duration-300 disabled:opacity-50" disabled><?php echo $can_direct_book_assigned_specialist ? 'Book Appointment' : 'Submit request'; ?></button>
@@ -2186,16 +2186,23 @@ if ($profile_data) {
                             }
                             function minsFromHM(hm) {
                                 var p = (hm || '').split(':');
-                                return parseInt(p[0], 10) * 60 + parseInt(p[1], 10);
+                                var h = parseInt(p[0], 10) || 0;
+                                var m = parseInt(p[1], 10) || 0;
+                                return h * 60 + m;
                             }
                             /** True if clicked time matches slot start or falls inside [start, end). */
                             function slotMatchesClick(s, wantNorm) {
                                 if (!wantNorm) return false;
-                                var sn = normHM(s.start);
-                                var en = normHM(s.end);
+                                var sn = normHM(s.time || s.start);
+                                var en = normHM(s.end || '');
                                 if (sn === wantNorm) return true;
                                 var wm = minsFromHM(wantNorm);
                                 var sm = minsFromHM(sn);
+                                if (!en) {
+                                    // Direct mode doesn't specify end in the JSON; usually 30-min sessions.
+                                    var em = sm + 30;
+                                    return wm >= sm && wm < em;
+                                }
                                 var em = minsFromHM(en);
                                 if (em > sm) return wm >= sm && wm < em;
                                 return wm >= sm || wm < em;
@@ -2203,6 +2210,7 @@ if ($profile_data) {
                             function loadSlotsForDate(dateStr, timeStr) {
                                 var slotSelect = document.getElementById('sBookingSlot');
                                 var slotHint = document.getElementById('sSlotHint');
+                                var availMsg = document.getElementById('sAvailabilityMsg');
                                 var submitBtn = document.getElementById('sBookingSubmitBtn');
                                 var directBookingMode = <?php echo $can_direct_book_assigned_specialist ? 'true' : 'false'; ?>;
                                 var assignedStaffId = <?php echo (int)$assigned_staff_id; ?>;
@@ -2210,61 +2218,71 @@ if ($profile_data) {
                                 var wantNorm = normHM(timeStr || '');
                                 
                                 slotSelect.innerHTML = '<option value="">Loading...</option>';
+                                if (availMsg) { availMsg.classList.add('hidden'); availMsg.textContent = ''; }
                                 submitBtn.disabled = true;
 
-                                if (directBookingMode) {
-                                    fetch('get_available_slots.php?staff_id=' + encodeURIComponent(assignedStaffId) + '&date=' + encodeURIComponent(dateStr))
-                                        .then(function (r) { return r.json(); })
-                                        .then(function (data) {
-                                            slotSelect.innerHTML = '<option value="">- Choose time -</option>';
-                                            if (data.ok && data.slots && data.slots.length) {
-                                                var foundTime = false;
-                                                data.slots.forEach(function (s) {
-                                                    var opt = document.createElement('option');
-                                                    opt.value = s.time;
-                                                    opt.textContent = s.label;
-                                                    slotSelect.appendChild(opt);
-                                                    if (wantNorm && !foundTime && normHM(s.time) === wantNorm) {
-                                                        opt.selected = true;
-                                                        foundTime = true;
-                                                    }
-                                                });
-                                                slotHint.textContent = 'Available slots for your assigned specialist.';
-                                                submitBtn.disabled = !foundTime;
-                                            } else {
-                                                slotSelect.innerHTML = '<option value="">No slots available</option>';
-                                                slotHint.textContent = '';
+                                var fetchUrl = directBookingMode 
+                                    ? 'get_available_slots.php?staff_id=' + encodeURIComponent(assignedStaffId) + '&date=' + encodeURIComponent(dateStr)
+                                    : 'get_appointment_slots.php?date=' + encodeURIComponent(dateStr) + '&department_id=' + encodeURIComponent(deptId);
+
+                                 function handleSlotResponse(data) {
+                                    slotSelect.innerHTML = '<option value="">- Choose time -</option>';
+                                    if (data.ok && data.slots && data.slots.length) {
+                                        var foundTime = false;
+                                        data.slots.forEach(function (s) {
+                                            var opt = document.createElement('option');
+                                            opt.value = directBookingMode ? s.time : (s.start + '|' + s.end);
+                                            opt.textContent = s.label;
+                                            slotSelect.appendChild(opt);
+                                            
+                                            if (wantNorm && !foundTime && slotMatchesClick(s, wantNorm)) {
+                                                opt.selected = true;
+                                                foundTime = true;
                                             }
-                                        })
-                                        .catch(function () { slotSelect.innerHTML = '<option value="">Error loading slots</option>'; submitBtn.disabled = true; });
-                                } else {
-                                    fetch('get_appointment_slots.php?date=' + encodeURIComponent(dateStr) + '&department_id=' + encodeURIComponent(deptId))
-                                        .then(function (r) { return r.json(); })
-                                        .then(function (data) {
-                                            slotSelect.innerHTML = '<option value="">- Choose time -</option>';
-                                            if (data.ok && data.slots && data.slots.length) {
-                                                var foundTime = false;
-                                                data.slots.forEach(function (s) {
-                                                    var opt = document.createElement('option');
-                                                    opt.value = s.start + '|' + s.end;
-                                                    opt.textContent = s.label;
-                                                    slotSelect.appendChild(opt);
-                                                    
-                                                    if (wantNorm && !foundTime && slotMatchesClick(s, wantNorm)) {
-                                                        opt.selected = true;
-                                                        foundTime = true;
-                                                    }
-                                                });
-                                                if (data.department && data.department.toLowerCase().indexOf('strength') !== -1) slotHint.textContent = '1-hour slots with 5-minute break (Strength & Conditioning).';
-                                                else slotHint.textContent = '30-minute slots with 5-minute break.';
-                                                
-                                                submitBtn.disabled = !foundTime;
+                                        });
+
+                                        if (foundTime) {
+                                            slotSelect.dispatchEvent(new Event('change'));
+                                        }
+
+                                        if (directBookingMode) {
+                                            slotHint.textContent = 'Available slots for your assigned specialist.';
+                                        } else {
+                                            if (data.department && data.department.toLowerCase().indexOf('strength') !== -1) 
+                                                slotHint.textContent = '1-hour slots with 5-minute break (Strength & Conditioning).';
+                                            else 
+                                                slotHint.textContent = '30-minute slots with 5-minute break.';
+                                        }
+                                        
+                                        if (wantNorm && availMsg) {
+                                            availMsg.classList.remove('hidden');
+                                            if (foundTime) {
+                                                availMsg.textContent = '✓ Specialist is available';
+                                                availMsg.className = 'text-xs mt-2 font-bold text-emerald-600';
                                             } else {
-                                                slotSelect.innerHTML = '<option value="">No slots available</option>';
+                                                availMsg.textContent = '✗ Specialist is busy at ' + wantNorm + '. Please select another slot.';
+                                                availMsg.className = 'text-xs mt-2 font-bold text-rose-600';
                                             }
-                                        })
-                                        .catch(function () { slotSelect.innerHTML = '<option value="">Error loading slots</option>'; submitBtn.disabled = true; });
-                                }
+                                        }
+                                        submitBtn.disabled = !foundTime;
+                                    } else {
+                                        slotSelect.innerHTML = '<option value="">No slots available</option>';
+                                        slotHint.textContent = '';
+                                        if (wantNorm && availMsg) {
+                                            availMsg.classList.remove('hidden');
+                                            availMsg.textContent = '✗ No slots available on this date.';
+                                            availMsg.className = 'text-xs mt-2 font-bold text-rose-600';
+                                        }
+                                    }
+                                 }
+
+                                 fetch(fetchUrl, { credentials: 'same-origin' })
+                                     .then(function (r) { return r.json(); })
+                                     .then(handleSlotResponse)
+                                     .catch(function () { 
+                                         slotSelect.innerHTML = '<option value="">Error loading slots</option>'; 
+                                         submitBtn.disabled = true; 
+                                     });
                             }
 
                             (function() {
@@ -2275,7 +2293,22 @@ if ($profile_data) {
                                 var directBookingMode = <?php echo $can_direct_book_assigned_specialist ? 'true' : 'false'; ?>;
                                 
                                 if (slotSelect) {
-                                    slotSelect.addEventListener('change', function () { submitBtn.disabled = !this.value; });
+                                    slotSelect.addEventListener('change', function () { 
+                                        submitBtn.disabled = !this.value;
+                                        // Update availability info when manually changed
+                                        var availMsg = document.getElementById('sAvailabilityMsg');
+                                        if (availMsg) {
+                                            if (this.value) {
+                                                var lbl = slotSelect.options[slotSelect.selectedIndex].text;
+                                                var tPart = lbl.split(' - ')[0].split(' – ')[0]; // support both hyphen types
+                                                availMsg.textContent = '✓ Specialist is available ';
+                                                availMsg.className = 'text-xs mt-2 font-bold text-emerald-600';
+                                                availMsg.classList.remove('hidden');
+                                            } else {
+                                                availMsg.classList.add('hidden');
+                                            }
+                                        }
+                                    });
                                 }
 
                                 if (form) {
