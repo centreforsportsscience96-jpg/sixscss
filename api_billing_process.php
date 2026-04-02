@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/billing_calculator.php';
+require_once __DIR__ . '/includes/registration_post_payment_department_allocation.php';
 header('Content-Type: application/json; charset=utf-8');
 
 if (!isset($_SESSION['is_logged_in'])) {
@@ -58,72 +59,6 @@ function parse_extra_selections($val)
         }
     }
     return $out;
-}
-
-function auto_allocate_paid_registration_to_referred_department(mysqli $conn, int $registration_id): void
-{
-    if ($registration_id <= 0) return;
-
-    $has_allotted_dept = $conn->query("SHOW COLUMNS FROM registrations LIKE 'allotted_department_id'");
-    if (!$has_allotted_dept || $has_allotted_dept->num_rows === 0) {
-        $conn->query("ALTER TABLE registrations ADD COLUMN allotted_department_id INT NULL DEFAULT NULL");
-    }
-    $has_referred_dept_id = $conn->query("SHOW COLUMNS FROM registrations LIKE 'referred_to_department_id'");
-    if (!$has_referred_dept_id || $has_referred_dept_id->num_rows === 0) {
-        $conn->query("ALTER TABLE registrations ADD COLUMN referred_to_department_id INT NULL DEFAULT NULL");
-    }
-
-    $department_name = '';
-    $department_id = 0;
-
-    $st = $conn->prepare("SELECT refer_to_department, form_data FROM counselling_notes WHERE registration_id = ? ORDER BY note_date DESC, id DESC LIMIT 1");
-    if ($st) {
-        $st->bind_param("i", $registration_id);
-        $st->execute();
-        $rs = $st->get_result();
-        $row = $rs ? $rs->fetch_assoc() : null;
-        $st->close();
-        if ($row) {
-            $department_name = trim((string)($row['refer_to_department'] ?? ''));
-            $fd = json_decode((string)($row['form_data'] ?? ''), true);
-            if ($department_name === '' && is_array($fd)) {
-                $department_name = trim((string)($fd['refer_to_department'] ?? $fd['referred_to_department'] ?? $fd['department_referred'] ?? ''));
-            }
-        }
-    }
-    if ($department_name === '') return;
-
-    $dept_map = ['S and C' => 'Strength & Conditioning'];
-    $department_name = $dept_map[$department_name] ?? $department_name;
-
-    $ds = $conn->prepare("SELECT id FROM departments WHERE name = ? LIMIT 1");
-    if ($ds) {
-        $ds->bind_param("s", $department_name);
-        $ds->execute();
-        $dr = $ds->get_result();
-        if ($dr && ($drow = $dr->fetch_assoc())) {
-            $department_id = (int)($drow['id'] ?? 0);
-        }
-        $ds->close();
-    }
-    if ($department_id <= 0) return;
-
-    $up = $conn->prepare("UPDATE registrations
-        SET allotted_department_id = ?,
-            allotted_staff_id = NULL,
-            appointment_status = 'Allocated to Dept',
-            appointment_date = NULL,
-            appointment_time = NULL,
-            referred_to_department_id = ?,
-            referred_to_department = ?
-        WHERE id = ?");
-    if ($up) {
-        $up->bind_param("iisi", $department_id, $department_id, $department_name, $registration_id);
-        $up->execute();
-        $up->close();
-    }
-    require_once __DIR__ . '/includes/workspace_notifications.php';
-    workspace_notify_dept_allocation($conn, $registration_id, $department_id);
 }
 
 try {
@@ -220,7 +155,7 @@ try {
         throw new Exception('Failed to mark payment complete.');
     }
     $stUp->close();
-    auto_allocate_paid_registration_to_referred_department($conn, $athlete_id);
+    registration_auto_allocate_to_referred_department_after_payment($conn, $athlete_id);
 
     $invoice_for_tax_modal = [
         'registration_id' => $athlete_id,

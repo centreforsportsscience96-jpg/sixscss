@@ -1436,6 +1436,20 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
     var expressRegId = 0;
     var expressStaffId = 0;
     var expressSelectedTime = '';
+    function expressWalkInTimeFromInfo() {
+        var et = document.getElementById('expressTime');
+        return et ? String(et.value || '').trim() : '';
+    }
+    /** Book is allowed with Appointment-tab slot OR with Info-tab time (same-day walk-in) when slots grid has no exact match. */
+    function refreshExpressBookButton() {
+        var btn = document.getElementById('expressAssignBtn');
+        if (!btn) return;
+        var dateEl = document.getElementById('expressDate');
+        var date = dateEl ? String(dateEl.value || '').trim() : '';
+        var apptTime = expressSelectedTime || expressWalkInTimeFromInfo();
+        var ok = expressRegId > 0 && expressStaffId > 0 && date !== '' && apptTime !== '';
+        btn.disabled = !ok;
+    }
     function setExpressActiveTab(tab) {
         var infoBtn = document.getElementById('expressTabInfoBtn');
         var apptBtn = document.getElementById('expressTabAppointmentBtn');
@@ -1486,6 +1500,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 var specName = String(data.athlete.specialist_name || '').trim();
                 document.getElementById('expressSpecialistName').value = specName || (expressStaffId > 0 ? ('Staff #' + expressStaffId) : 'Not assigned by HOD');
                 if (expressStaffId > 0) loadExpressSlots();
+                refreshExpressBookButton();
             })
             .catch(function() {});
         document.getElementById('expressBypassModal').classList.remove('hidden');
@@ -1498,7 +1513,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         if (!list || !noneEl) return;
         list.innerHTML = '';
         noneEl.classList.add('hidden');
-        if (!dept || !time) return;
+        if (!dept || !time) {
+            refreshExpressBookButton();
+            return;
+        }
         var today = new Date().toISOString().slice(0, 10);
         var url = 'get_in_office_specialists.php?department=' + encodeURIComponent(dept) + '&date=' + encodeURIComponent(today) + '&time=' + encodeURIComponent(time);
         fetch(url, { credentials: 'same-origin', cache: 'no-store' })
@@ -1521,14 +1539,19 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             expressStaffId = parseInt(btn.dataset.staffId || '0', 10) || 0;
                             document.getElementById('expressSpecialistName').value = btn.textContent || '';
                             loadExpressSlots();
+                            refreshExpressBookButton();
                         };
                         list.appendChild(btn);
                     });
                 } else {
                     noneEl.classList.remove('hidden');
                 }
+                refreshExpressBookButton();
             })
-            .catch(function() { noneEl.classList.remove('hidden'); });
+            .catch(function() {
+                noneEl.classList.remove('hidden');
+                refreshExpressBookButton();
+            });
     }
 
     function closeExpressBypassModal() {
@@ -1541,8 +1564,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         list.innerHTML = '';
         noneEl.classList.add('hidden');
         expressSelectedTime = '';
-        document.getElementById('expressAssignBtn').disabled = true;
-        if (!date || expressStaffId <= 0) return;
+        if (!date || expressStaffId <= 0) {
+            refreshExpressBookButton();
+            return;
+        }
         var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(expressStaffId)) + '&date=' + encodeURIComponent(date);
         fetch(url, { credentials: 'same-origin', cache: 'no-store' })
             .then(function(r) { return r.json(); })
@@ -1562,27 +1587,32 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             btn.classList.remove('border-slate-300', 'text-slate-600');
                             btn.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
                             expressSelectedTime = String(btn.dataset.time || '');
-                            document.getElementById('expressAssignBtn').disabled = !(expressStaffId > 0 && expressSelectedTime !== '');
+                            refreshExpressBookButton();
                         };
                         list.appendChild(btn);
                     });
                 } else {
                     noneEl.classList.remove('hidden');
                 }
+                refreshExpressBookButton();
             })
-            .catch(function() { noneEl.classList.remove('hidden'); });
+            .catch(function() {
+                noneEl.classList.remove('hidden');
+                refreshExpressBookButton();
+            });
     }
     function submitExpressBypass() {
         var date = document.getElementById('expressDate').value;
-        if (!date || !expressSelectedTime || expressRegId <= 0 || expressStaffId <= 0) {
-            alert('Select date and slot. Specialist must be assigned by HOD first.');
+        var apptTime = expressSelectedTime || expressWalkInTimeFromInfo();
+        if (!date || !apptTime || expressRegId <= 0 || expressStaffId <= 0) {
+            alert('Choose department, walk-in time, and a specialist on the Info tab (or pick a slot on the Appointment tab).');
             return;
         }
         var fd = new FormData();
         fd.append('registration_id', String(expressRegId));
         fd.append('staff_id', String(expressStaffId));
         fd.append('appointment_date', date);
-        fd.append('appointment_time', expressSelectedTime);
+        fd.append('appointment_time', apptTime);
         fd.append('express_booking', '1');
         fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
             .then(function(r) { return r.json(); })
