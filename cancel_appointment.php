@@ -112,6 +112,46 @@ $upd = $conn->prepare("UPDATE appointments SET status = 'Cancelled', updated_at 
 $upd->bind_param('i', $appointment_id);
 $done = $upd->execute();
 $upd->close();
+
+if ($done) {
+    // Refund session credit to patient_packages
+    $tbl_pp = $conn->query("SHOW TABLES LIKE 'patient_packages'");
+    if ($tbl_pp && $tbl_pp->num_rows > 0) {
+        // Resolve staff's department type
+        $st_dept = $conn->prepare("SELECT department FROM staff WHERE staff_id = ? LIMIT 1");
+        $st_dept->bind_param("i", $staff_id);
+        $st_dept->execute();
+        $sd_res = $st_dept->get_result()->fetch_assoc();
+        $st_dept->close();
+
+        $sd_label = strtolower(trim((string)($sd_res['department'] ?? '')));
+        $cType = null;
+        if (strpos($sd_label, 'physio') !== false) $cType = 'physio';
+        elseif (strpos($sd_label, 'strength') !== false || strpos($sd_label, 'conditioning') !== false || strpos($sd_label, 's and c') !== false) $cType = 'snc';
+        elseif (strpos($sd_label, 'psych') !== false) $cType = 'psych';
+
+        if ($cType !== null) {
+            $reg_id = 0;
+            $r_check = $conn->prepare("SELECT registration_id FROM appointments WHERE id = ? LIMIT 1");
+            $r_check->bind_param("i", $appointment_id);
+            $r_check->execute();
+            $rc_res = $r_check->get_result()->fetch_assoc();
+            $r_check->close();
+            $reg_id = (int)($rc_res['registration_id'] ?? 0);
+
+            if ($reg_id > 0) {
+                $today = date('Y-m-d');
+                $updPP = $conn->prepare("UPDATE patient_packages SET {$cType}_used = GREATEST(0, (int){$cType}_used - 1), status = 'Active' WHERE registration_id = ? AND status IN ('Active','Completed') AND validity_end_date >= ? ORDER BY id DESC LIMIT 1");
+                if ($updPP) {
+                    $updPP->bind_param("is", $reg_id, $today);
+                    $updPP->execute();
+                    $updPP->close();
+                }
+            }
+        }
+    }
+}
+
 $conn->close();
 
 echo json_encode($done

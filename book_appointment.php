@@ -193,29 +193,19 @@ if (strpos($dept_lower, 'physio') !== false) {
 // Session Credit (Wallet): require active package with available credits for this department
 $tbl_pp = $conn->query("SHOW TABLES LIKE 'patient_packages'");
 if (!$can_express_bypass_package && $tbl_pp && $tbl_pp->num_rows > 0 && $credit_type !== null) {
-    $pkg = $conn->prepare("
-        SELECT id, package_name, physio_total, physio_used, snc_total, snc_used, psych_total, psych_used
-        FROM patient_packages
-        WHERE registration_id = ? AND status = 'Active' AND validity_end_date >= ?
-        ORDER BY id DESC LIMIT 1
-    ");
-    if ($pkg) {
-        $pkg->bind_param("is", $registration_id, $today);
-        $pkg->execute();
-        $pkg_res = $pkg->get_result();
-        $pkg_row = $pkg_res ? $pkg_res->fetch_assoc() : null;
-        $pkg->close();
-        $has_credit = false;
-        if ($pkg_row) {
-            if ($credit_type === 'physio') $has_credit = ((int)$pkg_row['physio_used']) < ((int)$pkg_row['physio_total']);
-            elseif ($credit_type === 'snc') $has_credit = ((int)$pkg_row['snc_used']) < ((int)$pkg_row['snc_total']);
-            elseif ($credit_type === 'psych') $has_credit = ((int)$pkg_row['psych_used']) < ((int)$pkg_row['psych_total']);
-        }
-        if (!$has_credit) {
-            $conn->close();
-            echo json_encode(['ok' => false, 'message' => 'No sessions remaining for this department. Please renew package.']);
-            exit;
-        }
+    require_once __DIR__ . '/includes/patient_package_helpers.php';
+    $credits = patient_package_get_available_credits($conn, $registration_id, $credit_type);
+    
+    if ($credits['total'] <= 0) {
+        $conn->close();
+        echo json_encode(['ok' => false, 'message' => 'No active package found or package has expired for ' . ucfirst($credit_type) . '. Please renew.']);
+        exit;
+    }
+    
+    if ($credits['remaining'] <= 0) {
+        $conn->close();
+        echo json_encode(['ok' => false, 'message' => 'No sessions remaining for ' . ucfirst($credit_type) . ' (' . $credits['used'] . '/' . $credits['total'] . '). Please renew package.']);
+        exit;
     }
 }
 

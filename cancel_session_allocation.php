@@ -266,6 +266,33 @@ try {
         }
     }
 
+    // Refund session credit to patient_packages
+    $tbl_pp = $conn->query("SHOW TABLES LIKE 'patient_packages'");
+    if ($tbl_pp && $tbl_pp->num_rows > 0) {
+        // Resolve staff's department type
+        $st_dept = $conn->prepare("SELECT department FROM staff WHERE staff_id = ? LIMIT 1");
+        $st_dept->bind_param("i", $allotted);
+        $st_dept->execute();
+        $sd_res = $st_dept->get_result()->fetch_assoc();
+        $st_dept->close();
+
+        $sd_label = strtolower(trim((string)($sd_res['department'] ?? '')));
+        $cType = null;
+        if (strpos($sd_label, 'physio') !== false) $cType = 'physio';
+        elseif (strpos($sd_label, 'strength') !== false || strpos($sd_label, 'conditioning') !== false || strpos($sd_label, 's and c') !== false) $cType = 'snc';
+        elseif (strpos($sd_label, 'psych') !== false) $cType = 'psych';
+
+        if ($cType !== null) {
+            $today = date('Y-m-d');
+            $updPP = $conn->prepare("UPDATE patient_packages SET {$cType}_used = GREATEST(0, (int){$cType}_used - 1), status = 'Active' WHERE registration_id = ? AND status IN ('Active','Completed') AND validity_end_date >= ? ORDER BY id DESC LIMIT 1");
+            if ($updPP) {
+                $updPP->bind_param("is", $registration_id, $today);
+                $updPP->execute();
+                $updPP->close();
+            }
+        }
+    }
+
     $conn->commit();
 } catch (Throwable $e) {
     $conn->rollback();

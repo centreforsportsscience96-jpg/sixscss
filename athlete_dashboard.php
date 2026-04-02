@@ -327,40 +327,12 @@ if (($role ?? '') === 'Athlete' && $profile_data && !empty($profile_data['id']))
     $regIdForBooking = (int) ($profile_data['id'] ?? 0);
     $tblPpBooking = $conn->query("SHOW TABLES LIKE 'patient_packages'");
     if ($tblPpBooking && $tblPpBooking->num_rows > 0) {
-        $has_pp_created_col_booking = $conn->query("SHOW COLUMNS FROM patient_packages LIKE 'created_at'")->num_rows > 0;
-        $stPpBooking = $conn->prepare(
-            $has_pp_created_col_booking
-                ? 'SELECT physio_total, snc_total, psych_total, physio_used, snc_used, psych_used, created_at FROM patient_packages WHERE registration_id = ? ORDER BY id DESC LIMIT 1'
-                : 'SELECT physio_total, snc_total, psych_total, physio_used, snc_used, psych_used FROM patient_packages WHERE registration_id = ? ORDER BY id DESC LIMIT 1'
-        );
-        if ($stPpBooking) {
-            $stPpBooking->bind_param('i', $regIdForBooking);
-            $stPpBooking->execute();
-            $rpBook = $stPpBooking->get_result();
-            if ($rpBook && ($wBook = $rpBook->fetch_assoc())) {
-                $athlete_pkg_total_sessions = (int) ($wBook['physio_total'] ?? 0) + (int) ($wBook['snc_total'] ?? 0) + (int) ($wBook['psych_total'] ?? 0);
-                $wallet_used = (int) ($wBook['physio_used'] ?? 0) + (int) ($wBook['snc_used'] ?? 0) + (int) ($wBook['psych_used'] ?? 0);
-                $athlete_pkg_used_sessions = max(0, $wallet_used);
-                if ($athlete_pkg_total_sessions > 0) {
-                    $pkg_started_at_mysql_booking = null;
-                    if (!empty($wBook['created_at'] ?? '')) {
-                        $pkg_started_at_mysql_booking = (string) $wBook['created_at'];
-                    }
-                    $tbl_sa_booking = $conn->query("SHOW TABLES LIKE 'session_allocations'");
-                    if ($tbl_sa_booking && $tbl_sa_booking->num_rows > 0) {
-                        $from_prog_booking = patient_package_count_session_allocations($conn, $regIdForBooking, $pkg_started_at_mysql_booking);
-                        $athlete_pkg_used_sessions = max($athlete_pkg_used_sessions, max(0, (int) $from_prog_booking));
-                    } else {
-                        $from_appt_booking = patient_package_count_completed_appointments($conn, $regIdForBooking, $pkg_started_at_mysql_booking);
-                        $athlete_pkg_used_sessions = max($athlete_pkg_used_sessions, max(0, (int) $from_appt_booking));
-                    }
-                    if ($athlete_pkg_used_sessions > $athlete_pkg_total_sessions) {
-                        $athlete_pkg_used_sessions = $athlete_pkg_total_sessions;
-                    }
-                    $athlete_pkg_limit_reached = $athlete_pkg_used_sessions >= $athlete_pkg_total_sessions;
-                }
-            }
-            $stPpBooking->close();
+        require_once __DIR__ . '/includes/patient_package_helpers.php';
+        $globalCredits = patient_package_get_global_credits($conn, $regIdForBooking);
+        $athlete_pkg_total_sessions = $globalCredits['total'];
+        $athlete_pkg_used_sessions = $globalCredits['used'];
+        if ($athlete_pkg_total_sessions > 0) {
+            $athlete_pkg_limit_reached = $athlete_pkg_used_sessions >= $athlete_pkg_total_sessions;
         }
     }
 }
@@ -1257,40 +1229,16 @@ if ($profile_data) {
                 // physio/snc/psych sessions from patient_packages (if available).
                 $request_dept_options_by_id = [];
                 if ($reg_id > 0) {
-                    $pkgPhysioTotal = 0;
-                    $pkgSncTotal = 0;
-                    $pkgPsychTotal = 0;
-                    $pkgPhysioUsed = 0;
-                    $pkgSncUsed = 0;
-                    $pkgPsychUsed = 0;
-
+                    $remPhysio = 0;
+                    $remSnc = 0;
+                    $remPsych = 0;
+                    
                     $tblPpBooking = $conn->query("SHOW TABLES LIKE 'patient_packages'");
                     if ($tblPpBooking && $tblPpBooking->num_rows > 0) {
-                        $has_pp_created_col_booking = $conn->query("SHOW COLUMNS FROM patient_packages LIKE 'created_at'")->num_rows > 0;
-                        $stPpBooking = $conn->prepare(
-                            $has_pp_created_col_booking
-                                ? 'SELECT physio_total, snc_total, psych_total, physio_used, snc_used, psych_used, created_at FROM patient_packages WHERE registration_id = ? ORDER BY id DESC LIMIT 1'
-                                : 'SELECT physio_total, snc_total, psych_total, physio_used, snc_used, psych_used FROM patient_packages WHERE registration_id = ? ORDER BY id DESC LIMIT 1'
-                        );
-                        if ($stPpBooking) {
-                            $stPpBooking->bind_param('i', $reg_id);
-                            $stPpBooking->execute();
-                            $rpBook = $stPpBooking->get_result();
-                            if ($rpBook && ($wBook = $rpBook->fetch_assoc())) {
-                                $pkgPhysioTotal = (int) ($wBook['physio_total'] ?? 0);
-                                $pkgSncTotal = (int) ($wBook['snc_total'] ?? 0);
-                                $pkgPsychTotal = (int) ($wBook['psych_total'] ?? 0);
-                                $pkgPhysioUsed = (int) ($wBook['physio_used'] ?? 0);
-                                $pkgSncUsed = (int) ($wBook['snc_used'] ?? 0);
-                                $pkgPsychUsed = (int) ($wBook['psych_used'] ?? 0);
-                            }
-                            $stPpBooking->close();
-                        }
+                        $remPhysio = patient_package_get_available_credits($conn, $reg_id, 'physio')['remaining'];
+                        $remSnc = patient_package_get_available_credits($conn, $reg_id, 'snc')['remaining'];
+                        $remPsych = patient_package_get_available_credits($conn, $reg_id, 'psych')['remaining'];
                     }
-
-                    $remPhysio = max(0, $pkgPhysioTotal - $pkgPhysioUsed);
-                    $remSnc = max(0, $pkgSncTotal - $pkgSncUsed);
-                    $remPsych = max(0, $pkgPsychTotal - $pkgPsychUsed);
 
                     // Always include the current booking department as an option.
                     if ($appt_book_dept_id > 0 && $appt_book_dept_name !== '') {

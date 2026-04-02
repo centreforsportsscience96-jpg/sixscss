@@ -75,37 +75,12 @@ $reg = $res->fetch_assoc();
 if (($_SESSION['role'] ?? '') === 'Athlete') {
     $tblPp = $conn->query("SHOW TABLES LIKE 'patient_packages'");
     if ($tblPp && $tblPp->num_rows > 0) {
-        $has_pp_created_col = $conn->query("SHOW COLUMNS FROM patient_packages LIKE 'created_at'")->num_rows > 0;
-        $pkg = $conn->prepare(
-            $has_pp_created_col
-                ? 'SELECT physio_total, snc_total, psych_total, physio_used, snc_used, psych_used, created_at FROM patient_packages WHERE registration_id = ? ORDER BY id DESC LIMIT 1'
-                : 'SELECT physio_total, snc_total, psych_total, physio_used, snc_used, psych_used FROM patient_packages WHERE registration_id = ? ORDER BY id DESC LIMIT 1'
-        );
-        if ($pkg) {
-            $pkg->bind_param('i', $registration_id);
-            $pkg->execute();
-            $rp = $pkg->get_result();
-            if ($rp && ($w = $rp->fetch_assoc())) {
-                $pkg_total = (int) ($w['physio_total'] ?? 0) + (int) ($w['snc_total'] ?? 0) + (int) ($w['psych_total'] ?? 0);
-                if ($pkg_total > 0) {
-                    $pkg_used = (int) ($w['physio_used'] ?? 0) + (int) ($w['snc_used'] ?? 0) + (int) ($w['psych_used'] ?? 0);
-                    $pkg_started_at_mysql = !empty($w['created_at'] ?? '') ? (string) $w['created_at'] : null;
-                    $tbl_sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
-                    if ($tbl_sa && $tbl_sa->num_rows > 0) {
-                        $from_prog = patient_package_count_session_allocations($conn, $registration_id, $pkg_started_at_mysql);
-                        $pkg_used = max($pkg_used, max(0, (int) $from_prog));
-                    } else {
-                        $from_appt = patient_package_count_completed_appointments($conn, $registration_id, $pkg_started_at_mysql);
-                        $pkg_used = max($pkg_used, max(0, (int) $from_appt));
-                    }
-                    if ($pkg_used >= $pkg_total) {
-                        $conn->close();
-                        echo json_encode(['ok' => false, 'message' => 'All sessions in your package are completed. New appointment booking is disabled.']);
-                        exit;
-                    }
-                }
-            }
-            $pkg->close();
+        require_once __DIR__ . '/includes/patient_package_helpers.php';
+        $global = patient_package_get_global_credits($conn, $registration_id);
+        if ($global['total'] > 0 && $global['used'] >= $global['total']) {
+            $conn->close();
+            echo json_encode(['ok' => false, 'message' => 'All sessions in your package are completed (' . $global['used'] . '/' . $global['total'] . '). New appointment booking is disabled.']);
+            exit;
         }
     }
 }
@@ -197,40 +172,16 @@ if (!$dept_allowed && (($_SESSION['role'] ?? '') === 'Athlete')) {
         }
     }
 
-    $pkgPhysioTotal = 0;
-    $pkgSncTotal = 0;
-    $pkgPsychTotal = 0;
-    $pkgPhysioUsed = 0;
-    $pkgSncUsed = 0;
-    $pkgPsychUsed = 0;
+    $remPhysio = 0;
+    $remSnc = 0;
+    $remPsych = 0;
 
     $tblPp = $conn->query("SHOW TABLES LIKE 'patient_packages'");
     if ($tblPp && $tblPp->num_rows > 0) {
-        $has_pp_created_col_booking = $conn->query("SHOW COLUMNS FROM patient_packages LIKE 'created_at'")->num_rows > 0;
-        $pkgStmt = $conn->prepare(
-            $has_pp_created_col_booking
-                ? 'SELECT physio_total, snc_total, psych_total, physio_used, snc_used, psych_used, created_at FROM patient_packages WHERE registration_id = ? ORDER BY id DESC LIMIT 1'
-                : 'SELECT physio_total, snc_total, psych_total, physio_used, snc_used, psych_used FROM patient_packages WHERE registration_id = ? ORDER BY id DESC LIMIT 1'
-        );
-        if ($pkgStmt) {
-            $pkgStmt->bind_param('i', $registration_id);
-            $pkgStmt->execute();
-            $rp = $pkgStmt->get_result()->fetch_assoc();
-            $pkgStmt->close();
-            if ($rp) {
-                $pkgPhysioTotal = (int) ($rp['physio_total'] ?? 0);
-                $pkgSncTotal = (int) ($rp['snc_total'] ?? 0);
-                $pkgPsychTotal = (int) ($rp['psych_total'] ?? 0);
-                $pkgPhysioUsed = (int) ($rp['physio_used'] ?? 0);
-                $pkgSncUsed = (int) ($rp['snc_used'] ?? 0);
-                $pkgPsychUsed = (int) ($rp['psych_used'] ?? 0);
-            }
-        }
+        $remPhysio = patient_package_get_available_credits($conn, $registration_id, 'physio')['remaining'];
+        $remSnc = patient_package_get_available_credits($conn, $registration_id, 'snc')['remaining'];
+        $remPsych = patient_package_get_available_credits($conn, $registration_id, 'psych')['remaining'];
     }
-
-    $remPhysio = max(0, $pkgPhysioTotal - $pkgPhysioUsed);
-    $remSnc = max(0, $pkgSncTotal - $pkgSncUsed);
-    $remPsych = max(0, $pkgPsychTotal - $pkgPsychUsed);
 
     $program = '';
     if (strpos($deptName, 'physio') !== false || strpos($deptName, 'physiotherapy') !== false) {
