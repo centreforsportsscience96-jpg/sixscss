@@ -694,11 +694,32 @@ if ($profile_data && !empty($profile_data['id'])) {
         $stored_psych = max(0, (int)($profile_data['package_psych_sessions'] ?? 0));
         if ($stored_pkg_name !== '' || $stored_physio > 0 || $stored_snc > 0 || $stored_psych > 0) {
             $athlete_package_kpi_title = $stored_pkg_name;
-            $athlete_package_kpi_cards = [
-                ['department' => 'Physiotherapy', 'sessions' => $stored_physio],
-                ['department' => 'Strength & Conditioning', 'sessions' => $stored_snc],
-                ['department' => 'Psychology', 'sessions' => $stored_psych],
-            ];
+
+            // If this is a catalog package and stored totals are stale (e.g., package mapping changed),
+            // recompute from the current helper mapping using package_selected.
+            if ($stored_pkg_name !== '' && $stored_pkg_name !== 'Custom_Package') {
+                $recomputed = patient_package_catalog_session_totals($stored_pkg_name);
+                if (is_array($recomputed)) {
+                    $rePhys = (int)($recomputed['physio'] ?? 0);
+                    $reSnc = (int)($recomputed['snc'] ?? 0);
+                    $rePsych = (int)($recomputed['psych'] ?? 0);
+                    if (($rePhys + $reSnc + $rePsych) > 0) {
+                        $stored_physio = $rePhys;
+                        $stored_snc = $reSnc;
+                        $stored_psych = $rePsych;
+                    }
+                }
+            }
+
+            if ($stored_physio > 0) {
+                $athlete_package_kpi_cards[] = ['department' => 'Physiotherapy', 'sessions' => $stored_physio];
+            }
+            if ($stored_snc > 0) {
+                $athlete_package_kpi_cards[] = ['department' => 'Strength & Conditioning', 'sessions' => $stored_snc];
+            }
+            if ($stored_psych > 0) {
+                $athlete_package_kpi_cards[] = ['department' => 'Psychology', 'sessions' => $stored_psych];
+            }
         }
 
         // Fallback source: latest counselling notes form_data.
@@ -761,11 +782,15 @@ if ($profile_data && !empty($profile_data['id'])) {
                             $totalsKpi = patient_package_catalog_session_totals($athlete_package_kpi_title);
                         }
                         if (is_array($totalsKpi)) {
-                            $athlete_package_kpi_cards = [
-                                ['department' => 'Physiotherapy', 'sessions' => (int) ($totalsKpi['physio'] ?? 0)],
-                                ['department' => 'Strength & Conditioning', 'sessions' => (int) ($totalsKpi['snc'] ?? 0)],
-                                ['department' => 'Psychology', 'sessions' => (int) ($totalsKpi['psych'] ?? 0)],
-                            ];
+                            if (($totalsKpi['physio'] ?? 0) > 0) {
+                                $athlete_package_kpi_cards[] = ['department' => 'Physiotherapy', 'sessions' => (int) $totalsKpi['physio']];
+                            }
+                            if (($totalsKpi['snc'] ?? 0) > 0) {
+                                $athlete_package_kpi_cards[] = ['department' => 'Strength & Conditioning', 'sessions' => (int) $totalsKpi['snc']];
+                            }
+                            if (($totalsKpi['psych'] ?? 0) > 0) {
+                                $athlete_package_kpi_cards[] = ['department' => 'Psychology', 'sessions' => (int) $totalsKpi['psych']];
+                            }
                         }
                     }
                 }
@@ -2561,6 +2586,14 @@ if ($profile_data) {
                                 </div>
                                 <div class="w-14 h-14 rounded-full bg-indigo-500/10 flex items-center justify-center text-sm font-bold text-indigo-700 shrink-0">CN</div>
                             </div>
+                            <?php if (!empty($profile_data['counselling_notes_summary'])): ?>
+                                <div class="px-6 py-4 bg-slate-50 border-b border-slate-100">
+                                    <div class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Current Session Plan</div>
+                                    <div class="text-sm font-bold text-slate-700 bg-white p-3 rounded-xl border border-slate-200 shadow-sm leading-relaxed">
+                                        <?php echo htmlspecialchars($profile_data['counselling_notes_summary']); ?>
+                                    </div>
+                                </div>
+                            <?php endif; ?>
                             <?php if (count($athlete_counselling_notes_feed) > 0): ?>
                                 <ul class="divide-y divide-slate-100">
                                     <?php foreach ($athlete_counselling_notes_feed as $note): ?>

@@ -16,19 +16,56 @@ function patient_package_catalog_session_totals(string $packageLabel): array
     $k = preg_replace('/_+/', '_', $k);
 
     switch ($k) {
+        case 'physio_consultation':
+        case 'follow_up_physio':
+            return ['physio' => 1, 'snc' => 0, 'psych' => 0];
         case 'rehab_1week':
             return ['physio' => 7, 'snc' => 0, 'psych' => 0];
         case 'rehab_15day':
-            return ['physio' => 15, 'snc' => 0, 'psych' => 0];
+            return ['physio' => 14, 'snc' => 0, 'psych' => 0];
         case 'rehab_1month':
-            return ['physio' => 30, 'snc' => 0, 'psych' => 0];
+            return ['physio' => 16, 'snc' => 0, 'psych' => 0];
+        case 'snc_1day':
+            return ['physio' => 0, 'snc' => 1, 'psych' => 0];
         case 'snc_1month':
             return ['physio' => 0, 'snc' => 16, 'psych' => 0];
+        case 'snc_3month':
+            return ['physio' => 0, 'snc' => 48, 'psych' => 0];
+        case 'snc_6month':
+            return ['physio' => 0, 'snc' => 96, 'psych' => 0];
         case 'integrated_performance':
             return ['physio' => 4, 'snc' => 16, 'psych' => 8];
+        case 'biomechanics_assessment':
+        case 'psychology_testing':
+        case 'massage_1000_per_session':
+            // These are typically single sessions/tests
+            $p = ($k === 'biomechanics_assessment') ? 0 : 0;
+            $s = 0;
+            $y = ($k === 'psychology_testing') ? 1 : 0;
+            return ['physio' => $p, 'snc' => $s, 'psych' => $y];
         default:
             return ['physio' => 0, 'snc' => 0, 'psych' => 0];
     }
+}
+
+/**
+ * Formats a session totals array into a human-readable breakdown string.
+ * e.g. "16 S&C, 4 Physio, 8 Psychology"
+ */
+function patient_package_format_breakdown_string(array $totals): string
+{
+    $parts = [];
+    if (($totals['physio'] ?? 0) > 0) {
+        $parts[] = $totals['physio'] . ' Physio';
+    }
+    if (($totals['snc'] ?? 0) > 0) {
+        $parts[] = $totals['snc'] . ' S&C';
+    }
+    if (($totals['psych'] ?? 0) > 0) {
+        $parts[] = $totals['psych'] . ' Psychology';
+    }
+
+    return $parts ? implode(', ', $parts) : '0 sessions';
 }
 
 /**

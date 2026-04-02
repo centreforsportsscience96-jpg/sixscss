@@ -28,7 +28,7 @@ if ($conn->connect_error) {
 
 // Optional: include registration summary for context in the modal
 $registration = null;
-$reg_row = $conn->query("SELECT full_name, category, sport_type, visit_purpose, referred_to_department FROM registrations WHERE id = " . (int)$registration_id . " LIMIT 1");
+$reg_row = $conn->query("SELECT full_name, category, sport_type, visit_purpose, referred_to_department, counselling_notes_summary FROM registrations WHERE id = " . (int)$registration_id . " LIMIT 1");
 if ($reg_row && $reg_row->num_rows > 0) {
     $registration = $reg_row->fetch_assoc();
 }

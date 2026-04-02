@@ -56,6 +56,10 @@ $pkgSyncCol = $conn->query("SHOW COLUMNS FROM registrations LIKE 'package_synced
 if (!$pkgSyncCol || $pkgSyncCol->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN package_synced_at DATETIME NULL DEFAULT NULL");
 }
+$cnSumCol = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_notes_summary'");
+if (!$cnSumCol || $cnSumCol->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN counselling_notes_summary TEXT NULL");
+}
 
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $staff_id = null;
@@ -134,6 +138,16 @@ $form_data['package_snc_sessions'] = (int)($note_pkg_totals['snc'] ?? 0);
 $form_data['package_psych_sessions'] = (int)($note_pkg_totals['psych'] ?? 0);
 $form_data['package_total_sessions'] = $form_data['package_physio_sessions'] + $form_data['package_snc_sessions'] + $form_data['package_psych_sessions'];
 
+// Build the breakdown string for Front Desk visibility.
+$breakdown_str = patient_package_format_breakdown_string($note_pkg_totals ?? ['physio' => 0, 'snc' => 0, 'psych' => 0]);
+if ($selected_pkg_for_note === 'Custom_Package' && !empty($form_data['custom_package_validity_days'])) {
+    $breakdown_str .= " (" . $form_data['custom_package_validity_days'] . " days)";
+}
+$notes_summary = "[BREAKDOWN: " . $breakdown_str . "]";
+if (!empty($counsellor_remarks)) {
+    $notes_summary .= " - [REMARKS: " . $counsellor_remarks . "]";
+}
+
 $form_data_json = json_encode($form_data);
 
 $stmt = $conn->prepare("INSERT INTO counselling_notes (registration_id, staff_id, note_date, note_text, refer_to_department, form_data) VALUES (?, ?, ?, ?, ?, ?)");
@@ -156,10 +170,10 @@ $pkg_psych = (int)($pkg_totals['psych'] ?? 0);
 $sync_now = date('Y-m-d H:i:s');
 if ($package_selected !== '' || $pkg_physio > 0 || $pkg_snc > 0 || $pkg_psych > 0) {
     $upd_pkg = $conn->prepare("UPDATE registrations
-        SET package_selected = ?, package_physio_sessions = ?, package_snc_sessions = ?, package_psych_sessions = ?, package_synced_at = ?
+        SET package_selected = ?, package_physio_sessions = ?, package_snc_sessions = ?, package_psych_sessions = ?, package_synced_at = ?, counselling_notes_summary = ?
         WHERE id = ?");
     if ($upd_pkg) {
-        $upd_pkg->bind_param("siiisi", $package_selected, $pkg_physio, $pkg_snc, $pkg_psych, $sync_now, $registration_id);
+        $upd_pkg->bind_param("siiissi", $package_selected, $pkg_physio, $pkg_snc, $pkg_psych, $sync_now, $notes_summary, $registration_id);
         $upd_pkg->execute();
         $upd_pkg->close();
     }

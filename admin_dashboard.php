@@ -542,7 +542,12 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     $referred_to = $row['referred_to_department'] ?? '';
                                     echo "<td class='p-4'><span class='text-cyan-300 font-medium'>" . htmlspecialchars($referred_to ?: '—') . "</span></td>";
                                     $notes_btn_class = !empty($row['counselling_completed']) ? 'bg-green-600 hover:bg-green-500 border-green-600' : 'bg-red-600 hover:bg-red-500 border-red-600';
-                                    echo "<td class='p-4'><button type='button' onclick='openNotesModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block " . $notes_btn_class . " text-white px-3 py-2 rounded border text-xs transition shadow-sm'>Notes</button></td>";
+                                    echo "<td class='p-4'><div class='flex flex-col gap-1.5'>";
+                                    if (!empty($row['counselling_notes_summary'])) {
+                                        echo "<div class='text-[10px] font-bold text-slate-500 leading-tight bg-slate-50 p-2 rounded border border-slate-100 max-w-[180px]'>" . htmlspecialchars($row['counselling_notes_summary']) . "</div>";
+                                    }
+                                    echo "<button type='button' onclick='openNotesModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block " . $notes_btn_class . " text-white px-3 py-2 rounded border text-xs transition shadow-sm w-full text-center'>Notes</button>";
+                                    echo "</div></td>";
                                     echo "<td class='p-4 text-right'>";
                                     
                                     // Row actions based on status

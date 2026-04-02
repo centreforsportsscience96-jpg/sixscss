@@ -413,7 +413,7 @@ $get_deactivate = $_GET['deactivate'] ?? '';
 // Prepare 3 lists for tabs.
 // 1) Athletes (athlete + special_athlete)
 $query_athlete = "
-    SELECT r.id, r.full_name, r.email, r.category, r.reg_date, r.photo_path
+    SELECT r.id, r.full_name, r.email, r.category, r.reg_date, r.photo_path, r.counselling_notes_summary
            $sel_user_id $sel_password $sel_user_active
     FROM registrations r
     $join_users_athlete_visitor
@@ -424,7 +424,7 @@ $list_athlete = $conn->query($query_athlete);
 
 // 2) Visitors
 $query_visitor = "
-    SELECT r.id, r.full_name, r.email, r.category, r.reg_date, r.photo_path
+    SELECT r.id, r.full_name, r.email, r.category, r.reg_date, r.photo_path, r.counselling_notes_summary
            $sel_user_id $sel_password $sel_user_active
     FROM registrations r
     $join_users_athlete_visitor
@@ -574,6 +574,11 @@ $list_coach = $conn->query($query_coach);
                                                     <div class="flex flex-col">
                                                         <span class="text-sm font-black text-[#0a192f] line-clamp-1"><?php echo htmlspecialchars($row['full_name']); ?></span>
                                                         <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($row['email']); ?></span>
+                                                        <?php if (!empty($row['counselling_notes_summary'])): ?>
+                                                            <div class="mt-2 p-2 bg-slate-50 border border-slate-100 rounded-lg text-[9px] font-bold text-slate-500 leading-tight">
+                                                                <?php echo htmlspecialchars($row['counselling_notes_summary']); ?>
+                                                            </div>
+                                                        <?php endif; ?>
                                                     </div>
                                                 </div>
                                             </td>
@@ -665,6 +670,11 @@ $list_coach = $conn->query($query_coach);
                                                     <div class="flex flex-col">
                                                         <span class="text-sm font-black text-[#0a192f] line-clamp-1"><?php echo htmlspecialchars($row['full_name']); ?></span>
                                                         <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($row['email']); ?></span>
+                                                        <?php if (!empty($row['counselling_notes_summary'])): ?>
+                                                            <div class="mt-2 p-2 bg-slate-50 border border-slate-100 rounded-lg text-[9px] font-bold text-slate-500 leading-tight">
+                                                                <?php echo htmlspecialchars($row['counselling_notes_summary']); ?>
+                                                            </div>
+                                                        <?php endif; ?>
                                                     </div>
                                                 </div>
                                             </td>
