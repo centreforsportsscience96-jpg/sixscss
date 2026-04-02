@@ -2493,7 +2493,7 @@ if ($profile_data) {
                     <?php else: ?>
                         <div class="space-y-8">
                         <?php if (!empty($athlete_package_kpi_cards)): ?>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                            <div class="grid grid-cols-12 gap-6">
                                 <?php foreach ($athlete_package_kpi_cards as $card): ?>
                                     <?php
                                     $dept = (string)($card['department'] ?? '');
@@ -2510,7 +2510,7 @@ if ($profile_data) {
                                         $card_icon = '🧠'; $card_colors = 'bg-violet-500/15 border-violet-200/50 text-violet-700'; $grad_colors = 'from-violet-600 to-violet-400';
                                     }
                                     ?>
-                                    <div class="relative group overflow-hidden rounded-[2rem] border border-white/60 bg-white/40 backdrop-blur-2xl shadow-xl transition-all duration-500 hover:shadow-2xl hover:-translate-y-1.5 p-7">
+                                    <div class="col-span-12 sm:col-span-6 lg:col-span-4 relative group overflow-hidden rounded-[2rem] border border-white/60 bg-white/40 backdrop-blur-2xl shadow-xl transition-all duration-500 hover:shadow-2xl hover:-translate-y-1.5 p-7">
                                         <!-- Decorative gradient blob -->
                                         <div class="absolute -right-10 -top-10 w-36 h-36 blur-3xl opacity-20 bg-gradient-to-br <?php echo $grad_colors; ?> group-hover:opacity-40 transition-opacity"></div>
                                         
