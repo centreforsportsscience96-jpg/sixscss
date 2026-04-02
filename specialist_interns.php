@@ -52,11 +52,39 @@ require_once __DIR__ . '/includes/internship_holidays_helper.php';
 
 $active_batch_default = getActiveBatchMonth();
 $selected_batch = resolveInternCohortBatch(isset($_GET['batch']) ? (string) $_GET['batch'] : null, $active_batch_default);
+/**
+ * Past cohort: bypass mentor-management (show all interns in the selected month on Interns list + Attendance).
+ * True if cohort is before the app's active batch month OR before the current calendar month (covers month-boundary weeks).
+ */
+$calendar_cohort_ym = date('Y-m');
+$is_past_cohort_month = (strcmp($selected_batch, $active_batch_default) < 0)
+    || (strcmp($selected_batch, $calendar_cohort_ym) < 0);
 $batch_month_options = fetchInternCohortMonthOptions($conn);
 $batch_month_options[$selected_batch] = formatInternCohortMonthLabel($selected_batch);
 uksort($batch_month_options, function ($a, $b) {
     return strcmp($b, $a);
 });
+
+$cohort_sel_year = (int) date('Y');
+$cohort_sel_month = (int) date('n');
+if (preg_match('/^(\d{4})-(\d{2})$/', $selected_batch, $cohort_m)) {
+    $cohort_sel_year = (int) $cohort_m[1];
+    $cohort_sel_month = (int) $cohort_m[2];
+}
+$cohort_year_set = [];
+foreach (array_keys($batch_month_options) as $cohort_ym_key) {
+    if (preg_match('/^(\d{4})-\d{2}$/', $cohort_ym_key, $cy)) {
+        $cohort_year_set[(int) $cy[1]] = true;
+    }
+}
+$cohort_year_set[(int) date('Y')] = true;
+$cohort_year_set[$cohort_sel_year] = true;
+$cohort_years_sorted = array_keys($cohort_year_set);
+sort($cohort_years_sorted, SORT_NUMERIC);
+$cohort_month_labels = [
+    1 => 'January', 2 => 'February', 3 => 'March', 4 => 'April', 5 => 'May', 6 => 'June',
+    7 => 'July', 8 => 'August', 9 => 'September', 10 => 'October', 11 => 'November', 12 => 'December',
+];
 
 $intern_list = [];
 $sql = "SELECT id, full_name, batch_code, batch_number, college, photo_path, reg_date FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND DATE_FORMAT(reg_date, '%Y-%m') = ? ORDER BY batch_number ASC, full_name";
@@ -97,7 +125,7 @@ if ($ar && $ar->num_rows > 0) {
 }
 
 $current_phase_badge = [];
-if (!$is_it_access && $specialist_user_id > 0 && $has_mentor_table && $mentor_management_enabled) {
+if (!$is_it_access && $specialist_user_id > 0 && $has_mentor_table && $mentor_management_enabled && !$is_past_cohort_month) {
     $filtered_list = [];
     foreach ($intern_list as $i) {
         $rid = (int)$i['id'];
@@ -174,7 +202,7 @@ if ($st_pre) {
         while ($row = $pre_res->fetch_assoc()) {
             if ($is_it_access) {
                 $pre_eval_list[] = $row;
-            } elseif ($has_mentor_table && $specialist_user_id > 0 && $mentor_management_enabled) {
+            } elseif ($has_mentor_table && $specialist_user_id > 0 && $mentor_management_enabled && !$is_past_cohort_month) {
                 $rid = (int)$row['registration_id'];
                 $ma = $mentor_assignments[$rid] ?? null;
                 if (!$ma) {
@@ -326,17 +354,28 @@ $conn->close();
                         <div class="min-w-0 flex-1">
                             <h2 class="text-lg font-bold text-[#0a192f]">Interns List</h2>
                             <p class="text-slate-500 text-sm mt-1">Pre-evaluation marks. Use the weekly assessment buttons to open each assessment; green = completed, red = not completed.</p>
-                            <form method="get" action="specialist_interns.php" class="mt-4 flex flex-wrap items-end gap-3">
-                                <input type="hidden" name="date" value="<?php echo htmlspecialchars($selected_date, ENT_QUOTES, 'UTF-8'); ?>">
-                                <div class="min-w-[200px]">
-                                    <label for="cohortBatchSpec" class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Monthly cohort</label>
-                                    <select name="batch" id="cohortBatchSpec" onchange="this.form.submit()" class="w-full bg-slate-50 border border-slate-200 text-slate-800 rounded-xl px-4 py-2.5 text-sm font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none">
-                                        <?php foreach ($batch_month_options as $ym => $label): ?>
-                                            <option value="<?php echo htmlspecialchars($ym, ENT_QUOTES, 'UTF-8'); ?>"<?php echo $ym === $selected_batch ? ' selected' : ''; ?>><?php echo htmlspecialchars($label, ENT_QUOTES, 'UTF-8'); ?></option>
+                            <div class="mt-4 flex flex-wrap items-end gap-3">
+                                <input type="hidden" id="specInternListDateHidden" value="<?php echo htmlspecialchars($selected_date, ENT_QUOTES, 'UTF-8'); ?>">
+                                <div class="min-w-[140px]">
+                                    <label for="cohortMonthInternsList" class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Month</label>
+                                    <select id="cohortMonthInternsList" class="w-full bg-slate-50 border border-slate-200 text-slate-800 rounded-xl px-4 py-2.5 text-sm font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none">
+                                        <?php for ($mi = 1; $mi <= 12; $mi++):
+                                            $mv = str_pad((string) $mi, 2, '0', STR_PAD_LEFT);
+                                        ?>
+                                            <option value="<?php echo htmlspecialchars($mv, ENT_QUOTES, 'UTF-8'); ?>"<?php echo $mi === $cohort_sel_month ? ' selected' : ''; ?>><?php echo htmlspecialchars($cohort_month_labels[$mi] ?? $mv, ENT_QUOTES, 'UTF-8'); ?></option>
+                                        <?php endfor; ?>
+                                    </select>
+                                </div>
+                                <div class="min-w-[100px]">
+                                    <label for="cohortYearInternsList" class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Year</label>
+                                    <select id="cohortYearInternsList" class="w-full bg-slate-50 border border-slate-200 text-slate-800 rounded-xl px-4 py-2.5 text-sm font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none">
+                                        <?php foreach ($cohort_years_sorted as $yy): ?>
+                                            <option value="<?php echo (int) $yy; ?>"<?php echo (int) $yy === $cohort_sel_year ? ' selected' : ''; ?>><?php echo (int) $yy; ?></option>
                                         <?php endforeach; ?>
                                     </select>
                                 </div>
-                            </form>
+                                <p class="text-[10px] text-slate-400 self-end pb-2 max-w-xs">Cohort is interns who registered in this calendar month.</p>
+                            </div>
                         </div>
                         <div class="flex-shrink-0 w-full sm:w-72">
                             <label for="internsSearch" class="sr-only">Search interns</label>
@@ -443,13 +482,25 @@ $conn->close();
                 <div class="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-4">
                     <h2 class="text-lg font-bold text-[#0a192f]">Attendance</h2>
                     <div class="flex flex-wrap items-center gap-3">
-                        <div class="flex flex-col gap-1">
-                            <label for="cohortBatchAttendance" class="text-slate-500 text-sm">Monthly cohort</label>
-                            <select id="cohortBatchAttendance" class="bg-slate-50 border border-slate-200 text-slate-700 px-3 py-2 rounded-xl text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/20 min-w-[180px]">
-                                <?php foreach ($batch_month_options as $ym => $label): ?>
-                                    <option value="<?php echo htmlspecialchars($ym, ENT_QUOTES, 'UTF-8'); ?>"<?php echo $ym === $selected_batch ? ' selected' : ''; ?>><?php echo htmlspecialchars($label, ENT_QUOTES, 'UTF-8'); ?></option>
-                                <?php endforeach; ?>
-                            </select>
+                        <div class="flex flex-wrap items-end gap-2">
+                            <div class="flex flex-col gap-1">
+                                <label for="cohortMonthAttendance" class="text-slate-500 text-sm">Month</label>
+                                <select id="cohortMonthAttendance" class="bg-slate-50 border border-slate-200 text-slate-700 px-3 py-2 rounded-xl text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/20 min-w-[140px]">
+                                    <?php for ($mi = 1; $mi <= 12; $mi++):
+                                        $mv = str_pad((string) $mi, 2, '0', STR_PAD_LEFT);
+                                    ?>
+                                        <option value="<?php echo htmlspecialchars($mv, ENT_QUOTES, 'UTF-8'); ?>"<?php echo $mi === $cohort_sel_month ? ' selected' : ''; ?>><?php echo htmlspecialchars($cohort_month_labels[$mi] ?? $mv, ENT_QUOTES, 'UTF-8'); ?></option>
+                                    <?php endfor; ?>
+                                </select>
+                            </div>
+                            <div class="flex flex-col gap-1">
+                                <label for="cohortYearAttendance" class="text-slate-500 text-sm">Year</label>
+                                <select id="cohortYearAttendance" class="bg-slate-50 border border-slate-200 text-slate-700 px-3 py-2 rounded-xl text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/20 min-w-[88px]">
+                                    <?php foreach ($cohort_years_sorted as $yy): ?>
+                                        <option value="<?php echo (int) $yy; ?>"<?php echo (int) $yy === $cohort_sel_year ? ' selected' : ''; ?>><?php echo (int) $yy; ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
                         </div>
                         <div class="flex items-center gap-2">
                             <label for="date" class="text-slate-500 text-sm">Date</label>
@@ -647,8 +698,26 @@ document.addEventListener('DOMContentLoaded', function() {
     if (btnInternsList) btnInternsList.addEventListener('click', function() { showTab('interns-list'); });
     if (btnAttendance) btnAttendance.addEventListener('click', function() { showTab('attendance'); });
     var hash = (window.location.hash || '').replace('#', '');
-    if (hash === 'interns-list' || hash === 'pre-evaluation') showTab('interns-list');
-    else showTab('attendance');
+    var pageParams = new URLSearchParams(window.location.search || '');
+    if (pageParams.get('filter') === 'interns-list' || hash === 'interns-list' || hash === 'pre-evaluation') {
+        showTab('interns-list');
+    } else {
+        showTab('attendance');
+    }
+
+    function specNavigateInternsListCohort() {
+        var m = document.getElementById('cohortMonthInternsList');
+        var y = document.getElementById('cohortYearInternsList');
+        var dEl = document.getElementById('specInternListDateHidden');
+        if (!m || !y) return;
+        var batch = y.value + '-' + m.value;
+        var date = dEl ? dEl.value : '';
+        window.location.href = 'specialist_interns.php?date=' + encodeURIComponent(date) + '&batch=' + encodeURIComponent(batch) + '&filter=interns-list#interns-list';
+    }
+    var cohortMonthInternsList = document.getElementById('cohortMonthInternsList');
+    var cohortYearInternsList = document.getElementById('cohortYearInternsList');
+    if (cohortMonthInternsList) cohortMonthInternsList.addEventListener('change', specNavigateInternsListCohort);
+    if (cohortYearInternsList) cohortYearInternsList.addEventListener('change', specNavigateInternsListCohort);
 
     // Interns list search
     var internsSearch = document.getElementById('internsSearch');
@@ -700,15 +769,23 @@ document.addEventListener('DOMContentLoaded', function() {
     if (batchTab2) batchTab2.addEventListener('click', function() { showBatchTab(2); });
 
     var dateEl = document.getElementById('date');
-    var cohortBatchAttendance = document.getElementById('cohortBatchAttendance');
+    var cohortMonthAttendance = document.getElementById('cohortMonthAttendance');
+    var cohortYearAttendance = document.getElementById('cohortYearAttendance');
     var cohortBatchDefault = <?php echo json_encode($selected_batch, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    function specBatchFromAttendanceCohortSelects() {
+        if (cohortYearAttendance && cohortMonthAttendance) {
+            return cohortYearAttendance.value + '-' + cohortMonthAttendance.value;
+        }
+        return cohortBatchDefault;
+    }
     function buildUrl() {
         var date = dateEl ? dateEl.value : '';
-        var batch = cohortBatchAttendance ? cohortBatchAttendance.value : cohortBatchDefault;
+        var batch = specBatchFromAttendanceCohortSelects();
         return 'specialist_interns.php?date=' + encodeURIComponent(date) + '&batch=' + encodeURIComponent(batch);
     }
     if (dateEl) dateEl.addEventListener('change', function() { window.location = buildUrl(); });
-    if (cohortBatchAttendance) cohortBatchAttendance.addEventListener('change', function() { window.location = buildUrl(); });
+    if (cohortMonthAttendance) cohortMonthAttendance.addEventListener('change', function() { window.location = buildUrl(); });
+    if (cohortYearAttendance) cohortYearAttendance.addEventListener('change', function() { window.location = buildUrl(); });
 
     // Export Excel dropdown
     var exportBtn = document.getElementById('exportExcelBtn');

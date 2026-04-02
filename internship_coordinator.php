@@ -833,9 +833,11 @@ $conn->close();
                                 $can_issue = ($progress['days_elapsed'] >= $total_days && !$cert_done);
                                 $present_days = (int)($attendance_counts[$rid] ?? 0);
                                 $pre_marks = isset($i['pre_eval_marks']) && $i['pre_eval_marks'] !== null ? (int)$i['pre_eval_marks'] . ' / 20' : '—';
+                                $pre_has_submission = isset($i['pre_eval_marks']) && $i['pre_eval_marks'] !== null;
                                 $final_score = $i['final_score'] ?? null;
                                 $final_total = isset($i['final_total_questions']) ? (int)$i['final_total_questions'] : 20;
                                 $final_marks = $final_score !== null ? ((int)$final_score) . ' / ' . $final_total : '—';
+                                $final_has_submission = ($final_score !== null);
 
                                 $completedWeeks = $weekly_completion[$rid] ?? [];
                                 $week_labels = [];
@@ -854,8 +856,12 @@ $conn->close();
                                 <td class="p-4 text-slate-700 font-medium"><?php echo $i['reg_date'] ? date('M j, Y', strtotime($i['reg_date'])) : '—'; ?></td>
                                 <td class="p-4 text-slate-700 font-medium"><?php echo $has_self_attendance ? $present_days . ' / ' . $total_attendance_days : '—'; ?></td>
                                 <td class="p-4 text-slate-700 font-medium">
-                                    <div>Pre: <?php echo htmlspecialchars($pre_marks); ?></div>
-                                    <div class="text-slate-500 text-xs mt-1">Final: <?php echo htmlspecialchars($final_marks); ?></div>
+                                    <div>Pre: <?php if ($pre_has_submission): ?>
+                                        <button type="button" class="ic-assess-score font-semibold text-amber-700 hover:text-amber-900 underline decoration-amber-400 underline-offset-2 cursor-pointer bg-transparent border-0 p-0 align-baseline" data-rid="<?php echo $rid; ?>" data-type="pre"><?php echo htmlspecialchars($pre_marks); ?></button>
+                                    <?php else: ?>—<?php endif; ?></div>
+                                    <div class="text-slate-500 text-xs mt-1">Final: <?php if ($final_has_submission): ?>
+                                        <button type="button" class="ic-assess-score font-semibold text-amber-700 hover:text-amber-900 underline decoration-amber-400 underline-offset-2 cursor-pointer bg-transparent border-0 p-0 align-baseline" data-rid="<?php echo $rid; ?>" data-type="final"><?php echo htmlspecialchars($final_marks); ?></button>
+                                    <?php else: ?>—<?php endif; ?></div>
                                 </td>
                                 <td class="p-4 text-slate-700 font-medium"><?php echo htmlspecialchars($weekly_completed_text); ?></td>
                                 <td class="p-4 text-right whitespace-nowrap">
@@ -896,6 +902,148 @@ $conn->close();
             <?php endif; ?>
         </div>
     </main>
+
+    <div id="icAssessModal" class="fixed inset-0 z-[70] hidden" aria-hidden="true">
+        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm" id="icAssessModalBackdrop"></div>
+        <div class="fixed inset-0 flex items-center justify-center p-4 pointer-events-none">
+            <div class="pointer-events-auto bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col" role="dialog" aria-modal="true" aria-labelledby="icAssessModalTitle">
+                <div class="flex items-start justify-between gap-4 p-5 border-b border-slate-100 shrink-0">
+                    <div>
+                        <h2 id="icAssessModalTitle" class="text-lg font-bold text-slate-800">Assessment answers</h2>
+                        <p id="icAssessModalMeta" class="text-sm text-slate-500 mt-1"></p>
+                    </div>
+                    <button type="button" id="icAssessModalClose" class="text-slate-400 hover:text-slate-700 p-2 rounded-lg hover:bg-slate-100 text-xl leading-none" aria-label="Close">&times;</button>
+                </div>
+                <div id="icAssessModalBody" class="p-5 overflow-y-auto flex-1 min-h-0 text-sm text-slate-700 custom-scrollbar"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (function() {
+        function icEsc(s) {
+            if (s == null) return '';
+            return String(s)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+        function icNl2br(s) {
+            return icEsc(s).replace(/\n/g, '<br>');
+        }
+        function icCloseAssessModal() {
+            var m = document.getElementById('icAssessModal');
+            if (m) {
+                m.classList.add('hidden');
+                m.setAttribute('aria-hidden', 'true');
+            }
+            document.body.style.overflow = '';
+        }
+        function icOpenAssessModal() {
+            var m = document.getElementById('icAssessModal');
+            if (m) {
+                m.classList.remove('hidden');
+                m.setAttribute('aria-hidden', 'false');
+            }
+            document.body.style.overflow = 'hidden';
+        }
+        function icRenderAssessDetail(data) {
+            var body = document.getElementById('icAssessModalBody');
+            var meta = document.getElementById('icAssessModalMeta');
+            var titleEl = document.getElementById('icAssessModalTitle');
+            if (!body || !meta || !titleEl) return;
+            titleEl.textContent = data.assessment_title || 'Assessment';
+            var metaParts = [];
+            if (data.intern_name) metaParts.push(data.intern_name);
+            if (data.score_label) metaParts.push('Score: ' + data.score_label);
+            if (data.submitted_at) {
+                try {
+                    var d = new Date(data.submitted_at.replace(' ', 'T'));
+                    if (!isNaN(d.getTime())) metaParts.push('Submitted: ' + d.toLocaleString());
+                } catch (e) {
+                    metaParts.push('Submitted: ' + data.submitted_at);
+                }
+            }
+            meta.textContent = metaParts.join(' · ');
+
+            var html = '';
+            var sections = data.sections || [];
+            for (var si = 0; si < sections.length; si++) {
+                var sec = sections[si];
+                html += '<div class="mb-6 last:mb-0">';
+                html += '<h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-3 border-b border-slate-100 pb-2">' + icEsc(sec.title) + '</h3>';
+                html += '<dl class="space-y-4">';
+                var items = sec.items || [];
+                for (var ii = 0; ii < items.length; ii++) {
+                    var it = items[ii];
+                    var right = it.is_correct;
+                    var ddClass = right ? 'text-emerald-700' : 'text-rose-700';
+                    var chosen = it.chosen || '';
+                    var line = chosen ? (chosen + (it.chosen_label ? '. ' + it.chosen_label : '')) : '—';
+                    if (!right && it.correct) line += ' (Correct: ' + it.correct + ')';
+                    if (right && chosen) line += ' ✓';
+                    html += '<div class="border-b border-slate-100 pb-3 last:border-0">';
+                    html += '<dt class="text-slate-600 mb-1"><span class="font-semibold text-slate-800">' + icEsc(it.num) + '.</span> ' + icEsc(it.question) + '</dt>';
+                    html += '<dd class="' + ddClass + ' font-medium">' + icEsc(line) + '</dd>';
+                    html += '</div>';
+                }
+                html += '</dl></div>';
+            }
+            var subj = data.subjective || [];
+            if (subj.length) {
+                html += '<div class="mt-6 pt-6 border-t border-slate-200">';
+                html += '<h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-3">Subjective</h3>';
+                for (var sj = 0; sj < subj.length; sj++) {
+                    var s = subj[sj];
+                    html += '<div class="mb-4 last:mb-0">';
+                    html += '<p class="text-slate-500 text-xs mb-1">' + icEsc(s.num) + '. ' + icEsc(s.prompt) + '</p>';
+                    html += '<div class="bg-slate-50 border border-slate-100 rounded-xl p-3 text-slate-800">' + icNl2br(s.text || '—') + '</div>';
+                    html += '</div>';
+                }
+                html += '</div>';
+            }
+            body.innerHTML = html || '<p class="text-slate-500">No answer details available.</p>';
+        }
+        document.addEventListener('click', function (e) {
+            var btn = e.target.closest('.ic-assess-score');
+            if (!btn) return;
+            var rid = btn.getAttribute('data-rid');
+            var typ = btn.getAttribute('data-type');
+            if (!rid || !typ) return;
+            var body = document.getElementById('icAssessModalBody');
+            var meta = document.getElementById('icAssessModalMeta');
+            var titleEl = document.getElementById('icAssessModalTitle');
+            if (titleEl) titleEl.textContent = 'Loading…';
+            if (meta) meta.textContent = '';
+            if (body) body.innerHTML = '<p class="text-slate-500 py-8 text-center">Loading answers…</p>';
+            icOpenAssessModal();
+            var url = 'get_intern_coordinator_assessment_detail.php?registration_id=' + encodeURIComponent(rid) + '&type=' + encodeURIComponent(typ);
+            fetch(url, { credentials: 'same-origin' })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (!data.ok) {
+                        if (body) body.innerHTML = '<p class="text-rose-600">' + icEsc(data.message || 'Could not load answers.') + '</p>';
+                        if (titleEl) titleEl.textContent = 'Error';
+                        return;
+                    }
+                    icRenderAssessDetail(data);
+                })
+                .catch(function () {
+                    if (body) body.innerHTML = '<p class="text-rose-600">Could not load answers.</p>';
+                    if (titleEl) titleEl.textContent = 'Error';
+                });
+        });
+        document.getElementById('icAssessModalClose') && document.getElementById('icAssessModalClose').addEventListener('click', icCloseAssessModal);
+        document.getElementById('icAssessModalBackdrop') && document.getElementById('icAssessModalBackdrop').addEventListener('click', icCloseAssessModal);
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                var m = document.getElementById('icAssessModal');
+                if (m && !m.classList.contains('hidden')) icCloseAssessModal();
+            }
+        });
+    })();
+    </script>
     <script>
     (function() {
         function wireSearch(searchId, rowClass, noMatchId) {
