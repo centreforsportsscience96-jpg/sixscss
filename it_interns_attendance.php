@@ -33,7 +33,6 @@ if ($st_il) {
     }
     $st_il->close();
 }
-$stmt_il->close();
 
 $status_today = [];
 $tbl = $conn->query("SHOW TABLES LIKE 'intern_self_attendance'");
