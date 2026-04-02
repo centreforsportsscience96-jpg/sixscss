@@ -10,7 +10,6 @@ $nav_items = [
     ['id' => 'dashboard', 'label' => 'Dashboard', 'url' => 'intern_dashboard.php', 'icon' => '🏠'],
     ['id' => 'attendance', 'label' => 'My Attendance', 'url' => 'intern_attendance.php', 'icon' => '📋'],
     ['id' => 'program', 'label' => 'Internship Program', 'url' => 'intern_internship_program.php', 'icon' => '📅'],
-    ['id' => 'faq', 'label' => 'FAQ', 'url' => 'intern_faq.php', 'icon' => '❓'],
 ];
 
 // Helper to determine active page title
@@ -18,7 +17,6 @@ $page_titles = [
     'dashboard' => 'Intern Dashboard',
     'attendance' => 'My Attendance',
     'program' => 'Internship Program',
-    'faq' => 'Frequently Asked Questions',
     'profile' => 'My Profile'
 ];
 $current_page_title = $page_titles[$intern_nav_active] ?? 'Intern Workspace';
