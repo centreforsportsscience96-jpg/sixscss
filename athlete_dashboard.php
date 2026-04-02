@@ -874,10 +874,10 @@ if ($profile_data) {
         class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0">
     </div>
 
-    <!-- Mobile Sidebar Backdrop -->
-    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
-    <aside id="mobile-sidebar"
-        class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:z-10 md:shadow-sm transition duration-300 ease-in-out flex flex-col flex-shrink-0 min-h-0 overflow-hidden">
+    <!-- Sidebar (Desktop only) -->
+    <aside id="desktop-sidebar"
+        class="hidden md:flex w-72 bg-white/40 backdrop-blur-3xl border-r border-white/40 shadow-sm transition-all duration-300 flex-col flex-shrink-0 min-h-0 overflow-hidden z-10 relative">
+
         <div class="p-6 border-b border-white/50">
             <div class="text-xl font-black tracking-wider text-[#0a192f] flex items-center gap-2">
                 SPORTS SCIENCE ENGINE
@@ -917,13 +917,8 @@ if ($profile_data) {
     </aside>
 
     <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
-            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16">
-                    </path>
-                </svg>
-            </button>
+        <header class="bg-transparent z-10 relative p-4 md:p-6 flex justify-between items-center">
+
             <div class="flex items-center justify-between flex-1 gap-3">
                 <div>
                     <h1 class="text-2xl font-bold text-[#0a192f]">
@@ -999,29 +994,47 @@ if ($profile_data) {
             </div>
         </header>
 
-        <div class="flex-1 overflow-y-auto p-4 md:p-8">
+              <!-- Mobile Navigation (Top-bar) -->
+        <nav class="md:hidden bg-white/40 backdrop-blur-3xl border-b border-white/30 px-4 py-2.5 sticky top-0 z-20 overflow-x-auto shadow-sm custom-h-scrollbar">
+
+            <div class="flex items-center justify-start gap-3 min-w-max">
+                <a href="athlete_dashboard.php?page=profile" 
+                    class="flex items-center gap-2 px-5 py-2.5 rounded-2xl text-[11px] font-black uppercase tracking-wider transition-all duration-300 <?php echo $page === 'profile' ? 'bg-[#005af5] text-white shadow-xl shadow-[#005af5]/30' : 'text-slate-600 bg-white/60 border border-white/40 hover:bg-white hover:text-[#005af5]'; ?>">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
+                    Profile
+                </a>
+                <a href="athlete_dashboard.php?page=appointments" 
+                    class="flex items-center gap-2 px-5 py-2.5 rounded-2xl text-[11px] font-black uppercase tracking-wider transition-all duration-300 <?php echo $page === 'appointments' ? 'bg-[#005af5] text-white shadow-xl shadow-[#005af5]/30' : 'text-slate-600 bg-white/60 border border-white/40 hover:bg-white hover:text-[#005af5]'; ?>">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                    Appointments
+                </a>
+                <a href="athlete_dashboard.php?page=scheduler" 
+                    class="flex items-center gap-2 px-5 py-2.5 rounded-2xl text-[11px] font-black uppercase tracking-wider transition-all duration-300 <?php echo $page === 'scheduler' ? 'bg-[#005af5] text-white shadow-xl shadow-[#005af5]/30' : 'text-slate-600 bg-white/60 border border-white/40 hover:bg-white hover:text-[#005af5]'; ?>">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                    Scheduler
+                </a>
+                <a href="athlete_dashboard.php?page=reports" 
+                    class="flex items-center gap-2 px-5 py-2.5 rounded-2xl text-[11px] font-black uppercase tracking-wider transition-all duration-300 <?php echo $page === 'reports' ? 'bg-[#005af5] text-white shadow-xl shadow-[#005af5]/30' : 'text-slate-600 bg-white/60 border border-white/40 hover:bg-white hover:text-[#005af5]'; ?>">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
+                    Reports
+                </a>
+            </div>
+        </nav>
+
+        <div class="flex-1 overflow-y-auto p-3 md:p-6 custom-scrollbar scroll-smooth">
+            <style>
+                .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+                .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+                .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 20px; }
+                .custom-h-scrollbar::-webkit-scrollbar { height: 4px; }
+                .custom-h-scrollbar::-webkit-scrollbar-track { background: transparent; }
+                .custom-h-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 20px; }
+            </style>
+
             <?php if ($page === 'profile'): ?>
+
                 <div class="max-w-4xl mx-auto">
-                    <?php if (!empty($athlete_package_kpi_cards)): ?>
-                        <div class="mb-6 bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl shadow-lg overflow-hidden">
-                            <div class="px-6 py-5 border-b border-white/60">
-                                <h2 class="text-lg font-bold text-[#0a192f]">Package Session Allocation</h2>
-                                <p class="text-sm text-slate-500 mt-1">
-                                    Department-wise sessions from your latest counselling notes<?php echo $athlete_package_kpi_title !== '' ? ' (' . htmlspecialchars(str_replace('_', ' ', $athlete_package_kpi_title), ENT_QUOTES, 'UTF-8') . ')' : ''; ?>.
-                                </p>
-                            </div>
-                            <div class="p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                <?php foreach ($athlete_package_kpi_cards as $card): ?>
-                                    <div class="rounded-xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 p-4">
-                                        <p class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Department</p>
-                                        <p class="text-base font-bold text-[#0a192f] mt-1"><?php echo htmlspecialchars((string) ($card['department'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
-                                        <p class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mt-3">Allocated Sessions</p>
-                                        <p class="text-2xl font-black text-[#005af5] mt-1"><?php echo (int) ($card['sessions'] ?? 0); ?></p>
-                                    </div>
-                                <?php endforeach; ?>
-                            </div>
-                        </div>
-                    <?php endif; ?>
+
                     <?php if ($user_row): ?>
                         <div
                             class="bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden transform hover:scale-[1.01]">
@@ -1936,7 +1949,54 @@ if ($profile_data) {
                                 login.</p>
                         </div>
                     <?php else: ?>
-                        <div class="space-y-6">
+                        <div class="space-y-8">
+                        <?php if (!empty($athlete_package_kpi_cards)): ?>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                                <?php foreach ($athlete_package_kpi_cards as $card): ?>
+                                    <?php
+                                    $dept = (string)($card['department'] ?? '');
+                                    $sessions = (int)($card['sessions'] ?? 0);
+                                    $card_icon = '📋';
+                                    $card_colors = 'bg-blue-500/10 border-blue-200/50 text-blue-700';
+                                    $grad_colors = 'from-blue-600 to-blue-400';
+                                    
+                                    if (stripos($dept, 'Physio') !== false) {
+                                        $card_icon = '🏥'; $card_colors = 'bg-blue-500/15 border-blue-200/50 text-blue-700'; $grad_colors = 'from-blue-600 to-blue-400';
+                                    } elseif (stripos($dept, 'Strength') !== false || stripos($dept, 'S&C') !== false) {
+                                        $card_icon = '🏋️'; $card_colors = 'bg-emerald-500/15 border-emerald-200/50 text-emerald-700'; $grad_colors = 'from-emerald-600 to-emerald-400';
+                                    } elseif (stripos($dept, 'Psych') !== false) {
+                                        $card_icon = '🧠'; $card_colors = 'bg-violet-500/15 border-violet-200/50 text-violet-700'; $grad_colors = 'from-violet-600 to-violet-400';
+                                    }
+                                    ?>
+                                    <div class="relative group overflow-hidden rounded-[2rem] border border-white/60 bg-white/40 backdrop-blur-2xl shadow-xl transition-all duration-500 hover:shadow-2xl hover:-translate-y-1.5 p-7">
+                                        <!-- Decorative gradient blob -->
+                                        <div class="absolute -right-10 -top-10 w-36 h-36 blur-3xl opacity-20 bg-gradient-to-br <?php echo $grad_colors; ?> group-hover:opacity-40 transition-opacity"></div>
+                                        
+                                        <div class="flex items-center gap-4 mb-6">
+                                            <div class="w-14 h-14 flex items-center justify-center rounded-2xl <?php echo $card_colors; ?> text-2xl shadow-inner"><?php echo $card_icon; ?></div>
+                                            <div>
+                                                <p class="text-[10px] font-black uppercase tracking-[0.15em] text-slate-400 leading-none mb-1">Department</p>
+                                                <h3 class="text-base font-bold text-slate-800 leading-tight"><?php echo htmlspecialchars($dept); ?></h3>
+                                            </div>
+                                        </div>
+                                        
+                                        <div class="mt-8 flex items-end justify-between">
+                                            <div>
+                                                <p class="text-[10px] font-black uppercase tracking-[0.15em] text-slate-400 leading-none mb-2">Total Sessions</p>
+                                                <div class="text-5xl font-black tracking-tight bg-clip-text text-transparent bg-gradient-to-br <?php echo $grad_colors; ?>"><?php echo $sessions; ?></div>
+                                            </div>
+                                            <div class="pb-1">
+                                                <div class="text-[10px] font-bold text-slate-400 text-right mb-2">Progress</div>
+                                                <div class="h-2 w-24 bg-slate-200/60 rounded-full overflow-hidden backdrop-blur-sm border border-white/20">
+                                                    <div class="h-full bg-gradient-to-r <?php echo $grad_colors; ?> rounded-full shadow-[0_0_8px_rgba(0,0,0,0.1)]" style="width: 100%"></div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
+
                         <?php if (count($athlete_reports_feed) > 0): ?>
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                             <div class="p-6 border-b border-white/50 flex items-center justify-between gap-4">
@@ -2105,29 +2165,9 @@ if ($profile_data) {
         </div>
     </main>
 
-    <!-- Mobile Sidebar Toggle Script -->
     <script>
         document.addEventListener('DOMContentLoaded', function () {
-            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
-            var mobileSidebar = document.getElementById('mobile-sidebar');
-            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
 
-            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
-                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
-                function toggleSidebar() {
-                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
-                    if (isClosed) {
-                        mobileSidebar.classList.remove('-translate-x-full');
-                        sidebarBackdrop.classList.remove('hidden');
-                    } else {
-                        mobileSidebar.classList.add('-translate-x-full');
-                        sidebarBackdrop.classList.add('hidden');
-                    }
-                }
-
-                mobileMenuBtn.addEventListener('click', toggleSidebar);
-                sidebarBackdrop.addEventListener('click', toggleSidebar);
-            }
 
             // ---- Notification bell toggle ----
             var notifBtn   = document.getElementById('ath-notif-btn');
