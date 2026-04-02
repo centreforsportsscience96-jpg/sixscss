@@ -800,10 +800,8 @@ if ($profile_data && !empty($profile_data['id'])) {
             }
         }
         }
-    }
 }
-
-$conn->close();
+}
 
 $display_name = '';
 if ($profile_data) {
@@ -1623,6 +1621,11 @@ if ($profile_data) {
                             </div>
                             <div class="p-6 space-y-6">
                                 <div>
+                                    <label class="block text-slate-500 text-sm font-semibold mb-1">Department</label>
+                                    <p class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($appt_book_dept_name !== '' ? $appt_book_dept_name : 'Assigned department'); ?></p>
+                                </div>
+
+                                <div>
                                     <label class="block text-slate-500 text-sm font-semibold mb-1">Specialist</label>
                                     <p class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($assigned_specialist_name !== '' ? $assigned_specialist_name : 'Assigned specialist'); ?></p>
                                 </div>
@@ -2102,6 +2105,10 @@ if ($profile_data) {
                                     </div>
                                     <?php if ($show_booking_modal): ?>
                                         <?php if ($can_direct_book_assigned_specialist): ?>
+                                            <div class="mb-4">
+                                                <label class="block text-slate-500 text-sm font-semibold mb-1">Department</label>
+                                                <p class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($appt_book_dept_name !== '' ? $appt_book_dept_name : 'Assigned department'); ?></p>
+                                            </div>
                                             <div class="mb-4">
                                                 <label class="block text-slate-500 text-sm font-semibold mb-1">Specialist</label>
                                                 <p class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($assigned_specialist_name !== '' ? $assigned_specialist_name : 'Assigned specialist'); ?></p>
@@ -2752,5 +2759,5 @@ if ($profile_data) {
         });
     </script>
 </body>
-
+<?php $conn->close(); ?>
 </html>
