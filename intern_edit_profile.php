@@ -79,34 +79,19 @@ if (!empty($profile['dob'])) {
         * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
-<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative font-sans">
 
     <!-- Decorative background blobs -->
     <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
     <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
 
     <?php 
-    $intern_nav_active = 'dashboard';
-    require_once __DIR__ . '/includes/intern_sidebar.php'; 
+    $intern_nav_active = 'profile';
+    require_once __DIR__ . '/includes/intern_header.php'; 
     ?>
 
-    <main class="flex-1 flex flex-col overflow-hidden">
-<header class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border-b border-white/50 p-4 flex justify-between items-center">
-            <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                </svg>
-            </button>
-            <div class="flex items-center justify-between flex-1">
-            <div class="flex items-center gap-2">
-                <span class="text-[#005af5] text-2xl">⚡</span>
-                <span class="font-bold text-[#0a192f]">Edit Profile</span>
-            </div>
-            <a href="intern_dashboard.php" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-5 py-2 rounded-lg font-medium transition text-sm">← Back to Dashboard</a>
-        </header>
-
-        <div class="flex-1 overflow-y-auto p-6 md:p-8 max-w-2xl">
-            <h1 class="text-2xl font-bold text-[#0a192f] mb-6">Edit Profile</h1>
+        <div class="max-w-2xl">
+            <h1 class="text-2xl font-bold text-[#0a192f] mb-6 tracking-tight">Edit Profile</h1>
             <div id="formMessage" class="hidden mb-4 p-4 rounded-xl text-sm"></div>
 
             <form id="editForm" class="space-y-6">
@@ -243,8 +228,8 @@ if (!empty($profile['dob'])) {
     })();
     </script>
 <?php include __DIR__ . '/includes/intern_faq_modal.php'; ?>
-<?php include __DIR__ . '/includes/intern_rules_modal.php'; ?>
-
+    </div> <!-- Closes the content div opened in intern_header.php -->
+</main> <!-- Closes the main tag opened in intern_header.php -->
 </body>
 </html>
 

@@ -99,7 +99,7 @@ $faq = [
         }
     </style>
 </head>
-<body class="bg-[#f8fafc] text-[#0f172a] antialiased overflow-hidden selection:bg-blue-100 flex h-screen">
+<body class="bg-[#f8fafc] text-[#0f172a] antialiased flex h-screen overflow-hidden selection:bg-blue-100 relative font-sans">
 
     <!-- Decorative background elements -->
     <div class="fixed top-[-10%] left-[-5%] w-[60vw] h-[60vw] rounded-full bg-blue-50 opacity-[0.4] blur-[120px] pointer-events-none -z-10"></div>
@@ -107,29 +107,9 @@ $faq = [
 
     <?php 
     $intern_nav_active = 'faq';
-    require_once __DIR__ . '/includes/intern_sidebar.php'; 
+    require_once __DIR__ . '/includes/intern_header.php'; 
     ?>
 
-    <main class="flex-1 flex flex-col relative overflow-hidden">
-        <header class="h-20 flex items-center justify-between px-8 border-b border-slate-200/60 bg-white/50 backdrop-blur-md z-20 shrink-0">
-            <div class="flex items-center gap-4">
-                <button id="mobile-menu-btn" class="md:hidden p-2 rounded-lg hover:bg-slate-100 text-slate-500 transition-colors">
-                    <i data-lucide="menu" class="w-6 h-6"></i>
-                </button>
-                <div>
-                    <h1 class="text-xl font-black text-slate-900 tracking-tight flex items-center gap-2 uppercase">
-                        <span class="text-blue-600">FAQ</span> Hub
-                    </h1>
-                </div>
-            </div>
-            <div class="flex items-center gap-3">
-                <a href="intern_dashboard.php" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-all flex items-center gap-2">
-                    <i data-lucide="arrow-left" class="w-4 h-4"></i> BACK
-                </a>
-            </div>
-        </header>
-
-        <div class="flex-1 overflow-y-auto p-6 md:p-10 custom-scrollbar">
             <div class="max-w-4xl mx-auto space-y-10">
                 <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
                     <div>
@@ -164,33 +144,12 @@ $faq = [
                      <p class="text-slate-500 font-bold max-w-sm lowercase">Cannot find what you are looking for? Please contact reaching out to your internship coordinator.</p>
                 </div>
             </div>
-        </div>
-    </main>
+    </div> <!-- Closes the content div opened in intern_header.php -->
+</main> <!-- Closes the main tag opened in intern_header.php -->
 
+    <script src="https://unpkg.com/lucide@latest"></script>
     <script>
         lucide.createIcons();
-        
-        // Mobile Sidebar Toggle
-        const mobileMenuBtn = document.getElementById('mobile-menu-btn');
-        const sidebar = document.getElementById('sidebar');
-        const sidebarBackdrop = document.getElementById('sidebar-backdrop');
-        
-        if (mobileMenuBtn && sidebar && sidebarBackdrop) {
-            function toggleSidebar() {
-                const isHidden = sidebar.classList.contains('hidden');
-                if (isHidden) {
-                    sidebar.classList.remove('hidden');
-                    sidebar.classList.add('fixed', 'inset-y-0', 'left-0', 'shadow-2xl');
-                    sidebarBackdrop.classList.remove('hidden');
-                } else {
-                    sidebar.classList.add('hidden');
-                    sidebar.classList.remove('fixed', 'inset-y-0', 'left-0', 'shadow-2xl');
-                    sidebarBackdrop.classList.add('hidden');
-                }
-            }
-            mobileMenuBtn.addEventListener('click', toggleSidebar);
-            sidebarBackdrop.addEventListener('click', toggleSidebar);
-        }
     </script>
 </body>
 </html>
