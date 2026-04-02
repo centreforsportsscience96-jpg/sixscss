@@ -58,8 +58,9 @@ if ($role === 'Super Admin' || $role === 'Director') {
     exit;
 }
 
-// Coach: coach_email only | College/Company: internship coordinator (coord_email) only. Shared password in app_settings.
-if (($role === 'Coach' || $role === 'College/Company') && $login_username !== '') {
+// College/Company: internship coordinator (coord_email) only. Shared password in app_settings.
+// Coach: credentials are created only after IT onboard; login uses the users table (same as Athlete).
+if ($role === 'College/Company' && $login_username !== '') {
     $conn_cc = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
     if (!$conn_cc->connect_error) {
         $has_coach_access_active = false;
@@ -95,37 +96,16 @@ if (($role === 'Coach' || $role === 'College/Company') && $login_username !== ''
                     header("Location: coach_dashboard.php");
                     exit;
                 }
-            } else {
-                $coach_sql = "SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(coach_email,''))) = ?";
-                if ($has_coach_access_active) $coach_sql .= " AND COALESCE(coach_access_active, 1) = 1";
-                $coach_sql .= " LIMIT 1";
-                $stmt_coach = $conn_cc->prepare($coach_sql);
-                $stmt_coach->bind_param("s", $email_norm);
-                $stmt_coach->execute();
-                $r_coach = $stmt_coach->get_result();
-                $is_coach = $r_coach && $r_coach->num_rows > 0;
-                $stmt_coach->close();
-                $conn_cc->close();
-                if ($is_coach) {
-                    $_SESSION['is_logged_in'] = true;
-                    $_SESSION['role'] = 'Coach';
-                    $_SESSION['coach_email'] = $email_norm;
-                    $_SESSION['coach_login_type'] = 'coach';
-                    header("Location: coach_dashboard.php");
-                    exit;
-                }
             }
         } else {
             $conn_cc->close();
         }
     }
-    $hint = $role === 'College/Company'
-        ? ' Use your Internship Coordinator email and the configured password.'
-        : ' Use the email registered as Coach/Trainer and the configured password.';
+    $hint = ' Use your Internship Coordinator email and the configured password.';
     echo "<script>alert('Invalid email or password for " . addslashes($role) . "." . addslashes($hint) . "'); window.location.href='login.html';</script>";
     exit;
 }
-if ($role === 'Coach' || $role === 'College/Company') {
+if ($role === 'College/Company') {
     echo "<script>alert('Invalid email or password for " . addslashes($role) . ".'); window.location.href='login.html';</script>";
     exit;
 }
@@ -160,14 +140,15 @@ if (!$stmt) {
     echo "<script>alert('Service temporarily unavailable.'); window.location.href='login.html';</script>";
     exit;
 }
-$stmt->bind_param("ss", $login_username, $role);
+$login_lookup = ($role === 'Coach') ? strtolower(trim($login_username)) : $login_username;
+$stmt->bind_param("ss", $login_lookup, $role);
 $stmt->execute();
 $res = $stmt->get_result();
 $user = $res ? $res->fetch_assoc() : null;
 $stmt->close();
 
 if ($user && password_verify($password, $user['password_hash'])) {
-    if (in_array($role, ['Interns', 'Athlete', 'Visitor'], true) && $has_active && isset($user['active']) && (int)$user['active'] === 0) {
+    if (in_array($role, ['Interns', 'Athlete', 'Visitor', 'Coach'], true) && $has_active && isset($user['active']) && (int)$user['active'] === 0) {
         $conn->close();
         echo "<script>alert('Your account has been deactivated. Please contact the administrator.'); window.location.href='login.html';</script>";
         exit;
@@ -177,6 +158,10 @@ if ($user && password_verify($password, $user['password_hash'])) {
     $_SESSION['is_admin'] = true;
     $_SESSION['user_id'] = $user['id'];
     $_SESSION['login_username'] = $login_username;
+    if ($role === 'Coach') {
+        $_SESSION['coach_email'] = $login_lookup;
+        $_SESSION['coach_login_type'] = 'coach';
+    }
     $_SESSION['has_centre_head'] = false;
     $_SESSION['centre_head_permission'] = false;
     if ($has_reg_id && isset($user['registration_id']) && $user['registration_id']) {

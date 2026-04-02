@@ -33,12 +33,15 @@ if (!$col_active || $col_active->num_rows === 0) {
 }
 $col_coach_access = $conn->query("SHOW COLUMNS FROM registrations LIKE 'coach_access_active'");
 if (!$col_coach_access || $col_coach_access->num_rows === 0) {
-    $conn->query("ALTER TABLE registrations ADD COLUMN coach_access_active TINYINT(1) NOT NULL DEFAULT 1");
+    $conn->query("ALTER TABLE registrations ADD COLUMN coach_access_active TINYINT(1) NOT NULL DEFAULT 0");
+} else {
+    $conn->query("ALTER TABLE registrations MODIFY COLUMN coach_access_active TINYINT(1) NOT NULL DEFAULT 0");
 }
 $col_coach_onboarded = $conn->query("SHOW COLUMNS FROM registrations LIKE 'coach_onboarded'");
 if (!$col_coach_onboarded || $col_coach_onboarded->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN coach_onboarded TINYINT(1) NOT NULL DEFAULT 0");
 }
+$conn->query("UPDATE registrations SET coach_access_active = 0 WHERE COALESCE(coach_onboarded, 0) = 0 AND TRIM(COALESCE(coach_email, '')) <> '' AND LOWER(TRIM(COALESCE(category, ''))) IN ('athlete', 'special_athlete')");
 $has_password_display = $col_disp && $col_disp->num_rows > 0;
 $has_users_active = $col_active && $col_active->num_rows > 0;
 $sel_password = $has_password_display ? ', COALESCE(u_reg.password_display, u_em.password_display) AS password_display' : '';
@@ -71,6 +74,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['deactivate']) && isse
                     $upd->close();
                 } else {
                     $deactivate_msg = 'error';
+                }
+                if ($deactivate_msg === 'success' && $has_users_active) {
+                    $u = $conn->prepare("UPDATE users SET active = 0 WHERE LOWER(TRIM(username)) = ? AND role = 'Coach'");
+                    if ($u) {
+                        $u->bind_param("s", $coach_email);
+                        $u->execute();
+                        $u->close();
+                    }
                 }
             } else {
                 $deactivate_msg = 'error';
@@ -159,18 +170,134 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['onboard']) && isset($
                 if ($reg->fetch()) {
                     $reg->close();
                     $coach_email = trim((string)$coach_email);
+                    $email_norm = strtolower($coach_email);
                     if ($coach_email !== '' && filter_var($coach_email, FILTER_VALIDATE_EMAIL)) {
+                        $portal_pwd = bin2hex(random_bytes(6));
+                        $pwd_hash = password_hash($portal_pwd, PASSWORD_DEFAULT);
                         require_once __DIR__ . '/includes/send_ilitmysport_mail.php';
                         $role_label = 'Coach / College / Company';
                         $display_name = trim((string)($coach_name ?? '')) !== '' ? (string)$coach_name : ($college ?: 'Coach');
                         $subject = '🔐 Your Coach Portal Credentials - Sports Science Engine';
-                        $body = build_portal_credentials_body($display_name, $role_label, 'https://ilitmysport.com/login.html', 'Your coach/college dashboard gives you access to athlete onboarding and communications.');
-                        if (function_exists('send_portal_credentials_mail')) {
+                        $body = build_portal_credentials_body($display_name, $role_label, 'https://ilitmysport.com/login.html', 'Your coach/college dashboard gives you access to athlete onboarding and communications.', $portal_pwd);
+                        $user_ok = false;
+                        $existing = $conn->prepare("SELECT id FROM users WHERE LOWER(TRIM(username)) = ? AND role = 'Coach' LIMIT 1");
+                        if ($existing) {
+                            $existing->bind_param("s", $email_norm);
+                            $existing->execute();
+                            $ex_res = $existing->get_result();
+                            $ex_row = $ex_res ? $ex_res->fetch_assoc() : null;
+                            $existing->close();
+                            $uid_existing = $ex_row ? (int) $ex_row['id'] : 0;
+                            if ($uid_existing > 0) {
+                                if ($has_password_display && $has_users_active) {
+                                    $upu = $conn->prepare("UPDATE users SET password_hash = ?, password_display = ?, active = 1 WHERE id = ?");
+                                    if ($upu) {
+                                        $upu->bind_param("ssi", $pwd_hash, $portal_pwd, $uid_existing);
+                                        $user_ok = $upu->execute();
+                                        $upu->close();
+                                    }
+                                } elseif ($has_password_display) {
+                                    $upu = $conn->prepare("UPDATE users SET password_hash = ?, password_display = ? WHERE id = ?");
+                                    if ($upu) {
+                                        $upu->bind_param("ssi", $pwd_hash, $portal_pwd, $uid_existing);
+                                        $user_ok = $upu->execute();
+                                        $upu->close();
+                                    }
+                                } elseif ($has_users_active) {
+                                    $upu = $conn->prepare("UPDATE users SET password_hash = ?, active = 1 WHERE id = ?");
+                                    if ($upu) {
+                                        $upu->bind_param("si", $pwd_hash, $uid_existing);
+                                        $user_ok = $upu->execute();
+                                        $upu->close();
+                                    }
+                                } else {
+                                    $upu = $conn->prepare("UPDATE users SET password_hash = ? WHERE id = ?");
+                                    if ($upu) {
+                                        $upu->bind_param("si", $pwd_hash, $uid_existing);
+                                        $user_ok = $upu->execute();
+                                        $upu->close();
+                                    }
+                                }
+                            } else {
+                                if ($has_password_display && $has_users_active) {
+                                    $ins = $conn->prepare("INSERT INTO users (username, password_hash, role, password_display, active) VALUES (?, ?, 'Coach', ?, 1)");
+                                    if ($ins) {
+                                        $ins->bind_param("sss", $email_norm, $pwd_hash, $portal_pwd);
+                                        $user_ok = $ins->execute();
+                                        $ins->close();
+                                    }
+                                } elseif ($has_password_display) {
+                                    $ins = $conn->prepare("INSERT INTO users (username, password_hash, role, password_display) VALUES (?, ?, 'Coach', ?)");
+                                    if ($ins) {
+                                        $ins->bind_param("sss", $email_norm, $pwd_hash, $portal_pwd);
+                                        $user_ok = $ins->execute();
+                                        $ins->close();
+                                    }
+                                } elseif ($has_users_active) {
+                                    $ins = $conn->prepare("INSERT INTO users (username, password_hash, role, active) VALUES (?, ?, 'Coach', 1)");
+                                    if ($ins) {
+                                        $ins->bind_param("ss", $email_norm, $pwd_hash);
+                                        $user_ok = $ins->execute();
+                                        $ins->close();
+                                    }
+                                } else {
+                                    $ins = $conn->prepare("INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'Coach')");
+                                    if ($ins) {
+                                        $ins->bind_param("ss", $email_norm, $pwd_hash);
+                                        $user_ok = $ins->execute();
+                                        $ins->close();
+                                    }
+                                }
+                                if (!$user_ok && $conn->errno === 1062) {
+                                    $retry = $conn->prepare("SELECT id FROM users WHERE LOWER(TRIM(username)) = ? AND role = 'Coach' LIMIT 1");
+                                    if ($retry) {
+                                        $retry->bind_param("s", $email_norm);
+                                        $retry->execute();
+                                        $rr = $retry->get_result();
+                                        $rw = $rr ? $rr->fetch_assoc() : null;
+                                        $retry->close();
+                                        $uid_existing = $rw ? (int) $rw['id'] : 0;
+                                        if ($uid_existing > 0) {
+                                            $user_ok = false;
+                                            if ($has_password_display && $has_users_active) {
+                                                $upu = $conn->prepare("UPDATE users SET password_hash = ?, password_display = ?, active = 1 WHERE id = ?");
+                                                if ($upu) {
+                                                    $upu->bind_param("ssi", $pwd_hash, $portal_pwd, $uid_existing);
+                                                    $user_ok = $upu->execute();
+                                                    $upu->close();
+                                                }
+                                            } elseif ($has_password_display) {
+                                                $upu = $conn->prepare("UPDATE users SET password_hash = ?, password_display = ? WHERE id = ?");
+                                                if ($upu) {
+                                                    $upu->bind_param("ssi", $pwd_hash, $portal_pwd, $uid_existing);
+                                                    $user_ok = $upu->execute();
+                                                    $upu->close();
+                                                }
+                                            } elseif ($has_users_active) {
+                                                $upu = $conn->prepare("UPDATE users SET password_hash = ?, active = 1 WHERE id = ?");
+                                                if ($upu) {
+                                                    $upu->bind_param("si", $pwd_hash, $uid_existing);
+                                                    $user_ok = $upu->execute();
+                                                    $upu->close();
+                                                }
+                                            } else {
+                                                $upu = $conn->prepare("UPDATE users SET password_hash = ? WHERE id = ?");
+                                                if ($upu) {
+                                                    $upu->bind_param("si", $pwd_hash, $uid_existing);
+                                                    $user_ok = $upu->execute();
+                                                    $upu->close();
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if ($user_ok && function_exists('send_portal_credentials_mail')) {
                             $ok = send_portal_credentials_mail($coach_email, $subject, $body, $coach_email);
                             if ($ok) {
                                 $upd = $conn->prepare("UPDATE registrations SET coach_access_active = 1, coach_onboarded = 1 WHERE LOWER(TRIM(COALESCE(coach_email,''))) = ?");
                                 if ($upd) {
-                                    $email_norm = strtolower($coach_email);
                                     $upd->bind_param("s", $email_norm);
                                     $upd->execute();
                                     $upd->close();
@@ -312,7 +439,7 @@ $query_college_company = "
            MAX(COALESCE(r.coach_name,'')) AS coach_name,
            MAX(COALESCE(r.coach_email,'')) AS coach_email,
            MAX(COALESCE(r.college,'')) AS college,
-           MIN(COALESCE(r.coach_access_active, 1)) AS coach_access_active,
+           MIN(COALESCE(r.coach_access_active, 0)) AS coach_access_active,
            MAX(COALESCE(r.coach_onboarded, 0)) AS coach_onboarded,
            MAX(r.reg_date) AS reg_date,
            NULL AS photo_path
@@ -331,7 +458,7 @@ $query_coach = "
            MAX(COALESCE(r.coach_name,'')) AS coach_name,
            MAX(COALESCE(r.coach_email,'')) AS coach_email,
            '' AS college,
-           MIN(COALESCE(r.coach_access_active, 1)) AS coach_access_active,
+           MIN(COALESCE(r.coach_access_active, 0)) AS coach_access_active,
            MAX(COALESCE(r.coach_onboarded, 0)) AS coach_onboarded,
            MAX(r.reg_date) AS reg_date,
            NULL AS photo_path
@@ -610,7 +737,7 @@ $list_coach = $conn->query($query_coach);
                                         <?php
                                             $coach_email = trim((string)($row['coach_email'] ?? ''));
                                             $coach_name = (string)($row['coach_name'] ?? '');
-                                            $is_access_active = (int)($row['coach_access_active'] ?? 1) === 1;
+                                            $is_access_active = (int)($row['coach_access_active'] ?? 0) === 1;
                                             $is_onboarded = (int)($row['coach_onboarded'] ?? 0) === 1;
                                             $college = (string)($row['college'] ?? '');
                                             $searchText = strtolower(($coach_name ?: $college) . ' ' . $coach_email);
@@ -688,7 +815,7 @@ $list_coach = $conn->query($query_coach);
                                         <?php
                                             $coach_email = trim((string)($row['coach_email'] ?? ''));
                                             $coach_name = (string)($row['coach_name'] ?? '');
-                                            $is_access_active = (int)($row['coach_access_active'] ?? 1) === 1;
+                                            $is_access_active = (int)($row['coach_access_active'] ?? 0) === 1;
                                             $is_onboarded = (int)($row['coach_onboarded'] ?? 0) === 1;
                                             $searchText = strtolower(($coach_name !== '' ? $coach_name : 'Coach') . ' ' . $coach_email);
                                         ?>
