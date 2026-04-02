@@ -155,7 +155,14 @@ if ($staff_id !== null && $staff_id > 0) {
     if ($ar_department_id > 0) {
         $ar_table = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
         if ($ar_table && $ar_table->num_rows > 0) {
-            $res_ar = $conn->query("SELECT COUNT(*) AS c FROM appointment_requests WHERE department_id = " . (int)$ar_department_id . " AND LOWER(TRIM(COALESCE(status,''))) = 'pending'");
+            // Must match specialist_dashboard.php: only rows with a valid registration (same as INNER JOIN there).
+            $res_ar = $conn->query("
+                SELECT COUNT(*) AS c
+                FROM appointment_requests ar
+                INNER JOIN registrations r ON r.id = ar.registration_id
+                WHERE ar.department_id = " . (int) $ar_department_id . "
+                AND LOWER(TRIM(COALESCE(ar.status,''))) = 'pending'
+            ");
             if ($res_ar && ($row_ar = $res_ar->fetch_assoc())) {
                 $specialist_requests_count = (int)$row_ar['c'];
             }
