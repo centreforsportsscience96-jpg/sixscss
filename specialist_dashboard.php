@@ -713,7 +713,7 @@ endif; ?>
             <!-- Tab 1: Specialist (default) -->
             <div id="content-specialist" class="role-content">
                 <a href="specialist_attendance.php" class="block mb-6 p-4 bg-[#005af5]/10 border border-[#005af5]/50 rounded-xl text-[#005af5] hover:bg-green-900/30 transition">
-                    <span class="font-medium">📋 My Attendance</span> — Mark start of day (In Office / Out of Office) and end of day. You appear as available for patient booking only when marked <strong>In Office</strong>.
+                    <span class="font-medium">📋 My Attendance</span> — Mark start of day (In Office / Out of Office) and end of day. Athlete booking uses the schedule except on Sundays, declared holidays, or days you are on approved leave.
                 </a>
                 <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
                     <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">

@@ -77,36 +77,20 @@ if (($scheduled_ts - time()) < (20 * 60)) {
     }
 }
 
+require_once __DIR__ . '/includes/scheduling_calendar_availability.php';
+$cal_block = scheduling_calendar_date_blocks_booking($conn, $appointment_date);
+if ($cal_block !== null) {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => $cal_block]);
+    exit;
+}
+
 require_once __DIR__ . '/includes/consultant_leave_helper.php';
 consultant_leave_ensure_schema($conn);
 if (consultant_leave_is_staff_blocked_on_date($conn, $staff_id, $appointment_date)) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'This specialist is on approved leave for the selected date and cannot be allocated.']);
     exit;
-}
-
-// Only allow assigning to Specialists/Counsellors who have marked attendance as "In Office" today
-$today = date('Y-m-d');
-$attendance_table = $conn->query("SHOW TABLES LIKE 'specialist_attendance'");
-if ($attendance_table && $attendance_table->num_rows > 0) {
-    $check = $conn->prepare("
-        SELECT 1 FROM staff st
-        INNER JOIN users u ON u.id = st.user_id AND u.role = 'Specialist'
-        INNER JOIN specialist_attendance a ON a.user_id = u.id AND a.attendance_date = ? AND a.start_type = 'in_office' AND a.end_ts IS NULL
-        WHERE st.staff_id = ?
-    ");
-    if ($check) {
-        $check->bind_param("si", $today, $staff_id);
-        $check->execute();
-        $check_res = $check->get_result();
-        if (!$check_res || $check_res->num_rows === 0) {
-            $check->close();
-            $conn->close();
-            echo json_encode(['ok' => false, 'message' => 'This Specialist/Counsellor is not marked In Office today. Assignments are only allowed for staff who have marked their attendance as In Office.']);
-            exit;
-        }
-        $check->close();
-    }
 }
 
 // Athlete/Visitor booking: must book only for their already-assigned specialist.
@@ -228,38 +212,13 @@ try {
         exit;
     }
 
-    // Deduct session credit and optionally mark package Completed
+    // Deduct session credit on the first active package row with capacity (FIFO); aligns with patient_package_get_available_credits aggregation
     if (!$can_express_bypass_package && $tbl_pp && $tbl_pp->num_rows > 0 && $credit_type !== null) {
-        $pkg2 = $conn->prepare("
-            SELECT id, physio_total, physio_used, snc_total, snc_used, psych_total, psych_used
-            FROM patient_packages
-            WHERE registration_id = ? AND status = 'Active' AND validity_end_date >= ?
-            ORDER BY id DESC LIMIT 1
-        ");
-        if ($pkg2) {
-            $pkg2->bind_param("is", $registration_id, $today);
-            $pkg2->execute();
-            $pkg2_res = $pkg2->get_result();
-            $pkg2_row = $pkg2_res ? $pkg2_res->fetch_assoc() : null;
-            $pkg2->close();
-            if ($pkg2_row) {
-                $pkg_id = (int)$pkg2_row['id'];
-                $physio_used = (int)$pkg2_row['physio_used'];
-                $snc_used = (int)$pkg2_row['snc_used'];
-                $psych_used = (int)$pkg2_row['psych_used'];
-                $physio_total = (int)$pkg2_row['physio_total'];
-                $snc_total = (int)$pkg2_row['snc_total'];
-                $psych_total = (int)$pkg2_row['psych_total'];
-                if ($credit_type === 'physio') $physio_used++;
-                elseif ($credit_type === 'snc') $snc_used++;
-                elseif ($credit_type === 'psych') $psych_used++;
-                $upd = $conn->prepare("UPDATE patient_packages SET physio_used = ?, snc_used = ?, psych_used = ?, status = CASE WHEN ? >= physio_total AND ? >= snc_total AND ? >= psych_total THEN 'Completed' ELSE status END WHERE id = ?");
-                if ($upd) {
-                    $upd->bind_param("iiiiiii", $physio_used, $snc_used, $psych_used, $physio_used, $snc_used, $psych_used, $pkg_id);
-                    $upd->execute();
-                    $upd->close();
-                }
-            }
+        if (!patient_package_increment_dept_used($conn, $registration_id, $credit_type)) {
+            $conn->rollback();
+            $conn->close();
+            echo json_encode(['ok' => false, 'message' => 'Could not update package session count. Please try again or contact support.']);
+            exit;
         }
     }
 

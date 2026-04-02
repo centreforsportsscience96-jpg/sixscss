@@ -20,11 +20,6 @@ if (!$ts || date('Y-m-d', $ts) !== $date) {
     echo json_encode(['ok' => false, 'slots' => []]);
     exit;
 }
-if (date('w', $ts) === '0') {
-    echo json_encode(['ok' => true, 'slots' => []]);
-    exit;
-}
-
 $servername = "localhost";
 $username = "ilitmysport_admin";
 $password = "CSSsixs@123";
@@ -35,20 +30,13 @@ if ($conn->connect_error) {
     exit;
 }
 
-// IT holiday blocks all specialist booking slots.
-$h = $conn->prepare("SELECT 1 FROM staff_holidays WHERE holiday_date = ? LIMIT 1");
-if ($h) {
-    $h->bind_param("s", $date);
-    $h->execute();
-    $hr = $h->get_result();
-    if ($hr && $hr->num_rows > 0) {
-        $h->close();
-        $conn->close();
-        echo json_encode(['ok' => true, 'slots' => []]);
-        exit;
-    }
-    $h->close();
+require_once __DIR__ . '/includes/scheduling_calendar_availability.php';
+if (scheduling_calendar_date_blocks_booking($conn, $date) !== null) {
+    $conn->close();
+    echo json_encode(['ok' => true, 'slots' => []]);
+    exit;
 }
+
 require_once __DIR__ . '/includes/consultant_leave_helper.php';
 consultant_leave_ensure_schema($conn);
 if (consultant_leave_is_staff_blocked_on_date($conn, $staff_id, $date)) {
