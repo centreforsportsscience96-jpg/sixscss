@@ -246,20 +246,12 @@ $question_total = count($questions);
     <title>Final Assessment | Intern</title>
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-<?php $intern_nav_active = 'program'; require_once __DIR__ . '/includes/intern_sidebar.php'; ?>
-<main class="flex-1 overflow-y-auto p-4 md:p-8">
-    <div class="max-w-4xl mx-auto bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative font-sans">
+<?php $intern_nav_active = 'program'; require_once __DIR__ . '/includes/intern_header.php'; ?>
+    <div class="max-w-4xl mx-auto bg-white/90 backdrop-blur-2xl rounded-2xl border border-white/50 shadow-sm p-6">
         <div class="flex items-center justify-between gap-3 mb-4">
-            <div class="flex items-center gap-2">
-                <button id="mobile-menu-btn" type="button" class="md:hidden mr-2 text-slate-500 hover:text-[#005af5] focus:outline-none">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                    </svg>
-                </button>
-                <h1 class="text-xl font-bold">Final Assessment</h1>
-            </div>
-            <a href="intern_internship_program.php" class="text-sm px-3 py-2 bg-slate-100 rounded-lg">Back</a>
+            <h1 class="text-xl font-bold">Final Assessment</h1>
+            <a href="intern_internship_program.php" class="text-sm px-4 py-2 bg-slate-100 hover:bg-slate-200 rounded-lg transition font-medium">← Back</a>
         </div>
         <p class="text-sm text-slate-500 mb-4"><?php echo htmlspecialchars($intern['full_name'] ?? ''); ?> · <?php echo (int)$question_total; ?> MCQs · 15 minutes</p>
 
@@ -354,7 +346,7 @@ $question_total = count($questions);
             timerText.textContent = fmt(remaining);
         }, 1000);
     }
-})();
-</script>
+    </div> <!-- Closes the content div opened in intern_header.php -->
+</main> <!-- Closes the main tag opened in intern_header.php -->
 </body>
 </html>

@@ -69,6 +69,9 @@ if (!$done) {
     exit;
 }
 
+require_once __DIR__ . '/includes/registration_post_payment_department_allocation.php';
+registration_auto_allocate_to_referred_department_after_payment($conn, $registration_id);
+
 // --- Send portal credentials (login id = email, password = qwerty123) from info@ — once per person ---
 $reg_row = null;
 $sel = $conn->prepare("SELECT email, full_name, category, coach_email, coord_email, COALESCE(portal_credentials_sent, 0) AS portal_credentials_sent FROM registrations WHERE id = ?");
