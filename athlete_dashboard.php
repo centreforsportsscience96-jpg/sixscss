@@ -1710,11 +1710,40 @@ if ($profile_data) {
                             }
 
                             <?php if ($can_book_appt): ?>
+                            function pad2(n) { n = n | 0; return (n < 10 ? '0' : '') + n; }
+                            /** Normalize to HH:mm (server + FullCalendar may omit leading zeros). */
+                            function normHM(t) {
+                                if (!t || typeof t !== 'string') return '';
+                                var p = t.replace(/^T/, '').split(':');
+                                if (p.length < 2) return '';
+                                var h = parseInt(p[0], 10), m = parseInt(p[1], 10);
+                                if (isNaN(h) || isNaN(m)) return '';
+                                h = ((h % 24) + 24) % 24;
+                                m = ((m % 60) + 60) % 60;
+                                return pad2(h) + ':' + pad2(m);
+                            }
+                            function minsFromHM(hm) {
+                                var p = (hm || '').split(':');
+                                return parseInt(p[0], 10) * 60 + parseInt(p[1], 10);
+                            }
+                            /** True if clicked time matches slot start or falls inside [start, end). */
+                            function slotMatchesClick(s, wantNorm) {
+                                if (!wantNorm) return false;
+                                var sn = normHM(s.start);
+                                var en = normHM(s.end);
+                                if (sn === wantNorm) return true;
+                                var wm = minsFromHM(wantNorm);
+                                var sm = minsFromHM(sn);
+                                var em = minsFromHM(en);
+                                if (em > sm) return wm >= sm && wm < em;
+                                return wm >= sm || wm < em;
+                            }
                             function loadSlotsForDate(dateStr, timeStr) {
                                 var slotSelect = document.getElementById('sBookingSlot');
                                 var slotHint = document.getElementById('sSlotHint');
                                 var submitBtn = document.getElementById('sBookingSubmitBtn');
                                 var deptId = <?php echo (int)$appt_book_dept_id; ?>;
+                                var wantNorm = normHM(timeStr || '');
                                 
                                 slotSelect.innerHTML = '<option value="">Loading...</option>';
                                 submitBtn.disabled = true;
@@ -1731,7 +1760,7 @@ if ($profile_data) {
                                                 opt.textContent = s.label;
                                                 slotSelect.appendChild(opt);
                                                 
-                                                if (timeStr && s.start.startsWith(timeStr)) {
+                                                if (wantNorm && !foundTime && slotMatchesClick(s, wantNorm)) {
                                                     opt.selected = true;
                                                     foundTime = true;
                                                 }
@@ -1838,11 +1867,9 @@ if ($profile_data) {
                                     },
                                     dateClick: function (info) {
                                         <?php if ($can_book_appt): ?>
-                                            var clickedDate = info.dateStr.split('T')[0];
-                                            var timeStr = '';
-                                            if (info.dateStr.includes('T')) {
-                                                timeStr = info.dateStr.split('T')[1].substring(0, 5);
-                                            }
+                                            var d = info.date;
+                                            var clickedDate = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+                                            var timeStr = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
                                             
                                             var dtRaw = new Date();
                                             var today = new Date(dtRaw.getTime() - (dtRaw.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
