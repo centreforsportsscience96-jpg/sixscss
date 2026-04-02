@@ -1233,6 +1233,109 @@ if ($profile_data) {
                     || $athlete_reg_queue_slot !== null
                 );
                 $can_book_appt = $reg_id > 0 && $appt_book_dept_id > 0 && $appt_book_dept_name !== '' && !$athlete_pkg_limit_reached;
+
+                // Direct-booking: if HOD already assigned a specialist (but no actual slot booked yet),
+                // show specialist name + their available slots on this page too.
+                $assigned_staff_id = $profile_data ? (int) ($profile_data['allotted_staff_id'] ?? 0) : 0;
+                $has_assigned_slot = $profile_data
+                    && !empty($profile_data['appointment_date'] ?? '')
+                    && !empty($profile_data['appointment_time'] ?? '');
+                $can_direct_book_assigned_specialist = $reg_id > 0 && $assigned_staff_id > 0 && !$has_assigned_slot && !$athlete_pkg_limit_reached;
+                $assigned_specialist_name = '';
+                if ($assigned_staff_id > 0) {
+                    $spQ = $conn->prepare("SELECT full_name FROM staff WHERE staff_id = ? LIMIT 1");
+                    if ($spQ) {
+                        $spQ->bind_param('i', $assigned_staff_id);
+                        $spQ->execute();
+                        $spR = $spQ->get_result()->fetch_assoc();
+                        $spQ->close();
+                        if ($spR && isset($spR['full_name'])) {
+                            $assigned_specialist_name = trim((string) $spR['full_name']);
+                        }
+                    }
+                }
+
+                // For package-based multi-department booking: build a department dropdown using remaining
+                // physio/snc/psych sessions from patient_packages (if available).
+                $request_dept_options_by_id = [];
+                if ($reg_id > 0) {
+                    $pkgPhysioTotal = 0;
+                    $pkgSncTotal = 0;
+                    $pkgPsychTotal = 0;
+                    $pkgPhysioUsed = 0;
+                    $pkgSncUsed = 0;
+                    $pkgPsychUsed = 0;
+
+                    $tblPpBooking = $conn->query("SHOW TABLES LIKE 'patient_packages'");
+                    if ($tblPpBooking && $tblPpBooking->num_rows > 0) {
+                        $has_pp_created_col_booking = $conn->query("SHOW COLUMNS FROM patient_packages LIKE 'created_at'")->num_rows > 0;
+                        $stPpBooking = $conn->prepare(
+                            $has_pp_created_col_booking
+                                ? 'SELECT physio_total, snc_total, psych_total, physio_used, snc_used, psych_used, created_at FROM patient_packages WHERE registration_id = ? ORDER BY id DESC LIMIT 1'
+                                : 'SELECT physio_total, snc_total, psych_total, physio_used, snc_used, psych_used FROM patient_packages WHERE registration_id = ? ORDER BY id DESC LIMIT 1'
+                        );
+                        if ($stPpBooking) {
+                            $stPpBooking->bind_param('i', $reg_id);
+                            $stPpBooking->execute();
+                            $rpBook = $stPpBooking->get_result();
+                            if ($rpBook && ($wBook = $rpBook->fetch_assoc())) {
+                                $pkgPhysioTotal = (int) ($wBook['physio_total'] ?? 0);
+                                $pkgSncTotal = (int) ($wBook['snc_total'] ?? 0);
+                                $pkgPsychTotal = (int) ($wBook['psych_total'] ?? 0);
+                                $pkgPhysioUsed = (int) ($wBook['physio_used'] ?? 0);
+                                $pkgSncUsed = (int) ($wBook['snc_used'] ?? 0);
+                                $pkgPsychUsed = (int) ($wBook['psych_used'] ?? 0);
+                            }
+                            $stPpBooking->close();
+                        }
+                    }
+
+                    $remPhysio = max(0, $pkgPhysioTotal - $pkgPhysioUsed);
+                    $remSnc = max(0, $pkgSncTotal - $pkgSncUsed);
+                    $remPsych = max(0, $pkgPsychTotal - $pkgPsychUsed);
+
+                    // Always include the current booking department as an option.
+                    if ($appt_book_dept_id > 0 && $appt_book_dept_name !== '') {
+                        $request_dept_options_by_id[(int) $appt_book_dept_id] = [
+                            'id' => (int) $appt_book_dept_id,
+                            'name' => (string) $appt_book_dept_name,
+                        ];
+                    }
+
+                    if (is_array($departments) && !empty($departments)) {
+                        foreach ($departments as $d) {
+                            $did = (int)($d['id'] ?? 0);
+                            $dn = strtolower(trim((string)($d['name'] ?? '')));
+                            if ($did <= 0 || $dn === '') continue;
+
+                            $program = '';
+                            if (strpos($dn, 'physio') !== false || strpos($dn, 'physiotherapy') !== false) {
+                                $program = 'physio';
+                            } elseif (
+                                strpos($dn, 'strength') !== false
+                                || strpos($dn, 'conditioning') !== false
+                                || strpos($dn, 's and c') !== false
+                                || strpos($dn, 's&c') !== false
+                            ) {
+                                $program = 'snc';
+                            } elseif (strpos($dn, 'psych') !== false) {
+                                $program = 'psych';
+                            }
+
+                            if ($program === '') continue;
+                            $remaining = ($program === 'physio') ? $remPhysio : (($program === 'snc') ? $remSnc : $remPsych);
+                            if ($remaining > 0) {
+                                $request_dept_options_by_id[$did] = [
+                                    'id' => $did,
+                                    'name' => trim((string)($d['name'] ?? '')),
+                                ];
+                            }
+                        }
+                    }
+                }
+
+                $request_dept_options = array_values($request_dept_options_by_id);
+                $show_request_dept_select = count($request_dept_options) > 1;
                 ?>
                 <div class="max-w-4xl mx-auto space-y-6">
                     <?php if (!empty($pending_extension_prompts)): ?>
@@ -1293,6 +1396,7 @@ if ($profile_data) {
                                                 <th class="pb-3 pr-4 font-semibold">Specialist</th>
                                                 <th class="pb-3 pr-4 font-semibold">Type</th>
                                                 <th class="pb-3 font-semibold">Status</th>
+                                                <th class="pb-3 pl-4 font-semibold text-right">Action</th>
                                             </tr>
                                         </thead>
                                         <tbody class="text-[#0a192f]">
@@ -1311,6 +1415,7 @@ if ($profile_data) {
                                                     <td class="py-3 pr-4"><?php echo htmlspecialchars((string) ($arow['specialist_name'] ?? '—')); ?></td>
                                                     <td class="py-3 pr-4"><?php echo htmlspecialchars((string) ($arow['service_type'] ?? '') !== '' ? (string) $arow['service_type'] : 'Session'); ?></td>
                                                     <td class="py-3"><span class="inline-flex px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-medium"><?php echo htmlspecialchars((string) ($arow['status'] ?? '')); ?></span></td>
+                                                    <td class="py-3 pl-4 text-right text-slate-400">—</td>
                                                 </tr>
                                             <?php endforeach; ?>
                                             <?php if ($athlete_reg_queue_slot !== null): ?>
@@ -1329,6 +1434,21 @@ if ($profile_data) {
                                                     <td class="py-3 pr-4"><?php echo htmlspecialchars((string) ($q['specialist_name'] ?? '') !== '' ? (string) $q['specialist_name'] : 'To be assigned'); ?></td>
                                                     <td class="py-3 pr-4">Allotted slot</td>
                                                     <td class="py-3"><span class="inline-flex px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-xs font-medium"><?php echo htmlspecialchars((string) ($q['appointment_status'] ?? '')); ?></span></td>
+                                                    <?php
+                                                    $qTimeRaw = trim((string) ($qt ?? ''));
+                                                    $qTimeNorm = $qTimeRaw;
+                                                    if (strlen($qTimeNorm) === 5) $qTimeNorm .= ':00';
+                                                    $qStartTs = (!empty($qd) && $qTimeNorm !== '') ? strtotime($qd . ' ' . $qTimeNorm) : false;
+                                                    $athlete_cancel_disabled = $qStartTs ? (time() > ($qStartTs - (120 * 60))) : true;
+                                                    ?>
+                                                    <td class="py-3 pl-4 text-right">
+                                                        <button type="button"
+                                                            class="athlete-cancel-appointment-btn inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                                                            data-registration-id="<?php echo (int) $reg_id; ?>"
+                                                            <?php echo $athlete_cancel_disabled ? 'disabled' : ''; ?>>
+                                                            Cancel
+                                                        </button>
+                                                    </td>
                                                 </tr>
                                             <?php endif; ?>
                                         </tbody>
@@ -1336,6 +1456,124 @@ if ($profile_data) {
                                 <?php endif; ?>
                             </div>
                         </div>
+
+                        <!-- Athlete cancellation reason modal -->
+                        <div id="athleteCancelReasonModal" class="fixed inset-0 z-[91] hidden overflow-y-auto" aria-modal="true" role="dialog">
+                            <div class="flex min-h-full items-center justify-center p-4">
+                                <div class="fixed inset-0 bg-black/60 js-close-athlete-cancel-appointment"></div>
+                                <div class="relative bg-white rounded-2xl shadow-xl w-full max-w-md border border-slate-200 p-6 z-10">
+                                    <div class="flex justify-between items-center mb-4">
+                                        <h3 class="text-lg font-bold text-slate-800">Cancel appointment</h3>
+                                        <button type="button" id="athleteCancelReasonModalClose" class="text-slate-500 hover:text-slate-700 p-1">✕</button>
+                                    </div>
+                                    <div class="space-y-3">
+                                        <input type="hidden" id="athleteCancelReasonRegId" value="">
+                                        <p class="text-sm text-slate-600">Enter a cancellation reason (required).</p>
+                                        <textarea id="athleteCancelReasonInput" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-3 py-2 rounded-lg min-h-[92px]" placeholder="Reason for cancellation"></textarea>
+                                        <p id="athleteCancelReasonMsg" class="hidden text-sm"></p>
+                                        <div class="flex justify-end gap-2 pt-2">
+                                            <button type="button" id="athleteCancelReasonBtnClose" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 font-semibold text-sm hover:bg-slate-50">Close</button>
+                                            <button type="button" id="athleteCancelReasonConfirmBtn" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-semibold text-sm disabled:opacity-50 disabled:cursor-not-allowed" disabled>Confirm Cancel</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <script>
+                            (function () {
+                                var cancelModal = document.getElementById('athleteCancelReasonModal');
+                                if (!cancelModal) return;
+
+                                var closeBtn = document.getElementById('athleteCancelReasonModalClose');
+                                var closeBtn2 = document.getElementById('athleteCancelReasonBtnClose');
+                                var overlay = document.querySelector('.js-close-athlete-cancel-appointment');
+                                var reasonInput = document.getElementById('athleteCancelReasonInput');
+                                var reasonMsg = document.getElementById('athleteCancelReasonMsg');
+                                var confirmBtn = document.getElementById('athleteCancelReasonConfirmBtn');
+                                var hiddenRegId = document.getElementById('athleteCancelReasonRegId');
+
+                                function openCancelModal(regId) {
+                                    if (!cancelModal) return;
+                                    if (hiddenRegId) hiddenRegId.value = String(regId || '');
+                                    if (reasonInput) reasonInput.value = '';
+                                    if (reasonMsg) { reasonMsg.classList.add('hidden'); reasonMsg.textContent = ''; }
+                                    if (confirmBtn) confirmBtn.disabled = true;
+                                    cancelModal.classList.remove('hidden');
+                                }
+
+                                function closeCancelModal() {
+                                    if (cancelModal) cancelModal.classList.add('hidden');
+                                }
+
+                                if (overlay) overlay.addEventListener('click', closeCancelModal);
+                                if (closeBtn) closeBtn.addEventListener('click', closeCancelModal);
+                                if (closeBtn2) closeBtn2.addEventListener('click', closeCancelModal);
+
+                                if (reasonInput && confirmBtn) {
+                                    reasonInput.addEventListener('input', function () {
+                                        confirmBtn.disabled = !String(reasonInput.value || '').trim();
+                                    });
+                                }
+
+                                document.querySelectorAll('.athlete-cancel-appointment-btn').forEach(function (btn) {
+                                    btn.addEventListener('click', function () {
+                                        var rid = btn.getAttribute('data-registration-id');
+                                        if (!rid) return;
+                                        if (btn.disabled) return;
+                                        openCancelModal(rid);
+                                    });
+                                });
+
+                                if (confirmBtn) {
+                                    confirmBtn.addEventListener('click', function () {
+                                        var rid = hiddenRegId ? hiddenRegId.value : '';
+                                        var reason = reasonInput ? reasonInput.value : '';
+                                        reason = String(reason || '').trim();
+                                        if (!rid) return;
+                                        if (!reason) {
+                                            if (reasonMsg) {
+                                                reasonMsg.textContent = 'Reason is required.';
+                                                reasonMsg.classList.remove('hidden');
+                                            }
+                                            return;
+                                        }
+
+                                        confirmBtn.disabled = true;
+                                        if (reasonMsg) { reasonMsg.classList.add('hidden'); reasonMsg.textContent = ''; }
+
+                                        var fd = new FormData();
+                                        fd.append('registration_id', rid);
+                                        fd.append('require_reason', '1');
+                                        fd.append('reason', reason);
+
+                                        fetch('cancel_session_allocation.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                                            .then(function (r) { return r.json(); })
+                                            .then(function (data) {
+                                                if (data.ok) {
+                                                    closeCancelModal();
+                                                    window.location.reload();
+                                                } else {
+                                                    if (reasonMsg) {
+                                                        reasonMsg.textContent = data.message || 'Could not cancel.';
+                                                        reasonMsg.classList.remove('hidden');
+                                                        reasonMsg.classList.add('text-red-500');
+                                                    }
+                                                    confirmBtn.disabled = false;
+                                                }
+                                            })
+                                            .catch(function () {
+                                                if (reasonMsg) {
+                                                    reasonMsg.textContent = 'Request failed.';
+                                                    reasonMsg.classList.remove('hidden');
+                                                    reasonMsg.classList.add('text-red-500');
+                                                }
+                                                confirmBtn.disabled = false;
+                                            });
+                                    });
+                                }
+                            })();
+                        </script>
 
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                             <div class="p-6 border-b border-white/50">
@@ -1377,7 +1615,144 @@ if ($profile_data) {
                         </div>
                     <?php endif; ?>
 
-                    <?php if ($can_book_appt): ?>
+                    <?php if ($can_direct_book_assigned_specialist): ?>
+                        <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                            <div class="p-6 border-b border-white/50">
+                                <h2 class="text-xl font-bold text-[#0a192f]">Book Appointment</h2>
+                                <p class="text-slate-500 text-sm mt-1">Choose a date and time. This booking goes directly to your assigned specialist.</p>
+                            </div>
+                            <div class="p-6 space-y-6">
+                                <div>
+                                    <label class="block text-slate-500 text-sm font-semibold mb-1">Specialist</label>
+                                    <p class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($assigned_specialist_name !== '' ? $assigned_specialist_name : 'Assigned specialist'); ?></p>
+                                </div>
+
+                                <form id="directBookingForm">
+                                    <input type="hidden" name="registration_id" value="<?php echo $reg_id; ?>">
+                                    <input type="hidden" name="staff_id" value="<?php echo (int) $assigned_staff_id; ?>">
+                                    <div class="space-y-4">
+                                        <div>
+                                            <label for="directApptDate" class="block text-slate-500 text-sm font-semibold mb-1">Select date</label>
+                                            <input type="date" id="directApptDate" name="requested_date" min="<?php echo date('Y-m-d'); ?>"
+                                                class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] px-4 py-2.5 rounded-lg focus:ring-2 focus:ring-[#005af5] focus:border-transparent transition-all duration-200 shadow-sm"
+                                                required>
+                                        </div>
+                                        <div id="directSlotSection" class="hidden">
+                                            <label for="directApptSlot" class="block text-slate-500 text-sm font-semibold mb-1">Select time slot</label>
+                                            <select id="directApptSlot" name="slot"
+                                                class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] px-4 py-2.5 rounded-lg focus:ring-2 focus:ring-[#005af5] focus:border-transparent transition-all duration-200 shadow-sm"
+                                                required>
+                                                <option value="">- Choose time -</option>
+                                            </select>
+                                            <p id="directSlotHint" class="text-slate-500 text-xs mt-1"></p>
+                                        </div>
+                                        <div class="pt-2">
+                                            <button type="submit" id="directApptSubmitBtn"
+                                                class="w-full bg-[#005af5] hover:bg-blue-600 text-white font-semibold py-3 px-4 rounded-lg shadow-md hover:shadow-lg disabled:opacity-50 disabled:hover:shadow-none disabled:hover:-translate-y-0 transform hover:-translate-y-0.5 transition-all duration-300"
+                                                disabled>Book Appointment</button>
+                                        </div>
+                                    </div>
+                                    <p id="directApptMessage" class="text-sm hidden"></p>
+                                </form>
+                            </div>
+                        </div>
+
+                        <script>
+                            (function () {
+                                var form = document.getElementById('directBookingForm');
+                                var dateInput = document.getElementById('directApptDate');
+                                var slotSelect = document.getElementById('directApptSlot');
+                                var slotSection = document.getElementById('directSlotSection');
+                                var slotHint = document.getElementById('directSlotHint');
+                                var submitBtn = document.getElementById('directApptSubmitBtn');
+                                var msgEl = document.getElementById('directApptMessage');
+                                var staffId = form ? (form.querySelector('input[name="staff_id"]').value || '') : '';
+                                var regId = form ? (form.querySelector('input[name="registration_id"]').value || '') : '';
+
+                                function showMsg(text, isError) {
+                                    if (!msgEl) return;
+                                    msgEl.textContent = text;
+                                    msgEl.className = 'text-sm ' + (isError ? 'text-red-400' : 'text-green-400');
+                                    msgEl.classList.remove('hidden');
+                                }
+
+                                function setSlotLoading() {
+                                    if (slotSelect) slotSelect.innerHTML = '<option value="">Loading...</option>';
+                                    if (slotSection) slotSection.classList.remove('hidden');
+                                    if (submitBtn) submitBtn.disabled = true;
+                                }
+
+                                dateInput.addEventListener('change', function () {
+                                    var d = this.value;
+                                    if (!d) {
+                                        if (slotSection) slotSection.classList.add('hidden');
+                                        if (slotSelect) slotSelect.innerHTML = '<option value="">- Choose time -</option>';
+                                        if (submitBtn) submitBtn.disabled = true;
+                                        return;
+                                    }
+                                    setSlotLoading();
+                                    fetch('get_available_slots.php?staff_id=' + encodeURIComponent(staffId) + '&date=' + encodeURIComponent(d), { credentials: 'same-origin' })
+                                        .then(function (r) { return r.json(); })
+                                        .then(function (data) {
+                                            if (!slotSelect) return;
+                                            slotSelect.innerHTML = '<option value="">- Choose time -</option>';
+                                            if (data.ok && data.slots && data.slots.length) {
+                                                data.slots.forEach(function (s) {
+                                                    var opt = document.createElement('option');
+                                                    opt.value = s.time;
+                                                    opt.textContent = s.label;
+                                                    slotSelect.appendChild(opt);
+                                                });
+                                                if (slotHint) slotHint.textContent = 'Available slots for your assigned specialist.';
+                                            } else {
+                                                slotSelect.innerHTML = '<option value="">No slots available</option>';
+                                                if (slotHint) slotHint.textContent = '';
+                                            }
+                                            if (submitBtn) submitBtn.disabled = slotSelect.value === '';
+                                        })
+                                        .catch(function () {
+                                            if (!slotSelect) return;
+                                            slotSelect.innerHTML = '<option value="">Error loading slots</option>';
+                                            if (submitBtn) submitBtn.disabled = true;
+                                        });
+                                });
+
+                                if (slotSelect) {
+                                    slotSelect.addEventListener('change', function () { if (submitBtn) submitBtn.disabled = !this.value; });
+                                }
+
+                                if (form) {
+                                    form.addEventListener('submit', function (e) {
+                                        e.preventDefault();
+                                        if (!slotSelect || !slotSelect.value) return;
+                                        if (!dateInput || !dateInput.value) return;
+
+                                        var fd = new FormData(form);
+                                        fd.append('appointment_date', dateInput.value);
+                                        fd.append('appointment_time', slotSelect.value);
+
+                                        if (submitBtn) submitBtn.disabled = true;
+                                        fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                                            .then(function (r) { return r.json(); })
+                                            .then(function (data) {
+                                                if (data.ok) {
+                                                    showMsg(data.message || 'Appointment booked successfully', false);
+                                                    setTimeout(function () { window.location.reload(); }, 900);
+                                                } else {
+                                                    showMsg(data.message || 'Booking failed.', true);
+                                                    if (submitBtn) submitBtn.disabled = false;
+                                                }
+                                            })
+                                            .catch(function () {
+                                                showMsg('Request failed.', true);
+                                                if (submitBtn) submitBtn.disabled = false;
+                                            });
+                                    });
+                                }
+                            })();
+                        </script>
+
+                    <?php elseif ($can_book_appt && $assigned_staff_id <= 0): ?>
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                             <div class="p-6 border-b border-white/50">
                                 <h2 class="text-xl font-bold text-[#0a192f]">Book an appointment</h2>
@@ -1386,8 +1761,23 @@ if ($profile_data) {
                             <div class="p-6 space-y-6">
                                 <div>
                                     <label class="block text-slate-500 text-sm font-semibold mb-1">Department</label>
-                                    <p class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($appt_book_dept_name); ?>
-                                    </p>
+                                    <?php if (!empty($show_request_dept_select) && $show_request_dept_select): ?>
+                                        <select id="apptDeptSelect"
+                                            class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] px-4 py-2.5 rounded-lg focus:ring-2 focus:ring-[#005af5] focus:border-transparent transition-all duration-200 shadow-sm"
+                                            name="department_select">
+                                            <?php foreach ($request_dept_options as $opt): ?>
+                                                <?php
+                                                $optId = (int) ($opt['id'] ?? 0);
+                                                $optName = (string) ($opt['name'] ?? '');
+                                                ?>
+                                                <option value="<?php echo $optId; ?>" <?php echo ($optId === (int) $appt_book_dept_id) ? 'selected' : ''; ?>>
+                                                    <?php echo htmlspecialchars($optName); ?>
+                                                </option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    <?php else: ?>
+                                        <p class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($appt_book_dept_name); ?></p>
+                                    <?php endif; ?>
                                 </div>
                                 <form id="appointmentRequestForm">
                                     <input type="hidden" name="registration_id" value="<?php echo $reg_id; ?>">
@@ -1429,7 +1819,12 @@ if ($profile_data) {
                                 var slotHint = document.getElementById('slotHint');
                                 var submitBtn = document.getElementById('apptSubmitBtn');
                                 var msgEl = document.getElementById('apptMessage');
-                                var deptId = form.querySelector('input[name="department_id"]').value;
+                                var deptSelect = document.getElementById('apptDeptSelect');
+                                var deptIdInput = form.querySelector('input[name="department_id"]');
+                                function getDeptId() {
+                                    if (deptSelect) return deptSelect.value;
+                                    return deptIdInput ? deptIdInput.value : '';
+                                }
                                 var regId = form.querySelector('input[name="registration_id"]').value;
 
                                 function showMsg(text, isError) {
@@ -1443,7 +1838,7 @@ if ($profile_data) {
                                     if (!d) { slotSection.classList.add('hidden'); slotSelect.innerHTML = '<option value="">- Choose time -</option>'; submitBtn.disabled = true; return; }
                                     slotSelect.innerHTML = '<option value="">Loading...</option>';
                                     slotSection.classList.remove('hidden');
-                                    fetch('get_appointment_slots.php?date=' + encodeURIComponent(d) + '&department_id=' + encodeURIComponent(deptId))
+                                    fetch('get_appointment_slots.php?date=' + encodeURIComponent(d) + '&department_id=' + encodeURIComponent(getDeptId()))
                                         .then(function (r) { return r.json(); })
                                         .then(function (data) {
                                             slotSelect.innerHTML = '<option value="">- Choose time -</option>';
@@ -1466,6 +1861,23 @@ if ($profile_data) {
 
                                 slotSelect.addEventListener('change', function () { submitBtn.disabled = !this.value; });
 
+                                if (deptSelect && deptIdInput) {
+                                    deptSelect.addEventListener('change', function () {
+                                        deptIdInput.value = this.value;
+                                        slotSection.classList.add('hidden');
+                                        slotSelect.innerHTML = '<option value="">- Choose time -</option>';
+                                        submitBtn.disabled = true;
+                                        if (dateInput && dateInput.value) {
+                                            try {
+                                                dateInput.dispatchEvent(new Event('change'));
+                                            } catch (e) {
+                                                // Older browsers
+                                                dateInput.fireEvent('onchange');
+                                            }
+                                        }
+                                    });
+                                }
+
                                 form.addEventListener('submit', function (e) {
                                     e.preventDefault();
                                     var slotVal = slotSelect.value;
@@ -1473,7 +1885,7 @@ if ($profile_data) {
                                     var parts = slotVal.split('|');
                                     var fd = new FormData();
                                     fd.append('registration_id', regId);
-                                    fd.append('department_id', deptId);
+                                    fd.append('department_id', getDeptId());
                                     fd.append('requested_date', dateInput.value);
                                     fd.append('slot_start', parts[0]);
                                     fd.append('slot_end', parts[1] || parts[0]);
@@ -1574,7 +1986,29 @@ if ($profile_data) {
             <?php elseif ($page === 'scheduler'): ?>
                 <?php 
                 $reg_id = $profile_data ? (int) ($profile_data['id'] ?? 0) : 0; 
+                $assigned_staff_id = $profile_data ? (int) ($profile_data['allotted_staff_id'] ?? 0) : 0;
+                $has_assigned_slot = $profile_data
+                    && !empty($profile_data['appointment_date'] ?? '')
+                    && !empty($profile_data['appointment_time'] ?? '');
+
                 $can_book_appt = $reg_id > 0 && $appt_book_dept_id > 0 && $appt_book_dept_name !== '' && !$athlete_pkg_limit_reached;
+                $can_direct_book_assigned_specialist = $reg_id > 0 && $assigned_staff_id > 0 && !$has_assigned_slot && !$athlete_pkg_limit_reached;
+
+                $assigned_specialist_name = '';
+                if ($assigned_staff_id > 0) {
+                    $spQ = $conn->prepare("SELECT full_name FROM staff WHERE staff_id = ? LIMIT 1");
+                    if ($spQ) {
+                        $spQ->bind_param('i', $assigned_staff_id);
+                        $spQ->execute();
+                        $spR = $spQ->get_result()->fetch_assoc();
+                        $spQ->close();
+                        if ($spR && isset($spR['full_name'])) {
+                            $assigned_specialist_name = trim((string) $spR['full_name']);
+                        }
+                    }
+                }
+
+                $show_booking_modal = $can_direct_book_assigned_specialist || ($can_book_appt && $assigned_staff_id <= 0);
                 ?>
                 <div class="max-w-6xl mx-auto">
                     <?php if ($reg_id <= 0): ?>
@@ -1666,14 +2100,22 @@ if ($profile_data) {
                                         <h2 class="text-xl font-bold text-[#0a192f]">Book Appointment</h2>
                                         <button type="button" onclick="closeBookingModal()" class="text-slate-500 hover:text-slate-700 p-1">✕</button>
                                     </div>
-                                    <?php if ($can_book_appt): ?>
-                                        <div class="mb-4">
-                                            <label class="block text-slate-500 text-sm font-semibold mb-1">Department</label>
-                                            <p class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($appt_book_dept_name); ?></p>
-                                        </div>
+                                    <?php if ($show_booking_modal): ?>
+                                        <?php if ($can_direct_book_assigned_specialist): ?>
+                                            <div class="mb-4">
+                                                <label class="block text-slate-500 text-sm font-semibold mb-1">Specialist</label>
+                                                <p class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($assigned_specialist_name !== '' ? $assigned_specialist_name : 'Assigned specialist'); ?></p>
+                                            </div>
+                                        <?php else: ?>
+                                            <div class="mb-4">
+                                                <label class="block text-slate-500 text-sm font-semibold mb-1">Department</label>
+                                                <p class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($appt_book_dept_name); ?></p>
+                                            </div>
+                                        <?php endif; ?>
                                         <form id="schedulerBookingForm">
                                             <input type="hidden" name="registration_id" value="<?php echo $reg_id; ?>">
                                             <input type="hidden" name="department_id" value="<?php echo (int) $appt_book_dept_id; ?>">
+                                            <input type="hidden" name="staff_id" value="<?php echo (int) ($can_direct_book_assigned_specialist ? $assigned_staff_id : 0); ?>">
                                             <div class="space-y-4">
                                                 <div>
                                                     <label class="block text-slate-500 text-sm font-semibold mb-1">Date</label>
@@ -1687,7 +2129,7 @@ if ($profile_data) {
                                                     <p id="sSlotHint" class="text-slate-500 text-xs mt-1"></p>
                                                 </div>
                                                 <div class="pt-2">
-                                                    <button type="submit" id="sBookingSubmitBtn" class="w-full bg-[#005af5] hover:bg-blue-600 text-white font-semibold py-3 px-4 rounded-lg shadow-md transition-all duration-300 disabled:opacity-50" disabled>Submit request</button>
+                                                    <button type="submit" id="sBookingSubmitBtn" class="w-full bg-[#005af5] hover:bg-blue-600 text-white font-semibold py-3 px-4 rounded-lg shadow-md transition-all duration-300 disabled:opacity-50" disabled><?php echo $can_direct_book_assigned_specialist ? 'Book Appointment' : 'Submit request'; ?></button>
                                                 </div>
                                                 <p id="sBookingMessage" class="text-sm hidden"></p>
                                             </div>
@@ -1722,7 +2164,7 @@ if ($profile_data) {
                                 m.classList.remove('hidden');
                             }
 
-                            <?php if ($can_book_appt): ?>
+                            <?php if ($show_booking_modal): ?>
                             function pad2(n) { n = n | 0; return (n < 10 ? '0' : '') + n; }
                             /** Normalize to HH:mm (server + FullCalendar may omit leading zeros). */
                             function normHM(t) {
@@ -1755,38 +2197,67 @@ if ($profile_data) {
                                 var slotSelect = document.getElementById('sBookingSlot');
                                 var slotHint = document.getElementById('sSlotHint');
                                 var submitBtn = document.getElementById('sBookingSubmitBtn');
+                                var directBookingMode = <?php echo $can_direct_book_assigned_specialist ? 'true' : 'false'; ?>;
+                                var assignedStaffId = <?php echo (int)$assigned_staff_id; ?>;
                                 var deptId = <?php echo (int)$appt_book_dept_id; ?>;
                                 var wantNorm = normHM(timeStr || '');
                                 
                                 slotSelect.innerHTML = '<option value="">Loading...</option>';
                                 submitBtn.disabled = true;
-                                
-                                fetch('get_appointment_slots.php?date=' + encodeURIComponent(dateStr) + '&department_id=' + encodeURIComponent(deptId))
-                                    .then(function (r) { return r.json(); })
-                                    .then(function (data) {
-                                        slotSelect.innerHTML = '<option value="">- Choose time -</option>';
-                                        if (data.ok && data.slots && data.slots.length) {
-                                            var foundTime = false;
-                                            data.slots.forEach(function (s) {
-                                                var opt = document.createElement('option');
-                                                opt.value = s.start + '|' + s.end;
-                                                opt.textContent = s.label;
-                                                slotSelect.appendChild(opt);
+
+                                if (directBookingMode) {
+                                    fetch('get_available_slots.php?staff_id=' + encodeURIComponent(assignedStaffId) + '&date=' + encodeURIComponent(dateStr))
+                                        .then(function (r) { return r.json(); })
+                                        .then(function (data) {
+                                            slotSelect.innerHTML = '<option value="">- Choose time -</option>';
+                                            if (data.ok && data.slots && data.slots.length) {
+                                                var foundTime = false;
+                                                data.slots.forEach(function (s) {
+                                                    var opt = document.createElement('option');
+                                                    opt.value = s.time;
+                                                    opt.textContent = s.label;
+                                                    slotSelect.appendChild(opt);
+                                                    if (wantNorm && !foundTime && normHM(s.time) === wantNorm) {
+                                                        opt.selected = true;
+                                                        foundTime = true;
+                                                    }
+                                                });
+                                                slotHint.textContent = 'Available slots for your assigned specialist.';
+                                                submitBtn.disabled = !foundTime;
+                                            } else {
+                                                slotSelect.innerHTML = '<option value="">No slots available</option>';
+                                                slotHint.textContent = '';
+                                            }
+                                        })
+                                        .catch(function () { slotSelect.innerHTML = '<option value="">Error loading slots</option>'; submitBtn.disabled = true; });
+                                } else {
+                                    fetch('get_appointment_slots.php?date=' + encodeURIComponent(dateStr) + '&department_id=' + encodeURIComponent(deptId))
+                                        .then(function (r) { return r.json(); })
+                                        .then(function (data) {
+                                            slotSelect.innerHTML = '<option value="">- Choose time -</option>';
+                                            if (data.ok && data.slots && data.slots.length) {
+                                                var foundTime = false;
+                                                data.slots.forEach(function (s) {
+                                                    var opt = document.createElement('option');
+                                                    opt.value = s.start + '|' + s.end;
+                                                    opt.textContent = s.label;
+                                                    slotSelect.appendChild(opt);
+                                                    
+                                                    if (wantNorm && !foundTime && slotMatchesClick(s, wantNorm)) {
+                                                        opt.selected = true;
+                                                        foundTime = true;
+                                                    }
+                                                });
+                                                if (data.department && data.department.toLowerCase().indexOf('strength') !== -1) slotHint.textContent = '1-hour slots with 5-minute break (Strength & Conditioning).';
+                                                else slotHint.textContent = '30-minute slots with 5-minute break.';
                                                 
-                                                if (wantNorm && !foundTime && slotMatchesClick(s, wantNorm)) {
-                                                    opt.selected = true;
-                                                    foundTime = true;
-                                                }
-                                            });
-                                            if (data.department && data.department.toLowerCase().indexOf('strength') !== -1) slotHint.textContent = '1-hour slots with 5-minute break (Strength & Conditioning).';
-                                            else slotHint.textContent = '30-minute slots with 5-minute break.';
-                                            
-                                            submitBtn.disabled = !foundTime;
-                                        } else {
-                                            slotSelect.innerHTML = '<option value="">No slots available</option>';
-                                        }
-                                    })
-                                    .catch(function () { slotSelect.innerHTML = '<option value="">Error loading slots</option>'; submitBtn.disabled = true; });
+                                                submitBtn.disabled = !foundTime;
+                                            } else {
+                                                slotSelect.innerHTML = '<option value="">No slots available</option>';
+                                            }
+                                        })
+                                        .catch(function () { slotSelect.innerHTML = '<option value="">Error loading slots</option>'; submitBtn.disabled = true; });
+                                }
                             }
 
                             (function() {
@@ -1794,6 +2265,7 @@ if ($profile_data) {
                                 var slotSelect = document.getElementById('sBookingSlot');
                                 var submitBtn = document.getElementById('sBookingSubmitBtn');
                                 var msgEl = document.getElementById('sBookingMessage');
+                                var directBookingMode = <?php echo $can_direct_book_assigned_specialist ? 'true' : 'false'; ?>;
                                 
                                 if (slotSelect) {
                                     slotSelect.addEventListener('change', function () { submitBtn.disabled = !this.value; });
@@ -1804,30 +2276,54 @@ if ($profile_data) {
                                         e.preventDefault();
                                         var slotVal = slotSelect.value;
                                         if (!slotVal) return;
-                                        var parts = slotVal.split('|');
                                         var fd = new FormData(form);
-                                        fd.append('slot_start', parts[0]);
-                                        fd.append('slot_end', parts[1] || parts[0]);
                                         
                                         submitBtn.disabled = true;
-                                        fetch('submit_appointment_request.php', { method: 'POST', body: fd })
-                                            .then(function (r) { return r.json(); })
-                                            .then(function (data) {
-                                                if (data.ok) {
-                                                    msgEl.textContent = data.message;
-                                                    msgEl.className = 'text-sm text-green-400 mt-2 block';
-                                                    setTimeout(function () { window.location.reload(); }, 900);
-                                                } else {
-                                                    msgEl.textContent = data.message || 'Request failed.';
+                                        if (directBookingMode) {
+                                            var dateInput = document.getElementById('sBookingDate');
+                                            fd.append('appointment_date', dateInput ? dateInput.value : '');
+                                            fd.append('appointment_time', slotVal);
+                                            fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                                                .then(function (r) { return r.json(); })
+                                                .then(function (data) {
+                                                    if (data.ok) {
+                                                        msgEl.textContent = data.message || 'Appointment booked successfully';
+                                                        msgEl.className = 'text-sm text-green-400 mt-2 block';
+                                                        setTimeout(function () { window.location.reload(); }, 900);
+                                                    } else {
+                                                        msgEl.textContent = data.message || 'Booking failed.';
+                                                        msgEl.className = 'text-sm text-red-400 mt-2 block';
+                                                        submitBtn.disabled = false;
+                                                    }
+                                                })
+                                                .catch(function () {
+                                                    msgEl.textContent = 'Booking failed.';
                                                     msgEl.className = 'text-sm text-red-400 mt-2 block';
                                                     submitBtn.disabled = false;
-                                                }
-                                            })
-                                            .catch(function () { 
-                                                msgEl.textContent = 'Request failed.';
-                                                msgEl.className = 'text-sm text-red-400 mt-2 block';
-                                                submitBtn.disabled = false; 
-                                            });
+                                                });
+                                        } else {
+                                            var parts = slotVal.split('|');
+                                            fd.append('slot_start', parts[0]);
+                                            fd.append('slot_end', parts[1] || parts[0]);
+                                            fetch('submit_appointment_request.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                                                .then(function (r) { return r.json(); })
+                                                .then(function (data) {
+                                                    if (data.ok) {
+                                                        msgEl.textContent = data.message;
+                                                        msgEl.className = 'text-sm text-green-400 mt-2 block';
+                                                        setTimeout(function () { window.location.reload(); }, 900);
+                                                    } else {
+                                                        msgEl.textContent = data.message || 'Request failed.';
+                                                        msgEl.className = 'text-sm text-red-400 mt-2 block';
+                                                        submitBtn.disabled = false;
+                                                    }
+                                                })
+                                                .catch(function () {
+                                                    msgEl.textContent = 'Request failed.';
+                                                    msgEl.className = 'text-sm text-red-400 mt-2 block';
+                                                    submitBtn.disabled = false;
+                                                });
+                                        }
                                     });
                                 }
                             })();
@@ -1836,7 +2332,19 @@ if ($profile_data) {
                             (function () {
                                 var calendarEl = document.getElementById('athleteSchedulerCalendar');
                                 var errorEl = document.getElementById('athleteSchedulerError');
-                                if (!calendarEl || typeof FullCalendar === 'undefined') return;
+                                if (!calendarEl) return;
+                                
+                                function showCalendarLoadError() {
+                                    if (!errorEl) return;
+                                    errorEl.textContent = 'Scheduler unavailable: FullCalendar failed to load.';
+                                    errorEl.classList.remove('hidden');
+                                }
+                                
+                                function initCalendar() {
+                                    if (!window.FullCalendar || !window.FullCalendar.Calendar) {
+                                        showCalendarLoadError();
+                                        return;
+                                    }
                                 
                                 var initialViewMode = window.innerWidth < 768 ? 'timeGridDay' : 'timeGridWeek';
                                 var rightToolbar = window.innerWidth < 768 ? 'timeGridDay,timeGridWeek,dayGridMonth' : 'timeGridWeek,timeGridDay,dayGridMonth';
@@ -1879,7 +2387,7 @@ if ($profile_data) {
                                             });
                                     },
                                     dateClick: function (info) {
-                                        <?php if ($can_book_appt): ?>
+                                        <?php if ($show_booking_modal): ?>
                                             var d = info.date;
                                             var clickedDate = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
                                             var timeStr = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
@@ -1932,6 +2440,27 @@ if ($profile_data) {
                                     }
                                 });
                                 calendar.render();
+                                }
+                                
+                                // In some environments CDN scripts can load slightly late; retry before failing hard.
+                                if (window.FullCalendar && window.FullCalendar.Calendar) {
+                                    initCalendar();
+                                } else {
+                                    var tries = 0;
+                                    var maxTries = 12;
+                                    var timer = window.setInterval(function () {
+                                        tries++;
+                                        if (window.FullCalendar && window.FullCalendar.Calendar) {
+                                            window.clearInterval(timer);
+                                            initCalendar();
+                                            return;
+                                        }
+                                        if (tries >= maxTries) {
+                                            window.clearInterval(timer);
+                                            showCalendarLoadError();
+                                        }
+                                    }, 250);
+                                }
                             })();
                         </script>
                     <?php endif; ?>

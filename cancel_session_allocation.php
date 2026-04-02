@@ -33,7 +33,7 @@ if ($user_id <= 0) {
 }
 
 $roleNorm = strtolower(trim((string)($_SESSION['role'] ?? '')));
-if (!in_array($roleNorm, ['super admin', 'admin', 'frontdesk', 'it support', 'specialist', 'department head'], true)) {
+if (!in_array($roleNorm, ['super admin', 'admin', 'frontdesk', 'it support', 'specialist', 'department head', 'athlete', 'visitor'], true)) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;
 }
@@ -60,6 +60,11 @@ if (!$can_cancel_any && in_array($roleNorm, ['specialist', 'department head'], t
         }
     }
 }
+
+// Athlete/Visitor can cancel their own booked slots (reason + deadline enforced).
+$is_athlete_canceller = in_array($roleNorm, ['athlete', 'visitor'], true);
+$cancel_reason = trim((string)($_POST['reason'] ?? $_POST['cancellation_reason'] ?? ''));
+$require_reason = !empty($_POST['require_reason']) && (string)$_POST['require_reason'] === '1';
 
 // Viewer staff_id (for specialist / dept head cancelling only their own)
 $viewer_staff_id = null;
@@ -127,7 +132,48 @@ if ($allotted <= 0) {
     exit;
 }
 
-if (!$can_cancel_any) {
+if ($is_athlete_canceller) {
+    // Ownership guard: athletes/visitors may cancel only their own registration.
+    $allowed = false;
+    $has_users_registration_id = $conn->query("SHOW COLUMNS FROM users LIKE 'registration_id'")->num_rows > 0;
+    if ($has_users_registration_id) {
+        $stOwn = $conn->prepare("SELECT registration_id FROM users WHERE id = ? AND role IN ('Athlete','Visitor') LIMIT 1");
+        if ($stOwn) {
+            $stOwn->bind_param("i", $user_id);
+            $stOwn->execute();
+            $ownRow = $stOwn->get_result()->fetch_assoc();
+            $stOwn->close();
+            $ownRegId = $ownRow && isset($ownRow['registration_id']) ? (int)$ownRow['registration_id'] : 0;
+            $allowed = ($ownRegId === (int)$registration_id);
+        }
+    }
+    if (!$allowed) {
+        $stOwn2 = $conn->prepare("
+            SELECT 1
+            FROM users u
+            INNER JOIN registrations r
+                ON LOWER(TRIM(r.email)) = LOWER(TRIM(u.username))
+            WHERE u.id = ?
+              AND u.role IN ('Athlete','Visitor')
+              AND r.id = ?
+            LIMIT 1
+        ");
+        if ($stOwn2) {
+            $stOwn2->bind_param("ii", $user_id, $registration_id);
+            $stOwn2->execute();
+            $allowed = ($stOwn2->get_result()->fetch_assoc() !== null);
+            $stOwn2->close();
+        }
+    }
+
+    if (!$allowed) {
+        $conn->close();
+        echo json_encode(['ok' => false, 'message' => 'Unauthorized: you can only cancel your own booked session']);
+        exit;
+    }
+}
+
+if (!$can_cancel_any && !$is_athlete_canceller) {
     if ($viewer_staff_id === null || $viewer_staff_id !== $allotted) {
         $conn->close();
         echo json_encode(['ok' => false, 'message' => 'You can only cancel sessions assigned to you']);
@@ -177,6 +223,19 @@ if (!$buf['approved']) {
     exit;
 }
 
+if ($require_reason && $cancel_reason === '') {
+    $conn->close();
+    echo json_encode(['ok' => false, 'message' => 'Cancellation reason is required', 'rule' => 'REASON_REQUIRED']);
+    exit;
+}
+
+// Persist cancellation reason for the new cancellation UX.
+$cr_col = $conn->query("SHOW COLUMNS FROM session_allocations LIKE 'cancellation_reason'");
+if (!$cr_col || $cr_col->num_rows === 0) {
+    $conn->query("ALTER TABLE session_allocations ADD COLUMN cancellation_reason TEXT NULL");
+}
+$cancel_reason_db = ($cancel_reason !== '') ? $cancel_reason : null;
+
 $conn->begin_transaction();
 try {
     if ($can_cancel_any) {
@@ -199,9 +258,9 @@ try {
 
     $tbl_sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
     if ($tbl_sa && $tbl_sa->num_rows > 0) {
-        $u2 = $conn->prepare("UPDATE session_allocations SET status = 'cancelled', updated_at = NOW() WHERE registration_id = ? AND session_type = 'regular' AND staff_id = ?");
+        $u2 = $conn->prepare("UPDATE session_allocations SET status = 'cancelled', cancellation_reason = ?, updated_at = NOW() WHERE registration_id = ? AND session_type = 'regular' AND staff_id = ?");
         if ($u2) {
-            $u2->bind_param("ii", $registration_id, $allotted);
+            $u2->bind_param("sii", $cancel_reason_db, $registration_id, $allotted);
             $u2->execute();
             $u2->close();
         }

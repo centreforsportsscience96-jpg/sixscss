@@ -489,6 +489,22 @@ $appointment_requests_count = count($appointment_requests_list);
 $counsellor_count = count($counsellor_list);
 $specialist_role_badge_count = $allotted_count + $dept_allocated_count + $appointment_requests_count;
 
+// Booked appointments KPI list (regular allotted/extended sessions) — most recent first.
+$appointments_kpi_list = [];
+foreach ($specialist_list as $row) {
+    $d = trim((string)($row['appointment_date'] ?? ''));
+    $t = trim((string)($row['appointment_time'] ?? ''));
+    if ($d === '' || $t === '') continue;
+    $t2 = $t;
+    if (strlen($t2) === 5) $t2 .= ':00';
+    $ts = strtotime($d . ' ' . $t2);
+    if ($ts) $appointments_kpi_list[] = ['row' => $row, 'start_ts' => $ts];
+}
+usort($appointments_kpi_list, function ($a, $b) {
+    return ($b['start_ts'] ?? 0) <=> ($a['start_ts'] ?? 0);
+});
+$appointments_kpi_count = count($appointments_kpi_list);
+
 /**
  * @param array<string,mixed> $row Registration row with appointment_date, appointment_time
  */
@@ -699,7 +715,7 @@ endif; ?>
                 <a href="specialist_attendance.php" class="block mb-6 p-4 bg-[#005af5]/10 border border-[#005af5]/50 rounded-xl text-[#005af5] hover:bg-green-900/30 transition">
                     <span class="font-medium">📋 My Attendance</span> — Mark start of day (In Office / Out of Office) and end of day. You appear as available for patient booking only when marked <strong>In Office</strong>.
                 </a>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
                     <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
                         <div>
                             <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Today's Queue</p>
@@ -721,6 +737,13 @@ endif; ?>
                         </div>
                         <div class="w-12 h-12 rounded-full bg-red-500/20 flex items-center justify-center text-red-400 text-2xl">📝</div>
                     </div>
+                    <button type="button" id="appointmentsKpiCard" class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between w-full cursor-pointer text-left hover:shadow-md transition">
+                        <div>
+                            <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Appointments</p>
+                            <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo $appointments_kpi_count; ?></p>
+                        </div>
+                        <div class="w-12 h-12 rounded-full bg-sky-500/20 flex items-center justify-center text-sky-500 text-2xl">📅</div>
+                    </button>
                 </div>
                 <?php if ($show_patient_subtabs): ?>
                 <div class="flex flex-wrap gap-1 mb-4 border-b border-white/50">
@@ -1169,6 +1192,75 @@ else {
                         </div>
                     </div>
                 </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Appointments KPI Modal -->
+    <div id="appointmentsKpiModal" class="fixed inset-0 z-[98] hidden overflow-y-auto" aria-modal="true" role="dialog">
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div class="fixed inset-0 bg-black/60 js-close-appointments-kpi"></div>
+            <div class="relative bg-white rounded-2xl shadow-xl w-full max-w-3xl border border-slate-200">
+                <div class="p-4 border-b border-slate-100 bg-slate-50 rounded-t-2xl flex justify-between items-center">
+                    <h3 class="text-lg font-bold text-slate-800">Appointments</h3>
+                    <button type="button" id="appointmentsKpiModalClose" class="text-slate-500 hover:text-slate-700 p-1">✕</button>
+                </div>
+                <div class="p-4 overflow-x-auto">
+                    <?php if ($appointments_kpi_count === 0): ?>
+                        <p class="text-slate-500 text-sm">No booked appointments yet.</p>
+                    <?php else: ?>
+                        <table class="w-full text-left text-sm border-collapse">
+                            <thead>
+                                <tr class="text-slate-500 text-xs uppercase tracking-wider border-b border-slate-200">
+                                    <th class="p-3 font-semibold">Athlete</th>
+                                    <th class="p-3 font-semibold">Date &amp; time</th>
+                                    <th class="p-3 font-semibold">Status</th>
+                                    <th class="p-3 font-semibold text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <?php foreach ($appointments_kpi_list as $item): $row = $item['row']; $rid = (int)($row['id'] ?? 0); ?>
+                                    <tr>
+                                        <td class="p-3 font-medium text-slate-800"><?php echo htmlspecialchars((string)($row['full_name'] ?? $row['patient_name'] ?? '—')); ?></td>
+                                        <td class="p-3 text-slate-600"><?php echo specialist_dashboard_session_time_label($row); ?></td>
+                                        <td class="p-3"><span class="inline-flex px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-medium"><?php echo htmlspecialchars((string)($row['appointment_status'] ?? '')); ?></span></td>
+                                        <td class="p-3 text-right">
+                                            <button type="button"
+                                                class="appointments-kpi-cancel-btn inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold disabled:opacity-50"
+                                                data-registration-id="<?php echo $rid; ?>"
+                                                <?php echo ($rid <= 0) ? 'disabled' : ''; ?>>
+                                                Cancel
+                                            </button>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Appointment Cancel Reason Modal -->
+    <div id="appointmentCancelReasonModal" class="fixed inset-0 z-[99] hidden overflow-y-auto" aria-modal="true" role="dialog">
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div class="fixed inset-0 bg-black/60 js-close-appointment-cancel-reason"></div>
+            <div class="relative bg-white rounded-2xl shadow-xl w-full max-w-md border border-slate-200">
+                <div class="p-4 border-b border-slate-100 bg-slate-50 rounded-t-2xl flex justify-between items-center">
+                    <h3 class="text-lg font-bold text-slate-800">Cancel appointment</h3>
+                    <button type="button" id="appointmentCancelReasonModalClose" class="text-slate-500 hover:text-slate-700 p-1">✕</button>
+                </div>
+                <div class="p-4 space-y-3">
+                    <input type="hidden" id="appointmentCancelReasonRegId" value="">
+                    <p class="text-sm text-slate-600">Enter a cancellation reason (required).</p>
+                    <textarea id="appointmentCancelReasonInput" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-3 py-2 rounded-lg min-h-[92px]" placeholder="Reason for cancellation" required></textarea>
+                    <p id="appointmentCancelReasonMsg" class="hidden text-sm"></p>
+                    <div class="flex justify-end gap-2 pt-2">
+                        <button type="button" id="appointmentCancelReasonBtnClose" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 font-semibold text-sm hover:bg-slate-50">Close</button>
+                        <button type="button" id="appointmentCancelReasonConfirmBtn" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-semibold text-sm disabled:opacity-50 disabled:cursor-not-allowed" disabled>Confirm Cancel</button>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -2094,6 +2186,108 @@ else {
     });
     setInterval(fetchNotifications, 30000);
     fetchNotifications();
+})();
+</script>
+
+<script>
+(function () {
+    var kpiCard = document.getElementById('appointmentsKpiCard');
+    var kpiModal = document.getElementById('appointmentsKpiModal');
+    var kpiModalClose = document.getElementById('appointmentsKpiModalClose');
+
+    var cancelModal = document.getElementById('appointmentCancelReasonModal');
+    var cancelModalClose = document.getElementById('appointmentCancelReasonModalClose');
+    var cancelBtnClose = document.getElementById('appointmentCancelReasonBtnClose');
+    var cancelConfirmBtn = document.getElementById('appointmentCancelReasonConfirmBtn');
+    var cancelReasonInput = document.getElementById('appointmentCancelReasonInput');
+    var cancelReasonMsg = document.getElementById('appointmentCancelReasonMsg');
+    var cancelHiddenRegId = document.getElementById('appointmentCancelReasonRegId');
+
+    function openEl(el) { if (el) el.classList.remove('hidden'); }
+    function closeEl(el) { if (el) el.classList.add('hidden'); }
+
+    if (kpiCard && kpiModal) {
+        kpiCard.addEventListener('click', function () { openEl(kpiModal); });
+    }
+    if (kpiModalClose) {
+        kpiModalClose.addEventListener('click', function () { closeEl(kpiModal); });
+    }
+    document.querySelectorAll('.js-close-appointments-kpi').forEach(function (el) {
+        el.addEventListener('click', function () { closeEl(kpiModal); });
+    });
+
+    function openCancelModal(regId) {
+        if (!cancelModal) return;
+        if (cancelHiddenRegId) cancelHiddenRegId.value = String(regId || '');
+        if (cancelReasonInput) cancelReasonInput.value = '';
+        if (cancelReasonMsg) { cancelReasonMsg.classList.add('hidden'); cancelReasonMsg.textContent = ''; }
+        if (cancelConfirmBtn) cancelConfirmBtn.disabled = true;
+        openEl(cancelModal);
+    }
+
+    document.querySelectorAll('.appointments-kpi-cancel-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var rid = btn.getAttribute('data-registration-id') || '';
+            if (rid) openCancelModal(rid);
+        });
+    });
+
+    if (cancelModalClose) cancelModalClose.addEventListener('click', function () { closeEl(cancelModal); });
+    if (cancelBtnClose) cancelBtnClose.addEventListener('click', function () { closeEl(cancelModal); });
+    document.querySelectorAll('.js-close-appointment-cancel-reason').forEach(function (el) {
+        el.addEventListener('click', function () { closeEl(cancelModal); });
+    });
+
+    if (cancelReasonInput && cancelConfirmBtn) {
+        cancelReasonInput.addEventListener('input', function () {
+            cancelConfirmBtn.disabled = !String(cancelReasonInput.value || '').trim();
+        });
+    }
+
+    if (cancelConfirmBtn) {
+        cancelConfirmBtn.addEventListener('click', function () {
+            var regId = cancelHiddenRegId ? cancelHiddenRegId.value : '';
+            var reason = cancelReasonInput ? cancelReasonInput.value : '';
+            reason = String(reason || '').trim();
+            if (!regId) return;
+            if (!reason) {
+                if (cancelReasonMsg) {
+                    cancelReasonMsg.textContent = 'Reason is required.';
+                    cancelReasonMsg.classList.remove('hidden');
+                }
+                return;
+            }
+
+            cancelConfirmBtn.disabled = true;
+            var fd = new FormData();
+            fd.append('registration_id', regId);
+            fd.append('require_reason', '1');
+            fd.append('reason', reason);
+
+            fetch('cancel_session_allocation.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (data.ok) {
+                        closeEl(cancelModal);
+                        if (kpiModal) closeEl(kpiModal);
+                        window.location.reload();
+                    } else {
+                        if (cancelReasonMsg) {
+                            cancelReasonMsg.textContent = data.message || 'Could not cancel appointment.';
+                            cancelReasonMsg.classList.remove('hidden');
+                        }
+                        cancelConfirmBtn.disabled = false;
+                    }
+                })
+                .catch(function () {
+                    if (cancelReasonMsg) {
+                        cancelReasonMsg.textContent = 'Request failed.';
+                        cancelReasonMsg.classList.remove('hidden');
+                    }
+                    cancelConfirmBtn.disabled = false;
+                });
+        });
+    }
 })();
 </script>
 

@@ -148,7 +148,7 @@ try {
 require_once __DIR__ . '/includes/workspace_notifications.php';
 workspace_clear_appointment_request_notifications($conn, $request_id);
 workspace_clear_dept_allocation_notifications($conn, $registration_id);
-workspace_notify_allotted_to_specialist($conn, $registration_id, $staff_id);
+workspace_notify_allotted_to_specialist($conn, $registration_id, $staff_id, $appointment_date, $appointment_time);
 $conn->close();
 echo json_encode(['ok' => true, 'message' => 'Specialist assigned. Athlete has been allotted to the selected specialist.']);
 ?>

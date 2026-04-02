@@ -185,7 +185,7 @@ if ($done) {
 if ($done) {
     require_once __DIR__ . '/includes/workspace_notifications.php';
     workspace_clear_dept_allocation_notifications($conn, $registration_id);
-    workspace_notify_allotted_to_specialist($conn, $registration_id, $staff_id);
+    workspace_notify_allotted_to_specialist($conn, $registration_id, $staff_id, $appointment_date, $appointment_time);
     send_appointment_booked_mail($conn, $registration_id, $staff_id, $appointment_date, $appointment_time);
 }
 $conn->close();

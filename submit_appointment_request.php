@@ -181,6 +181,81 @@ $dept_allowed = (
     || $allowed_by_appointment
 );
 
+// Package-based multi-department allowance:
+// If athlete has remaining physio/snc/psych sessions in patient_packages, allow booking
+// requests for departments matching those program types.
+if (!$dept_allowed && (($_SESSION['role'] ?? '') === 'Athlete')) {
+    $deptName = '';
+    $dq = $conn->prepare("SELECT name FROM departments WHERE id = ? LIMIT 1");
+    if ($dq) {
+        $dq->bind_param('i', $department_id);
+        $dq->execute();
+        $dr = $dq->get_result()->fetch_assoc();
+        $dq->close();
+        if ($dr && isset($dr['name'])) {
+            $deptName = strtolower(trim((string) $dr['name']));
+        }
+    }
+
+    $pkgPhysioTotal = 0;
+    $pkgSncTotal = 0;
+    $pkgPsychTotal = 0;
+    $pkgPhysioUsed = 0;
+    $pkgSncUsed = 0;
+    $pkgPsychUsed = 0;
+
+    $tblPp = $conn->query("SHOW TABLES LIKE 'patient_packages'");
+    if ($tblPp && $tblPp->num_rows > 0) {
+        $has_pp_created_col_booking = $conn->query("SHOW COLUMNS FROM patient_packages LIKE 'created_at'")->num_rows > 0;
+        $pkgStmt = $conn->prepare(
+            $has_pp_created_col_booking
+                ? 'SELECT physio_total, snc_total, psych_total, physio_used, snc_used, psych_used, created_at FROM patient_packages WHERE registration_id = ? ORDER BY id DESC LIMIT 1'
+                : 'SELECT physio_total, snc_total, psych_total, physio_used, snc_used, psych_used FROM patient_packages WHERE registration_id = ? ORDER BY id DESC LIMIT 1'
+        );
+        if ($pkgStmt) {
+            $pkgStmt->bind_param('i', $registration_id);
+            $pkgStmt->execute();
+            $rp = $pkgStmt->get_result()->fetch_assoc();
+            $pkgStmt->close();
+            if ($rp) {
+                $pkgPhysioTotal = (int) ($rp['physio_total'] ?? 0);
+                $pkgSncTotal = (int) ($rp['snc_total'] ?? 0);
+                $pkgPsychTotal = (int) ($rp['psych_total'] ?? 0);
+                $pkgPhysioUsed = (int) ($rp['physio_used'] ?? 0);
+                $pkgSncUsed = (int) ($rp['snc_used'] ?? 0);
+                $pkgPsychUsed = (int) ($rp['psych_used'] ?? 0);
+            }
+        }
+    }
+
+    $remPhysio = max(0, $pkgPhysioTotal - $pkgPhysioUsed);
+    $remSnc = max(0, $pkgSncTotal - $pkgSncUsed);
+    $remPsych = max(0, $pkgPsychTotal - $pkgPsychUsed);
+
+    $program = '';
+    if (strpos($deptName, 'physio') !== false || strpos($deptName, 'physiotherapy') !== false) {
+        $program = 'physio';
+    } elseif (
+        strpos($deptName, 'strength') !== false
+        || strpos($deptName, 'conditioning') !== false
+        || strpos($deptName, 's and c') !== false
+        || strpos($deptName, 's&c') !== false
+    ) {
+        $program = 'snc';
+    } elseif (strpos($deptName, 'psych') !== false) {
+        $program = 'psych';
+    }
+
+    $package_dept_allowed = false;
+    if ($program === 'physio' && $remPhysio > 0) $package_dept_allowed = true;
+    if ($program === 'snc' && $remSnc > 0) $package_dept_allowed = true;
+    if ($program === 'psych' && $remPsych > 0) $package_dept_allowed = true;
+
+    if ($package_dept_allowed) {
+        $dept_allowed = true;
+    }
+}
+
 if (!$dept_allowed) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'You can only book for your referred department, allocated department, your assigned specialist\'s department, or a department you already have requests or appointments with.']);

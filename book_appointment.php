@@ -109,6 +109,65 @@ if ($attendance_table && $attendance_table->num_rows > 0) {
     }
 }
 
+// Athlete/Visitor booking: must book only for their already-assigned specialist.
+// Also prevent overwriting an existing scheduled slot.
+$session_role_norm = strtolower(trim((string) ($_SESSION['role'] ?? '')));
+if (in_array($session_role_norm, ['athlete', 'visitor'], true)) {
+    $regCheck = $conn->prepare("SELECT allotted_staff_id, appointment_date, appointment_time FROM registrations WHERE id = ? LIMIT 1");
+    if ($regCheck) {
+        $regCheck->bind_param("i", $registration_id);
+        $regCheck->execute();
+        $regRow = $regCheck->get_result()->fetch_assoc();
+        $regCheck->close();
+
+        if (!$regRow) {
+            $conn->close();
+            echo json_encode(['ok' => false, 'message' => 'Registration not found']);
+            exit;
+        }
+
+        $assignedStaff = (int)($regRow['allotted_staff_id'] ?? 0);
+        $existingDate = trim((string)($regRow['appointment_date'] ?? ''));
+        $existingTime = trim((string)($regRow['appointment_time'] ?? ''));
+
+        if ($assignedStaff <= 0 || $assignedStaff !== $staff_id) {
+            $conn->close();
+            echo json_encode(['ok' => false, 'message' => 'You can only book for your assigned specialist']);
+            exit;
+        }
+
+        if ($existingDate !== '' && $existingTime !== '') {
+            $conn->close();
+            echo json_encode(['ok' => false, 'message' => 'This appointment slot is already scheduled. To change it, cancel first.']);
+            exit;
+        }
+    }
+}
+
+// Slot lock: no double-booking for the same specialist date + time.
+$conflictStmt = $conn->prepare("
+    SELECT id
+    FROM registrations
+    WHERE id <> ?
+      AND allotted_staff_id = ?
+      AND appointment_date = ?
+      AND COALESCE(appointment_status,'') IN ('Allotted','Extended')
+      AND (appointment_time = ? OR TIME(appointment_time) = TIME(?))
+    LIMIT 1
+");
+if ($conflictStmt) {
+    $conflictStmt->bind_param("iisss", $registration_id, $staff_id, $appointment_date, $appointment_time, $appointment_time);
+    $conflictStmt->execute();
+    $conflictRow = $conflictStmt->get_result()->fetch_assoc();
+    $conflictStmt->close();
+
+    if ($conflictRow) {
+        $conn->close();
+        echo json_encode(['ok' => false, 'message' => 'Selected time slot is already booked for this specialist.']);
+        exit;
+    }
+}
+
 // Resolve staff department for wallet credit type (Physiotherapy -> physio, S&C -> snc, Psychology -> psych)
 $staff_dept = '';
 $st = $conn->prepare("SELECT department FROM staff WHERE staff_id = ? LIMIT 1");
@@ -246,7 +305,7 @@ try {
 }
 require_once __DIR__ . '/includes/workspace_notifications.php';
 workspace_clear_dept_allocation_notifications($conn, $registration_id);
-workspace_notify_allotted_to_specialist($conn, $registration_id, $staff_id);
+workspace_notify_allotted_to_specialist($conn, $registration_id, $staff_id, $appointment_date, $appointment_time);
 send_appointment_booked_mail($conn, $registration_id, $staff_id, $appointment_date, $appointment_time);
 $conn->close();
 echo json_encode(['ok' => true, 'message' => 'Appointment booked successfully']);

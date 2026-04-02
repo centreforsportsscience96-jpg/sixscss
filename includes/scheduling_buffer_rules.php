@@ -37,7 +37,8 @@ if (!defined('CANCELLATION_BUFFER_MINUTES')) {
 }
 /** Wall-clock: cancellation must be requested on or before (session start − this many minutes). E.g. 9:00 → by 8:09 (51 min before). */
 if (!defined('CANCELLATION_CUTOFF_MINS_BEFORE_START')) {
-    define('CANCELLATION_CUTOFF_MINS_BEFORE_START', 51);
+    // UX requirement: booked appointment cancellation until 2 hours before start.
+    define('CANCELLATION_CUTOFF_MINS_BEFORE_START', 120);
 }
 /**
  * Same-day booking / assignment (wall clock): booking must be completed on or before

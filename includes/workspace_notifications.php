@@ -229,7 +229,7 @@ function workspace_notify_dept_allocation(mysqli $conn, int $registration_id, in
 }
 
 /** Notify the specialist when a patient is allotted to them. */
-function workspace_notify_allotted_to_specialist(mysqli $conn, int $registration_id, int $staff_id): void
+function workspace_notify_allotted_to_specialist(mysqli $conn, int $registration_id, int $staff_id, ?string $appointment_date = null, ?string $appointment_time = null): void
 {
     if ($registration_id <= 0 || $staff_id <= 0) {
         return;
@@ -239,8 +239,23 @@ function workspace_notify_allotted_to_specialist(mysqli $conn, int $registration
         return;
     }
     $patient = workspace_notifications_registration_name($conn, $registration_id);
+
     $title = 'Patient allocated to you';
-    $body = $patient . ' is now allotted to you. Open Clinical Workspace → People Allocated to You.';
+    $body = '';
+    $date_fmt = null;
+    $time_fmt = null;
+    if (!empty($appointment_date) && !empty($appointment_time)) {
+        $tsd = strtotime($appointment_date);
+        if ($tsd) $date_fmt = date('d M Y', $tsd);
+        $tst = strtotime('2000-01-01 ' . $appointment_time);
+        if ($tst) $time_fmt = date('g:i A', $tst);
+    }
+
+    if ($date_fmt !== null && $time_fmt !== null) {
+        $body = $patient . ' has booked an appointment with you on ' . $date_fmt . ' at ' . $time_fmt . '. Open Clinical Workspace → People Allocated to You.';
+    } else {
+        $body = $patient . ' is now allotted to you. Open Clinical Workspace → People Allocated to You.';
+    }
     workspace_notifications_insert($conn, 'allotted_to_you', $recipient, $title, $body, $registration_id, null);
 }
 
