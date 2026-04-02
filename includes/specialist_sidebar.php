@@ -13,9 +13,11 @@ $is_super_user_specialist = function_exists('rbac_is_super_user_specialist_view'
 $current_hod_department_id = (int)($hod_department_id ?? ($_SESSION['super_user_hod_department_id'] ?? 0));
 $workspace_href = 'specialist_dashboard.php';
 $scheduler_href = 'specialist_scheduler.php';
+$reports_href = 'specialist_reports.php';
 if ($is_super_user_specialist && $current_hod_department_id > 0) {
     $workspace_href .= '?hod_department_id=' . $current_hod_department_id;
     $scheduler_href .= '?hod_department_id=' . $current_hod_department_id;
+    $reports_href .= '?hod_department_id=' . $current_hod_department_id;
 }
 ?>
 
@@ -99,6 +101,10 @@ if ($is_super_user_specialist && $current_hod_department_id > 0) {
         
         <a href="<?php echo htmlspecialchars($scheduler_href); ?>" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'scheduler' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             <span class="text-lg">📅</span> <?php echo (!empty($is_hod)) ? 'HOD scheduler' : 'My Schedule'; ?>
+        </a>
+
+        <a href="<?php echo htmlspecialchars($reports_href); ?>" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'reports' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+            <span class="text-lg">🧾</span> Reports
         </a>
 
         <a href="internal_messages.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'messages' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">

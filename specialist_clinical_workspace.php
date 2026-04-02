@@ -29,6 +29,7 @@ function ensure_physio_reporting_tables(mysqli $conn): void {
         specialist_id INT NOT NULL,
         primary_complaint VARCHAR(255) NOT NULL,
         current_phase ENUM('Initial', 'Progress', 'Reassessment', 'Discharged') NOT NULL DEFAULT 'Initial',
+        physio_phase_step INT NOT NULL DEFAULT 1,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         closed_at TIMESTAMP NULL DEFAULT NULL,
         INDEX idx_physio_case_athlete (athlete_id),
@@ -57,6 +58,19 @@ function ensure_physio_reporting_tables(mysqli $conn): void {
     if (!$rj || $rj->num_rows === 0) {
         $conn->query("ALTER TABLE physio_session_reports ADD COLUMN report_json LONGTEXT NULL DEFAULT NULL");
     }
+
+    // Add phase step column for the new 5-step physio flow (Phase 1..Phase 5).
+    $psCol = $conn->query("SHOW COLUMNS FROM physio_cases LIKE 'physio_phase_step'");
+    if (!$psCol || $psCol->num_rows === 0) {
+        $conn->query("ALTER TABLE physio_cases ADD COLUMN physio_phase_step INT NOT NULL DEFAULT 1");
+    }
+
+    // Backfill: map existing 4-state legacy values into the 5-step flow.
+    // Important: do NOT overwrite rows that are already using the new flow.
+    // Only backfill rows that are still at the default/uninitialized step.
+    $conn->query("UPDATE physio_cases SET physio_phase_step = 2 WHERE current_phase = 'Progress' AND (physio_phase_step IS NULL OR physio_phase_step = 1)");
+    $conn->query("UPDATE physio_cases SET physio_phase_step = 3 WHERE current_phase = 'Reassessment' AND (physio_phase_step IS NULL OR physio_phase_step = 1)");
+    $conn->query("UPDATE physio_cases SET physio_phase_step = 5 WHERE current_phase = 'Discharged' AND (physio_phase_step IS NULL OR physio_phase_step = 1)");
 }
 
 ensure_physio_reporting_tables($conn);
@@ -126,12 +140,12 @@ if (!$case) {
 if (!$case) {
     $complaint = trim((string)($athlete['visit_purpose'] ?? 'General Physiotherapy Case'));
     if ($complaint === '') $complaint = 'General Physiotherapy Case';
-    $ic = $conn->prepare("INSERT INTO physio_cases (athlete_id, specialist_id, primary_complaint, current_phase) VALUES (?, ?, ?, 'Initial')");
+    $ic = $conn->prepare("INSERT INTO physio_cases (athlete_id, specialist_id, primary_complaint, current_phase, physio_phase_step) VALUES (?, ?, ?, 'Initial', 1)");
     $ic->bind_param("iis", $registration_id, $staff_id, $complaint);
     $ic->execute();
     $new_case_id = (int)$conn->insert_id;
     $ic->close();
-    $case = ['id' => $new_case_id, 'athlete_id' => $registration_id, 'specialist_id' => $staff_id, 'primary_complaint' => $complaint, 'current_phase' => 'Initial', 'created_at' => date('Y-m-d H:i:s'), 'closed_at' => null];
+    $case = ['id' => $new_case_id, 'athlete_id' => $registration_id, 'specialist_id' => $staff_id, 'primary_complaint' => $complaint, 'current_phase' => 'Initial', 'physio_phase_step' => 1, 'created_at' => date('Y-m-d H:i:s'), 'closed_at' => null];
 }
 
 $case_id = (int)$case['id'];
@@ -153,33 +167,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['save_session_report'
     $ins->close();
 
     if ($ok_save) {
-        $next_phase = (string)$case['current_phase'];
+        // New 5-step flow is controlled by physio_phase_step (1..5).
+        // Save Draft keeps the same phase step.
+        if ($status === 'Finalized') {
+            $phase_step = (int)($case['physio_phase_step'] ?? 1);
+            if ($phase_step < 1) $phase_step = 1;
+            if ($phase_step > 5) $phase_step = 5;
 
-        if ($case['current_phase'] === 'Initial') {
-            // After baseline is finalized, move to Progress.
-            if ($status === 'Finalized') $next_phase = 'Progress';
-        } elseif ($case['current_phase'] === 'Progress') {
-            if ($phase_action === 'flag_reassessment') $next_phase = 'Reassessment';
-            if ($phase_action === 'initiate_discharge') $next_phase = 'Discharged';
-        } elseif ($case['current_phase'] === 'Reassessment') {
-            if ($phase_action === 'return_progress') $next_phase = 'Progress';
-            if ($phase_action === 'initiate_discharge') $next_phase = 'Discharged';
-        } elseif ($case['current_phase'] === 'Discharged') {
-            $next_phase = 'Discharged';
-        }
+            $phase_action_norm = strtolower(trim($phase_action));
+            $next_step = $phase_step;
 
-        if ($next_phase === 'Discharged') {
-            $up = $conn->prepare("UPDATE physio_cases SET current_phase = 'Discharged', closed_at = COALESCE(closed_at, NOW()) WHERE id = ?");
-            $up->bind_param("i", $case_id);
-            $up->execute();
-            $up->close();
-            $status_msg = 'Discharge summary finalized and case closed.';
+            if (in_array($phase_action_norm, ['treatment_completed', 'complete_treatment', 'complete_phase_5'], true)) {
+                $next_step = 5;
+            } elseif (in_array($phase_action_norm, ['complete_phase_to_next', 'complete_phase', 'complete_to_next'], true) || $phase_action_norm === '') {
+                // Backward/forward compatibility: treat empty action as "complete to next".
+                if ($phase_step < 5) $next_step = $phase_step + 1;
+            }
+
+            if ($next_step !== $phase_step) {
+                // Keep legacy current_phase in sync enough for older UI fallbacks.
+                $next_current_phase = $next_step === 1 ? 'Initial'
+                    : ($next_step === 2 ? 'Progress'
+                        : ($next_step === 3 ? 'Reassessment' : 'Discharged'));
+
+                if ($next_step === 5) {
+                    $up = $conn->prepare("UPDATE physio_cases SET current_phase = 'Discharged', physio_phase_step = 5, closed_at = COALESCE(closed_at, NOW()) WHERE id = ?");
+                    $up->bind_param("i", $case_id);
+                    $up->execute();
+                    $up->close();
+                    $status_msg = 'Treatment Completed. Case closed.';
+                } else {
+                    $up = $conn->prepare("UPDATE physio_cases SET current_phase = ?, physio_phase_step = ? WHERE id = ?");
+                    $up->bind_param("sii", $next_current_phase, $next_step, $case_id);
+                    $up->execute();
+                    $up->close();
+                    $status_msg = 'Session report saved. Moved to the next Physio phase.';
+                }
+            } else {
+                $status_msg = 'Session report saved.';
+            }
         } else {
-            $up = $conn->prepare("UPDATE physio_cases SET current_phase = ? WHERE id = ?");
-            $up->bind_param("si", $next_phase, $case_id);
-            $up->execute();
-            $up->close();
-            $status_msg = 'Session report saved.';
+            $status_msg = 'Draft saved.';
         }
     } else {
         $status_err = 'Could not save session report.';
@@ -247,6 +275,17 @@ $baseline_report = $br->get_result()->fetch_assoc();
 $br->close();
 
 $conn->close();
+$physio_phase_step = (int)($case['physio_phase_step'] ?? 1);
+if ($physio_phase_step < 1) $physio_phase_step = 1;
+if ($physio_phase_step > 5) $physio_phase_step = 5;
+$physio_phase_labels = [
+    1 => 'Phase 1 – Reduce Pain',
+    2 => 'Phase 2 – Correction of Posture',
+    3 => 'Phase 3 – Muscular Strengthening',
+    4 => 'Phase 4 – Send to Strength and Conditioning',
+    5 => 'Phase 5 – Treatment Completed',
+];
+$physio_phase_label = $physio_phase_labels[$physio_phase_step] ?? $physio_phase_labels[1];
 $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 'specialist_scheduler.php';
 ?>
 <!DOCTYPE html>
@@ -281,7 +320,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
         <div class="flex items-center justify-between gap-3 mb-4">
             <div>
                 <h1 class="text-2xl font-black">Clinical Physiotherapy Workspace</h1>
-                <p class="text-sm text-slate-500">4-Phase Lifecycle: Initial -> Progress -> Reassessment -> Discharge</p>
+                <p class="text-sm text-slate-500">5-Step Physio Flow: Phase 1 -> Phase 2 -> Phase 3 -> Phase 4 -> Phase 5</p>
             </div>
             <a href="<?php echo htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8'); ?>" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50"><?php echo $source === 'dashboard' ? 'Back to Workspace' : 'Back to Schedule'; ?></a>
         </div>
@@ -291,7 +330,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                 <div><span class="text-slate-500">Athlete</span><p class="font-bold"><?php echo htmlspecialchars($athlete['full_name'] ?? ''); ?></p></div>
                 <div><span class="text-slate-500">Primary Complaint</span><p class="font-bold"><?php echo htmlspecialchars($case['primary_complaint'] ?? ''); ?></p></div>
                 <div><span class="text-slate-500">Physio Specialist</span><p class="font-bold"><?php echo htmlspecialchars($spec_name); ?></p></div>
-                <div><span class="text-slate-500">Current Phase</span><p class="font-bold text-blue-700"><?php echo htmlspecialchars($case['current_phase'] ?? 'Initial'); ?></p></div>
+                <div><span class="text-slate-500">Current Phase</span><p class="font-bold text-blue-700"><?php echo htmlspecialchars($physio_phase_label); ?></p></div>
             </div>
         </div>
 
@@ -358,25 +397,21 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                         <input type="hidden" name="assessment" id="soap-hidden-assessment" value="">
                         <input type="hidden" name="plan_treatment_done" id="soap-hidden-plan" value="">
                         <input type="hidden" name="report_json" id="physio-report-json-field" value="">
+                        <input type="hidden" name="finalize_report" value="1">
 
-                        <?php if (($case['current_phase'] ?? '') === 'Initial'): ?>
-                            <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-sm font-semibold">Phase 1 - Initial Treatment / Baseline</div>
-                        <?php elseif (($case['current_phase'] ?? '') === 'Progress'): ?>
-                            <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 text-sm font-semibold">Phase 2 - Progress Tracking (Daily SOAP Session)</div>
-                        <?php elseif (($case['current_phase'] ?? '') === 'Reassessment'): ?>
-                            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 text-sm font-semibold">Phase 3 - Reassessment Milestone</div>
-                            <div class="rounded-xl border border-slate-200 p-3 bg-slate-50 mb-2">
-                                <h3 class="font-bold text-sm mb-2">Baseline Snapshot</h3>
-                                <?php if ($baseline_report): ?>
-                                    <p class="text-xs text-slate-600"><strong>S:</strong> <?php echo nl2br(htmlspecialchars((string)$baseline_report['subjective_notes'])); ?></p>
-                                    <p class="text-xs text-slate-600 mt-1"><strong>O:</strong> <?php echo nl2br(htmlspecialchars((string)$baseline_report['objective_notes'])); ?></p>
-                                    <p class="text-xs text-slate-600 mt-1"><strong>A:</strong> <?php echo nl2br(htmlspecialchars((string)$baseline_report['assessment'])); ?></p>
-                                <?php else: ?>
-                                    <p class="text-xs text-slate-500">No finalized baseline found.</p>
-                                <?php endif; ?>
-                            </div>
-                        <?php else: ?>
-                            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm font-semibold">Phase 4 - Discharge / Return to Sport</div>
+                        <?php
+                        $phase_badge_class = 'p-3 rounded-xl text-sm font-semibold ';
+                        if ($physio_phase_step === 1) $phase_badge_class .= 'bg-blue-50 border border-blue-200 text-blue-700';
+                        elseif ($physio_phase_step === 2) $phase_badge_class .= 'bg-indigo-50 border border-indigo-200 text-indigo-700';
+                        elseif ($physio_phase_step === 3) $phase_badge_class .= 'bg-amber-50 border border-amber-200 text-amber-700';
+                        elseif ($physio_phase_step === 4) $phase_badge_class .= 'bg-emerald-50 border border-emerald-200 text-emerald-700';
+                        else $phase_badge_class .= 'bg-emerald-100 border border-emerald-200 text-emerald-800';
+                        ?>
+                        <div class="<?php echo htmlspecialchars($phase_badge_class, ENT_QUOTES, 'UTF-8'); ?>">
+                            <?php echo htmlspecialchars($physio_phase_label, ENT_QUOTES, 'UTF-8'); ?>
+                        </div>
+
+                        <?php if ($physio_phase_step === 4): ?>
                             <div class="rounded-xl border border-slate-200 p-3 bg-white mb-2">
                                 <label class="block text-sm font-bold text-slate-700 mb-1">Clearance status</label>
                                 <select id="clearanceStatus" class="mb-2 w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
@@ -384,35 +419,36 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                     <option value="Modified Activity">Modified Activity</option>
                                     <option value="Not Cleared">Not Cleared</option>
                                 </select>
-                                <p class="text-xs text-slate-500">Included in assessment summary when you save. Complete the full report below.</p>
+                                <p class="text-xs text-slate-500">Included in assessment summary when you save.</p>
                             </div>
                         <?php endif; ?>
 
                         <?php include __DIR__ . '/includes/physio_report_form.inc.php'; ?>
 
-                        <?php if (($case['current_phase'] ?? '') === 'Initial'): ?>
+                        <?php if ($physio_phase_step >= 1 && $physio_phase_step <= 4): ?>
                             <div class="flex flex-wrap gap-2 no-print px-2 pb-4">
                                 <button type="submit" name="finalize_report" value="0" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold">Save Draft</button>
-                                <button type="submit" name="finalize_report" value="1" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold">Finalize Baseline & Move to Progress</button>
+
+                                <button type="submit"
+                                    name="phase_action"
+                                    value="complete_phase_to_next"
+                                    class="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold">
+                                    Complete Phase -<?php echo (int)$physio_phase_step; ?> Treatment and move to Phase -<?php echo (int)min(5, $physio_phase_step + 1); ?>
+                                </button>
+
+                                <button type="submit"
+                                    name="phase_action"
+                                    value="treatment_completed"
+                                    class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold">
+                                    Treatment Completed
+                                </button>
                             </div>
-                        <?php elseif (($case['current_phase'] ?? '') === 'Progress'): ?>
-                            <div class="flex flex-wrap gap-2 no-print px-2 pb-4">
-                                <button type="submit" name="phase_action" value="save_progress" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold">Save & Finalize Note</button>
-                                <button type="submit" name="phase_action" value="flag_reassessment" class="px-4 py-2 rounded-xl bg-amber-500 text-white text-sm font-semibold">Save & Flag for Reassessment</button>
-                                <button type="submit" name="phase_action" value="initiate_discharge" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-sm font-semibold">Initiate Discharge Protocol</button>
-                            </div>
-                            <input type="hidden" name="finalize_report" value="1">
-                        <?php elseif (($case['current_phase'] ?? '') === 'Reassessment'): ?>
-                            <div class="flex flex-wrap gap-2 no-print px-2 pb-4">
-                                <button type="submit" name="phase_action" value="return_progress" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold">Finalize Reassessment & Return to Progress</button>
-                                <button type="submit" name="phase_action" value="initiate_discharge" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-sm font-semibold">Initiate Discharge Protocol</button>
-                            </div>
-                            <input type="hidden" name="finalize_report" value="1">
                         <?php else: ?>
                             <div class="flex flex-wrap gap-2 no-print px-2 pb-4">
-                                <button type="submit" name="phase_action" value="finalize_discharge" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold">Finalize Discharge Summary</button>
+                                <span class="px-4 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-semibold">
+                                    Treatment Completed (case closed)
+                                </span>
                             </div>
-                            <input type="hidden" name="finalize_report" value="1">
                         <?php endif; ?>
                     </form>
                 </div>
