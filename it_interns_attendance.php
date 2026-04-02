@@ -22,7 +22,7 @@ $batch_month_options[$selected_batch] = formatInternCohortMonthLabel($selected_b
 uksort($batch_month_options, function ($a, $b) { return strcmp($b, $a); });
 
 $intern_list = [];
-$sql = "SELECT id, full_name, batch_code, batch_number, photo_path FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND DATE_FORMAT(reg_date, '%Y-%m') = ? ORDER BY batch_number ASC, full_name";
+$sql = "SELECT id, full_name, batch_code, batch_number, photo_path, reg_date FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND DATE_FORMAT(reg_date, '%Y-%m') = ? ORDER BY batch_number ASC, full_name";
 $st_il = $conn->prepare($sql);
 if ($st_il) {
     $st_il->bind_param('s', $selected_batch);
@@ -33,7 +33,6 @@ if ($st_il) {
     }
     $st_il->close();
 }
-$stmt_il->close();
 
 $status_today = [];
 $tbl = $conn->query("SHOW TABLES LIKE 'intern_self_attendance'");
@@ -123,6 +122,8 @@ $conn->close();
                     <table class="w-full text-left" id="interns-table">
                         <thead>
                             <tr class="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                <th class="p-5 w-14 text-center">Sl.No</th>
+                                <th class="p-5 whitespace-nowrap">Registration Date</th>
                                 <th class="p-5">Intern Manifest</th>
                                 <th class="p-5 text-center">Batch Mapping</th>
                                 <th class="p-5 text-center">Daily Status</th>
@@ -133,18 +134,22 @@ $conn->close();
                         <tbody class="divide-y divide-slate-100">
                             <?php if (empty($intern_list)): ?>
                                 <tr>
-                                    <td colspan="5" class="p-20 text-center">
+                                    <td colspan="7" class="p-20 text-center">
                                         <p class="text-sm font-bold text-slate-400">No intern data records found.</p>
                                     </td>
                                 </tr>
                             <?php else: ?>
-                                <?php foreach ($intern_list as $intern): 
+                                <?php foreach ($intern_list as $idx => $intern): 
                                     $rid = (int)$intern['id'];
                                     $today = $status_today[$rid] ?? 'absent';
                                     $attended = $days_attended_by_reg[$rid] ?? 0;
                                     $pct = $total_attendance_days > 0 ? round(($attended / $total_attendance_days) * 100) : 0;
+                                    $reg_ts = !empty($intern['reg_date']) ? strtotime($intern['reg_date']) : false;
+                                    $reg_display = $reg_ts ? date('M j, Y', $reg_ts) : '—';
                                 ?>
                                 <tr class="hover:bg-slate-50/50 transition-colors intern-row">
+                                    <td class="p-5 text-center text-sm font-bold text-slate-500 tabular-nums"><?php echo $idx + 1; ?></td>
+                                    <td class="p-5 text-sm font-semibold text-slate-700 whitespace-nowrap"><?php echo htmlspecialchars($reg_display); ?></td>
                                     <td class="p-5">
                                         <div class="flex items-center gap-3">
                                             <div class="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center text-slate-400 font-bold text-xs overflow-hidden uppercase">
@@ -156,7 +161,7 @@ $conn->close();
                                             </div>
                                             <div class="flex flex-col">
                                                 <span class="text-sm font-bold text-[#0a192f] uppercase tracking-tight intern-name"><?php echo htmlspecialchars($intern['full_name']); ?></span>
-                                                <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($intern['batch_code'] ?? 'GENERAL'); ?>/<?php echo date('m/y', strtotime($intern['reg_date'] ?? 'now')); ?></span>
+                                                <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars(trim($intern['batch_code'] ?? '') !== '' ? $intern['batch_code'] : 'GENERAL'); ?></span>
                                             </div>
                                         </div>
                                     </td>
