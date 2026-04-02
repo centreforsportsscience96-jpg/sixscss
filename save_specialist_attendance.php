@@ -230,7 +230,7 @@ if ($action === 'switch_out_of_office') {
     }
     if ($reason_category === 'lunch') {
         $reason = 'Lunch';
-        $lunch_deadline = date('Y-m-d H:i:s', strtotime('+60 minutes'));
+        $lunch_deadline = date('Y-m-d H:i:s', strtotime('+45 minutes'));
     } else {
         if ($reason_other === '') {
             $conn->close();
