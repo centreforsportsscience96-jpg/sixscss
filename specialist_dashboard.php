@@ -31,6 +31,7 @@ if ($conn->connect_error) {
 
 // Resolve staff_id and HOD status for this Specialist
 $staff_id = null;
+$specialist_dept_name_raw = '';
 $is_physio_specialist = false;
 $is_snc_specialist = false;
 $is_biomech_specialist = false;
@@ -74,7 +75,8 @@ if ($user_id > 0) {
             $st_dept->execute();
             $dr = $st_dept->get_result();
             if ($dr && ($drow = $dr->fetch_assoc())) {
-                $dept_name = strtolower(trim((string)($drow['dept_name'] ?? '')));
+                $specialist_dept_name_raw = trim((string) ($drow['dept_name'] ?? ''));
+                $dept_name = strtolower($specialist_dept_name_raw);
                 $is_physio_specialist = (strpos($dept_name, 'physio') !== false);
                 $is_snc_specialist = (
                     strpos($dept_name, 'strength') !== false
@@ -491,6 +493,7 @@ $specialist_role_badge_count = $allotted_count + $dept_allocated_count + $appoin
 
 // Booked appointments KPI list (regular allotted/extended sessions) — most recent first.
 $appointments_kpi_list = [];
+$kpi_staff_id = ($staff_id !== null && $staff_id > 0) ? (int) $staff_id : 0;
 foreach ($specialist_list as $row) {
     $d = trim((string)($row['appointment_date'] ?? ''));
     $t = trim((string)($row['appointment_time'] ?? ''));
@@ -498,7 +501,20 @@ foreach ($specialist_list as $row) {
     $t2 = $t;
     if (strlen($t2) === 5) $t2 .= ':00';
     $ts = strtotime($d . ' ' . $t2);
-    if ($ts) $appointments_kpi_list[] = ['row' => $row, 'start_ts' => $ts];
+    if (!$ts) {
+        continue;
+    }
+    $is_past = (time() > $ts);
+    $kpi_completed = false;
+    if ($kpi_staff_id > 0) {
+        $kpi_completed = specialist_dashboard_is_booked_session_completed($conn, $row, $kpi_staff_id, $specialist_dept_name_raw);
+    }
+    $appointments_kpi_list[] = [
+        'row' => $row,
+        'start_ts' => $ts,
+        'is_past' => $is_past,
+        'kpi_completed' => $kpi_completed,
+    ];
 }
 usort($appointments_kpi_list, function ($a, $b) {
     return ($b['start_ts'] ?? 0) <=> ($a['start_ts'] ?? 0);
@@ -544,6 +560,128 @@ function specialist_dashboard_session_duration_min(string $department_name): int
         return 60;
     }
     return 30;
+}
+
+/**
+ * @param array<string,mixed> $row Registration row
+ */
+function specialist_dashboard_appointment_start_ts(array $row): ?int
+{
+    $d = trim((string) ($row['appointment_date'] ?? ''));
+    $t = trim((string) ($row['appointment_time'] ?? ''));
+    if ($d === '' || $t === '') {
+        return null;
+    }
+    $t2 = $t;
+    if (strlen($t2) === 5) {
+        $t2 .= ':00';
+    } elseif (preg_match('/^(\d{1,2}):(\d{2})/', $t2, $m)) {
+        $t2 = sprintf('%02d:%02d:00', (int) $m[1], (int) $m[2]);
+    }
+    $ts = strtotime($d . ' ' . $t2);
+
+    return $ts ?: null;
+}
+
+/**
+ * Whether this booked slot is considered completed (report filed / allocation completed / registration status).
+ *
+ * @param array<string,mixed> $row Registration row
+ */
+function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $row, int $staffId, string $specialistDeptName): bool
+{
+    $st = strtolower(trim((string) ($row['appointment_status'] ?? '')));
+    if ($st === 'completed') {
+        return true;
+    }
+
+    $rid = (int) ($row['id'] ?? 0);
+    $d = trim((string) ($row['appointment_date'] ?? ''));
+    $t = trim((string) ($row['appointment_time'] ?? ''));
+    if ($rid <= 0 || $d === '' || $t === '') {
+        return false;
+    }
+    $t2 = $t;
+    if (strlen($t2) === 5) {
+        $t2 .= ':00';
+    } elseif (preg_match('/^(\d{1,2}):(\d{2})/', $t2, $m)) {
+        $t2 = sprintf('%02d:%02d:00', (int) $m[1], (int) $m[2]);
+    }
+
+    $saTbl = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+    if ($saTbl && $saTbl->num_rows > 0) {
+        $sa = $conn->prepare("SELECT status FROM session_allocations WHERE registration_id = ? AND staff_id = ? AND scheduled_date = ? AND session_type = 'regular' AND TIME(scheduled_time) = TIME(?) LIMIT 1");
+        if ($sa) {
+            $sa->bind_param('iiss', $rid, $staffId, $d, $t2);
+            $sa->execute();
+            $sr = $sa->get_result()->fetch_assoc();
+            $sa->close();
+            if ($sr) {
+                $s = strtolower(trim((string) ($sr['status'] ?? '')));
+                if (in_array($s, ['completed', 'complete', 'done'], true)) {
+                    return true;
+                }
+            }
+        }
+    }
+
+    $deptLower = strtolower(trim($specialistDeptName));
+
+    if (strpos($deptLower, 'physio') !== false) {
+        $pt = $conn->query("SHOW TABLES LIKE 'physio_session_reports'");
+        if ($pt && $pt->num_rows > 0) {
+            $q = $conn->prepare("SELECT 1 FROM physio_session_reports pr INNER JOIN physio_cases pc ON pc.id = pr.case_id WHERE pc.athlete_id = ? AND pc.specialist_id = ? AND pr.report_status = 'Finalized' AND DATE(pr.created_at) = ? LIMIT 1");
+            if ($q) {
+                $q->bind_param('iis', $rid, $staffId, $d);
+                $q->execute();
+                $ok = $q->get_result()->num_rows > 0;
+                $q->close();
+                if ($ok) {
+                    return true;
+                }
+            }
+        }
+    }
+
+    if (
+        strpos($deptLower, 'strength') !== false
+        || strpos($deptLower, 'conditioning') !== false
+        || strpos($deptLower, 's&c') !== false
+        || strpos($deptLower, 'snc') !== false
+        || $deptLower === 's and c'
+    ) {
+        $tbl = $conn->query("SHOW TABLES LIKE 'snc_session_reports'");
+        if ($tbl && $tbl->num_rows > 0) {
+            $q = $conn->prepare('SELECT 1 FROM snc_session_reports WHERE athlete_id = ? AND specialist_id = ? AND DATE(created_at) = ? LIMIT 1');
+            if ($q) {
+                $q->bind_param('iis', $rid, $staffId, $d);
+                $q->execute();
+                $ok = $q->get_result()->num_rows > 0;
+                $q->close();
+                if ($ok) {
+                    return true;
+                }
+            }
+        }
+    }
+
+    if (strpos($deptLower, 'psych') !== false) {
+        $tbl = $conn->query("SHOW TABLES LIKE 'psychology_session_reports'");
+        if ($tbl && $tbl->num_rows > 0) {
+            $q = $conn->prepare('SELECT 1 FROM psychology_session_reports WHERE athlete_id = ? AND specialist_id = ? AND DATE(created_at) = ? LIMIT 1');
+            if ($q) {
+                $q->bind_param('iis', $rid, $staffId, $d);
+                $q->execute();
+                $ok = $q->get_result()->num_rows > 0;
+                $q->close();
+                if ($ok) {
+                    return true;
+                }
+            }
+        }
+    }
+
+    return false;
 }
 
 ?>
@@ -1219,18 +1357,29 @@ else {
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100">
-                                <?php foreach ($appointments_kpi_list as $item): $row = $item['row']; $rid = (int)($row['id'] ?? 0); ?>
+                                <?php foreach ($appointments_kpi_list as $item):
+                                    $row = $item['row'];
+                                    $rid = (int) ($row['id'] ?? 0);
+                                    $kpi_completed = !empty($item['kpi_completed']);
+                                    $is_past = !empty($item['is_past']);
+                                    $show_cancel = !$kpi_completed && !$is_past && $rid > 0;
+                                    $status_label = $kpi_completed ? 'Appointment Completed' : 'Appointment Booked';
+                                    $status_class = $kpi_completed ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-700 border border-slate-200';
+                                    ?>
                                     <tr>
                                         <td class="p-3 font-medium text-slate-800"><?php echo htmlspecialchars((string)($row['full_name'] ?? $row['patient_name'] ?? '—')); ?></td>
                                         <td class="p-3 text-slate-600"><?php echo specialist_dashboard_session_time_label($row); ?></td>
-                                        <td class="p-3"><span class="inline-flex px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-medium"><?php echo htmlspecialchars((string)($row['appointment_status'] ?? '')); ?></span></td>
+                                        <td class="p-3"><span class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium <?php echo $status_class; ?>"><?php echo htmlspecialchars($status_label); ?></span></td>
                                         <td class="p-3 text-right">
+                                            <?php if ($show_cancel): ?>
                                             <button type="button"
                                                 class="appointments-kpi-cancel-btn inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold disabled:opacity-50"
-                                                data-registration-id="<?php echo $rid; ?>"
-                                                <?php echo ($rid <= 0) ? 'disabled' : ''; ?>>
+                                                data-registration-id="<?php echo $rid; ?>">
                                                 Cancel
                                             </button>
+                                            <?php else: ?>
+                                            <span class="text-slate-400 text-xs">—</span>
+                                            <?php endif; ?>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
