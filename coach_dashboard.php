@@ -39,11 +39,16 @@ if ($login_type === 'coordinator') {
             $st->close();
         }
     }
+    $crIss = $conn->query("SHOW COLUMNS FROM registrations LIKE 'certificate_issued'");
+    if (!$crIss || $crIss->num_rows === 0) {
+        $conn->query("ALTER TABLE registrations ADD COLUMN certificate_issued TINYINT(1) NOT NULL DEFAULT 0");
+    }
+
     if ($coordinator_college !== '') {
-        $stmt = $conn->prepare("SELECT id, full_name, batch_code, batch_number, college FROM registrations WHERE LOWER(TRIM(COALESCE(coord_email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern' AND LOWER(TRIM(COALESCE(college,''))) = LOWER(TRIM(?)) ORDER BY batch_number ASC, full_name");
+        $stmt = $conn->prepare("SELECT id, full_name, batch_code, batch_number, college, COALESCE(certificate_issued, 0) AS certificate_issued FROM registrations WHERE LOWER(TRIM(COALESCE(coord_email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern' AND LOWER(TRIM(COALESCE(college,''))) = LOWER(TRIM(?)) ORDER BY batch_number ASC, full_name");
         $stmt->bind_param("ss", $coach_email, $coordinator_college);
     } else {
-        $stmt = $conn->prepare("SELECT id, full_name, batch_code, batch_number, college FROM registrations WHERE LOWER(TRIM(COALESCE(coord_email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern' ORDER BY batch_number ASC, full_name");
+        $stmt = $conn->prepare("SELECT id, full_name, batch_code, batch_number, college, COALESCE(certificate_issued, 0) AS certificate_issued FROM registrations WHERE LOWER(TRIM(COALESCE(coord_email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern' ORDER BY batch_number ASC, full_name");
         $stmt->bind_param("s", $coach_email);
     }
     $stmt->execute();
@@ -131,7 +136,7 @@ $conn->close();
                         echo 'Referred by you';
                     }
                 ?></h1>
-                <p class="text-slate-500 text-sm mt-1"><?php echo $login_type === 'coordinator' ? 'Internship coordinator view: profiles, pre-evaluation and attendance.' : 'People who provided your email as Coach/Trainer during registration.'; ?></p>
+                <p class="text-slate-500 text-sm mt-1"><?php echo $login_type === 'coordinator' ? 'Click a student’s name to open their profile, assessments, and feedback. Use Attendance and Certificate from the list as needed.' : 'People who provided your email as Coach/Trainer during registration.'; ?></p>
             </div>
         </div>
 </header>
@@ -151,9 +156,8 @@ $conn->close();
                                 <?php if ($login_type === 'coordinator'): ?>
                                 <th class="p-4 font-medium">Batch</th>
                                 <th class="p-4 font-medium">College</th>
-                                <th class="p-4 font-medium text-right">Profile</th>
-                                <th class="p-4 font-medium text-right">Pre-evaluation</th>
                                 <th class="p-4 font-medium text-right">Attendance</th>
+                                <th class="p-4 font-medium text-right">Certificate</th>
                                 <?php else: ?>
                                 <th class="p-4 font-medium">Category</th>
                                 <th class="p-4 font-medium">College / Sport</th>
@@ -164,13 +168,24 @@ $conn->close();
                         <tbody class="divide-y divide-white/50 text-sm">
                             <?php foreach ($list as $row): ?>
                             <tr class="hover:bg-white/80 transition">
-                                <td class="p-4 font-medium text-[#0a192f]"><?php echo htmlspecialchars($row['full_name']); ?></td>
+                                <td class="p-4 font-medium">
+                                    <?php if ($login_type === 'coordinator'): ?>
+                                    <a href="coach_intern_hub.php?registration_id=<?php echo (int)$row['id']; ?>" class="text-[#005af5] hover:text-blue-700 hover:underline font-semibold"><?php echo htmlspecialchars($row['full_name']); ?></a>
+                                    <?php else: ?>
+                                    <?php echo htmlspecialchars($row['full_name']); ?>
+                                    <?php endif; ?>
+                                </td>
                                 <?php if ($login_type === 'coordinator'): ?>
                                 <td class="p-4 text-[#005af5]"><?php echo !empty($row['batch_code']) ? htmlspecialchars($row['batch_code']) : '—'; ?></td>
                                 <td class="p-4 text-slate-500"><?php echo htmlspecialchars($row['college'] ?? '—'); ?></td>
-                                <td class="p-4 text-right"><a href="view_profile.php?id=<?php echo (int)$row['id']; ?>" class="inline-block bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded border border-blue-600 text-xs transition">View profile</a></td>
-                                <td class="p-4 text-right"><a href="coach_intern_pre_evaluation_view.php?registration_id=<?php echo (int)$row['id']; ?>" class="inline-block bg-green-600 hover:bg-green-500 text-white px-3 py-2 rounded border border-green-600 text-xs transition">Pre-evaluation</a></td>
                                 <td class="p-4 text-right"><a href="coach_intern_attendance_view.php?registration_id=<?php echo (int)$row['id']; ?>" class="inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition">Attendance</a></td>
+                                <td class="p-4 text-right">
+                                    <?php if (!empty($row['certificate_issued'])): ?>
+                                    <a href="coach_intern_certificate_view.php?registration_id=<?php echo (int)$row['id']; ?>" class="inline-block bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded border border-emerald-600 text-xs transition" target="_blank" rel="noopener noreferrer">View certificate</a>
+                                    <?php else: ?>
+                                    <span class="text-slate-400 text-xs" title="Available after the internship certificate is issued by the centre">—</span>
+                                    <?php endif; ?>
+                                </td>
                                 <?php else: ?>
                                 <td class="p-4 text-slate-500"><?php echo htmlspecialchars(ucwords(str_replace('_',' ', $row['category'] ?? ''))); ?></td>
                                 <td class="p-4 text-slate-500"><?php echo htmlspecialchars($row['college'] ?? $row['sport_type'] ?? '—'); ?></td>
