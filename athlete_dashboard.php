@@ -99,6 +99,7 @@ $athlete_reg_queue_slot = null;
 $pending_extension_prompts = [];
 $appt_book_dept_id = 0;
 $appt_book_dept_name = '';
+$resolved_assigned_staff_id = 0;
 if ($page === 'appointments' || $page === 'scheduler') {
     $dept_res = $conn->query("SELECT id, name FROM departments ORDER BY name");
     if ($dept_res && $dept_res->num_rows > 0) {
@@ -158,9 +159,27 @@ if ($page === 'appointments' || $page === 'scheduler') {
             }
         }
 
+        // Specialist on registration, or latest non-cancelled appointment (HOD may clear allotted_staff_id on registration after assigning)
+        $resolved_assigned_staff_id = (int) ($profile_data['allotted_staff_id'] ?? 0);
+        if ($resolved_assigned_staff_id <= 0) {
+            $tblAp0 = $conn->query("SHOW TABLES LIKE 'appointments'");
+            if ($tblAp0 && $tblAp0->num_rows > 0) {
+                $stR0 = $conn->prepare("SELECT staff_id FROM appointments WHERE registration_id = ? AND status != 'Cancelled' AND staff_id IS NOT NULL AND staff_id > 0 ORDER BY start_time DESC LIMIT 1");
+                if ($stR0) {
+                    $stR0->bind_param('i', $aid);
+                    $stR0->execute();
+                    $rr0 = $stR0->get_result()->fetch_assoc();
+                    $stR0->close();
+                    if ($rr0 && (int) ($rr0['staff_id'] ?? 0) > 0) {
+                        $resolved_assigned_staff_id = (int) $rr0['staff_id'];
+                    }
+                }
+            }
+        }
+
         $tblAp = $conn->query("SHOW TABLES LIKE 'appointments'");
         if ($tblAp && $tblAp->num_rows > 0) {
-            $stAp = $conn->prepare("SELECT a.id, a.start_time, a.end_time, a.status, a.service_type, d.name AS dept_name, s.full_name AS specialist_name
+            $stAp = $conn->prepare("SELECT a.id, a.staff_id, a.start_time, a.end_time, a.status, a.service_type, d.name AS dept_name, s.full_name AS specialist_name
                 FROM appointments a
                 LEFT JOIN departments d ON d.id = a.department_id
                 LEFT JOIN staff s ON s.staff_id = a.staff_id
@@ -310,6 +329,9 @@ if ($page === 'appointments' || $page === 'scheduler') {
         }
         if ($appt_book_dept_id <= 0) {
             $staffForDept = (int) ($profile_data['allotted_staff_id'] ?? 0);
+            if ($staffForDept <= 0 && $resolved_assigned_staff_id > 0) {
+                $staffForDept = $resolved_assigned_staff_id;
+            }
             [$fromStaffDeptId, $fromStaffDeptName] = $resolve_dept_from_staff($conn, $staffForDept);
             if ($fromStaffDeptId > 0 && $fromStaffDeptName !== '') {
                 $appt_book_dept_id = $fromStaffDeptId;
@@ -1233,7 +1255,8 @@ if ($profile_data) {
 
                 // Direct-booking: if HOD already assigned a specialist (but no actual slot booked yet),
                 // show specialist name + their available slots on this page too.
-                $assigned_staff_id = $profile_data ? (int) ($profile_data['allotted_staff_id'] ?? 0) : 0;
+                // Use resolved_assigned_staff_id so we still see assignment when registration row was cleared after booking.
+                $assigned_staff_id = (int) ($resolved_assigned_staff_id ?? 0);
                 $has_assigned_slot = $profile_data
                     && !empty($profile_data['appointment_date'] ?? '')
                     && !empty($profile_data['appointment_time'] ?? '');
@@ -1249,6 +1272,12 @@ if ($profile_data) {
                         if ($spR && isset($spR['full_name'])) {
                             $assigned_specialist_name = trim((string) $spR['full_name']);
                         }
+                    }
+                }
+                if ($assigned_specialist_name === '' && $athlete_reg_queue_slot !== null) {
+                    $qsn = trim((string) ($athlete_reg_queue_slot['specialist_name'] ?? ''));
+                    if ($qsn !== '') {
+                        $assigned_specialist_name = $qsn;
                     }
                 }
 
@@ -1716,6 +1745,13 @@ if ($profile_data) {
                                         <p class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($appt_book_dept_name); ?></p>
                                     <?php endif; ?>
                                 </div>
+                                <?php if ($assigned_specialist_name !== ''): ?>
+                                <div>
+                                    <label class="block text-slate-500 text-sm font-semibold mb-1">Specialist</label>
+                                    <p class="text-[#0a192f] font-medium"><?php echo htmlspecialchars($assigned_specialist_name); ?></p>
+                                    <p class="text-slate-400 text-xs mt-1">Your requests are routed with this assignment in mind. The department may confirm the same specialist for new slots.</p>
+                                </div>
+                                <?php endif; ?>
                                 <form id="appointmentRequestForm">
                                     <input type="hidden" name="registration_id" value="<?php echo $reg_id; ?>">
                                     <input type="hidden" name="department_id" value="<?php echo (int) $appt_book_dept_id; ?>">
@@ -1922,7 +1958,7 @@ if ($profile_data) {
             <?php elseif ($page === 'scheduler'): ?>
                 <?php 
                 $reg_id = $profile_data ? (int) ($profile_data['id'] ?? 0) : 0; 
-                $assigned_staff_id = $profile_data ? (int) ($profile_data['allotted_staff_id'] ?? 0) : 0;
+                $assigned_staff_id = (int) ($resolved_assigned_staff_id ?? 0);
                 $has_assigned_slot = $profile_data
                     && !empty($profile_data['appointment_date'] ?? '')
                     && !empty($profile_data['appointment_time'] ?? '');
