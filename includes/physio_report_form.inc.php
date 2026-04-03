@@ -47,10 +47,6 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
                         <label class="form-label">Report Date</label>
                         <input type="date" id="report-date-input" class="input-base" />
                     </div>
-                    <div class="lg:col-span-4">
-                        <label class="form-label">Assessment Name</label>
-                        <input type="text" class="input-base" placeholder="Brief assessment title" />
-                    </div>
                     <?php if ($show_chief_complaints): ?>
                     <div class="lg:col-span-4">
                         <label class="form-label mb-1">Chief complaints</label>

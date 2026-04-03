@@ -161,14 +161,18 @@ $status_msg = '';
 $status_err = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['save_session_report'])) {
-    $phase_action = trim((string) ($_POST['phase_action'] ?? ''));
+    $workflow = trim((string) ($_POST['workflow_action'] ?? ''));
+    if ($workflow === '') {
+        $workflow = 'draft';
+    }
+
     $subjective = trim((string) ($_POST['subjective_notes'] ?? ''));
     $objective = trim((string) ($_POST['objective_notes'] ?? ''));
     $assessment = trim((string) ($_POST['assessment'] ?? ''));
     $plan = trim((string) ($_POST['plan_treatment_done'] ?? ''));
     $report_json = trim((string) ($_POST['report_json'] ?? ''));
-    $finalize_raw = $_POST['finalize_report'] ?? '0';
-    $status = ((string) $finalize_raw === '1') ? 'Finalized' : 'Draft';
+
+    $status = ($workflow === 'draft') ? 'Draft' : 'Finalized';
 
     $phase_step_now = (int) ($case['physio_phase_step'] ?? 1);
     if ($phase_step_now < 1) {
@@ -178,22 +182,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['save_session_report'
         $phase_step_now = 5;
     }
 
+    $skip_insert = false;
     if ($phase_step_now >= 5 && $status === 'Finalized') {
-        $status_err = 'This treatment pathway is complete. Use Generate Report to print.';
-    } else {
-        if ($phase_action === 'send_to_snc_and_complete' && $phase_step_now === 4 && $status === 'Finalized') {
-            $clearance = trim((string) ($_POST['clearance_status'] ?? 'Full Clearance'));
-            if ($clearance === '') {
-                $clearance = 'Full Clearance';
-            }
-            $assessment .= ($assessment !== '' ? "\n\n" : '') . 'Clearance status: ' . $clearance;
+        $status_err = 'This treatment pathway is complete. Use Generate Report to download the full report.';
+        $skip_insert = true;
+    } elseif ($status === 'Finalized') {
+        if ($workflow === 'send_to_snc' && $phase_step_now !== 4) {
+            $status_err = 'Send to Strength and Conditioning is only available in Phase 4.';
+            $skip_insert = true;
+        } elseif ($workflow === 'complete_treatment' && ($phase_step_now < 1 || $phase_step_now > 4)) {
+            $status_err = 'Complete Treatment is not valid for the current phase.';
+            $skip_insert = true;
+        } elseif ($workflow === 'complete_phase' && ($phase_step_now < 1 || $phase_step_now > 3)) {
+            $status_err = 'Complete Phase is only available in Phases 1–3.';
+            $skip_insert = true;
+        } elseif (!in_array($workflow, ['send_to_snc', 'complete_treatment', 'complete_phase'], true)) {
+            $status_err = ($phase_step_now === 4)
+                ? 'Use Send to Strength and Conditioning or Complete Treatment.'
+                : 'Use Save Draft, Complete Phase, or Complete Treatment.';
+            $skip_insert = true;
+        }
+    }
+
+    if (!$skip_insert && $status_err === '') {
+        if ($status === 'Finalized') {
             $rj = json_decode($report_json !== '' ? $report_json : '{}', true);
             if (!is_array($rj)) {
                 $rj = [];
             }
-            $rj['physio_timeline'] = ['Sent to Strength and Conditioning', 'Treatment Completed'];
-            $rj['snc_handoff'] = true;
-            $rj['clearance_status'] = $clearance;
+
+            if ($workflow === 'send_to_snc' && $phase_step_now === 4) {
+                $rj['physio_timeline'] = ['Sent to Strength and Conditioning'];
+                $rj['snc_handoff'] = true;
+            } elseif ($workflow === 'complete_treatment') {
+                $rj['physio_timeline'] = ['Treatment Completed'];
+                $rj['treatment_completed'] = true;
+            } elseif ($workflow === 'complete_phase' && $phase_step_now >= 1 && $phase_step_now <= 3) {
+                $rj['physio_timeline'] = ['Phase ' . $phase_step_now . ' completed'];
+            }
             $report_json = json_encode($rj, JSON_UNESCAPED_UNICODE);
         }
 
@@ -207,44 +233,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['save_session_report'
             if ($status === 'Draft') {
                 $status_msg = 'Draft saved.';
             } else {
-                if ($phase_action === 'send_to_snc_and_complete' && $phase_step_now === 4) {
+                if ($workflow === 'send_to_snc' && $phase_step_now === 4) {
                     require_once __DIR__ . '/includes/physio_snc_referral_helper.php';
-                    physio_refer_athlete_to_snc_hod($conn, $registration_id, $staff_id);
-                    physio_notify_snc_hods($conn, $registration_id, trim((string) ($athlete['full_name'] ?? 'Athlete')));
-                    $up = $conn->prepare("UPDATE physio_cases SET current_phase = 'Discharged', physio_phase_step = 5, closed_at = COALESCE(closed_at, NOW()), snc_referral_at = COALESCE(snc_referral_at, NOW()) WHERE id = ?");
+                    $already_referred = !empty($case['snc_referral_at']);
+                    if (!$already_referred) {
+                        physio_refer_athlete_to_snc_hod($conn, $registration_id, $staff_id);
+                        physio_notify_snc_hods($conn, $registration_id, trim((string) ($athlete['full_name'] ?? 'Athlete')));
+                    }
+                    $up = $conn->prepare('UPDATE physio_cases SET snc_referral_at = COALESCE(snc_referral_at, NOW()) WHERE id = ?');
                     $up->bind_param('i', $case_id);
                     $up->execute();
                     $up->close();
-                    $status_msg = 'Athlete sent to Strength & Conditioning HOD. Treatment marked complete.';
-                } else {
-                    $next_step = $phase_step_now;
-                    $do_advance = false;
-
-                    if (in_array($phase_action, ['complete_phase_1', 'complete_phase_2', 'complete_phase_3'], true)) {
-                        $n = (int) preg_replace('/\D/', '', $phase_action);
-                        if ($n === $phase_step_now && $phase_step_now >= 1 && $phase_step_now <= 3) {
-                            $next_step = $phase_step_now + 1;
-                            $do_advance = true;
-                        }
-                    } elseif (in_array($phase_action, ['complete_phase_to_next', 'complete_phase', 'complete_to_next'], true) || $phase_action === '') {
-                        if ($phase_step_now < 4) {
-                            $next_step = $phase_step_now + 1;
-                            $do_advance = true;
-                        }
-                    }
-
-                    if ($do_advance && $next_step !== $phase_step_now) {
-                        $next_current_phase = $next_step === 1 ? 'Initial'
-                            : ($next_step === 2 ? 'Progress'
-                                : ($next_step === 3 ? 'Reassessment' : ($next_step === 4 ? 'Reassessment' : 'Discharged')));
-                        $up = $conn->prepare('UPDATE physio_cases SET current_phase = ?, physio_phase_step = ? WHERE id = ?');
-                        $up->bind_param('sii', $next_current_phase, $next_step, $case_id);
-                        $up->execute();
-                        $up->close();
-                        $status_msg = 'Session report saved. Moved to the next Physio phase.';
-                    } else {
-                        $status_msg = 'Session report saved.';
-                    }
+                    $status_msg = $already_referred
+                        ? 'Report saved. Referral was already on file; this session was updated.'
+                        : 'Athlete referred to Strength & Conditioning HOD. You can still complete treatment when ready.';
+                } elseif ($workflow === 'complete_phase' && $phase_step_now >= 1 && $phase_step_now <= 3) {
+                    $next_step = $phase_step_now + 1;
+                    $next_current_phase = $next_step === 1 ? 'Initial'
+                        : ($next_step === 2 ? 'Progress'
+                            : ($next_step === 3 ? 'Reassessment' : ($next_step === 4 ? 'Reassessment' : 'Discharged')));
+                    $up = $conn->prepare('UPDATE physio_cases SET current_phase = ?, physio_phase_step = ? WHERE id = ?');
+                    $up->bind_param('sii', $next_current_phase, $next_step, $case_id);
+                    $up->execute();
+                    $up->close();
+                    $status_msg = 'Session report saved. Moved to the next physiotherapy phase.';
+                } elseif ($workflow === 'complete_treatment') {
+                    $up = $conn->prepare("UPDATE physio_cases SET current_phase = 'Discharged', physio_phase_step = 5, closed_at = COALESCE(closed_at, NOW()) WHERE id = ?");
+                    $up->bind_param('i', $case_id);
+                    $up->execute();
+                    $up->close();
+                    $status_msg = 'Treatment completed. Use Generate Report to preview and download the full PDF.';
                 }
             }
         } else {
@@ -324,6 +342,7 @@ $physio_phase_labels = [
     5 => 'Treatment completed — Handoff to Strength & Conditioning',
 ];
 $physio_phase_label = $physio_phase_labels[$physio_phase_step] ?? $physio_phase_labels[1];
+
 $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 'specialist_scheduler.php';
 ?>
 <!DOCTYPE html>
@@ -393,16 +412,40 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                         <?php $history_idx = 0; foreach ($history as $h): $history_idx++;
                             $h_json = json_decode((string) ($h['report_json'] ?? ''), true);
                             $timeline = (is_array($h_json) && !empty($h_json['physio_timeline']) && is_array($h_json['physio_timeline'])) ? $h_json['physio_timeline'] : [];
+                            $report_phase_step = isset($h['report_phase_step']) ? (int) $h['report_phase_step'] : 0;
+                            $phase_timeline_title = '';
+                            if ($report_phase_step >= 1 && $report_phase_step <= 5) {
+                                $lbl = $physio_phase_labels[$report_phase_step] ?? '';
+                                if ($lbl !== '') {
+                                    if (preg_match('/^Phase\s+\d+\s*[–—]\s*(.+)$/iu', $lbl, $m)) {
+                                        $phase_timeline_title = trim($m[1]);
+                                    } else {
+                                        $phase_timeline_title = $lbl;
+                                    }
+                                }
+                            }
                             ?>
                             <article class="rounded-xl border border-slate-200 p-3 bg-slate-50">
                                 <div class="flex items-center justify-between gap-2">
                                     <p class="text-xs font-bold uppercase tracking-wider text-slate-500">
-                                        <?php if ($timeline !== []): ?>
+                                        <?php if ($report_phase_step >= 1 && $report_phase_step <= 5): ?>
+                                            <span class="block text-[#0a192f] font-bold normal-case tracking-normal">Phase - <?php echo (int) $report_phase_step; ?></span>
+                                            <?php if ($phase_timeline_title !== ''): ?>
+                                            <span class="block text-slate-600 font-semibold normal-case tracking-normal text-[11px] mt-0.5 leading-snug"><?php echo htmlspecialchars($phase_timeline_title); ?></span>
+                                            <?php endif; ?>
+                                            <?php if ($timeline !== []): ?>
+                                                <?php foreach ($timeline as $tl): ?>
+                                                    <span class="block text-emerald-700 font-bold normal-case tracking-normal mb-0.5 text-[11px]"><?php echo htmlspecialchars((string) $tl); ?></span>
+                                                <?php endforeach; ?>
+                                            <?php elseif ((string) ($h['report_status'] ?? '') === 'Draft'): ?>
+                                                <span class="block text-amber-700 font-bold normal-case tracking-normal text-[11px]">Draft</span>
+                                            <?php endif; ?>
+                                        <?php elseif ($timeline !== []): ?>
                                             <?php foreach ($timeline as $tl): ?>
                                                 <span class="block text-emerald-700 font-bold normal-case tracking-normal mb-0.5"><?php echo htmlspecialchars((string) $tl); ?></span>
                                             <?php endforeach; ?>
                                         <?php elseif ((string)($h['report_status'] ?? '') === 'Finalized'): ?>
-                                            <?php echo 'Finalized Report - ' . (int)$history_idx; ?>
+                                            <span class="block text-[#0a192f] font-bold normal-case tracking-normal">Report</span>
                                         <?php else: ?>
                                             <?php echo htmlspecialchars((string)$h['report_status']); ?>
                                         <?php endif; ?>
@@ -429,8 +472,10 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
             <section class="lg:col-span-7 bg-white border border-slate-200 rounded-2xl overflow-hidden">
                 <div class="p-4 border-b border-slate-100">
                     <h2 class="font-black text-lg">Current Session Reporting</h2>
-                    <?php if ($physio_phase_step <= 4): ?>
-                    <p class="text-xs text-slate-500 mt-1">Dynamic form based on case phase.</p>
+                    <?php if ($physio_phase_step >= 1 && $physio_phase_step <= 3): ?>
+                    <p class="text-xs text-slate-500 mt-1">Dynamic form based on case phase. Use <strong>Complete Phase</strong> to move to the next step, or <strong>Complete Treatment</strong> to finish the pathway.</p>
+                    <?php elseif ($physio_phase_step === 4): ?>
+                    <p class="text-xs text-slate-500 mt-1">Send this athlete to Strength &amp; Conditioning, or mark treatment complete.</p>
                     <?php endif; ?>
                 </div>
                 <div class="p-2 md:p-4">
@@ -447,6 +492,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                         $phase_badge_class .= 'bg-emerald-50 border border-emerald-200 text-emerald-700';
                     }
                     ?>
+                    <?php if ($physio_phase_step <= 3): ?>
                     <form id="physio-clinical-form" method="post" class="space-y-4">
                         <input type="hidden" name="save_session_report" value="1">
                         <input type="hidden" name="registration_id" value="<?php echo (int) $registration_id; ?>">
@@ -462,45 +508,181 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                             <?php echo htmlspecialchars($physio_phase_label, ENT_QUOTES, 'UTF-8'); ?>
                         </div>
 
-                        <?php if ($physio_phase_step === 4): ?>
-                            <div class="rounded-xl border border-slate-200 p-3 bg-white mb-2">
-                                <label class="block text-sm font-bold text-slate-700 mb-1">Clearance status</label>
-                                <select name="clearance_status" id="clearanceStatus" class="mb-2 w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
-                                    <option value="Full Clearance">Full Clearance</option>
-                                    <option value="Modified Activity">Modified Activity</option>
-                                    <option value="Not Cleared">Not Cleared</option>
-                                </select>
-                                <p class="text-xs text-slate-500">Included in assessment summary when you send to Strength &amp; Conditioning.</p>
-                            </div>
-                        <?php endif; ?>
-
                         <?php include __DIR__ . '/includes/physio_report_form.inc.php'; ?>
 
-                        <?php if ($physio_phase_step >= 1 && $physio_phase_step <= 3): ?>
-                            <input type="hidden" name="phase_action" value="complete_phase_<?php echo (int) $physio_phase_step; ?>">
-                            <div class="flex flex-wrap gap-2 no-print px-2 pb-4">
-                                <button type="submit" name="finalize_report" value="0" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold">Save Draft</button>
-                                <button type="submit" name="finalize_report" value="1" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold">Complete Phase - <?php echo (int) $physio_phase_step; ?></button>
-                            </div>
-                        <?php elseif ($physio_phase_step === 4): ?>
-                            <input type="hidden" name="phase_action" value="send_to_snc_and_complete">
-                            <div class="flex flex-wrap gap-2 no-print px-2 pb-4">
-                                <button type="submit" name="finalize_report" value="0" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold">Save Draft</button>
-                                <button type="submit" name="finalize_report" value="1" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">Send to Strength and Conditioning &amp; Mark Treatment as Completed</button>
-                            </div>
-                        <?php endif; ?>
+                        <div class="flex flex-wrap gap-2 no-print px-2 pb-4">
+                            <button type="submit" name="workflow_action" value="draft" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold">Save Draft</button>
+                            <button type="submit" name="workflow_action" value="complete_phase" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold">Complete Phase - <?php echo (int) $physio_phase_step; ?></button>
+                            <button type="submit" name="workflow_action" value="complete_treatment" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold">Complete Treatment</button>
+                        </div>
                     </form>
                     <?php else: ?>
-                    <div class="no-print px-2 pb-6">
-                        <button type="button" onclick="window.print()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold">Generate Report</button>
+                    <!-- Phase 4: actions only (no report form, no draft) -->
+                    <form method="post" class="space-y-4">
+                        <input type="hidden" name="save_session_report" value="1">
+                        <input type="hidden" name="registration_id" value="<?php echo (int) $registration_id; ?>">
+                        <input type="hidden" name="appointment_id" value="<?php echo (int) $appointment_id; ?>">
+                        <input type="hidden" name="source" value="<?php echo htmlspecialchars($source, ENT_QUOTES, 'UTF-8'); ?>">
+                        <input type="hidden" name="subjective_notes" value="">
+                        <input type="hidden" name="objective_notes" value="">
+                        <input type="hidden" name="assessment" value="">
+                        <input type="hidden" name="plan_treatment_done" value="">
+                        <input type="hidden" name="report_json" value="">
+
+                        <div class="<?php echo htmlspecialchars($phase_badge_class, ENT_QUOTES, 'UTF-8'); ?>">
+                            <?php echo htmlspecialchars($physio_phase_label, ENT_QUOTES, 'UTF-8'); ?>
+                        </div>
+
+                        <div class="flex flex-wrap gap-3 no-print px-2 pb-4">
+                            <button type="submit" name="workflow_action" value="send_to_snc" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">Send to Strength and Conditioning</button>
+                            <button type="submit" name="workflow_action" value="complete_treatment" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold">Complete Treatment</button>
+                        </div>
+                    </form>
+                    <?php endif; ?>
+                    <?php else: ?>
+                    <?php
+                    $history_chrono = array_reverse($history);
+                    ?>
+                    <div class="no-print px-2 pb-6 space-y-4">
+                        <p class="text-sm text-slate-600">Treatment is completed for this case. Generate a full report with all session notes for this athlete.</p>
+                        <button type="button" id="physio-open-report-modal" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold">Generate Report</button>
+                    </div>
+
+                    <!-- Full report preview modal -->
+                    <div id="physio-report-modal" class="hidden fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm no-print" aria-modal="true" role="dialog">
+                        <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col border border-slate-200">
+                            <div class="flex items-center justify-between gap-3 p-4 border-b border-slate-100 shrink-0 no-print">
+                                <h3 class="font-black text-lg text-[#0a192f]">Clinical physiotherapy — full report</h3>
+                                <button type="button" id="physio-close-report-modal" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0a192f] text-sm font-semibold">Close</button>
+                            </div>
+                            <div class="flex-1 overflow-y-auto p-4 md:p-6">
+                                <div id="physio-full-report-preview" class="bg-white text-slate-800 text-sm leading-relaxed">
+                                    <div class="border-b border-slate-200 pb-4 mb-4">
+                                        <h4 class="text-[0.65rem] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Athlete &amp; case</h4>
+                                        <p class="text-lg font-bold text-[#0a192f]"><?php echo htmlspecialchars((string) ($athlete['full_name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
+                                        <p class="text-slate-600 mt-1"><span class="font-semibold">Primary complaint:</span> <?php echo htmlspecialchars((string) ($case['primary_complaint'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
+                                        <p class="text-slate-600"><span class="font-semibold">Clinical specialist:</span> <?php echo htmlspecialchars($spec_name, ENT_QUOTES, 'UTF-8'); ?></p>
+                                        <p class="text-slate-600 text-xs mt-1">Case ID <?php echo (int) $case_id; ?> · Registration ID <?php echo (int) $registration_id; ?></p>
+                                    </div>
+                                    <?php if (empty($history_chrono)): ?>
+                                        <p class="text-slate-500">No session reports on file.</p>
+                                    <?php else: ?>
+                                        <?php $rep_i = 0; foreach ($history_chrono as $hr): $rep_i++; ?>
+                                            <div class="mb-8 pb-6 border-b border-slate-100 last:border-0 last:pb-0">
+                                                <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+                                                    <p class="font-bold text-[#0a192f]">Session <?php echo (int) $rep_i; ?></p>
+                                                    <p class="text-xs text-slate-500"><?php echo htmlspecialchars((string) ($hr['created_at'] ?? ''), ENT_QUOTES, 'UTF-8'); ?> · <?php echo htmlspecialchars((string) ($hr['report_status'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
+                                                </div>
+                                                <div class="space-y-2 text-sm">
+                                                    <p><span class="font-semibold text-slate-500">S — Subjective:</span><br><?php echo nl2br(htmlspecialchars((string) ($hr['subjective_notes'] ?? ''), ENT_QUOTES, 'UTF-8')); ?></p>
+                                                    <p><span class="font-semibold text-slate-500">O — Objective:</span><br><?php echo nl2br(htmlspecialchars((string) ($hr['objective_notes'] ?? ''), ENT_QUOTES, 'UTF-8')); ?></p>
+                                                    <p><span class="font-semibold text-slate-500">A — Assessment:</span><br><?php echo nl2br(htmlspecialchars((string) ($hr['assessment'] ?? ''), ENT_QUOTES, 'UTF-8')); ?></p>
+                                                    <p><span class="font-semibold text-slate-500">P — Plan:</span><br><?php echo nl2br(htmlspecialchars((string) ($hr['plan_treatment_done'] ?? ''), ENT_QUOTES, 'UTF-8')); ?></p>
+                                                </div>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    <?php endif; ?>
+                                    <p class="text-xs text-slate-400 mt-6 pt-4 border-t border-slate-100">Generated <?php echo htmlspecialchars(date('Y-m-d H:i'), ENT_QUOTES, 'UTF-8'); ?> · Sports Science Engine — Clinical Physiotherapy</p>
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap gap-2 justify-end p-4 border-t border-slate-100 shrink-0 bg-slate-50 rounded-b-2xl no-print">
+                                <button type="button" id="physio-print-report" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-100">Print</button>
+                                <button type="button" id="physio-download-pdf-report" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold">Download PDF</button>
+                            </div>
+                        </div>
                     </div>
                     <?php endif; ?>
                 </div>
             </section>
         </div>
     </div>
-    <?php if ($physio_phase_step <= 4): ?>
+    <?php if ($physio_phase_step >= 1 && $physio_phase_step <= 3): ?>
     <?php include __DIR__ . '/includes/physio_report_workspace_scripts.php'; ?>
+    <?php elseif ($physio_phase_step >= 5): ?>
+    <style media="print">
+        @page { margin: 12mm; }
+        body * { visibility: hidden !important; }
+        #physio-report-modal, #physio-report-modal * { visibility: visible !important; }
+        #physio-report-modal { position: absolute !important; left: 0 !important; top: 0 !important; width: 100% !important; max-height: none !important; overflow: visible !important; background: white !important; }
+        #physio-report-modal .no-print { display: none !important; visibility: hidden !important; }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script>
+    (function () {
+        var modal = document.getElementById('physio-report-modal');
+        var openBtn = document.getElementById('physio-open-report-modal');
+        var closeBtn = document.getElementById('physio-close-report-modal');
+        var preview = document.getElementById('physio-full-report-preview');
+        function openModal() {
+            if (modal) modal.classList.remove('hidden');
+        }
+        function closeModal() {
+            if (modal) modal.classList.add('hidden');
+        }
+        if (openBtn) openBtn.addEventListener('click', openModal);
+        if (closeBtn) closeBtn.addEventListener('click', closeModal);
+        if (modal) {
+            modal.addEventListener('click', function (e) {
+                if (e.target === modal) closeModal();
+            });
+        }
+        var printBtn = document.getElementById('physio-print-report');
+        if (printBtn) {
+            printBtn.addEventListener('click', function () {
+                openModal();
+                setTimeout(function () { window.print(); }, 250);
+            });
+        }
+        var dlBtn = document.getElementById('physio-download-pdf-report');
+        if (dlBtn && preview) {
+            dlBtn.addEventListener('click', function () {
+                if (typeof html2canvas !== 'function') {
+                    alert('PDF library failed to load. Check your connection and try again.');
+                    return;
+                }
+                var jspdfNs = window.jspdf;
+                var JsPDF = jspdfNs && jspdfNs.jsPDF ? jspdfNs.jsPDF : null;
+                if (!JsPDF) {
+                    alert('PDF library failed to load.');
+                    return;
+                }
+                dlBtn.disabled = true;
+                var prevText = dlBtn.textContent;
+                dlBtn.textContent = 'Building PDF…';
+                html2canvas(preview, { scale: 2, useCORS: true, allowTaint: true, backgroundColor: '#ffffff', scrollY: -window.scrollY }).then(function (canvas) {
+                    var imgData = canvas.toDataURL('image/png', 1.0);
+                    var pdf = new JsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+                    var pageW = pdf.internal.pageSize.getWidth();
+                    var pageH = pdf.internal.pageSize.getHeight();
+                    var margin = 8;
+                    var imgW = pageW - margin * 2;
+                    var imgH = (canvas.height * imgW) / canvas.width;
+                    var pageInnerH = pageH - margin * 2;
+                    var heightLeft = imgH;
+                    var y = margin;
+                    pdf.addImage(imgData, 'PNG', margin, y, imgW, imgH);
+                    heightLeft -= pageInnerH;
+                    while (heightLeft > 0) {
+                        y = heightLeft - imgH + margin;
+                        pdf.addPage();
+                        pdf.addImage(imgData, 'PNG', margin, y, imgW, imgH);
+                        heightLeft -= pageInnerH;
+                    }
+                    var base = <?php echo json_encode(preg_replace('/[^a-zA-Z0-9_-]+/', '_', (string)($athlete['full_name'] ?? 'report')), JSON_HEX_TAG | JSON_HEX_APOS); ?>;
+                    if (!base) base = 'report';
+                    pdf.save('clinical_physio_full_report_' + base + '.pdf');
+                }).catch(function (err) {
+                    console.error(err);
+                    alert('Could not build PDF. Try Print and save as PDF from the dialog instead.');
+                }).finally(function () {
+                    dlBtn.disabled = false;
+                    dlBtn.textContent = prevText;
+                });
+            });
+        }
+    })();
+    </script>
     <?php endif; ?>
 </body>
 </html>
