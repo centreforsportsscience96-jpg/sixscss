@@ -166,8 +166,8 @@ $conn->close();
                         </thead>
                         <tbody class="divide-y divide-white/50 text-sm">
                             <?php foreach ($attendance_list as $a): ?>
-                            <tr class="hover:bg-gray-700/50 transition">
-                                <td class="p-4 font-medium text-white"><?php echo date('M j, Y', strtotime($a['attendance_date'])); ?></td>
+                            <tr class="hover:bg-slate-50 transition">
+                                <td class="p-4 font-medium text-[#0a192f]"><?php echo date('M j, Y', strtotime($a['attendance_date'])); ?></td>
                                 <td class="p-4"><span class="px-3 py-1 rounded-lg text-xs font-medium <?php echo strtolower($a['status'] ?? '') === 'absent' ? 'bg-red-600/30 text-red-400' : 'bg-green-600/30 text-green-400'; ?>"><?php echo htmlspecialchars(ucfirst($a['status'] ?? 'present')); ?></span></td>
                                 <td class="p-4 text-slate-500"><?php echo !empty($a['marked_at']) ? date('M j, Y g:i A', strtotime($a['marked_at'])) : '—'; ?></td>
                             </tr>
