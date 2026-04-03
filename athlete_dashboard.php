@@ -678,8 +678,15 @@ if ($profile_data && !empty($profile_data['id'])) {
             'type'  => 'warning',
         ];
     }
+
+    require_once __DIR__ . '/includes/athlete_notification_ack_logic.php';
+    $snap = athlete_notification_ack_snapshot($conn, $_aid, $pending_extension_prompts);
+    $ack_athlete = dashboard_notification_ack_get($conn, $user_id, 'athlete');
+    $ec = count($pending_extension_prompts);
+    $athlete_notif_count = athlete_notification_unread_badge_count($ack_athlete, $snap, $ec);
+} else {
+    $athlete_notif_count = 0;
 }
-$athlete_notif_count = count($athlete_notifs);
 
 // Package KPI cards sourced from latest counselling notes form_data.
 $athlete_package_kpi_cards = [];
@@ -931,7 +938,7 @@ if ($profile_data) {
                                     d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
                             </svg>
                             <?php if ($athlete_notif_count > 0): ?>
-                            <span class="absolute -top-1 -right-1 w-5 h-5 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-black shadow">
+                            <span id="ath-notif-badge" class="absolute -top-1 -right-1 w-5 h-5 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-black shadow">
                                 <?php echo min($athlete_notif_count, 9); ?>
                             </span>
                             <?php endif; ?>
@@ -943,11 +950,11 @@ if ($profile_data) {
                             style="top:100%;">
                             <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100">
                                 <p class="text-sm font-bold text-slate-800">Notifications</p>
-                                <?php if ($athlete_notif_count > 0): ?>
-                                <span class="text-xs font-bold bg-red-100 text-red-600 px-2 py-0.5 rounded-full"><?php echo $athlete_notif_count; ?> new</span>
-                                <?php else: ?>
-                                <span class="text-xs text-slate-400">All clear</span>
-                                <?php endif; ?>
+                            <?php if ($athlete_notif_count > 0): ?>
+                            <span id="ath-notif-new-label" class="text-xs font-bold bg-red-100 text-red-600 px-2 py-0.5 rounded-full"><?php echo $athlete_notif_count; ?> new</span>
+                            <?php else: ?>
+                            <span id="ath-notif-new-label" class="text-xs text-slate-400">All clear</span>
+                            <?php endif; ?>
                             </div>
                             <?php if (empty($athlete_notifs)): ?>
                             <div class="px-4 py-6 text-center">
@@ -2760,6 +2767,7 @@ p endif; ?>
             if (notifBtn && notifPanel) {
                 notifBtn.addEventListener('click', function (e) {
                     e.stopPropagation();
+                    var wasHidden = notifPanel.classList.contains('hidden');
                     notifPanel.classList.toggle('hidden');
                     // Small animation
                     if (!notifPanel.classList.contains('hidden')) {
@@ -2770,6 +2778,24 @@ p endif; ?>
                             notifPanel.style.opacity = '1';
                             notifPanel.style.transform = 'translateY(0)';
                         });
+                        if (wasHidden) {
+                            fetch('api_ack_dashboard_notifications.php', {
+                                method: 'POST',
+                                credentials: 'same-origin',
+                                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                                body: 'context=athlete'
+                            }).then(function (r) { return r.json(); }).then(function (d) {
+                                if (d && d.ok) {
+                                    var badge = document.getElementById('ath-notif-badge');
+                                    if (badge) badge.classList.add('hidden');
+                                    var nl = document.getElementById('ath-notif-new-label');
+                                    if (nl) {
+                                        nl.textContent = 'All clear';
+                                        nl.className = 'text-xs text-slate-400';
+                                    }
+                                }
+                            }).catch(function () {});
+                        }
                     }
                 });
                 document.addEventListener('click', function (e) {
