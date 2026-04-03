@@ -74,7 +74,7 @@ $permission_seed = [
     'mentor' => 'Mentor',
     'counsellor' => 'Counsellor',
     'people_allocated_to_department' => 'People Allocated to the Department',
-    'appointment_requests' => 'Appointment Requests',
+    'appointment_requests' => 'Booked Appointments',
     'centre_head' => 'Centre Head',
 ];
 foreach ($permission_seed as $p => $label) {

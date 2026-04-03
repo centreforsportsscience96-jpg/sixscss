@@ -1,6 +1,6 @@
 <?php
 /**
- * In-app workspace notifications for Specialist / HOD dashboard (department queue, allotments, appointment requests).
+ * In-app workspace notifications for Specialist / HOD dashboard (department queue, allotments, Booked Appointments).
  */
 
 declare(strict_types=1);
@@ -269,7 +269,7 @@ function workspace_notify_appointment_request(mysqli $conn, int $appointment_req
     $ss = strlen($slot_start) > 5 ? substr($slot_start, 0, 5) : $slot_start;
     $se = strlen($slot_end) > 5 ? substr($slot_end, 0, 5) : $slot_end;
     $title = 'New appointment request';
-    $body = $patient . ' requested ' . $requested_date . ' · ' . $ss . '–' . $se . '. Open Clinical Workspace → Appointment Requests.';
+    $body = $patient . ' requested ' . $requested_date . ' · ' . $ss . '–' . $se . '. Open Clinical Workspace → Booked Appointments.';
     foreach (workspace_notifications_department_specialist_user_ids($conn, $department_id) as $uid) {
         workspace_notifications_insert($conn, 'appointment_request', $uid, $title, $body, null, $appointment_request_id);
     }

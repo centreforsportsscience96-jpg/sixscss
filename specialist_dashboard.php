@@ -413,7 +413,7 @@ if ($is_hod && $hod_department_id > 0) {
             }
         }
     }
-    // Appointment requests from athletes (pending) for this department
+    // Booked Appointments from athletes (pending) for this department
     $appointment_requests_list = [];
     $ar_table = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
     if ($ar_table && $ar_table->num_rows > 0) {
@@ -889,7 +889,7 @@ endif; ?>
                     <button type="button" id="patientTabAllotted" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold" data-list="allotted">People Allocated to You <span id="badge-subtab-allotted" class="glass-badge ml-1.5<?php echo $allotted_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($allotted_count, 99); ?></span></button>
                     <button type="button" id="patientTabDept" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-list="dept">People Allocated to the Department <span id="badge-subtab-dept" class="glass-badge ml-1.5<?php echo $dept_allocated_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($dept_allocated_count, 99); ?></span></button>
                     <?php endif; ?>
-                    <button type="button" id="patientTabApptRequests" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition <?php echo $is_hod ? 'text-slate-500 hover:text-[#005af5] hover:bg-white' : 'bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold'; ?>" data-list="appt_requests">Appointment Requests <span id="badge-subtab-appt" class="glass-badge ml-1.5<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($appointment_requests_count, 99); ?></span></button>
+                    <button type="button" id="patientTabApptRequests" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition <?php echo $is_hod ? 'text-slate-500 hover:text-[#005af5] hover:bg-white' : 'bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold'; ?>" data-list="appt_requests">Booked Appointments <span id="badge-subtab-appt" class="glass-badge ml-1.5<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($appointment_requests_count, 99); ?></span></button>
                 </div>
                 <?php endif; ?>
                 <div id="patientListAllotted" class="patient-list-panel<?php echo (!$is_hod && $can_appt_requests) ? ' hidden' : ''; ?>">
@@ -1086,7 +1086,7 @@ else {
                 <div id="patientListApptRequests" class="patient-list-panel<?php echo $is_hod ? ' hidden' : ''; ?>">
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                     <div class="p-6 border-b border-white/50">
-                        <h2 class="text-lg font-bold text-[#0a192f]">Appointment Requests</h2>
+                        <h2 class="text-lg font-bold text-[#0a192f]">Booked Appointments</h2>
                         <p class="text-slate-500 text-sm mt-1">Athletes have requested appointments for <?php echo $ar_department_name !== '' ? htmlspecialchars($ar_department_name) : 'this department'; ?>. <?php if ($is_hod): ?>Assign each request to a specialist below.<?php else: ?>Only your HOD can assign these requests.<?php endif; ?></p>
                     </div>
                     <div class="overflow-x-auto">
@@ -1135,7 +1135,7 @@ else {
             }
         }
         else {
-            echo "<tr><td colspan='" . ($is_hod ? '6' : '4') . "' class='p-8 text-center text-slate-500'>No pending appointment requests. Athletes will appear here when they book from their dashboard.</td></tr>";
+            echo "<tr><td colspan='" . ($is_hod ? '6' : '4') . "' class='p-8 text-center text-slate-500'>No pending Booked Appointments. Athletes will appear here when they book from their dashboard.</td></tr>";
         }
 ?>
                             </tbody>
@@ -1462,7 +1462,7 @@ else {
         if (hash === 'counsellor' && tabCounsellor) setActiveRole('counsellor');
         else setActiveRole('specialist');
 
-        // HOD: Patient list sub-tabs (Allotted / Allocated to Dept / Appointment Requests)
+        // HOD: Patient list sub-tabs (Allotted / Allocated to Dept / Booked Appointments)
         var patientTabAllotted = document.getElementById('patientTabAllotted');
         var patientTabDept = document.getElementById('patientTabDept');
         var patientTabApptRequests = document.getElementById('patientTabApptRequests');

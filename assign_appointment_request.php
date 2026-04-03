@@ -39,7 +39,7 @@ $u = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 if (!$u || !$has_hod || empty($u['is_hod'])) {
     $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'Only HOD can assign appointment requests']);
+    echo json_encode(['ok' => false, 'message' => 'Only HOD can assign Booked Appointments']);
     exit;
 }
 

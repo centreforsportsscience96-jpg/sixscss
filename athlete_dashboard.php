@@ -611,7 +611,7 @@ if ($profile_data && !empty($profile_data['id'])) {
         }
     }
 
-    // 2. Pending appointment requests
+    // 2. Pending Booked Appointments
     $nq2 = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
     if ($nq2 && $nq2->num_rows > 0) {
         $nq2s = $conn->prepare("SELECT COUNT(*) AS c FROM appointment_requests
