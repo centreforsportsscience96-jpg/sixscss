@@ -68,6 +68,10 @@ $cr = $conn->query("SHOW COLUMNS FROM registrations LIKE 'certificate_issued'");
 if (!$cr || $cr->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN certificate_issued TINYINT(1) NOT NULL DEFAULT 0");
 }
+$cr_at = $conn->query("SHOW COLUMNS FROM registrations LIKE 'certificate_issued_at'");
+if (!$cr_at || $cr_at->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN certificate_issued_at DATETIME NULL DEFAULT NULL");
+}
 $check = $conn->prepare("SELECT certificate_issued FROM registrations WHERE id = ? LIMIT 1");
 $check->bind_param("i", $registration_id);
 $check->execute();
@@ -79,13 +83,21 @@ if ($row && !empty($row['certificate_issued'])) {
     json_response(['ok' => false, 'message' => 'Certificate already issued for this intern']);
 }
 
-$upd = $conn->prepare("UPDATE registrations SET certificate_issued = 1 WHERE id = ?");
+$upd = $conn->prepare("UPDATE registrations SET certificate_issued = 1, certificate_issued_at = NOW() WHERE id = ?");
 $upd->bind_param("i", $registration_id);
 if (!$upd->execute()) {
     $conn->close();
     json_response(['ok' => false, 'message' => 'Failed to update record']);
 }
 $upd->close();
+
+// Persist certificate snapshot (issued-on date + defaults) so IT / intern views have a stored issue date
+require_once __DIR__ . '/includes/internship_certificate_data.php';
+$defaults = internship_cert_defaults($conn, $intern);
+if (!internship_cert_upsert_saved($conn, $registration_id, $defaults)) {
+    error_log('issue_certificate: internship_cert_upsert_saved failed for registration_id ' . $registration_id);
+}
+
 $conn->close();
 
 require_once __DIR__ . '/includes/send_ilitmysport_mail.php';

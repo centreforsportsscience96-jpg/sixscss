@@ -59,6 +59,10 @@ $cr = $conn->query("SHOW COLUMNS FROM registrations LIKE 'certificate_issued'");
 if (!$cr || $cr->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN certificate_issued TINYINT(1) NOT NULL DEFAULT 0");
 }
+$cr_at = $conn->query("SHOW COLUMNS FROM registrations LIKE 'certificate_issued_at'");
+if (!$cr_at || $cr_at->num_rows === 0) {
+    $conn->query("ALTER TABLE registrations ADD COLUMN certificate_issued_at DATETIME NULL DEFAULT NULL");
+}
 $chk = $conn->prepare("SELECT certificate_issued FROM registrations WHERE id = ?");
 $chk->bind_param("i", $reg_id);
 $chk->execute();
@@ -146,7 +150,7 @@ if (!$sent) {
 
 $conn2 = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if (!$conn2->connect_error) {
-    $upd = $conn2->prepare("UPDATE registrations SET certificate_issued = 1 WHERE id = ?");
+    $upd = $conn2->prepare("UPDATE registrations SET certificate_issued = 1, certificate_issued_at = NOW() WHERE id = ?");
     $upd->bind_param("i", $reg_id);
     $upd->execute();
     $upd->close();
