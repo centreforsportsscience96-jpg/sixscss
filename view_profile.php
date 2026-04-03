@@ -43,6 +43,14 @@ if ($profile_id > 0) {
             $ce = strtolower(trim($profile_data['coach_email'] ?? ''));
             if ($coach_email === '' || ($pe !== $coach_email && $ce !== $coach_email)) {
                 $profile_data = null;
+            } elseif (($_SESSION['coach_login_type'] ?? 'coach') === 'coordinator') {
+                $sess_col = trim((string)($_SESSION['coordinator_college'] ?? ''));
+                if ($sess_col !== '') {
+                    $pc = trim((string)($profile_data['college'] ?? ''));
+                    if (strcasecmp($pc, $sess_col) !== 0) {
+                        $profile_data = null;
+                    }
+                }
             }
         } else {
 $allowed_roles = ['Super Admin', 'Director', 'Admin', 'Specialist', 'Counsellor'];

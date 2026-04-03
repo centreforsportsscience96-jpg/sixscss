@@ -79,7 +79,9 @@ if ($role === 'College/Company' && $login_username !== '') {
             $email_norm = strtolower(trim($login_username));
             if ($role === 'College/Company') {
                 $coord_sql = "SELECT id FROM registrations WHERE LOWER(TRIM(COALESCE(coord_email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'";
-                if ($has_coach_access_active) $coord_sql .= " AND COALESCE(coach_access_active, 1) = 1";
+                if ($has_coach_access_active) {
+                    $coord_sql .= " AND COALESCE(coach_access_active, 1) = 1";
+                }
                 $coord_sql .= " LIMIT 1";
                 $stmt_coord = $conn_cc->prepare($coord_sql);
                 $stmt_coord->bind_param("s", $email_norm);
@@ -87,15 +89,68 @@ if ($role === 'College/Company' && $login_username !== '') {
                 $r_coord = $stmt_coord->get_result();
                 $is_coordinator = $r_coord && $r_coord->num_rows > 0;
                 $stmt_coord->close();
-                $conn_cc->close();
                 if ($is_coordinator) {
+                    $coord_college = '';
+                    $posted_college = trim((string)($_POST['coordinator_college'] ?? ''));
+                    $st_col = $conn_cc->prepare(
+                        "SELECT college, COUNT(*) AS cnt FROM registrations WHERE LOWER(TRIM(COALESCE(coord_email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern' AND TRIM(COALESCE(college,'')) <> '' GROUP BY college ORDER BY cnt DESC, college ASC"
+                    );
+                    if ($st_col) {
+                        $st_col->bind_param("s", $email_norm);
+                        $st_col->execute();
+                        $rc = $st_col->get_result();
+                        $colleges = [];
+                        if ($rc) {
+                            while ($row_c = $rc->fetch_assoc()) {
+                                $c = trim((string)($row_c['college'] ?? ''));
+                                if ($c !== '') {
+                                    $colleges[] = $c;
+                                }
+                            }
+                        }
+                        $st_col->close();
+                        if (count($colleges) === 1) {
+                            $coord_college = $colleges[0];
+                        } elseif (count($colleges) > 1) {
+                            if ($posted_college === '') {
+                                $conn_cc->close();
+                                echo "<script>alert('This coordinator email is linked to more than one college. Enter your college name in the College / Institution field on the login form, then try again.'); window.location.href='login.html';</script>";
+                                exit;
+                            }
+                            $match = null;
+                            $pl = strtolower($posted_college);
+                            foreach ($colleges as $c) {
+                                if (strtolower($c) === $pl) {
+                                    $match = $c;
+                                    break;
+                                }
+                            }
+                            if ($match === null) {
+                                foreach ($colleges as $c) {
+                                    if (stripos($c, $posted_college) !== false || stripos($posted_college, $c) !== false) {
+                                        $match = $c;
+                                        break;
+                                    }
+                                }
+                            }
+                            if ($match === null) {
+                                $conn_cc->close();
+                                echo "<script>alert('College name not recognized. Enter the full college name as it appears on your interns registrations.'); window.location.href='login.html';</script>";
+                                exit;
+                            }
+                            $coord_college = $match;
+                        }
+                    }
+                    $conn_cc->close();
                     $_SESSION['is_logged_in'] = true;
                     $_SESSION['role'] = 'Coach';
                     $_SESSION['coach_email'] = $email_norm;
                     $_SESSION['coach_login_type'] = 'coordinator';
+                    $_SESSION['coordinator_college'] = $coord_college;
                     header("Location: coach_dashboard.php");
                     exit;
                 }
+                $conn_cc->close();
             }
         } else {
             $conn_cc->close();

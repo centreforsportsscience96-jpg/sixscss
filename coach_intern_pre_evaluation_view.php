@@ -28,7 +28,7 @@ $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { header("Location: coach_dashboard.php"); exit; }
 
 $intern = null;
-$stmt = $conn->prepare("SELECT id, full_name, batch_code, coord_email FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");
+$stmt = $conn->prepare("SELECT id, full_name, batch_code, coord_email, college FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");
 $stmt->bind_param("i", $reg_id);
 $stmt->execute();
 $res = $stmt->get_result();
@@ -39,6 +39,17 @@ if (!$intern || strtolower(trim($intern['coord_email'] ?? '')) !== $coach_email)
     $conn->close();
     header("Location: coach_dashboard.php");
     exit;
+}
+if ($login_type === 'coordinator') {
+    $sess_col = trim((string)($_SESSION['coordinator_college'] ?? ''));
+    if ($sess_col !== '') {
+        $intern_col = trim((string)($intern['college'] ?? ''));
+        if (strcasecmp($intern_col, $sess_col) !== 0) {
+            $conn->close();
+            header("Location: coach_dashboard.php");
+            exit;
+        }
+    }
 }
 
 $submission = null;

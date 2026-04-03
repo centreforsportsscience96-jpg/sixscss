@@ -298,6 +298,15 @@
                             class="w-full bg-white/50 backdrop-blur-md border border-white/60 shadow-[0_4px_16px_rgba(0,0,0,0.02)] rounded-xl px-5 py-4 text-[#0a192f] font-medium placeholder-gray-400 focus:bg-white/80 focus:border-[#005af5] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all"
                             placeholder="••••••••">
                     </div>
+
+                    <div id="coordinator-college-field" class="hidden space-y-2">
+                        <label
+                            class="block text-sm font-bold text-[#4b5563] mb-2 uppercase tracking-wide text-[0.7rem]">College / Institution</label>
+                        <input type="text" name="coordinator_college" id="coordinator-college-input" autocomplete="organization"
+                            class="w-full bg-white/50 backdrop-blur-md border border-white/60 shadow-[0_4px_16px_rgba(0,0,0,0.02)] rounded-xl px-5 py-4 text-[#0a192f] font-medium placeholder-gray-400 focus:bg-white/80 focus:border-[#005af5] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all"
+                            placeholder="e.g. Hosmat College of Physiotherapy">
+                        <p class="text-xs text-slate-500 leading-relaxed">If your coordinator email is the same for more than one college, enter your college name here (as on the intern registration).</p>
+                    </div>
                 </div>
 
                 <div class="pt-4">
@@ -358,6 +367,17 @@
             // 4. Display label; map Admin/Frontdesk → Admin for backend users table
             document.getElementById('role-display').innerText = role;
             document.getElementById('role-input').value = (role === 'Admin/Frontdesk') ? 'Admin' : role;
+
+            var ccWrap = document.getElementById('coordinator-college-field');
+            var ccIn = document.getElementById('coordinator-college-input');
+            if (ccWrap && ccIn) {
+                if (role === 'College/Company') {
+                    ccWrap.classList.remove('hidden');
+                } else {
+                    ccWrap.classList.add('hidden');
+                    ccIn.value = '';
+                }
+            }
         }
     </script>
 </body>

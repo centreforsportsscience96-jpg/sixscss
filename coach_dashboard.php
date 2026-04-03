@@ -8,6 +8,7 @@ if (!isset($_SESSION['is_logged_in']) || ($_SESSION['role'] ?? '') !== 'Coach') 
 
 $coach_email = $_SESSION['coach_email'] ?? '';
 $login_type = $_SESSION['coach_login_type'] ?? 'coach'; // 'coordinator' | 'coach'
+$coordinator_college = trim((string)($_SESSION['coordinator_college'] ?? ''));
 $role_display_label = ($login_type === 'coordinator') ? 'College / Company' : 'Coach';
 if ($coach_email === '') {
     session_destroy();
@@ -23,8 +24,28 @@ $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 
 if ($login_type === 'coordinator') {
-    $stmt = $conn->prepare("SELECT id, full_name, batch_code, batch_number, college FROM registrations WHERE LOWER(TRIM(COALESCE(coord_email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern' ORDER BY batch_number ASC, full_name");
-    $stmt->bind_param("s", $coach_email);
+    if ($coordinator_college === '') {
+        $st = $conn->prepare(
+            "SELECT college, COUNT(*) AS cnt FROM registrations WHERE LOWER(TRIM(COALESCE(coord_email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern' AND TRIM(COALESCE(college,'')) <> '' GROUP BY college ORDER BY cnt DESC, college ASC LIMIT 1"
+        );
+        if ($st) {
+            $st->bind_param("s", $coach_email);
+            $st->execute();
+            $r1 = $st->get_result();
+            if ($r1 && ($row1 = $r1->fetch_assoc())) {
+                $coordinator_college = trim((string)($row1['college'] ?? ''));
+                $_SESSION['coordinator_college'] = $coordinator_college;
+            }
+            $st->close();
+        }
+    }
+    if ($coordinator_college !== '') {
+        $stmt = $conn->prepare("SELECT id, full_name, batch_code, batch_number, college FROM registrations WHERE LOWER(TRIM(COALESCE(coord_email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern' AND LOWER(TRIM(COALESCE(college,''))) = LOWER(TRIM(?)) ORDER BY batch_number ASC, full_name");
+        $stmt->bind_param("ss", $coach_email, $coordinator_college);
+    } else {
+        $stmt = $conn->prepare("SELECT id, full_name, batch_code, batch_number, college FROM registrations WHERE LOWER(TRIM(COALESCE(coord_email,''))) = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern' ORDER BY batch_number ASC, full_name");
+        $stmt->bind_param("s", $coach_email);
+    }
     $stmt->execute();
     $res = $stmt->get_result();
     $list = [];
@@ -102,7 +123,14 @@ $conn->close();
             </button>
             <div class="flex items-center justify-between flex-1">
             <div>
-                <h1 class="text-2xl font-bold text-[#0a192f]"><?php echo $login_type === 'coordinator' ? 'Interns (your college)' : 'Referred by you'; ?></h1>
+                <h1 class="text-2xl font-bold text-[#0a192f]"><?php
+                    if ($login_type === 'coordinator') {
+                        $hdr = $coordinator_college !== '' ? $coordinator_college : 'your college';
+                        echo 'Interns (' . htmlspecialchars($hdr) . ')';
+                    } else {
+                        echo 'Referred by you';
+                    }
+                ?></h1>
                 <p class="text-slate-500 text-sm mt-1"><?php echo $login_type === 'coordinator' ? 'Internship coordinator view: profiles, pre-evaluation and attendance.' : 'People who provided your email as Coach/Trainer during registration.'; ?></p>
             </div>
         </div>
