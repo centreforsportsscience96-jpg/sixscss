@@ -323,7 +323,7 @@ if ($page === 'appointments' || $page === 'scheduler') {
 $athlete_pkg_total_sessions = 0;
 $athlete_pkg_used_sessions = 0;
 $athlete_pkg_limit_reached = false;
-if (($role ?? '') === 'Athlete' && $profile_data && !empty($profile_data['id'])) {
+if (($session_role ?? '') === 'Athlete' && $profile_data && !empty($profile_data['id'])) {
     $regIdForBooking = (int) ($profile_data['id'] ?? 0);
     $tblPpBooking = $conn->query("SHOW TABLES LIKE 'patient_packages'");
     if ($tblPpBooking && $tblPpBooking->num_rows > 0) {
@@ -347,6 +347,7 @@ $pkg_extra_locked_boxes = 4;
 $athlete_reports_feed = [];
 $athlete_counselling_notes_feed = [];
 $report_counselling_fd = null;
+$pkg_validity_end = null;
 if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
     $regIdForReport = (int) $profile_data['id'];
 
@@ -401,6 +402,10 @@ if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
                 $pn = trim((string) ($w['package_name'] ?? ''));
                 if ($pn !== '') {
                     $report_package = $pn;
+                }
+                $vDateRaw = $w['validity_end_date'] ?? null;
+                if ($vDateRaw && $vDateRaw !== '0000-00-00') {
+                    $pkg_validity_end = date('M j, Y', strtotime((string)$vDateRaw));
                 }
             }
             $stPp->close();
@@ -711,93 +716,36 @@ if ($profile_data && !empty($profile_data['id'])) {
                 }
             }
 
-            if ($stored_physio > 0) {
-                $athlete_package_kpi_cards[] = ['department' => 'Physiotherapy', 'sessions' => $stored_physio];
+            $physioCredits = patient_package_get_available_credits($conn, $kpi_reg_id, 'physio');
+            if ($physioCredits['total'] > 0) {
+                $athlete_package_kpi_cards[] = [
+                    'department' => 'Physiotherapy', 
+                    'total'      => $physioCredits['total'], 
+                    'used'       => $physioCredits['used'], 
+                    'remaining'  => $physioCredits['remaining']
+                ];
             }
-            if ($stored_snc > 0) {
-                $athlete_package_kpi_cards[] = ['department' => 'Strength & Conditioning', 'sessions' => $stored_snc];
+            $sncCredits = patient_package_get_available_credits($conn, $kpi_reg_id, 'snc');
+            if ($sncCredits['total'] > 0) {
+                $athlete_package_kpi_cards[] = [
+                    'department' => 'Strength & Conditioning', 
+                    'total'      => $sncCredits['total'], 
+                    'used'       => $sncCredits['used'], 
+                    'remaining'  => $sncCredits['remaining']
+                ];
             }
-            if ($stored_psych > 0) {
-                $athlete_package_kpi_cards[] = ['department' => 'Psychology', 'sessions' => $stored_psych];
+            $psychCredits = patient_package_get_available_credits($conn, $kpi_reg_id, 'psych');
+            if ($psychCredits['total'] > 0) {
+                $athlete_package_kpi_cards[] = [
+                    'department' => 'Psychology', 
+                    'total'      => $psychCredits['total'], 
+                    'used'       => $psychCredits['used'], 
+                    'remaining'  => $psychCredits['remaining']
+                ];
             }
+
         }
-
-        // Fallback source: latest counselling notes form_data.
-        if (empty($athlete_package_kpi_cards)) {
-        $tblNotesKpi = $conn->query("SHOW TABLES LIKE 'counselling_notes'");
-        if ($tblNotesKpi && $tblNotesKpi->num_rows > 0) {
-            $hasFormDataKpi = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'form_data'");
-            if ($hasFormDataKpi && $hasFormDataKpi->num_rows > 0) {
-                $hasCreatedAtKpi = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'created_at'");
-                $pkgOrderKpi = ($hasCreatedAtKpi && $hasCreatedAtKpi->num_rows > 0) ? "ORDER BY created_at DESC, id DESC" : "ORDER BY id DESC";
-                $stmtKpi = $conn->prepare("SELECT form_data FROM counselling_notes WHERE registration_id = ? {$pkgOrderKpi} LIMIT 1");
-                if ($stmtKpi) {
-                    $stmtKpi->bind_param('i', $kpi_reg_id);
-                    $stmtKpi->execute();
-                    $rowKpi = $stmtKpi->get_result()->fetch_assoc();
-                    $stmtKpi->close();
-
-                    $formDataKpi = null;
-                    if ($rowKpi && !empty($rowKpi['form_data'])) {
-                        $decodedKpi = is_string($rowKpi['form_data']) ? json_decode($rowKpi['form_data'], true) : $rowKpi['form_data'];
-                        if (is_array($decodedKpi)) {
-                            $formDataKpi = $decodedKpi;
-                            $athlete_package_kpi_title = trim((string) ($decodedKpi['selected_package'] ?? ''));
-                        }
-                    }
-
-                    if (is_array($formDataKpi)) {
-                        // Prefer direct department totals from counselling notes form_data.
-                        $getFormInt = static function (array $src, array $keys): ?int {
-                            foreach ($keys as $k) {
-                                if (!array_key_exists($k, $src)) {
-                                    continue;
-                                }
-                                $v = $src[$k];
-                                if ($v === null || $v === '') {
-                                    continue;
-                                }
-                                return max(0, (int) $v);
-                            }
-                            return null;
-                        };
-
-                        $directPhysio = $getFormInt($formDataKpi, ['custom_physio_total', 'physio_total', 'physiotherapy_total']);
-                        $directSnc = $getFormInt($formDataKpi, ['custom_snc_total', 'snc_total', 'strength_total']);
-                        $directPsych = $getFormInt($formDataKpi, ['custom_psych_total', 'psych_total', 'psychology_total']);
-
-                        $totalsKpi = null;
-                        if ($directPhysio !== null || $directSnc !== null || $directPsych !== null) {
-                            $totalsKpi = [
-                                'physio' => (int) ($directPhysio ?? 0),
-                                'snc' => (int) ($directSnc ?? 0),
-                                'psych' => (int) ($directPsych ?? 0),
-                            ];
-                        }
-
-                        if ($totalsKpi === null) {
-                            $totalsKpi = patient_package_custom_totals_from_form_data($formDataKpi);
-                        }
-                        if ($totalsKpi === null && $athlete_package_kpi_title !== '') {
-                            $totalsKpi = patient_package_catalog_session_totals($athlete_package_kpi_title);
-                        }
-                        if (is_array($totalsKpi)) {
-                            if (($totalsKpi['physio'] ?? 0) > 0) {
-                                $athlete_package_kpi_cards[] = ['department' => 'Physiotherapy', 'sessions' => (int) $totalsKpi['physio']];
-                            }
-                            if (($totalsKpi['snc'] ?? 0) > 0) {
-                                $athlete_package_kpi_cards[] = ['department' => 'Strength & Conditioning', 'sessions' => (int) $totalsKpi['snc']];
-                            }
-                            if (($totalsKpi['psych'] ?? 0) > 0) {
-                                $athlete_package_kpi_cards[] = ['department' => 'Psychology', 'sessions' => (int) $totalsKpi['psych']];
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        }
-}
+    }
 }
 
 $display_name = '';
@@ -1025,7 +973,7 @@ if ($profile_data) {
 
             <?php if ($page === 'profile'): ?>
 
-                <div class="max-w-4xl mx-auto">
+                <div class="max-w-full px-2 md:px-6">
 
                     <?php if ($user_row): ?>
                         <div
@@ -1228,11 +1176,60 @@ if ($profile_data) {
             <?php elseif ($page === 'appointments'): ?>
                 <?php
                 $reg_id = $profile_data ? (int) ($profile_data['id'] ?? 0) : 0;
+                
+                // PRE-CALCULATE DEPARTMENT OPTIONS FOR BOOKING (needed for eligibility check)
+                $request_dept_options_by_id = [];
+                if ($reg_id > 0) {
+                    $remPhysio = 0; $remSnc = 0; $remPsych = 0;
+                    $tblPpBooking = $conn->query("SHOW TABLES LIKE 'patient_packages'");
+                    if ($tblPpBooking && $tblPpBooking->num_rows > 0) {
+                        require_once __DIR__ . '/includes/patient_package_helpers.php';
+                        $remPhysio = patient_package_get_available_credits($conn, $reg_id, 'physio')['remaining'];
+                        $remSnc = patient_package_get_available_credits($conn, $reg_id, 'snc')['remaining'];
+                        $remPsych = patient_package_get_available_credits($conn, $reg_id, 'psych')['remaining'];
+                    }
+
+                    // Standard referral/allotment logic
+                    if ($appt_book_dept_id > 0 && $appt_book_dept_name !== '') {
+                        $request_dept_options_by_id[(int)$appt_book_dept_id] = [
+                            'id' => (int)$appt_book_dept_id,
+                            'name' => (string)$appt_book_dept_name,
+                        ];
+                    }
+
+                    // Package-based logic: if they have credits in departments not yet listed
+                    if (isset($departments) && is_array($departments)) {
+                        foreach ($departments as $d) {
+                            $did = (int)($d['id'] ?? 0);
+                            $dn = strtolower(trim((string)($d['name'] ?? '')));
+                            if ($did <= 0 || $dn === '') continue;
+
+                            $prog = '';
+                            if (strpos($dn, 'physio') !== false || strpos($dn, 'physiotherapy') !== false) $prog = 'physio';
+                            elseif (strpos($dn, 'strength') !== false || strpos($dn, 'conditioning') !== false || strpos($dn, 's&c') !== false) $prog = 'snc';
+                            elseif (strpos($dn, 'psych') !== false) $prog = 'psych';
+
+                            if ($prog === '') continue;
+                            $rem = ($prog === 'physio') ? $remPhysio : (($prog === 'snc') ? $remSnc : $remPsych);
+                            if ($rem > 0) {
+                                $request_dept_options_by_id[$did] = ['id' => $did, 'name' => trim((string)($d['name'] ?? ''))];
+                            }
+                        }
+                    }
+                }
+                $request_dept_options = array_values($request_dept_options_by_id);
+
+                // If currently no department is assigned but they have credits, pick the first one as default
+                if ($appt_book_dept_id <= 0 && count($request_dept_options) > 0) {
+                    $appt_book_dept_id = $request_dept_options[0]['id'];
+                    $appt_book_dept_name = $request_dept_options[0]['name'];
+                }
+
                 $has_confirmed_appts = $reg_id > 0 && (
                     count($athlete_appointments_list) > 0
                     || $athlete_reg_queue_slot !== null
                 );
-                $can_book_appt = $reg_id > 0 && $appt_book_dept_id > 0 && $appt_book_dept_name !== '' && !$athlete_pkg_limit_reached;
+                $can_book_appt = $reg_id > 0 && count($request_dept_options) > 0 && !$athlete_pkg_limit_reached;
 
                 // Direct-booking: if HOD already assigned a specialist (but no actual slot booked yet),
                 // show specialist name + their available slots on this page too.
@@ -1255,65 +1252,9 @@ if ($profile_data) {
                     }
                 }
 
-                // For package-based multi-department booking: build a department dropdown using remaining
-                // physio/snc/psych sessions from patient_packages (if available).
-                $request_dept_options_by_id = [];
-                if ($reg_id > 0) {
-                    $remPhysio = 0;
-                    $remSnc = 0;
-                    $remPsych = 0;
-                    
-                    $tblPpBooking = $conn->query("SHOW TABLES LIKE 'patient_packages'");
-                    if ($tblPpBooking && $tblPpBooking->num_rows > 0) {
-                        $remPhysio = patient_package_get_available_credits($conn, $reg_id, 'physio')['remaining'];
-                        $remSnc = patient_package_get_available_credits($conn, $reg_id, 'snc')['remaining'];
-                        $remPsych = patient_package_get_available_credits($conn, $reg_id, 'psych')['remaining'];
-                    }
-
-                    // Always include the current booking department as an option.
-                    if ($appt_book_dept_id > 0 && $appt_book_dept_name !== '') {
-                        $request_dept_options_by_id[(int) $appt_book_dept_id] = [
-                            'id' => (int) $appt_book_dept_id,
-                            'name' => (string) $appt_book_dept_name,
-                        ];
-                    }
-
-                    if (is_array($departments) && !empty($departments)) {
-                        foreach ($departments as $d) {
-                            $did = (int)($d['id'] ?? 0);
-                            $dn = strtolower(trim((string)($d['name'] ?? '')));
-                            if ($did <= 0 || $dn === '') continue;
-
-                            $program = '';
-                            if (strpos($dn, 'physio') !== false || strpos($dn, 'physiotherapy') !== false) {
-                                $program = 'physio';
-                            } elseif (
-                                strpos($dn, 'strength') !== false
-                                || strpos($dn, 'conditioning') !== false
-                                || strpos($dn, 's and c') !== false
-                                || strpos($dn, 's&c') !== false
-                            ) {
-                                $program = 'snc';
-                            } elseif (strpos($dn, 'psych') !== false) {
-                                $program = 'psych';
-                            }
-
-                            if ($program === '') continue;
-                            $remaining = ($program === 'physio') ? $remPhysio : (($program === 'snc') ? $remSnc : $remPsych);
-                            if ($remaining > 0) {
-                                $request_dept_options_by_id[$did] = [
-                                    'id' => $did,
-                                    'name' => trim((string)($d['name'] ?? '')),
-                                ];
-                            }
-                        }
-                    }
-                }
-
-                $request_dept_options = array_values($request_dept_options_by_id);
-                $show_request_dept_select = count($request_dept_options) > 1;
                 ?>
-                <div class="max-w-4xl mx-auto space-y-6">
+
+                <div class="max-w-full px-2 md:px-6 space-y-8">
                     <?php if (!empty($pending_extension_prompts)): ?>
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-amber-300 rounded-2xl overflow-hidden">
                             <div class="p-6 border-b border-amber-200 bg-amber-50/70">
@@ -1438,7 +1379,7 @@ if ($profile_data) {
                                     </table>
                                 <?php endif; ?>
                             </div>
-p endif; ?>
+
                             </div>
                         </div>
 
@@ -1748,7 +1689,7 @@ p endif; ?>
                             })();
                         </script>
 
-                    <?php elseif ($can_book_appt && $assigned_staff_id <= 0): ?>
+                    <?php elseif ($can_book_appt): ?>
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                             <div class="p-6 border-b border-white/50">
                                 <h2 class="text-xl font-bold text-[#0a192f]">Book an appointment</h2>
@@ -2003,9 +1944,9 @@ p endif; ?>
                     }
                 }
 
-                $show_booking_modal = $can_direct_book_assigned_specialist || ($can_book_appt && $assigned_staff_id <= 0);
+                $show_booking_modal = $can_direct_book_assigned_specialist || $can_book_appt;
                 ?>
-                <div class="max-w-6xl mx-auto">
+                <div class="max-w-full px-2 md:px-6">
                     <?php if ($reg_id <= 0): ?>
                         <div
                             class="bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl p-12 text-center shadow-lg mt-4">
@@ -2499,7 +2440,7 @@ p endif; ?>
                     <?php endif; ?>
                 </div>
             <?php else: ?>
-                <div class="max-w-3xl mx-auto">
+                <div class="max-w-full px-2 md:px-6">
                     <?php if (!$profile_data || empty($profile_data['id'])): ?>
                         <div
                             class="bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl p-12 text-center shadow-lg mt-4">
@@ -2512,12 +2453,120 @@ p endif; ?>
                         </div>
                     <?php else: ?>
                         <div class="space-y-8">
+                            <!-- Premium Package & Sessions Overview (Repositioned to Top) -->
+                            <div class="bg-white/40 backdrop-blur-3xl shadow-xl border border-white/60 rounded-[2.5rem] p-8 space-y-8 transition-all duration-500 hover:shadow-2xl">
+                                <div class="flex items-center justify-between gap-4 border-b border-white/40 pb-6">
+                                    <div>
+                                        <h2 class="text-xl font-bold text-[#0a192f] tracking-tight">Active Plan & Credits</h2>
+                                        <p class="text-slate-500 text-sm mt-1">Real-time tracking of your SSE package status.</p>
+                                    </div>
+                                    <div class="w-14 h-14 rounded-2xl bg-blue-500/10 flex items-center justify-center text-blue-600 shrink-0 shadow-inner">
+                                        <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
+                                    </div>
+                                </div>
+
+                                <div class="space-y-6">
+                                    <div class="p-8 rounded-[2rem] bg-gradient-to-br from-[#0a192f] via-[#1e293b] to-[#0f172a] text-white shadow-2xl relative overflow-hidden group">
+                                        <!-- Decorative elements -->
+                                        <div class="absolute -right-16 -top-16 w-64 h-64 bg-blue-500/20 blur-[100px] rounded-full group-hover:bg-blue-500/30 transition-all duration-700"></div>
+                                        <div class="absolute -left-10 -bottom-10 w-48 h-48 bg-indigo-500/10 blur-[80px] rounded-full"></div>
+                                        
+                                        <div class="relative z-10">
+                                            <div class="flex justify-between items-start mb-6">
+                                                <div>
+                                                    <p class="text-blue-300 text-[10px] font-black uppercase tracking-[0.25em] mb-2 leading-none">Subscription Profile</p>
+                                                    <?php if ($report_package): ?>
+                                                        <?php $pkgDisplay = str_replace('_', ' ', $report_package); ?>
+                                                        <div class="text-3xl font-black tracking-tighter"><?php echo htmlspecialchars($pkgDisplay); ?></div>
+                                                    <?php else: ?>
+                                                        <div class="text-slate-400 text-lg italic font-bold">Package Pending Registration</div>
+                                                    <?php endif; ?>
+                                                </div>
+                                                <?php if ($pkg_validity_end): ?>
+                                                    <div class="text-right">
+                                                        <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-1">Valid Until</p>
+                                                        <div class="text-xs font-bold text-emerald-400 bg-emerald-400/10 px-3 py-1 rounded-full border border-emerald-400/20 inline-block"><?php echo $pkg_validity_end; ?></div>
+                                                    </div>
+                                                <?php endif; ?>
+                                            </div>
+                                            
+                                            <?php if ($pkg_show_session_boxes): ?>
+                                                <div class="mt-8">
+                                                    <div class="flex items-center justify-between gap-3 mb-3">
+                                                        <div class="flex items-center gap-2">
+                                                            <div class="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse"></div>
+                                                            <span class="text-[10px] font-black uppercase tracking-widest text-blue-200/80">Usage Metrics</span>
+                                                        </div>
+                                                        <div class="text-[11px] font-black tracking-tight text-[#ffffff] bg-blue-600/40 backdrop-blur-md px-4 py-1.5 rounded-full border border-white/10 shadow-lg flex items-center gap-2">
+                                                            <span class="opacity-70 uppercase tracking-widest text-[9px]">Completed:</span> <?php echo (int) $pkg_used_sessions; ?> 
+                                                            <span class="w-px h-2.5 bg-white/20 mx-1"></span>
+                                                            <span class="opacity-70 uppercase tracking-widest text-[9px]">Remaining:</span> <?php echo max(0, (int) $pkg_total_sessions - (int) $pkg_used_sessions); ?>
+                                                        </div>
+                                                    </div>
+                                                    <?php
+                                                    $pct = $pkg_total_sessions > 0 ? min(100, max(0, (int) round(($pkg_used_sessions / $pkg_total_sessions) * 100))) : 0;
+                                                    ?>
+                                                    <div class="w-full h-3.5 rounded-full bg-white/5 shadow-inner mb-2 overflow-hidden p-0.5 border border-white/5 relative">
+                                                        <div class="h-full bg-gradient-to-r from-blue-500 via-blue-400 to-indigo-500 rounded-full transition-all duration-1000 shadow-[0_0_20px_rgba(59,130,246,0.6)]" style="width: <?php echo $pct; ?>%;">
+                                                            <div class="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent"></div>
+                                                        </div>
+                                                    </div>
+                                                    <div class="flex justify-between items-center text-[10px] font-bold text-slate-500 tracking-wider">
+                                                        <span>0% START</span>
+                                                        <span class="text-blue-400"><?php echo $pct; ?>% PROGRESS</span>
+                                                        <span>100% COMPLETE</span>
+                                                    </div>
+                                                </div>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
+
+                                    <?php if ($pkg_show_session_boxes): ?>
+                                        <div class="p-8 rounded-[2rem] bg-white shadow-[inset_0_2px_15px_rgba(0,0,0,0.03)] border border-slate-100">
+                                            <div class="flex items-center justify-center gap-3 mb-8">
+                                                <div class="h-px bg-slate-200 flex-1"></div>
+                                                <p class="text-[10px] font-black uppercase tracking-[0.25em] text-slate-400">Individual Session Tracking</p>
+                                                <div class="h-px bg-slate-200 flex-1"></div>
+                                            </div>
+                                            <div class="flex flex-wrap gap-4 justify-center">
+                                                <?php for ($i = 1; $i <= $pkg_total_sessions; $i++): ?>
+                                                    <?php $done = $i <= $pkg_used_sessions; ?>
+                                                    <div class="group relative flex items-center justify-center w-11 h-11 rounded-2xl border-2 transition-all duration-500 <?php echo $done ? 'border-emerald-500/30 bg-emerald-500 text-white shadow-[0_10px_20px_rgba(16,185,129,0.25)]' : 'border-slate-100 bg-slate-50/50 text-slate-300 hover:border-blue-300 hover:bg-white hover:text-blue-500 hover:shadow-lg hover:-translate-y-1'; ?>" title="Session <?php echo $i; ?>">
+                                                        <?php if ($done): ?>
+                                                            <svg class="w-5 h-5 animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                                                        <?php else: ?>
+                                                            <span class="text-[11px] font-black tracking-tight"><?php echo $i; ?></span>
+                                                        <?php endif; ?>
+                                                        
+                                                        <!-- Tooltip -->
+                                                        <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-3 px-3 py-1.5 bg-slate-900 text-white text-[9px] font-bold rounded-lg opacity-0 group-hover:opacity-100 transition-all pointer-events-none whitespace-nowrap z-50">
+                                                            Session <?php echo $i; ?>: <?php echo $done ? 'COMPLETED' : 'PENDING'; ?>
+                                                            <div class="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-slate-900"></div>
+                                                        </div>
+                                                    </div>
+                                                <?php endfor; ?>
+                                                <?php for ($j = 0; $j < $pkg_extra_locked_boxes; $j++): ?>
+                                                    <div class="flex items-center justify-center w-11 h-11 rounded-2xl border border-dashed border-slate-200 bg-slate-50/30 text-slate-300 opacity-40 cursor-not-allowed" title="Future slot">
+                                                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+                                                    </div>
+                                                <?php endfor; ?>
+                                            </div>
+                                            <div class="mt-8 p-4 rounded-2xl bg-blue-50/50 border border-blue-100 flex items-center gap-3">
+                                                <div class="w-8 h-8 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-600">
+                                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                                </div>
+                                                <p class="text-[10px] text-blue-800 font-medium leading-relaxed italic">Sessions are automatically marked as completed in the system after your specialist session is finalized.</p>
+                                            </div>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+
                         <?php if (!empty($athlete_package_kpi_cards)): ?>
                             <div class="grid grid-cols-12 gap-6">
                                 <?php foreach ($athlete_package_kpi_cards as $card): ?>
                                     <?php
                                     $dept = (string)($card['department'] ?? '');
-                                    $sessions = (int)($card['sessions'] ?? 0);
                                     $card_icon = '📋';
                                     $card_colors = 'bg-blue-500/10 border-blue-200/50 text-blue-700';
                                     $grad_colors = 'from-blue-600 to-blue-400';
@@ -2544,13 +2593,18 @@ p endif; ?>
                                         
                                         <div class="mt-8 flex items-end justify-between">
                                             <div>
-                                                <p class="text-[10px] font-black uppercase tracking-[0.15em] text-slate-400 leading-none mb-2">Total Sessions</p>
-                                                <div class="text-5xl font-black tracking-tight bg-clip-text text-transparent bg-gradient-to-br <?php echo $grad_colors; ?>"><?php echo $sessions; ?></div>
+                                                <div class="flex items-center gap-2 mb-1.5">
+                                                    <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Completed</span>
+                                                    <span class="text-[11px] font-bold text-slate-700"><?php echo $card['used']; ?></span>
+                                                </div>
+                                                <p class="text-[10px] font-black uppercase tracking-[0.15em] text-slate-400 leading-none mb-2">Remaining</p>
+                                                <div class="text-5xl font-black tracking-tight bg-clip-text text-transparent bg-gradient-to-br <?php echo $grad_colors; ?>"><?php echo $card['remaining']; ?></div>
                                             </div>
                                             <div class="pb-1">
-                                                <div class="text-[10px] font-bold text-slate-400 text-right mb-2">Progress</div>
+                                                <div class="text-[10px] font-bold text-slate-400 text-right mb-2 text-xs">Progress</div>
+                                                <?php $pct = $card['total'] > 0 ? min(100, max(0, (int) round(($card['used'] / $card['total']) * 100))) : 0; ?>
                                                 <div class="h-2 w-24 bg-slate-200/60 rounded-full overflow-hidden backdrop-blur-sm border border-white/20">
-                                                    <div class="h-full bg-gradient-to-r <?php echo $grad_colors; ?> rounded-full shadow-[0_0_8px_rgba(0,0,0,0.1)]" style="width: 100%"></div>
+                                                    <div class="h-full bg-gradient-to-r <?php echo $grad_colors; ?> rounded-full shadow-[0_0_8px_rgba(0,0,0,0.1)] transition-all duration-1000" style="width: <?php echo $pct; ?>%"></div>
                                                 </div>
                                             </div>
                                         </div>
@@ -2677,73 +2731,6 @@ p endif; ?>
                             <?php endif; ?>
                         </div>
 
-                        <div class="bg-white/80 backdrop-blur-3xl shadow-xl border border-white/60 rounded-[2.5rem] p-8 space-y-8">
-                            <div class="flex items-center justify-between gap-4 border-b border-white/40 pb-6">
-                                <div>
-                                    <h2 class="text-xl font-bold text-[#0a192f]">Package & Sessions</h2>
-                                    <p class="text-slate-500 text-sm mt-1">Track your active credits and visit progress.</p>
-                                </div>
-                                <div class="w-14 h-14 rounded-2xl bg-indigo-500/10 flex items-center justify-center text-indigo-600 shrink-0 shadow-inner">
-                                    <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
-                                </div>
-                            </div>
-
-                            <div class="space-y-6">
-                                <div class="p-6 rounded-[2rem] bg-gradient-to-br from-[#0a192f] to-[#1e293b] text-white shadow-2xl relative overflow-hidden group">
-                                    <div class="absolute -right-16 -top-16 w-48 h-48 bg-blue-500/10 blur-[80px] rounded-full group-hover:bg-blue-500/20 transition-all duration-700"></div>
-                                    <div class="relative">
-                                        <p class="text-blue-300 text-[10px] font-black uppercase tracking-[0.2em] mb-2 leading-none">Subscription Plan</p>
-                                        <?php if ($report_package): ?>
-                                            <?php $pkgDisplay = str_replace('_', ' ', $report_package); ?>
-                                            <div class="text-2xl font-black tracking-tight mb-4"><?php echo htmlspecialchars($pkgDisplay); ?></div>
-                                        <?php else: ?>
-                                            <div class="text-slate-400 text-sm italic">Pending assignment...</div>
-                                        <?php endif; ?>
-                                        
-                                        <?php if ($pkg_show_session_boxes): ?>
-                                            <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-                                                <div class="flex items-center gap-2">
-                                                    <span class="text-xs font-bold text-blue-200">Session Progress</span>
-                                                </div>
-                                                <div class="text-xs font-black tracking-widest text-[#005af5] bg-white px-3 py-1.5 rounded-full shadow-lg">
-                                                    <?php echo (int) $pkg_used_sessions; ?> / <?php echo (int) $pkg_total_sessions; ?> COMPLETED
-                                                </div>
-                                            </div>
-                                            <?php
-                                            $pct = $pkg_total_sessions > 0 ? min(100, max(0, (int) round(($pkg_used_sessions / $pkg_total_sessions) * 100))) : 0;
-                                            ?>
-                                            <div class="w-full h-3 rounded-full bg-white/10 shadow-inner mb-4 overflow-hidden p-0.5 border border-white/5">
-                                                <div class="h-full bg-gradient-to-r from-blue-400 to-blue-600 rounded-full transition-all duration-1000 shadow-[0_0_15px_rgba(59,130,246,0.5)]" style="width: <?php echo $pct; ?>%;"></div>
-                                            </div>
-                                        <?php endif; ?>
-                                    </div>
-                                </div>
-
-                                <?php if ($pkg_show_session_boxes): ?>
-                                    <div class="p-6 rounded-[2rem] bg-slate-50/50 border border-slate-100">
-                                        <p class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-6 text-center">Session Credit Breakdown</p>
-                                        <div class="flex flex-wrap gap-3 justify-center">
-                                            <?php for ($i = 1; $i <= $pkg_total_sessions; $i++): ?>
-                                                <?php $done = $i <= $pkg_used_sessions; ?>
-                                                <div class="group relative flex items-center justify-center w-12 h-12 rounded-[1rem] border-2 transition-all duration-500 <?php echo $done ? 'border-emerald-500 bg-emerald-500 text-white shadow-[0_8px_20px_rgba(16,185,129,0.3)]' : 'border-slate-200 bg-white text-slate-300 hover:border-blue-400 hover:text-blue-400'; ?>" title="Session <?php echo $i; ?>">
-                                                    <?php if ($done): ?>
-                                                        <svg class="w-6 h-6 animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                                                    <?php else: ?>
-                                                        <span class="text-xs font-black tracking-tighter"><?php echo $i; ?></span>
-                                                    <?php endif; ?>
-                                                </div>
-                                            <?php endfor; ?>
-                                            <?php for ($j = 0; $j < $pkg_extra_locked_boxes; $j++): ?>
-                                                <div class="flex items-center justify-center w-12 h-12 rounded-[1rem] border-2 border-dashed border-slate-200 bg-slate-100/50 text-slate-300 opacity-60" title="Locked add-on slot">
-                                                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
-                                                </div>
-                                            <?php endfor; ?>
-                                        </div>
-                                        <p class="text-[10px] text-slate-400 mt-6 text-center italic">Sessions are automatically marked completed after your specialist visit.</p>
-                                    </div>
-                                <?php endif; ?>
-                            </div>
-                        </div>
                         </div>
                     <?php endif; ?>
                 </div>
