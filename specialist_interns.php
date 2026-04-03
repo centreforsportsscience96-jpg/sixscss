@@ -392,7 +392,7 @@ $conn->close();
                                 <th class="p-4 font-medium">Batch</th>
                                 <th class="p-4 font-medium">College</th>
                                 <th class="p-4 font-medium">Marks</th>
-                                <th class="p-4 font-medium text-right">Action</th>
+                                <th class="p-4 font-medium text-right">Assessments</th>
                             </tr>
                         </thead>
                         <tbody id="interns-list-tbody" class="divide-y divide-white/50 text-sm">
