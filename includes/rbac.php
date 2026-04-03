@@ -143,6 +143,21 @@ function rbac_session_has_it_console_access(): bool
 }
 
 /**
+ * Who may activate/deactivate intern portal logins (users.active) from IT or frontdesk intern lists.
+ */
+function rbac_session_can_toggle_intern_login(): bool
+{
+    if (!isset($_SESSION['is_logged_in'])) {
+        return false;
+    }
+    if (rbac_session_has_it_console_access()) {
+        return true;
+    }
+
+    return in_array(rbac_session_effective_role(), ['Admin', 'Super Admin', 'Director'], true);
+}
+
+/**
  * IT console: IT Support or Super Admin (real session or Super User emulation).
  */
 function rbac_require_it_console_access(): void

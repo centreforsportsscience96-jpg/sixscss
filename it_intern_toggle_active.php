@@ -5,7 +5,7 @@
 require_once __DIR__ . '/includes/session_init.php';
 header('Content-Type: application/json; charset=utf-8');
 
-if (!rbac_session_has_it_console_access()) {
+if (!rbac_session_can_toggle_intern_login()) {
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;
 }

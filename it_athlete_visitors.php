@@ -41,6 +41,14 @@ $col_coach_onboarded = $conn->query("SHOW COLUMNS FROM registrations LIKE 'coach
 if (!$col_coach_onboarded || $col_coach_onboarded->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN coach_onboarded TINYINT(1) NOT NULL DEFAULT 0");
 }
+
+// Additional column safety checks for columns used in queries
+$conn->query("ALTER TABLE registrations ADD COLUMN IF NOT EXISTS photo_path VARCHAR(255) NULL");
+$conn->query("ALTER TABLE registrations ADD COLUMN IF NOT EXISTS counselling_notes_summary TEXT NULL");
+$conn->query("ALTER TABLE registrations ADD COLUMN IF NOT EXISTS coach_name VARCHAR(255) NULL");
+$conn->query("ALTER TABLE registrations ADD COLUMN IF NOT EXISTS coach_email VARCHAR(255) NULL");
+$conn->query("ALTER TABLE registrations ADD COLUMN IF NOT EXISTS college VARCHAR(255) NULL");
+
 $conn->query("UPDATE registrations SET coach_access_active = 0 WHERE COALESCE(coach_onboarded, 0) = 0 AND TRIM(COALESCE(coach_email, '')) <> '' AND LOWER(TRIM(COALESCE(category, ''))) IN ('athlete', 'special_athlete')");
 $has_password_display = $col_disp && $col_disp->num_rows > 0;
 $has_users_active = $col_active && $col_active->num_rows > 0;
