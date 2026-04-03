@@ -100,3 +100,45 @@ function attendance_lunch_sync_staff_from_specialist(
     $upd->execute();
     $upd->close();
 }
+
+/**
+ * True if a lunch out-of-office was already logged today for this staff user/role.
+ */
+function attendance_staff_lunch_already_logged_today(mysqli $conn, int $user_id, string $attendance_date, string $role): bool
+{
+    $t = $conn->query("SHOW TABLES LIKE 'staff_attendance_log'");
+    if (!$t || $t->num_rows === 0) {
+        return false;
+    }
+    $st = $conn->prepare("SELECT 1 FROM staff_attendance_log WHERE user_id = ? AND role = ? AND attendance_date = ? AND action = 'switch_out_of_office' AND LOWER(TRIM(COALESCE(reason,''))) = 'lunch' LIMIT 1");
+    if (!$st) {
+        return false;
+    }
+    $st->bind_param("iss", $user_id, $role, $attendance_date);
+    $st->execute();
+    $st->store_result();
+    $ok = $st->num_rows > 0;
+    $st->close();
+    return $ok;
+}
+
+/**
+ * True if a lunch out-of-office was already logged today for this specialist.
+ */
+function attendance_specialist_lunch_already_logged_today(mysqli $conn, int $user_id, string $attendance_date): bool
+{
+    $t = $conn->query("SHOW TABLES LIKE 'specialist_attendance_log'");
+    if (!$t || $t->num_rows === 0) {
+        return false;
+    }
+    $st = $conn->prepare("SELECT 1 FROM specialist_attendance_log WHERE user_id = ? AND attendance_date = ? AND action = 'switch_out_of_office' AND LOWER(TRIM(COALESCE(reason,''))) = 'lunch' LIMIT 1");
+    if (!$st) {
+        return false;
+    }
+    $st->bind_param("is", $user_id, $attendance_date);
+    $st->execute();
+    $st->store_result();
+    $ok = $st->num_rows > 0;
+    $st->close();
+    return $ok;
+}

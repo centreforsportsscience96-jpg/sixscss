@@ -287,7 +287,7 @@ if ($dname !== '') {
 } else {
     $body .= '.';
 }
-$body .= ' Request ID ' . $new_request_id . '. Use Appointment Requests in the hub sidebar to track until the HOD assigns a specialist.';
+$body .= ' Request ID ' . $new_request_id . '. Use Booked Appointments in the hub sidebar to track until the HOD assigns a specialist.';
 $recips = $conn->query("SELECT id FROM users WHERE TRIM(role) IN ('Frontdesk', 'Admin', 'Admin/Frontdesk', 'Super Admin')");
 if ($recips) {
     while ($ru = $recips->fetch_assoc()) {

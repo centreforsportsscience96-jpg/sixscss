@@ -20,6 +20,7 @@ $user_id = (int)($_SESSION['user_id'] ?? 0);
 $today = date('Y-m-d');
 $today_record = null;
 $today_log = [];
+$lunch_already_used_today = false;
 $attendance_config = null;
 
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
@@ -73,6 +74,12 @@ if (!$conn->connect_error) {
             $log_res = $log_stmt->get_result();
             while ($log_res && $row = $log_res->fetch_assoc()) $today_log[] = $row;
             $log_stmt->close();
+        }
+    }
+    foreach ($today_log as $le) {
+        if (($le['action'] ?? '') === 'switch_out_of_office' && strcasecmp(trim((string)($le['reason'] ?? '')), 'Lunch') === 0) {
+            $lunch_already_used_today = true;
+            break;
         }
     }
     require_once __DIR__ . '/attendance_rules_config.php';
@@ -291,7 +298,7 @@ $lunch_deadline_epoch_ms = ($lunch_timer_active && $lunch_ooo_deadline) ? (int) 
                             <div id="lunchCountdownBanner" class="mb-6 p-4 rounded-2xl border border-amber-200 bg-amber-50/90 text-amber-900 text-sm font-bold leading-relaxed">
                                 <p class="text-[0.65rem] font-black uppercase tracking-widest text-amber-700 mb-2">Lunch — time remaining</p>
                                 <p id="lunchCountdownText" class="text-lg font-black tabular-nums mb-2">--:--</p>
-                                <p class="text-xs font-semibold text-amber-800/90">You should mark In Office within 60 minutes. Otherwise you will not be able to Mark In Office if the time exceeds, and you will not be available on the Scheduler to book slots.</p>
+                                <p class="text-xs font-semibold text-amber-800/90">You should mark In Office within 45 minutes. Otherwise you will not be able to Mark In Office if the time exceeds, and you will not be available on the Scheduler to book slots.</p>
                             </div>
                             <?php endif; ?>
                             <?php if ($start_type === 'out_of_office' && $lunch_ooo_miss_blocked): ?>
@@ -327,9 +334,12 @@ $lunch_deadline_epoch_ms = ($lunch_timer_active && $lunch_ooo_deadline) ? (int) 
                                     <label for="switchReasonCategory" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Reason <span class="text-red-500">*</span></label>
                                     <select id="switchReasonCategory" class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
                                         <option value="">— Select reason —</option>
-                                        <option value="lunch">Lunch</option>
+                                        <?php if (!$lunch_already_used_today): ?><option value="lunch">Lunch</option><?php endif; ?>
                                         <option value="other">Other</option>
                                     </select>
+                                    <?php if ($lunch_already_used_today): ?>
+                                    <p class="text-xs text-slate-500 mt-2">Your lunch break for today is already recorded. Use Other for additional outings.</p>
+                                    <?php endif; ?>
                                 </div>
                                 <div id="switchReasonOtherWrap" class="mb-5 hidden">
                                     <label for="switchReasonOther" class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Other (describe) <span class="text-red-500">*</span></label>

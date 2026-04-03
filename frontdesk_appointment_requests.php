@@ -53,7 +53,7 @@ $db->close();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Appointment Requests — Front Desk</title>
+    <title>Booked Appointments — Front Desk</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         @keyframes appt-row-alert {
@@ -74,7 +74,7 @@ $db->close();
             <div class="flex items-center gap-3">
                 <button type="button" id="mobile-menu-btn" class="md:hidden p-2 rounded-lg text-slate-500 hover:bg-white">☰</button>
                 <div>
-                    <h1 class="text-xl md:text-2xl font-black text-[#0a192f]">Appointment requests</h1>
+                    <h1 class="text-xl md:text-2xl font-black text-[#0a192f]">Booked Appointments</h1>
                     <p class="text-xs text-slate-500 mt-1">Athlete booking requests. Rows in <span class="text-red-600 font-semibold">red</span> are still waiting for the department HOD to assign a specialist.</p>
                 </div>
             </div>
@@ -100,7 +100,7 @@ $db->close();
                         <tbody class="divide-y divide-slate-100">
                             <?php if (empty($requests)): ?>
                                 <tr>
-                                    <td colspan="9" class="px-4 py-12 text-center text-slate-500">No appointment requests yet.</td>
+                                    <td colspan="9" class="px-4 py-12 text-center text-slate-500">No Booked Appointments yet.</td>
                                 </tr>
                             <?php else: ?>
                                 <?php foreach ($requests as $r): ?>

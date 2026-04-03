@@ -136,7 +136,7 @@ if ($staff_id !== null && $staff_id > 0) {
         }
     }
 
-    // Appointment requests count
+    // Booked Appointments count
     $ar_department_id = 0;
     if ($is_hod && $hod_department_id > 0) {
         $ar_department_id = (int)$hod_department_id;
