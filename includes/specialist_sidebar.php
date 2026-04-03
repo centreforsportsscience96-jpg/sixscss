@@ -98,6 +98,10 @@ if ($is_super_user_specialist && $current_hod_department_id > 0) {
         <a href="specialist_attendance.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'attendance' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             <span class="text-lg">📋</span> My Attendance
         </a>
+
+        <a href="specialist_inventory.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'inventory' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+            <span class="text-lg">📦</span> My inventory
+        </a>
         
         <a href="<?php echo htmlspecialchars($scheduler_href); ?>" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'scheduler' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             <span class="text-lg">📅</span> <?php echo (!empty($is_hod)) ? 'HOD scheduler' : 'My Schedule'; ?>
