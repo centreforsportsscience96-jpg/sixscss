@@ -874,10 +874,10 @@ if ($profile_data) {
         class="hidden md:flex w-72 bg-white/40 backdrop-blur-3xl border-r border-white/40 shadow-sm transition-all duration-300 flex-col flex-shrink-0 min-h-0 overflow-hidden z-10 relative">
 
         <div class="p-6 border-b border-white/50">
-            <div class="text-xl font-black tracking-wider text-[#0a192f] flex items-center gap-2">
+            <div class="text-xl font-black tracking-wider text-[#0a192f] flex items-center gap-2 text-center md:text-left">
                 SPORTS SCIENCE ENGINE
             </div>
-            <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-[#005af5] font-bold">Athlete</span>
+            <p class="text-[10px] text-slate-500 mt-2 text-center md:text-left">Logged in as: <span class="text-[#005af5] font-bold">Athlete</span>
             </p>
         </div>
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
@@ -911,9 +911,8 @@ if ($profile_data) {
         </div>
     </aside>
 
-    <main class="flex-1 flex flex-col overflow-hidden">
-        <header class="bg-transparent z-10 relative p-4 md:p-6 flex justify-between items-center">
-
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0">
+        <header class="bg-transparent z-40 relative p-4 md:p-6 flex justify-between items-center shrink-0">
             <div class="flex items-center justify-between flex-1 gap-3">
                 <div>
                     <h1 class="text-2xl font-bold text-[#0a192f]">
@@ -990,7 +989,7 @@ if ($profile_data) {
         </header>
 
               <!-- Mobile Navigation (Top-bar) -->
-        <nav class="md:hidden bg-white/40 backdrop-blur-3xl border-b border-white/30 px-4 py-2.5 sticky top-0 z-20 overflow-x-auto shadow-sm custom-h-scrollbar">
+        <nav class="md:hidden bg-white/40 backdrop-blur-3xl border-b border-white/30 px-4 py-2.5 sticky top-0 z-20 overflow-x-auto shadow-sm custom-h-scrollbar shrink-0">
 
             <div class="flex items-center justify-start gap-3 min-w-max">
                 <a href="athlete_dashboard.php?page=profile" 
@@ -1016,14 +1015,12 @@ if ($profile_data) {
             </div>
         </nav>
 
-        <div class="flex-1 overflow-y-auto p-3 md:p-6 custom-scrollbar scroll-smooth">
+        <div class="flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-8 space-y-8 pb-20 custom-scrollbar scroll-smooth">
             <style>
-                .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+                .custom-scrollbar::-webkit-scrollbar { width: 5px; }
                 .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-                .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 20px; }
-                .custom-h-scrollbar::-webkit-scrollbar { height: 4px; }
-                .custom-h-scrollbar::-webkit-scrollbar-track { background: transparent; }
-                .custom-h-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 20px; }
+                .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(0, 90, 245, 0.1); border-radius: 20px; }
+                .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(0, 90, 245, 0.2); }
             </style>
 
             <?php if ($page === 'profile'): ?>
@@ -1033,37 +1030,40 @@ if ($profile_data) {
                     <?php if ($user_row): ?>
                         <div
                             class="bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden transform hover:scale-[1.01]">
-                            <div class="p-8 flex flex-col md:flex-row items-center gap-8 border-b border-white/50">
+                            <div class="p-8 flex flex-col md:flex-row items-center gap-10 border-b border-white/50 bg-gradient-to-br from-white/60 to-transparent">
                                 <?php
                                 $photo_path = $profile_data ? trim($profile_data['photo_path'] ?? '') : '';
                                 $initial = $display_name ? strtoupper(substr($display_name, 0, 1)) : 'A';
                                 ?>
                                 <div
-                                    class="w-32 h-32 rounded-full bg-slate-50 border-4 border-white shadow-lg flex items-center justify-center text-4xl text-slate-500 flex-shrink-0 overflow-hidden relative transition-transform duration-300 hover:scale-105">
+                                    class="w-40 h-40 rounded-[2.5rem] bg-white border-8 border-white shadow-2xl flex items-center justify-center text-5xl font-black text-blue-600 flex-shrink-0 overflow-hidden relative transition-all duration-500 hover:scale-105 hover:rotate-3">
                                     <?php if ($photo_path): ?>
                                         <img src="<?php echo htmlspecialchars($photo_path); ?>" alt="Profile"
                                             class="w-full h-full object-cover"
                                             onerror="this.style.display='none'; var s=this.nextElementSibling; if(s) s.style.display='flex';">
                                         <span
-                                            class="absolute inset-0 rounded-full bg-slate-50 flex items-center justify-center text-4xl text-slate-500"
+                                            class="absolute inset-0 rounded-[2.5rem] bg-blue-50 flex items-center justify-center text-5xl font-black text-blue-600"
                                             style="display:none;"><?php echo $initial; ?></span>
                                     <?php else: ?>
                                         <span><?php echo $initial; ?></span>
                                     <?php endif; ?>
                                 </div>
                                 <div class="flex-1 text-center md:text-left">
-                                    <h2 class="text-2xl font-bold text-[#0a192f]"><?php echo htmlspecialchars($display_name); ?>
-                                    </h2>
-                                    <p class="text-[#005af5] font-medium mt-1">Athlete</p>
-                                    <p class="text-slate-500 text-sm mt-2">Email:
-                                        <?php echo htmlspecialchars($user_row['username']); ?>
-                                    </p>
-                                    <p class="text-slate-500 text-xs mt-1">Account created:
-                                        <?php echo date('M j, Y', strtotime($user_row['created_at'])); ?>
-                                    </p>
+                                    <div class="inline-flex px-3 py-1 rounded-full bg-blue-100 text-blue-600 text-[10px] font-black uppercase tracking-widest mb-3 shadow-sm">Active Athlete</div>
+                                    <h2 class="text-4xl font-black text-[#0a192f] tracking-tight mb-2"><?php echo htmlspecialchars($display_name); ?></h2>
+                                    <div class="flex flex-wrap items-center justify-center md:justify-start gap-4 text-slate-500 text-sm">
+                                        <span class="flex items-center gap-1.5 bg-white/50 px-3 py-1 rounded-lg border border-white/60 shadow-sm">
+                                            <svg class="w-4 h-4 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
+                                            <?php echo htmlspecialchars($user_row['username']); ?>
+                                        </span>
+                                        <span class="flex items-center gap-1.5 bg-white/50 px-3 py-1 rounded-lg border border-white/60 shadow-sm">
+                                            <svg class="w-4 h-4 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                                            Since <?php echo date('M Y', strtotime($user_row['created_at'])); ?>
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
-                            <div class="p-8 grid grid-cols-1 md:grid-cols-2 gap-8">
+                            <div class="p-8 grid grid-cols-1 md:grid-cols-2 gap-10">
                                 <?php if ($profile_data): ?>
                                     <?php
                                     $pd = $profile_data;
@@ -1083,21 +1083,26 @@ if ($profile_data) {
                                     };
                                     ?>
                                     <div>
-                                        <h3 class="text-lg font-bold border-b border-white/50 pb-2 mb-4 text-[#005af5]">Personal Details</h3>
-                                        <dl class="space-y-3 text-sm">
-                                            <div class="flex justify-between border-b border-white/50 pb-2 gap-4">
-                                                <span class="text-slate-500 shrink-0">Phone</span>
-                                                <span class="text-[#0a192f] text-right"><?php echo $pdisp($pv('phone')); ?></span>
+                                        <div class="flex items-center gap-3 mb-6 border-b border-slate-100 pb-3">
+                                            <div class="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center text-blue-500">
+                                                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
                                             </div>
-                                            <div class="flex justify-between border-b border-white/50 pb-2 gap-4">
-                                                <span class="text-slate-500 shrink-0">Date of Birth</span>
-                                                <span class="text-[#0a192f] text-right"><?php
+                                            <h3 class="text-lg font-black text-[#0a192f] tracking-tight">Personal Details</h3>
+                                        </div>
+                                        <div class="space-y-4">
+                                            <div class="flex justify-between items-center group">
+                                                <span class="text-xs font-bold text-slate-400 uppercase tracking-widest">Phone Number</span>
+                                                <span class="text-sm font-bold text-slate-700 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-100 group-hover:bg-blue-50 group-hover:border-blue-100 transition-all"><?php echo $pdisp($pv('phone')); ?></span>
+                                            </div>
+                                            <div class="flex justify-between items-center group">
+                                                <span class="text-xs font-bold text-slate-400 uppercase tracking-widest">Birth Date</span>
+                                                <span class="text-sm font-bold text-slate-700 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-100 group-hover:bg-blue-50 group-hover:border-blue-100 transition-all"><?php
                                                     $dobv = $pv('dob');
-                                                    echo $dobv !== '' && strtotime($dobv) ? htmlspecialchars(date('M j, Y', strtotime($dobv)), ENT_QUOTES, 'UTF-8') : '—';
+                                                    echo $dobv !== '' && strtotime($dobv) ? htmlspecialchars(date('d M Y', strtotime($dobv)), ENT_QUOTES, 'UTF-8') : '—';
                                                 ?></span>
                                             </div>
-                                            <div class="flex justify-between border-b border-white/50 pb-2 gap-4">
-                                                <span class="text-slate-500 shrink-0">Gender</span>
+                                            <div class="flex justify-between items-center group">
+                                                <span class="text-xs font-bold text-slate-400 uppercase tracking-widest">Gender</span>
                                                 <span class="text-[#0a192f] text-right"><?php echo $pdisp($pv('gender')); ?></span>
                                             </div>
                                             <div class="border-b border-white/50 pb-2">
@@ -1354,23 +1359,25 @@ if ($profile_data) {
                                     <h2 class="text-xl font-bold text-[#0a192f]">Your appointments</h2>
                                     <p class="text-slate-500 text-sm mt-1">Confirmed sessions from your calendar and queue.</p>
                                 </div>
-                            </div>
-                            <div class="p-6 overflow-x-auto">
+                            <div class="px-6 pb-6 mt-2 overflow-x-auto custom-h-scrollbar">
                                 <?php if (!$has_confirmed_appts): ?>
-                                    <p class="text-slate-500 text-sm text-center py-6">No confirmed appointments yet. When a specialist confirms a slot, it will appear here.</p>
+                                    <div class="text-slate-500 text-sm text-center py-10 bg-slate-50/50 rounded-2xl border border-dashed border-slate-200">
+                                        <p>No confirmed appointments yet.</p>
+                                        <p class="text-xs mt-1">When a specialist confirms a slot, it will appear here.</p>
+                                    </div>
                                 <?php else: ?>
-                                    <table class="min-w-full text-left text-sm">
+                                    <table class="min-w-full text-left text-sm whitespace-nowrap">
                                         <thead>
-                                            <tr class="text-slate-500 border-b border-slate-200">
-                                                <th class="pb-3 pr-4 font-semibold">Date &amp; time</th>
-                                                <th class="pb-3 pr-4 font-semibold">Department</th>
-                                                <th class="pb-3 pr-4 font-semibold">Specialist</th>
-                                                <th class="pb-3 pr-4 font-semibold">Type</th>
-                                                <th class="pb-3 font-semibold">Status</th>
-                                                <th class="pb-3 pl-4 font-semibold text-right">Action</th>
+                                            <tr class="text-slate-400 border-b border-slate-100 uppercase text-[10px] font-black tracking-widest">
+                                                <th class="pb-4 pr-4">Date &amp; time</th>
+                                                <th class="pb-4 pr-4">Department</th>
+                                                <th class="pb-4 pr-4">Specialist</th>
+                                                <th class="pb-4 pr-4">Type</th>
+                                                <th class="pb-4">Status</th>
+                                                <th class="pb-4 pl-4 text-right">Action</th>
                                             </tr>
                                         </thead>
-                                        <tbody class="text-[#0a192f]">
+                                        <tbody class="text-[#0a192f] divide-y divide-slate-50">
                                             <?php foreach ($athlete_appointments_list as $arow): ?>
                                                 <?php
                                                 $stRaw = (string) ($arow['start_time'] ?? '');
@@ -1380,13 +1387,18 @@ if ($profile_data) {
                                                     $dtLabel .= ' – ' . date('H:i', strtotime($enRaw));
                                                 }
                                                 ?>
-                                                <tr class="border-b border-slate-100">
-                                                    <td class="py-3 pr-4 whitespace-nowrap"><?php echo htmlspecialchars($dtLabel); ?></td>
-                                                    <td class="py-3 pr-4"><?php echo htmlspecialchars((string) ($arow['dept_name'] ?? '—')); ?></td>
-                                                    <td class="py-3 pr-4"><?php echo htmlspecialchars((string) ($arow['specialist_name'] ?? '—')); ?></td>
-                                                    <td class="py-3 pr-4"><?php echo htmlspecialchars((string) ($arow['service_type'] ?? '') !== '' ? (string) $arow['service_type'] : 'Session'); ?></td>
-                                                    <td class="py-3"><span class="inline-flex px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-medium"><?php echo htmlspecialchars((string) ($arow['status'] ?? '')); ?></span></td>
-                                                    <td class="py-3 pl-4 text-right text-slate-400">—</td>
+                                                <tr class="group hover:bg-slate-50/50 transition-colors">
+                                                    <td class="py-4 pr-4 font-medium"><?php echo htmlspecialchars($dtLabel); ?></td>
+                                                    <td class="py-4 pr-4"><?php echo htmlspecialchars((string) ($arow['dept_name'] ?? '—')); ?></td>
+                                                    <td class="py-4 pr-4 text-slate-600"><?php echo htmlspecialchars((string) ($arow['specialist_name'] ?? '—')); ?></td>
+                                                    <td class="py-4 pr-4"><span class="text-xs px-2 py-1 rounded-md bg-slate-100 text-slate-500"><?php echo htmlspecialchars((string) ($arow['service_type'] ?? '') !== '' ? (string) $arow['service_type'] : 'Session'); ?></span></td>
+                                                    <td class="py-4">
+                                                        <?php $s = strtolower((string)($arow['status'] ?? '')); ?>
+                                                        <span class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide <?php echo $s === 'completed' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'; ?>">
+                                                            <?php echo htmlspecialchars((string) ($arow['status'] ?? '')); ?>
+                                                        </span>
+                                                    </td>
+                                                    <td class="py-4 pl-4 text-right text-slate-300">—</td>
                                                 </tr>
                                             <?php endforeach; ?>
                                             <?php if ($athlete_reg_queue_slot !== null): ?>
@@ -1399,12 +1411,12 @@ if ($profile_data) {
                                                     $qLabel .= (strlen($qd) ? ' ' : '') . substr($qt, 0, 5);
                                                 }
                                                 ?>
-                                                <tr class="border-b border-slate-100 bg-emerald-50/40">
-                                                    <td class="py-3 pr-4 whitespace-nowrap"><?php echo htmlspecialchars($qLabel); ?></td>
-                                                    <td class="py-3 pr-4"><?php echo htmlspecialchars((string) ($q['dept_name'] ?? '—')); ?></td>
-                                                    <td class="py-3 pr-4"><?php echo htmlspecialchars((string) ($q['specialist_name'] ?? '') !== '' ? (string) $q['specialist_name'] : 'To be assigned'); ?></td>
-                                                    <td class="py-3 pr-4">Allotted slot</td>
-                                                    <td class="py-3"><span class="inline-flex px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-xs font-medium"><?php echo htmlspecialchars((string) ($q['appointment_status'] ?? '')); ?></span></td>
+                                                <tr class="bg-[#005af5]/5 border-y border-[#005af5]/10">
+                                                    <td class="py-4 pr-4 font-bold text-[#005af5]"><?php echo htmlspecialchars($qLabel); ?></td>
+                                                    <td class="py-4 pr-4"><?php echo htmlspecialchars((string) ($q['dept_name'] ?? '—')); ?></td>
+                                                    <td class="py-4 pr-4"><?php echo htmlspecialchars((string) ($q['specialist_name'] ?? '') !== '' ? (string) $q['specialist_name'] : 'To be assigned'); ?></td>
+                                                    <td class="py-4 pr-4"><span class="text-xs font-bold text-[#005af5]">Allotted slot</span></td>
+                                                    <td class="py-4"><span class="inline-flex px-2 py-0.5 rounded-md bg-emerald-500 text-white text-[10px] font-bold uppercase tracking-wide"><?php echo htmlspecialchars((string) ($q['appointment_status'] ?? '')); ?></span></td>
                                                     <?php
                                                     $qTimeRaw = trim((string) ($qt ?? ''));
                                                     $qTimeNorm = $qTimeRaw;
@@ -1412,9 +1424,9 @@ if ($profile_data) {
                                                     $qStartTs = (!empty($qd) && $qTimeNorm !== '') ? strtotime($qd . ' ' . $qTimeNorm) : false;
                                                     $athlete_cancel_disabled = $qStartTs ? (time() > ($qStartTs - (120 * 60))) : true;
                                                     ?>
-                                                    <td class="py-3 pl-4 text-right">
+                                                    <td class="py-4 pl-4 text-right">
                                                         <button type="button"
-                                                            class="athlete-cancel-appointment-btn inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                                                            class="athlete-cancel-appointment-btn inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs font-bold transition shadow-sm disabled:opacity-50"
                                                             data-registration-id="<?php echo (int) $reg_id; ?>"
                                                             <?php echo $athlete_cancel_disabled ? 'disabled' : ''; ?>>
                                                             Cancel
@@ -1425,6 +1437,8 @@ if ($profile_data) {
                                         </tbody>
                                     </table>
                                 <?php endif; ?>
+                            </div>
+p endif; ?>
                             </div>
                         </div>
 
@@ -1551,32 +1565,38 @@ if ($profile_data) {
                                 <h2 class="text-xl font-bold text-[#0a192f]">Booking requests</h2>
                                 <p class="text-slate-500 text-sm mt-1">Requests waiting for the department to assign a specialist.</p>
                             </div>
-                            <div class="p-6 overflow-x-auto">
+                            <div class="px-6 pb-6 overflow-x-auto custom-h-scrollbar">
                                 <?php if (count($athlete_appointment_requests) === 0): ?>
-                                    <p class="text-slate-500 text-sm text-center py-6">No booking requests yet. Use “Book an appointment” below to request a time.</p>
+                                    <div class="text-slate-500 text-sm text-center py-10 bg-slate-50/50 rounded-2xl border border-dashed border-slate-200">
+                                        <p>No booking requests yet.</p>
+                                    </div>
                                 <?php else: ?>
-                                    <table class="min-w-full text-left text-sm">
+                                    <table class="min-w-full text-left text-sm whitespace-nowrap">
                                         <thead>
-                                            <tr class="text-slate-500 border-b border-slate-200">
-                                                <th class="pb-3 pr-4 font-semibold">Requested date</th>
-                                                <th class="pb-3 pr-4 font-semibold">Time</th>
-                                                <th class="pb-3 pr-4 font-semibold">Department</th>
-                                                <th class="pb-3 font-semibold">Status</th>
+                                            <tr class="text-slate-400 border-b border-slate-100 uppercase text-[10px] font-black tracking-widest">
+                                                <th class="pb-4 pr-4">Requested date</th>
+                                                <th class="pb-4 pr-4">Time</th>
+                                                <th class="pb-4 pr-4">Department</th>
+                                                <th class="pb-4">Status</th>
                                             </tr>
                                         </thead>
-                                        <tbody class="text-[#0a192f]">
+                                        <tbody class="text-[#0a192f] divide-y divide-slate-50">
                                             <?php foreach ($athlete_appointment_requests as $req): ?>
-                                                <tr class="border-b border-slate-100">
-                                                    <td class="py-3 pr-4"><?php echo htmlspecialchars((string) ($req['requested_date'] ?? '')); ?></td>
-                                                    <td class="py-3 pr-4 whitespace-nowrap">
+                                                <tr class="group hover:bg-slate-50/50 transition-colors">
+                                                    <td class="py-4 pr-4 font-medium"><?php echo htmlspecialchars((string) ($req['requested_date'] ?? '')); ?></td>
+                                                    <td class="py-4 pr-4">
                                                         <?php
                                                         $ss = substr((string) ($req['slot_start_time'] ?? ''), 0, 5);
                                                         $se = substr((string) ($req['slot_end_time'] ?? ''), 0, 5);
                                                         echo htmlspecialchars($ss . ($se !== '' && $se !== $ss ? ' – ' . $se : ''));
                                                         ?>
                                                     </td>
-                                                    <td class="py-3 pr-4"><?php echo htmlspecialchars((string) ($req['dept_name'] ?? '—')); ?></td>
-                                                    <td class="py-3"><span class="inline-flex px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 text-xs font-medium"><?php echo htmlspecialchars((string) ($req['status'] ?? '')); ?></span></td>
+                                                    <td class="py-4 pr-4"><?php echo htmlspecialchars((string) ($req['dept_name'] ?? '—')); ?></td>
+                                                    <td class="py-4">
+                                                        <span class="inline-flex px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[10px] font-bold uppercase tracking-wide border border-amber-100">
+                                                            <?php echo htmlspecialchars((string) ($req['status'] ?? '')); ?>
+                                                        </span>
+                                                    </td>
                                                 </tr>
                                             <?php endforeach; ?>
                                         </tbody>
@@ -2538,45 +2558,54 @@ if ($profile_data) {
                                 <?php endforeach; ?>
                             </div>
                         <?php endif; ?>
-
-                        <?php if (count($athlete_reports_feed) > 0): ?>
-                        <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
-                            <div class="p-6 border-b border-white/50 flex items-center justify-between gap-4">
+                        <div class="bg-white/80 backdrop-blur-3xl shadow-xl border border-white/60 rounded-[2.5rem] overflow-hidden">
+                            <div class="p-8 border-b border-white/40 flex items-center justify-between gap-4 bg-gradient-to-r from-blue-50/50 to-transparent">
                                 <div>
-                                    <h2 class="text-xl font-bold text-[#0a192f]">Your specialist reports</h2>
-                                    <p class="text-slate-500 text-sm mt-1">Only session reports saved by your specialists for you appear here (read-only).</p>
+                                    <h2 class="text-xl font-bold text-[#0a192f]">Specialist Reports</h2>
+                                    <p class="text-slate-500 text-sm mt-1">Detailed session notes from your specialists.</p>
                                 </div>
-                                <div class="w-14 h-14 rounded-full bg-[#005af5]/10 flex items-center justify-center text-sm font-bold text-[#005af5] shrink-0">R</div>
+                                <div class="w-14 h-14 rounded-2xl bg-[#005af5]/10 flex items-center justify-center text-[#005af5] shrink-0 shadow-inner">
+                                    <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                                </div>
                             </div>
-                            <ul class="divide-y divide-slate-100">
-                                <?php foreach ($athlete_reports_feed as $item): ?>
-                                    <?php
-                                    $k = $item['kind'];
-                                    $badge = $k === 'snc' ? 'S&C' : ($k === 'physio' ? 'Physio' : 'Psych');
-                                    $badgeCls = $k === 'snc' ? 'bg-sky-500/15 text-sky-700' : ($k === 'physio' ? 'bg-cyan-500/15 text-cyan-800' : 'bg-violet-500/15 text-violet-800');
-                                    $sdt = htmlspecialchars((string) ($item['created_at'] ?? ''));
-                                    $specn = trim((string) ($item['specialist_name'] ?? ''));
-                                    ?>
-                                    <li>
-                                        <a href="<?php echo htmlspecialchars($item['href'], ENT_QUOTES, 'UTF-8'); ?>" class="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-slate-50/80 transition">
-                                            <div class="min-w-0 flex-1">
-                                                <div class="flex flex-wrap items-center gap-2">
-                                                    <span class="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-md <?php echo $badgeCls; ?>"><?php echo htmlspecialchars($badge); ?></span>
-                                                    <p class="font-semibold text-[#0a192f]"><?php echo htmlspecialchars((string) ($item['label'] ?? 'Report')); ?></p>
+                            <div class="divide-y divide-slate-100/50">
+                                <?php if (count($athlete_reports_feed) > 0): ?>
+                                    <?php foreach ($athlete_reports_feed as $item): ?>
+                                        <?php
+                                        $k = $item['kind'];
+                                        $badge = $k === 'snc' ? 'S&C' : ($k === 'physio' ? 'Physio' : 'Psych');
+                                        $badgeCls = $k === 'snc' ? 'bg-sky-100 text-sky-700' : ($k === 'physio' ? 'bg-cyan-100 text-cyan-800' : 'bg-violet-100 text-violet-800');
+                                        $sdt = htmlspecialchars((string) ($item['created_at'] ?? ''));
+                                        $specn = trim((string) ($item['specialist_name'] ?? ''));
+                                        ?>
+                                        <div class="group">
+                                            <a href="<?php echo htmlspecialchars($item['href'], ENT_QUOTES, 'UTF-8'); ?>" class="flex items-center justify-between gap-4 p-6 hover:bg-white transition-all duration-300">
+                                                <div class="min-w-0 flex-1">
+                                                    <div class="flex items-center gap-2 mb-2">
+                                                        <span class="text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-lg <?php echo $badgeCls; ?> shadow-sm"><?php echo htmlspecialchars($badge); ?></span>
+                                                        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider"><?php echo $sdt; ?></span>
+                                                    </div>
+                                                    <p class="font-bold text-[#0a192f] text-lg mb-1 group-hover:text-[#005af5] transition-colors"><?php echo htmlspecialchars((string) ($item['label'] ?? 'Report')); ?></p>
+                                                    <?php if ($specn !== ''): ?>
+                                                        <p class="text-sm text-slate-500 flex items-center gap-1.5">
+                                                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
+                                                            <?php echo htmlspecialchars($specn); ?>
+                                                        </p>
+                                                    <?php endif; ?>
                                                 </div>
-                                                <p class="text-xs text-slate-500 mt-0.5"><?php echo $sdt; ?><?php if ($specn !== ''): ?> · <?php echo htmlspecialchars($specn); ?><?php endif; ?></p>
-                                            </div>
-                                            <span class="text-sm font-semibold text-[#005af5] shrink-0">View →</span>
-                                        </a>
-                                    </li>
-                                <?php endforeach; ?>
-                            </ul>
+                                                <div class="w-10 h-10 rounded-full border border-slate-100 flex items-center justify-center text-[#005af5] group-hover:bg-[#005af5] group-hover:text-white transition-all duration-300 shadow-sm">
+                                                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7" /></svg>
+                                                </div>
+                                            </a>
+                                        </div>
+                                    <?php endforeach; ?>
+                                <?php else: ?>
+                                    <div class="p-8 text-center bg-slate-50/50">
+                                        <p class="text-sm text-slate-600"><span class="font-semibold text-[#0a192f]">Reports:</span> No specialist session reports on file yet.</p>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
                         </div>
-                        <?php else: ?>
-                        <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6">
-                            <p class="text-sm text-slate-600"><span class="font-semibold text-[#0a192f]">Reports:</span> No specialist session reports on file yet. When your physiotherapy, strength &amp; conditioning, or psychology specialist saves a report after a session, it will appear here.</p>
-                        </div>
-                        <?php endif; ?>
 
                         <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                             <div class="p-6 border-b border-white/50 flex items-center justify-between gap-4">
@@ -2648,64 +2677,71 @@ if ($profile_data) {
                             <?php endif; ?>
                         </div>
 
-                        <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-8 space-y-6">
-                            <div class="flex items-center justify-between gap-4 border-b border-white/50 pb-4">
+                        <div class="bg-white/80 backdrop-blur-3xl shadow-xl border border-white/60 rounded-[2.5rem] p-8 space-y-8">
+                            <div class="flex items-center justify-between gap-4 border-b border-white/40 pb-6">
                                 <div>
-                                    <h2 class="text-xl font-bold text-[#0a192f]">Package &amp; sessions</h2>
-                                    <p class="text-slate-500 text-sm">Package from billing and session credits used after completed visits.</p>
+                                    <h2 class="text-xl font-bold text-[#0a192f]">Package & Sessions</h2>
+                                    <p class="text-slate-500 text-sm mt-1">Track your active credits and visit progress.</p>
                                 </div>
-                                <div class="w-14 h-14 rounded-full bg-[#005af5]/10 flex items-center justify-center text-sm font-bold text-[#005af5]">
-                                    R
+                                <div class="w-14 h-14 rounded-2xl bg-indigo-500/10 flex items-center justify-center text-indigo-600 shrink-0 shadow-inner">
+                                    <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
                                 </div>
                             </div>
 
-                            <div class="space-y-4">
-                                <div class="p-4 rounded-xl border border-[#005af5]/40 bg-amber-900/20">
-                                    <div class="text-amber-300 text-xs font-semibold tracking-wider uppercase mb-1">Active package</div>
-                                    <?php if ($report_package): ?>
-                                        <?php $pkgDisplay = str_replace('_', ' ', $report_package); ?>
-                                        <div class="text-white font-semibold text-lg"><?php echo htmlspecialchars($pkgDisplay); ?></div>
-                                    <?php else: ?>
-                                        <div class="text-slate-500 text-sm">Your package name will appear here after payment and counselling selection, or when an active package is on file.</div>
-                                    <?php endif; ?>
+                            <div class="space-y-6">
+                                <div class="p-6 rounded-[2rem] bg-gradient-to-br from-[#0a192f] to-[#1e293b] text-white shadow-2xl relative overflow-hidden group">
+                                    <div class="absolute -right-16 -top-16 w-48 h-48 bg-blue-500/10 blur-[80px] rounded-full group-hover:bg-blue-500/20 transition-all duration-700"></div>
+                                    <div class="relative">
+                                        <p class="text-blue-300 text-[10px] font-black uppercase tracking-[0.2em] mb-2 leading-none">Subscription Plan</p>
+                                        <?php if ($report_package): ?>
+                                            <?php $pkgDisplay = str_replace('_', ' ', $report_package); ?>
+                                            <div class="text-2xl font-black tracking-tight mb-4"><?php echo htmlspecialchars($pkgDisplay); ?></div>
+                                        <?php else: ?>
+                                            <div class="text-slate-400 text-sm italic">Pending assignment...</div>
+                                        <?php endif; ?>
+                                        
+                                        <?php if ($pkg_show_session_boxes): ?>
+                                            <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+                                                <div class="flex items-center gap-2">
+                                                    <span class="text-xs font-bold text-blue-200">Session Progress</span>
+                                                </div>
+                                                <div class="text-xs font-black tracking-widest text-[#005af5] bg-white px-3 py-1.5 rounded-full shadow-lg">
+                                                    <?php echo (int) $pkg_used_sessions; ?> / <?php echo (int) $pkg_total_sessions; ?> COMPLETED
+                                                </div>
+                                            </div>
+                                            <?php
+                                            $pct = $pkg_total_sessions > 0 ? min(100, max(0, (int) round(($pkg_used_sessions / $pkg_total_sessions) * 100))) : 0;
+                                            ?>
+                                            <div class="w-full h-3 rounded-full bg-white/10 shadow-inner mb-4 overflow-hidden p-0.5 border border-white/5">
+                                                <div class="h-full bg-gradient-to-r from-blue-400 to-blue-600 rounded-full transition-all duration-1000 shadow-[0_0_15px_rgba(59,130,246,0.5)]" style="width: <?php echo $pct; ?>%;"></div>
+                                            </div>
+                                        <?php endif; ?>
+                                    </div>
                                 </div>
 
-                            <div class="p-4 rounded-xl border border-white/50 bg-slate-50/40 backdrop-blur-sm shadow-inner">
-                                    <?php if ($pkg_show_session_boxes): ?>
-                                        <div class="flex flex-wrap items-center justify-between gap-2 mb-3 text-sm">
-                                            <span class="text-slate-600">Session progress</span>
-                                            <span class="text-[#005af5] font-semibold tabular-nums">
-                                                <?php echo (int) $pkg_used_sessions; ?> / <?php echo (int) $pkg_total_sessions; ?> completed
-                                            </span>
-                                        </div>
-                                        <?php
-                                        $pct = $pkg_total_sessions > 0 ? min(100, max(0, (int) round(($pkg_used_sessions / $pkg_total_sessions) * 100))) : 0;
-                                        ?>
-                                        <div class="w-full h-2 rounded-full bg-slate-100 shadow-inner mb-4 overflow-hidden border border-slate-200">
-                                            <div class="h-full bg-[#005af5] rounded-full transition-all duration-1000" style="width: <?php echo $pct; ?>%;"></div>
-                                        </div>
-                                        <p class="text-xs text-slate-500 mb-3">Progress uses your <strong>session allocations</strong> (excluding counselling), not cancelled, on or after your package start date, and either marked completed or already past. If that table is not in use, completed calendar appointments are used instead.</p>
-                                        <div class="flex flex-wrap gap-2 justify-start">
+                                <?php if ($pkg_show_session_boxes): ?>
+                                    <div class="p-6 rounded-[2rem] bg-slate-50/50 border border-slate-100">
+                                        <p class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-6 text-center">Session Credit Breakdown</p>
+                                        <div class="flex flex-wrap gap-3 justify-center">
                                             <?php for ($i = 1; $i <= $pkg_total_sessions; $i++): ?>
                                                 <?php $done = $i <= $pkg_used_sessions; ?>
-                                                <div class="relative flex flex-col items-center justify-center w-11 h-11 sm:w-12 sm:h-12 rounded-lg border-2 text-xs font-bold transition-all <?php echo $done ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-400'; ?>" title="Session <?php echo $i; ?>">
+                                                <div class="group relative flex items-center justify-center w-12 h-12 rounded-[1rem] border-2 transition-all duration-500 <?php echo $done ? 'border-emerald-500 bg-emerald-500 text-white shadow-[0_8px_20px_rgba(16,185,129,0.3)]' : 'border-slate-200 bg-white text-slate-300 hover:border-blue-400 hover:text-blue-400'; ?>" title="Session <?php echo $i; ?>">
                                                     <?php if ($done): ?>
-                                                        <svg class="w-6 h-6 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                                        <svg class="w-6 h-6 animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
                                                     <?php else: ?>
-                                                        <span class="tabular-nums"><?php echo $i; ?></span>
+                                                        <span class="text-xs font-black tracking-tighter"><?php echo $i; ?></span>
                                                     <?php endif; ?>
                                                 </div>
                                             <?php endfor; ?>
                                             <?php for ($j = 0; $j < $pkg_extra_locked_boxes; $j++): ?>
-                                                <div class="flex flex-col items-center justify-center w-11 h-11 sm:w-12 sm:h-12 rounded-lg border-2 border-dashed border-slate-300 bg-slate-100/80 text-slate-400" title="Locked add-on slot">
-                                                    <svg class="w-4 h-4 opacity-70" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clip-rule="evenodd"/></svg>
+                                                <div class="flex items-center justify-center w-12 h-12 rounded-[1rem] border-2 border-dashed border-slate-200 bg-slate-100/50 text-slate-300 opacity-60" title="Locked add-on slot">
+                                                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
                                                 </div>
                                             <?php endfor; ?>
                                         </div>
-                                    <?php else: ?>
-                                        <p class="text-slate-500 text-sm">Session boxes appear when you have an active multi-session package (more than one session). Single-session or pay-per-session packages stay as a summary only.</p>
-                                    <?php endif; ?>
-                                </div>
+                                        <p class="text-[10px] text-slate-400 mt-6 text-center italic">Sessions are automatically marked completed after your specialist visit.</p>
+                                    </div>
+                                <?php endif; ?>
                             </div>
                         </div>
                         </div>
@@ -2717,7 +2753,6 @@ if ($profile_data) {
 
     <script>
         document.addEventListener('DOMContentLoaded', function () {
-
 
             // ---- Notification bell toggle ----
             var notifBtn   = document.getElementById('ath-notif-btn');

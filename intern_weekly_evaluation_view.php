@@ -168,7 +168,7 @@ foreach ($row as $col => $val) {
                     <h2 class="text-sm font-bold text-slate-500 uppercase tracking-wider mb-3">Ratings (1–5)</h2>
                     <ul class="space-y-2 text-sm">
                         <?php foreach ($rating_cols as $data): ?>
-                        <li class="flex justify-between text-[#0a192f]"><span><?php echo htmlspecialchars($data['label']); ?></span><span class="font-medium text-white"><?php echo htmlspecialchars($data['value']); ?></span></li>
+                        <li class="flex justify-between gap-4 items-start text-[#0a192f]"><span class="min-w-0 flex-1"><?php echo htmlspecialchars($data['label']); ?></span><span class="font-semibold text-[#005af5] shrink-0 tabular-nums"><?php echo htmlspecialchars((string) $data['value']); ?></span></li>
                         <?php endforeach; ?>
                     </ul>
                 </div>

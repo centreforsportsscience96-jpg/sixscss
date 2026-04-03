@@ -100,14 +100,14 @@ if ($reg_id) {
                     $reg_date = isset($r['reg_date']) ? $r['reg_date'] : null;
                     $valid_till = $reg_date ? date('M j, Y', strtotime($reg_date . ' +30 days')) : '—';
                     ?>
-                    <div id="internProfileCard" class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6 flex flex-col md:flex-row items-center gap-6">
+                    <div id="internProfileCard" class="intern-profile-card-capture bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6 flex flex-col md:flex-row items-center gap-6">
                         <div class="w-20 h-20 rounded-full bg-[#005af5]/20 border-2 border-[#005af5]/50 flex items-center justify-center text-2xl font-bold text-[#005af5] overflow-hidden flex-shrink-0 relative">
                             <?php
                             $id_photo = trim($r['photo_path'] ?? '');
                             $id_photo_url = $id_photo ? htmlspecialchars($id_photo, ENT_QUOTES, 'UTF-8') : '';
                             $id_initial = strtoupper(substr($r['full_name'] ?? '?', 0, 1));
                             if ($id_photo_url): ?>
-                            <img src="<?php echo $id_photo_url; ?>" alt="" class="w-full h-full object-cover" onerror="this.style.display='none'; var f=document.getElementById('internDashPhotoFallback'); if(f) f.style.display='flex';">
+                            <img src="<?php echo $id_photo_url; ?>" alt="" class="w-full h-full object-cover intern-card-photo" onerror="this.style.display='none'; var f=document.getElementById('internDashPhotoFallback'); if(f) f.style.display='flex';">
                             <span id="internDashPhotoFallback" class="absolute inset-0 rounded-full bg-[#005af5]/20 flex items-center justify-center text-2xl font-bold text-[#005af5]" style="display:none;"><?php echo $id_initial; ?></span>
                             <?php else: ?>
                             <span><?php echo $id_initial; ?></span>
@@ -219,27 +219,154 @@ document.addEventListener('DOMContentLoaded', function() {
     var btn = document.getElementById('downloadProfileCardBtn');
     var card = document.getElementById('internProfileCard');
     var buttonsWrap = document.getElementById('profileCardButtons');
-    if (btn && card && buttonsWrap) {
-        btn.addEventListener('click', function() {
-            btn.disabled = true;
-            btn.textContent = 'Generating…';
-            var origDisplay = buttonsWrap.style.display;
-            buttonsWrap.style.display = 'none';
-            html2canvas(card, { scale: 2, useCORS: true, logging: false }).then(function(canvas) {
-                buttonsWrap.style.display = origDisplay || '';
-                var link = document.createElement('a');
-                link.download = 'intern-profile-card.png';
-                link.href = canvas.toDataURL('image/png');
-                link.click();
-                btn.disabled = false;
-                btn.textContent = 'Download card';
-            }).catch(function() {
-                buttonsWrap.style.display = origDisplay || '';
-                btn.disabled = false;
-                btn.textContent = 'Download card';
+    if (!btn || !card || !buttonsWrap) return;
+
+    function stripEffectsOnClone(doc, hidePhotos) {
+        var root = doc.getElementById('internProfileCard');
+        if (!root) return;
+        root.querySelectorAll('*').forEach(function (el) {
+            if (el.style) {
+                el.style.backdropFilter = 'none';
+                el.style.webkitBackdropFilter = 'none';
+            }
+        });
+        if (root.style) {
+            root.style.backgroundColor = 'rgba(255,255,255,0.98)';
+            root.style.backdropFilter = 'none';
+            root.style.webkitBackdropFilter = 'none';
+        }
+        if (hidePhotos) {
+            root.querySelectorAll('img').forEach(function (img) {
+                img.style.display = 'none';
+                img.removeAttribute('src');
             });
+        }
+    }
+
+    function captureCard(hidePhotos) {
+        return window.html2canvas(card, {
+            scale: 2,
+            useCORS: !hidePhotos,
+            allowTaint: hidePhotos,
+            logging: false,
+            backgroundColor: '#f8fafc',
+            scrollX: 0,
+            scrollY: 0,
+            onclone: function (doc) {
+                stripEffectsOnClone(doc, hidePhotos);
+            }
         });
     }
+
+    /**
+     * Resolves when a file save/share path ran; rejects if the canvas cannot be exported
+     * (e.g. tainted) so callers can retry capture without photos.
+     * Does not touch the button state — runCapture restores UI only on success or final failure.
+     */
+    function triggerDownload(canvas) {
+        return new Promise(function (resolve, reject) {
+            function saveBlob(blob) {
+                var url = URL.createObjectURL(blob);
+                var link = document.createElement('a');
+                link.download = 'intern-profile-card.png';
+                link.href = url;
+                link.style.display = 'none';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(function () {
+                    URL.revokeObjectURL(url);
+                    resolve();
+                }, 400);
+            }
+            function tryShareThenBlob(blob) {
+                try {
+                    if (navigator.share && typeof File !== 'undefined' && navigator.canShare) {
+                        var file = new File([blob], 'intern-profile-card.png', { type: 'image/png' });
+                        if (navigator.canShare({ files: [file] })) {
+                            navigator.share({
+                                files: [file],
+                                title: 'Intern profile card',
+                                text: 'Save or share your intern profile card'
+                            }).then(function () {
+                                resolve();
+                            }).catch(function () {
+                                saveBlob(blob);
+                            });
+                            return;
+                        }
+                    }
+                } catch (e) {
+                    console.warn('Share API unavailable:', e);
+                }
+                saveBlob(blob);
+            }
+            try {
+                var dataUrl = canvas.toDataURL('image/png');
+                var a = document.createElement('a');
+                a.download = 'intern-profile-card.png';
+                a.href = dataUrl;
+                a.style.display = 'none';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                resolve();
+                return;
+            } catch (e) {
+                console.warn('toDataURL failed (often tainted canvas):', e);
+            }
+            if (!canvas.toBlob) {
+                reject(new Error('Canvas cannot be exported'));
+                return;
+            }
+            canvas.toBlob(function (blob) {
+                if (!blob) {
+                    reject(new Error('Empty image blob'));
+                    return;
+                }
+                tryShareThenBlob(blob);
+            }, 'image/png', 1);
+        });
+    }
+
+    btn.addEventListener('click', function () {
+        if (typeof window.html2canvas !== 'function') {
+            alert('Card download needs the image library. Check your connection, disable ad-blockers for this site, then refresh.');
+            return;
+        }
+        btn.disabled = true;
+        btn.textContent = 'Generating…';
+        var origDisplay = buttonsWrap.style.display;
+        buttonsWrap.style.display = 'none';
+
+        function finishRestore() {
+            buttonsWrap.style.display = origDisplay || '';
+            btn.disabled = false;
+            btn.textContent = 'Download card';
+        }
+
+        function runCapture(hidePhotos) {
+            return captureCard(hidePhotos).then(function (canvas) {
+                if (!canvas || canvas.width < 2) {
+                    throw new Error('Empty canvas');
+                }
+                return triggerDownload(canvas);
+            }).then(function () {
+                finishRestore();
+            });
+        }
+
+        runCapture(false)
+            .catch(function (err1) {
+                console.warn('html2canvas or export with photo failed, retrying without image:', err1);
+                return runCapture(true);
+            })
+            .catch(function (err2) {
+                console.error(err2);
+                finishRestore();
+                alert('Could not generate the card image. If this keeps happening, try another browser or contact support.');
+            });
+    });
 });
 
 // Show more / Show less for Personal Details and Academic & Internship
@@ -263,8 +390,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 })();
-    </div> <!-- Closes the content div opened in intern_header.php -->
-</main> <!-- Closes the main tag opened in intern_header.php -->
+</script>
 </body>
 </html>
 
