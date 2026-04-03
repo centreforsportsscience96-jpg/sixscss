@@ -188,10 +188,21 @@ document.addEventListener('DOMContentLoaded', function() {
             });
         }
 
+        function markAllNotificationsRead(done) {
+            fetch('api_mark_all_notifications_read.php', { method: 'POST', credentials: 'same-origin' })
+                .then(() => { if (done) done(); })
+                .catch(() => { if (done) done(); });
+        }
         bell.addEventListener('click', (e) => {
             e.stopPropagation();
-            panel.classList.toggle('hidden');
-            fetchNotifications();
+            if (panel.classList.contains('hidden')) {
+                markAllNotificationsRead(() => {
+                    fetchNotifications();
+                    panel.classList.remove('hidden');
+                });
+            } else {
+                panel.classList.add('hidden');
+            }
         });
 
         document.addEventListener('click', (e) => {

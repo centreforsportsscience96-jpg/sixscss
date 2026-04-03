@@ -2321,13 +2321,26 @@ else {
         };
         xhr.send(form);
     }
+    function markAllNotificationsRead(done) {
+        var x = new XMLHttpRequest();
+        x.open('POST', 'api_mark_all_notifications_read.php');
+        x.onload = function() { if (done) done(); };
+        x.onerror = function() { if (done) done(); };
+        x.send();
+    }
     bell.addEventListener('click', function(e) {
         e.stopPropagation();
-        if (loadingEl) loadingEl.classList.remove('hidden');
-        if (emptyEl) emptyEl.classList.add('hidden');
-        listEl.querySelectorAll('.notif-item').forEach(function(n) { n.remove(); });
-        fetchNotifications();
-        panel.classList.toggle('hidden');
+        if (panel.classList.contains('hidden')) {
+            if (loadingEl) loadingEl.classList.remove('hidden');
+            if (emptyEl) emptyEl.classList.add('hidden');
+            listEl.querySelectorAll('.notif-item').forEach(function(n) { n.remove(); });
+            markAllNotificationsRead(function() {
+                fetchNotifications();
+                panel.classList.remove('hidden');
+            });
+        } else {
+            panel.classList.add('hidden');
+        }
     });
     if (closeBtn) closeBtn.addEventListener('click', function() { panel.classList.add('hidden'); });
     document.addEventListener('click', function(e) {

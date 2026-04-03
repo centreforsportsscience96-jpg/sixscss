@@ -310,10 +310,6 @@ unset($_physio_ex_lib);
         if (otherDetails && String(otherDetails.value || '').trim()) {
             assess = (assess ? assess + '\n' : '') + 'Other assessment details:\n' + String(otherDetails.value).trim();
         }
-        const clr = document.getElementById('clearanceStatus');
-        if (clr) {
-            assess = (assess ? assess + '\n' : '') + 'Clearance status: ' + clr.value;
-        }
         document.getElementById('soap-hidden-assessment').value = assess;
 
         const sig = document.getElementById('physio-specialist-name');
