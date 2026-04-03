@@ -342,12 +342,6 @@ $view = $_GET['view'] ?? '';
 $coord_view = $view === 'mentor' ? 'mentor' : ($view === 'past' ? 'past' : ($view === 'certificate' ? 'certificate' : 'interns'));
 $dashboard_url = (rbac_session_effective_role() === 'Admin') ? 'admin_dashboard.php' : 'specialist_dashboard.php';
 
-$mentor_import_flash = null;
-if (isset($_SESSION['mentor_import_notice'])) {
-    $mentor_import_flash = $_SESSION['mentor_import_notice'];
-    unset($_SESSION['mentor_import_notice']);
-}
-
 $cohort_has_only_completed = ($cohort_total_count > 0 && empty($interns));
 
 require_once __DIR__ . '/includes/internship_certificate_settings.php';
@@ -551,19 +545,7 @@ $conn->close();
             <div class="bg-white border border-slate-200 shadow-sm rounded-2xl overflow-hidden">
                 <div class="p-5 border-b border-slate-100 bg-slate-50/50">
                     <h2 class="text-lg font-bold text-slate-800">Mentor Management</h2>
-                    <p class="text-slate-500 text-sm mt-1">Assign a mentor (Specialist) for each 6-working-day block. Interns have 4 blocks (Days 1-6, 7-12, 13-18, 19-24). Use Auto-Rotate to fill 4 different specialists for an intern, then Save Schedule.</p>
-                    <?php if (!empty($mentor_import_flash)): ?>
-                    <div class="mt-4 rounded-xl border px-4 py-3 text-sm <?php echo (!empty($mentor_import_flash['ok']) && empty($mentor_import_flash['errors'])) ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-950'; ?>">
-                        <p class="font-semibold"><?php echo htmlspecialchars($mentor_import_flash['message'] ?? '', ENT_QUOTES, 'UTF-8'); ?></p>
-                        <?php if (!empty($mentor_import_flash['errors'])): ?>
-                        <ul class="mt-2 list-disc pl-5 text-xs space-y-1 text-amber-900/90">
-                            <?php foreach ($mentor_import_flash['errors'] as $er): ?>
-                            <li><?php echo htmlspecialchars((string)$er, ENT_QUOTES, 'UTF-8'); ?></li>
-                            <?php endforeach; ?>
-                        </ul>
-                        <?php endif; ?>
-                    </div>
-                    <?php endif; ?>
+                    <p class="text-slate-500 text-sm mt-1">Assign a mentor (Specialist) for each 6-working-day block. Use the <strong>bulk bar</strong> to set Week 1–4 globally, apply to selected interns, auto-rotate multiple rows, and <strong>save selected schedules</strong> in one request. Per-row Auto-Rotate and Save Schedule remain available.</p>
                     <div class="mt-4 flex flex-wrap items-end gap-3">
                         <div class="min-w-[140px]">
                             <label for="cohortMonthCoordMentor" class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Month</label>
@@ -585,26 +567,70 @@ $conn->close();
                         </div>
                         <p class="text-[10px] text-slate-400 self-end pb-2 max-w-xs">Interns who registered in this calendar month.</p>
                     </div>
-                    <div class="mt-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3">
-                        <div class="relative flex-1 min-w-[200px] max-w-sm">
+                    <div class="mt-4 max-w-sm">
+                        <div class="relative">
                             <label class="sr-only" for="mentorSearch">Search interns</label>
                             <span class="absolute inset-y-0 left-3 flex items-center text-slate-400">🔍</span>
                             <input type="text" id="mentorSearch" placeholder="Search by name, email, or phone..." class="w-full pl-9 pr-3 py-2 bg-white border border-slate-300 text-slate-800 rounded-lg text-sm focus:border-amber-500 focus:ring-1 focus:ring-amber-500 outline-none transition-shadow shadow-sm">
                         </div>
-                        <form method="post" action="import_intern_coordinator_mentor_schedule.php" enctype="multipart/form-data" class="inline" id="mentorImportForm">
-                            <input type="hidden" name="batch" value="<?php echo htmlspecialchars($selected_batch, ENT_QUOTES, 'UTF-8'); ?>">
-                            <input type="file" name="mentor_csv" id="mentorCsvInput" accept=".csv,text/csv,text/plain,.txt" class="sr-only" tabindex="-1" aria-label="Choose CSV file to import">
-                            <button type="button" id="mentorImportBtn" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-white hover:bg-slate-50 text-slate-800 shadow-sm border border-slate-300 transition-colors whitespace-nowrap shrink-0">
-                                <span aria-hidden="true">📥</span> Import Excel
-                            </button>
-                        </form>
                     </div>
-                    <p class="text-xs text-slate-500 mt-3 max-w-3xl leading-relaxed">Use a <strong>CSV</strong> file (in Excel: <em>Save As → CSV UTF-8</em>). Columns must include Intern Name, Email, and Week 1–4 mentor names. Match each mentor name exactly to the Specialist list (same as the dropdowns). Rows are matched by <strong>Email</strong> when present, otherwise by <strong>Intern Name</strong> (add Email if two interns share a name).</p>
+                </div>
+                <?php
+                if (!function_exists('ic_coord_mentor_options_html')) {
+                    function ic_coord_mentor_options_html(array $specialists, $selected_id) {
+                        $out = '<option value="">— Select —</option>';
+                        foreach ($specialists as $s) {
+                            $sid = (int) $s['id'];
+                            $sel = ($sid > 0 && $sid === (int) $selected_id) ? ' selected' : '';
+                            $out .= '<option value="' . $sid . '"' . $sel . '>' . htmlspecialchars($s['display_name']) . '</option>';
+                        }
+                        return $out;
+                    }
+                }
+                $ic_mentor_global_opts = ic_coord_mentor_options_html($specialists, 0);
+                $ic_spec_ids_for_js = array_values(array_filter(array_map(function ($s) {
+                    return (int) ($s['id'] ?? 0);
+                }, $specialists), function ($id) {
+                    return $id > 0;
+                }));
+                ?>
+                <div id="mentorBulkToast" class="fixed top-20 right-4 z-[100] max-w-sm rounded-xl border px-4 py-3 text-sm font-semibold shadow-lg pointer-events-none opacity-0 translate-y-2 transition-all duration-300 hidden" role="status" aria-live="polite"></div>
+                <div class="mentor-global-action-bar sticky top-0 z-20 border-y border-amber-200/80 bg-gradient-to-r from-amber-50 via-white to-slate-50 px-4 py-4 shadow-md">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <h3 class="text-sm font-black text-slate-800 uppercase tracking-wider">Bulk selection &amp; global actions</h3>
+                        <p class="text-[11px] text-slate-500 max-w-xl">Master checkbox affects <strong>visible rows only</strong> (search filter). Other actions use <strong>all checked rows</strong>.</p>
+                    </div>
+                    <div class="flex flex-wrap items-end gap-3 gap-y-3">
+                        <div class="flex flex-col min-w-[140px]">
+                            <label for="mentorGlobalW1" class="text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1">Week 1</label>
+                            <select id="mentorGlobalW1" class="mentor-global-select w-full bg-white border border-slate-300 text-slate-800 rounded-lg px-2 py-2 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none shadow-sm"><?php echo $ic_mentor_global_opts; ?></select>
+                        </div>
+                        <div class="flex flex-col min-w-[140px]">
+                            <label for="mentorGlobalW2" class="text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1">Week 2</label>
+                            <select id="mentorGlobalW2" class="mentor-global-select w-full bg-white border border-slate-300 text-slate-800 rounded-lg px-2 py-2 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none shadow-sm"><?php echo $ic_mentor_global_opts; ?></select>
+                        </div>
+                        <div class="flex flex-col min-w-[140px]">
+                            <label for="mentorGlobalW3" class="text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1">Week 3</label>
+                            <select id="mentorGlobalW3" class="mentor-global-select w-full bg-white border border-slate-300 text-slate-800 rounded-lg px-2 py-2 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none shadow-sm"><?php echo $ic_mentor_global_opts; ?></select>
+                        </div>
+                        <div class="flex flex-col min-w-[140px]">
+                            <label for="mentorGlobalW4" class="text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1">Week 4</label>
+                            <select id="mentorGlobalW4" class="mentor-global-select w-full bg-white border border-slate-300 text-slate-800 rounded-lg px-2 py-2 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none shadow-sm"><?php echo $ic_mentor_global_opts; ?></select>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-200/80 sm:border-t-0 sm:pt-0 sm:pl-2 sm:border-l sm:border-slate-200">
+                            <button type="button" id="mentorApplyGlobalBtn" class="inline-flex items-center justify-center px-3 py-2 rounded-lg text-xs font-bold bg-white border border-slate-300 text-slate-800 hover:bg-slate-50 shadow-sm transition-colors">Apply to selected</button>
+                            <button type="button" id="mentorBulkAutoRotateBtn" class="inline-flex items-center justify-center px-3 py-2 rounded-lg text-xs font-bold bg-white border border-slate-300 text-slate-800 hover:bg-slate-50 shadow-sm transition-colors">Auto-rotate selected</button>
+                            <button type="button" id="mentorBulkSaveBtn" class="inline-flex items-center justify-center px-4 py-2 rounded-lg text-xs font-black bg-amber-500 hover:bg-amber-600 text-white shadow-md border border-amber-600/30 transition-colors">Save selected schedules</button>
+                        </div>
+                    </div>
                 </div>
                 <div class="overflow-x-auto max-h-[calc(100vh-20rem)] overflow-y-auto w-full custom-scrollbar block">
-                    <table class="w-full text-left text-sm whitespace-nowrap">
+                    <table class="w-full text-left text-sm whitespace-nowrap" id="mentorMgmtTable">
                         <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 sticky top-0 z-10 shadow-sm">
                             <tr>
+                                <th class="p-3 w-12 text-center align-middle">
+                                    <input type="checkbox" id="mentorMasterCheck" class="mentor-master-check h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500 cursor-pointer" title="Select / clear all visible rows (respects search)" aria-label="Select all visible interns">
+                                </th>
                                 <th class="p-4">Sl.no</th>
                                 <th class="p-4">Intern Name &amp; Contact</th>
                                 <th class="p-4">Week 1 (Days 1-6)</th>
@@ -614,18 +640,8 @@ $conn->close();
                                 <th class="p-4 text-right">Actions</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-slate-100">
-                            <?php
-                            function mentor_options($specialists, $selected_id) {
-                                $out = '<option value="">— Select —</option>';
-                                foreach ($specialists as $s) {
-                                    $id = (int)$s['id'];
-                                    $sel = ($id > 0 && $id === (int)$selected_id) ? ' selected' : '';
-                                    $out .= '<option value="' . $id . '"' . $sel . '>' . htmlspecialchars($s['display_name']) . '</option>';
-                                }
-                                return $out;
-                            }
-                            foreach ($interns as $idx => $i):
+                        <tbody id="mentorTableBody" class="divide-y divide-slate-100">
+                            <?php foreach ($interns as $idx => $i):
                                 $rid = (int)$i['id'];
                                 $ma = $mentor_assignments[$rid] ?? null;
                                 $w1 = $ma ? (int)($ma['week_1_mentor_id'] ?? 0) : 0;
@@ -635,6 +651,9 @@ $conn->close();
                                 $search_text = strtolower(($i['full_name'] ?? '') . ' ' . ($i['email'] ?? '') . ' ' . ($i['phone'] ?? ''));
                             ?>
                             <tr class="hover:bg-slate-50 transition-colors mentor-intern-row" data-search="<?php echo htmlspecialchars($search_text, ENT_QUOTES); ?>" data-reg-id="<?php echo $rid; ?>">
+                                <td class="p-3 w-12 text-center align-middle">
+                                    <input type="checkbox" class="mentor-row-check h-4 w-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500 cursor-pointer" aria-label="Select for bulk actions">
+                                </td>
                                 <td class="p-4 text-slate-500 font-medium"><?php echo $idx + 1; ?></td>
                                 <td class="p-4">
                                     <span class="font-bold text-slate-800"><?php echo htmlspecialchars($i['full_name']); ?></span>
@@ -642,16 +661,16 @@ $conn->close();
                                     <?php if (!empty($i['phone'])): ?><br><span class="text-slate-500 text-xs"><?php echo htmlspecialchars($i['phone']); ?></span><?php endif; ?>
                                 </td>
                                 <td class="p-4">
-                                    <select class="mentor-select w-full min-w-[130px] bg-white border border-slate-300 text-slate-800 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none shadow-sm transition-shadow" data-week="1"><?php echo mentor_options($specialists, $w1); ?></select>
+                                    <select class="mentor-select w-full min-w-[130px] bg-white border border-slate-300 text-slate-800 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none shadow-sm transition-shadow" data-week="1"><?php echo ic_coord_mentor_options_html($specialists, $w1); ?></select>
                                 </td>
                                 <td class="p-4">
-                                    <select class="mentor-select w-full min-w-[130px] bg-white border border-slate-300 text-slate-800 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none shadow-sm transition-shadow" data-week="2"><?php echo mentor_options($specialists, $w2); ?></select>
+                                    <select class="mentor-select w-full min-w-[130px] bg-white border border-slate-300 text-slate-800 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none shadow-sm transition-shadow" data-week="2"><?php echo ic_coord_mentor_options_html($specialists, $w2); ?></select>
                                 </td>
                                 <td class="p-4">
-                                    <select class="mentor-select w-full min-w-[130px] bg-white border border-slate-300 text-slate-800 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none shadow-sm transition-shadow" data-week="3"><?php echo mentor_options($specialists, $w3); ?></select>
+                                    <select class="mentor-select w-full min-w-[130px] bg-white border border-slate-300 text-slate-800 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none shadow-sm transition-shadow" data-week="3"><?php echo ic_coord_mentor_options_html($specialists, $w3); ?></select>
                                 </td>
                                 <td class="p-4">
-                                    <select class="mentor-select w-full min-w-[130px] bg-white border border-slate-300 text-slate-800 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none shadow-sm transition-shadow" data-week="4"><?php echo mentor_options($specialists, $w4); ?></select>
+                                    <select class="mentor-select w-full min-w-[130px] bg-white border border-slate-300 text-slate-800 rounded-lg px-2 py-1.5 text-sm focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none shadow-sm transition-shadow" data-week="4"><?php echo ic_coord_mentor_options_html($specialists, $w4); ?></select>
                                 </td>
                                 <td class="p-4 text-right whitespace-nowrap">
                                     <button type="button" class="auto-rotate-btn inline-block px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 transition-colors shadow-sm mr-2" data-reg-id="<?php echo $rid; ?>">Auto-Rotate</button>
@@ -661,7 +680,7 @@ $conn->close();
                             <?php endforeach; ?>
                             <?php if (empty($interns)): ?>
                             <tr>
-                                <td colspan="7" class="p-12 text-center bg-slate-50/50">
+                                <td colspan="8" class="p-12 text-center bg-slate-50/50">
                                     <?php if ($show_cohort_visibility_empty): ?>
                                         <div class="max-w-md mx-auto rounded-2xl border border-amber-200 bg-amber-50/80 px-6 py-8">
                                             <p class="text-slate-800 font-bold text-base">The intern batch for <span class="text-amber-700"><?php echo htmlspecialchars(formatInternCohortMonthLabel($selected_batch)); ?></span> will be visible starting on the 1st Monday of the month.</p>
@@ -675,49 +694,219 @@ $conn->close();
                                 </td>
                             </tr>
                             <?php endif; ?>
-                            <tr id="mentorNoMatchRow" class="hidden"><td colspan="7" class="p-8 text-center text-slate-500 font-medium bg-slate-50/50">No matching interns.</td></tr>
+                            <tr id="mentorNoMatchRow" class="hidden"><td colspan="8" class="p-8 text-center text-slate-500 font-medium bg-slate-50/50">No matching interns.</td></tr>
                         </tbody>
                     </table>
                 </div>
             </div>
             <script>
             (function() {
-                var specialists = <?php echo json_encode(array_column($specialists, 'id')); ?>;
-                var csvInput = document.getElementById('mentorCsvInput');
-                var importBtn = document.getElementById('mentorImportBtn');
-                if (importBtn && csvInput) {
-                    importBtn.addEventListener('click', function() { csvInput.click(); });
-                    csvInput.addEventListener('change', function() {
-                        if (this.files && this.files.length) {
-                            this.form.submit();
+                var specialistIds = <?php echo json_encode($ic_spec_ids_for_js); ?>;
+                function icMentorToast(msg, isError) {
+                    var t = document.getElementById('mentorBulkToast');
+                    if (!t) return;
+                    t.textContent = msg;
+                    t.classList.remove('hidden', 'opacity-0', 'translate-y-2', 'border-emerald-200', 'bg-emerald-50', 'text-emerald-900', 'border-rose-200', 'bg-rose-50', 'text-rose-900');
+                    if (isError) {
+                        t.classList.add('border-rose-200', 'bg-rose-50', 'text-rose-900');
+                    } else {
+                        t.classList.add('border-emerald-200', 'bg-emerald-50', 'text-emerald-900');
+                    }
+                    t.classList.remove('hidden');
+                    requestAnimationFrame(function() {
+                        t.classList.remove('opacity-0', 'translate-y-2');
+                    });
+                    clearTimeout(t._hideTimer);
+                    t._hideTimer = setTimeout(function() {
+                        t.classList.add('opacity-0', 'translate-y-2');
+                        setTimeout(function() { t.classList.add('hidden'); }, 320);
+                    }, 3800);
+                }
+                function getVisibleMentorRows() {
+                    return Array.prototype.slice.call(document.querySelectorAll('.mentor-intern-row')).filter(function(tr) {
+                        return tr.style.display !== 'none';
+                    });
+                }
+                function getCheckedMentorRows() {
+                    return Array.prototype.slice.call(document.querySelectorAll('.mentor-intern-row .mentor-row-check:checked')).map(function(cb) {
+                        return cb.closest('tr');
+                    }).filter(Boolean);
+                }
+                function setRowSelectedVisual(tr, on) {
+                    if (!tr) return;
+                    tr.classList.toggle('bg-blue-50/80', on);
+                    tr.classList.toggle('ring-1', on);
+                    tr.classList.toggle('ring-inset', on);
+                    tr.classList.toggle('ring-blue-200/90', on);
+                }
+                function syncMentorMasterFromVisible() {
+                    var master = document.getElementById('mentorMasterCheck');
+                    if (!master) return;
+                    var rows = getVisibleMentorRows();
+                    var boxes = rows.map(function(tr) { return tr.querySelector('.mentor-row-check'); }).filter(Boolean);
+                    var n = boxes.length;
+                    var checked = boxes.filter(function(c) { return c.checked; }).length;
+                    if (n === 0) {
+                        master.checked = false;
+                        master.indeterminate = false;
+                        return;
+                    }
+                    if (checked === 0) {
+                        master.checked = false;
+                        master.indeterminate = false;
+                    } else if (checked === n) {
+                        master.checked = true;
+                        master.indeterminate = false;
+                    } else {
+                        master.checked = false;
+                        master.indeterminate = true;
+                    }
+                }
+                function runAutoRotateOnRow(tr) {
+                    var selects = tr.querySelectorAll('.mentor-select');
+                    var ids = specialistIds.filter(function(id) { return id > 0; });
+                    if (ids.length === 0) return;
+                    var used = [];
+                    var shuffled = ids.slice().sort(function() { return Math.random() - 0.5; });
+                    var si = 0;
+                    selects.forEach(function(sel) {
+                        while (si < shuffled.length && used.indexOf(shuffled[si]) !== -1) si++;
+                        if (si < shuffled.length) {
+                            sel.value = String(shuffled[si]);
+                            used.push(shuffled[si]);
+                            si++;
                         }
                     });
                 }
-                document.getElementById('mentorSearch').addEventListener('input', function() {
-                    var q = (this.value || '').trim().toLowerCase();
-                    var visible = 0;
-                    document.querySelectorAll('.mentor-intern-row').forEach(function(tr) {
-                        var show = q === '' || (tr.getAttribute('data-search') || '').indexOf(q) !== -1;
-                        tr.style.display = show ? '' : 'none';
-                        if (show) visible++;
+
+                var mentorSearch = document.getElementById('mentorSearch');
+                if (mentorSearch) {
+                    mentorSearch.addEventListener('input', function() {
+                        var q = (this.value || '').trim().toLowerCase();
+                        var visible = 0;
+                        document.querySelectorAll('.mentor-intern-row').forEach(function(tr) {
+                            var show = q === '' || (tr.getAttribute('data-search') || '').indexOf(q) !== -1;
+                            tr.style.display = show ? '' : 'none';
+                            if (show) visible++;
+                        });
+                        var nmr = document.getElementById('mentorNoMatchRow');
+                        if (nmr) nmr.classList.toggle('hidden', visible > 0 || q === '');
+                        syncMentorMasterFromVisible();
                     });
-                    document.getElementById('mentorNoMatchRow').classList.toggle('hidden', visible > 0 || q === '');
-                });
-                document.querySelectorAll('.auto-rotate-btn').forEach(function(btn) {
-                    btn.addEventListener('click', function() {
-                        var tr = this.closest('tr');
-                        var selects = tr.querySelectorAll('.mentor-select');
-                        var used = [];
-                        var shuffled = specialists.slice().sort(function() { return Math.random() - 0.5; });
-                        var idx = 0;
-                        selects.forEach(function(sel) {
-                            while (idx < shuffled.length && used.indexOf(shuffled[idx]) !== -1) idx++;
-                            if (idx < shuffled.length) {
-                                sel.value = shuffled[idx];
-                                used.push(shuffled[idx]);
-                                idx++;
+                }
+
+                var master = document.getElementById('mentorMasterCheck');
+                if (master) {
+                    master.addEventListener('change', function() {
+                        var v = this.checked;
+                        getVisibleMentorRows().forEach(function(tr) {
+                            var cb = tr.querySelector('.mentor-row-check');
+                            if (cb) {
+                                cb.checked = v;
+                                setRowSelectedVisual(tr, v);
                             }
                         });
+                        this.indeterminate = false;
+                    });
+                }
+
+                var tbody = document.getElementById('mentorTableBody');
+                if (tbody) {
+                    tbody.addEventListener('change', function(e) {
+                        if (e.target && e.target.classList.contains('mentor-row-check')) {
+                            var tr = e.target.closest('tr');
+                            setRowSelectedVisual(tr, e.target.checked);
+                            syncMentorMasterFromVisible();
+                        }
+                    });
+                }
+
+                document.getElementById('mentorApplyGlobalBtn') && document.getElementById('mentorApplyGlobalBtn').addEventListener('click', function() {
+                    var g1 = document.getElementById('mentorGlobalW1');
+                    var g2 = document.getElementById('mentorGlobalW2');
+                    var g3 = document.getElementById('mentorGlobalW3');
+                    var g4 = document.getElementById('mentorGlobalW4');
+                    var rows = getCheckedMentorRows();
+                    if (rows.length === 0) {
+                        icMentorToast('Select at least one intern (checkbox).', true);
+                        return;
+                    }
+                    rows.forEach(function(tr) {
+                        var s1 = tr.querySelector('.mentor-select[data-week="1"]');
+                        var s2 = tr.querySelector('.mentor-select[data-week="2"]');
+                        var s3 = tr.querySelector('.mentor-select[data-week="3"]');
+                        var s4 = tr.querySelector('.mentor-select[data-week="4"]');
+                        if (s1 && g1) s1.value = g1.value;
+                        if (s2 && g2) s2.value = g2.value;
+                        if (s3 && g3) s3.value = g3.value;
+                        if (s4 && g4) s4.value = g4.value;
+                    });
+                    icMentorToast('Applied global Week 1–4 choices to ' + rows.length + ' row(s).', false);
+                });
+
+                document.getElementById('mentorBulkAutoRotateBtn') && document.getElementById('mentorBulkAutoRotateBtn').addEventListener('click', function() {
+                    var rows = getCheckedMentorRows();
+                    if (rows.length === 0) {
+                        icMentorToast('Select at least one intern (checkbox).', true);
+                        return;
+                    }
+                    rows.forEach(runAutoRotateOnRow);
+                    icMentorToast('Auto-rotate applied to ' + rows.length + ' row(s).', false);
+                });
+
+                document.getElementById('mentorBulkSaveBtn') && document.getElementById('mentorBulkSaveBtn').addEventListener('click', function() {
+                    var btn = this;
+                    var rows = getCheckedMentorRows();
+                    if (rows.length === 0) {
+                        icMentorToast('Select at least one intern to save.', true);
+                        return;
+                    }
+                    var assignments = [];
+                    rows.forEach(function(tr) {
+                        var rid = tr.getAttribute('data-reg-id');
+                        if (!rid) return;
+                        var w1 = tr.querySelector('.mentor-select[data-week="1"]');
+                        var w2 = tr.querySelector('.mentor-select[data-week="2"]');
+                        var w3 = tr.querySelector('.mentor-select[data-week="3"]');
+                        var w4 = tr.querySelector('.mentor-select[data-week="4"]');
+                        assignments.push({
+                            intern_id: parseInt(rid, 10),
+                            week_1_mentor_id: w1 ? parseInt(w1.value, 10) || 0 : 0,
+                            week_2_mentor_id: w2 ? parseInt(w2.value, 10) || 0 : 0,
+                            week_3_mentor_id: w3 ? parseInt(w3.value, 10) || 0 : 0,
+                            week_4_mentor_id: w4 ? parseInt(w4.value, 10) || 0 : 0
+                        });
+                    });
+                    if (assignments.length === 0) {
+                        icMentorToast('No valid rows to save.', true);
+                        return;
+                    }
+                    btn.disabled = true;
+                    var prev = btn.textContent;
+                    btn.textContent = 'Saving…';
+                    fetch('ajax_save_bulk_mentors.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ assignments: assignments }),
+                        credentials: 'same-origin'
+                    })
+                        .then(function(r) { return r.json(); })
+                        .then(function(d) {
+                            btn.disabled = false;
+                            btn.textContent = prev;
+                            if (d.ok) icMentorToast(d.message || 'Schedules saved.', false);
+                            else icMentorToast(d.message || 'Save failed.', true);
+                        })
+                        .catch(function() {
+                            btn.disabled = false;
+                            btn.textContent = prev;
+                            icMentorToast('Request failed.', true);
+                        });
+                });
+
+                document.querySelectorAll('.auto-rotate-btn').forEach(function(btn) {
+                    btn.addEventListener('click', function() {
+                        runAutoRotateOnRow(this.closest('tr'));
                     });
                 });
                 document.querySelectorAll('.save-schedule-btn').forEach(function(btn) {
@@ -742,16 +931,18 @@ $conn->close();
                             .then(function(d) {
                                 el.disabled = false;
                                 el.textContent = 'Save Schedule';
-                                if (d.ok) alert('Schedule saved.');
-                                else alert(d.message || 'Failed to save.');
+                                if (d.ok) icMentorToast('Schedule saved.', false);
+                                else icMentorToast(d.message || 'Failed to save.', true);
                             })
                             .catch(function() {
                                 el.disabled = false;
                                 el.textContent = 'Save Schedule';
-                                alert('Request failed.');
+                                icMentorToast('Request failed.', true);
                             });
                     });
                 });
+
+                syncMentorMasterFromVisible();
             })();
             </script>
             <?php elseif ($coord_view === 'past'): ?>
