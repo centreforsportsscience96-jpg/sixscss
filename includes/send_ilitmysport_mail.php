@@ -65,7 +65,10 @@ function send_ilitmysport_mail($to_email, $subject, $body_html, $from_type = 're
         $mail->Body    = $body_html;
 
         if (!empty($options['attachment_path']) && is_file($options['attachment_path'])) {
-            $mail->addAttachment($options['attachment_path']);
+            $attach_name = isset($options['attachment_name']) && $options['attachment_name'] !== ''
+                ? $options['attachment_name']
+                : basename($options['attachment_path']);
+            $mail->addAttachment($options['attachment_path'], $attach_name);
         }
 
         $mail->send();

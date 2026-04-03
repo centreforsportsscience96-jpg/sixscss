@@ -305,9 +305,11 @@ $schedule = [
                     </summary>
                     <div class="bg-white p-6 border-t border-violet-100">
                         <?php if ($feedback_flash === 'ok'): ?>
-                            <p class="text-green-600 font-medium mb-4">Thank you — your feedback was submitted.</p>
+                            <p class="text-green-600 font-medium mb-2">Thank you — your feedback was submitted.</p>
+                            <a href="intern_feedback_view.php" class="inline-block text-[#673ab7] hover:text-violet-800 text-sm font-medium mb-4">View submitted feedback →</a>
                         <?php elseif ($feedback_flash === 'already' || $intern_feedback_submitted): ?>
-                            <p class="text-green-600 font-medium mb-4">✓ Feedback submitted — thank you.</p>
+                            <p class="text-green-600 font-medium mb-2">✓ Feedback submitted — thank you.</p>
+                            <a href="intern_feedback_view.php" class="inline-block text-[#673ab7] hover:text-violet-800 text-sm font-medium mb-4">View submitted feedback →</a>
                         <?php elseif (in_array($feedback_flash, ['required', 'invalid'], true)): ?>
                             <p class="text-amber-600 font-medium mb-4">Please complete all required questions and try again.</p>
                         <?php elseif ($feedback_flash !== ''): ?>
@@ -396,8 +398,6 @@ $schedule = [
         });
     }
 })();
-    </div> <!-- Closes the content div opened in intern_header.php -->
-</main> <!-- Closes the main tag opened in intern_header.php -->
 </body>
 </html>
 

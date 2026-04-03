@@ -28,6 +28,10 @@ if ($reg_id) {
         if ($cr_idcard && $cr_idcard->num_rows === 0) {
             $conn->query("ALTER TABLE registrations ADD COLUMN id_card_path VARCHAR(500) NULL DEFAULT NULL");
         }
+        $cr_cert = $conn->query("SHOW COLUMNS FROM registrations LIKE 'certificate_issued'");
+        if ($cr_cert && $cr_cert->num_rows === 0) {
+            $conn->query("ALTER TABLE registrations ADD COLUMN certificate_issued TINYINT(1) NOT NULL DEFAULT 0");
+        }
         $stmt = $conn->prepare("SELECT * FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");
         if ($stmt) {
             $stmt->bind_param("i", $reg_id);
@@ -54,6 +58,8 @@ if ($reg_id) {
     <title>Intern Dashboard - I Lit My Sport</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');
+
         body { font-family: 'Inter', sans-serif; }
         ::-webkit-scrollbar { height: 6px; width: 6px; }
         ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
@@ -69,6 +75,86 @@ if ($reg_id) {
             }
         }
         * { -webkit-tap-highlight-color: transparent; }
+
+        /* Off-screen host; card node is moved into preview modal when opened */
+        #internIdCardCaptureHost {
+            position: fixed;
+            left: -10000px;
+            top: 0;
+            width: 650px;
+            z-index: -1;
+            pointer-events: none;
+        }
+        /* Centre for Sports Science ID card — matches design; used for preview + html2canvas */
+        #internIdCardCapture {
+            box-sizing: border-box;
+            width: 650px;
+            max-width: 100%;
+            font-family: 'Inter', sans-serif;
+            background: #f3f4f6;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 0;
+            margin: 0;
+        }
+        #internIdCardCapture .id-card {
+            width: 650px;
+            max-width: 100%;
+            background: white;
+            border-radius: 24px;
+            overflow: hidden;
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.15);
+            position: relative;
+        }
+        #internIdCardCapture .card-header {
+            background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%);
+            height: 110px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            padding: 1rem;
+        }
+        #internIdCardCapture .profile-pic-container {
+            width: 150px;
+            height: 150px;
+            margin-top: -65px;
+            border: 6px solid white;
+            border-radius: 50%;
+            background: #e5e7eb;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 6px 15px rgba(0, 0, 0, 0.1);
+            position: relative;
+            z-index: 10;
+        }
+        #internIdCardCapture .intern-id-badge {
+            background-color: #2563eb;
+            color: white;
+            padding: 0.4rem 1.8rem;
+            border-radius: 9999px;
+            font-size: 0.95rem;
+            font-weight: 700;
+            margin-top: 0.75rem;
+            display: inline-block;
+        }
+        #internIdCardCapture .validity-box {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            padding: 1rem;
+            border-radius: 16px;
+            margin-top: 1.5rem;
+        }
+        #internIdCardCapture .card-footer {
+            border-top: 1px solid #f1f5f9;
+            padding: 1.25rem;
+            text-align: center;
+            background-color: #fafbfc;
+        }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative font-sans">
@@ -99,13 +185,13 @@ if ($reg_id) {
                     <?php
                     $reg_date = isset($r['reg_date']) ? $r['reg_date'] : null;
                     $valid_till = $reg_date ? date('M j, Y', strtotime($reg_date . ' +30 days')) : '—';
+                    $id_photo = trim($r['photo_path'] ?? '');
+                    $id_photo_url = $id_photo ? htmlspecialchars($id_photo, ENT_QUOTES, 'UTF-8') : '';
+                    $id_initial = strtoupper(substr($r['full_name'] ?? '?', 0, 1));
                     ?>
                     <div id="internProfileCard" class="intern-profile-card-capture bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl p-6 flex flex-col md:flex-row items-center gap-6">
                         <div class="w-20 h-20 rounded-full bg-[#005af5]/20 border-2 border-[#005af5]/50 flex items-center justify-center text-2xl font-bold text-[#005af5] overflow-hidden flex-shrink-0 relative">
                             <?php
-                            $id_photo = trim($r['photo_path'] ?? '');
-                            $id_photo_url = $id_photo ? htmlspecialchars($id_photo, ENT_QUOTES, 'UTF-8') : '';
-                            $id_initial = strtoupper(substr($r['full_name'] ?? '?', 0, 1));
                             if ($id_photo_url): ?>
                             <img src="<?php echo $id_photo_url; ?>" alt="" class="w-full h-full object-cover intern-card-photo" onerror="this.style.display='none'; var f=document.getElementById('internDashPhotoFallback'); if(f) f.style.display='flex';">
                             <span id="internDashPhotoFallback" class="absolute inset-0 rounded-full bg-[#005af5]/20 flex items-center justify-center text-2xl font-bold text-[#005af5]" style="display:none;"><?php echo $id_initial; ?></span>
@@ -122,6 +208,72 @@ if ($reg_id) {
                             <div id="profileCardButtons" class="flex flex-wrap gap-2 mt-3">
                                 <a href="intern_edit_profile.php" class="inline-block px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white text-sm font-medium rounded-lg transition">Edit profile</a>
                                 <button type="button" id="downloadProfileCardBtn" class="inline-block px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white text-sm font-medium rounded-lg transition">Download card</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ID card (Centre for Sports Science): off-screen host; node moves into preview modal -->
+                    <div id="internIdCardCaptureHost" aria-hidden="true">
+                    <div id="internIdCardCapture" aria-hidden="true">
+                        <div class="id-card">
+                            <div class="card-header">
+                                <h1 style="font-size: 1rem; font-weight: 700; letter-spacing: 0.3em; text-transform: uppercase; margin: -2rem 0 0 0;">Centre for Sports Science</h1>
+                            </div>
+                            <div style="display: flex; flex-direction: column; align-items: center; padding: 0.5rem 5rem 1.5rem;">
+                                <div class="profile-pic-container">
+                                    <?php if ($id_photo_url): ?>
+                                    <img src="<?php echo $id_photo_url; ?>" alt="" class="intern-id-card-photo" style="width:100%;height:100%;object-fit:cover;" crossorigin="anonymous" />
+                                    <?php else: ?>
+                                    <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:6rem;height:6rem;color:#9ca3af;">
+                                        <path d="M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM12 6C13.66 6 15 7.34 15 9C15 10.66 13.66 12 12 12C10.34 12 9 10.66 9 9C9 7.34 10.34 6 12 6ZM12 20.2C9.33 20.2 6.91 18.83 5.46 16.74C5.5 14.59 9.8 13.4 12 13.4C14.19 13.4 18.49 14.59 18.54 16.74C17.09 18.83 14.67 20.2 12 20.2Z" fill="currentColor"/>
+                                    </svg>
+                                    <?php endif; ?>
+                                </div>
+                                <div style="text-align: center; margin-top: 1rem;">
+                                    <h2 style="font-size: 2.25rem; line-height: 2.5rem; font-weight: 900; color: #111827; letter-spacing: -0.025em; text-transform: uppercase; margin: 0;"><?php echo htmlspecialchars($r['full_name'] ?? '—', ENT_QUOTES, 'UTF-8'); ?></h2>
+                                    <div class="intern-id-badge"><?php echo htmlspecialchars($batch_display, ENT_QUOTES, 'UTF-8'); ?></div>
+                                </div>
+                                <div style="width: 100%; margin-top: 1.5rem;">
+                                    <div style="display: flex; justify-content: space-between; align-items: center; font-size: 1.125rem; line-height: 1.75rem;">
+                                        <span style="color: #6b7280; font-weight: 500;">ID Number</span>
+                                        <span style="color: #111827; font-weight: 700; font-family: ui-monospace, monospace; letter-spacing: -0.025em;"><?php echo htmlspecialchars($r['batch_code'] ?? '—', ENT_QUOTES, 'UTF-8'); ?></span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; align-items: center; font-size: 1.125rem; line-height: 1.75rem; margin-top: 0.75rem;">
+                                        <span style="color: #6b7280; font-weight: 500;">Registration Date</span>
+                                        <span style="color: #111827; font-weight: 600;"><?php echo $reg_date ? htmlspecialchars(date('M j, Y', strtotime($reg_date)), ENT_QUOTES, 'UTF-8') : '—'; ?></span>
+                                    </div>
+                                    <div class="validity-box">
+                                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem;">
+                                            <span style="font-size: 12px; font-weight: 700; color: #1d4ed8; text-transform: uppercase; letter-spacing: 0.1em;">Status</span>
+                                            <span style="display: flex; align-items: center; font-size: 11px; font-weight: 700; color: #16a34a; text-transform: uppercase;">
+                                                <span style="width: 8px; height: 8px; background: #22c55e; border-radius: 9999px; margin-right: 8px;"></span>
+                                                Active
+                                            </span>
+                                        </div>
+                                        <p style="font-size: 1rem; color: #374151; margin: 0;">Valid until <span style="color: #111827; font-weight: 800; text-decoration: underline; text-decoration-color: #bfdbfe; text-decoration-thickness: 2px; text-underline-offset: 4px;"><?php echo htmlspecialchars($valid_till, ENT_QUOTES, 'UTF-8'); ?></span></p>
+                                        <p style="font-size: 0.875rem; color: #9ca3af; margin: 0.25rem 0 0; font-style: italic; font-weight: 500;">This access expires 30 days after registration.</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="card-footer">
+                                <p style="font-size: 11px; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.4em; font-weight: 700; margin: 0;">Authorized Personnel Only</p>
+                            </div>
+                        </div>
+                    </div>
+                    </div>
+
+                    <!-- Preview modal: Download card opens this; confirm downloads PNG -->
+                    <div id="internIdCardModal" class="fixed inset-0 z-[200] hidden flex items-center justify-center p-4 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="internIdCardModalTitle">
+                        <div id="internIdCardModalBackdrop" class="absolute inset-0 bg-slate-900/55 backdrop-blur-[2px]"></div>
+                        <div class="relative z-10 flex w-full max-w-[min(680px,calc(100vw-1rem))] flex-col rounded-2xl bg-white shadow-2xl border border-slate-200/80 max-h-[min(95vh,calc(100dvh-2rem))] overflow-hidden">
+                            <div class="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 bg-slate-50/80 shrink-0">
+                                <h2 id="internIdCardModalTitle" class="text-base sm:text-lg font-bold text-[#0a192f]">ID card preview</h2>
+                                <button type="button" id="internIdCardModalClose" class="shrink-0 rounded-full p-2 text-slate-500 hover:bg-white hover:text-slate-800 transition" aria-label="Close">&times;</button>
+                            </div>
+                            <div id="internIdCardPreviewSlot" class="flex justify-center overflow-y-auto overflow-x-auto bg-[#eef2f6] p-4 sm:p-6 max-h-[min(70vh,calc(100dvh-220px))]"></div>
+                            <div class="flex flex-wrap items-center justify-center gap-3 px-5 py-4 border-t border-slate-100 bg-white shrink-0">
+                                <button type="button" id="internIdCardModalCloseBtn" class="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-medium text-sm hover:bg-slate-50 transition">Cancel</button>
+                                <button type="button" id="internIdCardConfirmDownloadBtn" class="px-5 py-2.5 rounded-xl bg-[#005af5] hover:bg-blue-700 text-white font-semibold text-sm shadow-sm transition">Download image</button>
                             </div>
                         </div>
                     </div>
@@ -201,6 +353,13 @@ if ($reg_id) {
                         <div class="mt-4 pt-4 border-t border-white/50">
                             <a href="intern_upload_documents.php" class="inline-flex items-center gap-2 px-4 py-2.5 bg-[#005af5] hover:bg-blue-700 text-gray-900 font-medium rounded-lg transition text-sm">📄 Upload Documents</a>
                         </div>
+                        <?php if (!empty($r['certificate_issued'])): ?>
+                        <div class="mt-4 pt-4 border-t border-white/50">
+                            <p class="text-slate-500 text-sm font-medium mb-2">Internship certificate</p>
+                            <a href="intern_my_certificate.php" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-800 rounded-lg text-sm font-semibold transition border border-emerald-500/30">View certificate</a>
+                            <p class="text-slate-500 text-xs mt-2 max-w-xl">On that page, use <strong class="text-slate-600">Download PDF</strong> to save your certificate, or <strong class="text-slate-600">Print</strong> → Save as PDF.</p>
+                        </div>
+                        <?php endif; ?>
                     </div>
                 </div>
         <?php else: ?>
@@ -217,24 +376,19 @@ if ($reg_id) {
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     var btn = document.getElementById('downloadProfileCardBtn');
-    var card = document.getElementById('internProfileCard');
-    var buttonsWrap = document.getElementById('profileCardButtons');
-    if (!btn || !card || !buttonsWrap) return;
+    var idCard = document.getElementById('internIdCardCapture');
+    var host = document.getElementById('internIdCardCaptureHost');
+    var modal = document.getElementById('internIdCardModal');
+    var previewSlot = document.getElementById('internIdCardPreviewSlot');
+    var backdrop = document.getElementById('internIdCardModalBackdrop');
+    var closeBtn = document.getElementById('internIdCardModalClose');
+    var cancelBtn = document.getElementById('internIdCardModalCloseBtn');
+    var confirmDownloadBtn = document.getElementById('internIdCardConfirmDownloadBtn');
+    if (!btn || !idCard || !host || !modal || !previewSlot || !confirmDownloadBtn) return;
 
     function stripEffectsOnClone(doc, hidePhotos) {
-        var root = doc.getElementById('internProfileCard');
+        var root = doc.getElementById('internIdCardCapture');
         if (!root) return;
-        root.querySelectorAll('*').forEach(function (el) {
-            if (el.style) {
-                el.style.backdropFilter = 'none';
-                el.style.webkitBackdropFilter = 'none';
-            }
-        });
-        if (root.style) {
-            root.style.backgroundColor = 'rgba(255,255,255,0.98)';
-            root.style.backdropFilter = 'none';
-            root.style.webkitBackdropFilter = 'none';
-        }
         if (hidePhotos) {
             root.querySelectorAll('img').forEach(function (img) {
                 img.style.display = 'none';
@@ -244,12 +398,12 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function captureCard(hidePhotos) {
-        return window.html2canvas(card, {
+        return window.html2canvas(idCard, {
             scale: 2,
             useCORS: !hidePhotos,
             allowTaint: hidePhotos,
             logging: false,
-            backgroundColor: '#f8fafc',
+            backgroundColor: '#f3f4f6',
             scrollX: 0,
             scrollY: 0,
             onclone: function (doc) {
@@ -258,17 +412,12 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    /**
-     * Resolves when a file save/share path ran; rejects if the canvas cannot be exported
-     * (e.g. tainted) so callers can retry capture without photos.
-     * Does not touch the button state — runCapture restores UI only on success or final failure.
-     */
     function triggerDownload(canvas) {
         return new Promise(function (resolve, reject) {
             function saveBlob(blob) {
                 var url = URL.createObjectURL(blob);
                 var link = document.createElement('a');
-                link.download = 'intern-profile-card.png';
+                link.download = 'CSS-Intern-ID-Card.png';
                 link.href = url;
                 link.style.display = 'none';
                 document.body.appendChild(link);
@@ -282,12 +431,12 @@ document.addEventListener('DOMContentLoaded', function() {
             function tryShareThenBlob(blob) {
                 try {
                     if (navigator.share && typeof File !== 'undefined' && navigator.canShare) {
-                        var file = new File([blob], 'intern-profile-card.png', { type: 'image/png' });
+                        var file = new File([blob], 'CSS-Intern-ID-Card.png', { type: 'image/png' });
                         if (navigator.canShare({ files: [file] })) {
                             navigator.share({
                                 files: [file],
-                                title: 'Intern profile card',
-                                text: 'Save or share your intern profile card'
+                                title: 'Centre for Sports Science — ID card',
+                                text: 'Your Centre for Sports Science intern ID card'
                             }).then(function () {
                                 resolve();
                             }).catch(function () {
@@ -304,7 +453,7 @@ document.addEventListener('DOMContentLoaded', function() {
             try {
                 var dataUrl = canvas.toDataURL('image/png');
                 var a = document.createElement('a');
-                a.download = 'intern-profile-card.png';
+                a.download = 'CSS-Intern-ID-Card.png';
                 a.href = dataUrl;
                 a.style.display = 'none';
                 document.body.appendChild(a);
@@ -329,20 +478,57 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
+    function mountCardInHost() {
+        if (idCard.parentNode !== host) {
+            host.appendChild(idCard);
+        }
+    }
+
+    function openModal() {
+        previewSlot.appendChild(idCard);
+        modal.classList.remove('hidden');
+        modal.setAttribute('aria-hidden', 'false');
+        idCard.setAttribute('aria-hidden', 'false');
+        document.body.dataset.internIdCardModalOpen = '1';
+    }
+
+    function closeModal() {
+        if (confirmDownloadBtn.disabled) return;
+        mountCardInHost();
+        modal.classList.add('hidden');
+        modal.setAttribute('aria-hidden', 'true');
+        idCard.setAttribute('aria-hidden', 'true');
+        delete document.body.dataset.internIdCardModalOpen;
+    }
+
     btn.addEventListener('click', function () {
+        openModal();
+    });
+
+    if (backdrop) backdrop.addEventListener('click', closeModal);
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+    if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+
+    document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape' && document.body.dataset.internIdCardModalOpen) {
+            closeModal();
+        }
+    });
+
+    confirmDownloadBtn.addEventListener('click', function () {
         if (typeof window.html2canvas !== 'function') {
             alert('Card download needs the image library. Check your connection, disable ad-blockers for this site, then refresh.');
             return;
         }
         btn.disabled = true;
-        btn.textContent = 'Generating…';
-        var origDisplay = buttonsWrap.style.display;
-        buttonsWrap.style.display = 'none';
+        confirmDownloadBtn.disabled = true;
+        var prevLabel = confirmDownloadBtn.textContent;
+        confirmDownloadBtn.textContent = 'Generating…';
 
         function finishRestore() {
-            buttonsWrap.style.display = origDisplay || '';
             btn.disabled = false;
-            btn.textContent = 'Download card';
+            confirmDownloadBtn.disabled = false;
+            confirmDownloadBtn.textContent = prevLabel;
         }
 
         function runCapture(hidePhotos) {
@@ -353,6 +539,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 return triggerDownload(canvas);
             }).then(function () {
                 finishRestore();
+                closeModal();
             });
         }
 

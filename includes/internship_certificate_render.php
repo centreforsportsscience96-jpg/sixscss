@@ -7,6 +7,16 @@ function internship_cert_cell($ok) {
     return $ok ? '<td style="text-align:center;font-weight:bold;color:#022041;">✓</td>' : '<td style="text-align:center;color:#94a3b8;">—</td>';
 }
 
+/**
+ * SVG data-URI for a diagonal watermark; works in many clients as td background-image.
+ */
+function internship_cert_email_watermark_data_uri(string $text): string {
+    $t = trim($text) !== '' ? $text : 'ILITMYSPORT';
+    $safe = htmlspecialchars($t, ENT_QUOTES | ENT_XML1, 'UTF-8');
+    $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="880" height="680" viewBox="0 0 880 680"><text x="98" y="588" dominant-baseline="alphabetic" text-anchor="start" font-family="Georgia,Times New Roman,serif" font-size="48" font-weight="700" fill="#022041" fill-opacity="0.09" transform="rotate(-37.57 98 588)" textLength="720" lengthAdjust="spacing" letter-spacing="0.02em">' . $safe . '</text></svg>';
+    return 'data:image/svg+xml;charset=utf-8,' . rawurlencode($svg);
+}
+
 function internship_cert_render_preview_html(array $d) {
     $n = htmlspecialchars($d['full_name'] ?? '');
     $df = htmlspecialchars($d['date_from'] ?? '');
@@ -48,11 +58,54 @@ function internship_cert_render_preview_html(array $d) {
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Noto+Serif:ital,wght@0,400;0,700;1,400;1,700&display=swap');
-        :root { --cert-navy: #022041; --cert-gold: #B8860B; }
+        :root {
+            --cert-navy: #022041;
+            --cert-gold: #B8860B;
+            /* Landscape 11in × 8.5in: diagonal bottom-left → top-right */
+            --cert-diagonal-deg: -37.57deg;
+            /* Horizontal stretch after rotate; keep low enough that full string stays inside .watermark-zone */
+            --wm-scale-x: 1.92;
+        }
         body { font-family: 'Noto Serif', serif; background-color: #d1d5db; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px; }
-        .cert-outer-wrapper { width: 11in; height: 8.5in; background-color: white; position: relative; box-sizing: border-box; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25); display: flex; justify-content: center; align-items: center; }
+        .cert-outer-wrapper { width: 11in; height: 8.5in; background-color: white; position: relative; box-sizing: border-box; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25); display: flex; justify-content: center; align-items: center; overflow: hidden; }
         .cert-container { width: 100%; height: 100%; position: relative; padding: 0.5in 0.7in; display: flex; flex-direction: column; align-items: center; justify-content: space-between; box-sizing: border-box; }
-        .watermark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-25deg); font-size: 8rem; font-weight: 900; color: rgba(2, 32, 65, 0.04); white-space: nowrap; pointer-events: none; z-index: 1; user-select: none; text-transform: uppercase; letter-spacing: 0.15em; }
+        /* Inset past inner gold line so clipped watermark never touches the physical border; overflow clips overflow from scaleX + font bearings */
+        .watermark-zone {
+            position: absolute;
+            top: 0.44in;
+            left: 0.44in;
+            right: 0.44in;
+            bottom: 0.44in;
+            overflow: hidden;
+            z-index: 1;
+            pointer-events: none;
+            container-type: inline-size;
+            contain: paint;
+        }
+        .watermark {
+            position: absolute;
+            left: 0.22in;
+            bottom: 0.2in;
+            display: inline-block;
+            transform-origin: left bottom;
+            transform: rotate(var(--cert-diagonal-deg)) scaleX(var(--wm-scale-x));
+            font-size: 2.15rem;
+            font-weight: 900;
+            line-height: 1;
+            color: rgba(2, 32, 65, 0.052);
+            text-align: left;
+            white-space: nowrap;
+            user-select: none;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            max-width: none;
+            /* Keep glyphs from painting left of origin (serif overshoot) */
+            padding-left: 0.08em;
+            box-sizing: content-box;
+        }
+        @supports (font-size: 1cqi) {
+            .watermark { font-size: clamp(1.55rem, 5.5cqi, 2.45rem); }
+        }
         .outer-border { position: absolute; top: 0.25in; left: 0.25in; right: 0.25in; bottom: 0.25in; border: 6px solid var(--cert-navy); pointer-events: none; z-index: 5; }
         .inner-border { position: absolute; top: 0.35in; left: 0.35in; right: 0.35in; bottom: 0.35in; border: 2px solid var(--cert-gold); pointer-events: none; z-index: 5; }
         .corner-decoration { position: absolute; width: 1.2in; height: 1.2in; z-index: 10; }
@@ -76,7 +129,7 @@ function internship_cert_render_preview_html(array $d) {
         <div class="inner-border"></div>
         <div class="corner-decoration corner-tl"></div>
         <div class="corner-decoration corner-br"></div>
-        <div class="watermark"><?php echo $watermark_text; ?></div>
+        <div class="watermark-zone" aria-hidden="true"><div class="watermark"><?php echo $watermark_text; ?></div></div>
         <div class="cert-container">
             <div class="relative z-20 w-full flex flex-col items-center">
                 <header class="w-full flex flex-col items-center mb-4">
@@ -145,7 +198,10 @@ function internship_cert_render_preview_html(array $d) {
     return ob_get_clean();
 }
 
-function internship_cert_render_email_html(array $d) {
+function internship_cert_render_email_html(array $d, array $opts = []) {
+    $include_automated_footer = $opts['include_automated_footer'] ?? true;
+    $fragment_only = $opts['fragment_only'] ?? false;
+    $include_bottom_watermark_repeat = $opts['include_bottom_watermark_repeat'] ?? true;
     $n = htmlspecialchars($d['full_name'] ?? '');
     $df = htmlspecialchars($d['date_from'] ?? '');
     $dt = htmlspecialchars($d['date_to'] ?? '');
@@ -168,6 +224,18 @@ function internship_cert_render_email_html(array $d) {
     $director_designation = htmlspecialchars($d['director_designation'] ?? 'Director');
     $seal_text = nl2br(htmlspecialchars($d['seal_text'] ?? 'OFFICIAL SEAL'));
     $issued_on_prefix = htmlspecialchars($d['issued_on_prefix'] ?? 'Issued on');
+    $wm_raw = trim((string)($d['watermark_text'] ?? 'ILITMYSPORT'));
+    if ($wm_raw === '') {
+        $wm_raw = 'ILITMYSPORT';
+    }
+    $wm_bg_uri = internship_cert_email_watermark_data_uri($wm_raw);
+    $wm_upper = function_exists('mb_strtoupper') ? mb_strtoupper($wm_raw, 'UTF-8') : strtoupper($wm_raw);
+    $wm_upper_esc = htmlspecialchars($wm_upper, ENT_QUOTES, 'UTF-8');
+    $year = (int) date('Y');
+    $automated_footer_p = $include_automated_footer
+        ? '<p style="margin:16px 0 0;text-align:center;font-size:10px;color:#94a3b8;line-height:1.5;">© ' . $year . ' Sports Science Engine. All rights reserved.<br>This is an automated message, please do not reply directly to this email.</p>'
+        : '';
+
     $rows = [
         [($d['milestone_pre_label'] ?? 'Pre - Evaluation'), !empty($d['m_pre'])],
         [($d['milestone_w1_label'] ?? 'Weekly Assessment - 1'), !empty($d['m_w1'])],
@@ -179,32 +247,81 @@ function internship_cert_render_email_html(array $d) {
     $tb = '';
     foreach ($rows as $r) {
         $st = $r[1] ? '✓' : '—';
-        $tb .= '<tr><td style="border:1px solid #e2e8f0;padding:8px 12px;font-size:13px;color:#475569;">' . htmlspecialchars($r[0]) . '</td>'
-            . '<td style="border:1px solid #e2e8f0;padding:8px;text-align:center;font-weight:bold;color:#022041;">' . $st . '</td></tr>';
+        $tb .= '<tr><td style="border:1px solid #e2e8f0;padding:6px 12px;font-size:12px;line-height:1.35;color:#475569;font-family:Georgia,\'Times New Roman\',serif;">' . htmlspecialchars($r[0]) . '</td>'
+            . '<td style="border:1px solid #e2e8f0;padding:6px 10px;text-align:center;font-weight:bold;font-size:12px;color:#022041;font-family:Georgia,\'Times New Roman\',serif;">' . $st . '</td></tr>';
     }
-    return '<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body style="margin:0;padding:20px;background:#f1f5f9;font-family:Georgia,serif;">'
-        . '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:720px;margin:0 auto;background:#fff;border:6px solid #022041;box-shadow:0 4px 20px rgba(0,0,0,0.1);">'
-        . '<tr><td style="padding:32px 40px;border:2px solid #B8860B;margin:8px;">'
-        . '<p style="text-align:center;font-size:28px;font-weight:bold;color:#022041;margin:0 0 8px;letter-spacing:2px;">' . $institution_title . '</p>'
-        . '<p style="text-align:center;font-size:11px;color:#334155;margin:0 0 4px;">' . $association_line . '</p>'
-        . '<p style="text-align:center;font-size:10px;color:#64748b;font-style:italic;margin:0 0 24px;">' . $address_line . '</p>'
-        . '<h1 style="text-align:center;color:#022041;font-size:28px;letter-spacing:8px;margin:16px 0 4px;">' . $certificate_title . '</h1>'
-        . '<h2 style="text-align:center;color:#B8860B;font-size:14px;letter-spacing:6px;margin:0 0 20px;">' . $certificate_subtitle . '</h2>'
-        . '<p style="text-align:center;font-style:italic;color:#64748b;margin:0 0 12px;">' . $certify_line . '</p>'
-        . '<p style="text-align:center;font-size:32px;font-weight:bold;color:#022041;margin:0 0 8px;">' . $n . '</p>'
-        . '<div style="width:280px;height:4px;background:#B8860B;margin:0 auto 20px;"></div>'
-        . '<p style="text-align:center;color:#334155;margin:0 0 8px;">' . $completion_line . '</p>'
-        . '<p style="text-align:center;font-size:18px;font-weight:bold;color:#022041;margin:0 0 8px;text-transform:uppercase;">' . $pt . '</p>'
-        . '<p style="text-align:center;color:#64748b;font-style:italic;margin:0 0 24px;">' . $held_from_prefix . ' <strong>' . $df . '</strong> ' . $held_to_connector . ' <strong>' . $dt . '</strong></p>'
-        . '<table style="border-collapse:collapse;width:100%;max-width:360px;margin:0 auto 32px;">'
-        . '<tr><th style="background:#f8fafc;border:1px solid #e2e8f0;padding:8px;font-size:10px;text-transform:uppercase;">' . $milestone_heading . '</th>'
-        . '<th style="background:#f8fafc;border:1px solid #e2e8f0;padding:8px;font-size:10px;">' . $milestone_status_heading . '</th></tr>' . $tb . '</table>'
-        . '<table role="presentation" width="100%" style="margin-top:24px;"><tr>'
-        . '<td style="width:33%;vertical-align:bottom;text-align:center;"><div style="border-top:2px solid #022041;margin-bottom:8px;"></div><strong style="color:#022041;">' . $cn . '</strong><br><span style="font-size:9px;color:#64748b;">' . strtoupper($coordinator_designation) . '</span></td>'
-        . '<td style="width:33%;vertical-align:bottom;text-align:center;"><div style="width:64px;height:64px;border:2px solid #B8860B;border-radius:50%;margin:0 auto 8px;line-height:18px;padding-top:12px;font-size:8px;color:#B8860B;font-weight:bold;">' . $seal_text . '</div></td>'
-        . '<td style="width:33%;vertical-align:bottom;text-align:center;"><div style="border-top:2px solid #022041;margin-bottom:8px;"></div><strong style="color:#022041;">' . $dn . '</strong><br><span style="font-size:9px;color:#64748b;">' . strtoupper($director_designation) . '</span></td>'
+
+    // Landscape letter proportion (~11in × 8.5in), navy + gold double frame, SVG watermark (bg) + visible fallback for strict clients
+    $content_td = 'padding:0;background-color:#ffffff;'
+        . 'background-image:url(\'' . $wm_bg_uri . '\');'
+        . 'background-repeat:no-repeat;'
+        . 'background-position:center center;'
+        . 'background-size:85% auto;';
+
+    $inner = '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;">'
+        . '<tr><td align="center" style="padding:8px 4px;">'
+        . '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="816" style="width:100%;max-width:816px;border-collapse:collapse;background-color:#ffffff;border:6px solid #022041;box-shadow:0 12px 40px rgba(0,0,0,0.12);">'
+        . '<tr><td style="padding:4px;background-color:#ffffff;">'
+        . '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;border:2px solid #B8860B;background-color:#ffffff;">'
+        . '<tr><td style="' . $content_td . '">'
+        . '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;">'
+        . '<tr><td style="padding:28px 36px 12px;font-family:Georgia,\'Times New Roman\',serif;">'
+        . '<p style="margin:0;text-align:center;font-size:38px;font-weight:700;color:#022041;line-height:1.05;letter-spacing:-0.01em;text-transform:uppercase;">' . $institution_title . '</p>'
+        . '<p style="margin:12px 0 0;text-align:center;font-size:11px;font-weight:600;color:#334155;line-height:1.4;">' . $association_line . '</p>'
+        . '<p style="margin:6px 0 0;text-align:center;font-size:10px;color:#64748b;font-style:italic;line-height:1.35;">' . $address_line . '</p>'
+        . '<div style="height:2px;width:16%;max-width:120px;background-color:#f1f5f9;margin:18px auto 0;"></div>'
+        . '</td></tr>'
+        . '<tr><td style="padding:8px 36px 20px;font-family:Georgia,\'Times New Roman\',serif;">'
+        . '<h1 style="margin:0;text-align:center;color:#022041;font-size:26px;font-weight:700;letter-spacing:0.22em;line-height:1.2;">' . $certificate_title . '</h1>'
+        . '<h2 style="margin:6px 0 0;text-align:center;color:#B8860B;font-size:13px;font-weight:700;letter-spacing:0.38em;line-height:1.3;">' . $certificate_subtitle . '</h2>'
+        . '<p style="margin:18px 0 0;text-align:center;font-style:italic;font-size:15px;color:#475569;line-height:1.5;">' . $certify_line . '</p>'
+        . '<p style="margin:14px 0 0;text-align:center;font-size:34px;font-weight:700;color:#022041;line-height:1.15;">' . $n . '</p>'
+        . '<div style="width:288px;max-width:85%;height:3px;background-color:#B8860B;margin:12px auto 0;"></div>'
+        . '<p style="margin:20px 0 0;text-align:center;font-size:15px;color:#334155;line-height:1.5;">' . $completion_line . '</p>'
+        . '<p style="margin:8px 0 0;text-align:center;font-size:17px;font-weight:700;color:#022041;text-transform:uppercase;letter-spacing:0.06em;line-height:1.3;">' . $pt . '</p>'
+        . '<p style="margin:8px 0 0;text-align:center;font-size:15px;color:#475569;font-style:italic;line-height:1.5;">' . $held_from_prefix . ' <strong style="color:#022041;">' . $df . '</strong> ' . $held_to_connector . ' <strong style="color:#022041;">' . $dt . '</strong></p>'
+        . '</td></tr>'
+        . '<tr><td style="padding:0 36px 24px;font-family:Georgia,\'Times New Roman\',serif;">'
+        . '<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:320px;max-width:100%;margin:0 auto;">'
+        . '<tr><th style="background-color:#f8fafc;border:1px solid #e2e8f0;padding:6px 10px;font-size:9px;font-weight:700;color:#1e293b;text-transform:uppercase;letter-spacing:0.1em;text-align:left;font-family:Georgia,\'Times New Roman\',serif;">' . $milestone_heading . '</th>'
+        . '<th style="background-color:#f8fafc;border:1px solid #e2e8f0;padding:6px 10px;font-size:9px;font-weight:700;color:#1e293b;text-transform:uppercase;letter-spacing:0.1em;text-align:center;font-family:Georgia,\'Times New Roman\',serif;">' . $milestone_status_heading . '</th></tr>'
+        . $tb
+        . '</table>'
+        . '</td></tr>'
+        . '<tr><td style="padding:8px 28px 28px;font-family:Georgia,\'Times New Roman\',serif;">'
+        . '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;">'
+        . '<tr>'
+        . '<td width="32%" style="vertical-align:bottom;text-align:center;padding:0 6px;">'
+        . '<div style="border-top:2px solid #022041;width:100%;max-width:200px;margin:0 auto 8px;"></div>'
+        . '<strong style="font-size:14px;color:#022041;">' . $cn . '</strong><br>'
+        . '<span style="font-size:8px;color:#64748b;letter-spacing:0.12em;font-weight:600;">' . strtoupper($coordinator_designation) . '</span>'
+        . '</td>'
+        . '<td width="36%" style="vertical-align:bottom;text-align:center;padding:0 8px;">'
+        . '<div style="width:68px;height:68px;border:2px solid #B8860B;border-radius:50%;margin:0 auto 8px;line-height:16px;padding:10px 6px 0;box-sizing:border-box;font-size:7px;color:#B8860B;font-weight:700;font-family:Arial,sans-serif;">' . $seal_text . '</div>'
+        . '</td>'
+        . '<td width="32%" style="vertical-align:bottom;text-align:center;padding:0 6px;">'
+        . '<div style="border-top:2px solid #022041;width:100%;max-width:200px;margin:0 auto 8px;"></div>'
+        . '<strong style="font-size:14px;color:#022041;">' . $dn . '</strong><br>'
+        . '<span style="font-size:8px;color:#64748b;letter-spacing:0.12em;font-weight:600;">' . strtoupper($director_designation) . '</span>'
+        . '</td>'
         . '</tr></table>'
-        . '<p style="text-align:center;font-size:9px;color:#94a3b8;margin-top:32px;letter-spacing:2px;">' . strtoupper($issued_on_prefix) . ' ' . strtoupper($io) . '</p>'
-        . '<p style="text-align:center;font-size:10px;color:#94a3b8;margin-top:16px;">© 2026 Sports Science Engine. All rights reserved.<br>This is an automated message, please do not reply directly to this email.</p>'
-        . '</td></tr></table></body></html>';
+        . ($include_bottom_watermark_repeat
+            ? '<div style="text-align:center;font-size:22px;font-weight:700;color:#e8eef6;letter-spacing:0.22em;text-transform:uppercase;margin:20px 0 0;padding:0 8px;line-height:1.2;font-family:Georgia,\'Times New Roman\',serif;">' . $wm_upper_esc . '</div>'
+            : '')
+        . '<p style="margin:16px 0 0;text-align:center;font-size:8px;color:#94a3b8;letter-spacing:0.18em;text-transform:uppercase;">' . strtoupper($issued_on_prefix) . ' ' . strtoupper($io) . '</p>'
+        . $automated_footer_p
+        . '</td></tr>'
+        . '</table>'
+        . '</td></tr></table>'
+        . '</td></tr></table>'
+        . '</td></tr></table>';
+
+    if ($fragment_only) {
+        return $inner;
+    }
+
+    return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
+        . '<body style="margin:0;padding:16px;background-color:#d1d5db;-webkit-text-size-adjust:100%;">'
+        . $inner
+        . '</body></html>';
 }

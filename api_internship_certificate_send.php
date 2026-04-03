@@ -106,15 +106,38 @@ if ($pt === '' || !in_array($pt, $allowed_programs, true)) {
 $data['program_title'] = $pt;
 $data = array_merge($cert_text_defaults, $data);
 
+if (!internship_cert_upsert_saved($conn, $reg_id, $data)) {
+    error_log('internship_cert_upsert_saved failed for registration_id ' . $reg_id);
+}
+
 $body_html = internship_cert_render_email_html($data);
 $subject = 'Your Internship Completion Certificate – Sports Science Engine';
 
 $to_email = trim($intern['email'] ?? '');
 $conn->close();
 
+require_once __DIR__ . '/includes/internship_certificate_pdf.php';
 require_once __DIR__ . '/includes/send_ilitmysport_mail.php';
+
+$pdf_path = internship_cert_generate_pdf_temp_file($data);
+$pdf_attach_name = 'Internship-Certificate-' . preg_replace('/[^A-Za-z0-9]+/', '-', trim($data['full_name'] ?? 'certificate'));
+$pdf_attach_name = trim($pdf_attach_name, '-') ?: 'Internship-Certificate';
+$pdf_attach_name .= '.pdf';
+
+$mail_opts = [];
+if ($pdf_path !== null && is_file($pdf_path)) {
+    $mail_opts['attachment_path'] = $pdf_path;
+    $mail_opts['attachment_name'] = $pdf_attach_name;
+} else {
+    error_log('Internship certificate PDF attachment skipped (install Dompdf: composer install in app root).');
+}
+
 $sent = ($to_email !== '' && filter_var($to_email, FILTER_VALIDATE_EMAIL))
-    && send_ilitmysport_mail($to_email, $subject, $body_html, 'registrations', []);
+    && send_ilitmysport_mail($to_email, $subject, $body_html, 'registrations', $mail_opts);
+
+if ($pdf_path !== null && is_file($pdf_path)) {
+    @unlink($pdf_path);
+}
 
 if (!$sent) {
     echo json_encode(['ok' => false, 'error' => 'Could not send email. Check the intern has a valid email address.']);

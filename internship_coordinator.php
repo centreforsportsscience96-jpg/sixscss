@@ -210,32 +210,42 @@ foreach ($interns as &$i) {
 }
 unset($i);
 
-$weekly_completion = []; // [registration_id][week_num] => true
+// Each completed weekly eval (per discipline) → link to coordinator_weekly_evaluation_view.php
+$weekly_completion_items = []; // [registration_id] => [ ['week'=>1..4, 'type'=>key, 'id'=>row_id], ... ]
+$weekly_completion_link_labels = [
+    'sports_science' => 'Sports Science',
+    'sports_physio' => 'Sports Physio',
+    'clinical_physio' => 'Clinical Physio',
+    'snc' => 'S&C',
+];
 if (!empty($interns)) {
     $ids = array_map(function ($i) { return (int)$i['id']; }, $interns);
     $placeholders = implode(',', array_fill(0, count($ids), '?'));
 
-    $weekly_eval_tables = [
-        'specialist_sports_science_weekly_eval',
-        'specialist_sports_physio_weekly_eval',
-        'specialist_clinical_physio_weekly_eval',
-        'specialist_snc_weekly_eval',
+    $weekly_eval_tables_map = [
+        'specialist_sports_science_weekly_eval' => 'sports_science',
+        'specialist_sports_physio_weekly_eval' => 'sports_physio',
+        'specialist_clinical_physio_weekly_eval' => 'clinical_physio',
+        'specialist_snc_weekly_eval' => 'snc',
     ];
     $week_in_list = "'1','2','3','4','Week 1','Week 2','Week 3','Week 4'";
 
-    foreach ($weekly_eval_tables as $tbl) {
+    foreach ($weekly_eval_tables_map as $tbl => $typeKey) {
         $tbl_safe = $conn->real_escape_string($tbl);
         $exists = $conn->query("SHOW TABLES LIKE '{$tbl_safe}'");
-        if (!$exists || $exists->num_rows === 0) continue;
+        if (!$exists || $exists->num_rows === 0) {
+            continue;
+        }
 
-        $sqlw = "SELECT registration_id, week_number
+        $sqlw = "SELECT id, registration_id, week_number
                  FROM `{$tbl_safe}`
                  WHERE registration_id IN ($placeholders)
                    AND final_score IS NOT NULL
-                   AND week_number IN ($week_in_list)
-                 GROUP BY registration_id, week_number";
+                   AND week_number IN ($week_in_list)";
         $stmt = $conn->prepare($sqlw);
-        if (!$stmt) continue;
+        if (!$stmt) {
+            continue;
+        }
         $stmt->bind_param(str_repeat('i', count($ids)), ...$ids);
         $stmt->execute();
         $res = $stmt->get_result();
@@ -245,12 +255,18 @@ if (!empty($interns)) {
             $weekNum = 0;
             if ($wn !== '' && ctype_digit($wn)) {
                 $weekNum = (int)$wn;
-            } else if (preg_match('/(\\d+)/', $wn, $m)) {
+            } elseif (preg_match('/(\d+)/', $wn, $m)) {
                 $weekNum = (int)$m[1];
             }
             if ($weekNum >= 1 && $weekNum <= 4) {
-                if (!isset($weekly_completion[$rid])) $weekly_completion[$rid] = [];
-                $weekly_completion[$rid][$weekNum] = true;
+                if (!isset($weekly_completion_items[$rid])) {
+                    $weekly_completion_items[$rid] = [];
+                }
+                $weekly_completion_items[$rid][] = [
+                    'week' => $weekNum,
+                    'type' => $typeKey,
+                    'id' => (int)$row['id'],
+                ];
             }
         }
         $stmt->close();
@@ -881,12 +897,15 @@ $conn->close();
                                 $final_marks = $final_score !== null ? ((int)$final_score) . ' / ' . $final_total : '—';
                                 $final_has_submission = ($final_score !== null);
 
-                                $completedWeeks = $weekly_completion[$rid] ?? [];
-                                $week_labels = [];
-                                for ($w = 1; $w <= 4; $w++) {
-                                    if (!empty($completedWeeks[$w])) $week_labels[] = 'W' . $w;
+                                $weekly_items = $weekly_completion_items[$rid] ?? [];
+                                if (!empty($weekly_items)) {
+                                    usort($weekly_items, function ($a, $b) {
+                                        if ($a['week'] !== $b['week']) {
+                                            return $a['week'] - $b['week'];
+                                        }
+                                        return strcmp($a['type'], $b['type']);
+                                    });
                                 }
-                                $weekly_completed_text = !empty($week_labels) ? implode(', ', $week_labels) : '—';
                             ?>
                             <tr class="hover:bg-slate-50 transition-colors coord-intern-row" data-search="<?php echo htmlspecialchars(strtolower(($i['full_name'] ?? '') . ' ' . ($i['email'] ?? '') . ' ' . ($i['phone'] ?? '')), ENT_QUOTES); ?>">
                                 <td class="p-4 text-slate-500 font-medium"><?php echo $sl; ?></td>
@@ -905,7 +924,25 @@ $conn->close();
                                         <button type="button" class="ic-assess-score font-semibold text-amber-700 hover:text-amber-900 underline decoration-amber-400 underline-offset-2 cursor-pointer bg-transparent border-0 p-0 align-baseline" data-rid="<?php echo $rid; ?>" data-type="final"><?php echo htmlspecialchars($final_marks); ?></button>
                                     <?php else: ?>—<?php endif; ?></div>
                                 </td>
-                                <td class="p-4 text-slate-700 font-medium"><?php echo htmlspecialchars($weekly_completed_text); ?></td>
+                                <td class="p-4 text-slate-700 font-medium whitespace-normal align-top">
+                                    <?php if (empty($weekly_items)): ?>
+                                        —
+                                    <?php else: ?>
+                                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 max-w-md">
+                                            <?php foreach ($weekly_items as $wi):
+                                                $wtype = $wi['type'];
+                                                $wlabel = $weekly_completion_link_labels[$wtype] ?? $wtype;
+                                                $wurl = 'coordinator_weekly_evaluation_view.php?' . http_build_query([
+                                                    'registration_id' => $rid,
+                                                    'type' => $wtype,
+                                                    'id' => (int)$wi['id'],
+                                                ], '', '&', PHP_QUERY_RFC3986);
+                                            ?>
+                                                <a href="<?php echo htmlspecialchars($wurl, ENT_QUOTES, 'UTF-8'); ?>" class="inline-flex items-center rounded-lg border border-amber-200 bg-amber-50/90 px-2.5 py-1 text-xs font-bold text-amber-900 hover:bg-amber-100 hover:border-amber-300 transition-colors shadow-sm">W<?php echo (int)$wi['week']; ?> · <?php echo htmlspecialchars($wlabel, ENT_QUOTES, 'UTF-8'); ?></a>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php endif; ?>
+                                </td>
                                 <td class="p-4 text-right whitespace-nowrap">
                                     <?php if ($cert_done): ?>
                                     <a href="internship_certificate_preview.php?registration_id=<?php echo $rid; ?>" class="inline-block px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 transition-colors shadow-sm mr-2">View certificate</a>

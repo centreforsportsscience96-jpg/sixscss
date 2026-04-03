@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/intern_weekly_evaluation_detail_helpers.php';
 
 if (!rbac_session_is_intern()) {
     header("Location: login.html");
@@ -21,18 +22,13 @@ if ($reg_id <= 0) {
 $type = isset($_GET['type']) ? trim($_GET['type']) : '';
 $id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
 
-$allowed_types = ['sports_science' => 'Weekly Assessment – Sports Science', 'sports_physio' => 'Weekly Assessment – Sports Physiotherapy', 'clinical_physio' => 'Weekly Assessment – Clinical Physiotherapy', 'snc' => 'Weekly Assessment – Strength and Conditioning'];
+$allowed_types = intern_weekly_evaluation_type_titles();
+$tables = intern_weekly_evaluation_type_tables();
 if (!isset($allowed_types[$type]) || $id <= 0) {
     header("Location: intern_internship_program.php");
     exit;
 }
 
-$tables = [
-    'sports_science'   => 'specialist_sports_science_weekly_eval',
-    'sports_physio'    => 'specialist_sports_physio_weekly_eval',
-    'clinical_physio'  => 'specialist_clinical_physio_weekly_eval',
-    'snc'              => 'specialist_snc_weekly_eval',
-];
 $table = $tables[$type];
 $title = $allowed_types[$type];
 
@@ -53,33 +49,6 @@ $conn->close();
 if (!$row) {
     header("Location: intern_internship_program.php");
     exit;
-}
-
-$skip_cols = ['id', 'registration_id', 'created_at', 'created_by_user_id', 'week_number', 'mentor_name', 'eval_date', 'final_score'];
-$comment_cols = ['strengths_demonstrated', 'areas_needing_development', 'learning_recommendation', 'strongest_skill_this_week', 'area_needing_improvement', 'recommended_focus_next_week', 'best_learning_moment_observed', 'clinical_skill_needing_improvement', 'suggested_learning_focus', 'key_strengths_observed_this_week', 'areas_needing_improvement'];
-$comment_labels = [
-    'strengths_demonstrated' => 'Strengths demonstrated',
-    'areas_needing_development' => 'Areas needing development',
-    'learning_recommendation' => 'Learning recommendation',
-    'strongest_skill_this_week' => 'Strongest skill this week',
-    'area_needing_improvement' => 'Area needing improvement',
-    'recommended_focus_next_week' => 'Recommended focus next week',
-    'best_learning_moment_observed' => 'Best learning moment observed',
-    'clinical_skill_needing_improvement' => 'Clinical skill needing improvement',
-    'suggested_learning_focus' => 'Suggested learning focus',
-    'key_strengths_observed_this_week' => 'Key strengths observed this week',
-    'areas_needing_improvement' => 'Areas needing improvement',
-];
-$rating_cols = [];
-$text_cols = [];
-foreach ($row as $col => $val) {
-    if (in_array($col, $skip_cols, true)) continue;
-    $label = isset($comment_labels[$col]) ? $comment_labels[$col] : ucwords(str_replace('_', ' ', $col));
-    if (in_array($col, $comment_cols, true)) {
-        if ($val !== null && (string)$val !== '') $text_cols[$col] = ['label' => $label, 'value' => $val];
-    } else {
-        if ($val !== null && $val !== '') $rating_cols[$col] = ['label' => $label, 'value' => $val];
-    }
 }
 ?>
 <!DOCTYPE html>
@@ -157,30 +126,7 @@ foreach ($row as $col => $val) {
                 <?php if (!empty($row['eval_date'])): ?> · Date: <?php echo htmlspecialchars($row['eval_date']); endif; ?>
             </p>
 
-            <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden divide-y divide-white/50">
-                <div class="px-6 py-6 bg-slate-800 border-b border-slate-700">
-                    <h2 class="text-[0.65rem] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Final Score</h2>
-                    <p class="text-4xl font-black text-emerald-400"><?php echo $row['final_score'] !== null ? htmlspecialchars($row['final_score']) : '—'; ?></p>
-                </div>
-
-                <?php if (!empty($rating_cols)): ?>
-                <div class="px-6 py-4">
-                    <h2 class="text-sm font-bold text-slate-500 uppercase tracking-wider mb-3">Ratings (1–5)</h2>
-                    <ul class="space-y-2 text-sm">
-                        <?php foreach ($rating_cols as $data): ?>
-                        <li class="flex justify-between gap-4 items-start text-[#0a192f]"><span class="min-w-0 flex-1"><?php echo htmlspecialchars($data['label']); ?></span><span class="font-semibold text-[#005af5] shrink-0 tabular-nums"><?php echo htmlspecialchars((string) $data['value']); ?></span></li>
-                        <?php endforeach; ?>
-                    </ul>
-                </div>
-                <?php endif; ?>
-
-                <?php foreach ($text_cols as $data): ?>
-                <div class="px-6 py-4">
-                    <h3 class="text-sm font-bold text-slate-500 uppercase tracking-wider mb-1"><?php echo htmlspecialchars($data['label']); ?></h3>
-                    <p class="text-[#0a192f] text-sm whitespace-pre-wrap"><?php echo htmlspecialchars($data['value']); ?></p>
-                </div>
-                <?php endforeach; ?>
-            </div>
+            <?php include __DIR__ . '/includes/intern_weekly_evaluation_detail_card.php'; ?>
         </div>
     </main>
 <?php include __DIR__ . '/includes/intern_faq_modal.php'; ?>

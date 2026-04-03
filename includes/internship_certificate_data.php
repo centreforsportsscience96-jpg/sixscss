@@ -147,3 +147,36 @@ function internship_cert_merge(array $defaults, ?array $saved) {
     }
     return $defaults;
 }
+
+/**
+ * Persist certificate row (coordinator save or snapshot at email send) for intern portal / preview.
+ *
+ * @param array $d Keys: full_name, date_from, date_to, issued_on, coordinator_name, director_name, program_title, m_pre..m_final (bool)
+ */
+function internship_cert_upsert_saved(mysqli $conn, int $reg_id, array $d): bool
+{
+    internship_cert_ensure_table($conn);
+    $full_name = trim((string)($d['full_name'] ?? ''));
+    $date_from = trim((string)($d['date_from'] ?? ''));
+    $date_to = trim((string)($d['date_to'] ?? ''));
+    $issued_on = trim((string)($d['issued_on'] ?? ''));
+    $coordinator_name = trim((string)($d['coordinator_name'] ?? ''));
+    $director_name = trim((string)($d['director_name'] ?? ''));
+    $program_title = trim((string)($d['program_title'] ?? ''));
+    $m_pre = !empty($d['m_pre']) ? 1 : 0;
+    $m_w1 = !empty($d['m_w1']) ? 1 : 0;
+    $m_w2 = !empty($d['m_w2']) ? 1 : 0;
+    $m_w3 = !empty($d['m_w3']) ? 1 : 0;
+    $m_w4 = !empty($d['m_w4']) ? 1 : 0;
+    $m_final = !empty($d['m_final']) ? 1 : 0;
+
+    $stmt = $conn->prepare('INSERT INTO internship_certificate_saved (registration_id, full_name, date_from, date_to, issued_on, coordinator_name, director_name, program_title, m_pre, m_w1, m_w2, m_w3, m_w4, m_final) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        ON DUPLICATE KEY UPDATE full_name=VALUES(full_name), date_from=VALUES(date_from), date_to=VALUES(date_to), issued_on=VALUES(issued_on), coordinator_name=VALUES(coordinator_name), director_name=VALUES(director_name), program_title=VALUES(program_title), m_pre=VALUES(m_pre), m_w1=VALUES(m_w1), m_w2=VALUES(m_w2), m_w3=VALUES(m_w3), m_w4=VALUES(m_w4), m_final=VALUES(m_final)');
+    if (!$stmt) {
+        return false;
+    }
+    $stmt->bind_param('isssssssiiiiiii', $reg_id, $full_name, $date_from, $date_to, $issued_on, $coordinator_name, $director_name, $program_title, $m_pre, $m_w1, $m_w2, $m_w3, $m_w4, $m_final);
+    $ok = $stmt->execute();
+    $stmt->close();
+    return $ok;
+}

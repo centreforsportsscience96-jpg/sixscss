@@ -1,0 +1,12 @@
+{
+    "name": "ilitmysport/app",
+    "description": "ILitMySport application dependencies",
+    "require": {
+        "php": ">=7.4",
+        "dompdf/dompdf": "^2.0"
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "sort-packages": true
+    }
+}
