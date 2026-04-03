@@ -368,6 +368,10 @@ if ($spq) {
 
 // -------- Notifications --------
 $notifs = [];
+$c1 = 0;
+$c2 = 0;
+$c3 = 0;
+$c4 = 0;
 
 // 1. Pending leave requests
 $nq1 = $conn->query("SELECT COUNT(*) AS c FROM consultant_leave_applications WHERE LOWER(TRIM(status)) = 'pending'");
@@ -425,7 +429,17 @@ if ($nq4 && ($nrow = $nq4->fetch_assoc())) {
     }
 }
 
-$notif_count = count($notifs);
+require_once __DIR__ . '/includes/centre_head_notification_ack_logic.php';
+$snap_ch = centre_head_notification_ack_snapshot($conn);
+$ack_ch = dashboard_notification_ack_get($conn, $user_id, 'centre_head');
+$notif_count = centre_head_notification_unread_badge_count(
+    $ack_ch,
+    $snap_ch,
+    $c1 > 0 ? 1 : 0,
+    $c2 > 0 ? 1 : 0,
+    $c3 > 0 ? 1 : 0,
+    $c4 > 0 ? 1 : 0
+);
 
 $conn->close();
 
@@ -572,7 +586,7 @@ $page_title = 'Centre Head';
                                 d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
                         </svg>
                         <?php if ($notif_count > 0): ?>
-                        <span class="absolute -top-1 -right-1 w-5 h-5 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-black shadow">
+                        <span id="ch-notif-badge" class="absolute -top-1 -right-1 w-5 h-5 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-black shadow">
                             <?php echo min($notif_count, 9); ?>
                         </span>
                         <?php endif; ?>
@@ -585,9 +599,9 @@ $page_title = 'Centre Head';
                         <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100">
                             <p class="text-sm font-bold text-slate-800">Notifications</p>
                             <?php if ($notif_count > 0): ?>
-                            <span class="text-xs font-bold bg-red-100 text-red-600 px-2 py-0.5 rounded-full"><?php echo $notif_count; ?> new</span>
+                            <span id="ch-notif-new-label" class="text-xs font-bold bg-red-100 text-red-600 px-2 py-0.5 rounded-full"><?php echo $notif_count; ?> new</span>
                             <?php else: ?>
-                            <span class="text-xs text-slate-400">All clear</span>
+                            <span id="ch-notif-new-label" class="text-xs text-slate-400">All clear</span>
                             <?php endif; ?>
                         </div>
                         <?php if (empty($notifs)): ?>
@@ -993,7 +1007,24 @@ $page_title = 'Centre Head';
             if (!btn || !panel) return;
             btn.addEventListener('click', function(e) {
                 e.stopPropagation();
+                var wasHidden = panel.classList.contains('hidden');
                 panel.classList.toggle('hidden');
+                if (wasHidden && !panel.classList.contains('hidden')) {
+                    fetch('api_ack_dashboard_notifications.php', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                        body: 'context=centre_head'
+                    }).then(function() {
+                        var b = document.getElementById('ch-notif-badge');
+                        if (b) b.classList.add('hidden');
+                        var hdr = document.getElementById('ch-notif-new-label');
+                        if (hdr) {
+                            hdr.textContent = 'All clear';
+                            hdr.className = 'text-xs text-slate-400';
+                        }
+                    }).catch(function() {});
+                }
             });
             document.addEventListener('click', function(e) {
                 if (!panel.contains(e.target) && e.target !== btn) {

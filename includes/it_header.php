@@ -178,12 +178,22 @@ $header_subtitle = $it_header_subtitle ?? 'IT Support Console';
             xhr.send();
         }
 
+        function markAllNotificationsRead(done) {
+            var x = new XMLHttpRequest();
+            x.open('POST', 'api_mark_all_notifications_read.php');
+            x.onload = function() { if (done) done(); };
+            x.onerror = function() { if (done) done(); };
+            x.send();
+        }
         bell.addEventListener('click', function(e) {
             e.stopPropagation();
-            panel.classList.toggle('hidden');
-            if(!panel.classList.contains('hidden')){
-                renderList(); // render immediately from cache
-                fetchNotifications(); // then fetch fresh
+            if (panel.classList.contains('hidden')) {
+                markAllNotificationsRead(function() {
+                    panel.classList.remove('hidden');
+                    fetchNotifications();
+                });
+            } else {
+                panel.classList.add('hidden');
             }
         });
         if (closeBtn) closeBtn.addEventListener('click', function() { panel.classList.add('hidden'); });

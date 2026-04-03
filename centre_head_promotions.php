@@ -32,10 +32,19 @@ if ($rp) {
 }
 $nav_active = 'promotions';
 
+$user_id = (int) ($_SESSION['user_id'] ?? 0);
+
 // Quick notification count for bell badge
 $_notif_promo = 0;
 $_nq_p = $conn->query("SELECT COUNT(*) AS c FROM promotions WHERE LOWER(TRIM(status)) IN ('pending management approval','draft')");
-if ($_nq_p && ($_npr = $_nq_p->fetch_assoc())) $_notif_promo = (int)($_npr['c'] ?? 0);
+if ($_nq_p && ($_npr = $_nq_p->fetch_assoc())) {
+    $_notif_promo = (int) ($_npr['c'] ?? 0);
+}
+
+require_once __DIR__ . '/includes/dashboard_notification_ack.php';
+$ack_promo_page = dashboard_notification_ack_get($conn, $user_id, 'centre_head_promo');
+$_notif_promo_badge = $_notif_promo > 0 && ($ack_promo_page === null || $_notif_promo > (int) ($ack_promo_page['n'] ?? -1));
+
 $conn->close();
 ?>
 <!DOCTYPE html>
@@ -95,8 +104,8 @@ $conn->close();
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                 d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
                         </svg>
-                        <?php if ($_notif_promo > 0): ?>
-                        <span class="absolute -top-1 -right-1 w-5 h-5 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-black shadow">
+                        <?php if ($_notif_promo_badge): ?>
+                        <span id="ch-sub-notif-badge" class="absolute -top-1 -right-1 w-5 h-5 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-black shadow">
                             <?php echo min($_notif_promo, 9); ?>
                         </span>
                         <?php endif; ?>
@@ -211,7 +220,22 @@ $conn->close();
         var btn   = document.getElementById('notifBtn');
         var panel = document.getElementById('notifPanel');
         if (!btn || !panel) return;
-        btn.addEventListener('click', function(e) { e.stopPropagation(); panel.classList.toggle('hidden'); });
+        btn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            var wasHidden = panel.classList.contains('hidden');
+            panel.classList.toggle('hidden');
+            if (wasHidden && !panel.classList.contains('hidden')) {
+                fetch('api_ack_dashboard_notifications.php', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: 'context=centre_head_promo'
+                }).then(function() {
+                    var b = document.getElementById('ch-sub-notif-badge');
+                    if (b) b.classList.add('hidden');
+                }).catch(function() {});
+            }
+        });
         document.addEventListener('click', function(e) {
             if (!panel.contains(e.target) && e.target !== btn) panel.classList.add('hidden');
         });

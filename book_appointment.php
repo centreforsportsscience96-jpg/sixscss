@@ -111,6 +111,21 @@ if (in_array($session_role_norm, ['athlete', 'visitor'], true)) {
         }
 
         $assignedStaff = (int)($regRow['allotted_staff_id'] ?? 0);
+        if ($assignedStaff <= 0) {
+            $tblAp = $conn->query("SHOW TABLES LIKE 'appointments'");
+            if ($tblAp && $tblAp->num_rows > 0) {
+                $stAp = $conn->prepare("SELECT staff_id FROM appointments WHERE registration_id = ? AND status != 'Cancelled' AND staff_id IS NOT NULL AND staff_id > 0 ORDER BY start_time DESC LIMIT 1");
+                if ($stAp) {
+                    $stAp->bind_param('i', $registration_id);
+                    $stAp->execute();
+                    $apRow = $stAp->get_result()->fetch_assoc();
+                    $stAp->close();
+                    if ($apRow && (int)($apRow['staff_id'] ?? 0) > 0) {
+                        $assignedStaff = (int)$apRow['staff_id'];
+                    }
+                }
+            }
+        }
         $existingDate = trim((string)($regRow['appointment_date'] ?? ''));
         $existingTime = trim((string)($regRow['appointment_time'] ?? ''));
 
