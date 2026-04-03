@@ -173,6 +173,10 @@ if ($action === 'switch_out_of_office') {
         sendJson(['ok' => false, 'message' => 'Location is required.']);
     }
     if ($reason_category === 'lunch') {
+        if (attendance_staff_lunch_already_logged_today($conn, $user_id, $today, $role)) {
+            $conn->close();
+            sendJson(['ok' => false, 'message' => 'You have already taken your lunch break today. Use Other for additional outings.']);
+        }
         $reason = 'Lunch';
         $lunch_deadline = date('Y-m-d H:i:s', strtotime('+45 minutes'));
     } else {

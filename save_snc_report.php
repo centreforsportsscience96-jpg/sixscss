@@ -34,7 +34,7 @@ if ($registration_id <= 0 || !in_array($training_type, $allowed_types, true)) {
     snc_json(['ok' => false, 'message' => 'Invalid request data.']);
 }
 if ($duration_mins < 1 || $duration_mins > 360) {
-    snc_json(['ok' => false, 'message' => 'Duration should be between 1 and 360 minutes.']);
+    snc_json(['ok' => false, 'message' => 'Duration should be between 1 and 345 minutes.']);
 }
 if ($session_rpe < 1 || $session_rpe > 10) {
     snc_json(['ok' => false, 'message' => 'Session RPE should be between 1 and 10.']);
