@@ -330,6 +330,9 @@ $br->execute();
 $baseline_report = $br->get_result()->fetch_assoc();
 $br->close();
 
+require_once __DIR__ . '/includes/report_branding.php';
+$report_branding = report_branding_load();
+
 $conn->close();
 $physio_phase_step = (int)($case['physio_phase_step'] ?? 1);
 if ($physio_phase_step < 1) $physio_phase_step = 1;
@@ -556,33 +559,76 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                 <button type="button" id="physio-close-report-modal" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0a192f] text-sm font-semibold">Close</button>
                             </div>
                             <div class="flex-1 overflow-y-auto p-4 md:p-6">
-                                <div id="physio-full-report-preview" class="bg-white text-slate-800 text-sm leading-relaxed">
-                                    <div class="border-b border-slate-200 pb-4 mb-4">
-                                        <h4 class="text-[0.65rem] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Athlete &amp; case</h4>
-                                        <p class="text-lg font-bold text-[#0a192f]"><?php echo htmlspecialchars((string) ($athlete['full_name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
-                                        <p class="text-slate-600 mt-1"><span class="font-semibold">Primary complaint:</span> <?php echo htmlspecialchars((string) ($case['primary_complaint'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
-                                        <p class="text-slate-600"><span class="font-semibold">Clinical specialist:</span> <?php echo htmlspecialchars($spec_name, ENT_QUOTES, 'UTF-8'); ?></p>
-                                        <p class="text-slate-600 text-xs mt-1">Case ID <?php echo (int) $case_id; ?> · Registration ID <?php echo (int) $registration_id; ?></p>
+                                <?php
+                                $rb = $report_branding;
+                                $rb_header_txt = trim((string) ($rb['header'] ?? ''));
+                                $rb_footer_txt = trim((string) ($rb['footer'] ?? ''));
+                                $rb_wm_txt = trim((string) ($rb['watermark'] ?? ''));
+                                $rb_shell = 'physio-report-print-shell relative bg-white text-slate-800 text-sm leading-relaxed';
+                                if ($rb_header_txt !== '') {
+                                    $rb_shell .= ' physio-rb-has-header';
+                                }
+                                if ($rb_footer_txt !== '') {
+                                    $rb_shell .= ' physio-rb-has-footer';
+                                }
+                                if (!empty($rb['logo_url'])) {
+                                    $rb_shell .= ' physio-rb-has-logo';
+                                }
+                                if ($rb_wm_txt !== '') {
+                                    $rb_shell .= ' physio-rb-has-watermark';
+                                }
+                                ?>
+                                <div id="physio-full-report-preview" class="<?php echo htmlspecialchars($rb_shell, ENT_QUOTES, 'UTF-8'); ?>">
+                                    <?php if ($rb_header_txt !== ''): ?>
+                                    <div class="physio-rb-header mb-3 print:mb-0 rounded-lg border border-slate-100 bg-slate-50/80 px-3 py-2 print:border-0 print:bg-white">
+                                        <div class="physio-rb-header-text text-center text-sm font-semibold text-slate-800 whitespace-pre-wrap"><?php echo nl2br(htmlspecialchars($rb_header_txt, ENT_QUOTES, 'UTF-8')); ?></div>
                                     </div>
-                                    <?php if (empty($history_chrono)): ?>
-                                        <p class="text-slate-500">No session reports on file.</p>
-                                    <?php else: ?>
-                                        <?php $rep_i = 0; foreach ($history_chrono as $hr): $rep_i++; ?>
-                                            <div class="mb-8 pb-6 border-b border-slate-100 last:border-0 last:pb-0">
-                                                <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
-                                                    <p class="font-bold text-[#0a192f]">Session <?php echo (int) $rep_i; ?></p>
-                                                    <p class="text-xs text-slate-500"><?php echo htmlspecialchars((string) ($hr['created_at'] ?? ''), ENT_QUOTES, 'UTF-8'); ?> · <?php echo htmlspecialchars((string) ($hr['report_status'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
-                                                </div>
-                                                <div class="space-y-2 text-sm">
-                                                    <p><span class="font-semibold text-slate-500">S — Subjective:</span><br><?php echo nl2br(htmlspecialchars((string) ($hr['subjective_notes'] ?? ''), ENT_QUOTES, 'UTF-8')); ?></p>
-                                                    <p><span class="font-semibold text-slate-500">O — Objective:</span><br><?php echo nl2br(htmlspecialchars((string) ($hr['objective_notes'] ?? ''), ENT_QUOTES, 'UTF-8')); ?></p>
-                                                    <p><span class="font-semibold text-slate-500">A — Assessment:</span><br><?php echo nl2br(htmlspecialchars((string) ($hr['assessment'] ?? ''), ENT_QUOTES, 'UTF-8')); ?></p>
-                                                    <p><span class="font-semibold text-slate-500">P — Plan:</span><br><?php echo nl2br(htmlspecialchars((string) ($hr['plan_treatment_done'] ?? ''), ENT_QUOTES, 'UTF-8')); ?></p>
-                                                </div>
-                                            </div>
-                                        <?php endforeach; ?>
                                     <?php endif; ?>
-                                    <p class="text-xs text-slate-400 mt-6 pt-4 border-t border-slate-100">Generated <?php echo htmlspecialchars(date('Y-m-d H:i'), ENT_QUOTES, 'UTF-8'); ?> · Sports Science Engine — Clinical Physiotherapy</p>
+                                    <?php if ($rb_wm_txt !== ''): ?>
+                                    <div class="physio-rb-watermark" aria-hidden="true">
+                                        <span class="physio-rb-watermark-text"><?php echo nl2br(htmlspecialchars($rb_wm_txt, ENT_QUOTES, 'UTF-8')); ?></span>
+                                    </div>
+                                    <?php endif; ?>
+                                    <div class="physio-rb-body relative z-[1]">
+                                        <div class="flex flex-wrap gap-4 justify-between items-start border-b border-slate-200 pb-4 mb-4">
+                                            <div class="flex-1 min-w-0">
+                                                <h4 class="text-[0.65rem] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Athlete &amp; case</h4>
+                                                <p class="text-lg font-bold text-[#0a192f]"><?php echo htmlspecialchars((string) ($athlete['full_name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
+                                                <p class="text-slate-600 mt-1"><span class="font-semibold">Primary complaint:</span> <?php echo htmlspecialchars((string) ($case['primary_complaint'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
+                                                <p class="text-slate-600"><span class="font-semibold">Clinical specialist:</span> <?php echo htmlspecialchars($spec_name, ENT_QUOTES, 'UTF-8'); ?></p>
+                                                <p class="text-slate-600 text-xs mt-1">Case ID <?php echo (int) $case_id; ?> · Registration ID <?php echo (int) $registration_id; ?></p>
+                                            </div>
+                                            <?php if (!empty($rb['logo_url'])): ?>
+                                            <div class="physio-rb-logo shrink-0">
+                                                <img src="<?php echo htmlspecialchars($rb['logo_url'], ENT_QUOTES, 'UTF-8'); ?>" alt="" class="max-h-20 max-w-[200px] object-contain">
+                                            </div>
+                                            <?php endif; ?>
+                                        </div>
+                                        <?php if (empty($history_chrono)): ?>
+                                            <p class="text-slate-500">No session reports on file.</p>
+                                        <?php else: ?>
+                                            <?php $rep_i = 0; foreach ($history_chrono as $hr): $rep_i++; ?>
+                                                <div class="mb-8 pb-6 border-b border-slate-100 last:border-0 last:pb-0">
+                                                    <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+                                                        <p class="font-bold text-[#0a192f]">Session <?php echo (int) $rep_i; ?></p>
+                                                        <p class="text-xs text-slate-500"><?php echo htmlspecialchars((string) ($hr['created_at'] ?? ''), ENT_QUOTES, 'UTF-8'); ?> · <?php echo htmlspecialchars((string) ($hr['report_status'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
+                                                    </div>
+                                                    <div class="space-y-2 text-sm">
+                                                        <p><span class="font-semibold text-slate-500">S — Subjective:</span><br><?php echo nl2br(htmlspecialchars((string) ($hr['subjective_notes'] ?? ''), ENT_QUOTES, 'UTF-8')); ?></p>
+                                                        <p><span class="font-semibold text-slate-500">O — Objective:</span><br><?php echo nl2br(htmlspecialchars((string) ($hr['objective_notes'] ?? ''), ENT_QUOTES, 'UTF-8')); ?></p>
+                                                        <p><span class="font-semibold text-slate-500">A — Assessment:</span><br><?php echo nl2br(htmlspecialchars((string) ($hr['assessment'] ?? ''), ENT_QUOTES, 'UTF-8')); ?></p>
+                                                        <p><span class="font-semibold text-slate-500">P — Plan:</span><br><?php echo nl2br(htmlspecialchars((string) ($hr['plan_treatment_done'] ?? ''), ENT_QUOTES, 'UTF-8')); ?></p>
+                                                    </div>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        <?php endif; ?>
+                                        <p class="text-xs text-slate-400 mt-6 pt-4 border-t border-slate-100">Generated <?php echo htmlspecialchars(date('Y-m-d H:i'), ENT_QUOTES, 'UTF-8'); ?> · Sports Science Engine — Clinical Physiotherapy</p>
+                                    </div>
+                                    <?php if ($rb_footer_txt !== ''): ?>
+                                    <div class="physio-rb-footer mt-6 pt-4 border-t border-slate-100 rounded-lg bg-slate-50/80 px-3 py-2 print:border-0 print:mt-0 print:pt-0 print:bg-white">
+                                        <div class="physio-rb-footer-text text-center text-xs text-slate-700 whitespace-pre-wrap"><?php echo nl2br(htmlspecialchars($rb_footer_txt, ENT_QUOTES, 'UTF-8')); ?></div>
+                                    </div>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                             <div class="flex flex-wrap gap-2 justify-end p-4 border-t border-slate-100 shrink-0 bg-slate-50 rounded-b-2xl no-print">
@@ -599,12 +645,81 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
     <?php if ($physio_phase_step >= 1 && $physio_phase_step <= 3): ?>
     <?php include __DIR__ . '/includes/physio_report_workspace_scripts.php'; ?>
     <?php elseif ($physio_phase_step >= 5): ?>
+    <style>
+        .physio-report-print-shell { min-height: 120px; }
+        .physio-rb-watermark {
+            position: absolute;
+            left: 50%;
+            top: 45%;
+            transform: translate(-50%, -50%);
+            width: 85%;
+            max-width: 480px;
+            z-index: 0;
+            pointer-events: none;
+            text-align: center;
+        }
+        .physio-rb-watermark-text {
+            display: block;
+            font-size: clamp(2rem, 6vw, 3.5rem);
+            font-weight: 800;
+            line-height: 1.1;
+            color: #64748b;
+            opacity: 0.14;
+            letter-spacing: 0.02em;
+        }
+    </style>
     <style media="print">
         @page { margin: 12mm; }
         body * { visibility: hidden !important; }
         #physio-report-modal, #physio-report-modal * { visibility: visible !important; }
         #physio-report-modal { position: absolute !important; left: 0 !important; top: 0 !important; width: 100% !important; max-height: none !important; overflow: visible !important; background: white !important; }
         #physio-report-modal .no-print { display: none !important; visibility: hidden !important; }
+        .physio-rb-header {
+            position: fixed !important;
+            top: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            text-align: center !important;
+            z-index: 60 !important;
+            margin: 0 !important;
+            padding: 0 8mm !important;
+            background: #fff !important;
+        }
+        .physio-rb-header-text { font-size: 11pt !important; line-height: 1.35 !important; max-height: 22mm !important; overflow: hidden !important; }
+        .physio-rb-footer {
+            position: fixed !important;
+            bottom: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            text-align: center !important;
+            z-index: 60 !important;
+            margin: 0 !important;
+            padding: 0 8mm !important;
+            background: #fff !important;
+            border: none !important;
+        }
+        .physio-rb-footer-text { font-size: 9pt !important; line-height: 1.35 !important; max-height: 18mm !important; overflow: hidden !important; }
+        .physio-rb-logo {
+            position: fixed !important;
+            top: 6mm !important;
+            right: 10mm !important;
+            z-index: 70 !important;
+            width: 38mm !important;
+            max-width: 38mm !important;
+        }
+        .physio-rb-logo img { max-height: 18mm !important; width: auto !important; max-width: 100% !important; object-fit: contain !important; }
+        .physio-rb-has-header .physio-rb-logo { top: 26mm !important; }
+        .physio-rb-watermark { position: fixed !important; left: 50% !important; top: 52% !important; transform: translate(-50%, -50%) !important; width: 80% !important; max-width: 520px !important; z-index: 10 !important; text-align: center !important; }
+        .physio-rb-watermark-text { font-size: 56pt !important; font-weight: 800 !important; line-height: 1.05 !important; color: #94a3b8 !important; opacity: 0.15 !important; }
+        .physio-rb-body {
+            position: relative !important;
+            z-index: 20 !important;
+            padding-top: 8mm !important;
+        }
+        .physio-rb-has-header .physio-rb-body { padding-top: 26mm !important; }
+        .physio-rb-has-footer .physio-rb-body { padding-bottom: 22mm !important; }
+        .physio-rb-has-header.physio-rb-has-footer .physio-rb-body { padding-top: 26mm !important; }
+        .physio-rb-has-logo .physio-rb-body { padding-right: 44mm !important; }
     </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>

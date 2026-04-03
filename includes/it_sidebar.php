@@ -101,6 +101,7 @@ function it_nav_tab($label, $tab_id, $is_active, $icon = '') {
             it_nav_link('System Logs', 'it_dashboard.php?tab=logs', $it_nav_active === 'system_logs', '📋');
         }
         ?>
+        <?php it_nav_link('Reports Configuration', 'it_reports_configuration.php', $it_nav_active === 'reports_configuration', '📄'); ?>
 
         <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] px-4 mt-6 mb-2">Scheduling</p>
         <?php it_nav_link('Scheduler', 'central_scheduler.php', $it_nav_active === 'calendar', '📅'); ?>
