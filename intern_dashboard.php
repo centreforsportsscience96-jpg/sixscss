@@ -149,6 +149,25 @@ if ($reg_id) {
             border-radius: 16px;
             margin-top: 1.5rem;
         }
+        #internIdCardCapture .validity-box.validity-box-expired {
+            background-color: #fef2f2;
+            border-color: #fecaca;
+        }
+        #internIdCardCapture .id-card-invalid-badge {
+            position: absolute;
+            top: 14px;
+            right: 14px;
+            z-index: 25;
+            background: linear-gradient(135deg, #991b1b 0%, #dc2626 100%);
+            color: #fff;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.12em;
+            padding: 7px 14px;
+            border-radius: 10px;
+            box-shadow: 0 4px 14px rgba(220, 38, 38, 0.45);
+            text-transform: uppercase;
+        }
         #internIdCardCapture .card-footer {
             border-top: 1px solid #f1f5f9;
             padding: 1.25rem;
@@ -185,6 +204,9 @@ if ($reg_id) {
                     <?php
                     $reg_date = isset($r['reg_date']) ? $r['reg_date'] : null;
                     $valid_till = $reg_date ? date('M j, Y', strtotime($reg_date . ' +30 days')) : '—';
+                    $valid_until_ymd = $reg_date ? date('Y-m-d', strtotime($reg_date . ' +30 days')) : null;
+                    $today_ymd = date('Y-m-d');
+                    $id_card_expired = $valid_until_ymd !== null && ($today_ymd > $valid_until_ymd);
                     $id_photo = trim($r['photo_path'] ?? '');
                     $id_photo_url = $id_photo ? htmlspecialchars($id_photo, ENT_QUOTES, 'UTF-8') : '';
                     $id_initial = strtoupper(substr($r['full_name'] ?? '?', 0, 1));
@@ -204,7 +226,7 @@ if ($reg_id) {
                             <h2 class="text-xl font-bold text-[#0a192f]"><?php echo htmlspecialchars($r['full_name'] ?? '—'); ?></h2>
                             <p class="text-[#005af5] font-medium mt-1"><?php echo htmlspecialchars($batch_display); ?></p>
                             <p class="text-slate-500 text-sm mt-1"><?php echo htmlspecialchars($r['batch_code'] ?? '—'); ?> · Registered <?php echo $reg_date ? date('M j, Y', strtotime($reg_date)) : '—'; ?></p>
-                            <p class="text-slate-500 text-xs mt-1">Valid till <?php echo $valid_till; ?> (30 days from registration)</p>
+                            <p class="text-slate-500 text-xs mt-1"><?php echo $id_card_expired ? '<span class="text-rose-600 font-semibold">ID card expired</span> — was valid until ' . htmlspecialchars($valid_till) : 'Valid till ' . htmlspecialchars($valid_till) . ' (30 days from registration)'; ?></p>
                             <div id="profileCardButtons" class="flex flex-wrap gap-2 mt-3">
                                 <a href="intern_edit_profile.php" class="inline-block px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white text-sm font-medium rounded-lg transition">Edit profile</a>
                                 <button type="button" id="downloadProfileCardBtn" class="inline-block px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white text-sm font-medium rounded-lg transition">Download card</button>
@@ -216,6 +238,9 @@ if ($reg_id) {
                     <div id="internIdCardCaptureHost" aria-hidden="true">
                     <div id="internIdCardCapture" aria-hidden="true">
                         <div class="id-card">
+                            <?php if ($id_card_expired): ?>
+                            <div class="id-card-invalid-badge" aria-hidden="true">Invalid</div>
+                            <?php endif; ?>
                             <div class="card-header">
                                 <h1 style="font-size: 1rem; font-weight: 700; letter-spacing: 0.3em; text-transform: uppercase; margin: -2rem 0 0 0;">Centre for Sports Science</h1>
                             </div>
@@ -242,16 +267,23 @@ if ($reg_id) {
                                         <span style="color: #6b7280; font-weight: 500;">Registration Date</span>
                                         <span style="color: #111827; font-weight: 600;"><?php echo $reg_date ? htmlspecialchars(date('M j, Y', strtotime($reg_date)), ENT_QUOTES, 'UTF-8') : '—'; ?></span>
                                     </div>
-                                    <div class="validity-box">
+                                    <div class="validity-box<?php echo $id_card_expired ? ' validity-box-expired' : ''; ?>">
                                         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem;">
                                             <span style="font-size: 12px; font-weight: 700; color: #1d4ed8; text-transform: uppercase; letter-spacing: 0.1em;">Status</span>
+                                            <?php if ($id_card_expired): ?>
+                                            <span style="display: flex; align-items: center; font-size: 11px; font-weight: 700; color: #b91c1c; text-transform: uppercase;">
+                                                <span style="width: 8px; height: 8px; background: #dc2626; border-radius: 9999px; margin-right: 8px;"></span>
+                                                Invalid
+                                            </span>
+                                            <?php else: ?>
                                             <span style="display: flex; align-items: center; font-size: 11px; font-weight: 700; color: #16a34a; text-transform: uppercase;">
                                                 <span style="width: 8px; height: 8px; background: #22c55e; border-radius: 9999px; margin-right: 8px;"></span>
                                                 Active
                                             </span>
+                                            <?php endif; ?>
                                         </div>
-                                        <p style="font-size: 1rem; color: #374151; margin: 0;">Valid until <span style="color: #111827; font-weight: 800; text-decoration: underline; text-decoration-color: #bfdbfe; text-decoration-thickness: 2px; text-underline-offset: 4px;"><?php echo htmlspecialchars($valid_till, ENT_QUOTES, 'UTF-8'); ?></span></p>
-                                        <p style="font-size: 0.875rem; color: #9ca3af; margin: 0.25rem 0 0; font-style: italic; font-weight: 500;">This access expires 30 days after registration.</p>
+                                        <p style="font-size: 1rem; color: #374151; margin: 0;">Valid until <span style="color: #111827; font-weight: 800; text-decoration: underline; text-decoration-color: <?php echo $id_card_expired ? '#fecaca' : '#bfdbfe'; ?>; text-decoration-thickness: 2px; text-underline-offset: 4px;"><?php echo htmlspecialchars($valid_till, ENT_QUOTES, 'UTF-8'); ?></span></p>
+                                        <p style="font-size: 0.875rem; color: #9ca3af; margin: 0.25rem 0 0; font-style: italic; font-weight: 500;"><?php echo $id_card_expired ? 'This access expired 30 days after registration.' : 'This access expires 30 days after registration.'; ?></p>
                                     </div>
                                 </div>
                             </div>
