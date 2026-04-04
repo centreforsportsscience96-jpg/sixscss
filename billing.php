@@ -79,8 +79,7 @@ if ($has_session_allocations) {
             r.reg_date,
             MAX(TIMESTAMP(sa.scheduled_date, COALESCE(sa.scheduled_time, '00:00:00'))) AS latest_session_ts
         FROM registrations r
-        INNER JOIN session_allocations sa ON sa.registration_id = r.id
-        WHERE LOWER(TRIM(COALESCE(sa.session_type, ''))) = 'regular'
+        INNER JOIN session_allocations sa ON sa.registration_id = r.id WHERE (r.project_id IS NULL OR r.project_id = 0) AND LOWER(TRIM(COALESCE(sa.session_type, ''))) = 'regular'
           AND LOWER(TRIM(COALESCE(sa.status, ''))) IN ('completed', 'complete', 'done')
           AND (
                 r.amount_paid IS NULL
@@ -102,8 +101,7 @@ if ($has_session_allocations) {
             r.reg_date,
             MAX(TIMESTAMP(sa.scheduled_date, COALESCE(sa.scheduled_time, '00:00:00'))) AS latest_session_ts
         FROM registrations r
-        INNER JOIN session_allocations sa ON sa.registration_id = r.id
-        WHERE LOWER(TRIM(COALESCE(sa.session_type, ''))) = 'regular'
+        INNER JOIN session_allocations sa ON sa.registration_id = r.id WHERE (r.project_id IS NULL OR r.project_id = 0) AND LOWER(TRIM(COALESCE(sa.session_type, ''))) = 'regular'
           AND LOWER(TRIM(COALESCE(sa.status, ''))) IN ('completed', 'complete', 'done')
           AND (
                 r.amount_paid IS NULL
@@ -123,8 +121,8 @@ if ($has_session_allocations) {
 // Fallback if session_allocations is unavailable or has no matching rows.
 if (empty($pending_bills)) {
     $pending_fallback_sql = $has_billing_category_col
-        ? "SELECT id, full_name, category, COALESCE(billing_category, '') AS billing_category, phone, reg_date FROM registrations WHERE (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '' OR TRIM(COALESCE(amount_paid,'')) = '0' OR TRIM(COALESCE(amount_paid,'')) = '0.00' OR UPPER(TRIM(COALESCE(amount_paid,''))) = 'N/A') ORDER BY reg_date DESC"
-        : "SELECT id, full_name, category, '' AS billing_category, phone, reg_date FROM registrations WHERE (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '' OR TRIM(COALESCE(amount_paid,'')) = '0' OR TRIM(COALESCE(amount_paid,'')) = '0.00' OR UPPER(TRIM(COALESCE(amount_paid,''))) = 'N/A') ORDER BY reg_date DESC";
+        ? "SELECT id, full_name, category, COALESCE(billing_category, '') AS billing_category, phone, reg_date FROM registrations WHERE (project_id IS NULL OR project_id = 0) AND (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '' OR TRIM(COALESCE(amount_paid,'')) = '0' OR TRIM(COALESCE(amount_paid,'')) = '0.00' OR UPPER(TRIM(COALESCE(amount_paid,''))) = 'N/A') ORDER BY reg_date DESC"
+        : "SELECT id, full_name, category, '' AS billing_category, phone, reg_date FROM registrations WHERE (project_id IS NULL OR project_id = 0) AND (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '' OR TRIM(COALESCE(amount_paid,'')) = '0' OR TRIM(COALESCE(amount_paid,'')) = '0.00' OR UPPER(TRIM(COALESCE(amount_paid,''))) = 'N/A') ORDER BY reg_date DESC";
     $q_pending = $conn->query($pending_fallback_sql);
     if ($q_pending) {
         while ($row = $q_pending->fetch_assoc()) $pending_bills[] = $row;

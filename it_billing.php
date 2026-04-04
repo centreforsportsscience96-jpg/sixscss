@@ -436,7 +436,7 @@ $q_completed = $conn->query("SELECT r.id, r.full_name, r.category, r.amount_paid
 if ($q_completed) while ($row = $q_completed->fetch_assoc()) $completed_bills[] = $row;
 
 $pending_bills = [];
-$q_pending = $conn->query("SELECT id, full_name, category, phone, reg_date FROM registrations WHERE (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '') ORDER BY reg_date DESC");
+$q_pending = $conn->query("SELECT id, full_name, category, phone, reg_date FROM registrations WHERE (project_id IS NULL OR project_id = 0) AND (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '') ORDER BY reg_date DESC");
 if ($q_pending) while ($row = $q_pending->fetch_assoc()) $pending_bills[] = $row;
 
 // Fetch distinct referred_by values from registrations for suggestions
