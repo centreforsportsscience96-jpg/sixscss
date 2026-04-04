@@ -459,7 +459,7 @@ while ($tr && ($row = $tr->fetch_assoc())) $treatments[] = $row;
 
 $regs = [];
 $rr = $conn->query("SELECT id, full_name, category, COALESCE(billing_category,'') AS billing_category FROM registrations
-                    WHERE LOWER(TRIM(COALESCE(category,''))) IN ('athlete','special_athlete','visitor')
+                    WHERE (project_id IS NULL OR project_id = 0) AND LOWER(TRIM(COALESCE(category,''))) IN ('athlete','special_athlete','visitor')
                     ORDER BY reg_date DESC LIMIT 300");
 while ($rr && ($row = $rr->fetch_assoc())) $regs[] = $row;
 
