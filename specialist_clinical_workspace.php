@@ -545,6 +545,9 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                     <?php else: ?>
                     <?php
                     $history_chrono = array_reverse($history);
+                    $history_report_pdf = array_values(array_filter($history_chrono, static function ($row) {
+                        return (string) ($row['report_status'] ?? '') === 'Finalized';
+                    }));
                     ?>
                     <div class="no-print px-2 pb-6 space-y-4">
                         <p class="text-sm text-slate-600">Treatment is completed for this case. Generate a full report with all session notes for this athlete.</p>
@@ -558,78 +561,107 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                 <h3 class="font-black text-lg text-[#0a192f]">Clinical physiotherapy — full report</h3>
                                 <button type="button" id="physio-close-report-modal" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0a192f] text-sm font-semibold">Close</button>
                             </div>
-                            <div class="flex-1 overflow-y-auto p-4 md:p-6">
+                            <div class="flex-1 overflow-y-auto p-4 md:p-6 bg-slate-200/60">
                                 <?php
                                 $rb = $report_branding;
                                 $rb_header_txt = trim((string) ($rb['header'] ?? ''));
                                 $rb_footer_txt = trim((string) ($rb['footer'] ?? ''));
                                 $rb_wm_txt = trim((string) ($rb['watermark'] ?? ''));
-                                $rb_shell = 'physio-report-print-shell relative bg-white text-slate-800 text-sm leading-relaxed';
-                                if ($rb_header_txt !== '') {
-                                    $rb_shell .= ' physio-rb-has-header';
-                                }
-                                if ($rb_footer_txt !== '') {
-                                    $rb_shell .= ' physio-rb-has-footer';
-                                }
+                                $rb_header_slot_class = 'physio-pdf-header-slot';
                                 if (!empty($rb['logo_url'])) {
-                                    $rb_shell .= ' physio-rb-has-logo';
-                                }
-                                if ($rb_wm_txt !== '') {
-                                    $rb_shell .= ' physio-rb-has-watermark';
+                                    $rb_header_slot_class .= ' physio-pdf-header-slot--with-logo';
                                 }
                                 ?>
-                                <div id="physio-full-report-preview" class="<?php echo htmlspecialchars($rb_shell, ENT_QUOTES, 'UTF-8'); ?>">
-                                    <?php if ($rb_header_txt !== ''): ?>
-                                    <div class="physio-rb-header mb-3 print:mb-0 rounded-lg border border-slate-100 bg-slate-50/80 px-3 py-2 print:border-0 print:bg-white">
-                                        <div class="physio-rb-header-text text-center text-sm font-semibold text-slate-800 whitespace-pre-wrap"><?php echo nl2br(htmlspecialchars($rb_header_txt, ENT_QUOTES, 'UTF-8')); ?></div>
-                                    </div>
-                                    <?php endif; ?>
-                                    <?php if ($rb_wm_txt !== ''): ?>
-                                    <div class="physio-rb-watermark" aria-hidden="true">
-                                        <span class="physio-rb-watermark-text"><?php echo nl2br(htmlspecialchars($rb_wm_txt, ENT_QUOTES, 'UTF-8')); ?></span>
-                                    </div>
-                                    <?php endif; ?>
-                                    <div class="physio-rb-body relative z-[1]">
-                                        <div class="flex flex-wrap gap-4 justify-between items-start border-b border-slate-200 pb-4 mb-4">
-                                            <div class="flex-1 min-w-0">
-                                                <h4 class="text-[0.65rem] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Athlete &amp; case</h4>
-                                                <p class="text-lg font-bold text-[#0a192f]"><?php echo htmlspecialchars((string) ($athlete['full_name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
-                                                <p class="text-slate-600 mt-1"><span class="font-semibold">Primary complaint:</span> <?php echo htmlspecialchars((string) ($case['primary_complaint'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
-                                                <p class="text-slate-600"><span class="font-semibold">Clinical specialist:</span> <?php echo htmlspecialchars($spec_name, ENT_QUOTES, 'UTF-8'); ?></p>
-                                                <p class="text-slate-600 text-xs mt-1">Case ID <?php echo (int) $case_id; ?> · Registration ID <?php echo (int) $registration_id; ?></p>
-                                            </div>
-                                            <?php if (!empty($rb['logo_url'])): ?>
-                                            <div class="physio-rb-logo shrink-0">
-                                                <img src="<?php echo htmlspecialchars($rb['logo_url'], ENT_QUOTES, 'UTF-8'); ?>" alt="" class="max-h-20 max-w-[200px] object-contain">
-                                            </div>
-                                            <?php endif; ?>
+                                <p class="no-print text-xs text-slate-600 mb-3 text-center font-medium">Preview: each box is an A4 page as in PDF (header, logo, watermark, footer repeat per page).</p>
+                                <div id="physio-pdf-branding-store" class="hidden" aria-hidden="true">
+                                    <div data-pdf-part="header" class="<?php echo $rb_header_txt !== '' ? '' : 'hidden'; ?>">
+                                        <div class="<?php echo htmlspecialchars($rb_header_slot_class, ENT_QUOTES, 'UTF-8'); ?>">
+                                            <div class="physio-pdf-header-text text-center text-sm font-semibold text-slate-800 whitespace-pre-wrap leading-snug"><?php echo nl2br(htmlspecialchars($rb_header_txt, ENT_QUOTES, 'UTF-8')); ?></div>
                                         </div>
-                                        <?php if (empty($history_chrono)): ?>
-                                            <p class="text-slate-500">No session reports on file.</p>
-                                        <?php else: ?>
-                                            <?php $rep_i = 0; foreach ($history_chrono as $hr): $rep_i++; ?>
-                                                <div class="mb-8 pb-6 border-b border-slate-100 last:border-0 last:pb-0">
-                                                    <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
-                                                        <p class="font-bold text-[#0a192f]">Session <?php echo (int) $rep_i; ?></p>
-                                                        <p class="text-xs text-slate-500"><?php echo htmlspecialchars((string) ($hr['created_at'] ?? ''), ENT_QUOTES, 'UTF-8'); ?> · <?php echo htmlspecialchars((string) ($hr['report_status'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
-                                                    </div>
-                                                    <div class="space-y-2 text-sm">
-                                                        <p><span class="font-semibold text-slate-500">S — Subjective:</span><br><?php echo nl2br(htmlspecialchars((string) ($hr['subjective_notes'] ?? ''), ENT_QUOTES, 'UTF-8')); ?></p>
-                                                        <p><span class="font-semibold text-slate-500">O — Objective:</span><br><?php echo nl2br(htmlspecialchars((string) ($hr['objective_notes'] ?? ''), ENT_QUOTES, 'UTF-8')); ?></p>
-                                                        <p><span class="font-semibold text-slate-500">A — Assessment:</span><br><?php echo nl2br(htmlspecialchars((string) ($hr['assessment'] ?? ''), ENT_QUOTES, 'UTF-8')); ?></p>
-                                                        <p><span class="font-semibold text-slate-500">P — Plan:</span><br><?php echo nl2br(htmlspecialchars((string) ($hr['plan_treatment_done'] ?? ''), ENT_QUOTES, 'UTF-8')); ?></p>
-                                                    </div>
-                                                </div>
-                                            <?php endforeach; ?>
-                                        <?php endif; ?>
-                                        <p class="text-xs text-slate-400 mt-6 pt-4 border-t border-slate-100">Generated <?php echo htmlspecialchars(date('Y-m-d H:i'), ENT_QUOTES, 'UTF-8'); ?> · Sports Science Engine — Clinical Physiotherapy</p>
                                     </div>
-                                    <?php if ($rb_footer_txt !== ''): ?>
-                                    <div class="physio-rb-footer mt-6 pt-4 border-t border-slate-100 rounded-lg bg-slate-50/80 px-3 py-2 print:border-0 print:mt-0 print:pt-0 print:bg-white">
-                                        <div class="physio-rb-footer-text text-center text-xs text-slate-700 whitespace-pre-wrap"><?php echo nl2br(htmlspecialchars($rb_footer_txt, ENT_QUOTES, 'UTF-8')); ?></div>
+                                    <div data-pdf-part="logo" class="<?php echo !empty($rb['logo_url']) ? '' : 'hidden'; ?>">
+                                        <div class="physio-pdf-logo-slot">
+                                            <img src="<?php echo htmlspecialchars($rb['logo_url'], ENT_QUOTES, 'UTF-8'); ?>" alt="" class="max-h-14 max-w-[160px] object-contain">
+                                        </div>
                                     </div>
-                                    <?php endif; ?>
+                                    <div data-pdf-part="watermark" class="<?php echo $rb_wm_txt !== '' ? '' : 'hidden'; ?>">
+                                        <div class="physio-pdf-watermark-slot" aria-hidden="true">
+                                            <span class="physio-pdf-watermark-text"><?php echo nl2br(htmlspecialchars($rb_wm_txt, ENT_QUOTES, 'UTF-8')); ?></span>
+                                        </div>
+                                    </div>
+                                    <div data-pdf-part="footer" class="<?php echo $rb_footer_txt !== '' ? '' : 'hidden'; ?>">
+                                        <div class="physio-pdf-footer-slot">
+                                            <div class="physio-pdf-footer-text text-center text-xs text-slate-700 whitespace-pre-wrap leading-snug"><?php echo nl2br(htmlspecialchars($rb_footer_txt, ENT_QUOTES, 'UTF-8')); ?></div>
+                                        </div>
+                                    </div>
                                 </div>
+                                <div id="physio-report-flow-source" class="physio-report-flow-source fixed left-[-99999px] top-0 -z-10 opacity-0 pointer-events-none text-slate-800 text-sm leading-relaxed" style="width:186mm;box-sizing:border-box;" aria-hidden="true">
+                                    <div class="physio-flow-block">
+                                        <div class="border-b border-slate-200 pb-3 mb-3">
+                                            <h4 class="text-[0.65rem] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Athlete &amp; case</h4>
+                                            <p class="text-lg font-bold text-[#0a192f]"><?php echo htmlspecialchars((string) ($athlete['full_name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
+                                            <?php if (trim((string) ($case['primary_complaint'] ?? '')) !== ''): ?>
+                                            <p class="text-slate-600 mt-1"><span class="font-semibold">Primary complaint:</span> <?php echo htmlspecialchars((string) ($case['primary_complaint'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
+                                            <?php endif; ?>
+                                            <?php if (trim($spec_name) !== ''): ?>
+                                            <p class="text-slate-600"><span class="font-semibold">Clinical specialist:</span> <?php echo htmlspecialchars($spec_name, ENT_QUOTES, 'UTF-8'); ?></p>
+                                            <?php endif; ?>
+                                            <p class="text-slate-600 text-xs mt-1">Case ID <?php echo (int) $case_id; ?> · Registration ID <?php echo (int) $registration_id; ?></p>
+                                        </div>
+                                    </div>
+                                    <?php if (empty($history_report_pdf)): ?>
+                                    <div class="physio-flow-block">
+                                        <p class="text-slate-500">No finalized session reports to include. Only saved (finalized) notes appear in this report.</p>
+                                    </div>
+                                    <?php else: ?>
+                                        <?php
+                                        $rep_i = 0;
+                                        foreach ($history_report_pdf as $hr):
+                                            $sn = trim((string) ($hr['subjective_notes'] ?? ''));
+                                            $on = trim((string) ($hr['objective_notes'] ?? ''));
+                                            $an = trim((string) ($hr['assessment'] ?? ''));
+                                            $pn = trim((string) ($hr['plan_treatment_done'] ?? ''));
+                                            if ($sn === '' && $on === '' && $an === '' && $pn === '') {
+                                                continue;
+                                            }
+                                            $rep_i++;
+                                            ?>
+                                        <div class="physio-flow-block">
+                                            <div class="mb-4 pb-4 border-b border-slate-100 last:border-0">
+                                                <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+                                                    <p class="font-bold text-[#0a192f]">Session <?php echo (int) $rep_i; ?></p>
+                                                    <p class="text-xs text-slate-500"><?php echo htmlspecialchars((string) ($hr['created_at'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
+                                                </div>
+                                                <div class="space-y-2 text-sm">
+                                                    <?php if ($sn !== ''): ?>
+                                                    <p><span class="font-semibold text-slate-500">S — Subjective:</span><br><?php echo nl2br(htmlspecialchars($sn, ENT_QUOTES, 'UTF-8')); ?></p>
+                                                    <?php endif; ?>
+                                                    <?php if ($on !== ''): ?>
+                                                    <p><span class="font-semibold text-slate-500">O — Objective:</span><br><?php echo nl2br(htmlspecialchars($on, ENT_QUOTES, 'UTF-8')); ?></p>
+                                                    <?php endif; ?>
+                                                    <?php if ($an !== ''): ?>
+                                                    <p><span class="font-semibold text-slate-500">A — Assessment:</span><br><?php echo nl2br(htmlspecialchars($an, ENT_QUOTES, 'UTF-8')); ?></p>
+                                                    <?php endif; ?>
+                                                    <?php if ($pn !== ''): ?>
+                                                    <p><span class="font-semibold text-slate-500">P — Plan:</span><br><?php echo nl2br(htmlspecialchars($pn, ENT_QUOTES, 'UTF-8')); ?></p>
+                                                    <?php endif; ?>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <?php endforeach; ?>
+                                        <?php
+                                        if (!empty($history_report_pdf) && (int) $rep_i === 0):
+                                        ?>
+                                    <div class="physio-flow-block">
+                                        <p class="text-slate-500 text-sm">Finalized sessions exist but no SOAP fields were saved. Nothing to show under sessions.</p>
+                                    </div>
+                                        <?php endif; ?>
+                                    <?php endif; ?>
+                                    <div class="physio-flow-block">
+                                        <p class="text-xs text-slate-400 pt-3 border-t border-slate-100">Generated <?php echo htmlspecialchars(date('Y-m-d H:i'), ENT_QUOTES, 'UTF-8'); ?> · Sports Science Engine — Clinical Physiotherapy</p>
+                                    </div>
+                                </div>
+                                <div id="physio-full-report-preview" class="physio-report-pages-mount flex flex-col items-center gap-6 pb-8 min-h-[200px]"></div>
                             </div>
                             <div class="flex flex-wrap gap-2 justify-end p-4 border-t border-slate-100 shrink-0 bg-slate-50 rounded-b-2xl no-print">
                                 <button type="button" id="physio-print-report" class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-100">Print</button>
@@ -646,80 +678,136 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
     <?php include __DIR__ . '/includes/physio_report_workspace_scripts.php'; ?>
     <?php elseif ($physio_phase_step >= 5): ?>
     <style>
-        .physio-report-print-shell { min-height: 120px; }
-        .physio-rb-watermark {
+        .physio-pdf-page {
+            width: 210mm;
+            min-height: 297mm;
+            max-width: 100%;
+            box-sizing: border-box;
+            background: #fff;
+            position: relative;
+            box-shadow: 0 12px 40px rgba(15, 23, 42, 0.12);
+            border: 1px solid #cbd5e1;
+        }
+        .physio-pdf-page-inner {
+            min-height: 297mm;
+            box-sizing: border-box;
+            padding: 10mm 12mm 12mm;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+        .physio-pdf-page-header-wrap {
+            position: relative;
+            flex-shrink: 0;
+            width: calc(100% + 24mm);
+            max-width: none;
+            margin-left: -12mm;
+            margin-right: -12mm;
+            margin-bottom: 2mm;
+            box-sizing: border-box;
+        }
+        .physio-pdf-header-slot {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 10px 12mm 12px 12mm;
+            background: #f1f5f9;
+            border-bottom: 1px solid #cbd5e1;
+        }
+        .physio-pdf-header-slot--with-logo {
+            padding: 10px calc(12mm + 175px) 12px calc(12mm + 175px);
+        }
+        .physio-pdf-footer-slot {
+            width: calc(100% + 24mm);
+            max-width: none;
+            margin-left: -12mm;
+            margin-right: -12mm;
+            box-sizing: border-box;
+            padding: 10px 12mm;
+            background: #f8fafc;
+            border-top: 1px solid #cbd5e1;
+        }
+        .physio-pdf-page-logo-abs { position: absolute; top: 6px; left: 12mm; z-index: 5; }
+        .physio-pdf-page-body { flex: 1 1 auto; min-height: 120px; position: relative; z-index: 2; overflow: visible; }
+        .physio-pdf-page-watermark-abs {
             position: absolute;
             left: 50%;
-            top: 45%;
+            top: 50%;
             transform: translate(-50%, -50%);
-            width: 85%;
-            max-width: 480px;
-            z-index: 0;
+            width: 82%;
+            max-width: 420px;
+            z-index: 1;
             pointer-events: none;
             text-align: center;
         }
-        .physio-rb-watermark-text {
-            display: block;
-            font-size: clamp(2rem, 6vw, 3.5rem);
+        .physio-pdf-watermark-text {
+            font-size: 2.25rem;
             font-weight: 800;
-            line-height: 1.1;
-            color: #64748b;
+            line-height: 1.05;
+            color: #94a3b8;
             opacity: 0.14;
-            letter-spacing: 0.02em;
+        }
+        .physio-pdf-page-footer-wrap { flex-shrink: 0; margin-top: auto; padding-top: 6px; position: relative; z-index: 2; }
+        @media (max-width: 900px) {
+            .physio-pdf-page { width: 100%; min-height: 0; }
+            .physio-pdf-page-inner { min-height: 0; }
+            .physio-pdf-page-header-wrap,
+            .physio-pdf-header-slot,
+            .physio-pdf-footer-slot {
+                width: 100%;
+                margin-left: 0;
+                margin-right: 0;
+                padding-left: 12px;
+                padding-right: 12px;
+            }
+            .physio-pdf-header-slot--with-logo { padding-left: calc(12px + 150px); padding-right: calc(12px + 150px); }
+            .physio-pdf-page-logo-abs { left: 12px; }
         }
     </style>
     <style media="print">
-        @page { margin: 12mm; }
+        @page { size: A4; margin: 10mm; }
         body * { visibility: hidden !important; }
         #physio-report-modal, #physio-report-modal * { visibility: visible !important; }
-        #physio-report-modal { position: absolute !important; left: 0 !important; top: 0 !important; width: 100% !important; max-height: none !important; overflow: visible !important; background: white !important; }
-        #physio-report-modal .no-print { display: none !important; visibility: hidden !important; }
-        .physio-rb-header {
-            position: fixed !important;
+        #physio-report-modal {
+            position: absolute !important;
+            left: 0 !important;
             top: 0 !important;
-            left: 0 !important;
-            right: 0 !important;
-            text-align: center !important;
-            z-index: 60 !important;
-            margin: 0 !important;
-            padding: 0 8mm !important;
-            background: #fff !important;
+            width: 100% !important;
+            max-height: none !important;
+            overflow: visible !important;
+            background: white !important;
         }
-        .physio-rb-header-text { font-size: 11pt !important; line-height: 1.35 !important; max-height: 22mm !important; overflow: hidden !important; }
-        .physio-rb-footer {
-            position: fixed !important;
-            bottom: 0 !important;
-            left: 0 !important;
-            right: 0 !important;
-            text-align: center !important;
-            z-index: 60 !important;
-            margin: 0 !important;
-            padding: 0 8mm !important;
-            background: #fff !important;
+        #physio-report-modal .no-print { display: none !important; visibility: hidden !important; }
+        #physio-report-flow-source, #physio-pdf-branding-store { display: none !important; }
+        .physio-report-pages-mount { gap: 0 !important; padding: 0 !important; background: transparent !important; }
+        .physio-pdf-page {
+            width: 100% !important;
+            min-height: auto !important;
+            max-height: none !important;
+            box-shadow: none !important;
             border: none !important;
+            page-break-after: always !important;
+            break-after: page !important;
         }
-        .physio-rb-footer-text { font-size: 9pt !important; line-height: 1.35 !important; max-height: 18mm !important; overflow: hidden !important; }
-        .physio-rb-logo {
-            position: fixed !important;
-            top: 6mm !important;
-            right: 10mm !important;
-            z-index: 70 !important;
-            width: 38mm !important;
-            max-width: 38mm !important;
+        .physio-pdf-page:last-child { page-break-after: auto !important; break-after: auto !important; }
+        .physio-pdf-page-inner { min-height: auto !important; padding: 0 !important; }
+        .physio-pdf-page-header-wrap {
+            width: 100% !important;
+            margin-left: 0 !important;
+            margin-right: 0 !important;
+            margin-bottom: 4mm !important;
         }
-        .physio-rb-logo img { max-height: 18mm !important; width: auto !important; max-width: 100% !important; object-fit: contain !important; }
-        .physio-rb-has-header .physio-rb-logo { top: 26mm !important; }
-        .physio-rb-watermark { position: fixed !important; left: 50% !important; top: 52% !important; transform: translate(-50%, -50%) !important; width: 80% !important; max-width: 520px !important; z-index: 10 !important; text-align: center !important; }
-        .physio-rb-watermark-text { font-size: 56pt !important; font-weight: 800 !important; line-height: 1.05 !important; color: #94a3b8 !important; opacity: 0.15 !important; }
-        .physio-rb-body {
-            position: relative !important;
-            z-index: 20 !important;
-            padding-top: 8mm !important;
+        .physio-pdf-header-slot { padding: 5mm 10mm 6mm 10mm !important; }
+        .physio-pdf-header-slot--with-logo {
+            padding: 5mm calc(10mm + 45mm) 6mm calc(10mm + 45mm) !important;
         }
-        .physio-rb-has-header .physio-rb-body { padding-top: 26mm !important; }
-        .physio-rb-has-footer .physio-rb-body { padding-bottom: 22mm !important; }
-        .physio-rb-has-header.physio-rb-has-footer .physio-rb-body { padding-top: 26mm !important; }
-        .physio-rb-has-logo .physio-rb-body { padding-right: 44mm !important; }
+        .physio-pdf-footer-slot {
+            width: 100% !important;
+            margin-left: 0 !important;
+            margin-right: 0 !important;
+            padding: 5mm 10mm !important;
+        }
+        .physio-pdf-page-logo-abs { left: 10mm !important; top: 3mm !important; }
+        .physio-pdf-watermark-text { font-size: 48pt !important; opacity: 0.12 !important; }
     </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -728,13 +816,145 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
         var modal = document.getElementById('physio-report-modal');
         var openBtn = document.getElementById('physio-open-report-modal');
         var closeBtn = document.getElementById('physio-close-report-modal');
-        var preview = document.getElementById('physio-full-report-preview');
+        var mount = document.getElementById('physio-full-report-preview');
+        var flow = document.getElementById('physio-report-flow-source');
+        var brand = document.getElementById('physio-pdf-branding-store');
+        var pdfBaseName = <?php echo json_encode(preg_replace('/[^a-zA-Z0-9_-]+/', '_', (string)($athlete['full_name'] ?? 'report')), JSON_HEX_TAG | JSON_HEX_APOS); ?>;
+
+        function cloneBrandPart(name) {
+            if (!brand) return null;
+            var el = brand.querySelector('[data-pdf-part="' + name + '"]');
+            if (!el || el.classList.contains('hidden')) return null;
+            return el.cloneNode(true);
+        }
+
+        function createPhysioPdfPage(pageIndex) {
+            var page = document.createElement('div');
+            page.className = 'physio-pdf-page';
+            var inner = document.createElement('div');
+            inner.className = 'physio-pdf-page-inner';
+
+            var headerWrap = document.createElement('div');
+            headerWrap.className = 'physio-pdf-page-header-wrap';
+            var hClone = cloneBrandPart('header');
+            if (hClone) headerWrap.appendChild(hClone);
+            var logoPart = cloneBrandPart('logo');
+            if (logoPart) {
+                var logoAbs = document.createElement('div');
+                logoAbs.className = 'physio-pdf-page-logo-abs';
+                logoAbs.appendChild(logoPart);
+                headerWrap.appendChild(logoAbs);
+            }
+            inner.appendChild(headerWrap);
+
+            var wmPart = cloneBrandPart('watermark');
+            if (wmPart) {
+                var wmAbs = document.createElement('div');
+                wmAbs.className = 'physio-pdf-page-watermark-abs';
+                wmAbs.appendChild(wmPart);
+                inner.appendChild(wmAbs);
+            }
+
+            var bodyEl = document.createElement('div');
+            bodyEl.className = 'physio-pdf-page-body';
+            inner.appendChild(bodyEl);
+
+            var footerWrap = document.createElement('div');
+            footerWrap.className = 'physio-pdf-page-footer-wrap';
+            var pageNum = document.createElement('div');
+            pageNum.className = 'text-center text-slate-500 mb-1 physio-pdf-page-num';
+            pageNum.style.fontSize = '10px';
+            pageNum.textContent = 'Page ' + pageIndex + ' of —';
+            footerWrap.appendChild(pageNum);
+            var fClone = cloneBrandPart('footer');
+            if (fClone) footerWrap.appendChild(fClone);
+            inner.appendChild(footerWrap);
+
+            page.appendChild(inner);
+            return page;
+        }
+
+        function measureMaxBodyHeight() {
+            var fallback = 820;
+            var probe = createPhysioPdfPage(1);
+            probe.style.cssText = 'position:absolute;left:-99999px;top:0;width:210mm;visibility:hidden;pointer-events:none;';
+            document.body.appendChild(probe);
+            var inner = probe.querySelector('.physio-pdf-page-inner');
+            var bodyEl = probe.querySelector('.physio-pdf-page-body');
+            var hi = probe.querySelector('.physio-pdf-page-header-wrap');
+            var ft = probe.querySelector('.physio-pdf-page-footer-wrap');
+            var innerH = inner ? inner.offsetHeight : 0;
+            var headerH = hi ? hi.offsetHeight : 0;
+            var footerH = ft ? ft.offsetHeight : 0;
+            document.body.removeChild(probe);
+            var maxH = innerH - headerH - footerH - 12;
+            if (!maxH || maxH < 100) return fallback;
+            return maxH;
+        }
+
+        var paginateQueued = false;
+        function physioBuildPaginatedPreview() {
+            if (!mount || !flow) return;
+            mount.innerHTML = '';
+            var blocks = flow.querySelectorAll('.physio-flow-block');
+            if (!blocks.length) return;
+
+            var heights = [];
+            var bi = 0;
+            for (bi = 0; bi < blocks.length; bi++) {
+                heights.push(blocks[bi].offsetHeight);
+            }
+
+            var maxH = measureMaxBodyHeight();
+            var i = 0;
+            var pages = [];
+            var guard = 0;
+            while (i < blocks.length && guard < 400) {
+                guard++;
+                var page = createPhysioPdfPage(pages.length + 1);
+                var bodySlot = page.querySelector('.physio-pdf-page-body');
+                mount.appendChild(page);
+                pages.push(page);
+
+                var used = 0;
+                while (i < blocks.length) {
+                    var h = heights[i];
+                    if (used > 0 && used + h > maxH) break;
+                    bodySlot.appendChild(blocks[i].cloneNode(true));
+                    used += h;
+                    i++;
+                    if (h > maxH) break;
+                }
+            }
+
+            var total = pages.length;
+            pages.forEach(function (p, idx) {
+                var ne = p.querySelector('.physio-pdf-page-num');
+                if (ne) ne.textContent = 'Page ' + (idx + 1) + ' of ' + total;
+            });
+        }
+
+        function schedulePagination() {
+            if (paginateQueued) return;
+            paginateQueued = true;
+            requestAnimationFrame(function () {
+                paginateQueued = false;
+                physioBuildPaginatedPreview();
+            });
+        }
+
         function openModal() {
             if (modal) modal.classList.remove('hidden');
+            schedulePagination();
+            requestAnimationFrame(function () {
+                schedulePagination();
+            });
         }
+
         function closeModal() {
             if (modal) modal.classList.add('hidden');
         }
+
         if (openBtn) openBtn.addEventListener('click', openModal);
         if (closeBtn) closeBtn.addEventListener('click', closeModal);
         if (modal) {
@@ -742,15 +962,26 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                 if (e.target === modal) closeModal();
             });
         }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', schedulePagination);
+        } else {
+            schedulePagination();
+        }
+        window.addEventListener('resize', function () {
+            if (modal && !modal.classList.contains('hidden')) schedulePagination();
+        });
+
         var printBtn = document.getElementById('physio-print-report');
         if (printBtn) {
             printBtn.addEventListener('click', function () {
                 openModal();
-                setTimeout(function () { window.print(); }, 250);
+                setTimeout(function () { window.print(); }, 400);
             });
         }
+
         var dlBtn = document.getElementById('physio-download-pdf-report');
-        if (dlBtn && preview) {
+        if (dlBtn && mount) {
             dlBtn.addEventListener('click', function () {
                 if (typeof html2canvas !== 'function') {
                     alert('PDF library failed to load. Check your connection and try again.');
@@ -762,38 +993,54 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                     alert('PDF library failed to load.');
                     return;
                 }
+                var pageEls = mount.querySelectorAll('.physio-pdf-page');
+                if (!pageEls.length) {
+                    alert('Open the report preview first, then try again.');
+                    return;
+                }
                 dlBtn.disabled = true;
                 var prevText = dlBtn.textContent;
                 dlBtn.textContent = 'Building PDF…';
-                html2canvas(preview, { scale: 2, useCORS: true, allowTaint: true, backgroundColor: '#ffffff', scrollY: -window.scrollY }).then(function (canvas) {
-                    var imgData = canvas.toDataURL('image/png', 1.0);
-                    var pdf = new JsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
-                    var pageW = pdf.internal.pageSize.getWidth();
-                    var pageH = pdf.internal.pageSize.getHeight();
-                    var margin = 8;
-                    var imgW = pageW - margin * 2;
-                    var imgH = (canvas.height * imgW) / canvas.width;
-                    var pageInnerH = pageH - margin * 2;
-                    var heightLeft = imgH;
-                    var y = margin;
-                    pdf.addImage(imgData, 'PNG', margin, y, imgW, imgH);
-                    heightLeft -= pageInnerH;
-                    while (heightLeft > 0) {
-                        y = heightLeft - imgH + margin;
-                        pdf.addPage();
-                        pdf.addImage(imgData, 'PNG', margin, y, imgW, imgH);
-                        heightLeft -= pageInnerH;
+
+                var pdf = new JsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+                var pageW = pdf.internal.pageSize.getWidth();
+                var pageH = pdf.internal.pageSize.getHeight();
+                var margin = 0;
+
+                function capturePage(pi) {
+                    if (pi >= pageEls.length) {
+                        var base = pdfBaseName || 'report';
+                        pdf.save('clinical_physio_full_report_' + base + '.pdf');
+                        dlBtn.disabled = false;
+                        dlBtn.textContent = prevText;
+                        return;
                     }
-                    var base = <?php echo json_encode(preg_replace('/[^a-zA-Z0-9_-]+/', '_', (string)($athlete['full_name'] ?? 'report')), JSON_HEX_TAG | JSON_HEX_APOS); ?>;
-                    if (!base) base = 'report';
-                    pdf.save('clinical_physio_full_report_' + base + '.pdf');
-                }).catch(function (err) {
-                    console.error(err);
-                    alert('Could not build PDF. Try Print and save as PDF from the dialog instead.');
-                }).finally(function () {
-                    dlBtn.disabled = false;
-                    dlBtn.textContent = prevText;
-                });
+                    if (pi > 0) pdf.addPage();
+                    html2canvas(pageEls[pi], {
+                        scale: 2,
+                        useCORS: true,
+                        allowTaint: true,
+                        backgroundColor: '#ffffff',
+                        logging: false
+                    }).then(function (canvas) {
+                        var imgData = canvas.toDataURL('image/png', 1.0);
+                        var imgW = pageW - margin * 2;
+                        var imgH = (canvas.height * imgW) / canvas.width;
+                        var y = margin;
+                        if (imgH > pageH - margin * 2) {
+                            imgH = pageH - margin * 2;
+                            imgW = (canvas.width * imgH) / canvas.height;
+                        }
+                        pdf.addImage(imgData, 'PNG', margin, y, imgW, imgH);
+                        capturePage(pi + 1);
+                    }).catch(function (err) {
+                        console.error(err);
+                        alert('Could not build PDF. Try Print and save as PDF instead.');
+                        dlBtn.disabled = false;
+                        dlBtn.textContent = prevText;
+                    });
+                }
+                capturePage(0);
             });
         }
     })();

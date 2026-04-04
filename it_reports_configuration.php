@@ -85,7 +85,7 @@ $maxLen = report_branding_max_text_len();
                 </form>
 
                 <p class="text-sm text-slate-600 leading-relaxed">
-                    <strong>Logo</strong> is uploaded as an image (PNG, JPEG, GIF, or WebP; max 5 MB) and appears in the <strong>top right</strong> of each report page.
+                    <strong>Logo</strong> is uploaded as an image (PNG, JPEG, GIF, or WebP; max 5 MB) and appears in the <strong>top left</strong> of each report page.
                     <strong>Header</strong>, <strong>footer</strong>, and <strong>watermark</strong> are typed below: header and footer align to the top and bottom of each printed page; the watermark appears faint and centered behind the report body.
                 </p>
 
@@ -96,7 +96,7 @@ $maxLen = report_branding_max_text_len();
                         <div class="flex flex-wrap items-start justify-between gap-3 mb-2">
                             <div>
                                 <h3 class="font-bold text-[#0a192f]">Logo</h3>
-                                <p class="text-xs text-slate-500 mt-0.5">Image in the top-right corner on each page.</p>
+                                <p class="text-xs text-slate-500 mt-0.5">Image in the top-left corner on each page.</p>
                             </div>
                             <?php if (!empty($br['logo_url'])): ?>
                             <button type="submit" form="rb-remove-logo" class="text-xs font-bold text-rose-600 hover:text-rose-700 px-2 py-1 rounded-lg border border-rose-200 bg-white" onclick="return confirm('Remove the logo?');">Remove</button>
