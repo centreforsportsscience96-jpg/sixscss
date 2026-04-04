@@ -160,122 +160,9 @@ $case_id = (int)$case['id'];
 $status_msg = '';
 $status_err = '';
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['save_session_report'])) {
-    $workflow = trim((string) ($_POST['workflow_action'] ?? ''));
-    if ($workflow === '') {
-        $workflow = 'draft';
-    }
-
-    $subjective = trim((string) ($_POST['subjective_notes'] ?? ''));
-    $objective = trim((string) ($_POST['objective_notes'] ?? ''));
-    $assessment = trim((string) ($_POST['assessment'] ?? ''));
-    $plan = trim((string) ($_POST['plan_treatment_done'] ?? ''));
-    $report_json = trim((string) ($_POST['report_json'] ?? ''));
-
-    $status = ($workflow === 'draft') ? 'Draft' : 'Finalized';
-
-    $phase_step_now = (int) ($case['physio_phase_step'] ?? 1);
-    if ($phase_step_now < 1) {
-        $phase_step_now = 1;
-    }
-    if ($phase_step_now > 5) {
-        $phase_step_now = 5;
-    }
-
-    $skip_insert = false;
-    if ($phase_step_now >= 5 && $status === 'Finalized') {
-        $status_err = 'This treatment pathway is complete. Use Generate Report to download the full report.';
-        $skip_insert = true;
-    } elseif ($status === 'Finalized') {
-        if ($workflow === 'send_to_snc' && $phase_step_now !== 4) {
-            $status_err = 'Send to Strength and Conditioning is only available in Phase 4.';
-            $skip_insert = true;
-        } elseif ($workflow === 'complete_treatment' && ($phase_step_now < 1 || $phase_step_now > 4)) {
-            $status_err = 'Complete Treatment is not valid for the current phase.';
-            $skip_insert = true;
-        } elseif ($workflow === 'complete_phase' && ($phase_step_now < 1 || $phase_step_now > 3)) {
-            $status_err = 'Complete Phase is only available in Phases 1–3.';
-            $skip_insert = true;
-        } elseif (!in_array($workflow, ['send_to_snc', 'complete_treatment', 'complete_phase'], true)) {
-            $status_err = ($phase_step_now === 4)
-                ? 'Use Send to Strength and Conditioning or Complete Treatment.'
-                : 'Use Save Draft, Complete Phase, or Complete Treatment.';
-            $skip_insert = true;
-        }
-    }
-
-    if (!$skip_insert && $status_err === '') {
-        if ($status === 'Finalized') {
-            $rj = json_decode($report_json !== '' ? $report_json : '{}', true);
-            if (!is_array($rj)) {
-                $rj = [];
-            }
-
-            if ($workflow === 'send_to_snc' && $phase_step_now === 4) {
-                $rj['physio_timeline'] = ['Sent to Strength and Conditioning'];
-                $rj['snc_handoff'] = true;
-            } elseif ($workflow === 'complete_treatment') {
-                $rj['physio_timeline'] = ['Treatment Completed'];
-                $rj['treatment_completed'] = true;
-            } elseif ($workflow === 'complete_phase' && $phase_step_now >= 1 && $phase_step_now <= 3) {
-                $rj['physio_timeline'] = ['Phase ' . $phase_step_now . ' completed'];
-            }
-            $report_json = json_encode($rj, JSON_UNESCAPED_UNICODE);
-        }
-
-        $ins = $conn->prepare('INSERT INTO physio_session_reports (case_id, appointment_id, subjective_notes, objective_notes, assessment, plan_treatment_done, report_json, report_status, report_phase_step) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
-        $phase_for_row = $phase_step_now;
-        $ins->bind_param('iissssssi', $case_id, $appointment_id, $subjective, $objective, $assessment, $plan, $report_json, $status, $phase_for_row);
-        $ok_save = $ins->execute();
-        $ins->close();
-
-        if ($ok_save) {
-            if ($status === 'Draft') {
-                $status_msg = 'Draft saved.';
-            } else {
-                if ($workflow === 'send_to_snc' && $phase_step_now === 4) {
-                    require_once __DIR__ . '/includes/physio_snc_referral_helper.php';
-                    $already_referred = !empty($case['snc_referral_at']);
-                    if (!$already_referred) {
-                        physio_refer_athlete_to_snc_hod($conn, $registration_id, $staff_id);
-                        physio_notify_snc_hods($conn, $registration_id, trim((string) ($athlete['full_name'] ?? 'Athlete')));
-                    }
-                    $up = $conn->prepare('UPDATE physio_cases SET snc_referral_at = COALESCE(snc_referral_at, NOW()) WHERE id = ?');
-                    $up->bind_param('i', $case_id);
-                    $up->execute();
-                    $up->close();
-                    $status_msg = $already_referred
-                        ? 'Report saved. Referral was already on file; this session was updated.'
-                        : 'Athlete referred to Strength & Conditioning HOD. You can still complete treatment when ready.';
-                } elseif ($workflow === 'complete_phase' && $phase_step_now >= 1 && $phase_step_now <= 3) {
-                    $next_step = $phase_step_now + 1;
-                    $next_current_phase = $next_step === 1 ? 'Initial'
-                        : ($next_step === 2 ? 'Progress'
-                            : ($next_step === 3 ? 'Reassessment' : ($next_step === 4 ? 'Reassessment' : 'Discharged')));
-                    $up = $conn->prepare('UPDATE physio_cases SET current_phase = ?, physio_phase_step = ? WHERE id = ?');
-                    $up->bind_param('sii', $next_current_phase, $next_step, $case_id);
-                    $up->execute();
-                    $up->close();
-                    $status_msg = 'Session report saved. Moved to the next physiotherapy phase.';
-                } elseif ($workflow === 'complete_treatment') {
-                    $up = $conn->prepare("UPDATE physio_cases SET current_phase = 'Discharged', physio_phase_step = 5, closed_at = COALESCE(closed_at, NOW()) WHERE id = ?");
-                    $up->bind_param('i', $case_id);
-                    $up->execute();
-                    $up->close();
-                    $status_msg = 'Treatment completed. Use Generate Report to preview and download the full PDF.';
-                }
-            }
-        } else {
-            $status_err = 'Could not save session report.';
-        }
-    }
-
-    $rs = $conn->prepare('SELECT * FROM physio_cases WHERE id = ? LIMIT 1');
-    $rs->bind_param('i', $case_id);
-    $rs->execute();
-    $case = $rs->get_result()->fetch_assoc();
-    $rs->close();
-}
+$status_msg = '';
+$status_err = '';
+// AJAX Submission is now handled via includes/physio_report_workspace_scripts.php and ajax_save_physio_report.php
 
 // History timeline
 $history = [];
@@ -461,10 +348,13 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                 <?php if (!empty(trim((string)($h['report_json'] ?? '')))): ?>
                                     <p class="text-[10px] font-bold text-sky-700 mt-1">Structured physiotherapy report saved</p>
                                 <?php endif; ?>
-                                <p class="text-xs text-slate-600 mt-2"><strong>S:</strong> <?php echo nl2br(htmlspecialchars((string)$h['subjective_notes'])); ?></p>
-                                <p class="text-xs text-slate-600 mt-1"><strong>O:</strong> <?php echo nl2br(htmlspecialchars((string)$h['objective_notes'])); ?></p>
-                                <p class="text-xs text-slate-600 mt-1"><strong>A:</strong> <?php echo nl2br(htmlspecialchars((string)$h['assessment'])); ?></p>
-                                <p class="text-xs text-slate-600 mt-1"><strong>P:</strong> <?php echo nl2br(htmlspecialchars((string)$h['plan_treatment_done'])); ?></p>
+                                <?php
+                                $complaints = json_decode((string)($h['chief_complaints'] ?? '[]'), true);
+                                if (!is_array($complaints)) $complaints = [];
+                                ?>
+                                <p class="text-xs text-slate-600 mt-2"><strong>Complaints:</strong> <?php echo htmlspecialchars(implode(', ', $complaints)); ?></p>
+                                <p class="text-xs text-slate-600 mt-1"><strong>Diagnosis:</strong> <?php echo htmlspecialchars((string)($h['final_diagnosis'] ?? 'Pending')); ?></p>
+                                <p class="text-xs text-slate-600 mt-1"><strong>VAS Score:</strong> <?php echo (int)($h['vas_score'] ?? 0); ?>/10</p>
                             </article>
                         <?php endforeach; ?>
                     <?php endif; ?>
@@ -521,7 +411,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                     </form>
                     <?php else: ?>
                     <!-- Phase 4: actions only (no report form, no draft) -->
-                    <form method="post" class="space-y-4">
+                    <form id="physio-phase-4-form" method="post" class="space-y-4">
                         <input type="hidden" name="save_session_report" value="1">
                         <input type="hidden" name="registration_id" value="<?php echo (int) $registration_id; ?>">
                         <input type="hidden" name="appointment_id" value="<?php echo (int) $appointment_id; ?>">
@@ -603,9 +493,6 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                             <?php if (trim((string) ($case['primary_complaint'] ?? '')) !== ''): ?>
                                             <p class="text-slate-600 mt-1"><span class="font-semibold">Primary complaint:</span> <?php echo htmlspecialchars((string) ($case['primary_complaint'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
                                             <?php endif; ?>
-                                            <?php if (trim($spec_name) !== ''): ?>
-                                            <p class="text-slate-600"><span class="font-semibold">Clinical specialist:</span> <?php echo htmlspecialchars($spec_name, ENT_QUOTES, 'UTF-8'); ?></p>
-                                            <?php endif; ?>
                                             <p class="text-slate-600 text-xs mt-1">Case ID <?php echo (int) $case_id; ?> · Registration ID <?php echo (int) $registration_id; ?></p>
                                         </div>
                                     </div>
@@ -615,40 +502,108 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                     </div>
                                     <?php else: ?>
                                         <?php
-                                        $rep_i = 0;
-                                        foreach ($history_report_pdf as $hr):
-                                            $sn = trim((string) ($hr['subjective_notes'] ?? ''));
-                                            $on = trim((string) ($hr['objective_notes'] ?? ''));
-                                            $an = trim((string) ($hr['assessment'] ?? ''));
-                                            $pn = trim((string) ($hr['plan_treatment_done'] ?? ''));
-                                            if ($sn === '' && $on === '' && $an === '' && $pn === '') {
-                                                continue;
-                                            }
-                                            $rep_i++;
-                                            ?>
-                                        <div class="physio-flow-block">
-                                            <div class="mb-4 pb-4 border-b border-slate-100 last:border-0">
-                                                <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
-                                                    <p class="font-bold text-[#0a192f]">Session <?php echo (int) $rep_i; ?></p>
-                                                    <p class="text-xs text-slate-500"><?php echo htmlspecialchars((string) ($hr['created_at'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
-                                                </div>
-                                                <div class="space-y-2 text-sm">
-                                                    <?php if ($sn !== ''): ?>
-                                                    <p><span class="font-semibold text-slate-500">S — Subjective:</span><br><?php echo nl2br(htmlspecialchars($sn, ENT_QUOTES, 'UTF-8')); ?></p>
-                                                    <?php endif; ?>
-                                                    <?php if ($on !== ''): ?>
-                                                    <p><span class="font-semibold text-slate-500">O — Objective:</span><br><?php echo nl2br(htmlspecialchars($on, ENT_QUOTES, 'UTF-8')); ?></p>
-                                                    <?php endif; ?>
-                                                    <?php if ($an !== ''): ?>
-                                                    <p><span class="font-semibold text-slate-500">A — Assessment:</span><br><?php echo nl2br(htmlspecialchars($an, ENT_QUOTES, 'UTF-8')); ?></p>
-                                                    <?php endif; ?>
-                                                    <?php if ($pn !== ''): ?>
-                                                    <p><span class="font-semibold text-slate-500">P — Plan:</span><br><?php echo nl2br(htmlspecialchars($pn, ENT_QUOTES, 'UTF-8')); ?></p>
-                                                    <?php endif; ?>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <?php endforeach; ?>
+                                         $rep_i = 0;
+                                         foreach ($history_report_pdf as $hr):
+                                             $rep_i++;
+                                             if (!function_exists('renderPhysioSessionDetailed')) {
+                                                 function renderPhysioSessionDetailed($row) {
+                                                     $sections = [];
+                                                     
+                                                     // 1. Subjective
+                                                     $cc = json_decode((string)($row['chief_complaints'] ?? '[]'), true);
+                                                     $subj = [];
+                                                     if (!empty($cc)) $subj[] = '<strong>Chief Complaints:</strong> ' . htmlspecialchars(implode(', ', $cc));
+                                                     if (!empty($row['hopi'])) $subj[] = '<strong>HOPI:</strong> ' . nl2br(htmlspecialchars($row['hopi']));
+                                                     if ($subj) $sections[] = ['title' => 'Subjective Assessment', 'color' => '#38bdf8', 'body' => implode('<br>', $subj)];
+
+                                                     // 2. Pain
+                                                     $pain = [];
+                                                     if (!empty($row['pain_location'])) $pain[] = '<strong>Location:</strong> ' . htmlspecialchars($row['pain_location']);
+                                                     if (isset($row['vas_score'])) $pain[] = '<strong>VAS Score:</strong> ' . (int)$row['vas_score'] . '/10';
+                                                     if (!empty($row['pain_type'])) $pain[] = '<strong>Type:</strong> ' . htmlspecialchars($row['pain_type']);
+                                                     if (!empty($row['aggravating_factors'])) $pain[] = '<strong>Aggravating Factors:</strong> ' . nl2br(htmlspecialchars($row['aggravating_factors']));
+                                                     if (!empty($row['relieving_factors'])) $pain[] = '<strong>Relieving Factors:</strong> ' . nl2br(htmlspecialchars($row['relieving_factors']));
+                                                     if ($pain) $sections[] = ['title' => 'Pain Assessment', 'color' => '#38bdf8', 'body' => implode('<br>', $pain)];
+
+                                                     // 3. Medical History
+                                                     $med = [];
+                                                     if (!empty($row['past_medical_history'])) $med[] = '<strong>Medical:</strong> ' . nl2br(htmlspecialchars($row['past_medical_history']));
+                                                     if (!empty($row['past_surgical_history'])) $med[] = '<strong>Surgical:</strong> ' . nl2br(htmlspecialchars($row['past_surgical_history']));
+                                                     if (!empty($row['relevant_history'])) $med[] = '<strong>Relevant:</strong> ' . nl2br(htmlspecialchars($row['relevant_history']));
+                                                     if ($med) $sections[] = ['title' => 'Medical History', 'color' => '#818cf8', 'body' => implode('<br>', $med)];
+
+                                                     // 4. Observation & Palpation
+                                                     $obs = [];
+                                                     $lo = json_decode((string)($row['local_observation'] ?? '[]'), true);
+                                                     if (!empty($lo)) $obs[] = '<strong>Local Obs:</strong> ' . htmlspecialchars(implode(', ', $lo));
+                                                     if (!empty($row['posture'])) $obs[] = '<strong>Posture:</strong> ' . htmlspecialchars($row['posture']);
+                                                     if (!empty($row['gait'])) $obs[] = '<strong>Gait:</strong> ' . htmlspecialchars($row['gait']);
+                                                     
+                                                     $tend = json_decode((string)($row['tenderness'] ?? '[]'), true);
+                                                     if (!empty($tend)) $obs[] = '<strong>Tenderness:</strong> ' . htmlspecialchars(implode(', ', $tend));
+                                                     if (!empty($row['temperature'])) $obs[] = '<strong>Temp:</strong> ' . htmlspecialchars($row['temperature']);
+                                                     if (!empty($row['edema'])) $obs[] = '<strong>Edema:</strong> ' . htmlspecialchars($row['edema']);
+                                                     if ($obs) $sections[] = ['title' => 'Objective Assessment', 'color' => '#818cf8', 'body' => implode('<br>', $obs)];
+
+                                                     // 5. Examination (Tables)
+                                                     $exam = [];
+                                                     $rom = json_decode((string)($row['rom_data'] ?? '[]'), true);
+                                                     if (!empty($rom)) $exam[] = '<strong>Range of Motion:</strong><br>' . renderJointJsonTable($rom);
+                                                     $mmt = json_decode((string)($row['mmt_data'] ?? '[]'), true);
+                                                     if (!empty($mmt)) $exam[] = '<strong>Manual Muscle Testing:</strong><br>' . renderJointJsonTable($mmt);
+                                                     if (!empty($row['joint_play'])) $exam[] = '<strong>Joint Play:</strong> ' . htmlspecialchars($row['joint_play']);
+                                                     if (!empty($row['additional_exam_notes'])) $exam[] = '<strong>Notes:</strong> ' . nl2br(htmlspecialchars($row['additional_exam_notes']));
+                                                     if ($exam) $sections[] = ['title' => 'Examination', 'color' => '#fb7185', 'body' => implode('<br>', $exam)];
+
+                                                     // 6. Diagnosis & Treatment
+                                                     $plan = [];
+                                                     if (!empty($row['special_tests'])) $plan[] = '<strong>Special Tests:</strong> ' . nl2br(htmlspecialchars($row['special_tests']));
+                                                     if (!empty($row['final_diagnosis'])) $plan[] = '<strong>Final Diagnosis:</strong> ' . htmlspecialchars($row['final_diagnosis']);
+                                                     $edu = json_decode((string)($row['patient_education'] ?? '[]'), true);
+                                                     if (!empty($edu)) $plan[] = '<strong>Education:</strong> ' . htmlspecialchars(implode(', ', $edu));
+                                                     if (!empty($row['treatment_notes'])) $plan[] = '<strong>Exercise/Treatment:</strong> ' . nl2br(htmlspecialchars($row['treatment_notes']));
+                                                     if (!empty($row['home_advice'])) $plan[] = '<strong>Home Advice:</strong> ' . nl2br(htmlspecialchars($row['home_advice']));
+                                                     if ($plan) $sections[] = ['title' => 'Management', 'color' => '#34d399', 'body' => implode('<br>', $plan)];
+
+                                                     $html = '';
+                                                     foreach ($sections as $s) {
+                                                         $html .= '<div style="margin-bottom: 12px;">';
+                                                         $html .= '<p style="margin-bottom: 2px; font-size: 0.7rem; font-weight: bold; color: ' . $s['color'] . '; text-transform: uppercase;">' . $s['title'] . '</p>';
+                                                         $html .= '<div style="padding-left: 10px; border-left: 2px solid ' . $s['color'] . '; font-size: 0.85rem; color: #334155;">' . $s['body'] . '</div>';
+                                                         $html .= '</div>';
+                                                     }
+                                                     return $html;
+                                                 }
+
+                                                 function renderJointJsonTable($data) {
+                                                     if (!is_array($data) || empty($data)) return '';
+                                                     $html = '';
+                                                     foreach ($data as $j) {
+                                                         $html .= '<div style="margin-top: 5px; margin-bottom: 10px; border: 1px solid #e2e8f0; border-radius: 6px; overflow: hidden;">';
+                                                         $html .= '<div style="background: #f8fafc; padding: 4px 8px; font-weight: bold; font-size: 0.75rem; border-bottom: 1px solid #e2e8f0;">' . htmlspecialchars($j['jointName'] ?? '') . '</div>';
+                                                         $html .= '<table style="width: 100%; border-collapse: collapse; font-size: 0.7rem;">';
+                                                         $html .= '<tr style="background: #f1f5f9; text-align: left;"><th style="padding: 4px; border-bottom: 1px solid #e2e8f0;">Movement</th><th style="padding: 4px; border-bottom: 1px solid #e2e8f0;">Left</th><th style="padding: 4px; border-bottom: 1px solid #e2e8f0;">Right</th></tr>';
+                                                         foreach ($j['rows'] ?? [] as $r) {
+                                                             $html .= '<tr>';
+                                                             $html .= '<td style="padding: 4px; border-bottom: 1px solid #f1f5f9;">' . htmlspecialchars($r['movement'] ?? '') . '</td>';
+                                                             $html .= '<td style="padding: 4px; border-bottom: 1px solid #f1f5f9; text-align: center;">' . htmlspecialchars($r['left'] ?? '') . '</td>';
+                                                             $html .= '<td style="padding: 4px; border-bottom: 1px solid #f1f5f9; text-align: center;">' . htmlspecialchars($r['right'] ?? '') . '</td>';
+                                                             $html .= '</tr>';
+                                                         }
+                                                         $html .= '</table></div>';
+                                                     }
+                                                     return $html;
+                                                 }
+                                             }
+                                             ?>
+                                             <div class="physio-flow-block session-block" style="margin-bottom: 25px; padding-bottom: 15px; border-bottom: 1px solid #f1f5f9;">
+                                                 <div class="flex items-center justify-between gap-3 mb-4">
+                                                     <p style="font-size: 1.15rem; font-weight: 900; color: #0a192f; margin: 0;">Session <?php echo (int) $rep_i; ?></p>
+                                                     <p style="font-size: 0.75rem; color: #64748b; margin: 0;"><?php echo htmlspecialchars((string) ($hr['report_date'] ?? $hr['created_at'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
+                                                 </div>
+                                                 <?php echo renderPhysioSessionDetailed($hr); ?>
+                                             </div>
+                                         <?php endforeach; ?>
                                         <?php
                                         if (!empty($history_report_pdf) && (int) $rep_i === 0):
                                         ?>
@@ -657,9 +612,22 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                                     </div>
                                         <?php endif; ?>
                                     <?php endif; ?>
-                                    <div class="physio-flow-block">
-                                        <p class="text-xs text-slate-400 pt-3 border-t border-slate-100">Generated <?php echo htmlspecialchars(date('Y-m-d H:i'), ENT_QUOTES, 'UTF-8'); ?> · Sports Science Engine — Clinical Physiotherapy</p>
-                                    </div>
+                                        <?php if (trim($spec_name) !== ''): ?>
+                                        <div class="physio-flow-block pt-8">
+                                            <div class="mt-6 pt-6 border-t border-slate-200">
+                                                <div class="flex flex-col items-end">
+                                                    <div class="text-center min-w-[200px]">
+                                                        <p class="font-bold text-[#0a192f] text-base"><?php echo htmlspecialchars($spec_name, ENT_QUOTES, 'UTF-8'); ?></p>
+                                                        <div class="h-px bg-slate-300 my-1"></div>
+                                                        <p class="text-[0.65rem] font-black text-slate-400 uppercase tracking-widest">Specialist</p>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <?php endif; ?>
+                                        <div class="physio-flow-block pt-3">
+                                            <p class="text-xs text-slate-400 mt-4 border-t border-slate-100">Generated <?php echo htmlspecialchars(date('Y-m-d H:i'), ENT_QUOTES, 'UTF-8'); ?> · Sports Science Engine — Clinical Physiotherapy</p>
+                                        </div>
                                 </div>
                                 <div id="physio-full-report-preview" class="physio-report-pages-mount flex flex-col items-center gap-6 pb-8 min-h-[200px]"></div>
                             </div>
@@ -674,7 +642,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
             </section>
         </div>
     </div>
-    <?php if ($physio_phase_step >= 1 && $physio_phase_step <= 3): ?>
+    <?php if ($physio_phase_step >= 1 && $physio_phase_step <= 4): ?>
     <?php include __DIR__ . '/includes/physio_report_workspace_scripts.php'; ?>
     <?php elseif ($physio_phase_step >= 5): ?>
     <style>

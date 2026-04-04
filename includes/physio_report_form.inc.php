@@ -63,7 +63,7 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
                 </div>
             </div>
 
-            <div class="bg-white border border-slate-200 rounded-xl p-4 no-print">
+            <div class="bg-white border border-slate-200 rounded-xl p-4 no-print section-visibility-wrapper">
                 <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3">Section visibility</p>
                 <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 text-sm text-slate-700">
                     <label class="inline-flex items-center gap-2"><input type="checkbox" class="physio-section-toggle" data-target="section-subjective"> Subjective Assessment</label>
@@ -85,11 +85,7 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
             <div id="section-subjective" class="mb-8 border-b border-slate-100 pb-8 transition-all duration-300">
                 <div class="section-title">
                     <h3 class="text-sm font-semibold text-sky-600">1. Subjective Assessment</h3>
-                    <button type="button" class="btn-danger remove-section" data-target="section-subjective">
-                        <i class="fas fa-trash-alt"></i> Delete Section
-                    </button>
                 </div>
-                <div>
                     <label class="form-label mb-2">History of Present Illness (HOPI)</label>
                     <textarea class="textarea-base" rows="4" placeholder="Describe the history of present condition..."></textarea>
                 </div>
@@ -98,9 +94,6 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
             <div id="section-pain" class="mb-8 border-b border-slate-100 pb-8 transition-all duration-300">
                 <div class="section-title">
                     <h3 class="text-sm font-semibold text-sky-600">2. Pain Assessment</h3>
-                    <button type="button" class="btn-danger remove-section" data-target="section-pain">
-                        <i class="fas fa-trash-alt"></i> Delete Section
-                    </button>
                 </div>
                 <div class="grid gap-6">
                     <div>
@@ -144,9 +137,6 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
             <div id="section-medical" class="mb-8 border-b border-slate-100 pb-8 transition-all duration-300">
                 <div class="section-title">
                     <h3 class="text-sm font-semibold text-sky-600">3. Medical History</h3>
-                    <button type="button" class="btn-danger remove-section" data-target="section-medical">
-                        <i class="fas fa-trash-alt"></i> Delete Section
-                    </button>
                 </div>
                 <div class="grid gap-4">
                     <div>
@@ -167,9 +157,6 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
             <div id="section-observation" class="mb-8 border-b border-slate-100 pb-8 transition-all duration-300">
                 <div class="section-title">
                     <h3 class="text-sm font-semibold text-sky-600">4. Objective Assessment - Observation</h3>
-                    <button type="button" class="btn-danger remove-section" data-target="section-observation">
-                        <i class="fas fa-trash-alt"></i> Delete Section
-                    </button>
                 </div>
                 <div class="space-y-4">
                     <div>
@@ -193,9 +180,6 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
             <div id="section-palpation" class="mb-8 border-b border-slate-100 pb-8 transition-all duration-300">
                 <div class="section-title">
                     <h3 class="text-sm font-semibold text-sky-600">5. Objective Assessment - Palpation</h3>
-                    <button type="button" class="btn-danger remove-section" data-target="section-palpation">
-                        <i class="fas fa-trash-alt"></i> Delete Section
-                    </button>
                 </div>
                 <div class="space-y-4">
                     <div>
@@ -219,9 +203,6 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
             <div id="section-examination" class="mb-8 border-b border-slate-100 pb-8 transition-all duration-300">
                 <div class="section-title">
                     <h3 class="text-sm font-semibold text-sky-600">6. On Examination</h3>
-                    <button type="button" class="btn-danger remove-section" data-target="section-examination">
-                        <i class="fas fa-trash-alt"></i> Delete Section
-                    </button>
                 </div>
                 <div class="space-y-8">
                     <div>
@@ -285,9 +266,6 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
             <div id="section-diagnosis" class="mb-8 border-b border-slate-100 pb-8 transition-all duration-300">
                 <div class="section-title">
                     <h3 class="text-sm font-semibold text-sky-600">7. Diagnosis & Investigation</h3>
-                    <button type="button" class="btn-danger remove-section" data-target="section-diagnosis">
-                        <i class="fas fa-trash-alt"></i> Delete Section
-                    </button>
                 </div>
                 <div class="space-y-6">
                     <div>
@@ -309,9 +287,6 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
             <div id="section-management" class="mb-8 border-b border-slate-100 pb-8 transition-all duration-300">
                 <div class="section-title">
                     <h3 class="text-sm font-semibold text-sky-600">8. Physiotherapy Management</h3>
-                    <button type="button" class="btn-danger remove-section" data-target="section-management">
-                        <i class="fas fa-trash-alt"></i> Delete Section
-                    </button>
                 </div>
                 <div class="space-y-8">
                     <div>

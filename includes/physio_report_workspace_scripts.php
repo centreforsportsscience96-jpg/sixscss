@@ -238,41 +238,223 @@ unset($_physio_ex_lib);
         const sec = document.getElementById(id);
         if (!sec) return '';
         const out = [];
+
+        function findLabel(el) {
+            if (!el) return '';
+            let labelText = '';
+
+            // 1. Explicit <label for="id">
+            if (el.id) {
+                const explLabel = document.querySelector('label[for="' + el.id + '"]');
+                if (explLabel) labelText = explLabel.innerText.trim();
+            }
+
+            // 2. Implicit <label><input>...</label>
+            if (!labelText) {
+                const pLabel = el.closest('label');
+                if (pLabel) labelText = pLabel.innerText.trim();
+            }
+
+            // 3. Robust Sibling/Parent Search
+            if (!labelText) {
+                // Check immediate siblings
+                let prev = el.previousElementSibling;
+                while (prev) {
+                    if (/^(LABEL|H[1-6]|SPAN|P|B|STRONG)$/i.test(prev.tagName) && 
+                        (prev.classList.contains('form-label') || prev.tagName === 'LABEL')) {
+                        labelText = prev.innerText.trim();
+                        break;
+                    }
+                    prev = prev.previousElementSibling;
+                }
+
+                // Check parent's siblings (common for field wrappers)
+                if (!labelText && el.parentElement) {
+                    let pPrev = el.parentElement.previousElementSibling;
+                    while (pPrev) {
+                        if (/^(LABEL|H[1-6]|SPAN|P|B|STRONG)$/i.test(pPrev.tagName)) {
+                            labelText = pPrev.innerText.trim();
+                            break;
+                        }
+                        pPrev = pPrev.previousElementSibling;
+                    }
+                    // Check parent's first child if parent is a container for label + input
+                    if (!labelText) {
+                        const firstChild = el.parentElement.firstElementChild;
+                        if (firstChild && firstChild !== el && /^(LABEL|H[1-6]|SPAN|P|B|STRONG)$/i.test(firstChild.tagName)) {
+                            labelText = firstChild.innerText.trim();
+                        }
+                    }
+                }
+            }
+
+            // 4. Table Headers (ROM/MMT)
+            if (!labelText && el.closest('td')) {
+                const td = el.closest('td');
+                const row = td.closest('tr');
+                const table = td.closest('table');
+                if (row && table) {
+                    const cellIndex = td.cellIndex;
+                    const firstTd = row.querySelector('td');
+                    const jointLabel = (firstTd && firstTd !== td) ? firstTd.innerText.trim() : '';
+                    const thead = table.querySelector('thead');
+                    let colLabel = '';
+                    if (thead) {
+                        const headerRow = thead.querySelector('tr');
+                        if (headerRow && headerRow.cells[cellIndex]) colLabel = headerRow.cells[cellIndex].innerText.trim();
+                    }
+                    labelText = jointLabel + (colLabel ? ' (' + colLabel + ')' : '');
+                }
+            }
+
+            // 5. Section Fallback (Container title)
+            if (!labelText) {
+                const section = el.closest('[id^="section-"]');
+                if (section) {
+                    const title = section.querySelector('.section-title h3, h4, h5');
+                    if (title) labelText = title.innerText.trim().replace(/^\d+\.\s*/, '');
+                }
+            }
+
+            // 6. Placeholder / Attribute Fallback
+            if (!labelText) {
+                labelText = el.placeholder || el.title || el.getAttribute('aria-label') || '';
+                if (labelText.length > 50) labelText = labelText.substring(0, 47) + '...';
+            }
+
+            return labelText ? labelText.replace(/[:*]+$/, '').trim() : '';
+        }
+
         sec.querySelectorAll('input, select, textarea').forEach(function (el) {
-            if (el.type === 'button' || el.type === 'submit') return;
+            if (el.type === 'button' || el.type === 'submit' || el.type === 'hidden') return;
             if (el.closest('#library-modal')) return;
+
+            let labelText = findLabel(el);
+
             if (el.type === 'checkbox') {
-                if (el.checked) out.push((el.closest('label') && el.closest('label').innerText) ? el.closest('label').innerText.trim() : 'checked');
+                if (el.checked) {
+                    out.push(labelText || 'Selected');
+                }
             } else if (el.type === 'range') {
-                // Do not treat untouched default slider value as filled data.
                 const def = (el.defaultValue !== undefined && el.defaultValue !== null) ? String(el.defaultValue) : '';
                 if (String(el.value) !== def) {
                     out.push('VAS: ' + el.value + '/10');
                 }
             } else if (el.value && String(el.value).trim()) {
-                out.push(String(el.value).trim());
+                const val = String(el.value).trim();
+                if (labelText && labelText.toLowerCase() !== val.toLowerCase()) {
+                    out.push(labelText + ': ' + val);
+                } else {
+                    out.push(val);
+                }
             }
         });
         return out.join('\n');
     }
 
-    function serializePhysioReportJson() {
-        const root = document.getElementById('physio-report-root');
-        if (!root) return '';
-        const fields = root.querySelectorAll('input, select, textarea');
-        const payload = {};
-        fields.forEach(function (el, idx) {
-            if (el.closest('#library-modal')) return;
-            const key = 'f_' + idx;
-            if (el.type === 'checkbox') payload[key] = el.checked ? '1' : '0';
-            else payload[key] = el.value || '';
+    function parseJointTable(containerSelector) {
+        const results = [];
+        const container = document.querySelector(containerSelector);
+        if (!container) return results;
+
+        container.querySelectorAll('div[data-joint]').forEach(jointDiv => {
+            const jointName = jointDiv.getAttribute('data-joint');
+            const rows = [];
+            jointDiv.querySelectorAll('tbody tr').forEach(tr => {
+                const cells = tr.querySelectorAll('td');
+                if (cells.length >= 3) {
+                    const movement = cells[0].innerText.trim();
+                    const left = cells[1].querySelector('input')?.value.trim() || '';
+                    const right = cells[2].querySelector('input')?.value.trim() || '';
+                    if (left || right) {
+                        rows.push({ movement, left, right });
+                    }
+                }
+            });
+            if (rows.length > 0) {
+                results.push({ jointName, rows });
+            }
         });
-        return JSON.stringify(payload);
+        return results;
+    }
+
+    function collectPhysioDetailedPayload() {
+        const data = {};
+        
+        // 1. Subjective
+        data.chief_complaints = [];
+        document.querySelectorAll('#chief-complaints-container input').forEach(inp => {
+            if (inp.value.trim()) data.chief_complaints.push(inp.value.trim());
+        });
+        const hopiTextarea = document.querySelector('#section-subjective textarea');
+        data.hopi = hopiTextarea ? hopiTextarea.value.trim() : '';
+
+        // 2. Pain
+        data.pain_location = document.querySelector('#section-pain input[placeholder*="location"]')?.value.trim() || '';
+        data.vas_score = parseInt(document.getElementById('vas-slider')?.value || '0');
+        data.pain_type = document.querySelector('#section-pain select')?.value || '';
+        const painTextareas = document.querySelectorAll('#section-pain textarea');
+        data.aggravating_factors = painTextareas[0]?.value.trim() || '';
+        data.relieving_factors = painTextareas[1]?.value.trim() || '';
+
+        // 3. Medical
+        const medTextareas = document.querySelectorAll('#section-medical textarea');
+        data.past_medical_history = medTextareas[0]?.value.trim() || '';
+        data.past_surgical_history = medTextareas[1]?.value.trim() || '';
+        data.relevant_history = medTextareas[2]?.value.trim() || '';
+
+        // 4. Observation
+        data.local_observation = [];
+        document.querySelectorAll('#local-observations-container input').forEach(inp => {
+            if (inp.value.trim()) data.local_observation.push(inp.value.trim());
+        });
+        const observationInputs = document.querySelectorAll('#section-observation input.input-base');
+        data.posture = observationInputs[observationInputs.length - 2]?.value.trim() || '';
+        data.gait = observationInputs[observationInputs.length - 1]?.value.trim() || '';
+
+        // 5. Palpation
+        data.tenderness = [];
+        document.querySelectorAll('#tenderness-container input').forEach(inp => {
+            if (inp.value.trim()) data.tenderness.push(inp.value.trim());
+        });
+        const palpationInputs = document.querySelectorAll('#section-palpation input.input-base');
+        data.temperature = palpationInputs[palpationInputs.length - 2]?.value.trim() || '';
+        data.edema = palpationInputs[palpationInputs.length - 1]?.value.trim() || '';
+
+        // 6. On Examination
+        data.rom_data = parseJointTable('#rom-container');
+        data.mmt_data = parseJointTable('#mmt-container');
+        const examinationInputs = document.querySelectorAll('#section-examination input.input-base');
+        data.joint_play = examinationInputs[0]?.value.trim() || '';
+        data.accessory_joint_movement = examinationInputs[1]?.value.trim() || '';
+        data.additional_exam_notes = document.querySelector('#section-examination textarea')?.value.trim() || '';
+
+        // 7. Diagnosis
+        data.special_tests = document.getElementById('textarea-special-tests')?.value.trim() || '';
+        data.final_diagnosis = document.querySelector('#section-diagnosis input')?.value.trim() || '';
+
+        // 8. Management
+        data.patient_education = [];
+        document.querySelectorAll('#section-management .checkbox-input').forEach(chk => {
+            if (chk.checked) {
+                const label = chk.closest('label');
+                let text = label ? label.innerText.trim() : '';
+                if (text.toLowerCase().includes('others')) {
+                    const otherVal = document.querySelector('#section-management input[placeholder*="Specify others"]')?.value.trim();
+                    if (otherVal) text = 'Others: ' + otherVal;
+                }
+                data.patient_education.push(text);
+            }
+        });
+        data.treatment_notes = document.getElementById('textarea-exercises')?.value.trim() || '';
+        data.home_advice = document.querySelector('#section-management textarea:not(#textarea-exercises)')?.value.trim() || '';
+
+        return data;
     }
 
     function buildPhysioSoapPayload() {
         const jsonField = document.getElementById('physio-report-json-field');
-        if (jsonField) jsonField.value = serializePhysioReportJson();
+        if (jsonField) jsonField.value = JSON.stringify(collectPhysioDetailedPayload());
 
         const sSubj = collectSectionText('section-subjective');
         const complaints = [];
@@ -281,18 +463,9 @@ unset($_physio_ex_lib);
         });
         const sPain = collectSectionText('section-pain');
         const sMed = collectSectionText('section-medical');
-        const athleteLine = [];
-        const an = document.getElementById('physio-athlete-name');
-        const aid = document.getElementById('physio-athlete-id');
-        const dob = document.getElementById('physio-dob');
-        const rpt = document.getElementById('report-date-input');
-        if (an && an.value.trim()) athleteLine.push('Athlete: ' + an.value.trim());
-        if (aid && String(aid.value).trim()) athleteLine.push('ID: ' + String(aid.value).trim());
-        if (dob && dob.value) athleteLine.push('DOB: ' + dob.value);
-        if (rpt && rpt.value) athleteLine.push('Report date: ' + rpt.value);
 
+        // Legacy compatibility: Keep SOAP fields populated for now
         document.getElementById('soap-hidden-subjective').value = [
-            athleteLine.join(' | '),
             complaints.length ? 'Chief complaints: ' + complaints.join('; ') : '',
             sSubj,
             sPain,
@@ -312,11 +485,8 @@ unset($_physio_ex_lib);
         }
         document.getElementById('soap-hidden-assessment').value = assess;
 
-        const sig = document.getElementById('physio-specialist-name');
-        const sigLine = sig && sig.value.trim() ? 'Specialist: ' + sig.value.trim() : '';
         document.getElementById('soap-hidden-plan').value = [
-            collectSectionText('section-management'),
-            sigLine
+            collectSectionText('section-management')
         ].filter(Boolean).join('\n---\n');
     }
 
@@ -775,12 +945,56 @@ unset($_physio_ex_lib);
         addDynamicRow('btn-add-observation', 'local-observations-container', 'Describe observation');
         addDynamicRow('btn-add-tenderness', 'tenderness-container', 'Grade/Description');
 
-        const form = document.getElementById('physio-clinical-form');
-        if (form) {
-            form.addEventListener('submit', function () {
-                buildPhysioSoapPayload();
+        function submitPhysioReport(e) {
+            e.preventDefault();
+            const form = e.target;
+            const btn = e.submitter;
+            if (!btn) return;
+
+            const workflow = btn.value || 'draft';
+            const payload = collectPhysioDetailedPayload();
+            
+            // Add metadata
+            payload.workflow_action = workflow;
+            payload.case_id = document.querySelector('input[name="case_id"]')?.value || <?php echo (int)($case['id'] ?? 0); ?>;
+            payload.athlete_id = <?php echo (int)($registration_id); ?>;
+            payload.appointment_id = <?php echo (int)($appointment_id); ?>;
+            payload.report_date = document.getElementById('report-date-input')?.value || new Date().toISOString().split('T')[0];
+
+            const btns = form.querySelectorAll('button');
+            btns.forEach(b => b.disabled = true);
+
+            fetch('ajax_save_physio_report.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    window.location.reload();
+                } else {
+                    alert('Error: ' + data.message);
+                    btns.forEach(b => b.disabled = false);
+                }
+            })
+            .catch(err => {
+                console.error('Save failed:', err);
+                alert('Save failed: ' + err.message);
+                btns.forEach(b => b.disabled = false);
             });
         }
+
+        const clinicalForm = document.getElementById('physio-clinical-form');
+        if (clinicalForm) clinicalForm.addEventListener('submit', submitPhysioReport);
+        
+        const phase4Form = document.getElementById('physio-phase-4-form');
+        if (phase4Form) phase4Form.addEventListener('submit', submitPhysioReport);
+
+        // Expose helpers for view mode (physio_report_view.php)
+        window.buildJointTable = buildJointTable;
+        window.escapeHtml = escapeHtml;
+        window.escapeAttr = escapeAttr;
     });
 })();
 </script>

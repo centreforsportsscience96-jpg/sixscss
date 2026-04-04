@@ -123,10 +123,14 @@ if ($athlete_mode) {
     }
 
     $rq = $conn->prepare("
-        SELECT pr.*, pc.athlete_id, pc.specialist_id, pc.primary_complaint, pc.current_phase, r.full_name AS athlete_name
+        SELECT pr.*, pc.athlete_id, pc.specialist_id, pc.primary_complaint, pc.current_phase, 
+               r.full_name AS athlete_name, r.dob,
+               s_reg.full_name AS specialist_name
         FROM physio_session_reports pr
         INNER JOIN physio_cases pc ON pc.id = pr.case_id
         INNER JOIN registrations r ON r.id = pc.athlete_id
+        LEFT JOIN staff s ON s.staff_id = pc.specialist_id
+        LEFT JOIN registrations s_reg ON s_reg.id = s.user_id
         WHERE pr.id = ?
         LIMIT 1
     ");
@@ -159,15 +163,46 @@ if ($athlete_mode) {
 }
 
 $aid = (int) ($report['athlete_id'] ?? 0);
+$registration_id = $aid;
+$athlete = [
+    'full_name' => (string)($report['athlete_name'] ?? ''),
+    'dob' => (string)($report['dob'] ?? '')
+];
+$case = [
+    'id' => (int)($report['case_id'] ?? 0)
+];
+$spec_name = (string)($spec_name ?? 'Specialist');
+$appointment_id = (int)($report['appointment_id'] ?? 0);
 
-$report_json = trim((string)($report['report_json'] ?? ''));
-$report_payload = [];
-if ($report_json !== '') {
-    $d = json_decode($report_json, true);
-    if (is_array($d)) {
-        $report_payload = $d;
-    }
-}
+$report_payload = [
+    'report_date' => $report['report_date'] ?? '',
+    'chief_complaints' => json_decode((string)($report['chief_complaints'] ?? '[]'), true),
+    'hopi' => $report['hopi'] ?? '',
+    'pain_location' => $report['pain_location'] ?? '',
+    'vas_score' => (int)($report['vas_score'] ?? 0),
+    'pain_type' => $report['pain_type'] ?? '',
+    'aggravating_factors' => $report['aggravating_factors'] ?? '',
+    'relieving_factors' => $report['relieving_factors'] ?? '',
+    'past_medical_history' => $report['past_medical_history'] ?? '',
+    'past_surgical_history' => $report['past_surgical_history'] ?? '',
+    'relevant_history' => $report['relevant_history'] ?? '',
+    'local_observation' => json_decode((string)($report['local_observation'] ?? '[]'), true),
+    'posture' => $report['posture'] ?? '',
+    'gait' => $report['gait'] ?? '',
+    'tenderness' => json_decode((string)($report['tenderness'] ?? '[]'), true),
+    'temperature' => $report['temperature'] ?? '',
+    'edema' => $report['edema'] ?? '',
+    'rom_data' => json_decode((string)($report['rom_data'] ?? '[]'), true),
+    'mmt_data' => json_decode((string)($report['mmt_data'] ?? '[]'), true),
+    'joint_play' => $report['joint_play'] ?? '',
+    'accessory_joint_movement' => $report['accessory_joint_movement'] ?? '',
+    'additional_exam_notes' => $report['additional_exam_notes'] ?? '',
+    'special_tests' => $report['special_tests'] ?? '',
+    'final_diagnosis' => $report['final_diagnosis'] ?? '',
+    'patient_education' => json_decode((string)($report['patient_education'] ?? '[]'), true),
+    'treatment_notes' => $report['treatment_notes'] ?? '',
+    'home_advice' => $report['home_advice'] ?? ''
+];
 if (!$athlete_mode) {
     $back_url = 'specialist_clinical_workspace.php?registration_id=' . (int) $aid . '&source=' . urlencode($source);
 }
@@ -269,74 +304,258 @@ if (!$athlete_mode) {
     </div>
 </div>
 
+<style>
+    /* Hide specific UI elements in the report viewer */
+    .section-visibility-wrapper, 
+    #physio-clinical-form .no-print,
+    .remove-dynamic-row,
+    #physio-phase-4-form,
+    #btn-add-complaint,
+    #btn-add-observation,
+    #btn-add-tenderness,
+    #rom-select,
+    #mmt-select,
+    #add-rom-btn,
+    #add-mmt-btn {
+        display: none !important;
+    }
+</style>
+
 <?php include __DIR__ . '/includes/physio_report_workspace_scripts.php'; ?>
 <script>
-const physioSavedPayload = <?php echo json_encode($report_payload, JSON_UNESCAPED_UNICODE); ?>;
+const physioSavedPayload = <?php echo json_encode($report_payload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS); ?>;
 const physioCanEdit = <?php echo $can_edit_report ? 'true' : 'false'; ?>;
 
 function applyPhysioPayload(payload) {
-    if (!payload || typeof payload !== 'object') return;
-    const root = document.getElementById('physio-report-root');
-    if (!root) return;
-    const fields = root.querySelectorAll('input, select, textarea');
-    fields.forEach((el, idx) => {
-        if (el.closest('#library-modal')) return;
-        const key = 'f_' + idx;
-        if (!(key in payload)) return;
-        if (el.type === 'checkbox') el.checked = String(payload[key]) === '1';
-        else el.value = String(payload[key] ?? '');
-    });
+    if (!payload) return;
+
+    const escapeAttr = window.escapeAttr || ((s) => String(s).replace(/"/g, '&quot;'));
+
+    function querySetVal(parent, selector, val) {
+        if (!parent) return;
+        const el = parent.querySelector(selector);
+        if (el) el.value = val || '';
+    }
+
+    function addRows(containerId, list, placeholder) {
+        if (!Array.isArray(list)) return;
+        const cont = document.getElementById(containerId);
+        if (!cont) return;
+        cont.innerHTML = '';
+        list.forEach(val => {
+            const row = document.createElement('div');
+            row.className = 'flex items-start gap-2';
+            const hideBtn = !physioCanEdit ? 'style="display:none"' : '';
+            row.innerHTML = `
+                <input type="text" class="input-base mt-0 flex-1" placeholder="${escapeAttr(placeholder)}" value="${escapeAttr(val)}">
+                <button type="button" class="btn-secondary px-3 py-2 text-red-500 remove-dynamic-row" ${hideBtn}><i class="fas fa-trash"></i></button>
+            `;
+            cont.appendChild(row);
+            row.querySelector('.remove-dynamic-row').onclick = () => row.remove();
+        });
+    }
+
+    function applyJointTable(containerId, data, type) {
+        if (!Array.isArray(data) || !data.length) return;
+        const cont = document.getElementById(containerId);
+        if (!cont) return;
+        const empty = cont.parentElement.querySelector('.italic');
+        if (empty) empty.style.display = 'none';
+
+        data.forEach(jointObj => {
+            if (!jointObj.jointName || !window.buildJointTable) return;
+            const tableHtml = window.buildJointTable(jointObj.jointName, type);
+            const wrapper = document.createElement('div');
+            wrapper.setAttribute('data-joint', jointObj.jointName);
+            wrapper.innerHTML = tableHtml;
+            cont.appendChild(wrapper.firstElementChild);
+
+            const lastTable = cont.lastElementChild;
+            (jointObj.rows || []).forEach(rowData => {
+                const trs = lastTable.querySelectorAll('tbody tr');
+                for (const tr of trs) {
+                    const movementCell = tr.querySelector('td:first-child');
+                    if (movementCell && movementCell.innerText.trim() === rowData.movement) {
+                        const inputs = tr.querySelectorAll('input');
+                        if (inputs.length >= 2) {
+                            inputs[0].value = rowData.left || '';
+                            inputs[1].value = rowData.right || '';
+                        } else if (inputs.length === 1) {
+                            inputs[0].value = rowData.value || rowData.left || '';
+                        }
+                        break;
+                    }
+                }
+            });
+        });
+    }
+
+    try {
+        // 1. Subjective
+        addRows('chief-complaints-container', payload.chief_complaints, 'Enter chief complaint');
+        querySetVal(document.getElementById('section-subjective'), 'textarea', payload.hopi);
+
+        // 2. Pain
+        const sectionPain = document.getElementById('section-pain');
+        if (sectionPain) {
+            querySetVal(sectionPain, 'input[placeholder*="location"]', payload.pain_location);
+            const slider = sectionPain.querySelector('#vas-slider');
+            if (slider) {
+                slider.value = payload.vas_score || 0;
+                slider.dispatchEvent(new Event('input'));
+            }
+            querySetVal(sectionPain, 'select', payload.pain_type);
+            const tas = sectionPain.querySelectorAll('textarea');
+            if (tas.length >= 1) tas[0].value = payload.aggravating_factors || '';
+            if (tas.length >= 2) tas[1].value = payload.relieving_factors || '';
+        }
+
+        // 3. Medical
+        const sectionMedical = document.getElementById('section-medical');
+        if (sectionMedical) {
+            const tas = sectionMedical.querySelectorAll('textarea');
+            if (tas.length >= 1) tas[0].value = payload.past_medical_history || '';
+            if (tas.length >= 2) tas[1].value = payload.past_surgical_history || '';
+            if (tas.length >= 3) tas[2].value = payload.relevant_history || '';
+        }
+
+        // 4. Observation
+        addRows('local-observations-container', payload.local_observation, 'Describe local observation');
+        const sectionObs = document.getElementById('section-observation');
+        if (sectionObs) {
+            const inps = sectionObs.querySelectorAll('input:not([placeholder*="observation"])');
+            if (inps.length >= 1) inps[0].value = payload.posture || '';
+            if (inps.length >= 2) inps[1].value = payload.gait || '';
+        }
+
+        // 5. Palpation
+        addRows('tenderness-container', payload.tenderness, 'Grade/Description');
+        const sectionPalp = document.getElementById('section-palpation');
+        if (sectionPalp) {
+            const inps = sectionPalp.querySelectorAll('input:not([placeholder*="Description"])');
+            if (inps.length >= 1) inps[0].value = payload.temperature || '';
+            if (inps.length >= 2) inps[1].value = payload.edema || '';
+        }
+
+        // 6. Examination
+        applyJointTable('rom-container', payload.rom_data, 'rom');
+        applyJointTable('mmt-container', payload.mmt_data, 'mmt');
+        const sectionExam = document.getElementById('section-examination');
+        if (sectionExam) {
+            const bottomInps = sectionExam.querySelectorAll('.pt-6 input');
+            if (bottomInps.length >= 1) bottomInps[0].value = payload.joint_play || '';
+            if (bottomInps.length >= 2) bottomInps[1].value = payload.accessory_joint_movement || '';
+            querySetVal(sectionExam, 'textarea', payload.additional_exam_notes);
+        }
+
+        // 7. Diagnosis
+        const sectionDiag = document.getElementById('section-diagnosis');
+        if (sectionDiag) {
+            querySetVal(sectionDiag, 'textarea', payload.special_tests);
+            querySetVal(sectionDiag, 'input', payload.final_diagnosis);
+        }
+
+        // 8. Management
+        const sectionMgmt = document.getElementById('section-management');
+        if (sectionMgmt) {
+            const cbs = sectionMgmt.querySelectorAll('input[type="checkbox"]');
+            (payload.patient_education || []).forEach(text => {
+                for (const cb of cbs) {
+                    if (cb.parentElement.innerText.trim().includes(text)) {
+                        cb.checked = true;
+                        if (text.startsWith('Others:')) {
+                            const otherInp = sectionMgmt.querySelector('#physio-other-detail');
+                            if (otherInp) otherInp.value = text.replace('Others:', '').trim();
+                        }
+                        break;
+                    }
+                }
+            });
+            const tas = sectionMgmt.querySelectorAll('textarea');
+            if (tas.length >= 1) tas[0].value = payload.treatment_notes || '';
+            if (tas.length >= 2) tas[1].value = payload.home_advice || '';
+        }
+    } catch (err) {
+        console.error("Payload applied with errors:", err);
+    }
+
+    // Final visibility sync
+    const sectionIds = [
+        'section-subjective', 'section-pain', 'section-medical', 'section-observation',
+        'section-palpation', 'section-examination', 'section-diagnosis', 'section-management'
+    ];
+    if (!physioCanEdit) {
+        sectionIds.forEach(id => {
+            const sec = document.getElementById(id);
+            if (!sec) return;
+            if (!shouldKeepVisible(sec)) {
+                sec.classList.add('hidden');
+            } else {
+                sec.classList.remove('hidden');
+                const toggle = document.querySelector(`.physio-section-toggle[data-target="${id}"]`);
+                if (toggle) toggle.checked = true;
+            }
+        });
+    } else {
+        sectionIds.forEach(id => {
+            const sec = document.getElementById(id);
+            if (!sec) return;
+            const toggle = document.querySelector(`.physio-section-toggle[data-target="${id}"]`);
+            if (toggle) {
+                const hasData = shouldKeepVisible(sec);
+                toggle.checked = hasData;
+                sec.classList.toggle('hidden', !hasData);
+            }
+        });
+    }
 }
-applyPhysioPayload(physioSavedPayload);
+
+function shouldKeepVisible(sectionEl) {
+    if (!sectionEl) return false;
+    const fields = sectionEl.querySelectorAll('input, select, textarea');
+    for (const el of fields) {
+        if (el.closest('#library-modal')) continue;
+        const type = (el.type || '').toLowerCase();
+        if (type === 'checkbox' && el.checked) {
+            // Check if it's a section toggle or a content checkbox
+            if (!el.classList.contains('physio-section-toggle')) return true;
+        }
+        if (type === 'range') {
+            if (parseInt(el.value) !== 5) return true;
+        } else if (['text', 'date', 'number'].includes(type) || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') {
+            if (el.value && el.value.trim() !== '') return true;
+        }
+    }
+    const tables = sectionEl.querySelectorAll('table tbody tr');
+    if (tables.length > 0) {
+        for (const tr of tables) {
+            const inps = tr.querySelectorAll('input');
+            for (const inp of inps) if (inp.value && inp.value.trim() !== '') return true;
+        }
+    }
+    return false;
+}
+
+// Ensure scripts are loaded before calling
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => applyPhysioPayload(physioSavedPayload));
+} else {
+    applyPhysioPayload(physioSavedPayload);
+}
 
 if (!physioCanEdit) {
     const root = document.getElementById('physio-report-root');
     if (root) {
         root.querySelectorAll('input, select, textarea, button').forEach((el) => {
-            if (el.id === 'btnRequestEditAccess') return;
+            if (el.id === 'btnRequestEditAccess' || el.classList.contains('back-btn')) return;
             if (el.closest('#library-modal')) return;
             if (el.type === 'button') {
-                el.classList.add('hidden');
+                if (!el.classList.contains('no-hide')) el.classList.add('hidden');
                 return;
             }
             el.setAttribute('disabled', 'disabled');
         });
     }
-
-    // Show only sections that have saved values.
-    const shouldKeepVisible = (sectionEl) => {
-        if (!sectionEl) return false;
-        const fields = sectionEl.querySelectorAll('input, select, textarea');
-        for (const el of fields) {
-            if (el.closest('#library-modal')) continue;
-            const type = (el.type || '').toLowerCase();
-            if (type === 'checkbox' && el.checked) return true;
-            if (type === 'range') {
-                // Ignore untouched default slider value (e.g., VAS default 5).
-                const def = (el.defaultValue !== undefined && el.defaultValue !== null) ? String(el.defaultValue) : '';
-                if (String(el.value) !== def) return true;
-            } else if (type === 'text' || type === 'date' || type === 'number' || type === 'email' || type === 'tel') {
-                if (String(el.value || '').trim() !== '') return true;
-            } else if (el.tagName === 'SELECT') {
-                if (String(el.value || '').trim() !== '') return true;
-            } else if (el.tagName === 'TEXTAREA') {
-                if (String(el.value || '').trim() !== '') return true;
-            }
-        }
-        return false;
-    };
-
-    const sectionIds = [
-        'section-subjective', 'section-pain', 'section-medical', 'section-observation',
-        'section-palpation', 'section-examination', 'section-diagnosis', 'section-management',
-        'section-signature'
-    ];
-    sectionIds.forEach((id) => {
-        const sec = document.getElementById(id);
-        if (!shouldKeepVisible(sec)) {
-            sec.classList.add('hidden');
-        }
-    });
 }
 </script>
 
