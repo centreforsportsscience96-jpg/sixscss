@@ -3,10 +3,16 @@
 // Set $leave_apply_role before include: 'Specialist' | 'Admin' | 'IT Support'
 $leave_apply_role = isset($leave_apply_role) ? $leave_apply_role : 'Specialist';
 $is_slate = ($leave_apply_role === 'IT Support');
-$btn_class = $is_slate ? 'px-4 py-2 rounded-xl font-medium border-2 transition bg-slate-700 border-slate-600 text-white hover:bg-slate-600' : 'px-4 py-2 rounded-xl font-medium border-2 transition bg-gray-700 border-gray-600 text-white hover:bg-gray-600';
-$modal_bg = $is_slate ? 'bg-slate-800 border-slate-700' : 'bg-gray-800 border-gray-700';
-$input_class = $is_slate ? 'w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none' : 'w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-amber-500 focus:border-transparent';
-$label_class = $is_slate ? 'block text-sm font-medium text-slate-400 mb-1' : 'block text-sm font-medium text-gray-400 mb-1';
+$btn_class = $is_slate ? 'px-4 py-2 rounded-xl font-medium border-2 transition bg-slate-700 border-slate-600 text-white hover:bg-slate-600' : 'px-5 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest border-2 transition bg-white/80 text-blue-600 border-blue-100 hover:bg-blue-50 shadow-sm';
+$modal_bg = $is_slate ? 'bg-slate-800 border-slate-700' : 'bg-white/95 backdrop-blur-3xl border-white/50 shadow-2xl';
+$input_class = $is_slate ? 'w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-amber-500 outline-none' : 'w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none';
+$label_class = $is_slate ? 'block text-sm font-medium text-slate-400 mb-1' : 'block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1';
+$modal_title = $is_slate ? 'text-white border-slate-600' : 'text-slate-800 border-slate-100';
+$modal_desc = $is_slate ? 'text-slate-400' : 'text-slate-500';
+$btn_primary = $is_slate ? 'bg-amber-600 hover:bg-amber-500 text-white' : 'bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-500/20';
+$btn_cancel = $is_slate ? 'bg-slate-600 hover:bg-slate-500 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200';
+$file_class = $is_slate ? 'text-slate-400 file:bg-amber-600 file:text-white' : 'text-slate-500 file:bg-blue-50 file:text-blue-600 file:font-semibold file:px-4 file:py-2 file:rounded-xl file:border-0 file:mr-4';
+$border_class = $is_slate ? 'border-slate-600' : 'border-slate-100';
 
 $super_admin_options = [];
 $department_people_options = [];
@@ -84,8 +90,8 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
         <div class="fixed inset-0 bg-black/60" id="leaveApplyModalBackdrop"></div>
         <div class="relative <?php echo $modal_bg; ?> border rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
             <div class="p-6">
-                <h2 class="text-xl font-bold text-white border-b pb-3 mb-4 <?php echo $is_slate ? 'border-slate-600' : 'border-gray-700'; ?>">Apply for Leave</h2>
-                <p class="text-xs <?php echo $is_slate ? 'text-slate-400' : 'text-gray-400'; ?> mb-4">CSSB Consultant Leave Policy: EL 15 days/year (min 15 days notice); SL 6 days/year (medical certificate mandatory); otherwise UPL.</p>
+                <h2 class="text-xl font-black border-b pb-4 mb-5 <?php echo $modal_title; ?>">Apply for Leave</h2>
+                <p class="text-xs <?php echo $modal_desc; ?> mb-6 leading-relaxed">CSSB Consultant Leave Policy: EL 15 days/year (min 15 days notice); SL 6 days/year (medical certificate mandatory); otherwise UPL.</p>
                 <form id="leaveApplyForm">
                     <input type="hidden" name="leave_type" id="leaveApplyType" value="EL">
                     <input type="hidden" name="application_mode" value="scheduled">
@@ -110,7 +116,7 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
                         </div>
                         <div>
                             <label for="leaveNoOfDays" class="<?php echo $label_class; ?>">No. of days</label>
-                            <input type="text" id="leaveNoOfDays" readonly class="<?php echo $input_class; ?> opacity-80 cursor-not-allowed" value="0">
+                            <input type="text" id="leaveNoOfDays" readonly class="<?php echo $input_class; ?> opacity-60 cursor-not-allowed bg-slate-100" value="0">
                         </div>
                         <div>
                             <label for="requestLeaveFrom" class="<?php echo $label_class; ?>">Request leave from <span class="text-red-400">*</span></label>
@@ -132,16 +138,16 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
                         </div>
                         <div id="medicalCertWrap" class="hidden">
                             <label for="medicalCertificate" class="<?php echo $label_class; ?>">Medical certificate (PDF, JPG, PNG)</label>
-                            <input type="file" id="medicalCertificate" name="medical_certificate" accept=".pdf,.jpg,.jpeg,.png" class="block text-sm <?php echo $is_slate ? 'text-slate-400' : 'text-gray-400'; ?> file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-amber-600 file:text-white">
+                            <input type="file" id="medicalCertificate" name="medical_certificate" accept=".pdf,.jpg,.jpeg,.png" class="block text-sm w-full <?php echo $file_class; ?>">
                         </div>
                         <div>
                             <label for="leaveReason" class="<?php echo $label_class; ?>">Reason / remarks</label>
                             <textarea id="leaveReason" name="reason" rows="3" class="<?php echo $input_class; ?> resize-none" placeholder="Brief reason for leave"></textarea>
                         </div>
                     </div>
-                    <div class="flex flex-wrap gap-3 mt-6 pt-4 <?php echo $is_slate ? 'border-slate-600' : 'border-gray-700'; ?> border-t">
-                        <button type="submit" class="px-5 py-2 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded-lg transition">Submit application</button>
-                        <button type="button" id="leaveApplyModalClose" class="px-5 py-2 <?php echo $is_slate ? 'bg-slate-600 hover:bg-slate-500' : 'bg-gray-600 hover:bg-gray-500'; ?> text-white font-medium rounded-lg transition">Cancel</button>
+                    <div class="flex flex-wrap gap-3 mt-7 pt-5 <?php echo $border_class; ?> border-t">
+                        <button type="submit" class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition <?php echo $btn_primary; ?>">Submit application</button>
+                        <button type="button" id="leaveApplyModalClose" class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition <?php echo $btn_cancel; ?>">Cancel</button>
                     </div>
                 </form>
             </div>
@@ -155,8 +161,8 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
         <div class="fixed inset-0 bg-black/60" id="unscheduledLeaveModalBackdrop"></div>
         <div class="relative <?php echo $modal_bg; ?> border rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
             <div class="p-6">
-                <h2 class="text-xl font-bold text-white border-b pb-3 mb-4 <?php echo $is_slate ? 'border-slate-600' : 'border-gray-700'; ?>">Unscheduled Leave</h2>
-                <p class="text-sm <?php echo $is_slate ? 'text-slate-300' : 'text-gray-300'; ?> mb-4">Leave without 15 days’ prior notice (EL) or without medical certificate (SL) is treated as <strong>Unpaid Leave (UPL)</strong> with payout deduction. Submit a request for record-keeping.</p>
+                <h2 class="text-xl font-black border-b pb-4 mb-5 <?php echo $modal_title; ?>">Unscheduled Leave</h2>
+                <p class="text-xs <?php echo $modal_desc; ?> mb-6 leading-relaxed">Leave without 15 days’ prior notice (EL) or without medical certificate (SL) is treated as <strong class="text-slate-700">Unpaid Leave (UPL)</strong> with payout deduction. Submit a request for record-keeping.</p>
                 <form id="unscheduledLeaveForm">
                     <input type="hidden" name="leave_type" value="UPL">
                     <input type="hidden" name="application_mode" value="unscheduled">
@@ -189,9 +195,9 @@ $default_super_admin_id = !empty($super_admin_options) ? (int)$super_admin_optio
                             <textarea id="uplReason" name="reason" rows="2" class="<?php echo $input_class; ?> resize-none" placeholder="Reason for unscheduled leave"></textarea>
                         </div>
                     </div>
-                    <div class="flex flex-wrap gap-3 mt-6 pt-4 <?php echo $is_slate ? 'border-slate-600' : 'border-gray-700'; ?> border-t">
-                        <button type="submit" class="px-5 py-2 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded-lg transition">Apply for Unscheduled Leave</button>
-                        <button type="button" id="unscheduledLeaveModalClose" class="px-5 py-2 <?php echo $is_slate ? 'bg-slate-600 hover:bg-slate-500' : 'bg-gray-600 hover:bg-gray-500'; ?> text-white font-medium rounded-lg transition">Cancel</button>
+                    <div class="flex flex-wrap gap-3 mt-7 pt-5 <?php echo $border_class; ?> border-t">
+                        <button type="submit" class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition <?php echo $btn_primary; ?>">Apply for Unscheduled Leave</button>
+                        <button type="button" id="unscheduledLeaveModalClose" class="px-6 py-3 font-black text-[0.65rem] uppercase tracking-widest rounded-xl transition <?php echo $btn_cancel; ?>">Cancel</button>
                     </div>
                 </form>
             </div>
