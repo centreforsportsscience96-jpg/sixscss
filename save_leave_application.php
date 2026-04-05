@@ -105,7 +105,7 @@ if ($request_leave_from_user_id <= 0) {
 }
 $rid = (int) $request_leave_from_user_id;
 $saRes = $conn->query(
-    "SELECT id FROM users WHERE id = " . $rid . " AND role = 'Super Admin' LIMIT 1"
+    "SELECT id FROM users WHERE id = " . $rid . " AND role IN ('Super Admin', 'Director') LIMIT 1"
 );
 $sa_ok = $saRes && $saRes->num_rows > 0;
 if (!$sa_ok) {
