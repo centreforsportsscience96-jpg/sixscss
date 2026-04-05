@@ -188,8 +188,14 @@ $snc_assessment_readonly = false;
                 </div>
             </div>
 
+            <!-- Tabbed Navigation -->
+            <div class="flex border-b border-slate-200">
+                <button id="tab-data-entry" class="snc-tab px-6 py-3 text-sm font-bold border-b-2 border-sky-600 text-sky-600 transition-all">DATA ENTRY</button>
+                <button id="tab-analytics" class="snc-tab px-6 py-3 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition-all">PROGRESS ANALYTICS</button>
+            </div>
+
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <section class="lg:col-span-5 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+                <section id="snc-history-sidebar" class="lg:col-span-5 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden transition-all duration-300">
                     <div class="p-4 border-b border-slate-100">
                         <h2 class="text-base font-bold text-slate-900">Reports history</h2>
                         <p class="text-xs text-slate-500 mt-1">Open a finalized report (view-only) or start a new entry on the right.</p>
@@ -223,19 +229,105 @@ $snc_assessment_readonly = false;
                     </div>
                 </section>
 
-                <section class="lg:col-span-7">
-                    <div id="sncAlert" class="hidden mb-4 rounded-xl border px-4 py-3 text-sm"></div>
-                    <form id="sncReportForm" class="space-y-6">
-                        <input type="hidden" name="registration_id" value="<?php echo (int)$registration_id; ?>">
-                        <input type="hidden" name="appointment_id" value="<?php echo (int)$appointment_id; ?>">
-                        <?php include __DIR__ . '/includes/snc_assessment_form.inc.php'; ?>
-                        <div class="flex justify-end no-print pb-8">
-                            <button id="saveBtn" type="submit" class="btn-primary bg-emerald-600 hover:bg-emerald-700">
-                                <i class="fas fa-save text-xs"></i> Save &amp; finalize SnC report
+                <section id="snc-workspace-main" class="lg:col-span-7 transition-all duration-300">
+                    <div id="data-entry-view" class="space-y-6">
+                        <div id="sncAlert" class="hidden mb-4 rounded-xl border px-4 py-3 text-sm"></div>
+                        <form id="sncReportForm" class="space-y-6">
+                            <input type="hidden" name="registration_id" value="<?php echo (int)$registration_id; ?>">
+                            <input type="hidden" name="appointment_id" value="<?php echo (int)$appointment_id; ?>">
+                            <?php include __DIR__ . '/includes/snc_assessment_form.inc.php'; ?>
+                            <div class="flex justify-end items-center gap-3 no-print pb-8">
+                            <button id="saveBtn" type="submit" class="btn-primary bg-sky-600 hover:bg-sky-700">
+                                <i class="fas fa-save text-xs"></i> Save Session Report
+                            </button>
+                            <button id="btnCompleteGenerate" type="button" class="btn-primary bg-emerald-600 hover:bg-emerald-700">
+                                <i class="fas fa-file-contract text-xs"></i> Complete Treatment and Generate Report
                             </button>
                         </div>
-                    </form>
+                        </form>
+                    </div>
+
+                    <div id="analytics-view" class="hidden space-y-6 animate-fade-in">
+                        <!-- Date Range Selection Header -->
+                        <div class="card-base bg-slate-50/50 border-sky-100 flex flex-wrap items-center justify-between gap-4 py-4">
+                            <div class="flex items-center gap-4">
+                                <div class="w-40 text-left">
+                                    <label class="form-label text-[10px] uppercase tracking-wider text-slate-500">From Date</label>
+                                    <input type="date" id="analytics-from-date" class="input-base" value="<?php echo date('Y-m-d', strtotime('-1 month')); ?>">
+                                </div>
+                                <div class="w-40 text-left">
+                                    <label class="form-label text-[10px] uppercase tracking-wider text-slate-500">To Date</label>
+                                    <input type="date" id="analytics-to-date" class="input-base" value="<?php echo date('Y-m-d'); ?>">
+                                </div>
+                                <button id="btn-apply-filters" class="btn-primary self-end py-[10px] mb-[-4px]">
+                                    <i class="fas fa-filter"></i> Apply Filter
+                                </button>
+                            </div>
+                            <div class="text-right">
+                                <p class="text-xs text-slate-500">Interactive Workload Analysis.</p>
+                                <p class="text-[10px] text-sky-600 font-bold tracking-widest uppercase">Pure JavaScript Rendering</p>
+                            </div>
+                        </div>
+
+                        <!-- Pure JS Powered Analytics -->
+                        <div class="grid grid-cols-1 gap-6">
+                            <div class="bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-800 transition-all hover:scale-[1.005]">
+                                <h2 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-2">
+                                    <span class="w-2 h-2 rounded-full bg-sky-500 animate-pulse"></span>
+                                    Longitudinal Workload Analysis (ACWR)
+                                </h2>
+                                <div class="h-[400px]">
+                                    <canvas id="chart-acwr"></canvas>
+                                </div>
+                            </div>
+                            
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div class="bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-800 transition-all hover:scale-[1.005]">
+                                    <h2 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-2">
+                                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                                        Strength Progression (1RM Trend)
+                                    </h2>
+                                    <div class="h-[300px]">
+                                        <canvas id="chart-performance"></canvas>
+                                    </div>
+                                </div>
+                                <div class="bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-800 transition-all hover:scale-[1.005]">
+                                    <h2 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-2">
+                                        <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+                                        Session Intensity (RPE Distribution)
+                                    </h2>
+                                    <div class="h-[300px]">
+                                        <canvas id="chart-rpe"></canvas>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </section>
+            </div>
+        </div>
+    </div>
+
+    <!-- Report Preview Modal -->
+    <div id="modalSncFullReport" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+        <div class="bg-white border border-slate-200 rounded-2xl max-w-5xl w-full h-[90vh] flex flex-col shadow-xl animate-fade-in">
+            <div class="p-6 border-b border-slate-100 flex justify-between items-center">
+                <div>
+                    <h3 class="text-xl font-black text-slate-900">Strength & Conditioning — Full Report Preview</h3>
+                    <p class="text-xs text-slate-500 mt-1">Consolidated history and workload analytics for <?php echo htmlspecialchars((string)$athlete['full_name']); ?>.</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button id="printFullReport" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-sm font-bold text-white flex items-center gap-2 no-print">
+                        <i class="fas fa-file-pdf"></i> Download PDF
+                    </button>
+                    <button id="closeFullReport" class="text-slate-400 hover:text-slate-600 p-2 no-print"><i class="fas fa-times text-xl"></i></button>
+                </div>
+            </div>
+            <div id="sncReportBuffer" class="p-8 overflow-y-auto flex-1 bg-slate-50/50">
+                <!-- Data will be injected here -->
+                <div class="flex items-center justify-center h-full">
+                    <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-sky-600"></div>
+                </div>
             </div>
         </div>
     </div>
@@ -243,10 +335,362 @@ $snc_assessment_readonly = false;
     <?php include __DIR__ . '/includes/snc_assessment_workspace_scripts.php'; ?>
     <script>
     (function () {
+        // Full Report Generation Logic
+        const modalFullReport = document.getElementById('modalSncFullReport');
+        const btnCompleteGenerate = document.getElementById('btnCompleteGenerate');
+        const closeFullReport = document.getElementById('closeFullReport');
+        const reportBuffer = document.getElementById('sncReportBuffer');
+        const printBtn = document.getElementById('printFullReport');
+
+        if (btnCompleteGenerate) {
+            btnCompleteGenerate.addEventListener('click', () => {
+                modalFullReport.classList.remove('hidden');
+                renderFullReport();
+            });
+        }
+
+        if (closeFullReport) closeFullReport.addEventListener('click', () => modalFullReport.classList.add('hidden'));
+
+        function renderFullReport() {
+            const athleteId = <?php echo (int)$registration_id; ?>;
+            reportBuffer.innerHTML = '<div class="flex items-center justify-center h-full"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-sky-600"></div></div>';
+            
+            fetch(`ajax_get_snc_analytics.php?athlete_id=${athleteId}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.ok) {
+                        reportBuffer.innerHTML = '<p class="text-red-500 p-4">Error loading data.</p>';
+                        return;
+                    }
+                    
+                    let html = `
+                        <div class="bg-white p-8 rounded-2xl shadow-sm border border-slate-200">
+                            <div class="flex justify-between border-b pb-6 mb-8 border-slate-100">
+                                <div>
+                                    <h1 class="text-2xl font-black text-slate-900 uppercase">Training Summary Report</h1>
+                                    <p class="text-sm text-slate-500 mt-1">S&C Performance & Workload Analytics</p>
+                                </div>
+                                <div class="text-right">
+                                    <p class="text-sm font-bold text-slate-900">Athlete: ${data.history[0]?.athlete_name || '<?php echo addslashes($athlete['full_name']); ?>'}</p>
+                                    <p class="text-xs text-slate-500">ID: <?php echo (int)$registration_id; ?></p>
+                                    <p class="text-xs text-slate-500">Date: ${new Date().toLocaleDateString()}</p>
+                                </div>
+                            </div>
+
+                            <div class="space-y-10">
+                                <section>
+                                    <h2 class="text-sm font-black text-sky-700 uppercase tracking-widest mb-4">Historical Session Log</h2>
+                                    <div class="overflow-x-auto">
+                                        <table class="w-full text-sm">
+                                            <thead>
+                                                <tr class="bg-slate-50">
+                                                    <th class="p-3 text-left">Date</th>
+                                                    <th class="p-3 text-left">Type</th>
+                                                    <th class="p-3 text-center">RPE</th>
+                                                    <th class="p-3 text-center">ACWR</th>
+                                                    <th class="p-3 text-left">Performance Highlight</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                ${data.history.reverse().map(h => {
+                                                    const perf = (h.performance?.exercises || []).map(ex => `${ex.exercise_name}: ${ex.onerm}kg`).join(', ');
+                                                    return `
+                                                        <tr class="border-b border-slate-50">
+                                                            <td class="p-3 font-semibold">${h.date}</td>
+                                                            <td class="p-3 text-slate-600">${h.training_type || 'Training'}</td>
+                                                            <td class="p-3 text-center">${h.session_rpe}/10</td>
+                                                            <td class="p-3 text-center font-bold ${h.acwr > 1.3 ? 'text-red-600' : 'text-emerald-600'}">${h.acwr}</td>
+                                                            <td class="p-3 text-xs text-slate-500 max-w-xs truncate">${perf || '—'}</td>
+                                                        </tr>
+                                                    `;
+                                                }).join('')}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </section>
+
+                                <section>
+                                    <h2 class="text-sm font-black text-sky-700 uppercase tracking-widest mb-4">Workload Metrics Summary</h2>
+                                    <div class="grid grid-cols-3 gap-6">
+                                        <div class="p-4 bg-slate-50 rounded-xl">
+                                            <p class="text-xs text-slate-500 uppercase font-black">Latest Acute Load</p>
+                                            <p class="text-xl font-bold text-slate-900">${data.history[0]?.acute_load || 0}</p>
+                                        </div>
+                                        <div class="p-4 bg-slate-50 rounded-xl">
+                                            <p class="text-xs text-slate-500 uppercase font-black">Latest Chronic Load</p>
+                                            <p class="text-xl font-bold text-slate-900">${data.history[0]?.chronic_load || 0}</p>
+                                        </div>
+                                        <div class="p-4 bg-slate-50 rounded-xl">
+                                            <p class="text-xs text-slate-500 uppercase font-black">Final ACWR Ratio</p>
+                                            <p class="text-xl font-bold ${data.history[0]?.acwr > 1.3 ? 'text-red-600' : 'text-emerald-600'}">${data.history[0]?.acwr || 0}</p>
+                                        </div>
+                                    </div>
+                                </section>
+                            </div>
+
+                            <div class="mt-12 pt-8 border-t border-slate-100 flex justify-between">
+                                <div class="text-center w-48">
+                                    <div class="h-10 border-b border-slate-300 mb-2"></div>
+                                    <p class="text-[10px] text-slate-500 uppercase font-bold">Specialist Signature</p>
+                                    <p class="text-xs font-bold text-slate-900"><?php echo addslashes($specialist_name); ?></p>
+                                </div>
+                                <div class="text-center w-48">
+                                    <div class="h-10 border-b border-slate-300 mb-2"></div>
+                                    <p class="text-[10px] text-slate-500 uppercase font-bold">Athlete Acknowledgment</p>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    reportBuffer.innerHTML = html;
+                })
+                .catch(err => {
+                    console.error(err);
+                    reportBuffer.innerHTML = '<p class="text-red-500 p-4">Request failed.</p>';
+                });
+        }
+
+        if (printBtn) {
+            printBtn.addEventListener('click', () => {
+                const originalTitle = document.title;
+                document.title = `SnC_Report_${new Date().toISOString().split('T')[0]}_<?php echo addslashes($athlete['full_name']); ?>`;
+                window.print();
+                document.title = originalTitle;
+            });
+        }
+
+        // Tab switching logic
+        const tabDataEntry = document.getElementById('tab-data-entry');
+        const tabAnalytics = document.getElementById('tab-analytics');
+        const viewDataEntry = document.getElementById('data-entry-view');
+        const viewAnalytics = document.getElementById('analytics-view');
+
+        let chartsInitialized = false;
+
+        function switchTab(activeTab, otherTab, activeView, otherView) {
+            activeTab.classList.remove('border-transparent', 'text-slate-500');
+            activeTab.classList.add('border-sky-600', 'text-sky-600');
+            otherTab.classList.add('border-transparent', 'text-slate-500');
+            otherTab.classList.remove('border-sky-600', 'text-sky-600');
+            activeView.classList.remove('hidden');
+            otherView.classList.add('hidden');
+
+            const sidebar = document.getElementById('snc-history-sidebar');
+            const mainMain = document.getElementById('snc-workspace-main');
+
+            if (activeView.id === 'analytics-view') {
+                sidebar.classList.add('hidden');
+                mainMain.classList.remove('lg:col-span-7');
+                mainMain.classList.add('lg:col-span-12');
+            } else {
+                sidebar.classList.remove('hidden');
+                mainMain.classList.remove('lg:col-span-12');
+                mainMain.classList.add('lg:col-span-7');
+            }
+        }
+
+        if (tabDataEntry) tabDataEntry.addEventListener('click', () => switchTab(tabDataEntry, tabAnalytics, viewDataEntry, viewAnalytics));
+        if (tabAnalytics) {
+            tabAnalytics.addEventListener('click', () => {
+                switchTab(tabAnalytics, tabDataEntry, viewAnalytics, viewDataEntry);
+                if (!chartsInitialized) {
+                    fetchAndRenderAnalytics();
+                    chartsInitialized = true;
+                }
+            });
+        }
+
+        const btnApplyFilters = document.getElementById('btn-apply-filters');
+        if (btnApplyFilters) {
+            btnApplyFilters.addEventListener('click', fetchAndRenderAnalytics);
+        }
+
+        // Chart Rendering Logic
+        let charts = {};
+
+        function fetchAndRenderAnalytics() {
+            const athleteId = <?php echo (int)$registration_id; ?>;
+            const fromDate = document.getElementById('analytics-from-date')?.value || '';
+            const toDate = document.getElementById('analytics-to-date')?.value || '';
+
+            fetch(`ajax_get_snc_analytics.php?athlete_id=${athleteId}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.ok) return;
+                    
+                    // Filter data by date range purely in JS for performance
+                    const filteredHistory = data.history.filter(h => {
+                        if (fromDate && h.date < fromDate) return false;
+                        if (toDate && h.date > toDate) return false;
+                        return true;
+                    });
+
+                    renderACWRChart(filteredHistory);
+                    renderPerformanceChart(filteredHistory);
+                    renderRPEChart(filteredHistory);
+                })
+                .catch(err => console.error('Analytics fetch error:', err));
+        }
+
+        function renderACWRChart(history) {
+            if (charts.acwr) charts.acwr.destroy();
+            const ctxEx = document.getElementById('chart-acwr').getContext('2d');
+            
+            // Create Gradient for Acute Load
+            const gradAcute = ctxEx.createLinearGradient(0, 0, 0, 400);
+            gradAcute.addColorStop(0, 'rgba(14, 165, 233, 0.4)');
+            gradAcute.addColorStop(1, 'rgba(14, 165, 233, 0)');
+
+            charts.acwr = new Chart(ctxEx, {
+                type: 'bar',
+                data: {
+                    labels: history.map(h => h.date),
+                    datasets: [
+                        {
+                            label: 'Acute Load (7-Day Avg)',
+                            data: history.map(h => h.acute_load),
+                            backgroundColor: gradAcute,
+                            borderColor: 'rgba(14, 165, 233, 1)',
+                            borderWidth: 2,
+                            borderRadius: 8,
+                            order: 2
+                        },
+                        {
+                            label: 'Chronic Load (28-Day Avg)',
+                            data: history.map(h => h.chronic_load),
+                            type: 'line',
+                            borderColor: 'rgba(148, 163, 184, 0.6)',
+                            borderWidth: 2,
+                            borderDash: [5, 5],
+                            pointRadius: 0,
+                            fill: false,
+                            tension: 0.4,
+                            order: 1
+                        },
+                        {
+                            label: 'ACWR Ratio (Banister)',
+                            data: history.map(h => h.acwr),
+                            type: 'line',
+                            borderColor: '#fbbf24',
+                            pointBackgroundColor: '#fbbf24',
+                            pointBorderColor: '#fff',
+                            pointHoverRadius: 6,
+                            pointRadius: 4,
+                            yAxisID: 'y1',
+                            order: 0,
+                            tension: 0.4,
+                            borderWidth: 3
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: { duration: 1500, easing: 'easeInOutQuart' },
+                    plugins: {
+                        legend: { position: 'top', labels: { color: '#94a3b8', font: { weight: 'bold', size: 11 } } },
+                        tooltip: { backgroundColor: '#1e293b', titleColor: '#f1f5f9', bodyColor: '#cbd5e1', padding: 12, cornerRadius: 12 }
+                    },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { color: '#64748b' }, title: { display: true, text: 'Training Timeline', color: '#475569', font: { size: 10, weight: 'bold' } } },
+                        y: { beginAtZero: true, grid: { color: 'rgba(71, 85, 105, 0.1)' }, ticks: { color: '#94a3b8' }, title: { display: true, text: 'Workload (Arbitrary Units)', color: '#475569', font: { size: 10, weight: 'bold' } } },
+                        y1: { position: 'right', beginAtZero: true, grid: { display: false }, ticks: { color: '#fbbf24' }, title: { display: true, text: 'ACWR Ratio', color: '#fbbf24', font: { size: 10, weight: 'bold' } } }
+                    }
+                }
+            });
+        }
+
+        function renderPerformanceChart(history) {
+            if (charts.performance) charts.performance.destroy();
+            const ctxEx = document.getElementById('chart-performance').getContext('2d');
+            
+            const exerciseSet = new Set();
+            history.forEach(h => {
+                if (h.performance && h.performance.exercises) {
+                    h.performance.exercises.forEach(ex => exerciseSet.add(ex.exercise_name));
+                }
+            });
+
+            const topExercises = Array.from(exerciseSet).slice(0, 3);
+            const datasets = topExercises.map((exName, idx) => {
+                const colors = ['#0ea5e9', '#10b981', '#f43f5e'];
+                return {
+                    label: exName,
+                    data: history.map(h => {
+                        const ex = (h.performance?.exercises || []).find(e => e.exercise_name === exName);
+                        return ex ? parseFloat(ex.onerm || 0) : null;
+                    }),
+                    borderColor: colors[idx % colors.length],
+                    backgroundColor: colors[idx % colors.length] + '22',
+                    fill: true,
+                    tension: 0.4,
+                    spanGaps: true,
+                    pointRadius: 4,
+                    pointHoverRadius: 8
+                };
+            });
+
+            charts.performance = new Chart(ctxEx, {
+                type: 'line',
+                data: { labels: history.map(h => h.date), datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: { duration: 1500, easing: 'easeInOutQuart' },
+                    plugins: {
+                        legend: { position: 'top', labels: { color: '#94a3b8', font: { size: 10 } } },
+                        tooltip: { backgroundColor: '#1e293b' }
+                    },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { color: '#64748b' }, title: { display: true, text: 'Timeline', color: '#475569', font: { size: 10 } } },
+                        y: { beginAtZero: true, grid: { color: 'rgba(71, 85, 105, 0.1)' }, ticks: { color: '#94a3b8' }, title: { display: true, text: 'Estimated 1RM (kg)', color: '#475569', font: { size: 10 } } }
+                    }
+                }
+            });
+        }
+
+        function renderRPEChart(history) {
+            if (charts.rpe) charts.rpe.destroy();
+            const ctxEx = document.getElementById('chart-rpe').getContext('2d');
+            
+            const gradRpe = ctxEx.createLinearGradient(0, 0, 0, 300);
+            gradRpe.addColorStop(0, 'rgba(244, 63, 94, 0.6)');
+            gradRpe.addColorStop(1, 'rgba(244, 63, 94, 0.1)');
+
+            charts.rpe = new Chart(ctxEx, {
+                type: 'bar',
+                data: {
+                    labels: history.map(h => h.date),
+                    datasets: [{
+                        label: 'Internal Load Intensity',
+                        data: history.map(h => h.session_rpe),
+                        backgroundColor: gradRpe,
+                        borderColor: '#f43f5e',
+                        borderWidth: 2,
+                        borderRadius: 12
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: { duration: 1500, easing: 'easeInOutQuart' },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { backgroundColor: '#1e293b' }
+                    },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { color: '#64748b' }, title: { display: true, text: 'Session Date', color: '#475569', font: { size: 10 } } },
+                        y: { min: 0, max: 10, grid: { color: 'rgba(71, 85, 105, 0.1)' }, ticks: { color: '#94a3b8', stepSize: 1 }, title: { display: true, text: 'Borg Intensity (0-10)', color: '#475569', font: { size: 10 } } }
+                    }
+                }
+            });
+        }
+
+        // Form Submission Logic
         var form = document.getElementById('sncReportForm');
         var alertBox = document.getElementById('sncAlert');
         var saveBtn = document.getElementById('saveBtn');
         function showAlert(type, msg) {
+            if (!alertBox) return;
             alertBox.classList.remove('hidden', 'border-red-200', 'text-red-800', 'bg-red-50', 'border-emerald-200', 'text-emerald-800', 'bg-emerald-50');
             if (type === 'error') {
                 alertBox.classList.add('border-red-200', 'text-red-800', 'bg-red-50');

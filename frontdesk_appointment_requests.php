@@ -30,7 +30,14 @@ if ($tbl && $tbl->num_rows > 0) {
                ar.status, ar.assigned_staff_id, ar.assigned_at, ar.created_at,
                r.full_name AS athlete_name, r.phone AS athlete_phone, r.email AS athlete_email,
                d.name AS department_name,
-               s.full_name AS specialist_name
+               s.full_name AS specialist_name,
+               (SELECT COUNT(*) 
+                FROM registrations r2 
+                WHERE r2.phone = r.phone 
+                  AND r2.full_name = r.full_name 
+                  AND r2.phone IS NOT NULL 
+                  AND r2.phone != ''
+               ) AS session_count
         FROM appointment_requests ar
         INNER JOIN registrations r ON r.id = ar.registration_id
         LEFT JOIN departments d ON d.id = ar.department_id
@@ -89,6 +96,7 @@ $db->close();
                                 <th class="px-4 py-3 font-semibold">ID</th>
                                 <th class="px-4 py-3 font-semibold">Athlete</th>
                                 <th class="px-4 py-3 font-semibold">Contact</th>
+                                <th class="px-4 py-3 font-semibold">Session #</th>
                                 <th class="px-4 py-3 font-semibold">Department</th>
                                 <th class="px-4 py-3 font-semibold">Requested date</th>
                                 <th class="px-4 py-3 font-semibold">Time slot</th>
@@ -123,6 +131,9 @@ $db->close();
                                         <td class="px-4 py-3 font-mono text-xs"><?php echo (int) $r['id']; ?></td>
                                         <td class="px-4 py-3 font-semibold text-[#0a192f]"><?php echo htmlspecialchars((string) ($r['athlete_name'] ?? '—')); ?></td>
                                         <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars($contact); ?></td>
+                                        <td class="px-4 py-3 font-bold text-blue-600">
+                                            <span class="px-2 py-0.5 rounded bg-blue-50 border border-blue-100">#<?php echo (int)($r['session_count'] ?? 1); ?></span>
+                                        </td>
                                         <td class="px-4 py-3"><?php echo htmlspecialchars((string) ($r['department_name'] ?? '—')); ?></td>
                                         <td class="px-4 py-3 whitespace-nowrap"><?php echo htmlspecialchars((string) ($r['requested_date'] ?? '')); ?></td>
                                         <td class="px-4 py-3 whitespace-nowrap"><?php echo htmlspecialchars($slotLabel); ?></td>

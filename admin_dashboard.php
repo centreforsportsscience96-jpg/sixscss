@@ -108,7 +108,21 @@ if (!$cr_ref2 || $cr_ref2->num_rows === 0) {
 }
 
 // 4. FETCH RECENT REGISTRATIONS (Latest on top)
-$recent_regs = $conn->query("SELECT * FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern' AND project_id IS NULL ORDER BY reg_date DESC LIMIT 25");
+$recent_regs = $conn->query("
+    SELECT r.*,
+           (SELECT COUNT(*) 
+            FROM registrations r2 
+            WHERE r2.phone = r.phone 
+              AND r2.full_name = r.full_name 
+              AND r2.phone IS NOT NULL 
+              AND r2.phone != ''
+           ) AS session_count
+    FROM registrations r
+    WHERE LOWER(TRIM(COALESCE(r.category,''))) != 'intern' 
+      AND r.project_id IS NULL 
+    ORDER BY r.reg_date DESC 
+    LIMIT 25
+");
 
 // VIP map for recent registrations (based on latest counselling form_data.vip = '1')
 $recent_reg_vip_map = [];
@@ -471,7 +485,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                 <th class="p-4 font-medium">Date Registered</th>
                                 <th class="p-4 font-medium">Day & Slot</th>
                                 <th class="p-4 font-medium">Referred to</th>
-                                <th class="p-4 font-medium">Notes</th>
+                                <th class="p-4 font-medium">Sess. #</th>
                                 <th class="p-4 font-medium text-right">Action</th>
                             </tr>
                         </thead>
@@ -548,6 +562,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     }
                                     echo "<button type='button' onclick='openNotesModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block " . $notes_btn_class . " text-white px-3 py-2 rounded border text-xs transition shadow-sm w-full text-center'>Notes</button>";
                                     echo "</div></td>";
+                                    $s_count = (int)($row['session_count'] ?? 1);
+                                    echo "<td class='p-4 font-bold text-blue-600 text-center'><span class='px-2 py-1 bg-blue-50 rounded-lg border border-blue-100'>#$s_count</span></td>";
                                     echo "<td class='p-4 text-right'>";
                                     
                                     // Row actions based on status
