@@ -1,0 +1,193 @@
+<?php
+require_once __DIR__ . '/includes/session_init.php';
+header('Content-Type: application/json; charset=utf-8');
+
+function snc_json(array $payload): void
+{
+    echo json_encode($payload);
+    exit;
+}
+
+if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
+    snc_json(['ok' => false, 'message' => 'Unauthorized']);
+}
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    snc_json(['ok' => false, 'message' => 'Invalid method']);
+}
+
+$input = file_get_contents('php://input');
+$payload = json_decode($input, true);
+
+if (!$payload) {
+    snc_json(['ok' => false, 'message' => 'Invalid JSON payload.']);
+}
+
+$user_id = (int)($_SESSION['user_id'] ?? 0);
+$registration_id = (int)($payload['registration_id'] ?? 0);
+$appointment_id = (int)($payload['appointment_id'] ?? 0);
+$athlete_id = (int)($payload['athlete_id'] ?? 0);
+
+// Use registration_id as athlete_id if athlete_id is 0 but registration_id is available
+if ($athlete_id <= 0 && $registration_id > 0) {
+    $athlete_id = $registration_id;
+} else if ($registration_id <= 0 && $athlete_id > 0) {
+    $registration_id = $athlete_id;
+}
+
+$report_date = trim((string)($payload['report_date'] ?? date('Y-m-d')));
+$duration_mins = (int)($payload['duration_mins'] ?? 0);
+$total_duration_hours = $duration_mins / 60;
+$session_load = (float)($payload['session_load'] ?? 0);
+
+$sleep_duration = (float)($payload['sleep_duration'] ?? 0);
+$sleep_quality = (int)($payload['sleep_quality'] ?? 0);
+$stress_level = (int)($payload['fatigue_level'] ?? 0);
+$muscle_soreness = (int)($payload['muscle_soreness'] ?? 0);
+
+$acute_workload = (float)($payload['acwr_acute'] ?? 0);
+$chronic_workload = (float)($payload['acwr_chronic'] ?? 0);
+$acwr_ratio = (float)($payload['acwr_ratio'] ?? 0);
+
+$deep_squat = trim((string)($payload['deep_squat'] ?? ''));
+$pushup = trim((string)($payload['pushup'] ?? ''));
+$fms_score = trim((string)($payload['fms_score'] ?? ''));
+
+// Complex JSON objects
+$match_dates = !empty($payload['match_dates']) ? json_encode($payload['match_dates']) : null;
+$skill_training_data = !empty($payload['skill_training_data']) ? json_encode($payload['skill_training_data']) : null;
+$sc_training_data = !empty($payload['sc_training_data']) ? json_encode($payload['sc_training_data']) : null;
+$exercise_log = !empty($payload['exercise_log']) ? json_encode($payload['exercise_log']) : null;
+$upper_body_screening = !empty($payload['upper_body_screening']) ? json_encode($payload['upper_body_screening']) : null;
+$lower_body_screening = !empty($payload['lower_body_screening']) ? json_encode($payload['lower_body_screening']) : null;
+$stability_screening = !empty($payload['stability_screening']) ? json_encode($payload['stability_screening']) : null;
+
+if ($duration_mins < 1 || $duration_mins > 360) {
+    snc_json(['ok' => false, 'message' => 'Duration should be between 1 and 360 minutes.']);
+}
+
+$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+if ($conn->connect_error) {
+    snc_json(['ok' => false, 'message' => 'Database error.']);
+}
+$conn->set_charset('utf8mb4');
+
+$st = $conn->prepare("
+    SELECT s.staff_id, COALESCE(d.name, s.department, '') AS dept_name
+    FROM staff s
+    INNER JOIN users u ON u.id = s.user_id
+    LEFT JOIN departments d ON d.id = u.department_id
+    WHERE u.id = ? AND u.role = 'Specialist'
+    LIMIT 1
+");
+$st->bind_param("i", $user_id);
+$st->execute();
+$specialist = $st->get_result()->fetch_assoc();
+$st->close();
+if (!$specialist) {
+    $conn->close();
+    snc_json(['ok' => false, 'message' => 'Specialist profile not found.']);
+}
+
+$staff_id = (int)($specialist['staff_id'] ?? 0);
+$dept_name = strtolower(trim((string)($specialist['dept_name'] ?? '')));
+$is_snc = (
+    strpos($dept_name, 'strength') !== false
+    || strpos($dept_name, 'conditioning') !== false
+    || strpos($dept_name, 's&c') !== false
+    || strpos($dept_name, 'snc') !== false
+    || $dept_name === 's and c'
+);
+if (!$is_snc) {
+    $conn->close();
+    snc_json(['ok' => false, 'message' => 'Only Strength & Conditioning specialists can submit this report.']);
+}
+
+$rq = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
+$rq->bind_param("ii", $registration_id, $staff_id);
+$rq->execute();
+$reg = $rq->get_result()->fetch_assoc();
+$rq->close();
+if (!$reg) {
+    $conn->close();
+    snc_json(['ok' => false, 'message' => 'This athlete is not in your active allotted list.']);
+}
+
+if ($appointment_id <= 0) {
+    $aq = $conn->prepare("SELECT id FROM appointments WHERE registration_id = ? AND staff_id = ? AND status != 'Cancelled' ORDER BY start_time DESC LIMIT 1");
+    if ($aq) {
+        $aq->bind_param("ii", $registration_id, $staff_id);
+        $aq->execute();
+        $ar = $aq->get_result();
+        if ($ar && ($a = $ar->fetch_assoc())) {
+            $appointment_id = (int)$a['id'];
+        }
+        $aq->close();
+    }
+}
+$apt_id_nullable = $appointment_id > 0 ? $appointment_id : null;
+
+$ins = $conn->prepare("
+    INSERT INTO snc_session_reports
+    (appointment_id, athlete_id, specialist_id, report_date, total_duration_hours, 
+    session_load, sleep_duration, sleep_quality, stress_level, muscle_soreness, 
+    acute_workload, chronic_workload, acwr_ratio, deep_squat, pushup, fms_score, 
+    match_dates, skill_training_data, sc_training_data, exercise_log,
+    upper_body_screening, lower_body_screening, stability_screening, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+");
+
+if (!$ins) {
+    $conn->close();
+    snc_json(['ok' => false, 'message' => 'Insert preparation failed: ' . $conn->error]);
+}
+
+$ins->bind_param(
+    "iiisddiiiidddssssssssss",
+    $apt_id_nullable,
+    $athlete_id,
+    $staff_id,
+    $report_date,
+    $total_duration_hours,
+    $session_load,
+    $sleep_duration,
+    $sleep_quality,
+    $stress_level,
+    $muscle_soreness,
+    $acute_workload,
+    $chronic_workload,
+    $acwr_ratio,
+    $deep_squat,
+    $pushup,
+    $fms_score,
+    $match_dates,
+    $skill_training_data,
+    $sc_training_data,
+    $exercise_log,
+    $upper_body_screening,
+    $lower_body_screening,
+    $stability_screening
+);
+
+$ok = $ins->execute();
+$ins->close();
+
+if (!$ok) {
+    $conn->close();
+    snc_json(['ok' => false, 'message' => 'Could not save SnC report: ' . $conn->error]);
+}
+
+if ($appointment_id > 0) {
+    $up = $conn->prepare("UPDATE appointments SET report_locked = 1, session_status = 'Completed' WHERE id = ?");
+    if ($up) {
+        $up->bind_param("i", $appointment_id);
+        $up->execute();
+        $up->close();
+    }
+}
+
+$conn->close();
+snc_json([
+    'ok' => true,
+    'message' => 'SnC session report saved and finalized.',
+    'redirect' => 'specialist_dashboard.php#specialist'
+]);
