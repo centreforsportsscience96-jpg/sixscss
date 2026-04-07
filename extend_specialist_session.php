@@ -226,6 +226,44 @@ if ($ok) {
         $upd_ext->execute();
         $upd_ext->close();
     }
+    
+    // Notify the athlete/visitor
+    $athlete_user_id = 0;
+    $uq = $conn->prepare("SELECT id FROM users WHERE registration_id = ? LIMIT 1");
+    if ($uq) {
+        $uq->bind_param("i", $registration_id);
+        $uq->execute();
+        $ur = $uq->get_result();
+        if ($ur && ($r2 = $ur->fetch_assoc())) {
+            $athlete_user_id = (int)$r2['id'];
+        }
+        $uq->close();
+    }
+    
+    if ($athlete_user_id > 0) {
+        // Ensure system_messages table exists (safeguard)
+        $conn->query("CREATE TABLE IF NOT EXISTS system_messages (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            sender_user_id INT NOT NULL,
+            recipient_type ENUM('all', 'role', 'department', 'user') NOT NULL,
+            recipient_id VARCHAR(80) NOT NULL,
+            subject VARCHAR(255) NOT NULL,
+            body TEXT NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_recipient (recipient_type, recipient_id),
+            KEY idx_created (created_at)
+        )");
+        
+        $subject = "Session Extended";
+        $body = "Your ongoing session has been extended by the specialist.";
+        $stmt_msg = $conn->prepare("INSERT INTO system_messages (sender_user_id, recipient_type, recipient_id, subject, body) VALUES (?, 'user', ?, ?, ?)");
+        if ($stmt_msg) {
+            $rec_str = (string)$athlete_user_id;
+            $stmt_msg->bind_param("isss", $user_id, $rec_str, $subject, $body);
+            $stmt_msg->execute();
+            $stmt_msg->close();
+        }
+    }
 }
 $conn->close();
 

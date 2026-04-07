@@ -37,9 +37,31 @@ $stmt->bind_param("i", $user_id);
 $stmt->execute();
 $u = $stmt->get_result()->fetch_assoc();
 $stmt->close();
-if (!$u || !$has_hod || empty($u['is_hod'])) {
+// Specialist can only approve for themselves if the request was routed to them.
+$req_check = $conn->query("SELECT assigned_staff_id FROM appointment_requests WHERE id = " . $request_id . " LIMIT 1");
+$req_assigned_staff_id = 0;
+if ($req_check && $req_check->num_rows > 0) {
+    $req_assigned_staff_id = (int)($req_check->fetch_assoc()['assigned_staff_id'] ?? 0);
+}
+
+// Fetch staff id for current user to check self-approval rights
+$st = $conn->prepare("SELECT staff_id FROM staff WHERE user_id = ? LIMIT 1");
+$st->bind_param("i", $user_id);
+$st->execute();
+$st_res = $st->get_result()->fetch_assoc();
+$st->close();
+$my_staff_id = $st_res ? (int)$st_res['staff_id'] : 0;
+
+$is_authorized = false;
+if ($u && $has_hod && !empty($u['is_hod'])) {
+    $is_authorized = true; // HOD has full rights
+} else if ($my_staff_id > 0 && $req_assigned_staff_id === $my_staff_id && $staff_id === $my_staff_id) {
+    $is_authorized = true; // Specialist approving request explicitly routed to them
+}
+
+if (!$is_authorized) {
     $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'Only HOD can assign Booked Appointments']);
+    echo json_encode(['ok' => false, 'message' => 'Only HOD can assign Booked Appointments, or specialists can approve their own routed requests.']);
     exit;
 }
 
@@ -57,7 +79,7 @@ if (strtolower(trim((string) ($row['status'] ?? ''))) !== 'pending') {
     echo json_encode(['ok' => false, 'message' => 'Request already assigned or cancelled']);
     exit;
 }
-if ((int)$row['department_id'] !== $hod_dept_id) {
+if ((int)$row['department_id'] !== $hod_dept_id && !($my_staff_id > 0 && $req_assigned_staff_id === $my_staff_id)) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'This request is not for your department']);
     exit;
@@ -70,7 +92,7 @@ if (!$staff_row || $staff_row->num_rows === 0) {
     exit;
 }
 $s = $staff_row->fetch_assoc();
-if ((int)($s['department_id'] ?? 0) !== $hod_dept_id) {
+if ((int)($s['department_id'] ?? 0) !== $hod_dept_id && !($my_staff_id > 0 && $req_assigned_staff_id === $my_staff_id)) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Specialist must be from your department']);
     exit;

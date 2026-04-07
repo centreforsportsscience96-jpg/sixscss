@@ -486,6 +486,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                 </div>
                 <div class="p-4 border-t border-slate-100 bg-slate-50 rounded-b-2xl flex flex-wrap justify-end gap-2">
                     <button type="button" id="emrCancelAllocation" class="hidden px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-lg font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed shadow-sm transition-colors">Cancel session</button>
+                    <button type="button" id="emrItExtendSession" class="hidden px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-lg font-medium text-sm shadow-sm transition-colors">IT Extend Session</button>
                     <a id="emrOpenNotes" href="#" target="_blank" class="px-4 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg font-medium inline-block shadow-sm transition-colors">Open Medical Record / Notes</a>
                     <button type="button" onclick="closeEmrModal()" class="px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-800 flex items-center gap-2 shadow-sm transition-colors">✕ Close</button>
                 </div>
@@ -1721,6 +1722,8 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
             emrModalAllocationContext = null;
             var b = document.getElementById('emrCancelAllocation');
             if (b) { b.classList.add('hidden'); b.disabled = false; }
+            var bExt = document.getElementById('emrItExtendSession');
+            if (bExt) { bExt.classList.add('hidden'); bExt.disabled = false; }
         }
         window.closeBookingModal = closeBookingModal;
         window.closeEmrModal = closeEmrModal;
@@ -1950,6 +1953,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
             var specialistNameFromEvent = eventProps.specialistName || '';
             emrModalAllocationContext = null;
             var btnAlloc = document.getElementById('emrCancelAllocation');
+            var btnItExt = document.getElementById('emrItExtendSession');
             var evTypeLower = (eventType || '').toString().toLowerCase();
             var showCancelAlloc = evTypeLower === 'allotted' && canCancelAllocation;
             if (btnAlloc) {
@@ -1961,6 +1965,15 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                     emrModalAllocationContext = { registrationId: regId, startStr: startStr || '' };
                 } else {
                     btnAlloc.classList.add('hidden');
+                }
+            }
+            if (btnItExt) {
+                var canItExt = <?php echo ($active_role === 'IT Support' || $active_role === 'Super Admin' || $active_role === 'Director' || $active_role === 'Admin') ? 'true' : 'false'; ?>;
+                if (canItExt && evTypeLower === 'allotted') {
+                    btnItExt.classList.remove('hidden');
+                    emrModalAllocationContext = { registrationId: regId, startStr: startStr || '' };
+                } else {
+                    btnItExt.classList.add('hidden');
                 }
             }
             document.getElementById('emrContent').innerHTML = '<p class="text-slate-500">Loading…</p>';
@@ -2023,6 +2036,33 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                             alert(data.message || 'Session cancelled.');
                         } else {
                             alert((data.message || 'Could not cancel') + (data.rule ? ' [' + data.rule + ']' : ''));
+                        }
+                    })
+                    .catch(function() {
+                        btn.disabled = false;
+                        alert('Request failed.');
+                    });
+            });
+        })();
+
+        (function setupEmrItExtendSession() {
+            var btn = document.getElementById('emrItExtendSession');
+            if (!btn) return;
+            btn.addEventListener('click', function() {
+                if (!emrModalAllocationContext || !emrModalAllocationContext.registrationId) return;
+                if (!confirm('Force extend this session as IT Support? The athlete will be notified.')) return;
+                btn.disabled = true;
+                var fd = new FormData();
+                fd.append('registration_id', String(emrModalAllocationContext.registrationId));
+                fetch('it_extend_session.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        btn.disabled = false;
+                        if (data.ok) {
+                            closeEmrModal();
+                            alert(data.message || 'Session extended.');
+                        } else {
+                            alert((data.message || 'Could not extend session'));
                         }
                     })
                     .catch(function() {
