@@ -19,81 +19,86 @@ if ($conn->connect_error) {
 }
 
 // Ensure columns exist for athlete/visitor onboarding
-$cr_reg = $conn->query("SHOW COLUMNS FROM users LIKE 'registration_id'");
-if (!$cr_reg || $cr_reg->num_rows === 0) {
-    $conn->query("ALTER TABLE users ADD COLUMN registration_id INT NULL DEFAULT NULL");
-}
-$col_disp = $conn->query("SHOW COLUMNS FROM users LIKE 'password_display'");
-if (!$col_disp || $col_disp->num_rows === 0) {
-    $conn->query("ALTER TABLE users ADD COLUMN password_display VARCHAR(255) NULL DEFAULT NULL");
-}
-$col_active = $conn->query("SHOW COLUMNS FROM users LIKE 'active'");
-if (!$col_active || $col_active->num_rows === 0) {
-    $conn->query("ALTER TABLE users ADD COLUMN active TINYINT(1) NOT NULL DEFAULT 1");
-}
-$col_coach_access = $conn->query("SHOW COLUMNS FROM registrations LIKE 'coach_access_active'");
-if (!$col_coach_access || $col_coach_access->num_rows === 0) {
-    $conn->query("ALTER TABLE registrations ADD COLUMN coach_access_active TINYINT(1) NOT NULL DEFAULT 0");
-} else {
-    $conn->query("ALTER TABLE registrations MODIFY COLUMN coach_access_active TINYINT(1) NOT NULL DEFAULT 0");
-}
-$col_coach_onboarded = $conn->query("SHOW COLUMNS FROM registrations LIKE 'coach_onboarded'");
-if (!$col_coach_onboarded || $col_coach_onboarded->num_rows === 0) {
-    $conn->query("ALTER TABLE registrations ADD COLUMN coach_onboarded TINYINT(1) NOT NULL DEFAULT 0");
-}
-
-// Additional column safety checks (MySQL does not support ADD COLUMN IF NOT EXISTS on all servers)
-$reg_extra_cols = [
-    'photo_path' => 'VARCHAR(255) NULL',
-    'counselling_notes_summary' => 'TEXT NULL',
-    'coach_name' => 'VARCHAR(255) NULL',
-    'coach_email' => 'VARCHAR(255) NULL',
-    'college' => 'VARCHAR(255) NULL',
-];
-foreach ($reg_extra_cols as $colName => $colDef) {
-    $esc = $conn->real_escape_string($colName);
-    $chk = $conn->query("SHOW COLUMNS FROM registrations LIKE '" . $esc . "'");
-    if (!$chk || $chk->num_rows === 0) {
-        $conn->query('ALTER TABLE registrations ADD COLUMN `' . str_replace('`', '``', $colName) . '` ' . $colDef);
+try {
+    $cr_reg = $conn->query("SHOW COLUMNS FROM users LIKE 'registration_id'");
+    if (!$cr_reg || $cr_reg->num_rows === 0) {
+        $conn->query("ALTER TABLE users ADD COLUMN registration_id INT NULL DEFAULT NULL");
     }
-}
+} catch (\Throwable $e) {}
+try {
+    $col_disp = $conn->query("SHOW COLUMNS FROM users LIKE 'password_display'");
+    if (!$col_disp || $col_disp->num_rows === 0) {
+        $conn->query("ALTER TABLE users ADD COLUMN password_display VARCHAR(255) NULL DEFAULT NULL");
+    }
+
+    $col_active = $conn->query("SHOW COLUMNS FROM users LIKE 'active'");
+    if (!$col_active || $col_active->num_rows === 0) {
+        $conn->query("ALTER TABLE users ADD COLUMN active TINYINT(1) NOT NULL DEFAULT 1");
+    }
+
+    $col_coach_access = $conn->query("SHOW COLUMNS FROM registrations LIKE 'coach_access_active'");
+    if (!$col_coach_access || $col_coach_access->num_rows === 0) {
+        $conn->query("ALTER TABLE registrations ADD COLUMN coach_access_active TINYINT(1) NOT NULL DEFAULT 0");
+    } else {
+        $conn->query("ALTER TABLE registrations MODIFY COLUMN coach_access_active TINYINT(1) NOT NULL DEFAULT 0");
+    }
+
+    $col_onb = $conn->query("SHOW COLUMNS FROM registrations LIKE 'coach_onboarded'");
+    if (!$col_onb || $col_onb->num_rows === 0) {
+        $conn->query("ALTER TABLE registrations ADD COLUMN coach_onboarded TINYINT(1) NOT NULL DEFAULT 0");
+    }
+
+    // Additional column safety checks (MySQL does not support ADD COLUMN IF NOT EXISTS on all servers)
+    $reg_extra_cols = [
+        'photo_path' => 'VARCHAR(255) NULL',
+        'counselling_notes_summary' => 'TEXT NULL',
+        'coach_name' => 'VARCHAR(255) NULL',
+        'coach_email' => 'VARCHAR(255) NULL',
+        'college' => 'VARCHAR(255) NULL',
+    ];
+    foreach ($reg_extra_cols as $colName => $colDef) {
+        $esc = $conn->real_escape_string($colName);
+        $chk = $conn->query("SHOW COLUMNS FROM registrations LIKE '" . $esc . "'");
+        if (!$chk || $chk->num_rows === 0) {
+            $conn->query('ALTER TABLE registrations ADD COLUMN `' . str_replace('`', '``', $colName) . '` ' . $colDef);
+        }
+    }
+} catch (\Throwable $e) {}
+
 
 // Package and Package Assignments
-$conn->query("CREATE TABLE IF NOT EXISTS packages (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    total_sessions INT NOT NULL DEFAULT 0,
-    price DECIMAL(10,2) NOT NULL DEFAULT 0.00
-)");
-
-// Add some dummy packages if empty
-$pChk = $conn->query("SELECT id FROM packages LIMIT 1");
-if ($pChk && $pChk->num_rows === 0) {
-    $conn->query("INSERT INTO packages (name, total_sessions, price) VALUES 
-        ('Standard Athlete Package', 10, 5000.00),
-        ('Pro Rehabilitation', 20, 9500.00),
-        ('Guest Trial', 2, 0.00)");
+try {
+    // Sync schema with master data
+    $conn->query("CREATE TABLE IF NOT EXISTS user_packages (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        registration_id INT NOT NULL,
+        package_id INT NOT NULL,
+        completed_sessions INT NOT NULL DEFAULT 0,
+        remaining_sessions INT NOT NULL DEFAULT 0,
+        assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_reg_id (registration_id),
+        INDEX idx_pkg_id (package_id)
+    )");
+} catch (\Throwable $e) {
+    error_log("DB Migration error: " . $e->getMessage());
 }
 
-$conn->query("CREATE TABLE IF NOT EXISTS user_packages (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    registration_id INT NOT NULL,
-    package_id INT NOT NULL,
-    completed_sessions INT NOT NULL DEFAULT 0,
-    remaining_sessions INT NOT NULL DEFAULT 0,
-    assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    FOREIGN KEY (registration_id) REFERENCES registrations(id) ON DELETE CASCADE,
-    FOREIGN KEY (package_id) REFERENCES packages(id) ON DELETE CASCADE
-)");
+
+require_once 'includes/patient_package_helpers.php';
 
 // Fetch packages to generate the dropdown later
 $packages = [];
-$pkgRes = $conn->query("SELECT * FROM packages ORDER BY total_sessions ASC");
-if ($pkgRes) {
-    while ($p = $pkgRes->fetch_assoc()) {
-        $packages[] = $p;
+try {
+    $pkgRes = $conn->query("SELECT id, name, display_name, price, duration_info FROM packages WHERE is_active = 1 ORDER BY sort_order ASC, display_name ASC");
+    if ($pkgRes) {
+        while ($p = $pkgRes->fetch_assoc()) {
+            $p['total_sessions_calc'] = patient_package_extract_sessions($p['duration_info']);
+            $packages[] = $p;
+        }
     }
+} catch (\Throwable $e) {
+    error_log("Package fetch error: " . $e->getMessage());
 }
 
 $conn->query("UPDATE registrations SET coach_access_active = 0 WHERE COALESCE(coach_onboarded, 0) = 0 AND TRIM(COALESCE(coach_email, '')) <> '' AND LOWER(TRIM(COALESCE(category, ''))) IN ('athlete', 'special_athlete')");
@@ -967,9 +972,12 @@ $list_coach = $conn->query($query_coach);
                     <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Package Selection</label>
                     <select id="pkg-select" class="w-full bg-white border border-slate-300 rounded-xl cursor-pointer px-4 py-3 text-sm font-bold text-slate-700 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all">
                         <option value="" data-sessions="0">-- Select a Package --</option>
-                        <?php foreach($packages as $pkg): ?>
-                            <option value="<?php echo $pkg['id']; ?>" data-sessions="<?php echo $pkg['total_sessions']; ?>">
-                                <?php echo htmlspecialchars($pkg['name']) . ' (' . $pkg['total_sessions'] . ' sessions)'; ?>
+                        <?php foreach($packages as $pkg): 
+                            $pname = !empty($pkg['display_name']) ? $pkg['display_name'] : $pkg['name'];
+                            $psessions = (int)($pkg['total_sessions_calc'] ?? 1);
+                        ?>
+                            <option value="<?php echo $pkg['id']; ?>" data-sessions="<?php echo $psessions; ?>">
+                                <?php echo htmlspecialchars($pname) . ' — ₹' . number_format($pkg['price'], 0) . ' (' . htmlspecialchars($pkg['duration_info']) . ')'; ?>
                             </option>
                         <?php endforeach; ?>
                     </select>

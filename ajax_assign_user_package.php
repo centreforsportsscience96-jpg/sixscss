@@ -14,8 +14,9 @@ if ($conn->connect_error) {
     echo json_encode(['success' => false, 'message' => 'Database error.']);
     exit;
 }
+require_once 'includes/patient_package_helpers.php';
 
-$action = $_REQUEST['action'] ?? '';
+$action = $_GET['action'] ?? $_POST['action'] ?? '';
 
 if ($action === 'get') {
     $registration_id = isset($_GET['registration_id']) ? (int)$_GET['registration_id'] : 0;
@@ -57,7 +58,7 @@ if ($action === 'get') {
     }
 
     // Verify package exists and get total sessions
-    $stmt = $conn->prepare("SELECT total_sessions FROM packages WHERE id = ?");
+    $stmt = $conn->prepare("SELECT duration_info FROM packages WHERE id = ?");
     $stmt->bind_param("i", $package_id);
     $stmt->execute();
     $pkg_res = $stmt->get_result();
@@ -68,7 +69,7 @@ if ($action === 'get') {
     }
     
     $pkg_data = $pkg_res->fetch_assoc();
-    $total_packages_sessions = (int)$pkg_data['total_sessions'];
+    $total_packages_sessions = patient_package_extract_sessions($pkg_data['duration_info'] ?? '');
     $stmt->close();
 
     // Verify logic
