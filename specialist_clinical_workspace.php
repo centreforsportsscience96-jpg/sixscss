@@ -263,7 +263,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] min-h-screen">
-    <div class="max-w-7xl mx-auto p-4 md:p-6">
+    <div class="w-full px-4 md:px-6 py-4 md:py-6">
         <div class="flex items-center justify-between gap-3 mb-4">
             <div>
                 <h1 class="text-2xl font-black">Clinical Physiotherapy Workspace</h1>
@@ -404,7 +404,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                         <?php include __DIR__ . '/includes/physio_report_form.inc.php'; ?>
 
                         <div class="flex flex-wrap gap-2 no-print px-2 pb-4">
-                            <button type="submit" name="workflow_action" value="draft" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold">Save Draft</button>
+                            <button type="submit" name="workflow_action" value="draft" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold">Save Session Report</button>
                             <button type="submit" name="workflow_action" value="complete_phase" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold">Complete Phase - <?php echo (int) $physio_phase_step; ?></button>
                             <button type="submit" name="workflow_action" value="complete_treatment" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold">Complete Treatment</button>
                         </div>
