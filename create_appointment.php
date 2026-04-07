@@ -253,5 +253,70 @@ if ($tbl_pp && $tbl_pp->num_rows > 0 && $credit_type && $prow) {
     $upd->close();
 }
 
+// --- SYNCHRONIZATION WITH LEGACY MODULES ---
+$ath_date = date('Y-m-d', $start_ts);
+$ath_time = date('H:i:s', $start_ts);
+$ath_end_time = date('H:i:s', $end_ts);
+
+// 1. Update registrations status (for Specialist Dashboard "Today's Queue" and Athlete Dashboard summary)
+$upd_reg = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ? WHERE id = ?");
+if ($upd_reg) {
+    $upd_reg->bind_param("issi", $staff_id, $ath_date, $ath_time, $registration_id);
+    $upd_reg->execute();
+    $upd_reg->close();
+}
+
+// 2. Ensure appointment_requests exists and insert direct booking (for HOD "Booked Appointments" tab visibility)
+$conn->query("CREATE TABLE IF NOT EXISTS appointment_requests (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    registration_id INT NOT NULL,
+    department_id INT NOT NULL,
+    requested_date DATE NOT NULL,
+    slot_start_time TIME NOT NULL,
+    slot_end_time TIME NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    assigned_staff_id INT NULL DEFAULT NULL,
+    assigned_at DATETIME NULL DEFAULT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_dept_status (department_id, status),
+    INDEX idx_reg (registration_id)
+)");
+$ins_req = $conn->prepare("INSERT INTO appointment_requests (registration_id, department_id, requested_date, slot_start_time, slot_end_time, status, assigned_staff_id, assigned_at) VALUES (?, ?, ?, ?, ?, 'booked', ?, NOW())");
+if ($ins_req) {
+    $ins_req->bind_param("iisssi", $registration_id, $department_id, $ath_date, $ath_time, $ath_end_time, $staff_id);
+    $ins_req->execute();
+    $ins_req->close();
+}
+
+// 3. Insert into session_allocations (standard session tracking)
+$conn->query("CREATE TABLE IF NOT EXISTS session_allocations (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    registration_id INT NOT NULL,
+    staff_id INT NOT NULL,
+    session_type VARCHAR(20) NOT NULL DEFAULT 'counselling',
+    scheduled_date DATE NOT NULL,
+    scheduled_time TIME NULL,
+    status VARCHAR(30) NOT NULL DEFAULT 'scheduled',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_registration (registration_id),
+    INDEX idx_staff (staff_id),
+    INDEX idx_scheduled (scheduled_date, scheduled_time)
+)");
+$ins_sa = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, session_type, scheduled_date, scheduled_time, status) VALUES (?, ?, 'regular', ?, ?, 'scheduled')");
+if ($ins_sa) {
+    $ins_sa->bind_param("iiss", $registration_id, $staff_id, $ath_date, $ath_time);
+    $ins_sa->execute();
+    $ins_sa->close();
+}
+
+// 4. Trigger workspace notifications
+require_once __DIR__ . '/includes/workspace_notifications.php';
+workspace_notify_allotted_to_specialist($conn, $registration_id, $staff_id, $ath_date, $ath_time);
+require_once __DIR__ . '/includes/appointment_mail_helper.php';
+if (function_exists('send_appointment_booked_mail')) {
+    send_appointment_booked_mail($conn, $registration_id, $staff_id, $ath_date, $ath_time);
+}
+
 $conn->close();
 echo json_encode(['ok' => true, 'status' => 'Approved', 'message' => 'Appointment created', 'appointment_id' => $appointment_id, 'rule' => '']);

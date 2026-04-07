@@ -63,6 +63,10 @@ try {
             $conn->query('ALTER TABLE registrations ADD COLUMN `' . str_replace('`', '``', $colName) . '` ' . $colDef);
         }
     }
+    $chk_coach_data = $conn->query("SHOW COLUMNS FROM registrations LIKE 'coach_form_data'");
+    if (!$chk_coach_data || $chk_coach_data->num_rows === 0) {
+        $conn->query("ALTER TABLE registrations ADD COLUMN coach_form_data LONGTEXT NULL");
+    }
 } catch (\Throwable $e) {}
 
 
@@ -521,7 +525,8 @@ $query_coach = "
            MIN(COALESCE(r.coach_access_active, 0)) AS coach_access_active,
            MAX(COALESCE(r.coach_onboarded, 0)) AS coach_onboarded,
            MAX(r.reg_date) AS reg_date,
-           NULL AS photo_path
+           NULL AS photo_path,
+           MAX(r.coach_form_data) AS coach_form_data
     FROM registrations r
     WHERE COALESCE(TRIM(r.coach_email),'') <> ''
       AND LOWER(TRIM(COALESCE(r.coach_email,''))) LIKE '%@%'
@@ -1203,6 +1208,63 @@ $list_coach = $conn->query($query_coach);
             });
 
         })();
+    </script>
+
+    <!-- Coach Profile Modal -->
+    <div id="coach-profile-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[200] hidden flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="p-6 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                <div>
+                    <h3 class="text-xl font-black text-[#0a192f]">Coach Profile Details</h3>
+                    <p id="coach-profile-name" class="text-sm font-semibold text-slate-500 mt-1"></p>
+                </div>
+                <button type="button" onclick="closeCoachProfile()" class="w-8 h-8 flex items-center justify-center rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-600 transition-colors">✕</button>
+            </div>
+            <div id="coach-profile-content" class="p-8 overflow-y-auto space-y-4"></div>
+            <div class="p-6 border-t border-slate-100 flex justify-end">
+                <button type="button" onclick="closeCoachProfile()" class="px-6 py-2.5 bg-[#0a192f] text-white rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-slate-200 transition-all active:scale-95">Close Profile</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function viewCoachProfile(dataStr, name) {
+            try {
+                var data = JSON.parse(dataStr);
+                var content = document.getElementById('coach-profile-content');
+                var nameEl = document.getElementById('coach-profile-name');
+                nameEl.textContent = name;
+                content.innerHTML = '';
+                
+                for (var key in data) {
+                    var val = data[key];
+                    if (Array.isArray(val)) val = val.join(', ');
+                    if (val === '1' && (key.toLowerCase().includes('consent') || key.toLowerCase().includes('agree'))) val = 'Yes (Agreed)';
+
+                    var div = document.createElement('div');
+                    div.className = 'flex flex-col border-b border-slate-50 pb-3';
+                    
+                    var label = document.createElement('span');
+                    label.className = 'text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1';
+                    label.textContent = key.replace(/([A-Z])/g, ' $1').trim();
+                    
+                    var value = document.createElement('span');
+                    value.className = 'text-sm font-bold text-slate-700';
+                    value.textContent = val;
+                    
+                    div.appendChild(label);
+                    div.appendChild(value);
+                    content.appendChild(div);
+                }
+                
+                document.getElementById('coach-profile-modal').classList.remove('hidden');
+            } catch(e) {
+                console.error("Failed to parse coach data", e);
+            }
+        }
+        function closeCoachProfile() {
+            document.getElementById('coach-profile-modal').classList.add('hidden');
+        }
     </script>
 </body>
 </html>

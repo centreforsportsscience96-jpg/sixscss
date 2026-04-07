@@ -413,19 +413,43 @@ if ($is_hod && $hod_department_id > 0) {
             }
         }
     }
-    // Booked Appointments from athletes (pending) for this department
+    // Booked Appointments from athletes (pending) or direct bookings for this department
     $appointment_requests_list = [];
     $ar_table = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
+    $ap_table = $conn->query("SHOW TABLES LIKE 'appointments'");
+    
     if ($ar_table && $ar_table->num_rows > 0) {
-        $ar_res = $conn->query("
+        $union_sql = "
             SELECT ar.id AS request_id, ar.registration_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time, ar.status, ar.assigned_staff_id,
-                   r.full_name, r.phone, r.email
+                   r.full_name, r.phone, r.email, 'request' AS _source
             FROM appointment_requests ar
             INNER JOIN registrations r ON r.id = ar.registration_id
-            WHERE ar.department_id = " . (int) $hod_department_id . "
-            AND (LOWER(TRIM(COALESCE(ar.status,''))) = 'pending' OR (LOWER(TRIM(COALESCE(ar.status,''))) IN ('assigned', 'auto_assigned') AND ar.requested_date >= CURDATE()))
-            ORDER BY ar.requested_date ASC, ar.slot_start_time ASC
-        ");
+            WHERE ar.department_id = " . (int)$hod_department_id . "
+            AND (LOWER(TRIM(COALESCE(ar.status,''))) = 'pending' OR (LOWER(TRIM(COALESCE(ar.status,''))) IN ('assigned', 'auto_assigned', 'booked') AND ar.requested_date >= CURDATE()))
+        ";
+        
+        if ($ap_table && $ap_table->num_rows > 0) {
+            $union_sql .= "
+                UNION ALL
+                SELECT a.id AS request_id, a.registration_id, DATE(a.start_time) AS requested_date, TIME(a.start_time) AS slot_start_time, TIME(a.end_time) AS slot_end_time, 'booked' AS status, a.staff_id AS assigned_staff_id,
+                       r.full_name, r.phone, r.email, 'appointment' AS _source
+                FROM appointments a
+                INNER JOIN registrations r ON r.id = a.registration_id
+                WHERE a.department_id = " . (int)$hod_department_id . "
+                AND a.status = 'Scheduled'
+                AND a.start_time >= CURDATE()
+                AND NOT EXISTS (
+                    SELECT 1 FROM appointment_requests ar2 
+                    WHERE ar2.registration_id = a.registration_id 
+                    AND ar2.requested_date = DATE(a.start_time) 
+                    AND ar2.slot_start_time = TIME(a.start_time)
+                )
+            ";
+        }
+        
+        $union_sql .= " ORDER BY requested_date ASC, slot_start_time ASC";
+        
+        $ar_res = $conn->query($union_sql);
         if ($ar_res && $ar_res->num_rows > 0) {
             while ($row = $ar_res->fetch_assoc()) {
                 $appointment_requests_list[] = $row;
@@ -453,16 +477,40 @@ if ($ar_department_id <= 0 && $can_appt_requests && $user_id > 0) {
 }
 if ($ar_department_id > 0 && empty($appointment_requests_list)) {
     $ar_table2 = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
+    $ap_table2 = $conn->query("SHOW TABLES LIKE 'appointments'");
+    
     if ($ar_table2 && $ar_table2->num_rows > 0) {
-        $ar_res2 = $conn->query("
+        $union_sql2 = "
             SELECT ar.id AS request_id, ar.registration_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time, ar.status, ar.assigned_staff_id,
-                   r.full_name, r.phone, r.email
+                   r.full_name, r.phone, r.email, 'request' AS _source
             FROM appointment_requests ar
             INNER JOIN registrations r ON r.id = ar.registration_id
-            WHERE ar.department_id = " . (int) $ar_department_id . "
-            AND (LOWER(TRIM(COALESCE(ar.status,''))) = 'pending' OR (LOWER(TRIM(COALESCE(ar.status,''))) IN ('assigned', 'auto_assigned') AND ar.requested_date >= CURDATE()))
-            ORDER BY ar.requested_date ASC, ar.slot_start_time ASC
-        ");
+            WHERE ar.department_id = " . (int)$ar_department_id . "
+            AND (LOWER(TRIM(COALESCE(ar.status,''))) = 'pending' OR (LOWER(TRIM(COALESCE(ar.status,''))) IN ('assigned', 'auto_assigned', 'booked') AND ar.requested_date >= CURDATE()))
+        ";
+        
+        if ($ap_table2 && $ap_table2->num_rows > 0) {
+            $union_sql2 .= "
+                UNION ALL
+                SELECT a.id AS request_id, a.registration_id, DATE(a.start_time) AS requested_date, TIME(a.start_time) AS slot_start_time, TIME(a.end_time) AS slot_end_time, 'booked' AS status, a.staff_id AS assigned_staff_id,
+                       r.full_name, r.phone, r.email, 'appointment' AS _source
+                FROM appointments a
+                INNER JOIN registrations r ON r.id = a.registration_id
+                WHERE a.department_id = " . (int)$ar_department_id . "
+                AND a.status = 'Scheduled'
+                AND a.start_time >= CURDATE()
+                AND NOT EXISTS (
+                    SELECT 1 FROM appointment_requests ar2 
+                    WHERE ar2.registration_id = a.registration_id 
+                    AND ar2.requested_date = DATE(a.start_time) 
+                    AND ar2.slot_start_time = TIME(a.start_time)
+                )
+            ";
+        }
+        
+        $union_sql2 .= " ORDER BY requested_date ASC, slot_start_time ASC";
+        
+        $ar_res2 = $conn->query($union_sql2);
         if ($ar_res2 && $ar_res2->num_rows > 0) {
             while ($row = $ar_res2->fetch_assoc()) {
                 $appointment_requests_list[] = $row;
@@ -515,6 +563,52 @@ foreach ($specialist_list as $row) {
         'is_past' => $is_past,
         'kpi_completed' => $kpi_completed,
     ];
+}
+
+// Supplement with direct scheduler bookings from the 'appointments' table
+if ($kpi_staff_id > 0) {
+    $check_ap = $conn->query("SHOW TABLES LIKE 'appointments'");
+    if ($check_ap && $check_ap->num_rows > 0) {
+        $st_ap_direct = $conn->prepare("
+            SELECT a.id, a.registration_id, a.start_time, a.status, r.full_name, r.id AS reg_id
+            FROM appointments a
+            INNER JOIN registrations r ON r.id = a.registration_id
+            WHERE a.staff_id = ? AND a.status = 'Scheduled' AND a.start_time >= CURDATE()
+        ");
+        if ($st_ap_direct) {
+            $st_ap_direct->bind_param('i', $kpi_staff_id);
+            $st_ap_direct->execute();
+            $res_ap_direct = $st_ap_direct->get_result();
+            while ($row_apd = $res_ap_direct->fetch_assoc()) {
+                $ts_apd = strtotime($row_apd['start_time']);
+                if (!$ts_apd) continue;
+
+                // Deduplicate against specialist_list-based entries
+                $is_dup = false;
+                foreach ($appointments_kpi_list as $existing) {
+                    if ((int)$existing['row']['id'] === (int)$row_apd['reg_id'] && $existing['start_ts'] === $ts_apd) {
+                        $is_dup = true;
+                        break;
+                    }
+                }
+                if ($is_dup) continue;
+
+                $appointments_kpi_list[] = [
+                    'row' => [
+                        'id' => $row_apd['reg_id'],
+                        'full_name' => $row_apd['full_name'],
+                        'appointment_date' => date('Y-m-d', $ts_apd),
+                        'appointment_time' => date('H:i:s', $ts_apd),
+                        'status' => 'Scheduled'
+                    ],
+                    'start_ts' => $ts_apd,
+                    'is_past' => false,
+                    'kpi_completed' => false,
+                ];
+            }
+            $st_ap_direct->close();
+        }
+    }
 }
 usort($appointments_kpi_list, function ($a, $b) {
     return ($b['start_ts'] ?? 0) <=> ($a['start_ts'] ?? 0);
