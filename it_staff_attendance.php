@@ -132,9 +132,20 @@ $conn->close();
         ?>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
-            <div class="mb-8 bg-white/80 backdrop-blur-xl border border-white/50 p-4 rounded-2xl shadow-sm inline-flex items-center gap-3">
-                <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Cycle Date</label>
-                <input type="date" id="attendance-date" value="<?php echo htmlspecialchars($date_filter); ?>" onchange="window.location.href='it_staff_attendance.php?date='+this.value" class="bg-transparent border-none text-sm font-bold text-[#0a192f] focus:ring-0 cursor-pointer">
+            <div class="mb-8 bg-white/80 backdrop-blur-xl border border-white/50 p-4 rounded-2xl shadow-sm inline-flex flex-wrap items-center gap-6">
+                <div class="flex items-center gap-3">
+                    <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Cycle Date</label>
+                    <input type="date" id="attendance-date" value="<?php echo htmlspecialchars($date_filter); ?>" onchange="window.location.href='it_staff_attendance.php?date='+this.value" class="bg-transparent border-none text-sm font-bold text-[#0a192f] focus:ring-0 cursor-pointer">
+                </div>
+                <div class="hidden md:block h-6 w-px bg-slate-200"></div>
+                <div class="flex items-center gap-3">
+                    <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Status Filter</label>
+                    <select id="attendance-status-filter" class="bg-transparent border-none text-sm font-bold text-[#0a192f] focus:ring-0 cursor-pointer outline-none">
+                        <option value="all">All Staff</option>
+                        <option value="present">Present Only</option>
+                        <option value="absent">Absent Only</option>
+                    </select>
+                </div>
             </div>
 
             <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
@@ -170,7 +181,7 @@ $conn->close();
                                     if ($s === 'Present') $stStyle = "bg-emerald-50 text-emerald-600 border-emerald-100 font-black";
                                     if ($s === 'Absent') $stStyle = "bg-red-50 text-red-600 border-red-100 font-black";
                                 ?>
-                                <tr class="hover:bg-slate-50/50 transition-colors cursor-pointer" data-attendance-user="<?php echo (int)$row['user_id']; ?>" data-attendance-date="<?php echo htmlspecialchars($date_filter, ENT_QUOTES, 'UTF-8'); ?>">
+                                <tr class="js-attendance-row hover:bg-slate-50/50 transition-colors cursor-pointer" data-status="<?php echo strtolower($s); ?>" data-attendance-user="<?php echo (int)$row['user_id']; ?>" data-attendance-date="<?php echo htmlspecialchars($date_filter, ENT_QUOTES, 'UTF-8'); ?>">
                                     <td class="p-5">
                                         <div class="flex items-center gap-3">
                                             <div class="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center text-slate-400 font-bold text-xs uppercase">
@@ -239,6 +250,20 @@ $conn->close();
                 });
         });
     });
+        var statusFilter = document.getElementById('attendance-status-filter');
+        if (statusFilter) {
+            statusFilter.addEventListener('change', function() {
+                var filterVal = this.value;
+                document.querySelectorAll('.js-attendance-row').forEach(function(row) {
+                    var rowStatus = row.getAttribute('data-status');
+                    if (filterVal === 'all' || rowStatus === filterVal) {
+                        row.style.display = '';
+                    } else {
+                        row.style.display = 'none';
+                    }
+                });
+            });
+        }
     </script>
 </body>
 </html>

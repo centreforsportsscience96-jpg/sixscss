@@ -418,12 +418,12 @@ if ($is_hod && $hod_department_id > 0) {
     $ar_table = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
     if ($ar_table && $ar_table->num_rows > 0) {
         $ar_res = $conn->query("
-            SELECT ar.id AS request_id, ar.registration_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time, ar.status,
+            SELECT ar.id AS request_id, ar.registration_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time, ar.status, ar.assigned_staff_id,
                    r.full_name, r.phone, r.email
             FROM appointment_requests ar
             INNER JOIN registrations r ON r.id = ar.registration_id
             WHERE ar.department_id = " . (int) $hod_department_id . "
-            AND LOWER(TRIM(COALESCE(ar.status,''))) = 'pending'
+            AND (LOWER(TRIM(COALESCE(ar.status,''))) = 'pending' OR (LOWER(TRIM(COALESCE(ar.status,''))) IN ('assigned', 'auto_assigned') AND ar.requested_date >= CURDATE()))
             ORDER BY ar.requested_date ASC, ar.slot_start_time ASC
         ");
         if ($ar_res && $ar_res->num_rows > 0) {
@@ -455,12 +455,12 @@ if ($ar_department_id > 0 && empty($appointment_requests_list)) {
     $ar_table2 = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
     if ($ar_table2 && $ar_table2->num_rows > 0) {
         $ar_res2 = $conn->query("
-            SELECT ar.id AS request_id, ar.registration_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time, ar.status,
+            SELECT ar.id AS request_id, ar.registration_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time, ar.status, ar.assigned_staff_id,
                    r.full_name, r.phone, r.email
             FROM appointment_requests ar
             INNER JOIN registrations r ON r.id = ar.registration_id
             WHERE ar.department_id = " . (int) $ar_department_id . "
-            AND LOWER(TRIM(COALESCE(ar.status,''))) = 'pending'
+            AND (LOWER(TRIM(COALESCE(ar.status,''))) = 'pending' OR (LOWER(TRIM(COALESCE(ar.status,''))) IN ('assigned', 'auto_assigned') AND ar.requested_date >= CURDATE()))
             ORDER BY ar.requested_date ASC, ar.slot_start_time ASC
         ");
         if ($ar_res2 && $ar_res2->num_rows > 0) {
@@ -888,8 +888,10 @@ endif; ?>
                     <?php if ($is_hod): ?>
                     <button type="button" id="patientTabAllotted" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold" data-list="allotted">People Allocated to You <span id="badge-subtab-allotted" class="glass-badge ml-1.5<?php echo $allotted_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($allotted_count, 99); ?></span></button>
                     <button type="button" id="patientTabDept" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-list="dept">People Allocated to the Department <span id="badge-subtab-dept" class="glass-badge ml-1.5<?php echo $dept_allocated_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($dept_allocated_count, 99); ?></span></button>
+                    <button type="button" id="patientTabApptRequests" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-list="appt_requests">Booked Appointments <span id="badge-subtab-appt" class="glass-badge ml-1.5<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($appointment_requests_count, 99); ?></span></button>
+                    <?php else: ?>
+                    <button type="button" id="patientTabApptRequests" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold" data-list="appt_requests">Booked Appointments <span id="badge-subtab-appt" class="glass-badge ml-1.5<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($appointment_requests_count, 99); ?></span></button>
                     <?php endif; ?>
-                    <button type="button" id="patientTabApptRequests" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition <?php echo $is_hod ? 'text-slate-500 hover:text-[#005af5] hover:bg-white' : 'bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold'; ?>" data-list="appt_requests">Booked Appointments <span id="badge-subtab-appt" class="glass-badge ml-1.5<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($appointment_requests_count, 99); ?></span></button>
                 </div>
                 <?php endif; ?>
                 <div id="patientListAllotted" class="patient-list-panel<?php echo (!$is_hod && $can_appt_requests) ? ' hidden' : ''; ?>">
@@ -1087,7 +1089,7 @@ else {
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                     <div class="p-6 border-b border-white/50">
                         <h2 class="text-lg font-bold text-[#0a192f]">Booked Appointments</h2>
-                        <p class="text-slate-500 text-sm mt-1">Athletes have requested appointments for <?php echo $ar_department_name !== '' ? htmlspecialchars($ar_department_name) : 'this department'; ?>. <?php if ($is_hod): ?>Assign each request to a specialist below.<?php else: ?>Only your HOD can assign these requests.<?php endif; ?></p>
+                        <p class="text-slate-500 text-sm mt-1">Athletes have requested appointments. <?php if ($is_hod): ?>Assign each request below.<?php else: ?>Only your HOD can assign these requests.<?php endif; ?></p>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
@@ -1121,15 +1123,41 @@ else {
                 echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($ar['requested_date']) . "</td>";
                 echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($slot_label) . "</td>";
                 if ($is_hod) {
+                    $is_pending = (strtolower(trim((string)$ar['status'])) === 'pending');
                     echo "<td class='p-4'>";
-                    echo "<select class='assign-request-specialist-select w-full max-w-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm' data-request-id='" . $req_id . "'>";
-                    echo "<option value=''>— Select specialist —</option>";
-                    foreach ($hod_department_specialists as $spec) {
-                        echo "<option value='" . (int)$spec['staff_id'] . "'>" . htmlspecialchars($spec['full_name']) . "</option>";
+                    if ($is_pending) {
+                        echo "<select class='assign-request-specialist-select w-full max-w-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm' data-request-id='" . $req_id . "'>";
+                        echo "<option value=''>— Select specialist —</option>";
+                        foreach ($hod_department_specialists as $spec) {
+                            echo "<option value='" . (int)$spec['staff_id'] . "'>" . htmlspecialchars($spec['full_name']) . "</option>";
+                        }
+                        echo "</select>";
+                    } else {
+                        $assigned_name = 'Specialist';
+                        foreach ($hod_department_specialists as $spec) {
+                            if ((int)$spec['staff_id'] === (int)($ar['assigned_staff_id'] ?? 0)) {
+                                $assigned_name = $spec['full_name']; break;
+                            }
+                        }
+                        if ($assigned_name === 'Specialist' && !empty($ar['assigned_staff_id'])) {
+                            $ssq = $conn->prepare('SELECT full_name FROM staff WHERE staff_id=? LIMIT 1');
+                            if($ssq) {
+                                $ssq->bind_param('i', $ar['assigned_staff_id']); $ssq->execute();
+                                $ssr = $ssq->get_result()->fetch_assoc(); $ssq->close();
+                                if ($ssr) { $assigned_name = $ssr['full_name']; }
+                            }
+                        }
+                        echo "<span class='text-emerald-700 font-semibold bg-emerald-50 px-3 py-1 rounded border border-emerald-100 text-xs'>" . ($ar['status'] === 'assigned' ? "Assigned to " : "Booked directly to ") . htmlspecialchars($assigned_name) . "</span>";
                     }
-                    echo "</select>";
                     echo "</td>";
-                    echo "<td class='p-4 text-right'><button type='button' class='assign-request-btn bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-request-id='" . $req_id . "' data-name='" . htmlspecialchars($ar['full_name'], ENT_QUOTES) . "'>Assign</button></td>";
+                    
+                    echo "<td class='p-4 text-right'>";
+                    if ($is_pending) {
+                        echo "<button type='button' class='assign-request-btn bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-request-id='" . $req_id . "' data-name='" . htmlspecialchars($ar['full_name'], ENT_QUOTES) . "'>Assign</button>";
+                    } else {
+                        echo "<span class='text-slate-400 text-[10px] font-bold uppercase tracking-wider'>" . ($ar['status'] === 'assigned' ? 'Assigned' : 'Auto-assigned') . "</span>";
+                    }
+                    echo "</td>";
                 }
                 echo "</tr>";
             }

@@ -185,6 +185,14 @@ if ($appointment_id > 0) {
     }
 }
 
+// Clear the active session slot from registrations so the athlete can book their next session directly
+$upd_reg = $conn->prepare("UPDATE registrations SET appointment_date = NULL, appointment_time = NULL WHERE id = ? AND allotted_staff_id = ?");
+if ($upd_reg) {
+    $upd_reg->bind_param("ii", $registration_id, $staff_id);
+    $upd_reg->execute();
+    $upd_reg->close();
+}
+
 $conn->close();
 snc_json([
     'ok' => true,

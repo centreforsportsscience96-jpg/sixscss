@@ -1264,9 +1264,13 @@ if ($profile_data) {
                 // show specialist name + their available slots on this page too.
                 // Use resolved_assigned_staff_id so we still see assignment when registration row was cleared after booking.
                 $assigned_staff_id = (int) ($resolved_assigned_staff_id ?? 0);
-                $has_assigned_slot = $profile_data
-                    && !empty($profile_data['appointment_date'] ?? '')
-                    && !empty($profile_data['appointment_time'] ?? '');
+                $has_assigned_slot = false;
+                if (!empty($profile_data['appointment_date'] ?? '') && !empty($profile_data['appointment_time'] ?? '')) {
+                    $app_date = $profile_data['appointment_date'];
+                    if (strtotime($app_date) >= strtotime(date('Y-m-d')) && !in_array(strtolower(trim((string)($profile_data['appointment_status'] ?? ''))), ['completed', 'cancelled', 'stopped'])) {
+                        $has_assigned_slot = true;
+                    }
+                }
                 $can_direct_book_assigned_specialist = $reg_id > 0 && $assigned_staff_id > 0 && !$has_assigned_slot && !$athlete_pkg_limit_reached;
                 $assigned_specialist_name = '';
                 if ($assigned_staff_id > 0) {

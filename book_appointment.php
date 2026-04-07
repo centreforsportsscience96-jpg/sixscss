@@ -258,6 +258,41 @@ try {
         $ins->close();
     }
 
+    $dept_id = 0;
+    $ud = $conn->prepare("SELECT u.department_id FROM users u INNER JOIN staff s ON s.user_id = u.id WHERE s.staff_id = ? LIMIT 1");
+    if ($ud) {
+        $ud->bind_param("i", $staff_id);
+        $ud->execute();
+        $ur = $ud->get_result()->fetch_assoc();
+        $ud->close();
+        if ($ur && !empty($ur['department_id'])) {
+            $dept_id = (int)$ur['department_id'];
+        }
+    }
+    
+    $conn->query("CREATE TABLE IF NOT EXISTS appointment_requests (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        registration_id INT NOT NULL,
+        department_id INT NOT NULL,
+        requested_date DATE NOT NULL,
+        slot_start_time TIME NOT NULL,
+        slot_end_time TIME NOT NULL,
+        status VARCHAR(20) NOT NULL DEFAULT 'pending',
+        assigned_staff_id INT NULL DEFAULT NULL,
+        assigned_at DATETIME NULL DEFAULT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_dept_status (department_id, status),
+        INDEX idx_reg (registration_id)
+    )");
+    
+    $end_time = $appointment_time;
+    $ins_req = $conn->prepare("INSERT INTO appointment_requests (registration_id, department_id, requested_date, slot_start_time, slot_end_time, status, assigned_staff_id, assigned_at) VALUES (?, ?, ?, ?, ?, 'auto_assigned', ?, NOW())");
+    if ($ins_req) {
+        $ins_req->bind_param("iisssi", $registration_id, $dept_id, $appointment_date, $appointment_time, $end_time, $staff_id);
+        $ins_req->execute();
+        $ins_req->close();
+    }
+
     $conn->commit();
     require_once __DIR__ . '/includes/reschedule_queue_helpers.php';
     reschedule_queue_resolve_for_registration($conn, $registration_id);

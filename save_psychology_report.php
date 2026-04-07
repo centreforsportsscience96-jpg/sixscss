@@ -159,6 +159,16 @@ if ($appointment_id > 0) {
     }
 }
 
+// Clear the active session slot from registrations so the athlete can book their next session directly
+if ($edit_report_id <= 0) {
+    $upd_reg = $conn->prepare("UPDATE registrations SET appointment_date = NULL, appointment_time = NULL WHERE id = ? AND allotted_staff_id = ?");
+    if ($upd_reg) {
+        $upd_reg->bind_param("ii", $registration_id, $staff_id);
+        $upd_reg->execute();
+        $upd_reg->close();
+    }
+}
+
 $redirect = 'specialist_dashboard.php#specialist';
 if ($edit_report_id > 0) {
     $redirect = 'psychology_session_report.php?registration_id=' . $registration_id . '&view_report_id=' . $edit_report_id . '&source=dashboard';
