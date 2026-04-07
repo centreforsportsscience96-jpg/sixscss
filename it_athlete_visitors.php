@@ -583,17 +583,17 @@ $list_coach = $conn->query($query_coach);
                                                 <div class="flex items-center gap-4">
                                                     <div class="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 text-xs font-black shrink-0 overflow-hidden">
                                                         <?php if (!empty($row['photo_path'])): ?>
-                                                            <img src="<?php echo htmlspecialchars($row['photo_path']); ?>" alt="" class="w-full h-full object-cover">
+                                                            <img src="<?php echo htmlspecialchars((string)($row['photo_path'] ?? '')); ?>" alt="" class="w-full h-full object-cover">
                                                         <?php else: ?>
-                                                            <?php echo strtoupper(substr($row['full_name'], 0, 1)); ?>
+                                                            <?php echo strtoupper(substr((string)($row['full_name'] ?? ''), 0, 1)); ?>
                                                         <?php endif; ?>
                                                     </div>
                                                     <div class="flex flex-col">
-                                                        <span class="text-sm font-black text-[#0a192f] line-clamp-1"><?php echo htmlspecialchars($row['full_name']); ?></span>
-                                                        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($row['email']); ?></span>
+                                                        <span class="text-sm font-black text-[#0a192f] line-clamp-1"><?php echo htmlspecialchars((string)($row['full_name'] ?? '')); ?></span>
+                                                        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars((string)($row['email'] ?? '')); ?></span>
                                                         <?php if (!empty($row['counselling_notes_summary'])): ?>
                                                             <div class="mt-2 p-2 bg-slate-50 border border-slate-100 rounded-lg text-[9px] font-bold text-slate-500 leading-tight">
-                                                                <?php echo htmlspecialchars($row['counselling_notes_summary']); ?>
+                                                                <?php echo htmlspecialchars((string)($row['counselling_notes_summary'] ?? '')); ?>
                                                             </div>
                                                         <?php endif; ?>
                                                     </div>
@@ -608,7 +608,7 @@ $list_coach = $conn->query($query_coach);
                                                 <?php if ($onflow && $is_access_active): ?>
                                                     <div class="flex flex-col items-center">
                                                         <span class="px-3 py-1 bg-emerald-50 text-emerald-600 border border-emerald-100 rounded-lg text-[9px] font-black uppercase tracking-widest">Access Active</span>
-                                                        <span class="text-[9px] text-slate-400 font-bold mt-1">Logged: <?php echo date('M j', strtotime($row['reg_date'])); ?></span>
+                                                        <span class="text-[9px] text-slate-400 font-bold mt-1">Logged: <?php echo date('M j', strtotime((string)($row['reg_date'] ?? 'now'))); ?></span>
                                                     </div>
                                                 <?php elseif ($onflow && !$is_access_active): ?>
                                                     <span class="px-3 py-1 bg-red-50 text-red-600 border border-red-100 rounded-lg text-[9px] font-black uppercase tracking-widest">Deactivated</span>
@@ -679,17 +679,17 @@ $list_coach = $conn->query($query_coach);
                                                 <div class="flex items-center gap-4">
                                                     <div class="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 text-xs font-black shrink-0 overflow-hidden">
                                                         <?php if (!empty($row['photo_path'])): ?>
-                                                            <img src="<?php echo htmlspecialchars($row['photo_path']); ?>" alt="" class="w-full h-full object-cover">
+                                                            <img src="<?php echo htmlspecialchars((string)($row['photo_path'] ?? '')); ?>" alt="" class="w-full h-full object-cover">
                                                         <?php else: ?>
-                                                            <?php echo strtoupper(substr($row['full_name'], 0, 1)); ?>
+                                                            <?php echo strtoupper(substr((string)($row['full_name'] ?? ''), 0, 1)); ?>
                                                         <?php endif; ?>
                                                     </div>
                                                     <div class="flex flex-col">
-                                                        <span class="text-sm font-black text-[#0a192f] line-clamp-1"><?php echo htmlspecialchars($row['full_name']); ?></span>
-                                                        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($row['email']); ?></span>
+                                                        <span class="text-sm font-black text-[#0a192f] line-clamp-1"><?php echo htmlspecialchars((string)($row['full_name'] ?? '')); ?></span>
+                                                        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars((string)($row['email'] ?? '')); ?></span>
                                                         <?php if (!empty($row['counselling_notes_summary'])): ?>
                                                             <div class="mt-2 p-2 bg-slate-50 border border-slate-100 rounded-lg text-[9px] font-bold text-slate-500 leading-tight">
-                                                                <?php echo htmlspecialchars($row['counselling_notes_summary']); ?>
+                                                                <?php echo htmlspecialchars((string)($row['counselling_notes_summary'] ?? '')); ?>
                                                             </div>
                                                         <?php endif; ?>
                                                     </div>
