@@ -1,4 +1,5 @@
 <?php
+date_default_timezone_set('Asia/Kolkata');
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/scheduling_buffer_rules.php';
 header('Content-Type: application/json; charset=utf-8');
@@ -103,6 +104,7 @@ if ((strpos($dept_name, 'strength') !== false && strpos($dept_name, 'conditionin
     $duration_min = 60;
 }
 $session_end_ts = $start_ts + ($duration_min * 60);
+
 $window_start = $session_end_ts - (15 * 60);
 if ($now_ts < $window_start || $now_ts > $session_end_ts) {
     $conn->close();
