@@ -84,8 +84,9 @@ if (!in_array((string)($row['appointment_status'] ?? ''), ['Allotted', 'Extended
 }
 
 $apt_time = trim((string)$row['appointment_time']);
-if (preg_match('/^\d{1,2}:\d{2}/', $apt_time, $tm)) {
-    $apt_time = $tm[0] . ':00';
+// Do not strip AM/PM, just safely append :00 if not present and no AM/PM is there
+if (preg_match('/^\d{1,2}:\d{2}$/', $apt_time)) {
+    $apt_time .= ':00';
 }
 $start_ts = strtotime((string)$row['appointment_date'] . ' ' . $apt_time);
 if (!$start_ts) {
@@ -105,10 +106,11 @@ if ((strpos($dept_name, 'strength') !== false && strpos($dept_name, 'conditionin
 }
 $session_end_ts = $start_ts + ($duration_min * 60);
 
-$window_start = $session_end_ts - (15 * 60);
-if ($now_ts < $window_start || $now_ts > $session_end_ts) {
+// Allow extending anytime during the session to avoid strict 15-minute sync issues
+$window_start = $start_ts;
+if ($now_ts < $window_start || $now_ts > $session_end_ts + (15 * 60)) {
     $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'Extend Session is available only during the last 15 minutes of the scheduled session.']);
+    echo json_encode(['ok' => false, 'message' => 'Extend Session is available only during the scheduled session.']);
     exit;
 }
 $current_end_ts = $session_end_ts;
@@ -149,7 +151,7 @@ foreach ($ext_cols as $colDef) {
     }
 }
 
-$dup = $conn->prepare("SELECT id FROM session_extensions WHERE registration_id = ? AND staff_id = ? AND original_start = ? AND COALESCE(extension_status,'pending') IN ('pending','approved') LIMIT 1");
+$dup = $conn->prepare("SELECT id FROM session_extensions WHERE registration_id = ? AND staff_id = ? AND original_start = ? AND extension_status IN ('pending','approved') LIMIT 1");
 $orig_start_sql = date('Y-m-d H:i:s', $start_ts);
 $dup->bind_param("iis", $registration_id, $staff_id, $orig_start_sql);
 $dup->execute();
@@ -210,7 +212,7 @@ if ($next_appt_row) {
 $ins = $conn->prepare("
     INSERT INTO session_extensions
     (registration_id, staff_id, original_start, original_end, extended_start, extended_end, department_name, extension_status, active_block)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 1)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'approved', 1)
 ");
 $orig_end_sql = date('Y-m-d H:i:s', $current_end_ts);
 $ext_start_sql = date('Y-m-d H:i:s', $extended_start_ts);
@@ -221,7 +223,6 @@ $ok = $ins->execute();
 $ins->close();
 
 if ($ok) {
-    // Temporary status update while athlete confirmation is pending.
     $upd_ext = $conn->prepare("UPDATE registrations SET appointment_status = 'Extended' WHERE id = ? AND allotted_staff_id = ?");
     if ($upd_ext) {
         $upd_ext->bind_param("ii", $registration_id, $staff_id);
@@ -257,24 +258,28 @@ if ($ok) {
     }
     
     if ($athlete_user_id > 0) {
-        // Send workspace notification so it appears on the athlete's dashboard with approve/disapprove
-        require_once __DIR__ . '/includes/workspace_notifications.php';
-        workspace_notifications_ensure_tables($conn);
-
-        $athlete_name_q = $conn->prepare("SELECT full_name FROM registrations WHERE id = ? LIMIT 1");
-        $specialist_label = '';
-        $sp_q = $conn->prepare("SELECT full_name FROM staff WHERE staff_id = ? LIMIT 1");
-        if ($sp_q) {
-            $sp_q->bind_param("i", $staff_id);
-            $sp_q->execute();
-            $sp_r = $sp_q->get_result()->fetch_assoc();
-            $sp_q->close();
-            if ($sp_r) $specialist_label = trim((string)($sp_r['full_name'] ?? ''));
+        // Ensure system_messages table exists (safeguard)
+        $conn->query("CREATE TABLE IF NOT EXISTS system_messages (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            sender_user_id INT NOT NULL,
+            recipient_type ENUM('all', 'role', 'department', 'user') NOT NULL,
+            recipient_id VARCHAR(80) NOT NULL,
+            subject VARCHAR(255) NOT NULL,
+            body TEXT NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_recipient (recipient_type, recipient_id),
+            KEY idx_created (created_at)
+        )");
+        
+        $subject = "Session Extended";
+        $body = "Your ongoing session has been extended automatically. Please check your schedule.";
+        $stmt_msg = $conn->prepare("INSERT INTO system_messages (sender_user_id, recipient_type, recipient_id, subject, body) VALUES (?, 'user', ?, ?, ?)");
+        if ($stmt_msg) {
+            $rec_str = (string)$athlete_user_id;
+            $stmt_msg->bind_param("isss", $user_id, $rec_str, $subject, $body);
+            $stmt_msg->execute();
+            $stmt_msg->close();
         }
-
-        $ext_title = 'Session Extension Request';
-        $ext_body  = 'Your specialist' . ($specialist_label !== '' ? ' (' . $specialist_label . ')' : '') . ' has requested to extend your session. Please go to Appointments to approve or decline.';
-        workspace_notifications_insert($conn, 'session_extension', $athlete_user_id, $ext_title, $ext_body, $registration_id, null);
     }
 }
 $conn->close();
@@ -283,6 +288,6 @@ if (!$ok) {
     echo json_encode(['ok' => false, 'message' => 'Could not extend session.']);
     exit;
 }
-echo json_encode(['ok' => true, 'message' => 'Extension request created. Athlete confirmation will be asked after session ends.']);
+echo json_encode(['ok' => true, 'message' => 'Extension created automatically and athlete notified.']);
 exit;
 
