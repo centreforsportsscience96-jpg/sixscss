@@ -50,9 +50,9 @@ function athlete_notification_load_extension_prompts(mysqli $conn, int $reg_id):
 /**
  * Snapshot values stored when the athlete acknowledges the notification panel (clears badge until counts/ids increase).
  *
- * @return array{u7:int,c2:int,pmax:int,snc_max:int,psych_max:int,exmax:int,rep_total:int}
+ * @return array{u7:int,c2:int,pmax:int,snc_max:int,psych_max:int,exmax:int,rep_total:int,wn_max:int}
  */
-function athlete_notification_ack_snapshot(mysqli $conn, int $reg_id, array $pending_extension_prompts): array
+function athlete_notification_ack_snapshot(mysqli $conn, int $reg_id, array $pending_extension_prompts, int $user_id = 0): array
 {
     $u7 = 0;
     $pmax = 0;
@@ -61,6 +61,7 @@ function athlete_notification_ack_snapshot(mysqli $conn, int $reg_id, array $pen
     $snc_max = 0;
     $psych_max = 0;
     $exmax = 0;
+    $wn_max = 0;
 
     $nq1 = $conn->query("SHOW TABLES LIKE 'appointments'");
     if ($nq1 && $nq1->num_rows > 0) {
@@ -145,6 +146,20 @@ function athlete_notification_ack_snapshot(mysqli $conn, int $reg_id, array $pen
         }
     }
 
+    if ($user_id > 0) {
+        $nq5 = $conn->query("SHOW TABLES LIKE 'workspace_notifications'");
+        if ($nq5 && $nq5->num_rows > 0) {
+            $nq5s = $conn->prepare("SELECT COALESCE(MAX(id), 0) AS m FROM workspace_notifications WHERE recipient_user_id = ?");
+            if ($nq5s) {
+                $nq5s->bind_param('i', $user_id);
+                $nq5s->execute();
+                $nq5r = $nq5s->get_result()->fetch_assoc();
+                $nq5s->close();
+                $wn_max = (int) ($nq5r['m'] ?? 0);
+            }
+        }
+    }
+
     return [
         'u7' => $u7,
         'c2' => $c2,
@@ -153,11 +168,12 @@ function athlete_notification_ack_snapshot(mysqli $conn, int $reg_id, array $pen
         'psych_max' => $psych_max,
         'exmax' => $exmax,
         'rep_total' => $rep_total,
+        'wn_max' => $wn_max,
     ];
 }
 
 /**
- * @param array{u7:int,c2:int,pmax:int,snc_max:int,psych_max:int,exmax:int,rep_total:int} $snap
+ * @param array{u7:int,c2:int,pmax:int,snc_max:int,psych_max:int,exmax:int,rep_total:int,wn_max:int} $snap
  */
 function athlete_notification_unread_badge_count(?array $ack, array $snap, int $ec): int
 {
@@ -177,6 +193,9 @@ function athlete_notification_unread_badge_count(?array $ack, array $snap, int $
         $n++;
     }
     if ($ec > 0 && ($ack === null || $snap['exmax'] > (int) ($ack['exmax'] ?? 0))) {
+        $n++;
+    }
+    if ($snap['wn_max'] > 0 && ($ack === null || $snap['wn_max'] > (int) ($ack['wn_max'] ?? 0))) {
         $n++;
     }
 

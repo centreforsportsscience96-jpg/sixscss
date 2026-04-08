@@ -85,8 +85,16 @@ if ($context === 'athlete') {
         exit;
     }
     $ext = athlete_notification_load_extension_prompts($conn, $reg_id);
-    $snap = athlete_notification_ack_snapshot($conn, $reg_id, $ext);
+    $snap = athlete_notification_ack_snapshot($conn, $reg_id, $ext, $user_id);
     dashboard_notification_ack_save($conn, $user_id, 'athlete', $snap);
+    
+    // Mark workspace notifications as read
+    require_once __DIR__ . '/includes/workspace_notifications.php';
+    workspace_notifications_ensure_tables($conn);
+    $conn->query("INSERT IGNORE INTO workspace_notification_reads (notification_id, user_id)
+                  SELECT id, " . (int)$user_id . " FROM workspace_notifications
+                  WHERE recipient_user_id = " . (int)$user_id);
+                  
     $conn->close();
     echo json_encode(['ok' => true]);
     exit;

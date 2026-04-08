@@ -212,7 +212,7 @@ if ($next_appt_row) {
 $ins = $conn->prepare("
     INSERT INTO session_extensions
     (registration_id, staff_id, original_start, original_end, extended_start, extended_end, department_name, extension_status, active_block)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'approved', 1)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 1)
 ");
 $orig_end_sql = date('Y-m-d H:i:s', $current_end_ts);
 $ext_start_sql = date('Y-m-d H:i:s', $extended_start_ts);
@@ -223,12 +223,6 @@ $ok = $ins->execute();
 $ins->close();
 
 if ($ok) {
-    $upd_ext = $conn->prepare("UPDATE registrations SET appointment_status = 'Extended' WHERE id = ? AND allotted_staff_id = ?");
-    if ($upd_ext) {
-        $upd_ext->bind_param("ii", $registration_id, $staff_id);
-        $upd_ext->execute();
-        $upd_ext->close();
-    }
     
     // Notify the athlete/visitor (only match Athlete/Visitor users — not specialists)
     $athlete_user_id = 0;
@@ -258,28 +252,13 @@ if ($ok) {
     }
     
     if ($athlete_user_id > 0) {
-        // Ensure system_messages table exists (safeguard)
-        $conn->query("CREATE TABLE IF NOT EXISTS system_messages (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            sender_user_id INT NOT NULL,
-            recipient_type ENUM('all', 'role', 'department', 'user') NOT NULL,
-            recipient_id VARCHAR(80) NOT NULL,
-            subject VARCHAR(255) NOT NULL,
-            body TEXT NOT NULL,
-            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            KEY idx_recipient (recipient_type, recipient_id),
-            KEY idx_created (created_at)
-        )");
-        
-        $subject = "Session Extended";
-        $body = "Your ongoing session has been extended automatically. Please check your schedule.";
-        $stmt_msg = $conn->prepare("INSERT INTO system_messages (sender_user_id, recipient_type, recipient_id, subject, body) VALUES (?, 'user', ?, ?, ?)");
-        if ($stmt_msg) {
-            $rec_str = (string)$athlete_user_id;
-            $stmt_msg->bind_param("isss", $user_id, $rec_str, $subject, $body);
-            $stmt_msg->execute();
-            $stmt_msg->close();
-        }
+        // Send workspace notification so it appears on the athlete's dashboard
+        require_once __DIR__ . '/includes/workspace_notifications.php';
+        workspace_notifications_ensure_tables($conn);
+
+        $ext_title = 'Session Extended';
+        $ext_body  = 'Your ongoing session has been extended automatically by the specialist. Please check your schedule.';
+        workspace_notifications_insert($conn, 'session_extension', $athlete_user_id, $ext_title, $ext_body, $registration_id, null);
     }
 }
 $conn->close();

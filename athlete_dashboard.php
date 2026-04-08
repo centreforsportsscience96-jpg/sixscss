@@ -219,7 +219,16 @@ if ($page === 'appointments' || $page === 'scheduler') {
         $appDate = trim((string) ($profile_data['appointment_date'] ?? ''));
         $appTime = trim((string) ($profile_data['appointment_time'] ?? ''));
         $appStat = trim((string) ($profile_data['appointment_status'] ?? ''));
-        if ($appDate !== '' && $appTime !== '' && in_array($appStat, ['Allotted', 'Extended', 'Pending', 'Allocated to Dept'], true)) {
+
+        $is_app_stale = false;
+        if ($appDate !== '' && $appTime !== '') {
+            $app_ts = strtotime($appDate . ' ' . $appTime);
+            if ($app_ts && $app_ts < (time() - 86400)) {
+                $is_app_stale = true;
+            }
+        }
+
+        if (!$is_app_stale && $appDate !== '' && $appTime !== '' && in_array($appStat, ['Allotted', 'Extended', 'Pending', 'Allocated to Dept'], true)) {
             $specName = '';
             $sid = (int) ($profile_data['allotted_staff_id'] ?? 0);
             if ($sid > 0) {
@@ -273,7 +282,6 @@ if ($page === 'appointments' || $page === 'scheduler') {
                     WHERE se.registration_id = ?
                       AND COALESCE(se.extension_status,'pending') = 'pending'
                       AND (se.athlete_responded_at IS NULL OR se.athlete_responded_at = '0000-00-00 00:00:00')
-                      AND NOW() >= se.original_end
                     ORDER BY se.created_at ASC
                 ");
                 if ($ext_sql) {
@@ -775,8 +783,39 @@ if ($profile_data && !empty($profile_data['id'])) {
         ];
     }
 
+    // 5. Workspace notifications (direct messages, auto-approved extensions, etc.)
+    $wn_count = 0;
+    $nq5 = $conn->query("SHOW TABLES LIKE 'workspace_notifications'");
+    if ($nq5 && $nq5->num_rows > 0) {
+        $nq5s = $conn->prepare("
+            SELECT w.id, w.title, w.body, w.created_at, mr.read_at
+            FROM workspace_notifications w
+            LEFT JOIN workspace_notification_reads mr ON mr.notification_id = w.id AND mr.user_id = ?
+            WHERE w.recipient_user_id = ?
+            ORDER BY w.created_at DESC
+            LIMIT 5
+        ");
+        if ($nq5s) {
+            $nq5s->bind_param('ii', $user_id, $user_id);
+            $nq5s->execute();
+            $nq5r = $nq5s->get_result();
+            while ($nq5r && ($wn = $nq5r->fetch_assoc())) {
+                $is_unread = empty($wn['read_at']);
+                if ($is_unread) $wn_count++;
+                
+                $athlete_notifs[] = [
+                    'icon'  => '🔔',
+                    'label' => $wn['title'],
+                    'href'  => 'athlete_dashboard.php?page=appointments',
+                    'type'  => $is_unread ? 'info' : 'secondary',
+                ];
+            }
+            $nq5s->close();
+        }
+    }
+
     require_once __DIR__ . '/includes/athlete_notification_ack_logic.php';
-    $snap = athlete_notification_ack_snapshot($conn, $_aid, $pending_extension_prompts);
+    $snap = athlete_notification_ack_snapshot($conn, $_aid, $pending_extension_prompts, $user_id);
     $ack_athlete = dashboard_notification_ack_get($conn, $user_id, 'athlete');
     $ec = count($pending_extension_prompts);
     $athlete_notif_count = athlete_notification_unread_badge_count($ack_athlete, $snap, $ec);

@@ -185,13 +185,6 @@ $ok = $ins->execute();
 $ins->close();
 
 if ($ok) {
-    $upd_ext = $conn->prepare("UPDATE registrations SET appointment_status = 'Extended' WHERE id = ? AND allotted_staff_id = ?");
-    if ($upd_ext) {
-        $upd_ext->bind_param("ii", $registration_id, $staff_id);
-        $upd_ext->execute();
-        $upd_ext->close();
-    }
-
     // Send Notification to Athlete/Visitor (only match Athlete/Visitor users — not specialists)
     $athlete_user_id = 0;
     $uq = $conn->prepare("SELECT id FROM users WHERE registration_id = ? AND role IN ('Athlete', 'Visitor') LIMIT 1");

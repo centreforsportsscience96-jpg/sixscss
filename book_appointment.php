@@ -136,9 +136,16 @@ if (in_array($session_role_norm, ['athlete', 'visitor'], true)) {
         }
 
         if ($existingDate !== '' && $existingTime !== '') {
-            $conn->close();
-            echo json_encode(['ok' => false, 'message' => 'This appointment slot is already scheduled. To change it, cancel first.']);
-            exit;
+            $existing_ts = strtotime($existingDate . ' ' . $existingTime);
+            $now_ts = time();
+            // Buffer: 4 hours after scheduled start. If that's in the past, consider it stale.
+            $is_stale = ($existing_ts && $existing_ts < ($now_ts - 14400));
+            
+            if (!$is_stale) {
+                $conn->close();
+                echo json_encode(['ok' => false, 'message' => 'This appointment slot is already scheduled. To change it, cancel first.']);
+                exit;
+            }
         }
     }
 }
