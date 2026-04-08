@@ -335,10 +335,12 @@ function patient_package_planned_totals_from_counselling_notes(mysqli $conn, int
     if (!$tbl || $tbl->num_rows === 0) {
         return $out;
     }
-    if ($conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'form_data'")->num_rows === 0) {
+    $ccForm = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'form_data'");
+    if (!$ccForm || $ccForm->num_rows === 0) {
         return $out;
     }
-    $hasCreated = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'created_at'")->num_rows > 0;
+    $ccCr = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'created_at'");
+    $hasCreated = $ccCr && $ccCr->num_rows > 0;
     $order = ($hasCreated ? 'ORDER BY created_at DESC, id DESC' : 'ORDER BY id DESC');
     $q = $conn->prepare("SELECT form_data FROM counselling_notes WHERE registration_id = ? {$order} LIMIT 1");
     if (!$q) {
@@ -447,7 +449,8 @@ function patient_package_earliest_wallet_created(mysqli $conn, int $registration
     if (!$tbl || $tbl->num_rows === 0) {
         return null;
     }
-    if ($conn->query("SHOW COLUMNS FROM patient_packages LIKE 'created_at'")->num_rows === 0) {
+    $ccPp = $conn->query("SHOW COLUMNS FROM patient_packages LIKE 'created_at'");
+    if (!$ccPp || $ccPp->num_rows === 0) {
         return null;
     }
     $r = $conn->query('SELECT MIN(created_at) AS t FROM patient_packages WHERE registration_id = ' . (int) $registrationId);
@@ -464,7 +467,8 @@ function patient_package_counselling_started_at_fallback(mysqli $conn, int $regi
     if (!$tbl || $tbl->num_rows === 0) {
         return null;
     }
-    $hasC = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'created_at'")->num_rows > 0;
+    $ccCn = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'created_at'");
+    $hasC = $ccCn && $ccCn->num_rows > 0;
     $col = $hasC ? 'created_at' : 'note_date';
     $r = $conn->query('SELECT MIN(' . $col . ') AS t FROM counselling_notes WHERE registration_id = ' . (int) $registrationId);
     if ($r && ($row = $r->fetch_assoc()) && !empty($row['t'])) {

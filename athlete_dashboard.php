@@ -371,12 +371,15 @@ $athlete_counselling_notes_feed = [];
 $report_counselling_fd = null;
 $pkg_validity_end = null;
 if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
-    $regIdForReport = (int) $profile_data['id'];
+    try {
+        $regIdForReport = (int) $profile_data['id'];
 
-    $tblNotes = $conn->query("SHOW TABLES LIKE 'counselling_notes'");
+        $tblNotes = $conn->query("SHOW TABLES LIKE 'counselling_notes'");
     if ($tblNotes && $tblNotes->num_rows > 0) {
-        $hasFormCol = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'form_data'")->num_rows > 0;
-        $hasCnCreatedCol = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'created_at'")->num_rows > 0;
+        $ccForm = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'form_data'");
+        $hasFormCol = $ccForm && $ccForm->num_rows > 0;
+        $ccCnCr = $conn->query("SHOW COLUMNS FROM counselling_notes LIKE 'created_at'");
+        $hasCnCreatedCol = $ccCnCr && $ccCnCr->num_rows > 0;
         if ($hasFormCol) {
             $pkgOrder = $hasCnCreatedCol ? "ORDER BY note_date DESC, created_at DESC" : "ORDER BY note_date DESC";
             $stmtPkg = $conn->prepare("SELECT form_data FROM counselling_notes WHERE registration_id = ? $pkgOrder LIMIT 1");
@@ -402,7 +405,11 @@ if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
     }
 
     $tblPp = $conn->query("SHOW TABLES LIKE 'patient_packages'");
-    $has_pp_created_col = $tblPp && $tblPp->num_rows > 0 && $conn->query("SHOW COLUMNS FROM patient_packages LIKE 'created_at'")->num_rows > 0;
+    $has_pp_created_col = false;
+    if ($tblPp && $tblPp->num_rows > 0) {
+        $ccPpCr = $conn->query("SHOW COLUMNS FROM patient_packages LIKE 'created_at'");
+        $has_pp_created_col = $ccPpCr && $ccPpCr->num_rows > 0;
+    }
     if ($tblPp && $tblPp->num_rows > 0) {
         // Latest wallet row (any status / validity) so progress survives after package expires or is completed.
         $stPp = $conn->prepare(
@@ -606,7 +613,11 @@ if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
 
     $tblSncList = $conn->query("SHOW TABLES LIKE 'snc_session_reports'");
     if ($tblSncList && $tblSncList->num_rows > 0) {
-        $stSncList = $conn->prepare("SELECT sr.id, sr.created_at, sr.training_type, COALESCE(s.full_name, '') AS specialist_name FROM snc_session_reports sr LEFT JOIN staff s ON s.staff_id = sr.specialist_id WHERE sr.athlete_id = ? AND sr.specialist_id IS NOT NULL AND sr.specialist_id > 0 ORDER BY sr.created_at DESC LIMIT 100");
+        $stSncCol = $conn->query("SHOW COLUMNS FROM snc_session_reports LIKE 'training_type'");
+        $hasSncTrainingType = $stSncCol && $stSncCol->num_rows > 0;
+        $selectTrainingType = $hasSncTrainingType ? "sr.training_type" : "'' AS training_type";
+
+        $stSncList = $conn->prepare("SELECT sr.id, sr.created_at, $selectTrainingType, COALESCE(s.full_name, '') AS specialist_name FROM snc_session_reports sr LEFT JOIN staff s ON s.staff_id = sr.specialist_id WHERE sr.athlete_id = ? AND sr.specialist_id IS NOT NULL AND sr.specialist_id > 0 ORDER BY sr.created_at DESC LIMIT 100");
         if ($stSncList) {
             $stSncList->bind_param('i', $regIdForReport);
             $stSncList->execute();
@@ -624,7 +635,11 @@ if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
     $tblPhysio = $conn->query("SHOW TABLES LIKE 'physio_session_reports'");
     $tblPc = $conn->query("SHOW TABLES LIKE 'physio_cases'");
     if ($tblPhysio && $tblPhysio->num_rows > 0 && $tblPc && $tblPc->num_rows > 0) {
-        $stPh = $conn->prepare("SELECT pr.id, pr.created_at, pr.report_status, COALESCE(st.full_name, '') AS specialist_name FROM physio_session_reports pr INNER JOIN physio_cases pc ON pc.id = pr.case_id LEFT JOIN staff st ON st.staff_id = pc.specialist_id WHERE pc.athlete_id = ? AND pc.specialist_id IS NOT NULL AND pc.specialist_id > 0 ORDER BY pr.created_at DESC LIMIT 100");
+        $stPhyCol = $conn->query("SHOW COLUMNS FROM physio_session_reports LIKE 'report_status'");
+        $hasPhyReportStatus = $stPhyCol && $stPhyCol->num_rows > 0;
+        $selectReportStatus = $hasPhyReportStatus ? "pr.report_status" : "'' AS report_status";
+
+        $stPh = $conn->prepare("SELECT pr.id, pr.created_at, $selectReportStatus, COALESCE(st.full_name, '') AS specialist_name FROM physio_session_reports pr INNER JOIN physio_cases pc ON pc.id = pr.case_id LEFT JOIN staff st ON st.staff_id = pc.specialist_id WHERE pc.athlete_id = ? AND pc.specialist_id IS NOT NULL AND pc.specialist_id > 0 ORDER BY pr.created_at DESC LIMIT 100");
         if ($stPh) {
             $stPh->bind_param('i', $regIdForReport);
             $stPh->execute();
@@ -654,9 +669,13 @@ if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
         }
     }
 
-    usort($athlete_reports_feed, static function (array $a, array $b): int {
-        return ($b['_ts'] <=> $a['_ts']);
-    });
+        usort($athlete_reports_feed, static function (array $a, array $b): int {
+            return ($b['_ts'] <=> $a['_ts']);
+        });
+    } catch (\Throwable $e) {
+        // Output the actual HTTP 500 error cause inline to the user to fix it!
+        die('<div style="background:#fff;padding:20px;border:1px solid red;color:red;font-family:monospace;margin:20px;">' . htmlspecialchars((string)$e) . '</div>');
+    }
 }
 
 // -------- Athlete Notifications --------
