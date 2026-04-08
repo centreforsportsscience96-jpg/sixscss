@@ -45,6 +45,7 @@ if (!defined('BOOKING_SAME_DAY_DEADLINE_MINS_BEFORE_START')) {
 }
 
 header('Content-Type: application/json; charset=utf-8');
+date_default_timezone_set('Asia/Kolkata');
 if (function_exists('ini_set')) {
     @ini_set('display_errors', '0');
 }

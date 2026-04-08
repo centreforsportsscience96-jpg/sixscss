@@ -2,6 +2,8 @@
 require_once __DIR__ . '/includes/session_init.php';
 header('Content-Type: application/json; charset=utf-8');
 
+date_default_timezone_set('Asia/Kolkata');
+
 if (!isset($_SESSION['is_logged_in'])) {
     echo json_encode(['ok' => false, 'slots' => []]);
     exit;
