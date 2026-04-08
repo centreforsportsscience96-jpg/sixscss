@@ -19,43 +19,90 @@ if ($conn->connect_error) {
 }
 
 // Ensure columns exist for athlete/visitor onboarding
-$cr_reg = $conn->query("SHOW COLUMNS FROM users LIKE 'registration_id'");
-if (!$cr_reg || $cr_reg->num_rows === 0) {
-    $conn->query("ALTER TABLE users ADD COLUMN registration_id INT NULL DEFAULT NULL");
-}
-$col_disp = $conn->query("SHOW COLUMNS FROM users LIKE 'password_display'");
-if (!$col_disp || $col_disp->num_rows === 0) {
-    $conn->query("ALTER TABLE users ADD COLUMN password_display VARCHAR(255) NULL DEFAULT NULL");
-}
-$col_active = $conn->query("SHOW COLUMNS FROM users LIKE 'active'");
-if (!$col_active || $col_active->num_rows === 0) {
-    $conn->query("ALTER TABLE users ADD COLUMN active TINYINT(1) NOT NULL DEFAULT 1");
-}
-$col_coach_access = $conn->query("SHOW COLUMNS FROM registrations LIKE 'coach_access_active'");
-if (!$col_coach_access || $col_coach_access->num_rows === 0) {
-    $conn->query("ALTER TABLE registrations ADD COLUMN coach_access_active TINYINT(1) NOT NULL DEFAULT 0");
-} else {
-    $conn->query("ALTER TABLE registrations MODIFY COLUMN coach_access_active TINYINT(1) NOT NULL DEFAULT 0");
-}
-$col_coach_onboarded = $conn->query("SHOW COLUMNS FROM registrations LIKE 'coach_onboarded'");
-if (!$col_coach_onboarded || $col_coach_onboarded->num_rows === 0) {
-    $conn->query("ALTER TABLE registrations ADD COLUMN coach_onboarded TINYINT(1) NOT NULL DEFAULT 0");
+try {
+    $cr_reg = $conn->query("SHOW COLUMNS FROM users LIKE 'registration_id'");
+    if (!$cr_reg || $cr_reg->num_rows === 0) {
+        $conn->query("ALTER TABLE users ADD COLUMN registration_id INT NULL DEFAULT NULL");
+    }
+} catch (\Throwable $e) {}
+try {
+    $col_disp = $conn->query("SHOW COLUMNS FROM users LIKE 'password_display'");
+    if (!$col_disp || $col_disp->num_rows === 0) {
+        $conn->query("ALTER TABLE users ADD COLUMN password_display VARCHAR(255) NULL DEFAULT NULL");
+    }
+
+    $col_active = $conn->query("SHOW COLUMNS FROM users LIKE 'active'");
+    if (!$col_active || $col_active->num_rows === 0) {
+        $conn->query("ALTER TABLE users ADD COLUMN active TINYINT(1) NOT NULL DEFAULT 1");
+    }
+
+    $col_coach_access = $conn->query("SHOW COLUMNS FROM registrations LIKE 'coach_access_active'");
+    if (!$col_coach_access || $col_coach_access->num_rows === 0) {
+        $conn->query("ALTER TABLE registrations ADD COLUMN coach_access_active TINYINT(1) NOT NULL DEFAULT 0");
+    } else {
+        $conn->query("ALTER TABLE registrations MODIFY COLUMN coach_access_active TINYINT(1) NOT NULL DEFAULT 0");
+    }
+
+    $col_onb = $conn->query("SHOW COLUMNS FROM registrations LIKE 'coach_onboarded'");
+    if (!$col_onb || $col_onb->num_rows === 0) {
+        $conn->query("ALTER TABLE registrations ADD COLUMN coach_onboarded TINYINT(1) NOT NULL DEFAULT 0");
+    }
+
+    // Additional column safety checks (MySQL does not support ADD COLUMN IF NOT EXISTS on all servers)
+    $reg_extra_cols = [
+        'photo_path' => 'VARCHAR(255) NULL',
+        'counselling_notes_summary' => 'TEXT NULL',
+        'coach_name' => 'VARCHAR(255) NULL',
+        'coach_email' => 'VARCHAR(255) NULL',
+        'college' => 'VARCHAR(255) NULL',
+    ];
+    foreach ($reg_extra_cols as $colName => $colDef) {
+        $esc = $conn->real_escape_string($colName);
+        $chk = $conn->query("SHOW COLUMNS FROM registrations LIKE '" . $esc . "'");
+        if (!$chk || $chk->num_rows === 0) {
+            $conn->query('ALTER TABLE registrations ADD COLUMN `' . str_replace('`', '``', $colName) . '` ' . $colDef);
+        }
+    }
+    $chk_coach_data = $conn->query("SHOW COLUMNS FROM registrations LIKE 'coach_form_data'");
+    if (!$chk_coach_data || $chk_coach_data->num_rows === 0) {
+        $conn->query("ALTER TABLE registrations ADD COLUMN coach_form_data LONGTEXT NULL");
+    }
+} catch (\Throwable $e) {}
+
+
+// Package and Package Assignments
+try {
+    // Sync schema with master data
+    $conn->query("CREATE TABLE IF NOT EXISTS user_packages (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        registration_id INT NOT NULL,
+        package_id INT NOT NULL,
+        completed_sessions INT NOT NULL DEFAULT 0,
+        remaining_sessions INT NOT NULL DEFAULT 0,
+        assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_reg_id (registration_id),
+        INDEX idx_pkg_id (package_id)
+    )");
+} catch (\Throwable $e) {
+    error_log("DB Migration error: " . $e->getMessage());
 }
 
-// Additional column safety checks (MySQL does not support ADD COLUMN IF NOT EXISTS on all servers)
-$reg_extra_cols = [
-    'photo_path' => 'VARCHAR(255) NULL',
-    'counselling_notes_summary' => 'TEXT NULL',
-    'coach_name' => 'VARCHAR(255) NULL',
-    'coach_email' => 'VARCHAR(255) NULL',
-    'college' => 'VARCHAR(255) NULL',
-];
-foreach ($reg_extra_cols as $colName => $colDef) {
-    $esc = $conn->real_escape_string($colName);
-    $chk = $conn->query("SHOW COLUMNS FROM registrations LIKE '" . $esc . "'");
-    if (!$chk || $chk->num_rows === 0) {
-        $conn->query('ALTER TABLE registrations ADD COLUMN `' . str_replace('`', '``', $colName) . '` ' . $colDef);
+
+require_once 'includes/patient_package_helpers.php';
+
+// Fetch packages to generate the dropdown later
+$packages = [];
+try {
+    $pkgRes = $conn->query("SELECT id, name, display_name, price, duration_info FROM packages WHERE is_active = 1 ORDER BY sort_order ASC, display_name ASC");
+    if ($pkgRes) {
+        while ($p = $pkgRes->fetch_assoc()) {
+            $p['total_sessions_calc'] = patient_package_extract_sessions($p['duration_info']);
+            $packages[] = $p;
+        }
     }
+} catch (\Throwable $e) {
+    error_log("Package fetch error: " . $e->getMessage());
 }
 
 $conn->query("UPDATE registrations SET coach_access_active = 0 WHERE COALESCE(coach_onboarded, 0) = 0 AND TRIM(COALESCE(coach_email, '')) <> '' AND LOWER(TRIM(COALESCE(category, ''))) IN ('athlete', 'special_athlete')");
@@ -478,7 +525,8 @@ $query_coach = "
            MIN(COALESCE(r.coach_access_active, 0)) AS coach_access_active,
            MAX(COALESCE(r.coach_onboarded, 0)) AS coach_onboarded,
            MAX(r.reg_date) AS reg_date,
-           NULL AS photo_path
+           NULL AS photo_path,
+           MAX(r.coach_form_data) AS coach_form_data
     FROM registrations r
     WHERE COALESCE(TRIM(r.coach_email),'') <> ''
       AND LOWER(TRIM(COALESCE(r.coach_email,''))) LIKE '%@%'
@@ -583,17 +631,17 @@ $list_coach = $conn->query($query_coach);
                                                 <div class="flex items-center gap-4">
                                                     <div class="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 text-xs font-black shrink-0 overflow-hidden">
                                                         <?php if (!empty($row['photo_path'])): ?>
-                                                            <img src="<?php echo htmlspecialchars($row['photo_path']); ?>" alt="" class="w-full h-full object-cover">
+                                                            <img src="<?php echo htmlspecialchars((string)($row['photo_path'] ?? '')); ?>" alt="" class="w-full h-full object-cover">
                                                         <?php else: ?>
-                                                            <?php echo strtoupper(substr($row['full_name'], 0, 1)); ?>
+                                                            <?php echo strtoupper(substr((string)($row['full_name'] ?? ''), 0, 1)); ?>
                                                         <?php endif; ?>
                                                     </div>
                                                     <div class="flex flex-col">
-                                                        <span class="text-sm font-black text-[#0a192f] line-clamp-1"><?php echo htmlspecialchars($row['full_name']); ?></span>
-                                                        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($row['email']); ?></span>
+                                                        <span class="text-sm font-black text-[#0a192f] line-clamp-1"><?php echo htmlspecialchars((string)($row['full_name'] ?? '')); ?></span>
+                                                        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars((string)($row['email'] ?? '')); ?></span>
                                                         <?php if (!empty($row['counselling_notes_summary'])): ?>
                                                             <div class="mt-2 p-2 bg-slate-50 border border-slate-100 rounded-lg text-[9px] font-bold text-slate-500 leading-tight">
-                                                                <?php echo htmlspecialchars($row['counselling_notes_summary']); ?>
+                                                                <?php echo htmlspecialchars((string)($row['counselling_notes_summary'] ?? '')); ?>
                                                             </div>
                                                         <?php endif; ?>
                                                     </div>
@@ -608,7 +656,7 @@ $list_coach = $conn->query($query_coach);
                                                 <?php if ($onflow && $is_access_active): ?>
                                                     <div class="flex flex-col items-center">
                                                         <span class="px-3 py-1 bg-emerald-50 text-emerald-600 border border-emerald-100 rounded-lg text-[9px] font-black uppercase tracking-widest">Access Active</span>
-                                                        <span class="text-[9px] text-slate-400 font-bold mt-1">Logged: <?php echo date('M j', strtotime($row['reg_date'])); ?></span>
+                                                        <span class="text-[9px] text-slate-400 font-bold mt-1">Logged: <?php echo date('M j', strtotime((string)($row['reg_date'] ?? 'now'))); ?></span>
                                                     </div>
                                                 <?php elseif ($onflow && !$is_access_active): ?>
                                                     <span class="px-3 py-1 bg-red-50 text-red-600 border border-red-100 rounded-lg text-[9px] font-black uppercase tracking-widest">Deactivated</span>
@@ -618,13 +666,17 @@ $list_coach = $conn->query($query_coach);
                                             </td>
                                             <td class="p-5 text-right">
                                                 <?php if (!$onflow): ?>
-                                                    <form method="POST" class="inline">
-                                                        <input type="hidden" name="onboard" value="1">
-                                                        <input type="hidden" name="registration_id" value="<?php echo $row['id']; ?>">
-                                                        <button type="submit" class="px-6 py-2.5 bg-[#0a192f] hover:bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-slate-200 active:scale-95">Onboard Access</button>
-                                                    </form>
+                                                    <div class="flex items-center justify-end gap-2">
+                                                        <button type="button" class="btn-assign-pkg px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all" data-reg-id="<?php echo $row['id']; ?>" data-name="<?php echo htmlspecialchars($row['full_name']); ?>">Assign Package</button>
+                                                        <form method="POST" class="inline">
+                                                            <input type="hidden" name="onboard" value="1">
+                                                            <input type="hidden" name="registration_id" value="<?php echo $row['id']; ?>">
+                                                            <button type="submit" class="px-6 py-2.5 bg-[#0a192f] hover:bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-slate-200 active:scale-95">Onboard Access</button>
+                                                        </form>
+                                                    </div>
                                                 <?php else: ?>
                                                     <div class="flex items-center justify-end gap-2">
+                                                        <button type="button" class="btn-assign-pkg px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all" data-reg-id="<?php echo $row['id']; ?>" data-name="<?php echo htmlspecialchars($row['full_name']); ?>">Assign Package</button>
                                                         <form method="POST" class="inline">
                                                             <input type="hidden" name="resend" value="1">
                                                             <input type="hidden" name="registration_id" value="<?php echo $row['id']; ?>">
@@ -679,17 +731,17 @@ $list_coach = $conn->query($query_coach);
                                                 <div class="flex items-center gap-4">
                                                     <div class="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 text-xs font-black shrink-0 overflow-hidden">
                                                         <?php if (!empty($row['photo_path'])): ?>
-                                                            <img src="<?php echo htmlspecialchars($row['photo_path']); ?>" alt="" class="w-full h-full object-cover">
+                                                            <img src="<?php echo htmlspecialchars((string)($row['photo_path'] ?? '')); ?>" alt="" class="w-full h-full object-cover">
                                                         <?php else: ?>
-                                                            <?php echo strtoupper(substr($row['full_name'], 0, 1)); ?>
+                                                            <?php echo strtoupper(substr((string)($row['full_name'] ?? ''), 0, 1)); ?>
                                                         <?php endif; ?>
                                                     </div>
                                                     <div class="flex flex-col">
-                                                        <span class="text-sm font-black text-[#0a192f] line-clamp-1"><?php echo htmlspecialchars($row['full_name']); ?></span>
-                                                        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($row['email']); ?></span>
+                                                        <span class="text-sm font-black text-[#0a192f] line-clamp-1"><?php echo htmlspecialchars((string)($row['full_name'] ?? '')); ?></span>
+                                                        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars((string)($row['email'] ?? '')); ?></span>
                                                         <?php if (!empty($row['counselling_notes_summary'])): ?>
                                                             <div class="mt-2 p-2 bg-slate-50 border border-slate-100 rounded-lg text-[9px] font-bold text-slate-500 leading-tight">
-                                                                <?php echo htmlspecialchars($row['counselling_notes_summary']); ?>
+                                                                <?php echo htmlspecialchars((string)($row['counselling_notes_summary'] ?? '')); ?>
                                                             </div>
                                                         <?php endif; ?>
                                                     </div>
@@ -711,13 +763,17 @@ $list_coach = $conn->query($query_coach);
                                             </td>
                                             <td class="p-5 text-right">
                                                 <?php if (!$onflow): ?>
-                                                    <form method="POST" class="inline">
-                                                        <input type="hidden" name="onboard" value="1">
-                                                        <input type="hidden" name="registration_id" value="<?php echo $row['id']; ?>">
-                                                        <button type="submit" class="px-6 py-2.5 bg-[#0a192f] hover:bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-slate-200 active:scale-95">Onboard Access</button>
-                                                    </form>
+                                                    <div class="flex items-center justify-end gap-2">
+                                                        <button type="button" class="btn-assign-pkg px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all" data-reg-id="<?php echo $row['id']; ?>" data-name="<?php echo htmlspecialchars($row['full_name']); ?>">Assign Package</button>
+                                                        <form method="POST" class="inline">
+                                                            <input type="hidden" name="onboard" value="1">
+                                                            <input type="hidden" name="registration_id" value="<?php echo $row['id']; ?>">
+                                                            <button type="submit" class="px-6 py-2.5 bg-[#0a192f] hover:bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-slate-200 active:scale-95">Onboard Access</button>
+                                                        </form>
+                                                    </div>
                                                 <?php else: ?>
                                                     <div class="flex items-center justify-end gap-2">
+                                                        <button type="button" class="btn-assign-pkg px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all" data-reg-id="<?php echo $row['id']; ?>" data-name="<?php echo htmlspecialchars($row['full_name']); ?>">Assign Package</button>
                                                         <form method="POST" class="inline">
                                                             <input type="hidden" name="resend" value="1">
                                                             <input type="hidden" name="registration_id" value="<?php echo $row['id']; ?>">
@@ -899,6 +955,63 @@ $list_coach = $conn->query($query_coach);
         </div>
     </main>
 
+    <!-- Package Assignment Slide-out -->
+    <div id="pkg-assignment-overlay" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[100] hidden transition-opacity duration-300 opacity-0"></div>
+    <div id="pkg-assignment-panel" class="fixed top-0 right-0 h-full w-full sm:w-[450px] bg-white shadow-2xl z-[101] transform translate-x-full transition-transform duration-300 flex flex-col border-l border-slate-200">
+        <div class="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+            <div>
+                <h3 class="text-xl font-black text-[#0a192f]">Assign Package</h3>
+                <p id="pkg-assign-name" class="text-sm font-semibold text-slate-500 mt-1"></p>
+            </div>
+            <button type="button" id="pkg-close-btn" class="w-8 h-8 flex items-center justify-center rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-600 transition-colors">
+                ✕
+            </button>
+        </div>
+        <div class="p-6 flex-1 overflow-y-auto">
+            <div id="pkg-alert" class="hidden mb-4 p-4 rounded-xl border text-sm font-bold"></div>
+            
+            <form id="pkg-assign-form" class="space-y-5">
+                <input type="hidden" id="pkg-registration-id">
+                
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Package Selection</label>
+                    <select id="pkg-select" class="w-full bg-white border border-slate-300 rounded-xl cursor-pointer px-4 py-3 text-sm font-bold text-slate-700 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all">
+                        <option value="" data-sessions="0">-- Select a Package --</option>
+                        <?php foreach($packages as $pkg): 
+                            $pname = !empty($pkg['display_name']) ? $pkg['display_name'] : $pkg['name'];
+                            $psessions = (int)($pkg['total_sessions_calc'] ?? 1);
+                        ?>
+                            <option value="<?php echo $pkg['id']; ?>" data-sessions="<?php echo $psessions; ?>">
+                                <?php echo htmlspecialchars($pname) . ' — ₹' . number_format($pkg['price'], 0) . ' (' . htmlspecialchars($pkg['duration_info']) . ')'; ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Total Pack<br>Sessions</label>
+                        <input type="number" id="pkg-total-sessions" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-black text-slate-500 outline-none" readonly value="0">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Completed<br>Sessions</label>
+                        <input type="number" id="pkg-completed-sessions" min="0" value="0" class="w-full bg-white border border-slate-300 rounded-xl px-4 py-3 text-sm font-black text-slate-800 transition-all focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Remaining Sessions</label>
+                    <input type="number" id="pkg-remaining-sessions" class="w-full bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 text-2xl font-black text-blue-700 text-center outline-none" readonly value="0">
+                </div>
+            </form>
+        </div>
+        <div class="p-6 border-t border-slate-100 bg-white">
+            <button type="button" id="pkg-apply-btn" class="w-full py-4 bg-[#0a192f] hover:bg-blue-800 text-white rounded-xl text-sm font-black uppercase tracking-widest shadow-lg shadow-blue-900/20 active:scale-[0.98] transition-all">
+                Apply &amp; Sync
+            </button>
+        </div>
+    </div>
+
     <script>
         (function(){
             var activeTab = 'athlete';
@@ -964,7 +1077,194 @@ $list_coach = $conn->query($query_coach);
 
             applyPanelVisibility();
             filterRows();
+
+            // Package Assignment Extension
+            const overlay = document.getElementById('pkg-assignment-overlay');
+            const panel = document.getElementById('pkg-assignment-panel');
+            const regIdInput = document.getElementById('pkg-registration-id');
+            const nameEl = document.getElementById('pkg-assign-name');
+            const selPkg = document.getElementById('pkg-select');
+            const totInp = document.getElementById('pkg-total-sessions');
+            const cmpInp = document.getElementById('pkg-completed-sessions');
+            const remInp = document.getElementById('pkg-remaining-sessions');
+            const alertBox = document.getElementById('pkg-alert');
+
+            function openPanel(btn) {
+                const regId = btn.getAttribute('data-reg-id');
+                const nameText = btn.getAttribute('data-name');
+                regIdInput.value = regId;
+                nameEl.textContent = 'For: ' + nameText;
+                
+                fetch('ajax_assign_user_package.php?action=get&registration_id=' + regId)
+                    .then(r => r.json())
+                    .then(data => {
+                        if(data.success && data.package_id) {
+                            selPkg.value = data.package_id;
+                            cmpInp.value = data.completed_sessions || 0;
+                        } else {
+                            selPkg.value = '';
+                            cmpInp.value = 0;
+                        }
+                        selPkg.dispatchEvent(new Event('change'));
+                        
+                        overlay.classList.remove('hidden');
+                        setTimeout(() => {
+                            overlay.classList.remove('opacity-0');
+                            panel.classList.remove('translate-x-full');
+                        }, 50);
+                    })
+                    .catch(() => {
+                        selPkg.value = '';
+                        cmpInp.value = 0;
+                        selPkg.dispatchEvent(new Event('change'));
+                        
+                        overlay.classList.remove('hidden');
+                        setTimeout(() => {
+                            overlay.classList.remove('opacity-0');
+                            panel.classList.remove('translate-x-full');
+                        }, 50);
+                    });
+            }
+
+            function closePanel() {
+                panel.classList.add('translate-x-full');
+                overlay.classList.add('opacity-0');
+                setTimeout(() => { overlay.classList.add('hidden'); }, 300);
+            }
+
+            document.querySelectorAll('.btn-assign-pkg').forEach(btn => {
+                btn.addEventListener('click', () => openPanel(btn));
+            });
+
+            document.getElementById('pkg-close-btn').addEventListener('click', closePanel);
+            overlay.addEventListener('click', closePanel);
+
+            function computeRemaining() {
+                const opt = selPkg.options[selPkg.selectedIndex];
+                const total = parseInt(opt.getAttribute('data-sessions')) || 0;
+                totInp.value = total;
+
+                let completed = parseInt(cmpInp.value) || 0;
+                if (completed < 0) completed = 0;
+                if (completed > total) {
+                    completed = total;
+                    cmpInp.value = completed;
+                }
+                remInp.value = total - completed;
+            }
+
+            selPkg.addEventListener('change', computeRemaining);
+            cmpInp.addEventListener('input', computeRemaining);
+
+            function showMsg(isError, msg) {
+                alertBox.classList.remove('hidden', 'border-red-200', 'bg-red-50', 'text-red-700', 'border-emerald-200', 'bg-emerald-50', 'text-emerald-700');
+                if(isError) {
+                    alertBox.classList.add('border-red-200', 'bg-red-50', 'text-red-700');
+                } else {
+                    alertBox.classList.add('border-emerald-200', 'bg-emerald-50', 'text-emerald-700');
+                }
+                alertBox.textContent = msg;
+                setTimeout(() => { alertBox.classList.add('hidden'); }, 4000);
+            }
+
+            document.getElementById('pkg-apply-btn').addEventListener('click', function() {
+                const pid = parseInt(selPkg.value);
+                const rm = parseInt(remInp.value);
+                const cmd = parseInt(cmpInp.value);
+                if (!pid) { showMsg(true, "Please select a package."); return; }
+                
+                const btn = this;
+                const oldHTML = btn.innerHTML;
+                btn.innerHTML = 'Saving...';
+                btn.disabled = true;
+
+                const payload = {
+                    action: 'assign',
+                    registration_id: parseInt(regIdInput.value),
+                    package_id: pid,
+                    completed_sessions: cmd,
+                    remaining_sessions: rm
+                };
+
+                fetch('ajax_assign_user_package.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                })
+                .then(r => r.json())
+                .then(d => {
+                    if(d.success) {
+                        showMsg(false, d.message || "Package assigned and synchronized.");
+                        setTimeout(() => closePanel(), 1500);
+                    } else {
+                        showMsg(true, d.message || "Failed to assign package.");
+                    }
+                })
+                .catch(() => showMsg(true, "Network error occurred."))
+                .finally(() => {
+                    btn.innerHTML = oldHTML;
+                    btn.disabled = false;
+                });
+            });
+
         })();
+    </script>
+
+    <!-- Coach Profile Modal -->
+    <div id="coach-profile-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[200] hidden flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="p-6 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                <div>
+                    <h3 class="text-xl font-black text-[#0a192f]">Coach Profile Details</h3>
+                    <p id="coach-profile-name" class="text-sm font-semibold text-slate-500 mt-1"></p>
+                </div>
+                <button type="button" onclick="closeCoachProfile()" class="w-8 h-8 flex items-center justify-center rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-600 transition-colors">✕</button>
+            </div>
+            <div id="coach-profile-content" class="p-8 overflow-y-auto space-y-4"></div>
+            <div class="p-6 border-t border-slate-100 flex justify-end">
+                <button type="button" onclick="closeCoachProfile()" class="px-6 py-2.5 bg-[#0a192f] text-white rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-slate-200 transition-all active:scale-95">Close Profile</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function viewCoachProfile(dataStr, name) {
+            try {
+                var data = JSON.parse(dataStr);
+                var content = document.getElementById('coach-profile-content');
+                var nameEl = document.getElementById('coach-profile-name');
+                nameEl.textContent = name;
+                content.innerHTML = '';
+                
+                for (var key in data) {
+                    var val = data[key];
+                    if (Array.isArray(val)) val = val.join(', ');
+                    if (val === '1' && (key.toLowerCase().includes('consent') || key.toLowerCase().includes('agree'))) val = 'Yes (Agreed)';
+
+                    var div = document.createElement('div');
+                    div.className = 'flex flex-col border-b border-slate-50 pb-3';
+                    
+                    var label = document.createElement('span');
+                    label.className = 'text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1';
+                    label.textContent = key.replace(/([A-Z])/g, ' $1').trim();
+                    
+                    var value = document.createElement('span');
+                    value.className = 'text-sm font-bold text-slate-700';
+                    value.textContent = val;
+                    
+                    div.appendChild(label);
+                    div.appendChild(value);
+                    content.appendChild(div);
+                }
+                
+                document.getElementById('coach-profile-modal').classList.remove('hidden');
+            } catch(e) {
+                console.error("Failed to parse coach data", e);
+            }
+        }
+        function closeCoachProfile() {
+            document.getElementById('coach-profile-modal').classList.add('hidden');
+        }
     </script>
 </body>
 </html>

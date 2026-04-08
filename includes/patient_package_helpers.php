@@ -6,12 +6,75 @@
  */
 declare(strict_types=1);
 
-function patient_package_catalog_session_totals(string $packageLabel): array
+function patient_package_extract_sessions($str): int
+{
+    $str = strtolower(trim((string) $str));
+    if ($str === '') {
+        return 0;
+    }
+    if (strpos($str, 'single') !== false || strpos($str, 'per session') !== false) {
+        return 1;
+    }
+    // For complex strings like "16 S&C + 4 Physio + 8-12 Psychology sessions"
+    if (strpos($str, '+') !== false) {
+        preg_match_all('/(\d+)/', $str, $matches);
+        if (!empty($matches[0])) {
+            $sum = 0;
+            foreach ($matches[0] as $num) {
+                $val = (int) $num;
+                // Ignore large numbers that likely aren't session counts (e.g. years, phone numbers)
+                if ($val > 0 && $val < 200) {
+                    $sum += $val;
+                }
+            }
+
+            return max(0, min(200, $sum));
+        }
+    }
+    $res = 1;
+    if (preg_match('/(\d+)\s*sessions?/', $str, $m)) {
+        $res = (int) $m[1];
+    } elseif (preg_match('/(\d+)/', $str, $m)) {
+        $res = (int) $m[1];
+    }
+
+    // Safety cap to prevent UI loops if large numbers (like phone numbers or years) are processed
+    return max(0, min(200, $res));
+}
+
+function patient_package_catalog_session_totals(string $packageLabel, ?mysqli $conn = null): array
 {
     $k = strtolower(trim($packageLabel));
     if ($k === '') {
         return ['physio' => 0, 'snc' => 0, 'psych' => 0];
     }
+
+    // Try to fetch from database if connection is provided
+    if ($conn) {
+        $stmt = $conn->prepare("SELECT duration_info FROM packages WHERE LOWER(TRIM(name)) = ? OR LOWER(TRIM(display_name)) = ? LIMIT 1");
+        if ($stmt) {
+            $stmt->bind_param("ss", $k, $k);
+            if ($stmt->execute()) {
+                $res = $stmt->get_result();
+                if ($res && ($row = $res->fetch_assoc())) {
+                    $dur = (string)($row['duration_info'] ?? '');
+                    $total = patient_package_extract_sessions($dur);
+                    
+                    // HEURISTIC: Assign sessions based on name keywords if not specific in string
+                    $p = 0; $s = 0; $y = 0;
+                    if (stripos($k, 'physio') !== false || stripos($dur, 'physio') !== false) $p = $total;
+                    elseif (stripos($k, 'snc') !== false || stripos($k, 'strength') !== false || stripos($dur, 'snc') !== false || stripos($dur, 'strength') !== false) $s = $total;
+                    elseif (stripos($k, 'psych') !== false || stripos($dur, 'psych') !== false) $y = $total;
+                    else $s = $total; // Default to S&C if unknown
+
+                    $stmt->close();
+                    return ['physio' => $p, 'snc' => $s, 'psych' => $y];
+                }
+            }
+            $stmt->close();
+        }
+    }
+
     $k = str_replace([' ', '-'], '_', $k);
     $k = preg_replace('/_+/', '_', $k);
 
@@ -512,13 +575,11 @@ function patient_package_fetch_active_rows(mysqli $conn, int $registrationId): a
  */
 function patient_package_aggregate_active_buckets(mysqli $conn, int $registrationId): ?array
 {
-    $rows = patient_package_fetch_active_rows($conn, $registrationId);
-    if ($rows === []) {
-        return null;
-    }
     $p_total = $s_total = $y_total = 0;
     $p_used = $s_used = $y_used = 0;
     $earliest_created = null;
+
+    $rows = patient_package_fetch_active_rows($conn, $registrationId);
     foreach ($rows as $row) {
         [$pt, $st, $yt] = patient_package_row_effective_totals($row);
         $p_total += $pt;
@@ -531,6 +592,56 @@ function patient_package_aggregate_active_buckets(mysqli $conn, int $registratio
         if (!empty($c) && ($earliest_created === null || (string) $c < $earliest_created)) {
             $earliest_created = (string) $c;
         }
+    }
+
+    // MERGE with user_packages if available
+    $stUp = $conn->prepare("
+        SELECT p.name, up.completed_sessions, up.remaining_sessions, p.duration_info, up.updated_at
+        FROM user_packages up
+        JOIN packages p ON p.id = up.package_id
+        WHERE up.registration_id = ?
+        ORDER BY up.updated_at DESC LIMIT 1
+    ");
+    if ($stUp) {
+        $stUp->bind_param('i', $registrationId);
+        if ($stUp->execute()) {
+            $rup = $stUp->get_result();
+            if ($rup && ($wup = $rup->fetch_assoc())) {
+                $up_name = (string)($wup['name'] ?? '');
+                $up_total = patient_package_extract_sessions((string)($wup['duration_info'] ?? ''));
+                $up_used = (int)($wup['completed_sessions'] ?? 0);
+                
+                // If it's a newer assignment or we have no patient_packages rows
+                $up_time = $wup['updated_at'] ?? '0000-00-00 00:00:00';
+                if ($rows === [] || ($earliest_created !== null && $up_time > $earliest_created)) {
+                    // Update totals based on the active assignment if they are greater than what we found
+                    // Heuristic fallback for bucket assignments
+                    $pArr = patient_package_catalog_session_totals($up_name, $conn);
+                    $sumCat = $pArr['physio'] + $pArr['snc'] + $pArr['psych'];
+                    
+                    if ($sumCat > 0) {
+                        $p_total = max($p_total, $pArr['physio']);
+                        $s_total = max($s_total, $pArr['snc']);
+                        $y_total = max($y_total, $pArr['psych']);
+                    } else {
+                        // All sessions to S&C by default if not specified
+                        $s_total = max($s_total, $up_total);
+                    }
+                    
+                    // We can't easily know WHICH bucket the COMPLETED sessions belong to from user_packages
+                    // So we only update the 'used' if the total 'used' across all buckets is less than up_used
+                    $current_used_sum = $p_used + $s_used + $y_used;
+                    if ($up_used > $current_used_sum) {
+                        $diff = $up_used - $current_used_sum;
+                        // Favor adding to the bucket with most capacity
+                        if ($s_total > $s_used) $s_used += $diff;
+                        elseif ($p_total > $p_used) $p_used += $diff;
+                        elseif ($y_total > $y_used) $y_used += $diff;
+                    }
+                }
+            }
+        }
+        $stUp->close();
     }
 
     return [

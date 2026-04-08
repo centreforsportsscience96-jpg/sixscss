@@ -239,11 +239,65 @@ if ($dup->get_result()->num_rows > 0) {
 }
 $dup->close();
 
-$ins = $conn->prepare("INSERT INTO appointment_requests (registration_id, department_id, requested_date, slot_start_time, slot_end_time, status) VALUES (?, ?, ?, ?, ?, 'pending')");
-$ins->bind_param("iisss", $registration_id, $department_id, $requested_date, $slot_start_time, $slot_end_time);
-$done = $ins->execute();
-$new_request_id = $done ? (int) $conn->insert_id : 0;
-$ins->close();
+$assigned_specialist_id = null;
+$srq = $conn->prepare("SELECT allotted_staff_id FROM registrations WHERE id = ? LIMIT 1");
+if ($srq) {
+    $srq->bind_param("i", $registration_id);
+    $srq->execute();
+    $srrow = $srq->get_result()->fetch_assoc();
+    $srq->close();
+    if ($srrow && !empty($srrow['allotted_staff_id'])) {
+        $assigned_specialist_id = (int)$srrow['allotted_staff_id'];
+    }
+}
+
+if ($assigned_specialist_id > 0) {
+    $ins_auto = $conn->prepare("INSERT INTO appointment_requests (registration_id, department_id, requested_date, slot_start_time, slot_end_time, status, assigned_staff_id, assigned_at) VALUES (?, ?, ?, ?, ?, 'auto_assigned', ?, NOW())");
+    $ins_auto->bind_param("iisssi", $registration_id, $department_id, $requested_date, $slot_start_time, $slot_end_time, $assigned_specialist_id);
+    $done = $ins_auto->execute();
+    $new_request_id = $done ? (int) $conn->insert_id : 0;
+    $ins_auto->close();
+    
+    if ($done) {
+        $upd_reg = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ? WHERE id = ?");
+        if ($upd_reg) {
+            $upd_reg->bind_param("issi", $assigned_specialist_id, $requested_date, $slot_start_time, $registration_id);
+            $upd_reg->execute();
+            $upd_reg->close();
+        }
+        
+        $conn->query("CREATE TABLE IF NOT EXISTS session_allocations (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            registration_id INT NOT NULL,
+            staff_id INT NOT NULL,
+            session_type VARCHAR(20) NOT NULL DEFAULT 'counselling',
+            scheduled_date DATE NOT NULL,
+            scheduled_time TIME NULL,
+            status VARCHAR(30) NOT NULL DEFAULT 'scheduled',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            INDEX idx_registration (registration_id),
+            INDEX idx_staff (staff_id),
+            INDEX idx_scheduled (scheduled_date, scheduled_time)
+        )");
+        $ins_sa = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, session_type, scheduled_date, scheduled_time, status) VALUES (?, ?, 'regular', ?, ?, 'scheduled')");
+        if ($ins_sa) {
+            $ins_sa->bind_param("iiss", $registration_id, $assigned_specialist_id, $requested_date, $slot_start_time);
+            $ins_sa->execute();
+            $ins_sa->close();
+        }
+        
+        require_once __DIR__ . '/includes/workspace_notifications.php';
+        workspace_clear_dept_allocation_notifications($conn, $registration_id);
+        workspace_notify_allotted_to_specialist($conn, $registration_id, $assigned_specialist_id, $requested_date, $slot_start_time);
+    }
+} else {
+    $ins = $conn->prepare("INSERT INTO appointment_requests (registration_id, department_id, requested_date, slot_start_time, slot_end_time, status, assigned_staff_id) VALUES (?, ?, ?, ?, ?, 'pending', ?)");
+    $ins->bind_param("iisssi", $registration_id, $department_id, $requested_date, $slot_start_time, $slot_end_time, $assigned_specialist_id);
+    $done = $ins->execute();
+    $new_request_id = $done ? (int) $conn->insert_id : 0;
+    $ins->close();
+}
 
 if (!$done || $new_request_id <= 0) {
     $conn->close();
@@ -252,8 +306,10 @@ if (!$done || $new_request_id <= 0) {
 }
 
 if ($new_request_id > 0) {
-    require_once __DIR__ . '/includes/workspace_notifications.php';
-    workspace_notify_appointment_request($conn, $new_request_id, $department_id, $registration_id, $requested_date, $slot_start_time, $slot_end_time);
+    if (empty($assigned_specialist_id) || $assigned_specialist_id <= 0) {
+        require_once __DIR__ . '/includes/workspace_notifications.php';
+        workspace_notify_appointment_request($conn, $new_request_id, $department_id, $registration_id, $requested_date, $slot_start_time, $slot_end_time);
+    }
 }
 
 require_once __DIR__ . '/includes/report_edit_access.php';

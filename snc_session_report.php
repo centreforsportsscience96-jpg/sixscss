@@ -21,13 +21,7 @@ if ($conn->connect_error) {
     die('Database connection failed.');
 }
 $conn->set_charset('utf8mb4');
-$snc_tbl_chk = $conn->query("SHOW TABLES LIKE 'snc_session_reports'");
-if ($snc_tbl_chk && $snc_tbl_chk->num_rows > 0) {
-    $col_snc_rp = $conn->query("SHOW COLUMNS FROM snc_session_reports LIKE 'report_payload'");
-    if (!$col_snc_rp || $col_snc_rp->num_rows === 0) {
-        $conn->query('ALTER TABLE snc_session_reports ADD COLUMN report_payload LONGTEXT NULL DEFAULT NULL AFTER coach_notes');
-    }
-}
+// Schema verification skipped as table is updated.
 
 $specialist = null;
 $st = $conn->prepare("
@@ -104,8 +98,9 @@ $snc_history = [];
 $snc_tbl = $conn->query("SHOW TABLES LIKE 'snc_session_reports'");
 if ($snc_tbl && $snc_tbl->num_rows > 0) {
     $hr = $conn->prepare("
-        SELECT id, training_type, duration_mins, intensity, session_rpe, session_load, performance_metrics,
-               sleep_quality, fatigue_level, muscle_soreness, coach_notes, report_payload, created_at
+        SELECT id, report_date, total_duration_hours AS duration_mins, session_load,
+               sleep_quality, stress_level AS fatigue_level, muscle_soreness, created_at,
+               skill_training_data, sc_training_data, exercise_log
         FROM snc_session_reports
         WHERE athlete_id = ? AND specialist_id = ?
         ORDER BY created_at DESC
@@ -115,10 +110,15 @@ if ($snc_tbl && $snc_tbl->num_rows > 0) {
         $hr->execute();
         $hres = $hr->get_result();
         while ($hres && ($hrow = $hres->fetch_assoc())) {
-            if (!empty($hrow['performance_metrics']) && is_string($hrow['performance_metrics'])) {
-                $decoded = json_decode($hrow['performance_metrics'], true);
-                if (json_last_error() === JSON_ERROR_NONE) {
-                    $hrow['performance_metrics'] = $decoded;
+            $hrow['training_type'] = 'S&C Session';
+            $hrow['session_rpe'] = 0; // Deprecated
+            $hrow['performance_metrics'] = [];
+            if (!empty($hrow['exercise_log'])) {
+                $decoded = json_decode($hrow['exercise_log'], true);
+                if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                    $hrow['performance_metrics']['exercises'] = array_map(function($ex) {
+                        return ['exercise_name' => $ex['exercise_name'] ?? 'Exercise'];
+                    }, $decoded);
                 }
             }
             $snc_history[] = $hrow;
@@ -703,34 +703,115 @@ $snc_assessment_readonly = false;
         if (!form) return;
         form.addEventListener('submit', function (e) {
             e.preventDefault();
-            var payloadField = document.getElementById('snc-report-payload-field');
-            if (payloadField && typeof window.collectSncAssessmentPayload === 'function') {
-                try {
-                    payloadField.value = JSON.stringify(window.collectSncAssessmentPayload());
-                } catch (err) {
-                    showAlert('error', 'Could not prepare report data.');
+
+            let payload = {
+                registration_id: document.querySelector('input[name="registration_id"]')?.value || '',
+                appointment_id: document.querySelector('input[name="appointment_id"]')?.value || '',
+                athlete_id: document.querySelector('input[name="basic_athlete_id"]')?.value || '',
+                report_date: document.getElementById('snc-report-date')?.value || '',
+                training_type: document.getElementById('snc-training-type')?.value || '',
+                intensity: document.querySelector('input[name="intensity"]')?.value || '',
+                coach_notes: document.querySelector('textarea[name="coach_notes"]')?.value || '',
+                duration_mins: document.getElementById('snc-duration-mins')?.value || '',
+                session_rpe: document.getElementById('snc-session-rpe')?.value || '',
+                session_load: document.getElementById('snc-session-load')?.value || '',
+                sleep_duration: document.getElementById('wellness-sleep-duration')?.value || '',
+                sleep_quality: document.getElementById('wellness-sleep-quality')?.value || '',
+                fatigue_level: document.getElementById('wellness-stress-level')?.value || '',
+                muscle_soreness: document.getElementById('wellness-soreness')?.value || '',
+                acwr_acute: document.getElementById('acute-workload')?.value || '',
+                acwr_chronic: document.getElementById('chronic-workload')?.value || '',
+                acwr_ratio: document.getElementById('acwr-ratio')?.textContent || '',
+                deep_squat: document.querySelector('input[name="screen_deep_squat"]')?.value || '',
+                pushup: document.querySelector('input[name="screen_pushup"]')?.value || '',
+                fms_score: document.querySelector('input[name="screen_fms"]')?.value || '',
+                
+                match_dates: Array.from(document.querySelectorAll('#match-list input[type="date"]')).map(el => el.value).filter(v => v),
+                
+                skill_training_data: {
+                    type: document.querySelector('select[name="skill_training_type"]')?.value || '',
+                    duration: document.getElementById('skill-duration')?.value || '',
+                    rpe_planned: document.querySelector('input[name="skill_rpe_planned"]')?.value || '',
+                    rpe_perceived: document.querySelector('input[name="skill_prpe"]')?.value || ''
+                },
+                
+                sc_training_data: {
+                    type: document.querySelector('select[name="sc_training_type"]')?.value || '',
+                    duration: document.getElementById('sc-duration')?.value || '',
+                    rpe_planned: document.querySelector('input[name="sc_rpe_planned"]')?.value || '',
+                    rpe_perceived: document.getElementById('sc-rpe')?.value || ''
+                },
+                
+                exercise_log: Array.from(document.querySelectorAll('#exercise-tbody tr')).map(tr => {
+                    const inputs = tr.querySelectorAll('input');
+                    return {
+                        exercise_name: inputs[0] ? inputs[0].value : '',
+                        sets: inputs[1] ? inputs[1].value : '',
+                        reps: inputs[2] ? inputs[2].value : '',
+                        load: inputs[3] ? inputs[3].value : '',
+                        rest: inputs[4] ? inputs[4].value : ''
+                    };
+                }).filter(ex => ex.exercise_name.trim() !== '')
+            };
+
+            const screeningTables = document.querySelectorAll('#section-screening table');
+            
+            let upper_body = {};
+            if(screeningTables.length > 0) {
+                Array.from(screeningTables[0].querySelectorAll('tbody tr')).forEach(tr => {
+                    let testName = tr.cells[0].textContent.trim();
+                    let r = tr.cells[1].querySelector('input')?.value || '';
+                    let l = tr.cells[2].querySelector('input')?.value || '';
+                    upper_body[testName] = { right: r, left: l };
+                });
+            }
+            payload.upper_body_screening = upper_body;
+
+            let lower_body = {};
+            if(screeningTables.length > 1) {
+                Array.from(screeningTables[1].querySelectorAll('tbody tr')).forEach(tr => {
+                    let testName = tr.cells[0].textContent.trim();
+                    let r = tr.cells[1].querySelector('input')?.value || '';
+                    let l = tr.cells[2].querySelector('input')?.value || '';
+                    lower_body[testName] = { right: r, left: l };
+                });
+            }
+            payload.lower_body_screening = lower_body;
+
+            let stability = {};
+            if(screeningTables.length > 2) {
+                Array.from(screeningTables[2].querySelectorAll('tbody tr')).forEach(tr => {
+                    let testName = tr.cells[0].textContent.trim();
+                    let r = tr.cells[1].querySelector('input')?.value || '';
+                    let l = tr.cells[2].querySelector('input')?.value || '';
+                    stability[testName] = { right: r, left: l };
+                });
+            }
+            payload.stability_screening = stability;
+
+            saveBtn.disabled = true;
+            
+            fetch('ajax_save_snc_report.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (!data.ok) {
+                    showAlert('error', data.message || 'Could not save SnC report.');
+                    saveBtn.disabled = false;
                     return;
                 }
-            }
-            saveBtn.disabled = true;
-            var fd = new FormData(form);
-            fetch('save_snc_report.php', { method: 'POST', body: fd })
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (!data.ok) {
-                        showAlert('error', data.message || 'Could not save SnC report.');
-                        saveBtn.disabled = false;
-                        return;
-                    }
-                    showAlert('ok', data.message || 'SnC report saved.');
-                    setTimeout(function () {
-                        window.location.href = data.redirect || 'specialist_dashboard.php#specialist';
-                    }, 700);
-                })
-                .catch(function () {
-                    showAlert('error', 'Request failed.');
-                    saveBtn.disabled = false;
-                });
+                showAlert('ok', data.message || 'SnC report saved.');
+                setTimeout(function () {
+                    window.location.href = data.redirect || 'specialist_dashboard.php#specialist';
+                }, 700);
+            })
+            .catch(function () {
+                showAlert('error', 'Request failed.');
+                saveBtn.disabled = false;
+            });
         });
     })();
     </script>

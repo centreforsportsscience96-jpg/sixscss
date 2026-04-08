@@ -40,6 +40,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($ok) {
         $u = $conn->prepare("UPDATE biomech_cases SET status='Completed' WHERE id=?");
         $u->bind_param("i", $case_id); $u->execute(); $u->close();
+        
+        $upd_reg = $conn->prepare("UPDATE registrations SET appointment_date = NULL, appointment_time = NULL WHERE id = ? AND allotted_staff_id = ?");
+        $ath_id = (int)($case['athlete_id'] ?? 0);
+        $upd_reg->bind_param("ii", $ath_id, $staff_id); $upd_reg->execute(); $upd_reg->close();
+        
         biomech_refresh_followup_flags($conn);
         $conn->close();
         header("Location: specialist_dashboard.php#specialist");

@@ -434,6 +434,56 @@ if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
         }
     }
 
+    // NEW: Also check user_packages table (the new IT assignment system) if no valid wallet row found or if wallet is empty
+    if ($regIdForReport > 0 && ($report_package_wallet === null || $pkg_total_sessions <= 0)) {
+        $stUp = $conn->prepare("
+            SELECT up.package_id, p.name as package_name, p.duration_info, up.completed_sessions, up.remaining_sessions 
+            FROM user_packages up 
+            JOIN packages p ON p.id = up.package_id 
+            WHERE up.registration_id = ? 
+            ORDER BY up.updated_at DESC LIMIT 1
+        ");
+        if ($stUp) {
+            $stUp->bind_param('i', $regIdForReport);
+            if ($stUp->execute()) {
+                $rup = $stUp->get_result();
+                if ($rup && ($wup = $rup->fetch_assoc())) {
+                    $up_name = trim((string)($wup['package_name'] ?? ''));
+                    if ($up_name !== '') {
+                        $report_package = $up_name;
+                        $catalogKey = $up_name;
+                        // For the wallet snapshot, we use the sum from duration_info
+                        $up_dur = (string)($wup['duration_info'] ?? '');
+                        $up_total = patient_package_extract_sessions($up_dur);
+                        $pkg_total_sessions = $up_total;
+                        $pkg_used_sessions = (int)($wup['completed_sessions'] ?? 0);
+                        
+                        // Create a dummy wallet row so the rest of the UI works
+                        if ($report_package_wallet === null) {
+                            $report_package_wallet = [
+                                'package_name' => $up_name,
+                                'physio_total' => 0, 'snc_total' => 0, 'psych_total' => 0,
+                                'physio_used' => 0, 'snc_used' => 0, 'psych_used' => 0,
+                                'status' => 'Active'
+                            ];
+                            // Heuristically assign total to the right bucket for KPI rendering later if needed
+                            if (stripos($up_name, 'physio') !== false) $report_package_wallet['physio_total'] = $up_total;
+                            elseif (stripos($up_name, 'snc') !== false || stripos($up_name, 'strength') !== false) $report_package_wallet['snc_total'] = $up_total;
+                            elseif (stripos($up_name, 'psych') !== false) $report_package_wallet['psych_total'] = $up_total;
+                            else $report_package_wallet['snc_total'] = $up_total;
+                            
+                            $report_package_wallet['physio_used'] = $report_package_wallet['physio_total'] > 0 ? $pkg_used_sessions : 0;
+                            $report_package_wallet['snc_used'] = $report_package_wallet['snc_total'] > 0 ? $pkg_used_sessions : 0;
+                            $report_package_wallet['psych_used'] = $report_package_wallet['psych_total'] > 0 ? $pkg_used_sessions : 0;
+                            $report_package_wallet['created_at'] = (string)($wup['updated_at'] ?? date('Y-m-d H:i:s'));
+                        }
+                    }
+                }
+            }
+            $stUp->close();
+        }
+    }
+
     // If DB totals are missing/zero (legacy row, manual entry) but package name matches billing catalogue, use canonical totals.
     $catalogKey = trim((string) ($report_package ?? ''));
     if ($catalogKey === '' && $report_package_wallet !== null) {
@@ -443,7 +493,7 @@ if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
     if ($customTotals !== null) {
         $cat = $customTotals;
     } else {
-        $cat = patient_package_catalog_session_totals($catalogKey);
+        $cat = patient_package_catalog_session_totals($catalogKey, $conn);
     }
     $catSum = $cat['physio'] + $cat['snc'] + $cat['psych'];
     if ($catSum > 1 && $pkg_total_sessions <= 1) {
@@ -732,7 +782,7 @@ if ($profile_data && !empty($profile_data['id'])) {
             // If this is a catalog package and stored totals are stale (e.g., package mapping changed),
             // recompute from the current helper mapping using package_selected.
             if ($stored_pkg_name !== '' && $stored_pkg_name !== 'Custom_Package') {
-                $recomputed = patient_package_catalog_session_totals($stored_pkg_name);
+                $recomputed = patient_package_catalog_session_totals($stored_pkg_name, $conn);
                 if (is_array($recomputed)) {
                     $rePhys = (int)($recomputed['physio'] ?? 0);
                     $reSnc = (int)($recomputed['snc'] ?? 0);
@@ -1264,9 +1314,13 @@ if ($profile_data) {
                 // show specialist name + their available slots on this page too.
                 // Use resolved_assigned_staff_id so we still see assignment when registration row was cleared after booking.
                 $assigned_staff_id = (int) ($resolved_assigned_staff_id ?? 0);
-                $has_assigned_slot = $profile_data
-                    && !empty($profile_data['appointment_date'] ?? '')
-                    && !empty($profile_data['appointment_time'] ?? '');
+                $has_assigned_slot = false;
+                if (!empty($profile_data['appointment_date'] ?? '') && !empty($profile_data['appointment_time'] ?? '')) {
+                    $app_date = $profile_data['appointment_date'];
+                    if (strtotime($app_date) >= strtotime(date('Y-m-d')) && !in_array(strtolower(trim((string)($profile_data['appointment_status'] ?? ''))), ['completed', 'cancelled', 'stopped'])) {
+                        $has_assigned_slot = true;
+                    }
+                }
                 $can_direct_book_assigned_specialist = $reg_id > 0 && $assigned_staff_id > 0 && !$has_assigned_slot && !$athlete_pkg_limit_reached;
                 $assigned_specialist_name = '';
                 if ($assigned_staff_id > 0) {
@@ -2572,7 +2626,10 @@ if ($profile_data) {
                                                 <div class="h-px bg-slate-200 flex-1"></div>
                                             </div>
                                             <div class="flex flex-wrap gap-4 justify-center">
-                                                <?php for ($i = 1; $i <= $pkg_total_sessions; $i++): ?>
+                                                <?php 
+                                                $box_count = min(200, max(0, (int)$pkg_total_sessions));
+                                                for ($i = 1; $i <= $box_count; $i++): 
+                                                ?>
                                                     <?php $done = $i <= $pkg_used_sessions; ?>
                                                     <div class="group relative flex items-center justify-center w-11 h-11 rounded-2xl border-2 transition-all duration-500 <?php echo $done ? 'border-emerald-500/30 bg-emerald-500 text-white shadow-[0_10px_20px_rgba(16,185,129,0.25)]' : 'border-slate-100 bg-slate-50/50 text-slate-300 hover:border-blue-300 hover:bg-white hover:text-blue-500 hover:shadow-lg hover:-translate-y-1'; ?>" title="Session <?php echo $i; ?>">
                                                         <?php if ($done): ?>

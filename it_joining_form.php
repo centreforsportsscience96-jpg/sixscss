@@ -19,6 +19,12 @@ $conn->query("CREATE TABLE IF NOT EXISTS joining_form_settings (
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 )");
 $conn->query("INSERT IGNORE INTO joining_form_settings (setting_key, setting_value) VALUES ('section_1_enabled', '1'), ('section_2_enabled', '1')");
+$conn->query("CREATE TABLE IF NOT EXISTS coach_form_settings (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  setting_key VARCHAR(64) NOT NULL UNIQUE,
+  setting_value LONGTEXT NOT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+)");
 $conn->query("CREATE TABLE IF NOT EXISTS joining_form_submissions (
   id INT AUTO_INCREMENT PRIMARY KEY,
   joining_date DATE NULL,
@@ -68,7 +74,7 @@ require_once __DIR__ . '/includes/intern_feedback_db.php';
 $success_msg = '';
 $error_msg = '';
 $active_tab = trim((string)($_GET['tab'] ?? 'joining'));
-if (!in_array($active_tab, ['registrations', 'joining', 'feedback'], true)) {
+if (!in_array($active_tab, ['registrations', 'joining', 'feedback', 'coach'], true)) {
     $active_tab = 'joining';
 }
 
@@ -161,6 +167,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['intern_feedback_save'
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['intern_feedback_save'])) {
     $active_tab = 'feedback';
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['coach_form_save'])) {
+    $active_tab = 'coach';
+    $json = (string)($_POST['coach_form_questions_json'] ?? '[]');
+    $stmt = $conn->prepare("INSERT INTO coach_form_settings (setting_key, setting_value) VALUES ('questions_json', ?) ON DUPLICATE KEY UPDATE setting_value = ?");
+    if ($stmt) {
+        $stmt->bind_param("ss", $json, $json);
+        if ($stmt->execute()) {
+            $success_msg = 'Coach registration form schema saved.';
+        } else {
+            $error_msg = 'Failed to save coach form schema.';
+        }
+        $stmt->close();
+    }
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['intern_feedback_publish_id'])) {
@@ -306,6 +327,7 @@ if ($active_tab === 'feedback') {
                     <a href="it_joining_form.php?tab=registrations" class="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all <?php echo $active_tab === 'registrations' ? 'bg-[#0a192f] text-white shadow' : 'text-slate-500 hover:bg-slate-100'; ?>">Registrations Form</a>
                     <a href="it_joining_form.php?tab=joining" class="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all <?php echo $active_tab === 'joining' ? 'bg-[#0a192f] text-white shadow' : 'text-slate-500 hover:bg-slate-100'; ?>">Joining Form</a>
                     <a href="it_joining_form.php?tab=feedback" class="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all <?php echo $active_tab === 'feedback' ? 'bg-[#0a192f] text-white shadow' : 'text-slate-500 hover:bg-slate-100'; ?>">Feedback form</a>
+                    <a href="it_joining_form.php?tab=coach" class="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all <?php echo $active_tab === 'coach' ? 'bg-[#0a192f] text-white shadow' : 'text-slate-500 hover:bg-slate-100'; ?>">Coach form</a>
                 </div>
             </div>
             <?php if ($success_msg): ?>
@@ -515,6 +537,8 @@ if ($active_tab === 'feedback') {
                 </div>
             <?php elseif ($active_tab === 'feedback'): ?>
                 <?php include __DIR__ . '/includes/it_feedback_tab.php'; ?>
+            <?php elseif ($active_tab === 'coach'): ?>
+                <?php include __DIR__ . '/includes/it_coach_form_tab.php'; ?>
             <?php endif; ?>
         </div>
     </main>
