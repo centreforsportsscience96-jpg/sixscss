@@ -80,6 +80,37 @@ if ($staff_dept_id !== $hod_dept_id) {
 }
 
 $has_slot_payload = ($appointment_date !== '' && $appointment_time !== '');
+
+// If HOD did not pick a slot, check for an existing appointment_request
+// (e.g. the athlete already booked a slot) and inherit its date/time.
+if (!$has_slot_payload) {
+    $ar_tbl = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
+    if ($ar_tbl && $ar_tbl->num_rows > 0) {
+        $ar_lookup = $conn->prepare("
+            SELECT requested_date, slot_start_time
+            FROM appointment_requests
+            WHERE registration_id = ?
+              AND LOWER(TRIM(COALESCE(status,''))) IN ('pending', 'auto_assigned')
+            ORDER BY requested_date DESC, slot_start_time DESC
+            LIMIT 1
+        ");
+        if ($ar_lookup) {
+            $ar_lookup->bind_param("i", $registration_id);
+            $ar_lookup->execute();
+            $ar_row = $ar_lookup->get_result()->fetch_assoc();
+            $ar_lookup->close();
+            if ($ar_row && !empty($ar_row['requested_date']) && !empty($ar_row['slot_start_time'])) {
+                $appointment_date = trim((string)$ar_row['requested_date']);
+                $appointment_time = trim((string)$ar_row['slot_start_time']);
+                if (preg_match('/^(\d{1,2}):(\d{2})/', $appointment_time, $m)) {
+                    $appointment_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
+                }
+                $has_slot_payload = true;
+            }
+        }
+    }
+}
+
 if ($has_slot_payload) {
     $ts = strtotime($appointment_date);
     if ($ts) $appointment_date = date('Y-m-d', $ts);
@@ -179,6 +210,14 @@ if ($done) {
             }
             $ins->close();
         }
+    }
+
+    // Mark any pending/auto_assigned appointment_requests for this registration as assigned
+    $ar_upd = $conn->prepare("UPDATE appointment_requests SET assigned_staff_id = ?, status = 'assigned', assigned_at = NOW() WHERE registration_id = ? AND LOWER(TRIM(COALESCE(status,''))) IN ('pending', 'auto_assigned')");
+    if ($ar_upd) {
+        $ar_upd->bind_param("ii", $staff_id, $registration_id);
+        $ar_upd->execute();
+        $ar_upd->close();
     }
 }
 
