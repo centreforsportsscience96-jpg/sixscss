@@ -229,9 +229,10 @@ if ($ok) {
         $upd_ext->close();
     }
     
-    // Notify the athlete/visitor
+    // Notify the athlete/visitor (only match Athlete/Visitor users — not specialists)
     $athlete_user_id = 0;
-    $uq = $conn->prepare("SELECT id FROM users WHERE registration_id = ? LIMIT 1");
+    // First: find via users.registration_id with role filter
+    $uq = $conn->prepare("SELECT id FROM users WHERE registration_id = ? AND role IN ('Athlete', 'Visitor') LIMIT 1");
     if ($uq) {
         $uq->bind_param("i", $registration_id);
         $uq->execute();
@@ -241,30 +242,39 @@ if ($ok) {
         }
         $uq->close();
     }
+    // Fallback: match by email from registrations to users
+    if ($athlete_user_id <= 0) {
+        $eq = $conn->prepare("SELECT u.id FROM registrations r INNER JOIN users u ON LOWER(TRIM(r.email)) = LOWER(TRIM(u.username)) AND u.role IN ('Athlete', 'Visitor') WHERE r.id = ? LIMIT 1");
+        if ($eq) {
+            $eq->bind_param("i", $registration_id);
+            $eq->execute();
+            $er = $eq->get_result();
+            if ($er && ($e2 = $er->fetch_assoc())) {
+                $athlete_user_id = (int)$e2['id'];
+            }
+            $eq->close();
+        }
+    }
     
     if ($athlete_user_id > 0) {
-        // Ensure system_messages table exists (safeguard)
-        $conn->query("CREATE TABLE IF NOT EXISTS system_messages (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            sender_user_id INT NOT NULL,
-            recipient_type ENUM('all', 'role', 'department', 'user') NOT NULL,
-            recipient_id VARCHAR(80) NOT NULL,
-            subject VARCHAR(255) NOT NULL,
-            body TEXT NOT NULL,
-            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            KEY idx_recipient (recipient_type, recipient_id),
-            KEY idx_created (created_at)
-        )");
-        
-        $subject = "Session Extended";
-        $body = "Your ongoing session has been extended by the specialist.";
-        $stmt_msg = $conn->prepare("INSERT INTO system_messages (sender_user_id, recipient_type, recipient_id, subject, body) VALUES (?, 'user', ?, ?, ?)");
-        if ($stmt_msg) {
-            $rec_str = (string)$athlete_user_id;
-            $stmt_msg->bind_param("isss", $user_id, $rec_str, $subject, $body);
-            $stmt_msg->execute();
-            $stmt_msg->close();
+        // Send workspace notification so it appears on the athlete's dashboard with approve/disapprove
+        require_once __DIR__ . '/includes/workspace_notifications.php';
+        workspace_notifications_ensure_tables($conn);
+
+        $athlete_name_q = $conn->prepare("SELECT full_name FROM registrations WHERE id = ? LIMIT 1");
+        $specialist_label = '';
+        $sp_q = $conn->prepare("SELECT full_name FROM staff WHERE staff_id = ? LIMIT 1");
+        if ($sp_q) {
+            $sp_q->bind_param("i", $staff_id);
+            $sp_q->execute();
+            $sp_r = $sp_q->get_result()->fetch_assoc();
+            $sp_q->close();
+            if ($sp_r) $specialist_label = trim((string)($sp_r['full_name'] ?? ''));
         }
+
+        $ext_title = 'Session Extension Request';
+        $ext_body  = 'Your specialist' . ($specialist_label !== '' ? ' (' . $specialist_label . ')' : '') . ' has requested to extend your session. Please go to Appointments to approve or decline.';
+        workspace_notifications_insert($conn, 'session_extension', $athlete_user_id, $ext_title, $ext_body, $registration_id, null);
     }
 }
 $conn->close();

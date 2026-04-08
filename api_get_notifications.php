@@ -201,12 +201,14 @@ while ($row = $messages_result->fetch_assoc()) {
 }
 
 // Specialist / HOD / management: scheduling + Centre Head meeting notifications
+// Athletes / Visitors: session extension and other workspace notifications
 $role_lc = strtolower(trim($role));
 $is_workspace_role = in_array($role_lc, ['specialist', 'department head', 'centre head', 'super admin', 'frontdesk'], true);
-if ($is_workspace_role && $user_id > 0) {
+$is_athlete_role = in_array($role_lc, ['athlete', 'visitor'], true);
+if (($is_workspace_role || $is_athlete_role) && $user_id > 0) {
     require_once __DIR__ . '/includes/workspace_notifications.php';
     workspace_notifications_ensure_tables($conn);
-    if ($department_id > 0) {
+    if ($is_workspace_role && $department_id > 0) {
         workspace_notifications_sync_pending($conn, $department_id);
     }
     $uid = (int) $user_id;
@@ -232,7 +234,7 @@ if ($is_workspace_role && $user_id > 0) {
                 'subject' => $wrow['title'],
                 'body' => $wrow['body'],
                 'created_at' => $wrow['created_at'],
-                'sender_name' => 'Scheduling',
+                'sender_name' => $is_athlete_role ? 'Your Specialist' : 'Scheduling',
                 'read_at' => $read_ws,
             ];
         }
