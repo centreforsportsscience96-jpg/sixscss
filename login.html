@@ -79,6 +79,40 @@
         * {
             -webkit-tap-highlight-color: transparent;
         }
+
+        @keyframes shake {
+
+            0%,
+            100% {
+                transform: translateX(0);
+            }
+
+            15%,
+            45%,
+            75% {
+                transform: translateX(-6px);
+            }
+
+            30%,
+            60%,
+            90% {
+                transform: translateX(6px);
+            }
+        }
+
+        .shake {
+            animation: shake 0.5s ease-in-out;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .btn-spinner svg {
+            animation: spin 0.8s linear infinite;
+        }
     </style>
 </head>
 
@@ -301,24 +335,39 @@
 
                     <div id="coordinator-college-field" class="hidden space-y-2">
                         <label
-                            class="block text-sm font-bold text-[#4b5563] mb-2 uppercase tracking-wide text-[0.7rem]">College / Institution</label>
-                        <input type="text" name="coordinator_college" id="coordinator-college-input" autocomplete="organization"
+                            class="block text-sm font-bold text-[#4b5563] mb-2 uppercase tracking-wide text-[0.7rem]">College
+                            / Institution</label>
+                        <input type="text" name="coordinator_college" id="coordinator-college-input"
+                            autocomplete="organization"
                             class="w-full bg-white/50 backdrop-blur-md border border-white/60 shadow-[0_4px_16px_rgba(0,0,0,0.02)] rounded-xl px-5 py-4 text-[#0a192f] font-medium placeholder-gray-400 focus:bg-white/80 focus:border-[#005af5] focus:ring-4 focus:ring-blue-500/10 outline-none transition-all"
                             placeholder="e.g. Hosmat College of Physiotherapy">
-                        <p class="text-xs text-slate-500 leading-relaxed">If your coordinator email is the same for more than one college, enter your college name here (as on the intern registration).</p>
+                        <p class="text-xs text-slate-500 leading-relaxed">If your coordinator email is the same for more
+                            than one college, enter your college name here (as on the intern registration).</p>
                     </div>
                 </div>
 
                 <div class="pt-4">
                     <button type="submit"
                         class="w-full bg-gradient-to-r from-[#005af5] to-blue-600 hover:to-blue-500 text-white font-bold py-4 rounded-xl transition-all shadow-lg shadow-blue-500/30 flex items-center justify-center gap-2 group">
-                        <span>Access Dashboard</span>
+                        <span class="btn-spinner hidden">
+                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor"
+                                    stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor"
+                                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                            </svg>
+                        </span>
+                        <span class="btn-label">Access Dashboard</span>
                         <svg class="w-5 h-5 group-hover:translate-x-1 transition-transform" fill="none"
                             stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
                                 d="M14 5l7 7m0 0l-7 7m7-7H3"></path>
                         </svg>
                     </button>
+                </div>
+
+                <div id="login-error"
+                    class="hidden mt-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm font-semibold text-center">
                 </div>
 
                 <div class="text-center mt-4">
@@ -331,33 +380,33 @@
     </div>
 
     <script>
-        // Ensure form posts to admin_login.php in the same directory as this page (avoids 404 on subdirs)
-        (function () {
-            var form = document.getElementById('login-form');
-            if (form) {
-                var base = window.location.href.replace(/\/[^\/]*$/, '/');
-                form.action = base + 'admin_login.php';
-            }
+        var loginActionUrl = (function () {
+            var base = window.location.href.replace(/\/[^\/]*$/, '/');
+            return base + 'admin_login.php';
         })();
 
         function selectRole(role) {
             // 1. Remove 'selected' class from all buttons
-            document.querySelectorAll('.role-card').forEach(btn => btn.classList.remove('selected'));
+            document.querySelectorAll('.role-card').forEach(function (btn) { btn.classList.remove('selected'); });
 
-            // 2. Add 'selected' class to the clicked button (data-role avoids invalid id values with spaces/slashes)
+            // 2. Add 'selected' class to the clicked button
             var roleBtn = document.querySelector('.role-card[data-role="' + role + '"]');
             if (roleBtn) roleBtn.classList.add('selected');
 
             // 3. Hide placeholder and show form with animation
-            const placeholder = document.getElementById('login-placeholder');
-            const form = document.getElementById('login-form');
-            const loginPanel = document.getElementById('login-panel');
+            var placeholder = document.getElementById('login-placeholder');
+            var form = document.getElementById('login-form');
+            var loginPanel = document.getElementById('login-panel');
 
             if (!placeholder.classList.contains('hidden')) {
                 placeholder.classList.add('hidden');
                 form.classList.remove('hidden');
                 form.classList.add('fade-in');
             }
+
+            // Clear previous error
+            var errEl = document.getElementById('login-error');
+            if (errEl) { errEl.classList.add('hidden'); errEl.textContent = ''; }
 
             // Scroll to the login panel on mobile
             if (window.innerWidth < 768) {
@@ -378,7 +427,81 @@
                     ccIn.value = '';
                 }
             }
+
+            // Focus the username field
+            var usernameInput = form.querySelector('input[name="username"]');
+            if (usernameInput && !usernameInput.value) {
+                setTimeout(function () { usernameInput.focus(); }, 150);
+            }
         }
+
+        // AJAX form submission
+        document.addEventListener('DOMContentLoaded', function () {
+            var form = document.getElementById('login-form');
+            form.addEventListener('submit', function (e) {
+                e.preventDefault();
+
+                var errEl = document.getElementById('login-error');
+                var submitBtn = form.querySelector('button[type="submit"]');
+                var btnLabel = submitBtn.querySelector('.btn-label');
+                var btnSpinner = submitBtn.querySelector('.btn-spinner');
+
+                // Hide previous error
+                errEl.classList.add('hidden');
+                errEl.textContent = '';
+
+                // Show loading state
+                if (btnLabel) btnLabel.textContent = 'Authenticating...';
+                if (btnSpinner) btnSpinner.classList.remove('hidden');
+                submitBtn.disabled = true;
+                submitBtn.style.opacity = '0.7';
+
+                var formData = new FormData(form);
+
+                fetch(loginActionUrl, {
+                    method: 'POST',
+                    body: formData,
+                    credentials: 'same-origin',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                })
+                    .then(function (res) { return res.json(); })
+                    .then(function (data) {
+                        if (data.ok && data.redirect) {
+                            // Success — navigate to dashboard
+                            if (btnLabel) btnLabel.textContent = 'Redirecting...';
+                            window.location.href = data.redirect;
+                        } else {
+                            // Failed — show inline error, keep form visible
+                            errEl.textContent = data.message || 'Invalid credentials. Please try again.';
+                            errEl.classList.remove('hidden');
+
+                            // Shake the error for attention
+                            errEl.classList.remove('shake');
+                            void errEl.offsetWidth; // trigger reflow
+                            errEl.classList.add('shake');
+
+                            // Clear only password field
+                            var pwdField = form.querySelector('input[name="password"]');
+                            if (pwdField) { pwdField.value = ''; pwdField.focus(); }
+
+                            // Restore button
+                            if (btnLabel) btnLabel.textContent = 'Access Dashboard';
+                            if (btnSpinner) btnSpinner.classList.add('hidden');
+                            submitBtn.disabled = false;
+                            submitBtn.style.opacity = '1';
+                        }
+                    })
+                    .catch(function () {
+                        errEl.textContent = 'Network error. Please check your connection and try again.';
+                        errEl.classList.remove('hidden');
+
+                        if (btnLabel) btnLabel.textContent = 'Access Dashboard';
+                        if (btnSpinner) btnSpinner.classList.add('hidden');
+                        submitBtn.disabled = false;
+                        submitBtn.style.opacity = '1';
+                    });
+            });
+        });
     </script>
 </body>
 

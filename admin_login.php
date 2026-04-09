@@ -1,6 +1,28 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 
+$is_ajax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+
+function login_fail($msg, $is_ajax) {
+    if ($is_ajax) {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => false, 'message' => $msg]);
+        exit;
+    }
+    echo "<script>alert('" . addslashes($msg) . "'); window.location.href='login.html';</script>";
+    exit;
+}
+
+function login_success($url, $is_ajax) {
+    if ($is_ajax) {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => true, 'redirect' => $url]);
+        exit;
+    }
+    header('Location: ' . $url);
+    exit;
+}
+
 if ($_SERVER['REQUEST_METHOD'] != 'POST') {
     header("Location: login.html");
     exit;
@@ -51,11 +73,9 @@ if ($role === 'Super Admin' || $role === 'Director') {
         $conn_sa->close();
     }
     if ($logged_in) {
-        header("Location: " . ($role === 'Director' ? 'director_dashboard.php' : 'super_admin_dashboard.php'));
-        exit;
+        login_success($role === 'Director' ? 'director_dashboard.php' : 'super_admin_dashboard.php', $is_ajax);
     }
-    echo "<script>alert('Incorrect username or password for " . addslashes($role) . ".'); window.location.href='login.html';</script>";
-    exit;
+    login_fail('Incorrect username or password for ' . $role . '.', $is_ajax);
 }
 
 // College/Company: internship coordinator (coord_email) only. Shared password in app_settings.
@@ -114,7 +134,7 @@ if ($role === 'College/Company' && $login_username !== '') {
                         } elseif (count($colleges) > 1) {
                             if ($posted_college === '') {
                                 $conn_cc->close();
-                                echo "<script>alert('This coordinator email is linked to more than one college. Enter your college name in the College / Institution field on the login form, then try again.'); window.location.href='login.html';</script>";
+                                login_fail('This coordinator email is linked to more than one college. Enter your college name in the College / Institution field on the login form, then try again.', $is_ajax);
                                 exit;
                             }
                             $match = null;
@@ -135,7 +155,7 @@ if ($role === 'College/Company' && $login_username !== '') {
                             }
                             if ($match === null) {
                                 $conn_cc->close();
-                                echo "<script>alert('College name not recognized. Enter the full college name as it appears on your interns registrations.'); window.location.href='login.html';</script>";
+                                login_fail('College name not recognized. Enter the full college name as it appears on your interns registrations.', $is_ajax);
                                 exit;
                             }
                             $coord_college = $match;
@@ -147,8 +167,7 @@ if ($role === 'College/Company' && $login_username !== '') {
                     $_SESSION['coach_email'] = $email_norm;
                     $_SESSION['coach_login_type'] = 'coordinator';
                     $_SESSION['coordinator_college'] = $coord_college;
-                    header("Location: coach_dashboard.php");
-                    exit;
+                    login_success('coach_dashboard.php', $is_ajax);
                 }
                 $conn_cc->close();
             }
@@ -156,13 +175,10 @@ if ($role === 'College/Company' && $login_username !== '') {
             $conn_cc->close();
         }
     }
-    $hint = ' Use your Internship Coordinator email and the configured password.';
-    echo "<script>alert('Invalid email or password for " . addslashes($role) . "." . addslashes($hint) . "'); window.location.href='login.html';</script>";
-    exit;
+    login_fail('Invalid email or password for ' . $role . '. Use your Internship Coordinator email and the configured password.', $is_ajax);
 }
 if ($role === 'College/Company') {
-    echo "<script>alert('Invalid email or password for " . addslashes($role) . ".'); window.location.href='login.html';</script>";
-    exit;
+    login_fail('Invalid email or password for ' . $role . '.', $is_ajax);
 }
 
 // All other roles: check users table (username + role + password)
@@ -173,8 +189,7 @@ $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $db_user, $db_pass, $dbname);
 
 if ($conn->connect_error) {
-    echo "<script>alert('Service temporarily unavailable.'); window.location.href='login.html';</script>";
-    exit;
+    login_fail('Service temporarily unavailable.', $is_ajax);
 }
 
 // Check if registration_id and active columns exist (for Interns)
@@ -192,8 +207,7 @@ $sql = "SELECT " . implode(', ', $cols) . " FROM users WHERE username = ? AND ro
 $stmt = $conn->prepare($sql);
 if (!$stmt) {
     $conn->close();
-    echo "<script>alert('Service temporarily unavailable.'); window.location.href='login.html';</script>";
-    exit;
+    login_fail('Service temporarily unavailable.', $is_ajax);
 }
 $login_lookup = ($role === 'Coach') ? strtolower(trim($login_username)) : $login_username;
 $stmt->bind_param("ss", $login_lookup, $role);
@@ -205,8 +219,7 @@ $stmt->close();
 if ($user && password_verify($password, $user['password_hash'])) {
     if (in_array($role, ['Interns', 'Athlete', 'Visitor', 'Coach'], true) && $has_active && isset($user['active']) && (int)$user['active'] === 0) {
         $conn->close();
-        echo "<script>alert('Your account has been deactivated. Please contact the administrator.'); window.location.href='login.html';</script>";
-        exit;
+        login_fail('Your account has been deactivated. Please contact the administrator.', $is_ajax);
     }
     $_SESSION['is_logged_in'] = true;
     $_SESSION['role'] = $role;
@@ -249,27 +262,25 @@ if ($user && password_verify($password, $user['password_hash'])) {
 
     $conn->close();
 
+    $redirect_url = 'admin_dashboard.php';
     if ($role === 'IT Support') {
-        header("Location: it_my_attendance.php");
+        $redirect_url = 'it_my_attendance.php';
     } else if ($role === 'Super User') {
-        header("Location: super_user_dashboard.php");
+        $redirect_url = 'super_user_dashboard.php';
     } else if ($role === 'Specialist') {
-        header("Location: specialist_dashboard.php");
+        $redirect_url = 'specialist_dashboard.php';
     } else if ($role === 'Centre Head') {
-        header("Location: centre_head_dashboard.php");
+        $redirect_url = 'centre_head_dashboard.php';
     } else if ($role === 'Interns') {
-        header("Location: intern_attendance.php");
+        $redirect_url = 'intern_attendance.php';
     } else if ($role === 'Coach') {
-        header("Location: coach_dashboard.php");
+        $redirect_url = 'coach_dashboard.php';
     } else if ($role === 'Athlete' || $role === 'Visitor') {
-        header("Location: athlete_dashboard.php");
-    } else {
-        header("Location: admin_dashboard.php");
+        $redirect_url = 'athlete_dashboard.php';
     }
-    exit;
+    login_success($redirect_url, $is_ajax);
 }
 
 $conn->close();
-echo "<script>alert('Invalid username or password for " . addslashes($role) . ".'); window.location.href='login.html';</script>";
-exit;
+login_fail('Invalid username or password for ' . $role . '.', $is_ajax);
 ?>
