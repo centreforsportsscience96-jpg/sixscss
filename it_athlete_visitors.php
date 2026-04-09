@@ -640,8 +640,27 @@ $list_coach = $conn->query($query_coach);
                                                         <span class="text-sm font-black text-[#0a192f] line-clamp-1"><?php echo htmlspecialchars((string)($row['full_name'] ?? '')); ?></span>
                                                         <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars((string)($row['email'] ?? '')); ?></span>
                                                         <?php if (!empty($row['counselling_notes_summary'])): ?>
-                                                            <div class="mt-2 p-2 bg-slate-50 border border-slate-100 rounded-lg text-[9px] font-bold text-slate-500 leading-tight">
-                                                                <?php echo htmlspecialchars((string)($row['counselling_notes_summary'] ?? '')); ?>
+                                                            <?php $parsed_note = patient_package_parse_summary_note($row['counselling_notes_summary']); ?>
+                                                            <div class="mt-2 flex flex-col gap-1.5 max-w-[200px]">
+                                                                <?php if (!empty($parsed_note['breakdown'])): ?>
+                                                                    <div class="flex flex-wrap gap-1">
+                                                                        <?php foreach ($parsed_note['breakdown'] as $b): ?>
+                                                                            <?php
+                                                                                $b_lower = strtolower($b);
+                                                                                $b_color = "bg-slate-50 text-slate-500 border-slate-100";
+                                                                                if (stripos($b_lower, 'physio') !== false) $b_color = "bg-blue-50/50 text-blue-600 border-blue-100/50";
+                                                                                elseif (stripos($b_lower, 's&c') !== false || stripos($b_lower, 'conditioning') !== false) $b_color = "bg-indigo-50/50 text-indigo-600 border-indigo-100/50";
+                                                                                elseif (stripos($b_lower, 'psych') !== false) $b_color = "bg-purple-50/50 text-purple-600 border-purple-100/50";
+                                                                            ?>
+                                                                            <span class="inline-block px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-tight border <?php echo $b_color; ?>"><?php echo htmlspecialchars($b); ?></span>
+                                                                        <?php endforeach; ?>
+                                                                    </div>
+                                                                <?php endif; ?>
+                                                                <?php if (!empty($parsed_note['remarks'])): ?>
+                                                                    <div class="text-[9px] text-slate-400 leading-tight italic break-words border-l-2 border-slate-100 pl-2">
+                                                                        <?php echo htmlspecialchars($parsed_note['remarks']); ?>
+                                                                    </div>
+                                                                <?php endif; ?>
                                                             </div>
                                                         <?php endif; ?>
                                                     </div>

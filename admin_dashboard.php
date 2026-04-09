@@ -3,6 +3,7 @@ ini_set('display_errors', 1);
 error_reporting(E_ALL);
 date_default_timezone_set('Asia/Kolkata');
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/patient_package_helpers.php';
 
 // Prevent browser caching so DB changes are always reflected on the dashboard
 header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
@@ -558,7 +559,29 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     $notes_btn_class = !empty($row['counselling_completed']) ? 'bg-green-600 hover:bg-green-500 border-green-600' : 'bg-red-600 hover:bg-red-500 border-red-600';
                                     echo "<td class='p-4'><div class='flex flex-col gap-1.5'>";
                                     if (!empty($row['counselling_notes_summary'])) {
-                                        echo "<div class='text-[10px] font-bold text-slate-500 leading-tight bg-slate-50 p-2 rounded border border-slate-100 max-w-[180px]'>" . htmlspecialchars($row['counselling_notes_summary']) . "</div>";
+                                        $parsed_note = patient_package_parse_summary_note($row['counselling_notes_summary']);
+                                        echo "<div class='max-w-[190px] flex flex-col gap-1.5 mb-1'>";
+                                        
+                                        // Breakdown Badges
+                                        if (!empty($parsed_note['breakdown'])) {
+                                            echo "<div class='flex flex-wrap gap-1'>";
+                                            foreach ($parsed_note['breakdown'] as $b) {
+                                                $b_lower = strtolower($b);
+                                                $b_color = "bg-slate-100 text-slate-600 border-slate-200";
+                                                if (stripos($b_lower, 'physio') !== false) $b_color = "bg-blue-50 text-blue-600 border-blue-200";
+                                                elseif (stripos($b_lower, 's&c') !== false || stripos($b_lower, 'conditioning') !== false) $b_color = "bg-indigo-50 text-indigo-600 border-indigo-200";
+                                                elseif (stripos($b_lower, 'psych') !== false) $b_color = "bg-purple-50 text-purple-600 border-purple-200";
+                                                
+                                                echo "<span class='inline-block px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tight border " . $b_color . "'>" . htmlspecialchars($b) . "</span>";
+                                            }
+                                            echo "</div>";
+                                        }
+                                        
+                                        // Remarks
+                                        if (!empty($parsed_note['remarks'])) {
+                                            echo "<div class='text-[10px] text-slate-500 leading-tight bg-slate-50/50 p-2 rounded border border-slate-100/50 italic break-words relative pl-3 overflow-hidden'><div class='absolute left-0 top-0 bottom-0 w-0.5 bg-slate-200'></div>" . htmlspecialchars($parsed_note['remarks']) . "</div>";
+                                        }
+                                        echo "</div>";
                                     }
                                     echo "<button type='button' onclick='openNotesModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block " . $notes_btn_class . " text-white px-3 py-2 rounded border text-xs transition shadow-sm w-full text-center'>Notes</button>";
                                     echo "</div></td>";

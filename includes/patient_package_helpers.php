@@ -851,3 +851,52 @@ function patient_package_get_available_credits(mysqli $conn, int $registrationId
 
     return $res;
 }
+
+/**
+ * Parses the counselling_notes_summary string into structured components.
+ * Expected format: [BREAKDOWN: 16 Physio, 4 S&C] - [REMARKS: Some text here]
+ * 
+ * @param string|null $summary
+ * @return array{breakdown: list<string>, remarks: string}
+ */
+function patient_package_parse_summary_note(?string $summary): array
+{
+    $summary = trim((string)$summary);
+    $out = ['breakdown' => [], 'remarks' => ''];
+    if ($summary === '') {
+        return $out;
+    }
+
+    // Pattern for [TYPE: content]
+    preg_match_all('/\[(BREAKDOWN|REMARKS):\s*([^\]]+)\]/i', $summary, $matches, PREG_SET_ORDER);
+    
+    foreach ($matches as $m) {
+        $type = strtoupper($m[1]);
+        $content = trim($m[2]);
+        if ($type === 'BREAKDOWN') {
+            $parts = preg_split('/\s*,\s*/', $content);
+            if ($parts) {
+                foreach ($parts as $p) {
+                    $p = trim($p);
+                    if ($p !== '') {
+                        $out['breakdown'][] = $p;
+                    }
+                }
+            }
+        } elseif ($type === 'REMARKS') {
+            $out['remarks'] = $content;
+        }
+    }
+    
+    // Simple fallback if regex fails to find structured tags
+    if (empty($out['breakdown']) && empty($out['remarks'])) {
+        if (stripos($summary, 'REMARKS:') !== false) {
+             $parts = preg_split('/REMARKS:\s*/i', $summary);
+             if (isset($parts[1])) $out['remarks'] = trim($parts[1]);
+        } else {
+             $out['remarks'] = $summary; // Just return the whole thing as remarks
+        }
+    }
+
+    return $out;
+}
