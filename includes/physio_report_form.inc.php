@@ -22,7 +22,7 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
 ?>
 <div id="physio-report-root" class="min-h-svh px-2 py-4 sm:px-4 sm:py-6 print:px-4 print:py-4 relative">
     <div class="mx-auto max-w-5xl space-y-6 bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden">
-        <div class="px-4 sm:px-6 py-6 sm:py-8 space-y-8">
+        <fieldset <?php echo (isset($can_edit_report) && !$can_edit_report) ? 'disabled="disabled"' : ''; ?> class="block px-4 sm:px-6 py-6 sm:py-8 space-y-8 border-0 m-0 min-w-0">
             <div class="mb-6 border-b border-slate-200 pb-6">
                 <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-4">
                     <h2 class="text-2xl font-bold text-sky-600">Physiotherapy Report</h2>
@@ -88,7 +88,7 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
                 </div>
                     <label class="form-label mb-2">History of Present Illness (HOPI)</label>
                     <textarea class="textarea-base" rows="4" placeholder="Describe the history of present condition..."></textarea>
-                </div>
+
             </div>
 
             <div id="section-pain" class="mb-8 border-b border-slate-100 pb-8 transition-all duration-300">
@@ -320,7 +320,7 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
                     </div>
                 </div>
             </div>
-        </div>
+        </fieldset>
     </div>
 </div>
 
