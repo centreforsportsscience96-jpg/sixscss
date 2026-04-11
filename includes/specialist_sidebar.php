@@ -11,11 +11,14 @@ $is_hod = $is_hod ?? false;
 $show_centre_head_sidebar = $show_centre_head_sidebar ?? !empty($_SESSION['centre_head_permission']);
 $is_super_user_specialist = function_exists('rbac_is_super_user_specialist_view') && rbac_is_super_user_specialist_view();
 $current_hod_department_id = (int)($hod_department_id ?? ($_SESSION['super_user_hod_department_id'] ?? 0));
-$workspace_href = 'specialist_dashboard.php';
+$current_role = $_SESSION['role'] ?? ($profile['role'] ?? '');
+$workspace_href = ($current_role === 'Centre Head') ? 'centre_head_dashboard.php' : 'specialist_dashboard.php';
 $scheduler_href = 'specialist_scheduler.php';
 $reports_href = 'specialist_reports.php';
 if ($is_super_user_specialist && $current_hod_department_id > 0) {
-    $workspace_href .= '?hod_department_id=' . $current_hod_department_id;
+    if ($current_role !== 'Centre Head') {
+        $workspace_href .= '?hod_department_id=' . $current_hod_department_id;
+    }
     $scheduler_href .= '?hod_department_id=' . $current_hod_department_id;
     $reports_href .= '?hod_department_id=' . $current_hod_department_id;
 }
@@ -134,30 +137,51 @@ if ($is_super_user_specialist && $current_hod_department_id > 0) {
 </aside>
 
 <!-- Mobile Sidebar Toggle Script -->
-<script>
-    document.addEventListener('DOMContentLoaded', function() {
-        var mobileMenuBtn = document.getElementById('mobile-menu-btn');
-        var mobileSidebar = document.getElementById('mobile-sidebar');
-        var sidebarBackdrop = document.getElementById('sidebar-backdrop');
-        
-        if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
-            mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
-            function toggleSidebar() {
-                var isClosed = mobileSidebar.classList.contains('-translate-x-full');
-                if (isClosed) {
-                    mobileSidebar.classList.remove('-translate-x-full');
-                    sidebarBackdrop.classList.remove('hidden');
-                } else {
-                    mobileSidebar.classList.add('-translate-x-full');
-                    sidebarBackdrop.classList.add('hidden');
+    <script>
+        (function() {
+            function initSidebarToggle() {
+                var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+                var mobileSidebar = document.getElementById('mobile-sidebar');
+                var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+                
+                if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
+                    mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
+                    function toggleSidebar(e) {
+                        e.preventDefault();
+                        var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                        if (isClosed) {
+                            mobileSidebar.classList.remove('-translate-x-full');
+                            sidebarBackdrop.classList.remove('hidden');
+                            document.body.classList.add('overflow-hidden');
+                        } else {
+                            mobileSidebar.classList.add('-translate-x-full');
+                            sidebarBackdrop.classList.add('hidden');
+                            document.body.classList.remove('overflow-hidden');
+                        }
+                    }
+                    
+                    mobileMenuBtn.addEventListener('click', toggleSidebar);
+                    sidebarBackdrop.addEventListener('click', toggleSidebar);
                 }
             }
-            
-            mobileMenuBtn.addEventListener('click', toggleSidebar);
-            sidebarBackdrop.addEventListener('click', toggleSidebar);
-        }
-    });
-</script>
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', initSidebarToggle);
+            } else {
+                initSidebarToggle();
+            }
+
+            // Fallback polling for late-rendering header components
+            var attempts = 0;
+            var sidebarInterval = setInterval(function() {
+                initSidebarToggle();
+                attempts++;
+                if (attempts > 10 || (document.getElementById('mobile-menu-btn') && document.getElementById('mobile-menu-btn').hasAttribute('data-sidebar-bound'))) {
+                    clearInterval(sidebarInterval);
+                }
+            }, 500);
+        })();
+    </script>
 
 <!-- Sidebar Workspace Badge Polling (works on ALL specialist pages) -->
 <script>

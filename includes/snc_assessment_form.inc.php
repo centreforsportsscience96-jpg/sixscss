@@ -259,8 +259,8 @@ $ro_btn = $snc_ro ? ' hidden' : '';
             <div class="flex justify-end mb-4">
                 <button type="button" id="add-exercise-btn" class="btn-secondary py-1 px-3 text-xs<?php echo $ro_btn; ?>"<?php echo $snc_dis; ?>><i class="fas fa-plus"></i> Add Exercise</button>
             </div>
-            <div class="overflow-x-auto rounded-lg border border-slate-200">
-                <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+            <div class="overflow-x-auto custom-scrollbar rounded-lg border border-slate-200">
+                <table class="min-w-full divide-y divide-slate-200 text-left text-sm responsive-table">
                     <thead class="bg-slate-50">
                         <tr>
                             <th class="px-4 py-3 font-semibold text-slate-700">Exercise Name</th>
@@ -354,8 +354,8 @@ $ro_btn = $snc_ro ? ' hidden' : '';
                     <label class="form-label text-xs uppercase font-bold text-slate-400">Scapular Dyskinesia Test</label>
                     <input type="text" name="screening_scapular" class="input-base mt-1" placeholder="Enter result"<?php echo $snc_dis; ?>>
                 </div>
-                <div class="overflow-x-auto rounded-lg border border-slate-200">
-                    <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+                <div class="overflow-x-auto custom-scrollbar rounded-lg border border-slate-200">
+                    <table class="min-w-full divide-y divide-slate-200 text-left text-sm responsive-table">
                         <thead class="bg-slate-50">
                             <tr>
                                 <th class="px-4 py-3 font-semibold text-slate-700 border-r border-slate-200 w-1/3">Fields</th>
@@ -392,8 +392,8 @@ $ro_btn = $snc_ro ? ' hidden' : '';
                         <input type="text" name="screen_sit_reach" class="input-base mt-1" placeholder="Enter result"<?php echo $snc_dis; ?>>
                     </div>
                 </div>
-                <div class="overflow-x-auto rounded-lg border border-slate-200">
-                    <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+                <div class="overflow-x-auto custom-scrollbar rounded-lg border border-slate-200">
+                    <table class="min-w-full divide-y divide-slate-200 text-left text-sm responsive-table">
                         <thead class="bg-slate-50">
                             <tr>
                                 <th class="px-4 py-3 font-semibold text-slate-700 border-r border-slate-200 w-1/3">Fields</th>
@@ -417,8 +417,8 @@ $ro_btn = $snc_ro ? ' hidden' : '';
                     <label class="form-label text-xs uppercase font-bold text-slate-400">Prone Plank</label>
                     <input type="text" name="screen_prone_plank" class="input-base mt-1" placeholder="Enter result"<?php echo $snc_dis; ?>>
                 </div>
-                <div class="overflow-x-auto rounded-lg border border-slate-200">
-                    <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+                <div class="overflow-x-auto custom-scrollbar rounded-lg border border-slate-200">
+                    <table class="min-w-full divide-y divide-slate-200 text-left text-sm responsive-table">
                         <thead class="bg-slate-50">
                             <tr>
                                 <th class="px-4 py-3 font-semibold text-slate-700 border-r border-slate-200 w-1/3">Fields</th>

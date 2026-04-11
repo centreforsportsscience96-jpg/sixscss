@@ -8,7 +8,7 @@ if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) 
 
 $reg_id = isset($_GET['registration_id']) ? (int)$_GET['registration_id'] : 0;
 if ($reg_id <= 0) {
-    header("Location: specialist_interns_list.php");
+    header("Location: specialist_interns.php");
     exit;
 }
 
@@ -22,7 +22,7 @@ $username = "ilitmysport_admin";
 $password = "CSSsixs@123";
 $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
-if ($conn->connect_error) { header("Location: specialist_interns_list.php"); exit; }
+if ($conn->connect_error) { header("Location: specialist_interns.php"); exit; }
 
 $intern = null;
 $stmt = $conn->prepare("SELECT id, full_name, batch_code FROM registrations WHERE id = ? AND LOWER(TRIM(COALESCE(category,''))) = 'intern'");
@@ -44,10 +44,9 @@ if ($intern) {
 $conn->close();
 
 if (!$intern || !$submission) {
-    header("Location: specialist_interns_list.php");
+    header("Location: specialist_interns.php");
     exit;
 }
-$active_role = 'Specialist';
 $nav_active = 'interns';
 ?>
 <!DOCTYPE html>
@@ -66,40 +65,21 @@ $nav_active = 'interns';
         ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-    
-    @supports (padding-top: env(safe-area-inset-top)) {
-            body {
-                padding-top: env(safe-area-inset-top);
-                padding-bottom: env(safe-area-inset-bottom);
-                padding-left: env(safe-area-inset-left);
-                padding-right: env(safe-area-inset-right);
-            }
+        @supports (padding-top: env(safe-area-inset-top)) {
+            body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
         }
-        * { -webkit-tap-highlight-color: transparent; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
-    <aside class="w-64 bg-[#f4f7fb] border-r border-slate-200 shadow-sm z-10 hidden md:flex flex-col min-h-0 overflow-hidden">
-        <div class="p-6 border-b border-white/50">
-            <p class="text-xs text-slate-500">Logged in as: <span class="text-green-400 font-bold">Specialist</span></p>
-        </div>
-        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
-            <a href="specialist_dashboard.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">🏠 My Workspace</a>
-            <a href="specialist_attendance.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📋 My Attendance</a>
-            <a href="specialist_scheduler.php" class="block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition">📅 My Schedule</a>
-            <a href="specialist_interns.php" class="block px-4 py-3 bg-green-600/20 border border-green-500/50 text-green-400 rounded-lg font-medium transition">👥 Interns</a>
-        </nav>
-        <div class="p-4 border-t border-white/50">
-            <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition">Logout</a>
-        </div>
-    </aside>
+    <?php
+    $nav_active = 'interns';
+    include __DIR__ . '/includes/specialist_sidebar.php';
+    ?>
 
-    <main class="flex-1 flex flex-col overflow-hidden">
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
         <header class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 border-b border-white/50 p-4 flex justify-between items-center">
             <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-[#005af5] focus:outline-none">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                </svg>
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
             </button>
             <div>
                 <h1 class="text-xl font-bold">Pre-Evaluation – <?php echo htmlspecialchars($intern['full_name']); ?></h1>
@@ -153,33 +133,5 @@ $nav_active = 'interns';
             </div>
         </div>
     </main>
-
-    <!-- Mobile Sidebar Toggle Script -->
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
-            var mobileSidebar = document.getElementById('mobile-sidebar');
-            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
-            
-            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
-                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
-                function toggleSidebar() {
-                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
-                    if (isClosed) {
-                        mobileSidebar.classList.remove('-translate-x-full');
-                        sidebarBackdrop.classList.remove('hidden');
-                    } else {
-                        mobileSidebar.classList.add('-translate-x-full');
-                        sidebarBackdrop.classList.add('hidden');
-                    }
-                }
-                
-                mobileMenuBtn.addEventListener('click', toggleSidebar);
-                sidebarBackdrop.addEventListener('click', toggleSidebar);
-            }
-        });
-    </script>
-
 </body>
 </html>
-

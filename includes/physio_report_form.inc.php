@@ -95,7 +95,7 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
                 <div class="section-title">
                     <h3 class="text-sm font-semibold text-sky-600">2. Pain Assessment</h3>
                 </div>
-                <div class="grid gap-6">
+                <div class="grid gap-6 pt-4">
                     <div>
                         <label class="form-label mb-2">Pain Mapping System</label>
                         <input type="text" class="input-base" placeholder="Enter location description of pain" />
@@ -104,9 +104,6 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
                         <div>
                             <label class="form-label mb-2">VAS Scale</label>
                             <div class="flex items-center gap-2">
-                                <span class="text-xs font-semibold text-slate-500">0</span>
-                                <input type="range" id="vas-slider" min="0" max="10" value="5" class="flex-1 h-2 bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 rounded-lg appearance-none cursor-pointer" />
-                                <span class="text-xs font-semibold text-slate-500">10</span>
                             </div>
                             <div class="mt-2 text-center"><span id="vas-display" class="text-xs text-slate-600 font-medium">5/10</span></div>
                         </div>
@@ -207,8 +204,8 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
                 <div class="space-y-8">
                     <div>
                         <h4 class="mb-3 text-sm font-semibold text-slate-700">i) Range of Motion Assessment</h4>
-                        <div class="mb-4 flex items-center gap-3 no-print">
-                            <select id="rom-select" class="select-base mt-0" style="max-width: 220px;">
+                        <div class="mb-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 no-print">
+                            <select id="rom-select" class="select-base mt-0 w-full sm:max-w-[220px]">
                                 <option value="">--Select Joint--</option>
                                 <option value="Cervical Spine">Cervical Spine</option>
                                 <option value="Shoulder">Shoulder</option>
@@ -231,8 +228,8 @@ $chief_complaint_prefill = htmlspecialchars((string)($physio_chief_complaint_pre
                     </div>
                     <div>
                         <h4 class="mb-3 text-sm font-semibold text-slate-700">ii) Manual Muscle Testing</h4>
-                        <div class="mb-4 flex items-center gap-3 no-print">
-                            <select id="mmt-select" class="select-base mt-0" style="max-width: 220px;">
+                        <div class="mb-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 no-print">
+                            <select id="mmt-select" class="select-base mt-0 w-full sm:max-w-[220px]">
                                 <option value="">--Select Joint--</option>
                                 <option value="Cervical Spine">Cervical Spine</option>
                                 <option value="Shoulder">Shoulder</option>

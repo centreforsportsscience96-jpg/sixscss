@@ -132,12 +132,27 @@ if ($user_id > 0) {
         .booking-label { display: block; color: #334155; font-size: 13px; margin-bottom: 6px; font-weight: 600; }
         .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
         .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
         .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
         @supports (padding-top: env(safe-area-inset-top)) {
             body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
         }
         * { -webkit-tap-highlight-color: transparent; }
+        @media (max-width: 640px) {
+            .fc-header-toolbar { flex-direction: column !important; gap: 0.5rem !important; }
+            .fc-toolbar-chunk { display: flex !important; justify-content: center !important; width: 100% !important; }
+            .fc-toolbar-title { font-size: 1rem !important; }
+            .fc-button { padding: 0.25rem 0.5rem !important; font-size: 0.75rem !important; }
+            .fc-button .fc-icon { font-size: 0.75rem !important; }
+            .fc-button-group .fc-button:not(:first-child):not(:last-child) { display: none; }
+        }
+        @media (max-width: 768px) {
+            .fc .fc-toolbar { flex-direction: column; gap: 0.75rem; }
+            .fc .fc-toolbar-title { font-size: 1.1rem !important; }
+            .fc .fc-button { padding: 0.4rem 0.6rem !important; font-size: 0.75rem !important; }
+            #calendar { min-height: 500px; }
+            .fc .fc-view-harness { height: auto !important; min-height: 450px !important; }
+        }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -154,23 +169,24 @@ if ($user_id > 0) {
 
     <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40">
         <!-- Header -->
-        <header class="bg-transparent z-10 relative p-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-            <div class="flex items-center">
+        <header class="bg-transparent z-10 relative p-4 md:p-6 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4">
+            <div class="flex items-center w-full xl:w-auto">
                 <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
                 </button>
-                <div>
-                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight"><?php echo !empty($is_hod) ? 'HOD scheduler' : 'My Schedule'; ?></h1>
-                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">
+                <div class="flex-1">
+                    <h1 class="text-xl md:text-2xl font-black text-slate-800 tracking-tight leading-tight"><?php echo !empty($is_hod) ? 'HOD scheduler' : 'My Schedule'; ?></h1>
+                    <p class="text-[0.6rem] md:text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-0.5">
                         Clinic blocks &amp; availability <?php if ($is_hod): ?> <span class="text-blue-600 ml-1 font-black">(<?php echo htmlspecialchars($hod_department_name); ?> HOD)</span><?php endif; ?>
                     </p>
                 </div>
+                <a href="<?php echo htmlspecialchars('specialist_dashboard.php' . (($is_super_user_specialist_view && $hod_department_id > 0) ? ('?hod_department_id=' . (int)$hod_department_id) : '')); ?>" class="xl:hidden bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-4 py-2 rounded-xl font-black text-[0.6rem] uppercase tracking-widest shadow-sm transition-all flex items-center justify-center gap-2 flex-shrink-0">Workspace</a>
             </div>
-            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full sm:w-auto">
+            <div class="flex flex-col lg:flex-row items-stretch lg:items-end gap-3 w-full xl:w-auto">
                 <?php if ($is_hod): ?>
-                <div class="flex flex-col sm:flex-row gap-3 w-full sm:w-auto sm:items-center">
-                    <div class="w-full sm:min-w-[220px] sm:max-w-xs">
-                        <label for="hodSpecialistFilter" class="block text-[0.6rem] font-bold text-slate-400 uppercase tracking-widest mb-1">Specialist</label>
+                <div class="flex flex-col md:flex-row gap-3 w-full lg:w-auto md:items-end">
+                    <div class="w-full md:w-56">
+                        <label for="hodSpecialistFilter" class="block text-[0.6rem] font-bold text-slate-400 uppercase tracking-widest mb-1 ml-1">Specialist</label>
                         <select id="hodSpecialistFilter" class="w-full pl-3 pr-9 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:border-blue-500 focus:ring-blue-500/20 bg-white shadow-sm appearance-none cursor-pointer">
                             <option value="">All specialists (department)</option>
                             <?php foreach ($hod_dept_specialists as $spec): ?>
@@ -178,16 +194,16 @@ if ($user_id > 0) {
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="w-full sm:w-64">
-                        <label for="patientFilter" class="block text-[0.6rem] font-bold text-slate-400 uppercase tracking-widest mb-1">Athlete</label>
+                    <div class="w-full md:w-52">
+                        <label for="patientFilter" class="block text-[0.6rem] font-bold text-slate-400 uppercase tracking-widest mb-1 ml-1">Athlete</label>
                         <div class="relative">
-                            <input type="text" id="patientFilter" placeholder="Filter by athlete name..." class="pl-9 pr-4 py-2 w-full rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:border-blue-500 bg-white shadow-sm" autocomplete="off">
+                            <input type="text" id="patientFilter" placeholder="Search name..." class="pl-9 pr-4 py-2 w-full rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:border-blue-500 bg-white shadow-sm" autocomplete="off">
                             <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                         </div>
                     </div>
                 </div>
                 <?php endif; ?>
-                <a href="<?php echo htmlspecialchars('specialist_dashboard.php' . (($is_super_user_specialist_view && $hod_department_id > 0) ? ('?hod_department_id=' . (int)$hod_department_id) : '')); ?>" class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center justify-center gap-2 flex-shrink-0">&#8592; Workspace</a>
+                <a href="<?php echo htmlspecialchars('specialist_dashboard.php' . (($is_super_user_specialist_view && $hod_department_id > 0) ? ('?hod_department_id=' . (int)$hod_department_id) : '')); ?>" class="hidden xl:flex bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center justify-center gap-2 flex-shrink-0">&#8592; Workspace</a>
             </div>
         </header>
 
@@ -965,11 +981,28 @@ if ($user_id > 0) {
             }
             
             var calendar = new FullCalendar.Calendar(calendarEl, {
-                initialView: 'timeGridWeek',
+                initialView: window.innerWidth < 768 ? 'listWeek' : 'timeGridWeek',
                 headerToolbar: {
                     left: 'prev,next today',
                     center: 'title',
-                    right: 'dayGridMonth,timeGridWeek,timeGridDay'
+                    right: window.innerWidth < 768 ? 'listWeek,timeGridDay' : 'dayGridMonth,timeGridWeek,timeGridDay'
+                },
+                windowResize: function(arg) {
+                    if (window.innerWidth < 768) {
+                        calendar.changeView('listWeek');
+                        calendar.setOption('headerToolbar', {
+                            left: 'prev,next',
+                            center: 'title',
+                            right: 'listWeek,timeGridDay'
+                        });
+                    } else {
+                        calendar.changeView('timeGridWeek');
+                        calendar.setOption('headerToolbar', {
+                            left: 'prev,next today',
+                            center: 'title',
+                            right: 'dayGridMonth,timeGridWeek,timeGridDay'
+                        });
+                    }
                 },
                 slotMinTime: '06:00:00',
                 slotMaxTime: '21:00:00',
@@ -1109,31 +1142,6 @@ if ($user_id > 0) {
                     allEventsCacheKey = '';
                     calendar.refetchEvents();
                 });
-            }
-        });
-    </script>
-
-    <!-- Mobile Sidebar Toggle Script -->
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
-            var mobileSidebar = document.getElementById('mobile-sidebar');
-            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
-
-            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
-                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
-                function toggleSidebar() {
-                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
-                    if (isClosed) {
-                        mobileSidebar.classList.remove('-translate-x-full');
-                        sidebarBackdrop.classList.remove('hidden');
-                    } else {
-                        mobileSidebar.classList.add('-translate-x-full');
-                        sidebarBackdrop.classList.add('hidden');
-                    }
-                }
-                mobileMenuBtn.addEventListener('click', toggleSidebar);
-                sidebarBackdrop.addEventListener('click', toggleSidebar);
             }
         });
     </script>

@@ -264,20 +264,20 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] min-h-screen">
     <div class="w-full px-4 md:px-6 py-4 md:py-6">
-        <div class="flex items-center justify-between gap-3 mb-4">
+        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4">
             <div>
-                <h1 class="text-2xl font-black">Clinical Physiotherapy Workspace</h1>
-                <p class="text-sm text-slate-500">5-Step Physio Flow: Phase 1 -> Phase 2 -> Phase 3 -> Phase 4 -> Phase 5</p>
+                <h1 class="text-xl md:text-2xl font-black text-[#0a192f]">Clinical Physiotherapy Workspace</h1>
+                <p class="text-[0.65rem] md:text-sm text-slate-500">5-Step Physio Flow: Phase 1 -> Phase 2 -> Phase 3 -> Phase 4 -> Phase 5</p>
             </div>
-            <a href="<?php echo htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8'); ?>" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50"><?php echo $source === 'dashboard' ? 'Back to Workspace' : 'Back to Schedule'; ?></a>
+            <a href="<?php echo htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8'); ?>" class="w-full sm:w-auto text-center px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50 shadow-sm transition-all"><?php echo $source === 'dashboard' ? 'Back to Workspace' : 'Back to Schedule'; ?></a>
         </div>
 
-        <div class="bg-white border border-slate-200 rounded-2xl p-4 mb-4">
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-sm">
-                <div><span class="text-slate-500">Athlete</span><p class="font-bold"><?php echo htmlspecialchars($athlete['full_name'] ?? ''); ?></p></div>
-                <div><span class="text-slate-500">Primary Complaint</span><p class="font-bold"><?php echo htmlspecialchars($case['primary_complaint'] ?? ''); ?></p></div>
-                <div><span class="text-slate-500">Physio Specialist</span><p class="font-bold"><?php echo htmlspecialchars($spec_name); ?></p></div>
-                <div><span class="text-slate-500">Current Phase</span><p class="font-bold text-blue-700"><?php echo htmlspecialchars($physio_phase_label); ?></p></div>
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 mb-4 shadow-sm">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs md:text-sm">
+                <div class="space-y-0.5"><span class="text-slate-500 font-medium">Athlete</span><p class="font-bold text-[#0a192f] truncate"><?php echo htmlspecialchars($athlete['full_name'] ?? ''); ?></p></div>
+                <div class="space-y-0.5"><span class="text-slate-500 font-medium">Complaint</span><p class="font-bold text-[#0a192f] truncate"><?php echo htmlspecialchars($case['primary_complaint'] ?? ''); ?></p></div>
+                <div class="space-y-0.5 hidden md:block"><span class="text-slate-500 font-medium">Specialist</span><p class="font-bold text-[#0a192f]"><?php echo htmlspecialchars($spec_name); ?></p></div>
+                <div class="space-y-0.5 col-span-1"><span class="text-slate-500 font-medium">Current Phase</span><p class="font-bold text-blue-700"><?php echo str_replace('Phase ', 'P', htmlspecialchars($physio_phase_label)); ?></p></div>
             </div>
         </div>
 

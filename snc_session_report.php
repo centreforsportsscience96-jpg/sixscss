@@ -162,26 +162,26 @@ $snc_assessment_readonly = false;
 <body class="bg-slate-50 antialiased text-slate-900 min-h-screen">
     <div class="min-h-svh px-4 md:px-6 py-8">
         <div class="mx-auto max-w-6xl space-y-6">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Strength &amp; Conditioning Session Report</h1>
-                    <p class="text-sm text-slate-500 mt-1">Full assessment, session summary, and recovery — saved to the athlete record.</p>
+            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div class="w-full sm:w-auto">
+                    <h1 class="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">S&C Session Report</h1>
+                    <p class="text-[10px] md:text-sm text-slate-500 mt-1">Full assessment, summary, and recovery monitoring.</p>
                 </div>
-                <a href="<?php echo htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8'); ?>" class="btn-secondary">Back</a>
+                <a href="<?php echo htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8'); ?>" class="w-full sm:w-auto text-center btn-secondary justify-center">Back</a>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-                    <p class="text-xs text-slate-500">Athlete</p>
-                    <p class="text-sm font-bold text-slate-900"><?php echo htmlspecialchars((string)$athlete['full_name']); ?></p>
+            <div class="grid grid-cols-2 lg:grid-cols-3 gap-3">
+                <div class="rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm">
+                    <p class="text-[10px] text-slate-500">Athlete</p>
+                    <p class="text-xs md:text-sm font-bold text-slate-900 truncate"><?php echo htmlspecialchars((string)$athlete['full_name']); ?></p>
                 </div>
-                <div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-                    <p class="text-xs text-slate-500">Specialist</p>
-                    <p class="text-sm font-bold text-slate-900"><?php echo htmlspecialchars($specialist_name); ?></p>
+                <div class="rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm">
+                    <p class="text-[10px] text-slate-500">Specialist</p>
+                    <p class="text-xs md:text-sm font-bold text-slate-900 truncate"><?php echo htmlspecialchars($specialist_name); ?></p>
                 </div>
-                <div class="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-                    <p class="text-xs text-slate-500">Session slot</p>
-                    <p class="text-sm font-bold text-slate-900">
+                <div class="hidden lg:block rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm">
+                    <p class="text-[10px] text-slate-500">Session slot</p>
+                    <p class="text-xs md:text-sm font-bold text-slate-900">
                         <?php echo htmlspecialchars((string)($athlete['appointment_date'] ?? '—')); ?>
                         <?php echo htmlspecialchars((string)($athlete['appointment_time'] ?? '')); ?>
                     </p>
@@ -195,33 +195,27 @@ $snc_assessment_readonly = false;
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <section id="snc-history-sidebar" class="lg:col-span-5 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden transition-all duration-300">
+                <section id="snc-history-sidebar" class="order-2 lg:order-1 lg:col-span-4 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden transition-all duration-300">
                     <div class="p-4 border-b border-slate-100">
                         <h2 class="text-base font-bold text-slate-900">Reports history</h2>
-                        <p class="text-xs text-slate-500 mt-1">Open a finalized report (view-only) or start a new entry on the right.</p>
+                        <p class="text-xs text-slate-500 mt-1">View pastized reports below.</p>
                     </div>
-                    <div class="p-4 space-y-3 max-h-[72vh] overflow-y-auto">
+                    <div class="p-4 space-y-3 max-h-[50vh] lg:max-h-[72vh] overflow-y-auto custom-scrollbar">
                         <?php if (empty($snc_history)): ?>
-                            <p class="text-xs text-slate-500">No previous SnC reports for this athlete.</p>
+                            <p class="text-xs text-slate-500">No previous reports.</p>
                         <?php else: ?>
                             <?php foreach ($snc_history as $h): ?>
                                 <article class="rounded-xl border border-slate-100 bg-slate-50 p-3">
                                     <div class="flex items-center justify-between gap-2">
-                                        <p class="text-xs font-bold text-sky-700 uppercase"><?php echo htmlspecialchars((string)$h['training_type']); ?></p>
-                                        <p class="text-[11px] text-slate-500"><?php echo htmlspecialchars((string)$h['created_at']); ?></p>
+                                        <p class="text-[10px] font-bold text-sky-700 uppercase"><?php echo htmlspecialchars((string)$h['training_type']); ?></p>
+                                        <p class="text-[10px] text-slate-500"><?php echo htmlspecialchars((string)$h['created_at']); ?></p>
                                     </div>
-                                    <p class="text-xs text-slate-600 mt-1">
-                                        <?php echo (int)($h['duration_mins'] ?? 0); ?> min · RPE <?php echo (int)($h['session_rpe'] ?? 0); ?> · Load <?php echo (int)($h['session_load'] ?? 0); ?>
+                                    <p class="text-[10px] text-slate-600 mt-1">
+                                        <?php echo (int)($h['duration_mins'] ?? 0); ?>m · Load <?php echo (int)($h['session_load'] ?? 0); ?>
                                     </p>
-                                    <?php if (!empty($h['report_payload'])): ?>
-                                        <p class="text-[10px] text-emerald-700 font-semibold mt-1">Full assessment snapshot</p>
-                                    <?php endif; ?>
-                                    <?php if (!empty($h['performance_metrics']) && is_array($h['performance_metrics']) && !empty($h['performance_metrics']['exercises'])): ?>
-                                        <p class="text-[10px] text-slate-500 mt-1"><?php echo count($h['performance_metrics']['exercises']); ?> exercise row(s)</p>
-                                    <?php endif; ?>
                                     <div class="mt-2">
                                         <a href="snc_report_view.php?report_id=<?php echo (int)$h['id']; ?>&amp;source=<?php echo urlencode($source); ?>"
-                                           class="inline-flex items-center px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold">View report</a>
+                                           class="inline-flex items-center px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-semibold">View report</a>
                                     </div>
                                 </article>
                             <?php endforeach; ?>
@@ -229,7 +223,7 @@ $snc_assessment_readonly = false;
                     </div>
                 </section>
 
-                <section id="snc-workspace-main" class="lg:col-span-7 transition-all duration-300">
+                <section id="snc-workspace-main" class="order-1 lg:order-2 lg:col-span-8 transition-all duration-300">
                     <div id="data-entry-view" class="space-y-6">
                         <div id="sncAlert" class="hidden mb-4 rounded-xl border px-4 py-3 text-sm"></div>
                         <form id="sncReportForm" class="space-y-6">
@@ -249,23 +243,19 @@ $snc_assessment_readonly = false;
 
                     <div id="analytics-view" class="hidden space-y-6 animate-fade-in">
                         <!-- Date Range Selection Header -->
-                        <div class="card-base bg-slate-50/50 border-sky-100 flex flex-wrap items-center justify-between gap-4 py-4">
-                            <div class="flex items-center gap-4">
-                                <div class="w-40 text-left">
+                        <div class="card-base bg-slate-50/50 border-sky-100 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 py-4">
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1">
+                                <div class="text-left">
                                     <label class="form-label text-[10px] uppercase tracking-wider text-slate-500">From Date</label>
                                     <input type="date" id="analytics-from-date" class="input-base" value="<?php echo date('Y-m-d', strtotime('-1 month')); ?>">
                                 </div>
-                                <div class="w-40 text-left">
+                                <div class="text-left">
                                     <label class="form-label text-[10px] uppercase tracking-wider text-slate-500">To Date</label>
                                     <input type="date" id="analytics-to-date" class="input-base" value="<?php echo date('Y-m-d'); ?>">
                                 </div>
-                                <button id="btn-apply-filters" class="btn-primary self-end py-[10px] mb-[-4px]">
+                                <button id="btn-apply-filters" class="btn-primary self-end py-[10px] h-[40px] flex justify-center">
                                     <i class="fas fa-filter"></i> Apply Filter
                                 </button>
-                            </div>
-                            <div class="text-right">
-                                <p class="text-xs text-slate-500">Interactive Workload Analysis.</p>
-                                <p class="text-[10px] text-sky-600 font-bold tracking-widest uppercase">Pure JavaScript Rendering</p>
                             </div>
                         </div>
 

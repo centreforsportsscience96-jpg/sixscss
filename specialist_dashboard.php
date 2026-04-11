@@ -714,12 +714,12 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
     $row_class = $highlight ? 'mystic-glow-row' : 'hover:bg-white/80';
 
     echo "<tr class='$row_class transition'>";
-    echo "<td class='p-4'><div class='flex flex-col'><span class='font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</span><div class='mt-1'>$badge_html</div></div></td>";
-    echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($purpose) . "</td>";
-    echo "<td class='p-4 text-blue-400 font-medium'>" . htmlspecialchars($row['specialist_name'] ?? '—') . "</td>";
-    echo "<td class='p-4 text-slate-600'><span class='bg-slate-50 px-2 py-1 rounded text-xs font-medium'>" . specialist_dashboard_session_time_label($row) . "</span></td>";
+    echo "<td class='p-4' data-label='Patient'><div class='flex flex-col'><span class='font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</span><div class='mt-1'>$badge_html</div></div></td>";
+    echo "<td class='p-4 text-slate-600' data-label='Purpose'>" . htmlspecialchars($purpose) . "</td>";
+    echo "<td class='p-4 text-blue-400 font-medium' data-label='Specialist'>" . htmlspecialchars($row['specialist_name'] ?? '—') . "</td>";
+    echo "<td class='p-4 text-slate-600' data-label='Time'><span class='bg-slate-50 px-2 py-1 rounded text-xs font-medium'>" . specialist_dashboard_session_time_label($row) . "</span></td>";
     echo "<td class='p-4 text-right'>";
-    echo "<a href='" . htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8') . "' class='inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition shadow-sm'>Fill Report</a>";
+    echo "<a href='" . htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8') . "' class='inline-block w-full sm:w-auto text-center bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition shadow-sm'>Fill Report</a>";
     echo "</td>";
     echo "</tr>";
 }
@@ -968,6 +968,68 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             animation: notification-bell-swing 2.2s ease-in-out infinite;
             color: #005af5;
         }
+
+        /* Responsive Dashboard Optimizations */
+        @media (max-width: 768px) {
+            .kpi-grid {
+                grid-template-columns: repeat(2, 1fr) !important;
+                gap: 0.75rem !important;
+            }
+            .kpi-card {
+                padding: 1rem !important;
+                flex-direction: column !important;
+                align-items: center !important;
+                text-align: center !important;
+            }
+            .kpi-card > div:first-child { order: 2; }
+            .kpi-card > div:last-child { order: 1; margin-bottom: 0.5rem; }
+            .kpi-card p:first-child { font-size: 0.65rem !important; }
+            .kpi-card p:last-child { font-size: 1.5rem !important; }
+
+            /* Table to card transformation */
+            .responsive-table thead { display: none !important; }
+            .responsive-table tr { 
+                display: flex !important; 
+                flex-direction: column !important;
+                margin-bottom: 1rem !important;
+                background: white !important;
+                border: 1px solid rgba(0,0,0,0.05) !important;
+                border-radius: 1.25rem !important;
+                padding: 1rem !important;
+                box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05) !important;
+            }
+            .responsive-table td {
+                display: flex !important;
+                justify-content: space-between !important;
+                align-items: center !important;
+                padding: 0.5rem 0 !important;
+                border: none !important;
+                text-align: left !important;
+                width: 100% !important;
+            }
+            .responsive-table td[data-label]::before {
+                content: attr(data-label) !important;
+                font-size: 0.7rem !important;
+                font-weight: 800 !important;
+                text-transform: uppercase !important;
+                color: #94a3b8 !important;
+                letter-spacing: 0.05em !important;
+            }
+            .responsive-table td:last-child {
+                border-top: 1px solid #f1f5f9 !important;
+                margin-top: 0.5rem !important;
+                padding-top: 1rem !important;
+                justify-content: center !important;
+            }
+            .responsive-table .mystic-glow-row::after {
+                height: 4px; width: 100%; border-radius: 4px 4px 0 0;
+            }
+            
+            /* General padding adjustments */
+            main header { padding: 1.25rem !important; }
+            .role-content { padding: 1.25rem !important; }
+            .patient-list-tab { padding-left: 0.75rem !important; padding-right: 0.75rem !important; font-size: 0.75rem !important; }
+        }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -1045,7 +1107,7 @@ endif; ?>
         </header>
 
         <!-- Tab bar -->
-        <div class="flex gap-1 px-6 pt-4 pb-0 border-b border-white/50 bg-white/90 backdrop-blur-2xl shadow-sm/50 flex-shrink-0">
+        <div class="flex flex-wrap items-center gap-1.5 px-6 pt-4 pb-0">
             <button type="button" id="tabSpecialist" class="role-tab relative px-5 py-3 rounded-t-lg font-medium transition bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold" data-role="specialist">
                 Specialist
                 <?php if ($specialist_role_badge_count > 0): ?>
@@ -1073,29 +1135,29 @@ endif; ?>
                 <a href="specialist_attendance.php" class="block mb-6 p-4 bg-[#005af5]/10 border border-[#005af5]/50 rounded-xl text-[#005af5] hover:bg-green-900/30 transition">
                     <span class="font-medium">📋 My Attendance</span> — Mark start of day (In Office / Out of Office) and end of day. Athlete booking uses the schedule except on Sundays, declared holidays, or days you are on approved leave.
                 </a>
-                <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-                    <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
+                <div class="kpi-grid grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+                    <div class="kpi-card bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
                         <div>
                             <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Today's Queue</p>
                             <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo $allotted_count; ?></p>
                         </div>
                         <div class="w-12 h-12 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-400 text-2xl">⏳</div>
                     </div>
-                    <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
+                    <div class="kpi-card bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
                         <div>
                             <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Completed Sessions</p>
                             <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo $completed_count; ?></p>
                         </div>
                         <div class="w-12 h-12 rounded-full bg-green-500/20 flex items-center justify-center text-[#005af5] text-2xl">✅</div>
                     </div>
-                    <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
+                    <div class="kpi-card bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
                         <div>
                             <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Pending Notes</p>
                             <p class="text-3xl font-bold text-red-400 mt-1">—</p>
                         </div>
                         <div class="w-12 h-12 rounded-full bg-red-500/20 flex items-center justify-center text-red-400 text-2xl">📝</div>
                     </div>
-                    <button type="button" id="appointmentsKpiCard" class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between w-full cursor-pointer text-left hover:shadow-md transition">
+                    <button type="button" id="appointmentsKpiCard" class="kpi-card bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between w-full cursor-pointer text-left hover:shadow-md transition">
                         <div>
                             <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider flex items-center gap-2">
                                 Upcoming Appointments
@@ -1111,11 +1173,11 @@ endif; ?>
                 <?php if ($show_patient_subtabs): ?>
                 <div class="flex flex-wrap gap-1 mb-4 border-b border-white/50">
                     <?php if ($is_hod): ?>
-                    <button type="button" id="patientTabAllotted" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold" data-list="allotted">People Allocated to You <span id="badge-subtab-allotted" class="glass-badge ml-1.5<?php echo $allotted_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($allotted_count, 99); ?></span></button>
-                    <button type="button" id="patientTabDept" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-list="dept">People Allocated to the Department <span id="badge-subtab-dept" class="glass-badge ml-1.5<?php echo $dept_allocated_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($dept_allocated_count, 99); ?></span></button>
-                    <button type="button" id="patientTabApptRequests" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-list="appt_requests">Booked Appointments <span id="badge-subtab-appt" class="glass-badge ml-1.5<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($appointment_requests_count, 99); ?></span></button>
+                    <button type="button" id="patientTabAllotted" class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 bg-[#005af5]/10 border border-[#005af5]/20 text-[#005af5] shadow-sm" data-list="allotted">My Patients <span id="badge-subtab-allotted" class="glass-badge<?php echo $allotted_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($allotted_count, 99); ?></span></button>
+                    <button type="button" id="patientTabDept" class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 text-slate-500 hover:text-[#005af5] hover:bg-white" data-list="dept">Dept Queue <span id="badge-subtab-dept" class="glass-badge<?php echo $dept_allocated_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($dept_allocated_count, 99); ?></span></button>
+                    <button type="button" id="patientTabApptRequests" class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 text-slate-500 hover:text-[#005af5] hover:bg-white" data-list="appt_requests">Appointments <span id="badge-subtab-appt" class="glass-badge<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($appointment_requests_count, 99); ?></span></button>
                     <?php else: ?>
-                    <button type="button" id="patientTabApptRequests" class="patient-list-tab px-4 py-2 rounded-t-lg font-medium transition bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold" data-list="appt_requests">Booked Appointments <span id="badge-subtab-appt" class="glass-badge ml-1.5<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($appointment_requests_count, 99); ?></span></button>
+                    <button type="button" id="patientTabApptRequests" class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 bg-[#005af5]/10 border border-[#005af5]/20 text-[#005af5] shadow-sm" data-list="appt_requests">Appointments <span id="badge-subtab-appt" class="glass-badge<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($appointment_requests_count, 99); ?></span></button>
                     <?php endif; ?>
                 </div>
                 <?php endif; ?>
@@ -1129,8 +1191,8 @@ endif; ?>
                             </h2>
                             <p class="text-slate-500 text-sm mt-1">Your primary focus for today. High-priority patients scheduled within current hours.</p>
                         </div>
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-left border-collapse">
+                        <div class="overflow-x-auto custom-scrollbar">
+                            <table class="w-full text-left border-collapse responsive-table">
                                 <thead>
                                     <tr class="bg-slate-50/50 backdrop-blur-sm shadow-inner text-slate-500 text-xs uppercase tracking-wider">
                                         <th class="p-4 font-medium">Patient Name</th>
@@ -1165,8 +1227,8 @@ endif; ?>
                                 </h2>
                                 <span class="text-slate-400 group-open:rotate-180 transition-transform">▼</span>
                             </summary>
-                            <div class="overflow-x-auto">
-                                <table class="w-full text-left border-collapse border-t border-white/50">
+                            <div class="overflow-x-auto custom-scrollbar">
+                                <table class="w-full text-left border-collapse border-t border-white/50 responsive-table">
                                     <thead>
                                         <tr class="bg-slate-50/50 text-slate-400 text-[10px] uppercase tracking-wider">
                                             <th class="p-4 font-medium">Patient</th>
@@ -1202,7 +1264,7 @@ endif; ?>
                         <p class="text-slate-500 text-sm mt-1">Patients sent to <?php echo $hod_department_name !== '' ? htmlspecialchars($hod_department_name) : 'your department'; ?> by Front desk (after payment). Specialist dropdown is based on this row's <strong>Session time</strong>: all specialists in this department are shown by default, except those already booked in that slot or on leave. Click Assign to confirm specialist assignment.</p>
                     </div>
                     <div class="overflow-x-auto">
-                        <table class="w-full text-left border-collapse">
+                        <table class="w-full text-left border-collapse responsive-table">
                             <thead>
                                 <tr class="bg-slate-50/50 backdrop-blur-sm shadow-inner text-slate-500 text-xs uppercase tracking-wider">
                                     <th class="p-4 font-medium">Patient Name</th>
@@ -1227,15 +1289,15 @@ endif; ?>
                     $row_time = sprintf('%02d:%02d:00', (int)$tm[1], (int)$tm[2]);
                 }
                 echo "<tr class='hover:bg-white/80 transition' data-reg-id='" . $rid . "' data-session-date='" . htmlspecialchars($row_date, ENT_QUOTES) . "' data-session-time='" . htmlspecialchars($row_time, ENT_QUOTES) . "'>";
-                echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</td>";
-                echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($purpose) . "</td>";
-                echo "<td class='p-4 text-slate-600'><span class='bg-slate-50 px-2 py-1 rounded text-xs font-medium dept-session-time'>" . specialist_dashboard_session_time_label($row) . "</span></td>";
-                echo "<td class='p-4 text-slate-500'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
+                echo "<td class='p-4 font-bold text-[#0a192f]' data-label='Patient'>" . htmlspecialchars($row['full_name']) . "</td>";
+                echo "<td class='p-4 text-slate-600' data-label='Purpose'>" . htmlspecialchars($purpose) . "</td>";
+                echo "<td class='p-4 text-slate-600' data-label='Time'><span class='bg-slate-50 px-2 py-1 rounded text-xs font-medium dept-session-time'>" . specialist_dashboard_session_time_label($row) . "</span></td>";
+                echo "<td class='p-4 text-slate-500' data-label='Contact'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
                 $row_dept_name = trim((string)($row['department'] ?? ''));
                 if ($row_dept_name === '') {
                     $row_dept_name = trim((string)$hod_department_name);
                 }
-                echo "<td class='p-4 text-right'><button type='button' class='assign-patient-btn bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-reg-id='" . $rid . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "' data-department='" . htmlspecialchars($row_dept_name, ENT_QUOTES) . "' data-department-id='" . (int)$hod_department_id . "'>Assign</button></td>";
+                echo "<td class='p-4 text-right'><button type='button' class='assign-patient-btn w-full sm:w-auto bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-reg-id='" . $rid . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "' data-department='" . htmlspecialchars($row_dept_name, ENT_QUOTES) . "' data-department-id='" . (int)$hod_department_id . "'>Assign</button></td>";
                 echo "</tr>";
             }
         }
@@ -1262,7 +1324,7 @@ endif; ?>
                         <p class="text-slate-500 text-sm mt-1">Athletes have requested appointments. <?php if ($is_hod): ?>Assign each request below.<?php else: ?>Only your HOD can assign these requests.<?php endif; ?></p>
                     </div>
                     <div class="overflow-x-auto">
-                        <table class="w-full text-left border-collapse">
+                        <table class="w-full text-left border-collapse responsive-table">
                             <thead>
                                 <tr class="bg-slate-50/50 backdrop-blur-sm shadow-inner text-slate-500 text-xs uppercase tracking-wider">
                                     <th class="p-4 font-medium">Athlete</th>
@@ -1288,15 +1350,15 @@ endif; ?>
                     $slot_end = substr($slot_end, 0, 5);
                 $slot_label = $slot_start . ' – ' . $slot_end;
                 echo "<tr class='hover:bg-white/80 transition' data-request-id='" . $req_id . "'>";
-                echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($ar['full_name']) . "</td>";
-                echo "<td class='p-4 text-slate-500'>" . htmlspecialchars($ar['phone'] ?? $ar['email'] ?? '—') . "</td>";
-                echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($ar['requested_date']) . "</td>";
-                echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($slot_label) . "</td>";
+                echo "<td class='p-4 font-bold text-[#0a192f]' data-label='Athlete'>" . htmlspecialchars($ar['full_name']) . "</td>";
+                echo "<td class='p-4 text-slate-500' data-label='Contact'>" . htmlspecialchars($ar['phone'] ?? $ar['email'] ?? '—') . "</td>";
+                echo "<td class='p-4 text-slate-600' data-label='Requested Date'>" . htmlspecialchars($ar['requested_date']) . "</td>";
+                echo "<td class='p-4 text-slate-600' data-label='Time Slot'>" . htmlspecialchars($slot_label) . "</td>";
                 if ($is_hod) {
                     $is_pending = (strtolower(trim((string)$ar['status'])) === 'pending');
-                    echo "<td class='p-4'>";
+                    echo "<td class='p-4' data-label='Specialist'>";
                     if ($is_pending) {
-                        echo "<select class='assign-request-specialist-select w-full max-w-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm' data-request-id='" . $req_id . "'>";
+                        echo "<select class='assign-request-specialist-select w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm' data-request-id='" . $req_id . "'>";
                         echo "<option value=''>— Select specialist —</option>";
                         foreach ($hod_department_specialists as $spec) {
                             echo "<option value='" . (int)$spec['staff_id'] . "'>" . htmlspecialchars($spec['full_name']) . "</option>";
@@ -1323,7 +1385,7 @@ endif; ?>
                     
                     echo "<td class='p-4 text-right'>";
                     if ($is_pending) {
-                        echo "<button type='button' class='assign-request-btn bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-request-id='" . $req_id . "' data-name='" . htmlspecialchars($ar['full_name'], ENT_QUOTES) . "'>Assign</button>";
+                        echo "<button type='button' class='assign-request-btn w-full sm:w-auto bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-request-id='" . $req_id . "' data-name='" . htmlspecialchars($ar['full_name'], ENT_QUOTES) . "'>Assign</button>";
                     } else {
                         echo "<span class='text-slate-400 text-[10px] font-bold uppercase tracking-wider'>" . ($ar['status'] === 'assigned' ? 'Assigned' : 'Auto-assigned') . "</span>";
                     }
