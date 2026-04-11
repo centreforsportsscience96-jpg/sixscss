@@ -468,18 +468,15 @@ HTML;
                     </div>
                     <div class="mb-8">
                         <div class="flex items-center justify-between mb-4">
-                            <div class="flex items-center gap-4">
-                                <h3 class="text-base font-bold text-[#0a192f]">Public Registration Projects</h3>
-                                <div class="flex items-center gap-2">
-                                    <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Filter:</span>
-                                    <select id="manage-category-filter" onchange="loadManageProjectRegistry()" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-600 outline-none focus:ring-2 focus:ring-blue-500 transition-all">
-                                        <option value="">All Categories</option>
-                                    </select>
-                                </div>
+                            <h3 class="text-base font-bold text-[#0a192f]">Public Registration Projects</h3>
+                            <div class="flex gap-2">
+                                <button type="button" onclick="openBulkMoveModal()" id="btn-reorganize-projects"
+                                    class="px-4 py-2 rounded-xl bg-[#0a192f] hover:bg-slate-800 text-white font-bold text-xs shadow-lg transition-all disabled:opacity-50"
+                                    disabled>Rename & Push Selected</button>
+                                <button type="button" onclick="deleteSelectedManagedProjects()" id="btn-delete-selected-projects"
+                                    class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs disabled:opacity-50"
+                                    disabled>Delete Selected</button>
                             </div>
-                            <button type="button" onclick="deleteSelectedManagedProjects()" id="btn-delete-selected-projects"
-                                class="px-3 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-xs disabled:opacity-50"
-                                disabled>Delete Selected</button>
                         </div>
                         <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white">
                             <table class="w-full text-sm">
@@ -690,12 +687,6 @@ HTML;
             if (explorerSelect) {
                 const explorerOptions = [{ value: '', label: '-- All Categories --' }, ...cats.map(c => ({ value: c, label: c }))];
                 setSelectOptions(explorerSelect, explorerOptions, explorerSelect.value);
-            }
-
-            const manageFilter = document.getElementById('manage-category-filter');
-            if (manageFilter) {
-                const manageOptions = [{ value: '', label: 'All Categories' }, ...cats.map(c => ({ value: c, label: c }))];
-                setSelectOptions(manageFilter, manageOptions, manageFilter.value);
             }
         }
 
@@ -1943,11 +1934,7 @@ HTML;
         }
 
         function loadManageProjectRegistry() {
-            const filterCat = document.getElementById('manage-category-filter')?.value || '';
-            let url = 'api_dynamic_handler.php?action=get_manage_projects_registry';
-            if (filterCat) url += `&category=${encodeURIComponent(filterCat)}`;
-            
-            fetch(url)
+            fetch('api_dynamic_handler.php?action=get_manage_projects_registry')
                 .then(r => r.json())
                 .then(data => {
                     const tbody = document.getElementById('manage-public-projects-body');
@@ -1955,7 +1942,7 @@ HTML;
                     const selectAll = document.getElementById('manage-projects-select-all');
                     if (!tbody) return;
                     if (!data.ok || !Array.isArray(data.projects) || data.projects.length === 0) {
-                        tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center"><div class="text-slate-400 font-bold">No projects found.</div><div class="text-slate-300 text-xs mt-1">Try changing the category filter or creating a new project.</div></td></tr>`;
+                        tbody.innerHTML = '<tr><td colspan="6" class="p-8 text-center text-slate-400 font-bold">No projects found.</td></tr>';
                         if (projectSelect) projectSelect.innerHTML = '<option value="">-- Select Project --</option>';
                         if (selectAll) selectAll.checked = false;
                         updateManagedDeleteSelectedState();
@@ -1972,9 +1959,7 @@ HTML;
                         tr.innerHTML = `
                             <td class="p-3"><input type="checkbox" class="manage-project-row-check" value="${Number(p.ProjectID || 0)}" onchange="updateManagedDeleteSelectedState()"></td>
                             <td class="p-3 font-semibold text-slate-700">${p.ProjectName || ''}</td>
-                            <td class="p-3">
-                                <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest bg-slate-100 text-slate-500 border border-slate-200">${category}</span>
-                            </td>
+                            <td class="p-3 text-slate-500 font-medium">${category}</td>
                             <td class="p-3">
                                 <span class="px-2 py-1 rounded-md text-[10px] font-black uppercase tracking-widest ${status === 'Published' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">${status}</span>
                             </td>
@@ -2014,10 +1999,12 @@ HTML;
 
         function updateManagedDeleteSelectedState() {
             const checked = getCheckedManagedProjectIds();
-            const btn = document.getElementById('btn-delete-selected-projects');
+            const btnDelete = document.getElementById('btn-delete-selected-projects');
+            const btnPush = document.getElementById('btn-reorganize-projects');
             const selectAll = document.getElementById('manage-projects-select-all');
             const allChecks = Array.from(document.querySelectorAll('.manage-project-row-check'));
-            if (btn) btn.disabled = checked.length === 0;
+            if (btnDelete) btnDelete.disabled = checked.length === 0;
+            if (btnPush) btnPush.disabled = checked.length === 0;
             if (selectAll) {
                 selectAll.checked = allChecks.length > 0 && allChecks.every(c => c.checked);
             }
@@ -2058,6 +2045,151 @@ HTML;
                     loadManageProjects();
                 })
                 .catch((err) => alert('Delete request failed: ' + (err && err.message ? err.message : 'Unknown error')));
+        }
+
+        // Project Modal Logic (Handles individual and bulk remapping)
+        function openProjectModal(id, name, category) {
+            document.getElementById('modal-project-id').value = id;
+            document.getElementById('modal-project-name').value = name;
+            document.getElementById('modal-new-category').value = '';
+            document.getElementById('modal-new-category-wrap').classList.add('hidden');
+            
+            // UI adjustments for Bulk vs Single
+            const isBulk = String(id).includes(',');
+            const fileForm = document.getElementById('modal-file-form');
+            const spacer = document.querySelector('.relative.py-2');
+            if (fileForm) fileForm.classList.toggle('hidden', isBulk);
+            if (spacer) spacer.classList.toggle('hidden', isBulk);
+            
+            // Load categories into modal select
+            fetch('api_dynamic_handler.php?action=get_project_categories')
+                .then(r => r.json())
+                .then(data => {
+                    const sel = document.getElementById('modal-project-category');
+                    sel.innerHTML = '';
+                    if (data.ok) {
+                        data.categories.forEach(c => {
+                            const opt = document.createElement('option');
+                            opt.value = c;
+                            opt.textContent = c;
+                            sel.appendChild(opt);
+                        });
+                    }
+                    const addOpt = document.createElement('option');
+                    addOpt.value = '__new__';
+                    addOpt.textContent = '+ Create New Category';
+                    sel.appendChild(addOpt);
+                    
+                    sel.value = category || 'General';
+                });
+            
+            document.getElementById('project-manage-modal').classList.remove('hidden');
+        }
+
+        function closeProjectModal() {
+            document.getElementById('project-manage-modal').classList.add('hidden');
+            if (document.getElementById('modal-file-form')) document.getElementById('modal-file-form').reset();
+            const status = document.getElementById('modal-upload-status');
+            if (status) status.classList.add('hidden');
+        }
+
+        function toggleModalNewCategory() {
+            const sel = document.getElementById('modal-project-category');
+            const wrap = document.getElementById('modal-new-category-wrap');
+            if (sel.value === '__new__') {
+                wrap.classList.remove('hidden');
+            } else {
+                wrap.classList.add('hidden');
+            }
+        }
+
+        function openBulkMoveModal() {
+            const checks = document.querySelectorAll('.manage-project-row-check:checked');
+            if (checks.length === 0) return;
+            const ids = Array.from(checks).map(c => c.value).join(',');
+            const firstProj = checks[0].closest('tr').querySelectorAll('td')[1].textContent;
+            openProjectModal(ids, (checks.length > 1 ? '' : firstProj.trim()), '');
+        }
+
+        function saveProjectDetails() {
+            const id = document.getElementById('modal-project-id').value;
+            const name = document.getElementById('modal-project-name').value;
+            const cat = document.getElementById('modal-project-category').value;
+            const newCat = document.getElementById('modal-new-category').value;
+            
+            if (!name) { alert('Project name required'); return; }
+            if (cat === '__new__' && !newCat) { alert('New category name required'); return; }
+            
+            const btn = document.getElementById('btn-save-project');
+            btn.disabled = true;
+            btn.textContent = 'Saving...';
+            
+            const fd = new FormData();
+            fd.append('action', 'update_project_details');
+            fd.append('project_id', id);
+            fd.append('project_name', name);
+            fd.append('category', cat);
+            fd.append('new_category', newCat);
+            
+            fetch('api_dynamic_handler.php', { method: 'POST', body: fd })
+                .then(r => r.json())
+                .then(data => {
+                    btn.disabled = false;
+                    btn.textContent = 'Save Changes';
+                    if (data.ok) {
+                        alert(data.message);
+                        loadManageProjects(); 
+                        closeProjectModal();
+                    } else {
+                        alert(data.message);
+                    }
+                })
+                .catch(() => {
+                    btn.disabled = false;
+                    btn.textContent = 'Save Changes';
+                    alert('Server error.');
+                });
+        }
+
+        // Modal File Upload
+        const modalFileForm = document.getElementById('modal-file-form');
+        if (modalFileForm) {
+            modalFileForm.onsubmit = function(e) {
+                e.preventDefault();
+                const btn = document.getElementById('btn-modal-upload');
+                const status = document.getElementById('modal-upload-status');
+                
+                btn.disabled = true;
+                btn.textContent = 'Uploading...';
+                status.classList.remove('hidden', 'text-red-500', 'text-green-500');
+                status.textContent = 'Processing file...';
+                
+                fetch('api_dynamic_handler.php', {
+                    method: 'POST',
+                    body: new FormData(this)
+                })
+                .then(r => r.json())
+                .then(data => {
+                    btn.disabled = false;
+                    btn.textContent = 'Upload & Process';
+                    if (data.ok) {
+                        status.classList.add('text-green-500');
+                        status.textContent = data.message;
+                        this.reset();
+                        loadManageFiles(); // Update file selects
+                        setTimeout(() => closeProjectModal(), 1500);
+                    } else {
+                        status.classList.add('text-red-500');
+                        status.textContent = data.message;
+                    }
+                })
+                .catch(() => {
+                    btn.disabled = false;
+                    btn.textContent = 'Upload & Process';
+                    status.classList.add('text-red-500');
+                    status.textContent = 'Network error.';
+                });
+            };
         }
 
         function loadTesteeSubmissions() {

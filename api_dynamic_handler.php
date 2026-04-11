@@ -686,40 +686,58 @@ if ($action === 'get_project_categories') {
 }
 
 if ($action === 'update_project_details') {
-    $projectId = (int)($_POST['project_id'] ?? 0);
+    $projectIdsRaw = $_POST['project_id'] ?? ''; // Can be a single ID or comma-separated list
     $newName = trim($_POST['project_name'] ?? '');
     $newCategory = trim($_POST['category'] ?? '');
     $createCategory = trim($_POST['new_category'] ?? '');
 
-    if ($projectId <= 0) {
-        echo json_encode(['ok' => false, 'message' => 'Invalid Project ID']);
+    $ids = [];
+    if (strpos($projectIdsRaw, ',') !== false) {
+        $ids = array_filter(array_map('intval', explode(',', $projectIdsRaw)));
+    } else {
+        $id = (int)$projectIdsRaw;
+        if ($id > 0) $ids[] = $id;
+    }
+
+    if (empty($ids)) {
+        echo json_encode(['ok' => false, 'message' => 'No valid project IDs provided']);
         exit;
     }
 
     $finalCategory = !empty($createCategory) ? $createCategory : $newCategory;
     if (empty($finalCategory)) $finalCategory = 'General';
 
-    // Get current project name to update all rows if they were grouped by name
-    $stmt = $conn->prepare("SELECT ProjectName FROM Projects WHERE ProjectID = ?");
-    $stmt->bind_param("i", $projectId);
-    $stmt->execute();
-    $currentName = $stmt->get_result()->fetch_assoc()['ProjectName'] ?? '';
-    $stmt->close();
+    $dbErrors = [];
+    $updatedCount = 0;
 
-    if ($currentName === '') {
-        echo json_encode(['ok' => false, 'message' => 'Project not found']);
-        exit;
+    foreach ($ids as $pid) {
+        // Get current project name to update all rows that might be conceptually linked by name
+        $stmt = $conn->prepare("SELECT ProjectName FROM Projects WHERE ProjectID = ?");
+        $stmt->bind_param("i", $pid);
+        $stmt->execute();
+        $currentName = $stmt->get_result()->fetch_assoc()['ProjectName'] ?? '';
+        $stmt->close();
+
+        if ($currentName !== '') {
+            // Update all projects with this name (to maintain conceptual grouping if applicable)
+            // or just update this specific ID if target name is different.
+            // For a true "Push", we update the name and category for all rows of that name.
+            $stmt = $conn->prepare("UPDATE Projects SET ProjectName = ?, Category = ? WHERE ProjectName = ?");
+            $stmt->bind_param("sss", $newName, $finalCategory, $currentName);
+            if ($stmt->execute()) {
+                $updatedCount += $stmt->affected_rows;
+            } else {
+                $dbErrors[] = $conn->error;
+            }
+            $stmt->close();
+        }
     }
 
-    // Update all projects with this name (due to the way it handles grouping/migration)
-    $stmt = $conn->prepare("UPDATE Projects SET ProjectName = ?, Category = ? WHERE ProjectName = ?");
-    $stmt->bind_param("sss", $newName, $finalCategory, $currentName);
-    if ($stmt->execute()) {
-        echo json_encode(['ok' => true, 'message' => 'Project updated successfully']);
+    if ($updatedCount > 0) {
+        echo json_encode(['ok' => true, 'message' => "Successfully updated/pushed projects.", 'updated_rows' => $updatedCount]);
     } else {
-        echo json_encode(['ok' => false, 'message' => 'Update failed: ' . $conn->error]);
+        echo json_encode(['ok' => false, 'message' => 'Update failed: ' . implode(', ', array_unique($dbErrors))]);
     }
-    $stmt->close();
     exit;
 }
 
