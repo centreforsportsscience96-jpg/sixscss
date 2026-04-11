@@ -138,90 +138,194 @@ $biomech_view_prefix = ($biomech_script_dir === '' || $biomech_script_dir === '.
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Biomech Testing</title><script src="https://cdn.tailwindcss.com"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Biomechanics Clinical Workspace</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Outfit', sans-serif; }
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.5);
+    }
+    .glass-badge {
+      background: rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+  </style>
 </head>
-<body class="bg-gradient-to-br from-[#0b1220] via-[#0f172a] to-[#111827] text-slate-100 min-h-screen">
-<div class="max-w-7xl mx-auto p-4 md:p-6">
-  <div class="flex justify-between items-center mb-4"><h1 class="text-2xl font-black">Biomechanics Testing & Data Collection</h1><a href="specialist_dashboard.php#specialist" class="px-4 py-2 rounded-xl border border-slate-600 bg-slate-800/60">Back</a></div>
-  <?php if ($msg !== ''): ?><div class="mb-3 text-sm bg-emerald-900/30 border border-emerald-600 rounded-xl px-3 py-2"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
-  <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-    <section class="lg:col-span-3 rounded-2xl border border-slate-700 bg-slate-900/70 overflow-hidden flex flex-col max-h-[calc(100vh-8rem)]">
-      <div class="p-4 border-b border-slate-700 shrink-0">
-        <h2 class="font-black text-lg">Reports History</h2>
-        <p class="text-xs text-slate-400 mt-1">Past biomechanics cases for this athlete.</p>
-      </div>
-      <div class="p-4 overflow-y-auto flex-1 space-y-3">
-        <?php if (empty($history_cases)): ?>
-          <div class="text-sm text-slate-400 bg-slate-800/50 border border-slate-600 rounded-xl p-3">No prior cases yet.</div>
-        <?php else: ?>
-          <?php foreach ($history_cases as $hc):
-              $hid = (int)$hc['id'];
-              $st = (string)$hc['status'];
-              $is_current = ($hid === $case_id);
-              $rc = (int)($hc['report_count'] ?? 0);
-              $dt = htmlspecialchars((string)$hc['created_at']);
-              if ($st === 'Completed') {
-                  $status_class = 'bg-emerald-900/50 text-emerald-200 border-emerald-700/50';
-              } elseif ($st === 'Testing') {
-                  $status_class = 'bg-amber-900/40 text-amber-200 border-amber-700/50';
-              } else {
-                  $status_class = 'bg-slate-800 text-slate-200 border-slate-600';
-              }
-          ?>
-            <article class="rounded-xl border border-slate-600 bg-slate-800/60 p-3 text-sm">
-              <div class="flex items-start justify-between gap-2">
-                <span class="text-xs font-bold text-slate-300">Case #<?php echo $hid; ?></span>
-                <?php if ($is_current): ?>
-                  <span class="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-md bg-blue-600/80 text-white">Current</span>
-                <?php else: ?>
-                  <span class="text-[10px] uppercase tracking-wide px-2 py-0.5 rounded-md border <?php echo $status_class; ?>"><?php echo htmlspecialchars($st); ?></span>
-                <?php endif; ?>
-              </div>
-              <p class="text-xs text-slate-500 mt-1"><?php echo $dt; ?></p>
-              <div class="mt-2 flex flex-wrap gap-2">
-                <?php if ($st === 'Completed' && $rc > 0):
-                    $view_report_href = $biomech_view_prefix . '/biomech_report_view.php?case_id=' . $hid;
-                ?>
-                  <a href="<?php echo htmlspecialchars($view_report_href, ENT_QUOTES, 'UTF-8'); ?>" class="relative z-10 text-xs font-semibold px-2 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white">View report</a>
-                <?php elseif ($st === 'Completed'): ?>
-                  <span class="text-xs text-slate-500">No finalized report</span>
-                <?php elseif (in_array($st, ['Analysis', 'Interpretation'], true) && !$is_current): ?>
-                  <a href="biomech_analysis.php?case_id=<?php echo $hid; ?>" class="text-xs font-semibold px-2 py-1 rounded-lg border border-slate-500 hover:bg-slate-700">Open analysis</a>
-                <?php elseif ($st === 'Reporting' && !$is_current): ?>
-                  <a href="biomech_reporting.php?case_id=<?php echo $hid; ?>" class="text-xs font-semibold px-2 py-1 rounded-lg border border-slate-500 hover:bg-slate-700">Open reporting</a>
-                <?php elseif ($st === 'Testing' && !$is_current): ?>
-                  <span class="text-xs text-slate-500">Superseded — use current session</span>
-                <?php endif; ?>
-              </div>
-            </article>
-          <?php endforeach; ?>
-        <?php endif; ?>
-      </div>
-    </section>
-    <section class="lg:col-span-3 rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
-      <h2 class="font-black mb-2">Test Selector</h2>
-      <select id="categorySelect" class="w-full mb-3 rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-sm"><option value="">Select category</option></select>
-      <div id="testsWrap" class="space-y-2 max-h-[65vh] overflow-y-auto"></div>
-    </section>
-    <section class="lg:col-span-6 rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
-      <h2 class="font-black mb-2">Data Entry Matrix</h2>
-      <form id="testingForm" method="post" class="space-y-3">
-        <input type="hidden" name="registration_id" value="<?php echo (int)$registration_id; ?>">
-        <div id="matrixRows" class="space-y-3"></div>
-        <div class="flex flex-wrap gap-2 justify-end pt-2 border-t border-slate-700">
-          <a href="biomech_export_raw_data.php?case_id=<?php echo (int)$case_id; ?>" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-bold">Export Raw Data to Excel</a>
-          <button type="submit" name="save_testing_data" value="1" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-sm font-bold">Save Testing Data</button>
-          <button type="submit" name="move_to_analysis" value="1" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-bold">Move to Analysis Phase</button>
+<body class="bg-gradient-to-br from-slate-50 via-blue-50/30 to-slate-100 text-slate-800 min-h-screen">
+<div class="max-w-7xl mx-auto p-4 md:p-8">
+  <!-- Header Section -->
+  <header class="flex justify-between items-center mb-8">
+    <div>
+      <h1 class="text-3xl font-black text-[#0a192f] tracking-tight">Biomechanics Workspace</h1>
+      <p class="text-slate-500 font-medium mt-1 flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
+        Testing & Data Collection — Session #<?php echo $case_id; ?>
+      </p>
+    </div>
+    <a href="specialist_dashboard.php#specialist" class="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition text-slate-600 font-semibold group">
+      <span class="group-hover:-translate-x-1 transition-transform">←</span> Back to Dashboard
+    </a>
+  </header>
+
+  <?php if ($msg !== ''): ?>
+    <div class="mb-6 p-4 glass-panel border-emerald-200 rounded-2xl text-emerald-800 flex items-center gap-3 animate-in fade-in slide-in-from-top-4 duration-300">
+      <span class="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600">✓</span>
+      <span class="font-bold"><?php echo htmlspecialchars($msg); ?></span>
+    </div>
+  <?php endif; ?>
+
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <!-- Reports History Column -->
+    <aside class="lg:col-span-3 space-y-6">
+      <section class="glass-panel rounded-2xl flex flex-col h-[75vh]">
+        <div class="p-5 border-b border-slate-100">
+          <h2 class="font-black text-xl text-[#0a192f]">Case History</h2>
+          <p class="text-sm text-slate-500 mt-1">Previous assessments for <?php echo htmlspecialchars($ath['full_name'] ?? 'Athlete'); ?></p>
         </div>
-      </form>
-    </section>
+        <div class="p-4 overflow-y-auto flex-1 space-y-4">
+          <?php if (empty($history_cases)): ?>
+            <div class="p-6 text-center">
+              <div class="text-4xl mb-3">📁</div>
+              <p class="text-sm text-slate-400">No prior cases found.</p>
+            </div>
+          <?php else: ?>
+            <?php foreach ($history_cases as $hc):
+                $hid = (int)$hc['id'];
+                $st = (string)$hc['status'];
+                $is_current = ($hid === $case_id);
+                $rc = (int)($hc['report_count'] ?? 0);
+                $dt = date('M j, Y', strtotime((string)$hc['created_at']));
+                
+                $status_color = 'bg-slate-100 text-slate-600';
+                if ($st === 'Completed') $status_color = 'bg-emerald-50 text-emerald-700 border-emerald-100';
+                elseif ($st === 'Testing') $status_color = 'bg-blue-50 text-blue-700 border-blue-100';
+            ?>
+              <div class="p-4 rounded-2xl border <?php echo $is_current ? 'border-blue-500 bg-blue-50/30' : 'border-slate-100 bg-white'; ?> transition duration-200">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-[10px] font-black uppercase text-slate-400">#<?php echo $hid; ?></span>
+                  <?php if ($is_current): ?>
+                    <span class="px-2 py-0.5 rounded-full bg-blue-600 text-[10px] font-bold text-white uppercase tracking-wider">Active</span>
+                  <?php else: ?>
+                    <span class="px-2 py-0.5 rounded-full <?php echo $status_color; ?> border text-[10px] font-bold uppercase tracking-wider"><?php echo $st; ?></span>
+                  <?php endif; ?>
+                </div>
+                <p class="text-xs font-bold text-[#0a192f] mb-1"><?php echo $dt; ?></p>
+                
+                <div class="mt-3">
+                  <?php if ($st === 'Completed' && $rc > 0):
+                      $view_report_href = $biomech_view_prefix . '/biomech_report_view.php?case_id=' . $hid;
+                  ?>
+                    <a href="<?php echo htmlspecialchars($view_report_href, ENT_QUOTES, 'UTF-8'); ?>" class="w-full inline-block text-center py-2 rounded-xl bg-[#005af5] text-white text-xs font-bold shadow-sm shadow-blue-200 hover:bg-blue-700 transition">View Report</a>
+                  <?php elseif ($st === 'Analysis' || $st === 'Interpretation'): ?>
+                    <a href="biomech_analysis.php?case_id=<?php echo $hid; ?>" class="w-full inline-block text-center py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 transition">Open Analysis</a>
+                  <?php endif; ?>
+                </div>
+              </div>
+            <?php endforeach; ?>
+          <?php endif; ?>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="lg:col-span-9 space-y-6">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Test Selection Panel -->
+        <section class="glass-panel rounded-3xl overflow-hidden">
+          <div class="p-6 border-b border-slate-100 bg-gradient-to-r from-blue-50/50 to-transparent">
+            <h2 class="text-xl font-bold text-[#0a192f] flex items-center gap-2">
+              🧪 Test Selector
+            </h2>
+            <p class="text-sm text-slate-500 mt-1">Choose standardized tests from the catalog</p>
+          </div>
+          <div class="p-6 space-y-4">
+            <div class="relative">
+              <select id="categorySelect" class="w-full rounded-2xl border-slate-200 bg-white/50 px-4 py-3 text-sm font-medium focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition outline-none appearance-none">
+                <option value="">— Select Category —</option>
+              </select>
+              <div class="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">▼</div>
+            </div>
+            <div id="testsWrap" class="space-y-2 max-h-[50vh] overflow-y-auto pr-2">
+              <div class="p-8 text-center border-2 border-dashed border-slate-100 rounded-3xl">
+                <p class="text-sm text-slate-400">Select a category above to load tests</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Data Entry Stats/Quick Info -->
+        <section class="glass-panel rounded-3xl p-6 bg-[#005af5] text-white overflow-hidden relative group">
+          <div class="relative z-10 h-full flex flex-col justify-between">
+            <div>
+              <h2 class="text-2xl font-black mb-1">Session Data</h2>
+              <p class="text-blue-100 text-sm opacity-80">Capture high-fidelity trial results</p>
+            </div>
+            <div class="mt-8 flex items-end justify-between">
+              <div>
+                <p class="text-xs font-bold uppercase tracking-widest text-blue-200 mb-1">Active Trials</p>
+                <div class="flex items-baseline gap-2">
+                  <span id="activeTestsCounter" class="text-5xl font-black italic">0</span>
+                  <span class="text-blue-200 font-medium italic">Tests</span>
+                </div>
+              </div>
+              <div class="w-16 h-16 rounded-full bg-white/20 flex items-center justify-center text-3xl">📊</div>
+            </div>
+          </div>
+          <!-- Decorative element -->
+          <div class="absolute -right-10 -bottom-10 w-48 h-48 bg-white/10 rounded-full blur-3xl group-hover:scale-110 transition duration-700"></div>
+        </section>
+      </div>
+
+      <!-- Data Entry Matrix Panel -->
+      <section class="glass-panel rounded-3xl overflow-hidden shadow-lg shadow-blue-900/5">
+        <div class="p-6 border-b border-slate-100 flex justify-between items-center">
+          <h2 class="text-xl font-bold text-[#0a192f]">Data Entry Matrix</h2>
+          <div class="flex gap-2">
+             <span class="px-3 py-1 bg-emerald-50 text-emerald-700 text-[10px] font-bold rounded-full border border-emerald-100">Auto-save Ready</span>
+          </div>
+        </div>
+        <form id="testingForm" method="post" class="p-6">
+          <input type="hidden" name="registration_id" value="<?php echo (int)$registration_id; ?>">
+          <div id="matrixRows" class="space-y-6">
+            <div class="p-12 text-center bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200">
+               <div class="text-5xl mb-4 opacity-30">⚡</div>
+               <p class="text-slate-500 font-medium">Select tests from the sidebar to populate the matrix</p>
+            </div>
+          </div>
+          <div class="mt-10 flex flex-wrap gap-4 justify-between items-center pt-8 border-t border-slate-100">
+            <a href="biomech_export_raw_data.php?case_id=<?php echo (int)$case_id; ?>" class="flex items-center gap-2 px-6 py-3 rounded-2xl bg-white border border-slate-200 text-slate-700 text-sm font-bold shadow-sm hover:shadow-md transition">
+              📥 Export to Excel
+            </a>
+            <div class="flex gap-4">
+              <button type="submit" name="save_testing_data" value="1" class="px-8 py-3 rounded-2xl bg-white border-2 border-blue-600 text-blue-600 text-sm font-black hover:bg-blue-50 transition">
+                Save Progress
+              </button>
+              <button type="submit" name="move_to_analysis" value="1" class="px-8 py-3 rounded-2xl bg-[#005af5] text-white text-sm font-black shadow-lg shadow-blue-500/30 hover:bg-blue-700 transition transform hover:-translate-y-0.5 active:translate-y-0">
+                Finish Testing →
+              </button>
+            </div>
+          </div>
+        </form>
+      </section>
+    </main>
   </div>
 </div>
+
 <script>
 const catalog = <?php echo json_encode($catalog, JSON_UNESCAPED_UNICODE); ?>;
 const saved = <?php echo json_encode($saved, JSON_UNESCAPED_UNICODE); ?>;
 const caseId = <?php echo (int)$case_id; ?>;
+
 function escAttr(v) {
   if (v == null) return '';
   return String(v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
@@ -230,58 +334,129 @@ function escHtml(v) {
   if (v == null) return '';
   return String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
+
 const catSel = document.getElementById('categorySelect');
 const testsWrap = document.getElementById('testsWrap');
 const matrixRows = document.getElementById('matrixRows');
+const activeTestsCounter = document.getElementById('activeTestsCounter');
+
 const byCat = {};
 catalog.forEach(t=>{ if(!byCat[t.category]) byCat[t.category]=[]; byCat[t.category].push(t); });
 Object.keys(byCat).forEach(c=>{ const o=document.createElement('option'); o.value=c; o.textContent=c; catSel.appendChild(o); });
+
 function buildSelector(cat){
   testsWrap.innerHTML='';
+  if(!cat) {
+    testsWrap.innerHTML = '<div class="p-8 text-center border-2 border-dashed border-slate-100 rounded-3xl"><p class="text-sm text-slate-400">Select a category above</p></div>';
+    return;
+  }
   (byCat[cat]||[]).forEach(t=>{
     const id='testchk_'+t.id;
+    const isSaved = saved[t.id] ? true : false;
     const d=document.createElement('label');
-    d.className='flex items-center gap-2 text-sm bg-slate-800/70 rounded-lg px-2 py-2 border border-slate-700 cursor-pointer';
-    d.innerHTML=`<input type="checkbox" id="${id}" data-test='${JSON.stringify(t)}' class="rounded border-slate-500"> <span>${escHtml(t.test_name)}</span><span class="ml-auto text-xs text-slate-400">${escHtml(t.data_type)}</span>`;
+    d.className='flex items-center gap-3 text-sm bg-white rounded-2xl px-4 py-3 border border-slate-100 cursor-pointer hover:border-blue-300 hover:shadow-sm transition';
+    d.innerHTML=`<input type="checkbox" id="${id}" ${isSaved?'checked':''} data-test='${JSON.stringify(t)}' class="w-5 h-5 rounded-lg border-slate-300 text-blue-600 focus:ring-blue-500/20 transition"> 
+                 <div class="flex-1"><p class="font-bold text-[#0a192f]">${escHtml(t.test_name)}</p><p class="text-[10px] text-slate-400 font-medium uppercase tracking-wider">${escHtml(t.data_type)}</p></div>`;
     testsWrap.appendChild(d);
     d.querySelector('input').addEventListener('change', e=>toggleRow(t, e.target.checked));
+    if(isSaved) toggleRow(t, true);
   });
 }
+
 function rowHtml(t){
   const s = saved[t.id] || {};
   const fp = s.file_path || '';
-  const fpLabel = fp || 'No file';
-  return `<div id="row_${t.id}" class="rounded-xl border border-slate-700 bg-slate-800/60 p-3">
+  const fpLabel = fp.split('/').pop() || 'Click to select file';
+  return `<div id="row_${t.id}" class="group rounded-3xl border border-slate-100 bg-white p-6 hover:border-blue-100 hover:shadow-xl hover:shadow-blue-900/5 transition duration-300">
     <input type="hidden" name="selected_tests[]" value="${t.id}">
-    <div class="flex items-center justify-between"><p class="font-bold text-sm">${escHtml(t.test_name)}</p><span class="text-xs text-slate-400">${escHtml(t.category)} | ${escHtml(t.data_type)}</span></div>
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-2 mt-2">
-      <input name="trial_1[${t.id}]" value="${escAttr(s.trial_1_value||'')}" placeholder="Trial 1" class="rounded-lg border border-slate-600 bg-slate-900 px-2 py-2 text-sm">
-      <input name="trial_2[${t.id}]" value="${escAttr(s.trial_2_value||'')}" placeholder="Trial 2" class="rounded-lg border border-slate-600 bg-slate-900 px-2 py-2 text-sm">
-      <input name="trial_3[${t.id}]" value="${escAttr(s.trial_3_value||'')}" placeholder="Trial 3" class="rounded-lg border border-slate-600 bg-slate-900 px-2 py-2 text-sm">
+    <div class="flex items-center justify-between mb-4 pb-4 border-b border-slate-50">
+       <div>
+         <h3 class="font-black text-lg text-[#0a192f]">${escHtml(t.test_name)}</h3>
+         <p class="text-[10px] text-blue-500 font-black uppercase tracking-widest">${escHtml(t.category)}</p>
+       </div>
+       <div class="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center text-blue-600 group-hover:rotate-12 transition">📐</div>
     </div>
-    <div class="mt-2 flex items-center gap-2">
-      <input type="hidden" name="file_path[${t.id}]" id="fp_${t.id}" value="${escAttr(fp)}">
-      <input type="file" id="file_${t.id}" class="hidden" accept=".pdf,.xls,.xlsx,.png,.jpg,.jpeg,.webp">
-      <button type="button" class="px-3 py-1.5 rounded-lg border border-slate-600 text-xs" onclick="document.getElementById('file_${t.id}').click()">Upload File</button>
-      <span id="file_label_${t.id}" class="text-xs text-slate-400 break-all">${escHtml(fpLabel)}</span>
+    
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="space-y-1.5">
+        <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">Trial 1</label>
+        <input name="trial_1[${t.id}]" value="${escAttr(s.trial_1_value||'')}" placeholder="0.00" class="w-full rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none">
+      </div>
+      <div class="space-y-1.5">
+        <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">Trial 2</label>
+        <input name="trial_2[${t.id}]" value="${escAttr(s.trial_2_value||'')}" placeholder="0.00" class="w-full rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none">
+      </div>
+      <div class="space-y-1.5">
+        <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">Trial 3</label>
+        <input name="trial_3[${t.id}]" value="${escAttr(s.trial_3_value||'')}" placeholder="0.00" class="w-full rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none">
+      </div>
     </div>
-    <textarea name="notes[${t.id}]" rows="2" placeholder="Notes" class="mt-2 w-full rounded-lg border border-slate-600 bg-slate-900 px-2 py-2 text-sm">${escHtml(s.notes||'')}</textarea>
+    
+    <div class="mt-6 flex flex-wrap lg:flex-nowrap items-start gap-4">
+      <div class="w-full lg:w-1/2 space-y-1.5">
+        <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">Supplementary File</label>
+        <div class="flex items-center gap-2 p-1 bg-slate-50 border border-slate-200 rounded-2xl">
+          <input type="hidden" name="file_path[${t.id}]" id="fp_${t.id}" value="${escAttr(fp)}">
+          <input type="file" id="file_${t.id}" class="hidden" accept=".pdf,.xls,.xlsx,.png,.jpg,.jpeg,.webp">
+          <button type="button" class="whitespace-nowrap px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold shadow-sm hover:shadow-md transition" onclick="document.getElementById('file_${t.id}').click()">Upload Files</button>
+          <span id="file_label_${t.id}" class="text-[10px] text-slate-500 truncate px-2">${escHtml(fpLabel)}</span>
+        </div>
+      </div>
+      <div class="w-full lg:w-1/2 space-y-1.5">
+        <label class="text-[10px] font-bold text-slate-400 uppercase ml-1">Clinical Observations</label>
+        <textarea name="notes[${t.id}]" rows="1" placeholder="Add specific notes for this test..." class="w-full rounded-2xl border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-medium focus:bg-white focus:ring-4 focus:ring-blue-500/10 transition outline-none resize-none">${escHtml(s.notes||'')}</textarea>
+      </div>
+    </div>
   </div>`;
 }
-function toggleRow(t, on){ const id='row_'+t.id; const ex=document.getElementById(id); if(on && !ex){ matrixRows.insertAdjacentHTML('beforeend', rowHtml(t)); bindUpload(t.id);} if(!on && ex){ ex.remove(); } }
+
+let activeRowsCount = 0;
+function updateCounter(){
+    activeTestsCounter.textContent = activeRowsCount;
+}
+
+function toggleRow(t, on){ 
+    const id='row_'+t.id; 
+    const ex=document.getElementById(id); 
+    if(on && !ex){ 
+        if(activeRowsCount === 0) matrixRows.innerHTML = '';
+        matrixRows.insertAdjacentHTML('beforeend', rowHtml(t)); 
+        bindUpload(t.id);
+        activeRowsCount++;
+    } if(!on && ex){ 
+        ex.remove(); 
+        activeRowsCount--;
+        if(activeRowsCount === 0) {
+            matrixRows.innerHTML = '<div class="p-12 text-center bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200"><div class="text-5xl mb-4 opacity-30">⚡</div><p class="text-slate-500 font-medium">Select tests from the sidebar to populate the matrix</p></div>';
+        }
+    } 
+    updateCounter();
+}
+
 function bindUpload(testId){
   const input = document.getElementById('file_'+testId); if(!input) return;
   input.addEventListener('change', ()=>{
     if(!input.files || !input.files[0]) return;
+    const btn = input.nextElementSibling;
+    const originalText = btn.textContent;
+    btn.textContent = 'Uploading...';
+    btn.disabled = true;
+
     const fd = new FormData(); fd.append('case_id', String(caseId)); fd.append('test_catalog_id', String(testId)); fd.append('upload_file', input.files[0]);
     fetch('biomech_upload.php',{method:'POST', body:fd}).then(r=>r.json()).then(d=>{
+      btn.textContent = originalText;
+      btn.disabled = false;
       if(!d.ok){ alert(d.message||'Upload failed'); return; }
       document.getElementById('fp_'+testId).value = d.file_path || '';
-      document.getElementById('file_label_'+testId).textContent = d.file_path || 'Uploaded';
-    }).catch(()=>alert('Upload failed'));
+      document.getElementById('file_label_'+testId).textContent = d.file_path.split('/').pop() || 'Uploaded';
+    }).catch(()=>{
+        btn.textContent = originalText;
+        btn.disabled = false;
+        alert('Upload failed');
+    });
   }, {once:true});
 }
+
 catSel.addEventListener('change', ()=>buildSelector(catSel.value));
 </script>
 </body></html>
-

@@ -69,15 +69,9 @@ $rp->close();
 $athlete_j = $report ? json_decode((string)($report['athlete_report_json'] ?? '{}'), true) : [];
 $coach_j = $report ? json_decode((string)($report['coach_report_json'] ?? '{}'), true) : [];
 $tech_j = $report ? json_decode((string)($report['tech_staff_report_json'] ?? '{}'), true) : [];
-if (!is_array($athlete_j)) {
-    $athlete_j = [];
-}
-if (!is_array($coach_j)) {
-    $coach_j = [];
-}
-if (!is_array($tech_j)) {
-    $tech_j = [];
-}
+if (!is_array($athlete_j)) $athlete_j = [];
+if (!is_array($coach_j)) $coach_j = [];
+if (!is_array($tech_j)) $tech_j = [];
 
 $report_ctx_biomech = 'biomech_case';
 report_edit_ensure_tables($conn);
@@ -87,79 +81,78 @@ $show_request_edit_access = ($report !== null) && !$can_edit_report && !$pending
 
 $conn->close();
 
-/**
- * Build a browser URL for a path relative to this app (handles subfolder installs).
- */
 $biomech_public_href = static function (string $path): string {
     $path = trim($path);
-    if ($path === '') {
-        return '';
-    }
-    if (preg_match('#^https?://#i', $path)) {
-        return $path;
-    }
+    if ($path === '') return '';
+    if (preg_match('#^https?://#i', $path)) return $path;
     $path = str_replace('\\', '/', $path);
     $path = ltrim($path, '/');
     $dir = dirname($_SERVER['SCRIPT_NAME'] ?? '/biomech_report_view.php');
     $dir = str_replace('\\', '/', (string)$dir);
     $dir = rtrim($dir, '/');
-    if ($dir === '' || $dir === '.') {
-        return '/' . $path;
-    }
+    if ($dir === '' || $dir === '.') return '/' . $path;
     return $dir . '/' . $path;
 };
 
 $back_url = 'biomech_testing.php?registration_id=' . (int)$case['athlete_id'];
 
-/**
- * Split visualization field into lines (URLs or paths, one per line or comma-separated).
- *
- * @return list<string>
- */
 $biomech_split_visuals = static function (string $raw): array {
     $parts = preg_split('/[\r\n,;]+/', $raw, -1, PREG_SPLIT_NO_EMPTY);
-    if (!is_array($parts)) {
-        return [];
-    }
-    $out = [];
-    foreach ($parts as $p) {
-        $t = trim((string)$p);
-        if ($t !== '') {
-            $out[] = $t;
-        }
-    }
-    return $out;
+    return is_array($parts) ? array_map('trim', $parts) : [];
 };
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Biomech Report — Case #<?php echo $case_id; ?></title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Clinical Report — Case #<?php echo $case_id; ?></title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Outfit', sans-serif; }
+        .glass-panel {
+          background: rgba(255, 255, 255, 0.9);
+          backdrop-filter: blur(20px);
+          border: 1px solid rgba(255, 255, 255, 0.5);
+        }
+        .report-section {
+          transition: transform 0.3s ease;
+        }
+        .report-section:hover {
+          transform: translateY(-4px);
+        }
+    </style>
 </head>
-<body class="bg-gradient-to-br from-[#0b1220] via-[#0f172a] to-[#111827] text-slate-100 min-h-screen">
-<div class="max-w-5xl mx-auto p-4 md:p-6">
-    <div class="flex flex-wrap justify-between items-center gap-3 mb-6">
+<body class="bg-gradient-to-br from-slate-50 via-blue-50/20 to-slate-100 text-slate-800 min-h-screen">
+<div class="max-w-5xl mx-auto p-4 md:p-10">
+    <header class="flex flex-wrap justify-between items-center gap-6 mb-10">
         <div>
-            <h1 class="text-2xl font-black">Biomechanics Report</h1>
-            <p class="text-xs text-slate-400 mt-1">Case #<?php echo (int)$case_id; ?> · <?php echo htmlspecialchars((string)$case['athlete_name']); ?> · <?php echo htmlspecialchars((string)$case['status']); ?></p>
+            <h1 class="text-4xl font-black text-[#0a192f] tracking-tight">Clinical Report</h1>
+            <p class="text-slate-500 font-medium mt-1 flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[10px] font-black uppercase">Case #<?php echo (int)$case_id; ?></span>
+                <?php echo htmlspecialchars((string)$case['athlete_name']); ?>
+            </p>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-center gap-3">
             <?php if ($show_request_edit_access): ?>
-            <button type="button" id="btnRequestEditAccess" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-sm font-bold text-white">Request Edit Access</button>
+              <button type="button" id="btnRequestEditAccess" class="px-5 py-2.5 rounded-2xl bg-amber-600 hover:bg-amber-500 text-sm font-bold text-white shadow-lg shadow-amber-500/20 transition transform hover:-translate-y-0.5">Request Edit Access</button>
             <?php elseif ($can_edit_report && $report): ?>
-            <span class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-900/50 text-emerald-200 border border-emerald-700/50">Edit mode — save when done</span>
+              <span class="px-4 py-2 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-100 text-xs font-bold flex items-center gap-2">
+                 <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Edit Access Active
+              </span>
             <?php elseif ($pending_edit_request && $report): ?>
-            <span class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-amber-900/40 text-amber-200 border border-amber-700/50">Edit request pending IT review</span>
+              <span class="px-4 py-2 rounded-2xl bg-amber-50 text-amber-700 border border-amber-100 text-xs font-bold">Edit Request Pending IT review</span>
             <?php endif; ?>
-            <a href="<?php echo htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8'); ?>" class="px-4 py-2 rounded-xl border border-slate-600 bg-slate-800/60 text-sm font-semibold hover:bg-slate-700">Back</a>
+            <a href="<?php echo htmlspecialchars($back_url, ENT_QUOTES, 'UTF-8'); ?>" class="px-6 py-2.5 rounded-2xl bg-white border border-slate-200 text-slate-600 font-bold shadow-sm hover:shadow-md transition">Back</a>
         </div>
-    </div>
+    </header>
 
     <?php if (!$report): ?>
-        <div class="rounded-2xl border border-amber-600/50 bg-amber-900/20 p-4 text-amber-200 text-sm">No finalized report found for this case yet.</div>
+        <div class="rounded-3xl border border-amber-200 bg-amber-50 p-8 text-center text-amber-800">
+           <div class="text-5xl mb-4">⌛</div>
+           <p class="font-bold">No finalized report found for this case yet.</p>
+        </div>
     <?php else: ?>
         <?php
         $athlete_summary = trim((string)($athlete_j['summary'] ?? ''));
@@ -170,103 +163,162 @@ $biomech_split_visuals = static function (string $raw): array {
         $tech_plan = trim((string)($tech_j['actionable_training_plan'] ?? ''));
         $visual_tokens = $biomech_split_visuals($athlete_visuals);
         ?>
-        <div class="flex flex-wrap gap-2 mb-4 text-xs">
-            <span class="px-3 py-1 rounded-lg bg-slate-800 border border-slate-600">Finalized: <?php echo htmlspecialchars((string)$report['created_at']); ?></span>
+        
+        <div class="mb-8 flex items-center gap-3">
+            <span class="px-4 py-1.5 rounded-full bg-white border border-slate-200 shadow-sm text-xs font-bold text-slate-500">
+               Finalized: <?php echo date('M j, Y — g:i A', strtotime((string)$report['created_at'])); ?>
+            </span>
+            <span class="px-4 py-1.5 rounded-full bg-[#005af5] text-white text-xs font-black shadow-sm shadow-blue-500/20">
+               Official Diagnostic
+            </span>
         </div>
+
         <?php if ($can_edit_report): ?>
-        <form method="post" action="save_biomech_report_edit.php" class="space-y-4">
+        <!-- Editable Form Mode -->
+        <form method="post" action="save_biomech_report_edit.php" class="space-y-8 animate-in fade-in duration-500">
             <input type="hidden" name="case_id" value="<?php echo (int)$case_id; ?>">
-            <div class="rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
-                <div class="flex gap-2 mb-3 text-xs">
-                    <button type="button" class="tab-e px-3 py-1 rounded-lg bg-blue-600" data-e="athlete">Athlete &amp; Parent</button>
-                    <button type="button" class="tab-e px-3 py-1 rounded-lg border border-slate-600" data-e="coach">Coach</button>
-                    <button type="button" class="tab-e px-3 py-1 rounded-lg border border-slate-600" data-e="tech">Technical Staff</button>
+            <div class="glass-panel rounded-3xl overflow-hidden shadow-lg shadow-blue-900/5">
+                <div class="p-6 border-b border-slate-100 bg-gradient-to-r from-blue-50/50 to-transparent flex gap-3">
+                    <button type="button" class="tab-e px-6 py-2.5 rounded-2xl text-sm font-black active bg-[#005af5] text-white shadow-lg shadow-blue-500/30 transition" data-e="athlete">Athlete & Parent</button>
+                    <button type="button" class="tab-e px-6 py-2.5 rounded-2xl text-sm font-black text-slate-500 hover:text-slate-700 transition" data-e="coach">Coach</button>
+                    <button type="button" class="tab-e px-6 py-2.5 rounded-2xl text-sm font-black text-slate-500 hover:text-slate-700 transition" data-e="tech">Technical Staff</button>
                 </div>
-                <div id="e_athlete" class="e-panel space-y-2">
-                    <textarea name="athlete_summary" rows="5" class="w-full rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-sm" placeholder="Athlete-friendly summary"><?php echo htmlspecialchars($athlete_summary); ?></textarea>
-                    <textarea name="athlete_visuals" rows="3" class="w-full rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-sm" placeholder="Data visualization/chart links"><?php echo htmlspecialchars($athlete_visuals); ?></textarea>
-                </div>
-                <div id="e_coach" class="e-panel hidden space-y-2">
-                    <textarea name="coach_technique" rows="5" class="w-full rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-sm" placeholder="Technique-Specific Interpretation"><?php echo htmlspecialchars($coach_technique); ?></textarea>
-                    <textarea name="coach_notes" rows="3" class="w-full rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-sm" placeholder="Coach-facing notes"><?php echo htmlspecialchars($coach_notes); ?></textarea>
-                </div>
-                <div id="e_tech" class="e-panel hidden space-y-2">
-                    <textarea name="tech_detailed" rows="5" class="w-full rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-sm" placeholder="Detailed Interpretation"><?php echo htmlspecialchars($tech_detail); ?></textarea>
-                    <textarea name="tech_plan" rows="4" class="w-full rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-sm" placeholder="Actionable Training Plan"><?php echo htmlspecialchars($tech_plan); ?></textarea>
+                <div class="p-8">
+                    <div id="e_athlete" class="e-panel space-y-6">
+                        <div class="space-y-2">
+                           <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Athlete Summary</label>
+                           <textarea name="athlete_summary" rows="6" class="w-full rounded-2xl border-slate-200 bg-slate-50/50 p-4 text-sm transition outline-none"><?php echo htmlspecialchars($athlete_summary); ?></textarea>
+                        </div>
+                        <div class="space-y-2">
+                           <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Visualizer Links (One per line)</label>
+                           <textarea name="athlete_visuals" rows="3" class="w-full rounded-2xl border-slate-200 bg-slate-50/50 p-4 text-sm transition outline-none"><?php echo htmlspecialchars($athlete_visuals); ?></textarea>
+                        </div>
+                    </div>
+                    <div id="e_coach" class="e-panel hidden space-y-6 animate-in fade-in duration-300">
+                        <div class="space-y-2">
+                           <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Technique Interpretation</label>
+                           <textarea name="coach_technique" rows="6" class="w-full rounded-2xl border-slate-200 bg-slate-50/50 p-4 text-sm transition outline-none"><?php echo htmlspecialchars($coach_technique); ?></textarea>
+                        </div>
+                        <div class="space-y-2">
+                           <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Direct Coach Notes</label>
+                           <textarea name="coach_notes" rows="3" class="w-full rounded-2xl border-slate-200 bg-slate-50/50 p-4 text-sm transition outline-none"><?php echo htmlspecialchars($coach_notes); ?></textarea>
+                        </div>
+                    </div>
+                    <div id="e_tech" class="e-panel hidden space-y-6 animate-in fade-in duration-300">
+                        <div class="space-y-2">
+                           <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Detailed Technical Interpretation</label>
+                           <textarea name="tech_detailed" rows="6" class="w-full rounded-2xl border-slate-200 bg-slate-50/50 p-4 text-sm transition outline-none"><?php echo htmlspecialchars($tech_detail); ?></textarea>
+                        </div>
+                        <div class="space-y-2">
+                           <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Actionable Interdisciplinary Plan</label>
+                           <textarea name="tech_plan" rows="5" class="w-full rounded-2xl border-slate-200 bg-slate-50/50 p-4 text-sm transition outline-none"><?php echo htmlspecialchars($tech_plan); ?></textarea>
+                        </div>
+                    </div>
                 </div>
             </div>
             <div class="flex justify-end">
-                <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-bold">Save report</button>
+                <button type="submit" class="px-10 py-4 rounded-3xl bg-emerald-600 text-white font-black text-sm shadow-xl shadow-emerald-500/20 hover:bg-emerald-700 transition transform hover:-translate-y-1">Save Updated Report Findings</button>
             </div>
         </form>
         <script>
-        document.querySelectorAll('.tab-e').forEach(function(btn) {
-            btn.addEventListener('click', function() {
+        document.querySelectorAll('.tab-e').forEach(btn => {
+            btn.addEventListener('click', () => {
                 var t = btn.getAttribute('data-e');
-                document.querySelectorAll('.e-panel').forEach(function(p) { p.classList.add('hidden'); });
-                var el = document.getElementById('e_' + t);
-                if (el) el.classList.remove('hidden');
-                document.querySelectorAll('.tab-e').forEach(function(b) {
-                    b.className = 'tab-e px-3 py-1 rounded-lg border border-slate-600';
+                document.querySelectorAll('.e-panel').forEach(p => p.classList.add('hidden'));
+                document.getElementById('e_' + t).classList.remove('hidden');
+                document.querySelectorAll('.tab-e').forEach(b => {
+                    b.classList.remove('bg-[#005af5]', 'text-white', 'shadow-lg', 'shadow-blue-500/30');
+                    b.classList.add('text-slate-500');
                 });
-                btn.className = 'tab-e px-3 py-1 rounded-lg bg-blue-600';
+                btn.classList.add('bg-[#005af5]', 'text-white', 'shadow-lg', 'shadow-blue-500/30');
+                btn.classList.remove('text-slate-500');
             });
         });
         </script>
         <?php else: ?>
-        <div class="space-y-4">
-            <section class="rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
-                <h2 class="font-black text-blue-300 mb-3">Athlete &amp; Parent</h2>
-                <div class="space-y-3 text-sm">
-                    <div>
-                        <p class="text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Summary</p>
-                        <p class="text-slate-200 whitespace-pre-wrap"><?php echo $athlete_summary !== '' ? nl2br(htmlspecialchars($athlete_summary)) : '<span class="text-slate-500">—</span>'; ?></p>
+        <!-- Read Only View Mode -->
+        <div class="space-y-10 pb-20 animate-in fade-in slide-in-from-bottom-6 duration-700">
+            <!-- Athlete Section -->
+            <section class="report-section glass-panel rounded-[2rem] p-10 relative overflow-hidden group">
+                <h2 class="text-3xl font-black text-[#0a192f] mb-8 flex items-center gap-4">
+                    <span class="w-12 h-12 rounded-2xl bg-blue-600 flex items-center justify-center text-white text-xl">👤</span>
+                    Athlete & Parent Insight
+                </h2>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-10">
+                    <div class="space-y-4">
+                        <p class="text-[10px] font-black text-blue-500 uppercase tracking-[0.2em]">Diagnostic Summary</p>
+                        <p class="text-slate-700 leading-relaxed text-lg font-medium">
+                           <?php echo $athlete_summary !== '' ? nl2br(htmlspecialchars($athlete_summary)) : '<span class="text-slate-300 italic">No summary recorded.</span>'; ?>
+                        </p>
                     </div>
-                    <div>
-                        <p class="text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Data visualization / chart links</p>
+                    <div class="space-y-4">
+                        <p class="text-[10px] font-black text-blue-500 uppercase tracking-[0.2em]">Visual Reference Suite</p>
                         <?php if (empty($visual_tokens)): ?>
-                            <p class="text-slate-500">—</p>
+                            <p class="text-slate-300 italic">No visual links attached.</p>
                         <?php else: ?>
-                            <ul class="space-y-2 list-none pl-0">
+                            <div class="space-y-4">
                                 <?php foreach ($visual_tokens as $tok):
                                     $href = $biomech_public_href($tok);
                                     $is_img = (bool)preg_match('#\.(png|jpe?g|gif|webp|svg)(\?.*)?$#i', $tok);
                                 ?>
-                                    <li class="border border-slate-700 rounded-lg p-2 bg-slate-800/50">
-                                        <a href="<?php echo htmlspecialchars($href, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer" class="text-violet-300 hover:underline break-all text-sm"><?php echo htmlspecialchars($tok); ?></a>
+                                    <div class="group/item border border-slate-100 rounded-2xl p-4 bg-white hover:border-blue-200 transition">
+                                        <div class="flex justify-between items-center mb-2">
+                                           <a href="<?php echo htmlspecialchars($href, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" class="text-xs font-bold text-blue-600 hover:text-blue-800 transition truncate pr-4">🔗 <?php echo htmlspecialchars(basename($tok)); ?></a>
+                                           <span class="text-[8px] font-black bg-slate-50 px-2 py-1 rounded-full uppercase text-slate-400">View Source</span>
+                                        </div>
                                         <?php if ($is_img): ?>
-                                            <div class="mt-2"><img src="<?php echo htmlspecialchars($href, ENT_QUOTES, 'UTF-8'); ?>" alt="" class="max-h-64 max-w-full rounded border border-slate-600 object-contain" loading="lazy"></div>
+                                            <img src="<?php echo htmlspecialchars($href, ENT_QUOTES, 'UTF-8'); ?>" alt="" class="w-full rounded-xl border border-slate-50 object-cover hover:scale-[1.02] transition duration-500" loading="lazy">
                                         <?php endif; ?>
-                                    </li>
+                                    </div>
                                 <?php endforeach; ?>
-                            </ul>
+                            </div>
                         <?php endif; ?>
                     </div>
                 </div>
+                <!-- Abstract BG Decor -->
+                <div class="absolute -right-20 -top-20 w-64 h-64 bg-blue-100/30 rounded-full blur-3xl opacity-0 group-hover:opacity-100 transition duration-1000"></div>
             </section>
-            <section class="rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
-                <h2 class="font-black text-emerald-300 mb-3">Coach</h2>
-                <div class="space-y-3 text-sm">
-                    <div>
-                        <p class="text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Technique-specific interpretation</p>
-                        <p class="text-slate-200 whitespace-pre-wrap"><?php echo $coach_technique !== '' ? nl2br(htmlspecialchars($coach_technique)) : '<span class="text-slate-500">—</span>'; ?></p>
+
+            <!-- Coach Section -->
+            <section class="report-section glass-panel rounded-[2rem] p-10 relative overflow-hidden group">
+                <h2 class="text-3xl font-black text-[#0a192f] mb-8 flex items-center gap-4">
+                    <span class="w-12 h-12 rounded-2xl bg-emerald-600 flex items-center justify-center text-white text-xl">📋</span>
+                    Coaching Directives
+                </h2>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-10">
+                    <div class="space-y-4">
+                        <p class="text-[10px] font-black text-emerald-600 uppercase tracking-[0.2em]">Technique Intepretation</p>
+                        <p class="text-slate-700 leading-relaxed font-medium">
+                           <?php echo $coach_technique !== '' ? nl2br(htmlspecialchars($coach_technique)) : '<span class="text-slate-300 italic">—</span>'; ?>
+                        </p>
                     </div>
-                    <div>
-                        <p class="text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Coach-facing notes</p>
-                        <p class="text-slate-200 whitespace-pre-wrap"><?php echo $coach_notes !== '' ? nl2br(htmlspecialchars($coach_notes)) : '<span class="text-slate-500">—</span>'; ?></p>
+                    <div class="space-y-4">
+                        <p class="text-[10px] font-black text-emerald-600 uppercase tracking-[0.2em]">Clinical Directives for Training</p>
+                        <p class="text-slate-700 leading-relaxed font-medium bg-emerald-50/50 p-6 rounded-3xl border border-emerald-100/50">
+                           <?php echo $coach_notes !== '' ? nl2br(htmlspecialchars($coach_notes)) : '<span class="text-slate-300 italic">—</span>'; ?>
+                        </p>
                     </div>
                 </div>
             </section>
-            <section class="rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
-                <h2 class="font-black text-violet-300 mb-3">Technical Staff</h2>
-                <div class="space-y-3 text-sm">
-                    <div>
-                        <p class="text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Detailed interpretation</p>
-                        <p class="text-slate-200 whitespace-pre-wrap"><?php echo $tech_detail !== '' ? nl2br(htmlspecialchars($tech_detail)) : '<span class="text-slate-500">—</span>'; ?></p>
+
+            <!-- Technical Staff Section -->
+            <section class="report-section glass-panel rounded-[2rem] p-10 relative overflow-hidden group">
+                <h2 class="text-3xl font-black text-[#0a192f] mb-8 flex items-center gap-4">
+                    <span class="w-12 h-12 rounded-2xl bg-violet-600 flex items-center justify-center text-white text-xl">🔬</span>
+                    Technical Scientific Analysis
+                </h2>
+                <div class="space-y-10">
+                    <div class="space-y-4">
+                        <p class="text-[10px] font-black text-violet-600 uppercase tracking-[0.2em]">High-Resolution Data Analysis</p>
+                        <p class="text-slate-700 leading-relaxed font-medium text-sm">
+                           <?php echo $tech_detail !== '' ? nl2br(htmlspecialchars($tech_detail)) : '<span class="text-slate-300 italic">—</span>'; ?>
+                        </p>
                     </div>
-                    <div>
-                        <p class="text-xs font-bold text-slate-500 uppercase tracking-wide mb-1">Actionable training plan</p>
-                        <p class="text-slate-200 whitespace-pre-wrap"><?php echo $tech_plan !== '' ? nl2br(htmlspecialchars($tech_plan)) : '<span class="text-slate-500">—</span>'; ?></p>
+                    <div class="p-8 bg-[#0a192f] text-white rounded-[2rem] shadow-2xl shadow-indigo-900/40">
+                        <p class="text-[10px] font-black text-violet-400 uppercase tracking-[0.2em] mb-4">Interdisciplinary Training Plan</p>
+                        <p class="leading-relaxed font-medium italic">
+                           <?php echo $tech_plan !== '' ? nl2br(htmlspecialchars($tech_plan)) : '<span class="text-indigo-300/50 italic">—</span>'; ?>
+                        </p>
                     </div>
                 </div>
             </section>
@@ -274,19 +326,29 @@ $biomech_split_visuals = static function (string $raw): array {
         <?php endif; ?>
     <?php endif; ?>
 
+    <!-- Request Modal -->
     <?php if (!empty($show_request_edit_access)): ?>
-    <div id="modalRequestEdit" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
-        <div class="bg-slate-900 border border-slate-600 rounded-2xl max-w-lg w-full p-6 shadow-xl">
-            <h3 class="text-lg font-black text-white mb-1">Request edit access</h3>
-            <p class="text-xs text-slate-400 mb-4">IT will review your request. You will be notified when access is granted or declined.</p>
-            <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Subject</label>
-            <input type="text" id="reqSubject" maxlength="255" class="w-full rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-sm mb-3" placeholder="Short title">
-            <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Description</label>
-            <textarea id="reqDescription" rows="4" class="w-full rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-sm mb-4" placeholder="Why you need to edit this report"></textarea>
-            <p id="reqErr" class="text-sm text-red-400 mb-2 hidden"></p>
-            <div class="flex justify-end gap-2">
-                <button type="button" id="reqCancel" class="px-4 py-2 rounded-xl border border-slate-600 text-sm font-semibold hover:bg-slate-800">Cancel</button>
-                <button type="button" id="reqSubmit" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-sm font-bold">Request</button>
+    <div id="modalRequestEdit" class="fixed inset-0 z-[100] hidden flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md">
+        <div class="bg-white rounded-[2.5rem] max-w-lg w-full p-10 shadow-3xl animate-in zoom-in-95 duration-200">
+            <h3 class="text-3xl font-black text-[#0a192f] mb-2">Request Edit</h3>
+            <p class="text-sm text-slate-500 mb-8 font-medium">Please provide a short justification. IT Department will review your grant request shortly.</p>
+            
+            <div class="space-y-6">
+                <div>
+                   <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">Request Subject</label>
+                   <input type="text" id="reqSubject" class="w-full rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold focus:ring-4 focus:ring-blue-500/10 transition outline-none" placeholder="Reason for modification">
+                </div>
+                <div>
+                   <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">Detailed Justification</label>
+                   <textarea id="reqDescription" rows="4" class="w-full rounded-2xl border-slate-200 bg-slate-50 px-4 py-3 text-sm transition outline-none" placeholder="Explain what needs to be changed and why..."></textarea>
+                </div>
+            </div>
+
+            <p id="reqErr" class="text-sm text-red-500 mt-4 font-bold hidden"></p>
+            
+            <div class="flex gap-4 mt-10">
+                <button type="button" id="reqCancel" class="flex-1 py-4 rounded-2xl border-2 border-slate-100 text-slate-400 font-bold hover:bg-slate-50 transition">Cancel</button>
+                <button type="button" id="reqSubmit" class="flex-1 py-4 rounded-2xl bg-[#005af5] text-white font-black shadow-lg shadow-blue-500/20 hover:bg-blue-700 transition transform hover:-translate-y-1">Send Request</button>
             </div>
         </div>
     </div>
@@ -297,12 +359,11 @@ $biomech_split_visuals = static function (string $raw): array {
         var cancel = document.getElementById('reqCancel');
         var submit = document.getElementById('reqSubmit');
         var err = document.getElementById('reqErr');
-        function openM() { modal.classList.remove('hidden'); err.classList.add('hidden'); }
+        function openM() { modal.classList.remove('hidden'); }
         function closeM() { modal.classList.add('hidden'); }
         if (btn) btn.addEventListener('click', openM);
         if (cancel) cancel.addEventListener('click', closeM);
-        modal.addEventListener('click', function(e) { if (e.target === modal) closeM(); });
-        if (submit) submit.addEventListener('click', function() {
+        submit.addEventListener('click', function() {
             err.classList.add('hidden');
             var fd = new FormData();
             fd.append('context_type', 'biomech_case');
@@ -313,13 +374,8 @@ $biomech_split_visuals = static function (string $raw): array {
                 .then(function(r) { return r.json(); })
                 .then(function(d) {
                     if (d.ok) { window.location.reload(); return; }
-                    err.textContent = d.message || 'Request failed.';
-                    err.classList.remove('hidden');
-                })
-                .catch(function() {
-                    err.textContent = 'Network error.';
-                    err.classList.remove('hidden');
-                });
+                    err.textContent = d.message; err.classList.remove('hidden');
+                }).catch(function() { err.textContent = 'Network error.'; err.classList.remove('hidden'); });
         });
     })();
     </script>
