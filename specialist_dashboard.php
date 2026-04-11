@@ -305,7 +305,11 @@ $dept_allocated_list = $dept_allocated_list ?? [];
 $appointment_requests_list = $appointment_requests_list ?? [];
 $counsellor_list = $counsellor_list ?? [];
 $allotted_count = count($specialist_list);
-$completed_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE appointment_status='Completed' AND LOWER(TRIM(COALESCE(category,''))) != 'intern'")->fetch_row()[0] ?? 0;
+$completed_where = "appointment_status='Completed' AND LOWER(TRIM(COALESCE(category,''))) != 'intern'";
+if ($staff_id !== null) {
+    $completed_where .= " AND allotted_staff_id = " . (int)$staff_id;
+}
+$completed_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE " . $completed_where)->fetch_row()[0] ?? 0;
 
 // --- Tab 2: Mentor — clicking the tab goes directly to specialist_interns.php (no content here)
 
@@ -553,11 +557,24 @@ foreach ($specialist_list as $row) {
     if (!$ts) {
         continue;
     }
+    
+    // Calculate session end time to auto-reduce count when time passes
+    $session_duration_min = specialist_dashboard_session_duration_min((string)($row['department'] ?? ''));
+    $end_ts = $ts + ($session_duration_min * 60);
+    
     $is_past = (time() > $ts);
+    $is_session_ended = (time() > $end_ts);
+    
     $kpi_completed = false;
     if ($kpi_staff_id > 0) {
         $kpi_completed = specialist_dashboard_is_booked_session_completed($conn, $row, $kpi_staff_id, $specialist_dept_name_raw);
     }
+    
+    // If the session time has passed, consider it completed for the KPI count
+    if ($is_session_ended) {
+        $kpi_completed = true;
+    }
+
     $appointments_kpi_list[] = [
         'row' => $row,
         'start_ts' => $ts,
@@ -594,6 +611,12 @@ if ($kpi_staff_id > 0) {
                 }
                 if ($is_dup) continue;
 
+                // Calculate end time for direct appointments too
+                $apd_dept = $specialist_dept_name_raw; // Fallback to specialist's own department
+                $session_duration_min_apd = specialist_dashboard_session_duration_min($apd_dept);
+                $end_ts_apd = $ts_apd + ($session_duration_min_apd * 60);
+                $is_session_ended_apd = (time() > $end_ts_apd);
+
                 $appointments_kpi_list[] = [
                     'row' => [
                         'id' => $row_apd['reg_id'],
@@ -603,8 +626,8 @@ if ($kpi_staff_id > 0) {
                         'status' => 'Scheduled'
                     ],
                     'start_ts' => $ts_apd,
-                    'is_past' => false,
-                    'kpi_completed' => false,
+                    'is_past' => (time() > $ts_apd),
+                    'kpi_completed' => $is_session_ended_apd,
                 ];
             }
             $st_ap_direct->close();
@@ -614,7 +637,12 @@ if ($kpi_staff_id > 0) {
 usort($appointments_kpi_list, function ($a, $b) {
     return ($b['start_ts'] ?? 0) <=> ($a['start_ts'] ?? 0);
 });
-$appointments_kpi_count = count($appointments_kpi_list);
+$appointments_kpi_count = 0;
+foreach ($appointments_kpi_list as $item) {
+    if (empty($item['kpi_completed'])) {
+        $appointments_kpi_count++;
+    }
+}
 
 /**
  * @param array<string,mixed> $row Registration row with appointment_date, appointment_time
@@ -972,7 +1000,12 @@ endif; ?>
                     </div>
                     <button type="button" id="appointmentsKpiCard" class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between w-full cursor-pointer text-left hover:shadow-md transition">
                         <div>
-                            <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Appointments</p>
+                            <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider flex items-center gap-2">
+                                Upcoming Appointments
+                                <?php if ($appointments_kpi_count > 0): ?>
+                                <span class="glass-badge scale-90 origin-left">🔴 <?php echo min($appointments_kpi_count, 99); ?></span>
+                                <?php endif; ?>
+                            </p>
                             <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo $appointments_kpi_count; ?></p>
                         </div>
                         <div class="w-12 h-12 rounded-full bg-sky-500/20 flex items-center justify-center text-sky-500 text-2xl">📅</div>
@@ -1467,7 +1500,7 @@ else {
                     <button type="button" id="appointmentsKpiModalClose" class="text-slate-500 hover:text-slate-700 p-1">✕</button>
                 </div>
                 <div class="p-4 overflow-x-auto">
-                    <?php if ($appointments_kpi_count === 0): ?>
+                    <?php if (empty($appointments_kpi_list)): ?>
                         <p class="text-slate-500 text-sm">No booked appointments yet.</p>
                     <?php else: ?>
                         <table class="w-full text-left text-sm border-collapse">
