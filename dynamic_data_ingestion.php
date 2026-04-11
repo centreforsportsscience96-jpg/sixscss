@@ -95,11 +95,15 @@ HTML;
                                     class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
                             </div>
 
-                            <div id="container-existing-project" class="md:col-span-2 hidden">
+                             <div id="container-existing-project" class="md:col-span-2 hidden">
                                 <label class="block text-sm font-semibold text-slate-700 mb-1">Select Existing Project</label>
-                                <select name="project_id" id="importer-project-select" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
+                                <select name="project_id" id="importer-project-select" onchange="loadImporterExistingFiles()" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
                                     <option value="">-- Select Project --</option>
                                 </select>
+                                <div id="importer-existing-files-container" class="mt-3 hidden p-4 bg-slate-50 border border-slate-200 rounded-xl">
+                                    <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Existing Files in Project</label>
+                                    <ul id="importer-existing-files-list" class="space-y-1.5 text-xs text-slate-600 max-h-40 overflow-y-auto"></ul>
+                                </div>
                             </div>
                             <div class="md:col-span-2">
                                 <label class="block text-sm font-semibold text-slate-700 mb-1">Parameter Category (For ANY new CSV headers)</label>
@@ -115,7 +119,7 @@ HTML;
                                     class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
                             </div>
                             <div class="md:col-span-2">
-                                <label class="block text-sm font-semibold text-slate-700 mb-1">Upload Session Name (Optional)</label>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">File Name / Session Name (Optional)</label>
                                 <input type="text" name="file_custom_name" placeholder="e.g., Week 1 Post-Game, Pre-Season Testing..."
                                     class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-colors duration-200">
                             </div>
@@ -330,7 +334,7 @@ HTML;
                         </div>
                         <div>
                             <label class="block text-sm font-semibold text-slate-700 mb-1">Select Category</label>
-                            <select id="explorer-category-select" onchange="loadProjectData(); loadExplorerKPIs();"
+                            <select id="explorer-category-select" onchange="loadExplorerFiles(); loadProjectData(); loadExplorerKPIs();"
                                 class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
                                 <option value="">-- All Categories --</option>
                             </select>
@@ -1642,10 +1646,57 @@ HTML;
                 });
         }
 
+        function loadImporterExistingFiles() {
+            const projectId = (document.getElementById('importer-project-select') || {}).value || '';
+            const container = document.getElementById('importer-existing-files-container');
+            const list = document.getElementById('importer-existing-files-list');
+            if (!container || !list) return;
+
+            if (!projectId) {
+                container.classList.add('hidden');
+                list.innerHTML = '';
+                return;
+            }
+
+            fetch(`api_dynamic_handler.php?action=get_project_files&projectId=${projectId}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (data.ok && data.files && data.files.length > 0) {
+                        container.classList.remove('hidden');
+                        list.innerHTML = '';
+                        data.files.forEach(f => {
+                            const li = document.createElement('li');
+                            li.className = "flex justify-between items-center py-1 border-b border-slate-100 last:border-0";
+                            const catBadge = f.Category ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-500 uppercase">${f.Category}</span>` : '';
+                            li.innerHTML = `
+                                <span class="truncate pr-2 font-medium" title="${f.FileName}">${f.FileName}</span>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    ${catBadge}
+                                    <span class="text-slate-400 text-[9px]">${f.UploadedAt ? f.UploadedAt.split(' ')[0] : ''}</span>
+                                </div>
+                            `;
+                            list.appendChild(li);
+                        });
+                    } else {
+                        container.classList.add('hidden');
+                        list.innerHTML = '';
+                    }
+                })
+                .catch(() => {
+                    container.classList.add('hidden');
+                });
+        }
+
         // Load Explorer Files
         function loadExplorerFiles() {
             const projectId = document.getElementById('explorer-project-select').value;
+            const catSelect = document.getElementById('explorer-category-select');
+            const category = catSelect ? catSelect.value : '';
             const sel = document.getElementById('explorer-file-select');
+            
+            // Keep current selection if possible
+            const currentVal = sel.value;
+
             sel.innerHTML = '<option value="">-- Select File to View Data --</option><option value="all">All Files</option>';
             document.getElementById('explorer-table-container').classList.add('hidden');
             document.getElementById('explorer-empty').classList.add('hidden');
@@ -1656,7 +1707,7 @@ HTML;
                 return;
             }
             sel.disabled = false;
-            fetch(`api_dynamic_handler.php?action=get_project_files&projectId=${projectId}`)
+            fetch(`api_dynamic_handler.php?action=get_project_files&projectId=${projectId}&category=${encodeURIComponent(category)}`)
                 .then(r => r.json())
                 .then(data => {
                     if (data.ok) {
@@ -1666,6 +1717,9 @@ HTML;
                             opt.textContent = f.FileName;
                             sel.appendChild(opt);
                         });
+                        if (currentVal && Array.from(sel.options).some(o => o.value === currentVal)) {
+                            sel.value = currentVal;
+                        }
                     }
                 });
         }
