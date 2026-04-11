@@ -43,6 +43,9 @@ try {
         ],
         'Parameters_Dictionary' => [
             'Category' => "VARCHAR(50) DEFAULT 'Physical'"
+        ],
+        'Project_Files' => [
+            'Category' => "VARCHAR(50) DEFAULT 'Physical'"
         ]
     ];
 
@@ -273,8 +276,8 @@ if ($action === 'upload_csv') {
         }
 
         // 1.5 Create File Record
-        $pstmt = $conn->prepare("INSERT INTO Project_Files (ProjectID, FileName) VALUES (?, ?)");
-        $pstmt->bind_param("is", $projectId, $fileNameOriginal);
+        $pstmt = $conn->prepare("INSERT INTO Project_Files (ProjectID, FileName, Category) VALUES (?, ?, ?)");
+        $pstmt->bind_param("iss", $projectId, $fileNameOriginal, $categoryUpload);
         $pstmt->execute();
         $fileId = $conn->insert_id;
         $pstmt->close();
@@ -965,14 +968,28 @@ if ($action === 'get_explorer_kpis') {
 
 if ($action === 'get_project_files') {
     $projectId = (int) ($_GET['projectId'] ?? 0);
-    $stmt = $conn->prepare("
-        SELECT pf.FileID, pf.FileName, pf.UploadedAt 
+    $category = trim($_GET['category'] ?? '');
+    
+    $sql = "
+        SELECT pf.FileID, pf.FileName, pf.UploadedAt, pf.Category
         FROM Project_Files pf
         JOIN Projects p ON pf.ProjectID = p.ProjectID
         WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?)
-        ORDER BY pf.UploadedAt DESC
-    ");
-    $stmt->bind_param("i", $projectId);
+    ";
+    
+    $params = [$projectId];
+    $types = "i";
+    
+    if ($category !== '') {
+        $sql .= " AND (LOWER(pf.Category) = LOWER(?) OR LOWER(pf.Category) = 'general' OR pf.Category IS NULL)";
+        $params[] = $category;
+        $types .= "s";
+    }
+    
+    $sql .= " ORDER BY pf.UploadedAt DESC";
+    
+    $stmt = $conn->prepare($sql);
+    $stmt->bind_param($types, ...$params);
     $stmt->execute();
     $res = $stmt->get_result();
     $list = [];
