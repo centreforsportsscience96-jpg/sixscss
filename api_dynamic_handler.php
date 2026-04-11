@@ -45,7 +45,7 @@ try {
             'Category' => "VARCHAR(50) DEFAULT 'Physical'"
         ],
         'Project_Files' => [
-            'Category' => "VARCHAR(50) DEFAULT 'Physical'"
+            'Category' => "VARCHAR(50) DEFAULT 'General'"
         ]
     ];
 
@@ -57,6 +57,16 @@ try {
             }
         }
     }
+
+    // --- DATA CLEANUP: Fix incorrectly defaulted legacy files ---
+    // 1. Tag Nutritional files (if name matches and it's currently at default 'Physical' or 'General')
+    $conn->query("UPDATE Project_Files SET Category = 'Nutritional' WHERE (Category = 'Physical' OR Category = 'General' OR Category IS NULL) AND (LOWER(FileName) LIKE '%nutri%' OR LOWER(FileName) LIKE '%nutrition%')");
+    // 2. Tag Cognitive files
+    $conn->query("UPDATE Project_Files SET Category = 'Cognitive' WHERE (Category = 'Physical' OR Category = 'General' OR Category IS NULL) AND (LOWER(FileName) LIKE '%cog%' OR LOWER(FileName) LIKE '%cognition%')");
+    // 3. Ensure Physical files have correct category
+    $conn->query("UPDATE Project_Files SET Category = 'Physical' WHERE (Category = 'General' OR Category IS NULL) AND (LOWER(FileName) LIKE '%phys%' OR LOWER(FileName) LIKE '%physical%')");
+    // 4. Move "False Physicals" (files defaulted to Physical but with no Physical keywords) to General
+    $conn->query("UPDATE Project_Files SET Category = 'General' WHERE Category = 'Physical' AND LOWER(FileName) NOT LIKE '%phys%' AND LOWER(FileName) NOT LIKE '%physical%'");
 
     $conn->query("UPDATE Parameters_Dictionary SET Category = 'Physical' WHERE Category IS NULL");
 
