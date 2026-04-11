@@ -637,11 +637,91 @@ if ($kpi_staff_id > 0) {
 usort($appointments_kpi_list, function ($a, $b) {
     return ($b['start_ts'] ?? 0) <=> ($a['start_ts'] ?? 0);
 });
-$appointments_kpi_count = 0;
+
+$today_queue_list = [];
+$other_sessions_list = [];
+$upcoming_future_count = 0;
+
+$today_date = date('Y-m-d');
+$now_ts = time();
+
 foreach ($appointments_kpi_list as $item) {
-    if (empty($item['kpi_completed'])) {
-        $appointments_kpi_count++;
+    $item_date = date('Y-m-d', $item['start_ts']);
+    $is_done = !empty($item['kpi_completed']);
+    
+    if ($item_date === $today_date && !$is_done) {
+        $today_queue_list[] = $item;
+    } else {
+        $other_sessions_list[] = $item;
+        if ($item['start_ts'] > $now_ts && !$is_done) {
+            $upcoming_future_count++;
+        }
     }
+}
+
+// Synchronize KPI cards
+$allotted_count = count($today_queue_list); 
+$appointments_kpi_count = $upcoming_future_count; 
+
+// Re-sort Today's Queue by time ASC (primary focus)
+usort($today_queue_list, function($a, $b) {
+    return ($a['start_ts'] ?? 0) <=> ($b['start_ts'] ?? 0);
+});
+// Re-sort Other Sessions by time DESC (past on top or future on top? the user said ORDER BY session_time DESC for past)
+usort($other_sessions_list, function($a, $b) {
+    return ($b['start_ts'] ?? 0) <=> ($a['start_ts'] ?? 0);
+});
+
+/**
+ * Helper to render a patient row with dynamic badges
+ */
+function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept_name_raw, $is_physio_specialist, $is_snc_specialist, $is_biomech_specialist, $is_psych_specialist, $highlight = false) {
+    $row = $item['row'];
+    $start_ts = $item['start_ts'];
+    $kpi_completed = !empty($item['kpi_completed']);
+    $reg_id = (int)($row['id'] ?? 0);
+    
+    // Duration
+    $dept_name = (string)($row['department'] ?? $specialist_dept_name_raw);
+    $duration_min = specialist_dashboard_session_duration_min($dept_name);
+    $end_ts = $start_ts + ($duration_min * 60);
+    $now = time();
+    
+    // Badges logic
+    $badge_html = '';
+    $is_today = (date('Y-m-d', $start_ts) === date('Y-m-d'));
+    
+    if ($is_today && !$kpi_completed) {
+        // In Progress / Ready: within 15 mins of start
+        if (abs($now - $start_ts) <= 900) {
+            $badge_html = '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 animate-pulse border border-green-200">● In Progress</span>';
+        } 
+        // Pending Note: finished but no report
+        elseif ($now > $end_ts) {
+            $badge_html = '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 border border-amber-200">Pending Note</span>';
+        }
+    }
+
+    $purpose = $row['visit_purpose'] ?? '';
+    if (!empty($row['sport_type'])) $purpose = $row['sport_type'] . ' – ' . $purpose;
+    
+    if ($is_physio_specialist) $fill_report_url = "specialist_clinical_workspace.php?registration_id=$reg_id&source=dashboard";
+    elseif ($is_snc_specialist) $fill_report_url = "snc_session_report.php?registration_id=$reg_id&source=dashboard";
+    elseif ($is_biomech_specialist) $fill_report_url = "biomech_testing.php?registration_id=$reg_id";
+    elseif ($is_psych_specialist) $fill_report_url = "psychology_session_report.php?registration_id=$reg_id&source=dashboard";
+    else $fill_report_url = "view_profile.php?id=$reg_id";
+
+    $row_class = $highlight ? 'mystic-glow-row' : 'hover:bg-white/80';
+
+    echo "<tr class='$row_class transition'>";
+    echo "<td class='p-4'><div class='flex flex-col'><span class='font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</span><div class='mt-1'>$badge_html</div></div></td>";
+    echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($purpose) . "</td>";
+    echo "<td class='p-4 text-blue-400 font-medium'>" . htmlspecialchars($row['specialist_name'] ?? '—') . "</td>";
+    echo "<td class='p-4 text-slate-600'><span class='bg-slate-50 px-2 py-1 rounded text-xs font-medium'>" . specialist_dashboard_session_time_label($row) . "</span></td>";
+    echo "<td class='p-4 text-right'>";
+    echo "<a href='" . htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8') . "' class='inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition shadow-sm'>Fill Report</a>";
+    echo "</td>";
+    echo "</tr>";
 }
 
 /**
@@ -824,8 +904,25 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
         ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-   
-    @supports (padding-top: env(safe-area-inset-top)) {
+
+        .mystic-glow-row {
+            background: linear-gradient(90deg, rgba(255,255,255,0.9) 0%, rgba(249, 250, 255, 1) 50%, rgba(255,255,255,0.9) 100%);
+            position: relative;
+            box-shadow: inset 0 0 20px rgba(99, 102, 241, 0.03);
+        }
+        .mystic-glow-row::after {
+            content: '';
+            position: absolute;
+            left: 0; top: 0; width: 4px; height: 100%;
+            background: linear-gradient(to bottom, #6366f1, #a855f7, #ec4899);
+            border-radius: 4px 0 0 4px;
+        }
+        .mystic-glow-row:hover {
+            box-shadow: 0 0 20px rgba(168, 85, 247, 0.15);
+            background: linear-gradient(90deg, rgba(255,255,255,1) 0%, rgba(245, 243, 255, 1) 50%, rgba(255,255,255,1) 100%);
+        }
+
+        @supports (padding-top: env(safe-area-inset-top)) {
             body {
                 padding-top: env(safe-area-inset-top);
                 padding-bottom: env(safe-area-inset-bottom);
@@ -1023,131 +1120,76 @@ endif; ?>
                 </div>
                 <?php endif; ?>
                 <div id="patientListAllotted" class="patient-list-panel<?php echo (!$is_hod && $can_appt_requests) ? ' hidden' : ''; ?>">
-                <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
-                    <div class="p-6 border-b border-white/50 flex justify-between items-center">
-                        <h2 class="text-lg font-bold text-[#0a192f]"><?php echo $is_hod ? 'People Allocated to You' : 'Athletes / Patients Allotted to You'; ?></h2>
+                    <!-- Today's Queue Section -->
+                    <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden mb-8">
+                        <div class="p-6 border-b border-white/50 bg-gradient-to-r from-blue-50/50 to-transparent">
+                            <h2 class="text-lg font-bold text-[#0a192f] flex items-center gap-2">
+                                📅 Today's Queue
+                                <span class="bg-blue-100 text-blue-700 text-[10px] px-2 py-0.5 rounded-full"><?php echo count($today_queue_list); ?> sessions</span>
+                            </h2>
+                            <p class="text-slate-500 text-sm mt-1">Your primary focus for today. High-priority patients scheduled within current hours.</p>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-50/50 backdrop-blur-sm shadow-inner text-slate-500 text-xs uppercase tracking-wider">
+                                        <th class="p-4 font-medium">Patient Name</th>
+                                        <th class="p-4 font-medium">Sport / Purpose</th>
+                                        <th class="p-4 font-medium">Assigned To</th>
+                                        <th class="p-4 font-medium">Session time</th>
+                                        <th class="p-4 font-medium text-right">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-white/50 text-sm">
+                                    <?php
+                                    if (!empty($today_queue_list)) {
+                                        foreach ($today_queue_list as $item) {
+                                            render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept_name_raw, $is_physio_specialist, $is_snc_specialist, $is_biomech_specialist, $is_psych_specialist, true);
+                                        }
+                                    } else {
+                                        echo "<tr><td colspan='5' class='p-8 text-center text-slate-500'>No sessions scheduled for today.</td></tr>";
+                                    }
+                                    ?>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left border-collapse">
-                            <thead>
-                                <tr class="bg-slate-50/50 backdrop-blur-sm shadow-inner text-slate-500 text-xs uppercase tracking-wider">
-                                    <th class="p-4 font-medium">Patient Name</th>
-                                    <th class="p-4 font-medium">Sport / Purpose</th>
-                                    <th class="p-4 font-medium">Assigned To</th>
-                                    <th class="p-4 font-medium">Session time</th>
-                                    <th class="p-4 font-medium text-right">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-white/50 text-sm">
-                                <?php
-if (!empty($specialist_list)) {
-    foreach ($specialist_list as $row) {
-        $purpose = $row['visit_purpose'] ?? '';
-        if (!empty($row['sport_type']))
-            $purpose = $row['sport_type'] . ' – ' . $purpose;
-        $dept = strtolower(trim($row['department'] ?? ''));
-        $session_info = '';
-        if (!empty($row['physio_total']) || !empty($row['snc_total']) || !empty($row['psych_total'])) {
-            if (strpos($dept, 'physio') !== false && (int)($row['physio_total'] ?? 0) > 0) {
-                $session_info = ' (Session ' . ((int)($row['physio_used'] ?? 0) + 1) . ' of ' . (int)$row['physio_total'] . ')';
-            }
-            elseif ((strpos($dept, 'strength') !== false || strpos($dept, 'conditioning') !== false || $dept === 's and c') && (int)($row['snc_total'] ?? 0) > 0) {
-                $session_info = ' (Session ' . ((int)($row['snc_used'] ?? 0) + 1) . ' of ' . (int)$row['snc_total'] . ')';
-            }
-            elseif (strpos($dept, 'psych') !== false && (int)($row['psych_total'] ?? 0) > 0) {
-                $session_info = ' (Session ' . ((int)($row['psych_used'] ?? 0) + 1) . ' of ' . (int)$row['psych_total'] . ')';
-            }
-        }
-        if ($session_info !== '')
-            $purpose .= $session_info;
-        $reg_id = (int)($row['id'] ?? 0);
-        if ($is_physio_specialist) {
-            $fill_report_url = "specialist_clinical_workspace.php?registration_id=" . $reg_id . "&source=dashboard";
-        } elseif ($is_snc_specialist) {
-            $fill_report_url = "snc_session_report.php?registration_id=" . $reg_id . "&source=dashboard";
-        } elseif ($is_biomech_specialist) {
-            $fill_report_url = "biomech_testing.php?registration_id=" . $reg_id;
-        } elseif ($is_psych_specialist) {
-            $fill_report_url = "psychology_session_report.php?registration_id=" . $reg_id . "&source=dashboard";
-        } else {
-            $fill_report_url = "view_profile.php?id=" . $reg_id;
-        }
-        $raw_time = trim((string)($row['appointment_time'] ?? ''));
-        if (preg_match('/^\d{1,2}:\d{2}/', $raw_time, $tm)) {
-            $raw_time = $tm[0] . ':00';
-        }
-        $start_ts = (!empty($row['appointment_date']) && $raw_time !== '') ? strtotime((string)$row['appointment_date'] . ' ' . $raw_time) : false;
-        $session_duration_min = specialist_dashboard_session_duration_min((string)($row['department'] ?? ''));
-        $session_start_ts = $start_ts ? (int)$start_ts : 0;
-        $session_end_ts = $session_start_ts > 0 ? ($session_start_ts + ($session_duration_min * 60)) : 0;
-        $session_start_sql = $session_start_ts > 0 ? date('Y-m-d H:i:s', $session_start_ts) : '';
-        $session_key = $reg_id . '|' . $session_start_sql;
-        $session_has_extended = ($session_start_sql !== '' && !empty($session_extended_by_session_key[$session_key])) ? 1 : 0;
-        $has_next_session = 0;
-        if ($session_start_sql !== '' && $staff_id !== null && $staff_id > 0) {
-            $next_reg = $conn->prepare("
-                SELECT id
-                FROM registrations
-                WHERE allotted_staff_id = ?
-                  AND id != ?
-                  AND appointment_date IS NOT NULL
-                  AND appointment_time IS NOT NULL
-                  AND LOWER(TRIM(COALESCE(appointment_status,''))) NOT IN ('cancelled','completed')
-                  AND STR_TO_DATE(CONCAT(appointment_date, ' ', appointment_time), '%Y-%m-%d %H:%i:%s') > ?
-                ORDER BY appointment_date ASC, appointment_time ASC
-                LIMIT 1
-            ");
-            if ($next_reg) {
-                $next_reg->bind_param('iis', $staff_id, $reg_id, $session_start_sql);
-                $next_reg->execute();
-                $nr = $next_reg->get_result();
-                if ($nr && $nr->fetch_assoc()) {
-                    $has_next_session = 1;
-                }
-                $next_reg->close();
-            }
-            if ($has_next_session === 0) {
-                $next_appt = $conn->prepare("
-                    SELECT id
-                    FROM appointments
-                    WHERE staff_id = ?
-                      AND status != 'Cancelled'
-                      AND start_time > ?
-                    ORDER BY start_time ASC
-                    LIMIT 1
-                ");
-                if ($next_appt) {
-                    $next_appt->bind_param('is', $staff_id, $session_start_sql);
-                    $next_appt->execute();
-                    $na = $next_appt->get_result();
-                    if ($na && $na->fetch_assoc()) {
-                        $has_next_session = 1;
-                    }
-                    $next_appt->close();
-                }
-            }
-        }
-        echo "<tr class='hover:bg-white/80 transition'>";
-        echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</td>";
-        echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($purpose) . "</td>";
-        echo "<td class='p-4 text-blue-400 font-medium'>" . htmlspecialchars($row['specialist_name'] ?? '—') . "</td>";
-        echo "<td class='p-4 text-slate-600'><span class='bg-slate-50 px-2 py-1 rounded text-xs font-medium'>" . specialist_dashboard_session_time_label($row) . "</span></td>";
-        $appt_date_attr = htmlspecialchars((string)($row['appointment_date'] ?? ''), ENT_QUOTES, 'UTF-8');
-        $appt_time_attr = htmlspecialchars((string)($row['appointment_time'] ?? ''), ENT_QUOTES, 'UTF-8');
-        echo "<td class='p-4 text-right'><div class='inline-flex flex-wrap justify-end gap-2 specialist-session-actions' data-registration-id='" . $reg_id . "' data-session-start-ts='" . $session_start_ts . "' data-session-end-ts='" . $session_end_ts . "' data-session-duration-min='" . $session_duration_min . "' data-session-has-extended='" . $session_has_extended . "' data-has-next-booked='" . $has_next_session . "' data-session-date='" . $appt_date_attr . "' data-session-time='" . $appt_time_attr . "'>";
-        echo "<button type='button' class='session-stop-btn hidden inline-block bg-rose-600 hover:bg-rose-700 text-white px-3 py-2 rounded border border-rose-600 text-xs font-semibold transition' data-registration-id='" . $reg_id . "'>Stop Session</button>";
-        echo "<button type='button' class='extend-session-btn hidden inline-block bg-amber-600 hover:bg-amber-700 text-white px-3 py-2 rounded border border-amber-600 text-xs font-semibold transition' data-registration-id='" . $reg_id . "'>Extend Session</button>";
-        echo "<a href='" . htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8') . "' class='inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition'>Fill Report</a>";
-        echo "</div></td>";
-        echo "</tr>";
-    }
-}
-else {
-    echo "<tr><td colspan='5' class='p-8 text-center text-slate-500'>No athletes currently allotted to you. " . ($staff_id === null ? "Link your account to a staff record (users.staff_id) to see your list." : "") . "</td></tr>";
-}
-?>
-                            </tbody>
-                        </table>
+
+                    <!-- Upcoming & Past Sessions Section (Secondary) -->
+                    <div class="bg-white/60 backdrop-blur-xl shadow-sm border border-white/40 rounded-2xl overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+                        <details class="group">
+                            <summary class="p-6 cursor-pointer list-none flex justify-between items-center bg-slate-50/30">
+                                <h2 class="text-lg font-bold text-slate-700 flex items-center gap-2">
+                                    ⏳ Upcoming & Past Sessions
+                                    <span class="bg-slate-200 text-slate-600 text-[10px] px-2 py-0.5 rounded-full"><?php echo count($other_sessions_list); ?> total</span>
+                                </h2>
+                                <span class="text-slate-400 group-open:rotate-180 transition-transform">▼</span>
+                            </summary>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse border-t border-white/50">
+                                    <thead>
+                                        <tr class="bg-slate-50/50 text-slate-400 text-[10px] uppercase tracking-wider">
+                                            <th class="p-4 font-medium">Patient</th>
+                                            <th class="p-4 font-medium">Purpose</th>
+                                            <th class="p-4 font-medium">Specialist</th>
+                                            <th class="p-4 font-medium">Date/Time</th>
+                                            <th class="p-4 font-medium text-right">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-white/40 text-xs">
+                                        <?php
+                                        if (!empty($other_sessions_list)) {
+                                            foreach ($other_sessions_list as $item) {
+                                                render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept_name_raw, $is_physio_specialist, $is_snc_specialist, $is_biomech_specialist, $is_psych_specialist);
+                                            }
+                                        } else {
+                                            echo "<tr><td colspan='5' class='p-8 text-center text-slate-400'>No past or future sessions found.</td></tr>";
+                                        }
+                                        ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </details>
                     </div>
                 </div>
                 </div>
