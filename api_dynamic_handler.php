@@ -981,9 +981,10 @@ if ($action === 'get_project_files') {
     $types = "i";
     
     if ($category !== '') {
-        $sql .= " AND (LOWER(pf.Category) = LOWER(?) OR LOWER(pf.Category) = 'general' OR pf.Category IS NULL)";
+        $sql .= " AND (LOWER(pf.Category) = LOWER(?) OR ((pf.Category IS NULL OR pf.Category = '' OR pf.Category = 'General') AND LOWER(pf.FileName) LIKE LOWER(?)))";
         $params[] = $category;
-        $types .= "s";
+        $params[] = "%" . $category . "%";
+        $types .= "ss";
     }
     
     $sql .= " ORDER BY pf.UploadedAt DESC";
