@@ -467,8 +467,16 @@ HTML;
                         </div>
                     </div>
                     <div class="mb-8">
-                        <div class="flex items-center justify-between mb-3">
-                            <h3 class="text-base font-bold text-[#0a192f]">Public Registration Projects</h3>
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="flex items-center gap-4">
+                                <h3 class="text-base font-bold text-[#0a192f]">Public Registration Projects</h3>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Filter:</span>
+                                    <select id="manage-category-filter" onchange="loadManageProjectRegistry()" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-600 outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                                        <option value="">All Categories</option>
+                                    </select>
+                                </div>
+                            </div>
                             <button type="button" onclick="deleteSelectedManagedProjects()" id="btn-delete-selected-projects"
                                 class="px-3 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-xs disabled:opacity-50"
                                 disabled>Delete Selected</button>
@@ -682,6 +690,12 @@ HTML;
             if (explorerSelect) {
                 const explorerOptions = [{ value: '', label: '-- All Categories --' }, ...cats.map(c => ({ value: c, label: c }))];
                 setSelectOptions(explorerSelect, explorerOptions, explorerSelect.value);
+            }
+
+            const manageFilter = document.getElementById('manage-category-filter');
+            if (manageFilter) {
+                const manageOptions = [{ value: '', label: 'All Categories' }, ...cats.map(c => ({ value: c, label: c }))];
+                setSelectOptions(manageFilter, manageOptions, manageFilter.value);
             }
         }
 
@@ -1929,7 +1943,11 @@ HTML;
         }
 
         function loadManageProjectRegistry() {
-            fetch('api_dynamic_handler.php?action=get_manage_projects_registry')
+            const filterCat = document.getElementById('manage-category-filter')?.value || '';
+            let url = 'api_dynamic_handler.php?action=get_manage_projects_registry';
+            if (filterCat) url += `&category=${encodeURIComponent(filterCat)}`;
+            
+            fetch(url)
                 .then(r => r.json())
                 .then(data => {
                     const tbody = document.getElementById('manage-public-projects-body');
@@ -1937,7 +1955,7 @@ HTML;
                     const selectAll = document.getElementById('manage-projects-select-all');
                     if (!tbody) return;
                     if (!data.ok || !Array.isArray(data.projects) || data.projects.length === 0) {
-                        tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-slate-400">No projects found.</td></tr>';
+                        tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center"><div class="text-slate-400 font-bold">No projects found.</div><div class="text-slate-300 text-xs mt-1">Try changing the category filter or creating a new project.</div></td></tr>`;
                         if (projectSelect) projectSelect.innerHTML = '<option value="">-- Select Project --</option>';
                         if (selectAll) selectAll.checked = false;
                         updateManagedDeleteSelectedState();
@@ -1954,7 +1972,9 @@ HTML;
                         tr.innerHTML = `
                             <td class="p-3"><input type="checkbox" class="manage-project-row-check" value="${Number(p.ProjectID || 0)}" onchange="updateManagedDeleteSelectedState()"></td>
                             <td class="p-3 font-semibold text-slate-700">${p.ProjectName || ''}</td>
-                            <td class="p-3 font-medium text-slate-500 text-xs uppercase tracking-wider">${category}</td>
+                            <td class="p-3">
+                                <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest bg-slate-100 text-slate-500 border border-slate-200">${category}</span>
+                            </td>
                             <td class="p-3">
                                 <span class="px-2 py-1 rounded-md text-[10px] font-black uppercase tracking-widest ${status === 'Published' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">${status}</span>
                             </td>

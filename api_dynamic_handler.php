@@ -1180,6 +1180,7 @@ if ($action === 'publish_project_form') {
 }
 
 if ($action === 'get_manage_projects_registry') {
+    $categoryFilter = trim($_GET['category'] ?? '');
     $rows = [];
     $sql = "
         SELECT p.ProjectID, p.ProjectName, COALESCE(p.slug, '') AS slug, COALESCE(p.status, 'Draft') AS status,
@@ -1187,10 +1188,23 @@ if ($action === 'get_manage_projects_registry') {
                COUNT(r.id) AS testee_count
         FROM Projects p
         LEFT JOIN registrations r ON r.project_id = p.ProjectID
-        GROUP BY p.ProjectID, p.ProjectName, p.slug, p.status, p.Category
-        ORDER BY p.ProjectID DESC
     ";
-    $res = $conn->query($sql);
+    
+    if ($categoryFilter !== '') {
+        $sql .= " WHERE p.Category = ? ";
+    }
+    
+    $sql .= " GROUP BY p.ProjectID, p.ProjectName, p.slug, p.status, p.Category ORDER BY p.ProjectID DESC ";
+    
+    if ($categoryFilter !== '') {
+        $stmt = $conn->prepare($sql);
+        $stmt->bind_param("s", $categoryFilter);
+        $stmt->execute();
+        $res = $stmt->get_result();
+    } else {
+        $res = $conn->query($sql);
+    }
+    
     if ($res) while ($r = $res->fetch_assoc()) $rows[] = $r;
     echo json_encode(['ok' => true, 'projects' => $rows]);
     exit;
