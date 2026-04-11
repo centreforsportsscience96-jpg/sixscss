@@ -148,6 +148,15 @@ HTML;
                                     placeholder="e.g. Vertical Jump Specialist Test"
                                     class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed outline-none">
                             </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Project Category</label>
+                                <select id="manual-project-category" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="General">General</option>
+                                    <option value="Physical">Physical</option>
+                                    <option value="Cognitive">Cognitive</option>
+                                    <option value="Nutritional">Nutritional</option>
+                                </select>
+                            </div>
                             <button id="btn-create-manual" onclick="createManualProject()"
                                 class="w-full py-3 bg-[#0a192f] text-white font-bold rounded-xl shadow-lg hover:bg-slate-800 transition-all">Create
                                 Project with Selection</button>
@@ -472,13 +481,15 @@ HTML;
                                             <input type="checkbox" id="manage-projects-select-all" onchange="toggleManageProjectsSelectAll(this.checked)">
                                         </th>
                                         <th class="p-3 text-left">Project</th>
+                                        <th class="p-3 text-left">Category</th>
                                         <th class="p-3 text-left">Status</th>
                                         <th class="p-3 text-left">Testee Count</th>
                                         <th class="p-3 text-left">Link</th>
+                                        <th class="p-3 text-left">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody id="manage-public-projects-body" class="divide-y divide-slate-100">
-                                    <tr><td colspan="5" class="p-4 text-slate-400">Loading...</td></tr>
+                                    <tr><td colspan="6" class="p-4 text-slate-400">Loading...</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -519,6 +530,69 @@ HTML;
 
         </div>
     </main>
+
+    <!-- Project Management Modal -->
+    <div id="project-manage-modal" class="fixed inset-0 z-[100] hidden">
+        <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeProjectModal()"></div>
+        <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-lg bg-white shadow-2xl rounded-3xl overflow-hidden border border-white/20">
+            <div class="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+                <h3 class="text-xl font-bold text-[#0a192f] flex items-center gap-2">
+                    <span class="p-2 bg-blue-100 text-blue-600 rounded-xl">🛠️</span>
+                    Manage Project
+                </h3>
+                <button onclick="closeProjectModal()" class="p-2 hover:bg-slate-200 rounded-full transition-colors text-slate-400">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            
+            <div class="p-8 space-y-6">
+                <!-- Project Details -->
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Project Name</label>
+                        <input type="text" id="modal-project-name" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-500 outline-none transition-all">
+                    </div>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Move to Category</label>
+                            <select id="modal-project-category" onchange="toggleModalNewCategory()" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-500 outline-none transition-all">
+                                <!-- Loaded via JS -->
+                            </select>
+                        </div>
+                        <div id="modal-new-category-wrap" class="hidden">
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">New Category</label>
+                            <input type="text" id="modal-new-category" placeholder="Type name..." class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-500 outline-none transition-all">
+                        </div>
+                    </div>
+                    
+                    <button onclick="saveProjectDetails()" id="btn-save-project" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-2xl shadow-lg shadow-blue-500/20 transition-all">Save Changes</button>
+                </div>
+
+                <div class="relative py-2 flex items-center">
+                    <div class="flex-grow border-t border-slate-100"></div>
+                    <span class="flex-shrink mx-4 text-[10px] font-black uppercase tracking-widest text-slate-300">Quick Add CSV Data</span>
+                    <div class="flex-grow border-t border-slate-100"></div>
+                </div>
+
+                <!-- Add Files Section -->
+                <form id="modal-file-form" class="space-y-4">
+                    <input type="hidden" name="action" value="upload_csv">
+                    <input type="hidden" name="project_id" id="modal-project-id">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Select CSV File</label>
+                        <input type="file" name="csv_file" accept=".csv" class="w-full px-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-2xl file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-black file:bg-blue-600 file:text-white hover:file:bg-blue-700">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Session Name (Optional)</label>
+                        <input type="text" name="file_custom_name" placeholder="e.g. Phase 2 Testing" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-500 outline-none transition-all text-sm">
+                    </div>
+                    <button type="submit" id="btn-modal-upload" class="w-full py-3 bg-[#0a192f] hover:bg-slate-800 text-white font-bold rounded-2xl shadow-lg transition-all text-sm">Upload & Process</button>
+                </form>
+                <div id="modal-upload-status" class="text-center text-xs font-bold hidden"></div>
+            </div>
+        </div>
+    </div>
 
     <script>
         // Tab Switching
@@ -889,6 +963,7 @@ HTML;
         // Create Manual Project
         function createManualProject() {
             const name = document.getElementById('manual-project-name').value;
+            const category = document.getElementById('manual-project-category').value;
             const checks = document.querySelectorAll('input[name="param_check"]:checked');
             const params = Array.from(checks).map(c => c.value);
 
@@ -900,6 +975,7 @@ HTML;
             const fd = new FormData();
             fd.append('action', 'create_manual_project');
             fd.append('project_name', name);
+            fd.append('category', category);
             params.forEach(p => fd.append('params[]', p));
 
             fetch('api_dynamic_handler.php', { method: 'POST', body: fd })
@@ -1873,13 +1949,22 @@ HTML;
                         const tr = document.createElement('tr');
                         const slug = p.slug || '';
                         const status = p.status || 'Draft';
+                        const category = p.Category || 'General';
                         const link = slug ? `https://ilitmysport.com/register.php?project=${encodeURIComponent(slug)}` : '—';
                         tr.innerHTML = `
                             <td class="p-3"><input type="checkbox" class="manage-project-row-check" value="${Number(p.ProjectID || 0)}" onchange="updateManagedDeleteSelectedState()"></td>
                             <td class="p-3 font-semibold text-slate-700">${p.ProjectName || ''}</td>
-                            <td class="p-3">${status}</td>
+                            <td class="p-3 font-medium text-slate-500 text-xs uppercase tracking-wider">${category}</td>
+                            <td class="p-3">
+                                <span class="px-2 py-1 rounded-md text-[10px] font-black uppercase tracking-widest ${status === 'Published' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">${status}</span>
+                            </td>
                             <td class="p-3">${Number(p.testee_count || 0)}</td>
-                            <td class="p-3">${slug ? `<button type="button" onclick="copyProjectLink('${slug.replace(/'/g, "\\'")}')" class="px-3 py-1 rounded bg-blue-600 text-white text-xs font-bold">Copy Registration Link</button>` : '<span class="text-slate-400 text-xs">Publish required</span>'}</td>
+                            <td class="p-3">${slug ? `<button type="button" onclick="copyProjectLink('${slug.replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-black uppercase tracking-widest transition-all">Copy Link</button>` : '<span class="text-slate-400 text-xs">Publish required</span>'}</td>
+                            <td class="p-3">
+                                <button type="button" onclick="openProjectModal(${p.ProjectID}, '${(p.ProjectName || '').replace(/'/g, "\\'")}', '${category.replace(/'/g, "\\'")}')" class="p-2 hover:bg-slate-100 rounded-lg transition-colors text-blue-600" title="Manage Project">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                                </button>
+                            </td>
                         `;
                         tbody.appendChild(tr);
                         if (projectSelect) {

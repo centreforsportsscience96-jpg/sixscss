@@ -78,6 +78,7 @@ try {
         'slug' => "VARCHAR(160) NULL UNIQUE",
         'status' => "VARCHAR(16) NOT NULL DEFAULT 'Draft'",
         'created_by' => "INT NULL",
+        'Category' => "VARCHAR(100) DEFAULT 'General'",
     ];
     foreach ($projCols as $c => $def) {
         $check = $conn->query("SHOW COLUMNS FROM `Projects` LIKE '$c'");
@@ -260,8 +261,8 @@ if ($action === 'upload_csv') {
             if ($row = $res->fetch_assoc()) {
                 $projectId = $row['ProjectID'];
             } else {
-                $istmt = $conn->prepare("INSERT INTO Projects (ProjectName) VALUES (?)");
-                $istmt->bind_param("s", $projectName);
+                $istmt = $conn->prepare("INSERT INTO Projects (ProjectName, Category) VALUES (?, ?)");
+                $istmt->bind_param("ss", $projectName, $categoryUpload);
                 $istmt->execute();
                 $projectId = $conn->insert_id;
                 $istmt->close();
@@ -570,6 +571,7 @@ if ($action === 'get_categories') {
 
 if ($action === 'create_manual_project') {
     $name = trim($_POST['project_name'] ?? '');
+    $category = trim($_POST['category'] ?? 'General');
     $params = $_POST['params'] ?? []; // Array of parameter IDs
 
     if (empty($name) || empty($params)) {
@@ -592,8 +594,8 @@ if ($action === 'create_manual_project') {
     }
     $status = 'Draft';
     $createdBy = (int)($_SESSION['user_id'] ?? 0);
-    $stmt = $conn->prepare("INSERT INTO Projects (ProjectName, slug, status, created_by) VALUES (?, ?, ?, ?)");
-    $stmt->bind_param("sssi", $name, $slug, $status, $createdBy);
+    $stmt = $conn->prepare("INSERT INTO Projects (ProjectName, slug, status, created_by, Category) VALUES (?, ?, ?, ?, ?)");
+    $stmt->bind_param("sssis", $name, $slug, $status, $createdBy, $category);
     $stmt->execute();
     $projectId = $conn->insert_id;
     $stmt->close();
@@ -663,11 +665,61 @@ if ($action === 'delete_parameters') {
 }
 
 if ($action === 'get_projects') {
-    $res = $conn->query("SELECT MIN(ProjectID) as ProjectID, ProjectName, COALESCE(MAX(slug), '') AS slug, COALESCE(MAX(status), 'Draft') AS status FROM Projects GROUP BY ProjectName ORDER BY MAX(DateCreated) DESC");
+    $res = $conn->query("SELECT MIN(ProjectID) as ProjectID, ProjectName, COALESCE(MAX(slug), '') AS slug, COALESCE(MAX(status), 'Draft') AS status, COALESCE(MAX(Category), 'General') AS Category FROM Projects GROUP BY ProjectName ORDER BY MIN(ProjectID) DESC");
     $list = [];
     while ($row = $res->fetch_assoc())
         $list[] = $row;
     echo json_encode(['ok' => true, 'projects' => $list]);
+    exit;
+}
+
+if ($action === 'get_project_categories') {
+    $res = $conn->query("SELECT DISTINCT Category FROM Projects WHERE Category IS NOT NULL AND Category <> '' ORDER BY Category ASC");
+    $list = [];
+    while ($row = $res->fetch_assoc()) {
+        $list[] = $row['Category'];
+    }
+    // Add default if empty
+    if (empty($list)) $list = ['General', 'Physical', 'Cognitive', 'Nutritional'];
+    echo json_encode(['ok' => true, 'categories' => $list]);
+    exit;
+}
+
+if ($action === 'update_project_details') {
+    $projectId = (int)($_POST['project_id'] ?? 0);
+    $newName = trim($_POST['project_name'] ?? '');
+    $newCategory = trim($_POST['category'] ?? '');
+    $createCategory = trim($_POST['new_category'] ?? '');
+
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid Project ID']);
+        exit;
+    }
+
+    $finalCategory = !empty($createCategory) ? $createCategory : $newCategory;
+    if (empty($finalCategory)) $finalCategory = 'General';
+
+    // Get current project name to update all rows if they were grouped by name
+    $stmt = $conn->prepare("SELECT ProjectName FROM Projects WHERE ProjectID = ?");
+    $stmt->bind_param("i", $projectId);
+    $stmt->execute();
+    $currentName = $stmt->get_result()->fetch_assoc()['ProjectName'] ?? '';
+    $stmt->close();
+
+    if ($currentName === '') {
+        echo json_encode(['ok' => false, 'message' => 'Project not found']);
+        exit;
+    }
+
+    // Update all projects with this name (due to the way it handles grouping/migration)
+    $stmt = $conn->prepare("UPDATE Projects SET ProjectName = ?, Category = ? WHERE ProjectName = ?");
+    $stmt->bind_param("sss", $newName, $finalCategory, $currentName);
+    if ($stmt->execute()) {
+        echo json_encode(['ok' => true, 'message' => 'Project updated successfully']);
+    } else {
+        echo json_encode(['ok' => false, 'message' => 'Update failed: ' . $conn->error]);
+    }
+    $stmt->close();
     exit;
 }
 
@@ -1131,11 +1183,12 @@ if ($action === 'get_manage_projects_registry') {
     $rows = [];
     $sql = "
         SELECT p.ProjectID, p.ProjectName, COALESCE(p.slug, '') AS slug, COALESCE(p.status, 'Draft') AS status,
+               COALESCE(p.Category, 'General') AS Category,
                COUNT(r.id) AS testee_count
         FROM Projects p
         LEFT JOIN registrations r ON r.project_id = p.ProjectID
-        GROUP BY p.ProjectID, p.ProjectName, p.slug, p.status
-        ORDER BY p.DateCreated DESC
+        GROUP BY p.ProjectID, p.ProjectName, p.slug, p.status, p.Category
+        ORDER BY p.ProjectID DESC
     ";
     $res = $conn->query($sql);
     if ($res) while ($r = $res->fetch_assoc()) $rows[] = $r;
