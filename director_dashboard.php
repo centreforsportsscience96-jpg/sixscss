@@ -71,10 +71,40 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['delete_user_id'])) {
 
 $users_list = $conn->query("SELECT id, username, role, created_at FROM users WHERE role != 'Interns' ORDER BY role, username");
 
+$selected_intern_month_raw = trim($_GET['intern_month'] ?? '');
+if (preg_match('/^\d{4}-\d{2}$/', $selected_intern_month_raw)) {
+    $selected_intern_month = $selected_intern_month_raw;
+} else {
+    $selected_intern_month = date('Y-m');
+}
+
+$month_start = $selected_intern_month . '-01 00:00:00';
+$month_end_date = date('Y-m-t', strtotime($selected_intern_month . '-01'));
+$month_end = $month_end_date . ' 23:59:59';
+
+$prev_month = date('Y-m', strtotime($selected_intern_month . '-01 -1 month'));
+$next_month = date('Y-m', strtotime($selected_intern_month . '-01 +1 month'));
+$display_month = date('M Y', strtotime($selected_intern_month . '-01'));
+
 $batch_counts = [];
 $cap_per_batch = 50;
-$batch_res = $conn->query("SELECT batch_number, COUNT(*) AS c FROM registrations WHERE category = 'intern' AND batch_number IS NOT NULL GROUP BY batch_number ORDER BY batch_number");
-if ($batch_res) while ($r = $batch_res->fetch_assoc()) $batch_counts[(int)$r['batch_number']] = (int)$r['c'];
+$stmt_batch = $conn->prepare("SELECT COUNT(*) AS c FROM registrations WHERE category = 'intern' AND reg_date >= ? AND reg_date <= ?");
+if ($stmt_batch) {
+    $stmt_batch->bind_param("ss", $month_start, $month_end);
+    $stmt_batch->execute();
+    $batch_res = $stmt_batch->get_result();
+    if ($r = $batch_res->fetch_assoc()) {
+        $total_monthly_interns = (int)$r['c'];
+        $remaining = $total_monthly_interns;
+        $cluster_idx = 1;
+        while ($remaining > 0) {
+            $batch_counts[$cluster_idx] = min($cap_per_batch, $remaining);
+            $remaining -= $cap_per_batch;
+            $cluster_idx++;
+        }
+    }
+    $stmt_batch->close();
+}
 $current_batch = $batch_counts ? max(array_keys($batch_counts)) : 0;
 $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category = 'intern'")->fetch_row()[0] ?? 0;
 
@@ -258,12 +288,23 @@ $max_reg = max($reg_chart_values) > 0 ? max($reg_chart_values) : 10;
 
                 <div>
                     <div class="bg-blue-600 rounded-3xl p-8 text-white shadow-xl shadow-blue-200 animate-in">
-                        <div class="flex items-center gap-3 mb-4">
-                            <div class="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center text-white">🎓</div>
-                            <h2 class="text-sm font-black uppercase tracking-widest">Intern Clusters</h2>
+                        <div class="flex items-center justify-between gap-2 mb-4">
+                            <div class="flex items-center gap-3">
+                                <div class="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center text-white flex-shrink-0">🎓</div>
+                                <h2 class="text-sm font-black uppercase tracking-widest">Intern Clusters</h2>
+                            </div>
+                            <div class="flex items-center gap-2 bg-black/10 p-1.5 rounded-xl border border-white/10 shrink-0">
+                                <button type="button" id="btn-cluster-prev" data-month="<?php echo $prev_month; ?>" class="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors" title="Previous Month">
+                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                                </button>
+                                <span id="lbl-cluster-month" class="text-[9px] font-black tracking-widest uppercase text-center min-w-[50px] text-white"><?php echo $display_month; ?></span>
+                                <button type="button" id="btn-cluster-next" data-month="<?php echo $next_month; ?>" class="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors" title="Next Month">
+                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                                </button>
+                            </div>
                         </div>
-                        <p class="text-xs text-blue-100 font-bold mb-6">Active registration cycle diagnostics.</p>
-                        <div class="space-y-3">
+                        <p class="text-[10px] text-blue-100 font-bold uppercase tracking-widest mb-6">Active registration cycle diagnostics</p>
+                        <div id="intern-cluster-list" class="space-y-3 relative">
                             <?php if ($intern_reg_count > 0 && !empty($batch_counts)): ?>
                                 <?php foreach ($batch_counts as $bn => $cnt): ?>
                                     <div class="flex items-center justify-between p-3 bg-white/10 border border-white/10 rounded-xl">
@@ -356,6 +397,36 @@ $max_reg = max($reg_chart_values) > 0 ? max($reg_chart_values) : 10;
         </div>
     </main>
 
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const listDiv = document.getElementById('intern-cluster-list');
+    const lblMonth = document.getElementById('lbl-cluster-month');
+    const btnPrev = document.getElementById('btn-cluster-prev');
+    const btnNext = document.getElementById('btn-cluster-next');
+
+    async function fetchClusters(month) {
+        listDiv.style.opacity = '0.5';
+        try {
+            const res = await fetch(`api_dashboard_intern_clusters.php?intern_month=${month}`);
+            const data = await res.json();
+            if (data.html) {
+                listDiv.innerHTML = data.html;
+                lblMonth.textContent = data.display_month;
+                btnPrev.setAttribute('data-month', data.prev_month);
+                btnNext.setAttribute('data-month', data.next_month);
+            }
+        } catch (e) {
+            console.error('Failed to update clusters', e);
+        }
+        listDiv.style.opacity = '1';
+    }
+
+    if (btnPrev && btnNext) {
+        btnPrev.addEventListener('click', function() { fetchClusters(this.getAttribute('data-month')); });
+        btnNext.addEventListener('click', function() { fetchClusters(this.getAttribute('data-month')); });
+    }
+});
+</script>
 </body>
 </html>
 <?php if (isset($conn)) $conn->close(); ?>
