@@ -365,6 +365,7 @@ $snc_assessment_readonly = !$can_edit_report;
                     <form id="sncViewForm" method="post" action="save_snc_report_edit.php">
                         <input type="hidden" name="report_id" value="<?php echo $report_id; ?>">
                         <input type="hidden" name="report_payload" id="snc-report-payload-field" value="">
+                        <fieldset <?php echo !$can_edit_report ? 'disabled="disabled"' : ''; ?> class="block border-0 p-0 m-0 min-w-0">
                         <?php
                         // Form include renders its own hidden report_payload inside root — remove duplicate by not using inner hidden for POST.
                         // Override: include wraps payload in root; we need single payload field for save. Use outer hidden only.
@@ -379,6 +380,7 @@ $snc_assessment_readonly = !$can_edit_report;
                                 <button type="submit" class="btn-primary bg-emerald-600 hover:bg-emerald-700"><i class="fas fa-save text-xs"></i> Save report</button>
                             </div>
                         <?php endif; ?>
+                        </fieldset>
                     </form>
                 </div>
             </section>
