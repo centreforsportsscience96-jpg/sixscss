@@ -981,14 +981,36 @@ if ($action === 'get_project_files') {
     $types = "i";
     
     if ($category !== '') {
-        $sql .= " AND (LOWER(pf.Category) = LOWER(?) OR ((pf.Category IS NULL OR pf.Category = '' OR pf.Category = 'General') AND LOWER(pf.FileName) LIKE LOWER(?)))";
-        $params[] = $category;
-        $params[] = "%" . $category . "%";
-        $types .= "ss";
+        $stems = [
+            'nutritional' => ['nutri', 'nutrition', 'nutritional'],
+            'physical'    => ['phys', 'physical'],
+            'cognitive'   => ['cog', 'cognitive', 'cognition']
+        ];
+        
+        $lowCat = strtolower($category);
+        $matchConditions = ["LOWER(pf.Category) = LOWER(?)"];
+        $queryParams = [$category];
+        $types = "s";
+        
+        if (isset($stems[$lowCat])) {
+            foreach ($stems[$lowCat] as $stem) {
+                $matchConditions[] = "LOWER(pf.FileName) LIKE LOWER(?)";
+                $queryParams[] = "%" . $stem . "%";
+                $types .= "s";
+            }
+        } else {
+            // Default fuzzy match if category is not in stem map
+            $matchConditions[] = "LOWER(pf.FileName) LIKE LOWER(?)";
+            $queryParams[] = "%" . $category . "%";
+            $types .= "s";
+        }
+        
+        $sql .= " AND (" . implode(" OR ", $matchConditions) . ")";
+        $params = array_merge([$projectId], $queryParams);
+        $types = "i" . $types;
     }
     
     $sql .= " ORDER BY pf.UploadedAt DESC";
-    
     $stmt = $conn->prepare($sql);
     $stmt->bind_param($types, ...$params);
     $stmt->execute();
