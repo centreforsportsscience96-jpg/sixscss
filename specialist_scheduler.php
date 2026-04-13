@@ -139,12 +139,12 @@ if ($user_id > 0) {
         }
         * { -webkit-tap-highlight-color: transparent; }
         @media (max-width: 640px) {
-            .fc-header-toolbar { flex-direction: column !important; gap: 0.5rem !important; }
-            .fc-toolbar-chunk { display: flex !important; justify-content: center !important; width: 100% !important; }
-            .fc-toolbar-title { font-size: 1rem !important; }
-            .fc-button { padding: 0.25rem 0.5rem !important; font-size: 0.75rem !important; }
-            .fc-button .fc-icon { font-size: 0.75rem !important; }
-            .fc-button-group .fc-button:not(:first-child):not(:last-child) { display: none; }
+            .fc-header-toolbar { flex-direction: column !important; gap: 0.75rem !important; }
+            .fc-toolbar-chunk { display: flex !important; justify-content: center !important; width: 100% !important; flex-wrap: wrap !important; gap: 4px !important; }
+            .fc-toolbar-title { font-size: 1rem !important; margin: 0.25rem 0 !important; }
+            .fc-button { padding: 0.35rem 0.6rem !important; font-size: 0.7rem !important; height: auto !important; }
+            .fc-button .fc-icon { font-size: 0.8rem !important; }
+            .fc-button-group { display: flex !important; flex-wrap: wrap !important; justify-content: center !important; }
         }
         @media (max-width: 768px) {
             .fc .fc-toolbar { flex-direction: column; gap: 0.75rem; }
@@ -985,15 +985,15 @@ if ($user_id > 0) {
                 headerToolbar: {
                     left: 'prev,next today',
                     center: 'title',
-                    right: window.innerWidth < 768 ? 'listWeek,timeGridDay' : 'dayGridMonth,timeGridWeek,timeGridDay'
+                    right: window.innerWidth < 768 ? 'dayGridMonth,timeGridWeek,timeGridDay,listWeek' : 'dayGridMonth,timeGridWeek,timeGridDay'
                 },
                 windowResize: function(arg) {
                     if (window.innerWidth < 768) {
                         calendar.changeView('listWeek');
                         calendar.setOption('headerToolbar', {
-                            left: 'prev,next',
+                            left: 'prev,next today',
                             center: 'title',
-                            right: 'listWeek,timeGridDay'
+                            right: 'dayGridMonth,timeGridWeek,timeGridDay,listWeek'
                         });
                     } else {
                         calendar.changeView('timeGridWeek');

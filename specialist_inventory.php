@@ -80,13 +80,14 @@ $nav_active = 'inventory';
             </div>
         </header>
 
-        <div class="flex-1 overflow-y-auto p-6 md:p-8">
+        <div class="flex-1 overflow-y-auto p-4 md:p-8">
             <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                 <?php if (empty($rows)): ?>
                     <p class="p-10 text-center text-slate-500 font-medium">No items are currently assigned to you.</p>
                 <?php else: ?>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left text-sm border-collapse min-w-[520px]">
+                    <!-- Desktop Table View -->
+                    <div class="hidden md:block overflow-x-auto">
+                        <table class="w-full text-left text-sm border-collapse">
                             <thead>
                                 <tr class="bg-slate-50/80 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-100">
                                     <th class="p-4 font-bold">Item</th>
@@ -111,6 +112,37 @@ $nav_active = 'inventory';
                                 <?php endforeach; ?>
                             </tbody>
                         </table>
+                    </div>
+
+                    <!-- Mobile Card View -->
+                    <div class="md:hidden divide-y divide-slate-100">
+                        <?php foreach ($rows as $r): ?>
+                        <div class="p-4 space-y-3">
+                            <div class="flex justify-between items-start gap-3">
+                                <div class="min-w-0">
+                                    <p class="font-bold text-slate-800 leading-tight"><?php echo htmlspecialchars($r['item_name'] ?? ''); ?></p>
+                                    <?php if (!empty($r['sku'])): ?>
+                                        <p class="text-[0.65rem] text-slate-400 font-mono mt-1"><?php echo htmlspecialchars($r['sku']); ?></p>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="text-right shrink-0">
+                                    <p class="font-black text-blue-600 text-lg leading-none"><?php echo (int)($r['quantity'] ?? 0); ?></p>
+                                    <p class="text-[0.6rem] text-slate-400 uppercase font-bold"><?php echo htmlspecialchars($r['unit'] ?? 'pcs'); ?></p>
+                                </div>
+                            </div>
+                            
+                            <div class="grid grid-cols-2 gap-3">
+                                <div class="bg-slate-50 p-2 rounded-lg border border-slate-100">
+                                    <p class="text-[0.55rem] font-black text-slate-400 uppercase tracking-widest mb-1">Issued At</p>
+                                    <p class="text-[0.65rem] text-slate-700 font-bold"><?php echo htmlspecialchars(date('D, M j, g:i A', strtotime($r['assigned_at']))); ?></p>
+                                </div>
+                                <div class="bg-slate-50 p-2 rounded-lg border border-slate-100">
+                                    <p class="text-[0.55rem] font-black text-slate-400 uppercase tracking-widest mb-1">Note</p>
+                                    <p class="text-[0.65rem] text-slate-700 font-bold truncate"><?php echo $r['notes'] ? htmlspecialchars($r['notes']) : '—'; ?></p>
+                                </div>
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
                     </div>
                 <?php endif; ?>
             </div>

@@ -383,90 +383,155 @@ $conn->close();
                         </div>
                     </div>
                 </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
-                        <thead>
-                            <tr class="bg-slate-50/50 text-slate-500 text-xs backdrop-blur-sm border-b border-white/50 uppercase tracking-wider">
-                                <th class="p-4 font-medium w-16">Photo</th>
-                                <th class="p-4 font-medium">Name</th>
-                                <th class="p-4 font-medium">Batch</th>
-                                <th class="p-4 font-medium">College</th>
-                                <th class="p-4 font-medium">Marks</th>
-                                <th class="p-4 font-medium text-right">Assessments</th>
-                            </tr>
-                        </thead>
-                        <tbody id="interns-list-tbody" class="divide-y divide-white/50 text-sm">
-                            <?php
-                            foreach ($pre_eval_list as $row):
-                                $has_submission = $row['submitted_at'] !== null;
-                                $marks = $has_submission ? (int)$row['total_marks'] : '—';
-                                $pe_photo = trim($row['photo_path'] ?? '');
-                                $pe_photo_url = $pe_photo ? htmlspecialchars($pe_photo, ENT_QUOTES, 'UTF-8') : '';
-                                $pe_initial = strtoupper(substr($row['full_name'] ?? '?', 0, 1));
-                            ?>
-                            <tr class="hover:bg-blue-50/50 transition intern-row" data-name="<?php echo htmlspecialchars(strtolower($row['full_name'] ?? '')); ?>" data-batch="<?php echo htmlspecialchars(strtolower($row['batch_code'] ?? '')); ?>" data-college="<?php echo htmlspecialchars(strtolower($row['college'] ?? '')); ?>">
-                                <td class="p-4">
-                                    <?php if ($pe_photo_url): ?>
-                                    <span class="inline-flex w-10 h-10 rounded-full bg-slate-100 border border-slate-200 overflow-hidden flex-shrink-0">
-                                        <img src="<?php echo $pe_photo_url; ?>" alt="" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-                                        <span class="w-full h-full rounded-full bg-slate-100 flex items-center justify-center text-sm font-bold text-slate-500" style="display:none"><?php echo htmlspecialchars($pe_initial); ?></span>
-                                    </span>
-                                    <?php else: ?>
-                                    <span class="inline-flex w-10 h-10 rounded-full bg-slate-100 border border-slate-200 items-center justify-center text-sm font-bold text-slate-500"><?php echo htmlspecialchars($pe_initial); ?></span>
-                                    <?php endif; ?>
-                                </td>
-                                <td class="p-4 font-medium">
-                                    <a href="specialist_intern_view.php?id=<?php echo (int)$row['registration_id']; ?>" class="intern-nav-link text-slate-800 hover:text-blue-600 font-semibold underline underline-offset-2 transition"><?php echo htmlspecialchars($row['full_name']); ?></a>
-                                    <?php if (!$is_it_access && isset($current_phase_badge[$row['registration_id']])): ?>
-                                    <span class="ml-2 inline-block px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-600 border border-blue-100">Current Phase: <?php echo htmlspecialchars($current_phase_badge[$row['registration_id']]); ?></span>
-                                    <?php endif; ?>
-                                </td>
-                                <td class="p-4 text-amber-600 font-semibold text-sm"><?php echo $row['batch_code'] ? htmlspecialchars($row['batch_code']) : '—'; ?></td>
-                                <td class="p-4 text-slate-500 text-sm"><?php echo htmlspecialchars($row['college'] ?? '—'); ?></td>
-                                <td class="p-4 font-semibold text-sm text-slate-700"><?php echo $has_submission ? $marks . ' / 20' : '<span class="text-slate-400">Not submitted</span>'; ?></td>
-                                <td class="p-4 text-right">
-                                    <?php
-                                    $rid = (int)$row['registration_id'];
-                                    $weekly_done = $assessment_weekly_done[$rid] ?? [];
-                                    $weekly_buttons = [
-                                        'weekly_1' => 'Sports Science',
-                                        'weekly_2' => 'Sports Physio',
-                                        'weekly_3' => 'Clinical Physio',
-                                        'weekly_4' => 'Strength & Cond.',
-                                    ];
-                                    ?>
-                                    <div class="flex flex-wrap gap-2 justify-end">
-                                        <?php foreach ($weekly_buttons as $wtype => $wlabel):
-                                            $done = in_array($wlabel, $weekly_done, true) || ($wlabel === 'Strength & Cond.' && in_array('Strength & Conditioning', $weekly_done, true));
-                                            $btnClass = $done ? 'bg-green-600 hover:bg-green-500 border-green-600' : 'bg-red-600 hover:bg-red-500 border-red-600';
+                <div class="hidden md:block">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50/50 text-slate-500 text-xs backdrop-blur-sm border-b border-white/50 uppercase tracking-wider">
+                                    <th class="p-4 font-medium w-16">Photo</th>
+                                    <th class="p-4 font-medium">Name</th>
+                                    <th class="p-4 font-medium">Batch</th>
+                                    <th class="p-4 font-medium">College</th>
+                                    <th class="p-4 font-medium">Marks</th>
+                                    <th class="p-4 font-medium text-right">Assessments</th>
+                                </tr>
+                            </thead>
+                            <tbody id="interns-list-tbody" class="divide-y divide-white/50 text-sm">
+                                <?php
+                                foreach ($pre_eval_list as $row):
+                                    $has_submission = $row['submitted_at'] !== null;
+                                    $marks = $has_submission ? (int)$row['total_marks'] : '—';
+                                    $pe_photo = trim($row['photo_path'] ?? '');
+                                    $pe_photo_url = $pe_photo ? htmlspecialchars($pe_photo, ENT_QUOTES, 'UTF-8') : '';
+                                    $pe_initial = strtoupper(substr($row['full_name'] ?? '?', 0, 1));
+                                ?>
+                                <tr class="hover:bg-blue-50/50 transition intern-row" data-name="<?php echo htmlspecialchars(strtolower($row['full_name'] ?? '')); ?>" data-batch="<?php echo htmlspecialchars(strtolower($row['batch_code'] ?? '')); ?>" data-college="<?php echo htmlspecialchars(strtolower($row['college'] ?? '')); ?>">
+                                    <td class="p-4">
+                                        <?php if ($pe_photo_url): ?>
+                                        <span class="inline-flex w-10 h-10 rounded-full bg-slate-100 border border-slate-200 overflow-hidden flex-shrink-0">
+                                            <img src="<?php echo $pe_photo_url; ?>" alt="" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                                            <span class="w-full h-full rounded-full bg-slate-100 flex items-center justify-center text-sm font-bold text-slate-500" style="display:none"><?php echo htmlspecialchars($pe_initial); ?></span>
+                                        </span>
+                                        <?php else: ?>
+                                        <span class="inline-flex w-10 h-10 rounded-full bg-slate-100 border border-slate-200 items-center justify-center text-sm font-bold text-slate-500"><?php echo htmlspecialchars($pe_initial); ?></span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="p-4 font-medium">
+                                        <a href="specialist_intern_view.php?id=<?php echo (int)$row['registration_id']; ?>" class="intern-nav-link text-slate-800 hover:text-blue-600 font-semibold underline underline-offset-2 transition"><?php echo htmlspecialchars($row['full_name']); ?></a>
+                                        <?php if (!$is_it_access && isset($current_phase_badge[$row['registration_id']])): ?>
+                                        <span class="ml-2 inline-block px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-600 border border-blue-100">Current Phase: <?php echo htmlspecialchars($current_phase_badge[$row['registration_id']]); ?></span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="p-4 text-amber-600 font-semibold text-sm"><?php echo $row['batch_code'] ? htmlspecialchars($row['batch_code']) : '—'; ?></td>
+                                    <td class="p-4 text-slate-500 text-sm"><?php echo htmlspecialchars($row['college'] ?? '—'); ?></td>
+                                    <td class="p-4 font-semibold text-sm text-slate-700"><?php echo $has_submission ? $marks . ' / 20' : '<span class="text-slate-400">Not submitted</span>'; ?></td>
+                                    <td class="p-4 text-right">
+                                        <?php
+                                        $rid = (int)$row['registration_id'];
+                                        $weekly_done = $assessment_weekly_done[$rid] ?? [];
+                                        $weekly_buttons = [
+                                            'weekly_1' => 'Sports Science',
+                                            'weekly_2' => 'Sports Physio',
+                                            'weekly_3' => 'Clinical Physio',
+                                            'weekly_4' => 'Strength & Cond.',
+                                        ];
                                         ?>
-                                        <a href="specialist_intern_assessments.php?registration_id=<?php echo $rid; ?>&type=<?php echo htmlspecialchars($wtype); ?>&back_to=<?php echo urlencode('specialist_interns.php?filter=interns-list&batch=' . urlencode($selected_batch) . '&date=' . urlencode($selected_date) . '&restore_scroll=1#interns-list'); ?>" class="intern-nav-link inline-block <?php echo $btnClass; ?> text-white px-3 py-1.5 rounded border text-xs font-medium transition" title="<?php echo $done ? 'Completed' : 'Not completed'; ?>"><?php echo htmlspecialchars($wlabel); ?></a>
-                                        <?php endforeach; ?>
-                                    </div>
-                                </td>
-                            </tr>
-                            <?php endforeach; ?>
-                            <?php if (empty($pre_eval_list)): ?>
-                            <tr class="intern-empty-cohort">
-                                <td colspan="6" class="p-12 text-center">
-                                    <?php if ($show_cohort_visibility_empty && $cohort_total_count === 0): ?>
-                                        <div class="max-w-md mx-auto rounded-2xl border border-amber-200 bg-amber-50/90 px-6 py-8">
-                                            <p class="text-slate-800 font-bold text-base">The intern batch for <span class="text-amber-800"><?php echo htmlspecialchars(formatInternCohortMonthLabel($selected_batch)); ?></span> will be visible starting on the 1st Monday of the month.</p>
-                                            <p class="text-slate-600 text-sm mt-3">Cohort visibility begins <?php echo htmlspecialchars(formatFirstMondayOfCohortMonth($selected_batch)); ?>.</p>
+                                        <div class="flex flex-wrap gap-2 justify-end">
+                                            <?php foreach ($weekly_buttons as $wtype => $wlabel):
+                                                $done = in_array($wlabel, $weekly_done, true) || ($wlabel === 'Strength & Cond.' && in_array('Strength & Conditioning', $weekly_done, true));
+                                                $btnClass = $done ? 'bg-green-600 hover:bg-green-500 border-green-600' : 'bg-red-600 hover:bg-red-500 border-red-600';
+                                            ?>
+                                            <a href="specialist_intern_assessments.php?registration_id=<?php echo $rid; ?>&type=<?php echo htmlspecialchars($wtype); ?>&back_to=<?php echo urlencode('specialist_interns.php?filter=interns-list&batch=' . urlencode($selected_batch) . '&date=' . urlencode($selected_date) . '&restore_scroll=1#interns-list'); ?>" class="intern-nav-link inline-block <?php echo $btnClass; ?> text-white px-3 py-1.5 rounded border text-xs font-medium transition" title="<?php echo $done ? 'Completed' : 'Not completed'; ?>"><?php echo htmlspecialchars($wlabel); ?></a>
+                                            <?php endforeach; ?>
                                         </div>
-                                    <?php elseif ($specialist_mentor_filtered_empty): ?>
-                                        <p class="text-slate-600 font-medium">No interns in this cohort are assigned to you as mentor for the current week.</p>
-                                    <?php else: ?>
-                                        <p class="text-slate-500 font-medium">No interns found for this cohort month.</p>
-                                    <?php endif; ?>
-                                </td>
-                            </tr>
+                                    </td>
+                                </tr>
+                                <?php endforeach; ?>
+                                <?php if (empty($pre_eval_list)): ?>
+                                <tr class="intern-empty-cohort">
+                                    <td colspan="6" class="p-12 text-center text-slate-500 font-medium">No results found for current filters.</td>
+                                </tr>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Mobile Card View -->
+                <div class="md:hidden p-4 space-y-4" id="interns-mobile-cards">
+                    <?php
+                    foreach ($pre_eval_list as $row):
+                        $has_submission = $row['submitted_at'] !== null;
+                        $marks = $has_submission ? (int)$row['total_marks'] : '—';
+                        $pe_photo = trim($row['photo_path'] ?? '');
+                        $pe_photo_url = $pe_photo ? htmlspecialchars($pe_photo, ENT_QUOTES, 'UTF-8') : '';
+                        $pe_initial = strtoupper(substr($row['full_name'] ?? '?', 0, 1));
+                        $rid = (int)$row['registration_id'];
+                        $weekly_done = $assessment_weekly_done[$rid] ?? [];
+                    ?>
+                    <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-4 intern-row" 
+                         data-name="<?php echo htmlspecialchars(strtolower($row['full_name'] ?? '')); ?>" 
+                         data-batch="<?php echo htmlspecialchars(strtolower($row['batch_code'] ?? '')); ?>" 
+                         data-college="<?php echo htmlspecialchars(strtolower($row['college'] ?? '')); ?>">
+                        <div class="flex items-center gap-4">
+                            <?php if ($pe_photo_url): ?>
+                            <span class="inline-flex w-12 h-12 rounded-full bg-white border border-slate-200 overflow-hidden flex-shrink-0">
+                                <img src="<?php echo $pe_photo_url; ?>" alt="" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                                <span class="w-full h-full rounded-full bg-slate-100 flex items-center justify-center text-sm font-bold text-slate-500" style="display:none"><?php echo htmlspecialchars($pe_initial); ?></span>
+                            </span>
+                            <?php else: ?>
+                            <span class="inline-flex w-12 h-12 rounded-full bg-white border border-slate-200 items-center justify-center text-lg font-bold text-slate-500"><?php echo htmlspecialchars($pe_initial); ?></span>
                             <?php endif; ?>
-                            <tr id="interns-no-results" class="hidden">
-                                <td colspan="6" class="p-8 text-center text-slate-500">No interns match your search.</td>
-                            </tr>
-                        </tbody>
-                    </table>
+                            <div class="min-w-0">
+                                <a href="specialist_intern_view.php?id=<?php echo $rid; ?>" class="text-slate-800 font-bold hover:text-blue-600 truncate block"><?php echo htmlspecialchars($row['full_name']); ?></a>
+                                <p class="text-amber-600 text-[0.65rem] font-black uppercase tracking-widest"><?php echo $row['batch_code'] ? htmlspecialchars($row['batch_code']) : '—'; ?></p>
+                            </div>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-3 text-xs">
+                            <div class="bg-white p-2 rounded-xl border border-slate-100">
+                                <p class="text-slate-400 font-bold uppercase text-[0.55rem] tracking-widest mb-1">College</p>
+                                <p class="text-slate-700 font-semibold truncate"><?php echo htmlspecialchars($row['college'] ?? '—'); ?></p>
+                            </div>
+                            <div class="bg-white p-2 rounded-xl border border-slate-100">
+                                <p class="text-slate-400 font-bold uppercase text-[0.55rem] tracking-widest mb-1">Marks</p>
+                                <p class="text-slate-700 font-semibold"><?php echo $has_submission ? $marks . ' / 20' : '—'; ?></p>
+                            </div>
+                        </div>
+
+                        <?php if (!$is_it_access && isset($current_phase_badge[$rid])): ?>
+                        <div class="bg-blue-50/50 border border-blue-100 p-2 rounded-xl">
+                            <p class="text-blue-600 font-bold text-[0.6rem] uppercase tracking-widest mb-0.5">Current Phase</p>
+                            <p class="text-blue-800 text-xs font-semibold"><?php echo htmlspecialchars($current_phase_badge[$rid]); ?></p>
+                        </div>
+                        <?php endif; ?>
+
+                        <div class="space-y-2">
+                            <p class="text-slate-400 font-bold uppercase text-[0.55rem] tracking-widest px-1">Weekly Assessments</p>
+                            <div class="grid grid-cols-2 gap-2">
+                                <?php foreach ($weekly_buttons as $wtype => $wlabel):
+                                    $done = in_array($wlabel, $weekly_done, true) || ($wlabel === 'Strength & Cond.' && in_array('Strength & Conditioning', $weekly_done, true));
+                                    $btnClass = $done ? 'bg-green-600 border-green-600' : 'bg-red-600 border-red-600';
+                                ?>
+                                <a href="specialist_intern_assessments.php?registration_id=<?php echo $rid; ?>&type=<?php echo htmlspecialchars($wtype); ?>&back_to=<?php echo urlencode('specialist_interns.php?filter=interns-list&batch=' . urlencode($selected_batch) . '&date=' . urlencode($selected_date) . '&restore_scroll=1#interns-list'); ?>" 
+                                   class="text-white text-[0.65rem] font-bold py-2 px-3 rounded-lg text-center transition <?php echo $btnClass; ?>">
+                                    <?php echo htmlspecialchars($wlabel); ?>
+                                </a>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    </div>
+                    <?php endforeach; ?>
+                    
+                    <?php if (empty($pre_eval_list)): ?>
+                        <div class="p-8 text-center text-slate-500 font-medium">
+                            No result found.
+                        </div>
+                    <?php endif; ?>
+                    
+                    <div id="interns-no-results-mobile" class="hidden p-8 text-center text-slate-500 font-medium">
+                        No interns match your search.
+                    </div>
                 </div>
             </section>
             </div>
@@ -721,27 +786,32 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Interns list search
     var internsSearch = document.getElementById('internsSearch');
-    var internRows = document.querySelectorAll('#interns-list-tbody tr.intern-row');
-    var noResultsRow = document.getElementById('interns-no-results');
+    var noResultsRowDesk = document.getElementById('interns-no-results');
+    var noResultsRowMob = document.getElementById('interns-no-results-mobile');
+
     function filterInternsList() {
         var q = (internsSearch && internsSearch.value) ? internsSearch.value.trim().toLowerCase() : '';
         var visible = 0;
+        var internRows = document.querySelectorAll('.intern-row');
+        
         if (internRows) {
-            internRows.forEach(function(tr) {
+            internRows.forEach(function(el) {
                 if (!q) {
-                    tr.classList.remove('hidden');
+                    el.classList.remove('hidden');
                     visible++;
                 } else {
-                    var name = (tr.getAttribute('data-name') || '').toLowerCase();
-                    var batch = (tr.getAttribute('data-batch') || '').toLowerCase();
-                    var college = (tr.getAttribute('data-college') || '').toLowerCase();
+                    var name = (el.getAttribute('data-name') || '').toLowerCase();
+                    var batch = (el.getAttribute('data-batch') || '').toLowerCase();
+                    var college = (el.getAttribute('data-college') || '').toLowerCase();
                     var match = name.indexOf(q) !== -1 || batch.indexOf(q) !== -1 || college.indexOf(q) !== -1;
-                    tr.classList.toggle('hidden', !match);
+                    el.classList.toggle('hidden', !match);
                     if (match) visible++;
                 }
             });
         }
-        if (noResultsRow) noResultsRow.classList.toggle('hidden', visible > 0);
+        
+        if (noResultsRowDesk) noResultsRowDesk.classList.toggle('hidden', visible > 0);
+        if (noResultsRowMob) noResultsRowMob.classList.toggle('hidden', visible > 0);
     }
     if (internsSearch) internsSearch.addEventListener('input', filterInternsList);
 

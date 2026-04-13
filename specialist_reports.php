@@ -183,7 +183,7 @@ if ($staff_id !== null && $staff_id > 0) {
                     <h2 class="text-lg font-bold text-[#0a192f]">People Assigned to You</h2>
                     <p class="text-slate-500 text-sm mt-1">Open a record and click Fill Report to add session notes.</p>
                 </div>
-                <div class="overflow-x-auto">
+                <div class="overflow-x-auto test-edit">
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="bg-slate-50/50 backdrop-blur-sm shadow-inner text-slate-500 text-xs uppercase tracking-wider">

@@ -181,31 +181,28 @@ $conn->close();
 
 /** @param list<array{title?:string,items?:list}> $groups */
 if (!function_exists('specialist_render_weekly_rating_groups')) {
-    function specialist_render_weekly_rating_groups(array $groups, string $rating_opts_html) {
+    function specialist_render_weekly_rating_groups(array $groups) {
         foreach ($groups as $grp) {
-            if (!is_array($grp)) {
-                continue;
-            }
+            if (!is_array($grp)) continue;
             $gt = trim((string)($grp['title'] ?? ''));
-            if ($gt === '') {
-                continue;
-            }
-            echo '<div class="mb-6"><h3 class="text-md font-semibold text-[#0a192f] mb-3">' . htmlspecialchars($gt) . '</h3>';
-            echo '<div class="space-y-2">';
+            if ($gt === '') continue;
+            echo '<div class="mb-8"><h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">' . htmlspecialchars($gt) . '</h3>';
+            echo '<div class="space-y-4">';
             foreach ($grp['items'] ?? [] as $item) {
-                if (!is_array($item)) {
-                    continue;
-                }
+                if (!is_array($item)) continue;
                 $name = trim((string)($item['field'] ?? ''));
                 $label = trim((string)($item['label'] ?? $name));
-                if ($name === '') {
-                    continue;
+                if ($name === '') continue;
+                echo '<div class="bg-slate-50 border border-slate-100 p-4 rounded-2xl flex flex-col gap-3">';
+                echo '<span class="text-slate-700 text-sm font-bold">' . htmlspecialchars($label) . '</span>';
+                echo '<div class="flex items-center justify-between gap-1 bg-white p-1 rounded-xl border border-slate-200 shadow-sm">';
+                for ($i = 1; $i <= 5; $i++) {
+                    echo '<label class="flex-1 cursor-pointer group">';
+                    echo '<input type="radio" name="' . htmlspecialchars($name) . '" value="' . $i . '" class="rating-radio sr-only" required>';
+                    echo '<div class="rating-btn py-2.5 text-center text-xs font-black rounded-lg border border-transparent text-slate-400 group-hover:bg-slate-50 transition-all">' . $i . '</div>';
+                    echo '</label>';
                 }
-                echo '<div class="flex flex-wrap items-center justify-between gap-2">';
-                echo '<span class="text-[#0a192f] text-sm">' . htmlspecialchars($label) . '</span>';
-                echo '<select name="' . htmlspecialchars($name) . '" class="rating-input px-3 py-2 bg-white border border-slate-300 rounded-lg text-[#0a192f] focus:outline-none focus:ring-2 focus:ring-[#005af5]">';
-                echo $rating_opts_html;
-                echo '</select></div>';
+                echo '</div></div>';
             }
             echo '</div></div>';
         }
@@ -254,6 +251,12 @@ $nav_active = 'interns';
             }
         }
         * { -webkit-tap-highlight-color: transparent; }
+        .rating-radio:checked + .rating-btn {
+            background-color: #005af5 !important;
+            color: white !important;
+            border-color: #005af5 !important;
+            box-shadow: 0 4px 12px rgba(0, 90, 245, 0.2);
+        }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -340,11 +343,7 @@ $nav_active = 'interns';
                     </div>
                 </div>
                 <?php
-                $rating_opts = '<option value="">—</option>';
-                for ($i = 1; $i <= 5; $i++) {
-                    $rating_opts .= '<option value="' . $i . '">' . $i . '</option>';
-                }
-                specialist_render_weekly_rating_groups($weekly_rubric['weekly_1']['groups'] ?? [], $rating_opts);
+                specialist_render_weekly_rating_groups($weekly_rubric['weekly_1']['groups'] ?? []);
                 ?>
                 <div>
                     <h3 class="text-md font-semibold text-[#0a192f] mb-3">Mentor Comments</h3>
@@ -417,11 +416,7 @@ $nav_active = 'interns';
                     </div>
                 </div>
                 <?php
-                $rating_opts_physio = '<option value="">—</option>';
-                for ($i = 1; $i <= 5; $i++) {
-                    $rating_opts_physio .= '<option value="' . $i . '">' . $i . '</option>';
-                }
-                specialist_render_weekly_rating_groups($weekly_rubric['weekly_2']['groups'] ?? [], $rating_opts_physio);
+                specialist_render_weekly_rating_groups($weekly_rubric['weekly_2']['groups'] ?? []);
                 ?>
                 <div>
                     <h3 class="text-md font-semibold text-[#0a192f] mb-3">Mentor Comments</h3>
@@ -494,11 +489,7 @@ $nav_active = 'interns';
                     </div>
                 </div>
                 <?php
-                $rating_opts_clinical = '<option value="">—</option>';
-                for ($i = 1; $i <= 5; $i++) {
-                    $rating_opts_clinical .= '<option value="' . $i . '">' . $i . '</option>';
-                }
-                specialist_render_weekly_rating_groups($weekly_rubric['weekly_3']['groups'] ?? [], $rating_opts_clinical);
+                specialist_render_weekly_rating_groups($weekly_rubric['weekly_3']['groups'] ?? []);
                 ?>
                 <div>
                     <h3 class="text-md font-semibold text-[#0a192f] mb-3">Mentor Comments</h3>
@@ -571,11 +562,7 @@ $nav_active = 'interns';
                     </div>
                 </div>
                 <?php
-                $rating_opts_snc = '<option value="">—</option>';
-                for ($i = 1; $i <= 5; $i++) {
-                    $rating_opts_snc .= '<option value="' . $i . '">' . $i . '</option>';
-                }
-                specialist_render_weekly_rating_groups($weekly_rubric['weekly_4']['groups'] ?? [], $rating_opts_snc);
+                specialist_render_weekly_rating_groups($weekly_rubric['weekly_4']['groups'] ?? []);
                 ?>
                 <div>
                     <h3 class="text-md font-semibold text-[#0a192f] mb-3">Mentor Comments</h3>
@@ -660,16 +647,14 @@ $nav_active = 'interns';
         var scoreEl = document.getElementById('finalScoreDisplay1');
         function updateFinalScore() {
             if (!form || !scoreEl) return;
-            var selects = form.querySelectorAll('select.rating-input');
-            var sum = 0, count = 0;
-            for (var i = 0; i < selects.length; i++) {
-                var v = parseInt(selects[i].value, 10);
-                if (v >= 1 && v <= 5) { sum += v; count++; }
-            }
-            scoreEl.textContent = count ? (sum + ' / ' + (count * 5)) : '—';
+            var radios = form.querySelectorAll('.rating-radio:checked');
+            var totalPossible = form.querySelectorAll('.rating-radio').length / 5 * 5;
+            var sum = 0;
+            radios.forEach(r => sum += parseInt(r.value, 10));
+            scoreEl.textContent = radios.length ? (sum + ' / ' + totalPossible) : '—';
         }
         if (form) {
-            form.querySelectorAll('select.rating-input').forEach(function(s) { s.addEventListener('change', updateFinalScore); });
+            form.querySelectorAll('.rating-radio').forEach(function(r) { r.addEventListener('change', updateFinalScore); });
             updateFinalScore();
         }
         function showMessage(text, isError) {
@@ -709,16 +694,14 @@ $nav_active = 'interns';
         var scoreEl = document.getElementById('finalScoreDisplay2');
         function updateFinalScore() {
             if (!form || !scoreEl) return;
-            var selects = form.querySelectorAll('select.rating-input');
-            var sum = 0, count = 0;
-            for (var i = 0; i < selects.length; i++) {
-                var v = parseInt(selects[i].value, 10);
-                if (v >= 1 && v <= 5) { sum += v; count++; }
-            }
-            scoreEl.textContent = count ? (sum + ' / ' + (count * 5)) : '—';
+            var radios = form.querySelectorAll('.rating-radio:checked');
+            var totalPossible = form.querySelectorAll('.rating-radio').length / 5 * 5;
+            var sum = 0;
+            radios.forEach(r => sum += parseInt(r.value, 10));
+            scoreEl.textContent = radios.length ? (sum + ' / ' + totalPossible) : '—';
         }
         if (form) {
-            form.querySelectorAll('select.rating-input').forEach(function(s) { s.addEventListener('change', updateFinalScore); });
+            form.querySelectorAll('.rating-radio').forEach(function(r) { r.addEventListener('change', updateFinalScore); });
             updateFinalScore();
         }
         function showMessage(text, isError) {
@@ -758,16 +741,14 @@ $nav_active = 'interns';
         var scoreEl = document.getElementById('finalScoreDisplay3');
         function updateFinalScore() {
             if (!form || !scoreEl) return;
-            var selects = form.querySelectorAll('select.rating-input');
-            var sum = 0, count = 0;
-            for (var i = 0; i < selects.length; i++) {
-                var v = parseInt(selects[i].value, 10);
-                if (v >= 1 && v <= 5) { sum += v; count++; }
-            }
-            scoreEl.textContent = count ? (sum + ' / ' + (count * 5)) : '—';
+            var radios = form.querySelectorAll('.rating-radio:checked');
+            var totalPossible = form.querySelectorAll('.rating-radio').length / 5 * 5;
+            var sum = 0;
+            radios.forEach(r => sum += parseInt(r.value, 10));
+            scoreEl.textContent = radios.length ? (sum + ' / ' + totalPossible) : '—';
         }
         if (form) {
-            form.querySelectorAll('select.rating-input').forEach(function(s) { s.addEventListener('change', updateFinalScore); });
+            form.querySelectorAll('.rating-radio').forEach(function(r) { r.addEventListener('change', updateFinalScore); });
             updateFinalScore();
         }
         function showMessage(text, isError) {
@@ -807,16 +788,14 @@ $nav_active = 'interns';
         var scoreEl = document.getElementById('finalScoreDisplay4');
         function updateFinalScore() {
             if (!form || !scoreEl) return;
-            var selects = form.querySelectorAll('select.rating-input');
-            var sum = 0, count = 0;
-            for (var i = 0; i < selects.length; i++) {
-                var v = parseInt(selects[i].value, 10);
-                if (v >= 1 && v <= 5) { sum += v; count++; }
-            }
-            scoreEl.textContent = count ? (sum + ' / ' + (count * 5)) : '—';
+            var radios = form.querySelectorAll('.rating-radio:checked');
+            var totalPossible = form.querySelectorAll('.rating-radio').length / 5 * 5;
+            var sum = 0;
+            radios.forEach(r => sum += parseInt(r.value, 10));
+            scoreEl.textContent = radios.length ? (sum + ' / ' + totalPossible) : '—';
         }
         if (form) {
-            form.querySelectorAll('select.rating-input').forEach(function(s) { s.addEventListener('change', updateFinalScore); });
+            form.querySelectorAll('.rating-radio').forEach(function(r) { r.addEventListener('change', updateFinalScore); });
             updateFinalScore();
         }
         function showMessage(text, isError) {
