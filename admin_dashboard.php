@@ -486,7 +486,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                 <th class="p-4 font-medium">Date Registered</th>
                                 <th class="p-4 font-medium">Day & Slot</th>
                                 <th class="p-4 font-medium">Referred to</th>
-                                <th class="p-4 font-medium">Sess. #</th>
+                                <th class="p-4 font-medium">Notes & Remarks</th>
                                 <th class="p-4 font-medium text-right">Action</th>
                             </tr>
                         </thead>
@@ -557,10 +557,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     $referred_to = $row['referred_to_department'] ?? '';
                                     echo "<td class='p-4'><span class='text-cyan-300 font-medium'>" . htmlspecialchars($referred_to ?: '—') . "</span></td>";
                                     $notes_btn_class = !empty($row['counselling_completed']) ? 'bg-green-600 hover:bg-green-500 border-green-600' : 'bg-red-600 hover:bg-red-500 border-red-600';
-                                    echo "<td class='p-4'><div class='flex flex-col gap-1.5'>";
+                                    echo "<td class='p-4'><div class='flex flex-col gap-1.5 max-w-[190px]'>";
                                     if (!empty($row['counselling_notes_summary'])) {
                                         $parsed_note = patient_package_parse_summary_note($row['counselling_notes_summary']);
-                                        echo "<div class='max-w-[190px] flex flex-col gap-1.5 mb-1'>";
+                                        echo "<div class='flex flex-col gap-1.5 mb-1'>";
                                         
                                         // Breakdown Badges
                                         if (!empty($parsed_note['breakdown'])) {
@@ -585,8 +585,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     }
                                     echo "<button type='button' onclick='openNotesModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block " . $notes_btn_class . " text-white px-3 py-2 rounded border text-xs transition shadow-sm w-full text-center'>Notes</button>";
                                     echo "</div></td>";
+                                    // $s_count calculation kept just in case it is needed conceptually later, but we aren't echoing the column.
                                     $s_count = (int)($row['session_count'] ?? 1);
-                                    echo "<td class='p-4 font-bold text-blue-600 text-center'><span class='px-2 py-1 bg-blue-50 rounded-lg border border-blue-100'>#$s_count</span></td>";
                                     echo "<td class='p-4 text-right'>";
                                     
                                     // Row actions based on status
