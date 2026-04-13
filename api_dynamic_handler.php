@@ -1337,7 +1337,7 @@ if ($action === 'publish_project_form') {
 }
 if ($action === 'get_manage_projects_registry') {
     $categoryFilter = trim($_GET['category'] ?? '');
-    $isIT = rbac_session_has_it_console_access() || rbac_has_centre_head_dashboard();
+    $isIT = rbac_session_has_it_console_access() || rbac_has_centre_head_dashboard() || rbac_user_is_specialist_equivalent();
     $userId = (int) ($_SESSION['user_id'] ?? 0);
 
     $rows = [];
@@ -1346,15 +1346,14 @@ if ($action === 'get_manage_projects_registry') {
                COALESCE(p.Category, 'General') AS Category,
                COALESCE(p.coordination_status, 'Draft') AS coordination_status,
                p.assigned_hod_id,
-               COALESCE(u_hod.name, u_hod.username) AS hod_name,
+               COALESCE(u_hod.username, 'N/A') AS hod_name,
                pm_lead.UserID as lead_id,
-               COALESCE(u_lead.name, u_lead.username) as lead_name,
+               COALESCE(u_lead.username, 'Unassigned') as lead_name,
                p.created_by,
-               COALESCE(u_creator.name, u_creator.username) as creator_name,
+               COALESCE(u_creator.username, 'Admin') as creator_name,
                p.created_at,
-               COUNT(r.id) AS testee_count
+               (SELECT COUNT(*) FROM registrations r WHERE r.project_id = p.ProjectID) AS testee_count
         FROM Projects p
-        LEFT JOIN registrations r ON r.project_id = p.ProjectID
         LEFT JOIN users u_hod ON u_hod.id = p.assigned_hod_id
         LEFT JOIN project_members pm_lead ON pm_lead.ProjectID = p.ProjectID AND pm_lead.is_lead = 1
         LEFT JOIN users u_lead ON u_lead.id = pm_lead.UserID
@@ -1385,18 +1384,25 @@ if ($action === 'get_manage_projects_registry') {
             $sql .= " WHERE " . implode(" AND ", $where);
         }
 
-        $sql .= " GROUP BY p.ProjectID, p.ProjectName, p.slug, p.status, p.Category, p.coordination_status, p.assigned_hod_id, u_hod.name, u_hod.username, pm_lead.UserID, u_lead.name, u_lead.username, p.created_by, u_creator.name, u_creator.username, p.created_at ORDER BY p.ProjectID DESC ";
+        $sql .= " ORDER BY p.ProjectID DESC ";
 
         $stmt = $conn->prepare($sql);
+        if (!$stmt) {
+            throw new Exception("Prepare failed: " . $conn->error);
+        }
+        
         if (!empty($params)) {
             $stmt->bind_param($types, ...$params);
         }
         $stmt->execute();
         $res = $stmt->get_result();
+        if (!$res) {
+            throw new Exception("Get result failed: " . $stmt->error);
+        }
 
-        if ($res)
-            while ($r = $res->fetch_assoc())
-                $rows[] = $r;
+        while ($r = $res->fetch_assoc())
+            $rows[] = $r;
+            
         echo json_encode(['ok' => true, 'projects' => $rows, 'isIT' => $isIT, 'uid' => $userId]);
     } catch (Exception $e) {
         echo json_encode(['ok' => false, 'message' => 'Registry error: ' . $e->getMessage()]);
@@ -1619,7 +1625,7 @@ if ($action === 'get_assignable_stakeholders') {
 }
 
 if ($action === 'create_new_project') {
-    if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access()) {
+    if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access() && !rbac_user_is_specialist_equivalent()) {
         echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
         exit;
     }
@@ -1690,7 +1696,7 @@ if ($action === 'initiate_hod_review') {
         exit;
     }
 
-    if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access()) {
+    if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access() && !rbac_user_is_specialist_equivalent()) {
         echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
         exit;
     }
@@ -1739,9 +1745,9 @@ if ($action === 'submit_hod_params') {
     exit;
 }
 
-if ($action === 'approve_project_workflow') {
-    if (!rbac_has_centre_head_dashboard()) {
-        echo json_encode(['ok' => false, 'message' => 'Only Centre Head can approve projects.']);
+if ($action === 'approve_project') {
+    if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access() && !rbac_user_is_specialist_equivalent()) {
+        echo json_encode(['ok' => false, 'message' => 'Only authorized coordinators can approve projects.']);
         exit;
     }
     $projectId = (int) ($_POST['projectId'] ?? 0);
