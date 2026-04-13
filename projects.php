@@ -104,7 +104,36 @@ $page_title = 'Projects & Workflow';
         </header>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 space-y-8">
-            <!-- Workflow Progress Tracker (Removed) -->
+            <!-- Workflow Progress Bar -->
+            <section id="workflow-nav" class="hidden glass-card p-6 shadow-sm border border-slate-200">
+                <div class="max-w-4xl mx-auto">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-[10px] font-black uppercase text-slate-400 tracking-widest">Project Lifecycle Phase</span>
+                        <span id="lifecycle-badge" class="px-2 py-0.5 rounded bg-blue-100 text-blue-600 text-[9px] font-black uppercase">Draft</span>
+                    </div>
+                    <div class="flex items-center justify-between relative">
+                        <div class="absolute top-4 left-0 right-0 h-1 bg-slate-100 -z-0">
+                            <div id="status-progress-fill" class="h-full bg-blue-500 transition-all duration-700" style="width: 0%"></div>
+                        </div>
+                        <div class="workflow-step" data-status="Draft">
+                            <div class="workflow-step-icon">1</div>
+                            <div class="workflow-step-label">Initialization</div>
+                        </div>
+                        <div class="workflow-step" data-status="Pending HOD">
+                            <div class="workflow-step-icon">2</div>
+                            <div class="workflow-step-label">HOD Mapper</div>
+                        </div>
+                        <div class="workflow-step" data-status="Pending PM">
+                            <div class="workflow-step-icon">3</div>
+                            <div class="workflow-step-label">Verification</div>
+                        </div>
+                        <div class="workflow-step" data-status="Live">
+                            <div class="workflow-step-icon">4</div>
+                            <div class="workflow-step-label">Go-Live</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
 
             <!-- Role-Based Tabs -->
             <div class="flex flex-wrap gap-2" id="nav-tabs">
@@ -210,16 +239,53 @@ $page_title = 'Projects & Workflow';
                         </div>
 
                         <div id="coord-active" class="hidden space-y-12">
-                             <!-- Coordination Actions (Simplified) -->
-                             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <!-- Coordination Actions -->
+                            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                                <div id="card-init-hod" class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow">
+                                    <span class="text-2xl block mb-4">🧬</span>
+                                    <h3 class="font-bold text-slate-800">Stakeholder Review</h3>
+                                    <p class="text-xs text-slate-500 mt-2 mb-4 leading-relaxed">Initiate a request for the HOD to define and tag testing parameters for this project.</p>
+                                    
+                                    <div id="hod-assigned-box" class="mb-4 p-3 bg-blue-50 rounded-xl border border-blue-100 hidden">
+                                        <p class="text-[9px] font-black uppercase text-blue-400 tracking-widest">Assigned HOD</p>
+                                        <p id="hod-assigned-name" class="text-xs font-bold text-blue-800">No HOD assigned</p>
+                                    </div>
+
+                                    <div id="hod-selector-group">
+                                        <select id="request-dept-select" onchange="updateHODPreview(this.value)" class="w-full mb-3 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500">
+                                            <option value="">-- Target Department --</option>
+                                        </select>
+                                        <div id="hod-preview" class="mb-3 text-[10px] text-slate-500 italic hidden"></div>
+                                        <button onclick="actionInitiateHODReview()" class="w-full py-2.5 bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-slate-800 transition-all">Initiate HOD Review</button>
+                                    </div>
+                                </div>
+                                <div id="card-approve" class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
+                                    <span class="text-2xl block mb-4">✅</span>
+                                    <h3 class="font-bold text-slate-800">Verification & Approval</h3>
+                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">Review HOD parameters and grant final approval to move this project to LIVE status.</p>
+                                    <div class="space-y-2">
+                                        <button onclick="actionApproveProject()" class="w-full py-2.5 bg-green-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-green-700 transition-all">Grant LIVE Approval</button>
+                                        <?php if ($is_it_support || $is_centre_head): ?>
+                                            <button onclick="actionITForceLive()" class="w-full py-2 bg-blue-50 text-blue-600 text-[10px] font-black uppercase tracking-widest rounded-lg border border-blue-100 hover:bg-blue-100 transition-all">⚡ Force Go-Live (Admin)</button>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
                                 <div id="card-live-tools" class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
                                     <span class="text-2xl block mb-4">🔗</span>
                                     <h3 class="font-bold text-slate-800">Operational Tools</h3>
-                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">This project is LIVE. You can now distribute the public registration link.</p>
+                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">This project is LIVE. You can now distribute the public registration link to athletes.</p>
                                     <button onclick="copyRegistrationLink()" class="w-full py-2.5 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-blue-700 transition-all">Copy Registration Link</button>
                                     <div id="link-copy-success" class="text-[9px] font-bold text-green-600 mt-2 hidden text-center">✓ Link copied to clipboard</div>
                                 </div>
-                             </div>
+                                <div id="card-assign-lead" class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
+                                    <span class="text-2xl block mb-4">👑</span>
+                                    <h3 class="font-bold text-slate-800">Lead Assignment</h3>
+                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">Assign or toggle a Specialist as the Project Lead for this specific initiative.</p>
+                                    <select id="assign-spec-select" class="w-full mb-3 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500">
+                                        <option value="">-- Choose Specialist --</option>
+                                    </select>
+                                    <button onclick="actionAssignLead()" class="w-full py-2.5 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-blue-700 transition-all">Assign Lead</button>
+                            </div>
 
                             <!-- Recent Registrations Section -->
                             <div class="pt-12 border-t border-slate-100">
@@ -463,6 +529,17 @@ $page_title = 'Projects & Workflow';
             </footer>
         </div>
     </div>
+        <div class="bg-white rounded-3xl p-8 max-w-sm w-full shadow-2xl">
+            <h3 class="text-lg font-bold mb-2">Assign Project Lead</h3>
+            <p class="text-xs text-slate-500 mb-6">Grants coordination console access for this specific project.</p>
+            <div id="lead-spec-list" class="space-y-2 mb-6 max-h-60 overflow-y-auto pr-2">
+                <!-- Specialists loaded here -->
+            </div>
+            <div class="flex justify-end gap-3">
+                <button onclick="closeLeadModal()" class="px-4 py-2 text-xs font-bold text-slate-400">Cancel</button>
+            </div>
+        </div>
+    </div>
 
     <script>
         // State Management
@@ -533,9 +610,13 @@ $page_title = 'Projects & Workflow';
                     state.projects = d.projects;
                     updateProjectDropdowns();
                     renderProjectsTable(d.projects);
+                } else {
+                    console.error('API Error:', d.message);
+                    alert('Registry Diagnostic: ' + (d.message || 'Unknown Server Error'));
                 }
             } catch (e) { 
                 console.error('Load projects failed', e);
+                alert('Connection Diagnostic: Failed to fetch registry rows. Please check console.');
             }
         }
 
@@ -563,16 +644,21 @@ $page_title = 'Projects & Workflow';
 
                 return `
                     <tr class="group hover:bg-slate-50 border-b border-slate-50 transition-colors">
-                        <td class="px-6 py-4 text-sm font-bold text-[#1e293b]">${p.ProjectName}</td>
+                        <td class="px-6 py-4">
+                            <div class="flex flex-col">
+                                <span class="text-sm font-bold text-[#1e293b]">${p.ProjectName}</span>
+                                <span class="text-[9px] text-slate-400 font-medium uppercase tracking-tight">Created by: ${p.creator_name || 'Admin'} • ${createdDate}</span>
+                            </div>
+                        </td>
                         <td class="px-6 py-4"><span class="px-2 py-1 rounded-lg bg-blue-50 text-blue-600 text-[10px] font-black uppercase">${p.Category}</span></td>
                         <td class="px-6 py-4">
                              ${p.lead_name 
-                                ? `<span class="text-xs font-semibold text-slate-700">👤 ${p.lead_name}</span>` 
-                                : '<span class="text-slate-300 text-[10px]">Unassigned</span>'
+                                ? `<span class="text-xs font-semibold text-slate-700 flex items-center gap-1">👤 ${p.lead_name} ${isMyLead ? '<span class="text-[8px] bg-indigo-100 text-indigo-600 px-1 rounded">My Project</span>' : ''}</span>` 
+                                : (state.isCH || state.isIT ? `<button onclick="openLeadModal(${p.ProjectID})" class="text-[10px] font-bold text-blue-600 hover:underline">Assign Lead Now</button>` : '<span class="text-slate-300 text-[10px]">Unassigned</span>')
                              }
                         </td>
                         <td class="px-6 py-4"><span class="px-2 py-1 rounded-full text-[9px] font-black uppercase tracking-wider ${statusCls}">${p.status}</span></td>
-                        <td class="px-6 py-4 text-xs font-bold text-slate-600">${p.coordination_status || 'Draft'}</td>
+                        <td class="px-6 py-4">${coordStatusHtml}</td>
                         <td class="px-6 py-4 text-right">
                             <div class="flex justify-end gap-2">
                                 <button onclick="selectProject(${p.ProjectID})" class="px-3 py-1.5 rounded-lg bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest opacity-0 group-hover:opacity-100 transition-all">Coordinate</button>
@@ -1145,6 +1231,11 @@ $page_title = 'Projects & Workflow';
             if (d.ok) {
                 btn.textContent = isNowLead ? 'Active Lead' : 'Assign';
                 btn.classList.toggle('text-blue-600', isNowLead);
+                btn.classList.toggle('text-slate-400', !isNowLead);
+                loadProjects();
+            } else { alert(d.message); }
+        }
+
         async function openCreateProjectModal() {
             console.log('Opening Create Project Modal...');
             const modal = document.getElementById('createProjectModal');
