@@ -559,7 +559,8 @@ foreach ($specialist_list as $row) {
     }
     
     // Calculate session end time to auto-reduce count when time passes
-    $session_duration_min = specialist_dashboard_session_duration_min((string)($row['department'] ?? ''));
+    $combined_dept_scan = ((string)($row['department'] ?? '')) . ' ' . ((string)($row['visit_purpose'] ?? ''));
+    $session_duration_min = specialist_dashboard_session_duration_min($combined_dept_scan);
     $end_ts = $ts + ($session_duration_min * 60);
     
     $is_past = (time() > $ts);
@@ -612,7 +613,7 @@ if ($kpi_staff_id > 0) {
                 if ($is_dup) continue;
 
                 // Calculate end time for direct appointments too
-                $apd_dept = $specialist_dept_name_raw; // Fallback to specialist's own department
+                $apd_dept = $specialist_dept_name_raw . ' ' . (string)($row_apd['visit_purpose'] ?? ''); 
                 $session_duration_min_apd = specialist_dashboard_session_duration_min($apd_dept);
                 $end_ts_apd = $ts_apd + ($session_duration_min_apd * 60);
                 $is_session_ended_apd = (time() > $end_ts_apd);
@@ -686,7 +687,9 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
     
     // Duration
     $dept_name = (string)($row['department'] ?? $specialist_dept_name_raw);
-    $duration_min = specialist_dashboard_session_duration_min($dept_name);
+    $purpose_str = (string)($row['visit_purpose'] ?? '');
+    $combined_dept_scan = $dept_name . ' ' . $purpose_str;
+    $duration_min = specialist_dashboard_session_duration_min($combined_dept_scan);
     $end_ts = $start_ts + ($duration_min * 60);
     $now = time();
     

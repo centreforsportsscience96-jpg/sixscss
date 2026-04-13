@@ -5,6 +5,9 @@ require_once __DIR__ . '/includes/scheduling_buffer_rules.php';
 header('Content-Type: application/json; charset=utf-8');
 
 if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
+    $r = function_exists('rbac_session_effective_role') ? rbac_session_effective_role() : 'NOFUNC';
+    $li = isset($_SESSION['is_logged_in']) ? 'Y' : 'N';
+    file_put_contents(__DIR__ . '/debug_extend_unauth.txt', "LI:$li R:$r SESS:" . print_r($_SESSION, true));
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;
 }
