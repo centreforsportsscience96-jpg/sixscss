@@ -233,7 +233,7 @@ if ($staff_id !== null) {
     $specialist_where .= " AND r.allotted_staff_id = " . $staff_id;
 }
 if ($has_counsellor_col) {
-    $specialist_where .= " AND (COALESCE(r.counselling_completed, 0) = 1 OR r.counsellor_staff_id IS NULL)";
+    $specialist_where .= " AND (COALESCE(r.counselling_completed, 0) = 1 OR r.counsellor_staff_id IS NULL OR r.appointment_status = 'Allotted')";
 }
 $has_pp = $conn->query("SHOW TABLES LIKE 'patient_packages'")->num_rows > 0;
 $pp_cols = $has_pp ? ", pp.physio_total, pp.physio_used, pp.snc_total, pp.snc_used, pp.psych_total, pp.psych_used" : "";
@@ -588,7 +588,7 @@ if ($kpi_staff_id > 0) {
     $check_ap = $conn->query("SHOW TABLES LIKE 'appointments'");
     if ($check_ap && $check_ap->num_rows > 0) {
         $st_ap_direct = $conn->prepare("
-            SELECT a.id, a.registration_id, a.start_time, a.status, r.full_name, r.id AS reg_id
+            SELECT a.id, a.registration_id, a.start_time, a.status, r.full_name, r.id AS reg_id, r.category, r.sport_type, r.visit_purpose
             FROM appointments a
             INNER JOIN registrations r ON r.id = a.registration_id
             WHERE a.staff_id = ? AND a.status = 'Scheduled' AND a.start_time >= CURDATE()
@@ -623,7 +623,10 @@ if ($kpi_staff_id > 0) {
                         'full_name' => $row_apd['full_name'],
                         'appointment_date' => date('Y-m-d', $ts_apd),
                         'appointment_time' => date('H:i:s', $ts_apd),
-                        'status' => 'Scheduled'
+                        'status' => 'Scheduled',
+                        'category' => $row_apd['category'],
+                        'sport_type' => $row_apd['sport_type'],
+                        'visit_purpose' => $row_apd['visit_purpose']
                     ],
                     'start_ts' => $ts_apd,
                     'is_past' => (time() > $ts_apd),
@@ -709,7 +712,10 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
     elseif ($is_psych_specialist) $fill_report_url = "psychology_session_report.php?registration_id=$reg_id&source=dashboard";
     else $fill_report_url = "view_profile.php?id=$reg_id";
 
-    $row_class = $highlight ? 'mystic-glow-row' : 'hover:bg-white/80';
+    $is_future_date = (date('Y-m-d', $start_ts) > date('Y-m-d'));
+    $row_class = 'hover:bg-white/80';
+    if ($highlight) $row_class = 'mystic-glow-row';
+    elseif ($is_future_date && !$kpi_completed) $row_class = 'golden-gradient-row';
 
     $start_ms = $start_ts * 1000;
     $end_ms = $end_ts * 1000;
@@ -931,6 +937,21 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
         .mystic-glow-row:hover {
             box-shadow: 0 0 20px rgba(168, 85, 247, 0.15);
             background: linear-gradient(90deg, rgba(255,255,255,1) 0%, rgba(245, 243, 255, 1) 50%, rgba(255,255,255,1) 100%);
+        }
+        .golden-gradient-row {
+            background: linear-gradient(90deg, rgba(255,255,255,0.9) 0%, rgba(255, 248, 230, 1) 50%, rgba(255,255,255,0.9) 100%);
+            position: relative;
+            box-shadow: inset 0 0 15px rgba(245, 158, 11, 0.05);
+        }
+        .golden-gradient-row::after {
+            content: '';
+            position: absolute;
+            left: 0; top: 0; width: 4px; height: 100%;
+            background: linear-gradient(to bottom, #f59e0b, #d97706, #b45309);
+            border-radius: 4px 0 0 4px;
+        }
+        .golden-gradient-row:hover {
+            background: linear-gradient(90deg, rgba(255,255,255,1) 0%, rgba(255, 251, 235, 1) 50%, rgba(255,255,255,1) 100%);
         }
 
         @supports (padding-top: env(safe-area-inset-top)) {

@@ -626,7 +626,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     $display_category = ucwords(str_replace('_', ' ', $row['category']));
 
                                     $has_counsellor = isset($row['counsellor_staff_id']) && (int)$row['counsellor_staff_id'] > 0;
-                                    $is_unattended = empty($row['counselling_completed']) && !$has_counsellor;
+                                    $is_allotted = in_array(strtolower(trim((string)($row['appointment_status'] ?? ''))), ['allotted', 'extended'], true);
+                                    $is_unattended = empty($row['counselling_completed']) && !$has_counsellor && !$is_allotted;
                                     $selected_appt_ts = registration_selected_appointment_ts($row['preferred_date'] ?? '', $row['preferred_time_slot'] ?? '');
                                     $reg_ts = strtotime($row['reg_date'] ?? '');
 
@@ -707,7 +708,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     $has_initial_booking = (
                                         $allotted_dept > 0
                                         || $allotted_staff > 0
-                                        || $appt_status === 'allotted'
+                                        || $is_allotted
                                         || ($appt_date !== '' && $appt_date !== '0000-00-00')
                                         || ($appt_time !== '' && $appt_time !== '00:00:00')
                                     );

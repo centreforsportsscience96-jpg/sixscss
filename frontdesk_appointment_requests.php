@@ -113,7 +113,7 @@ $db->close();
                                 <?php foreach ($requests as $r): ?>
                                     <?php
                                     $st = strtolower(trim((string) ($r['status'] ?? '')));
-                                    $is_stable = ($st === 'assigned' || $st === 'auto_assigned');
+                                    $is_stable = in_array($st, ['assigned', 'auto_assigned', 'confirmed', 'scheduled'], true);
                                     $rowClass = $is_stable ? 'hover:bg-slate-50/80' : 'appt-row-needs-assignment';
                                     $ss = is_string($r['slot_start_time'] ?? null) ? substr((string) $r['slot_start_time'], 0, 5) : '';
                                     $se = is_string($r['slot_end_time'] ?? null) ? substr((string) $r['slot_end_time'], 0, 5) : '';
@@ -137,12 +137,10 @@ $db->close();
                                         <td class="px-4 py-3 whitespace-nowrap"><?php echo htmlspecialchars((string) ($r['requested_date'] ?? '')); ?></td>
                                         <td class="px-4 py-3 whitespace-nowrap"><?php echo htmlspecialchars($slotLabel); ?></td>
                                         <td class="px-4 py-3">
-                                            <?php if ($st === 'assigned'): ?>
-                                                <span class="inline-flex px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-xs font-bold">Assigned</span>
-                                            <?php elseif ($st === 'auto_assigned'): ?>
-                                                <span class="inline-flex px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-xs font-bold">Auto Assigned</span>
+                                            <?php if ($st === 'assigned' || $st === 'auto_assigned'): ?>
+                                                <span class="text-emerald-600 font-bold">Assigned to <?php echo htmlspecialchars((string) ($r['specialist_name'] ?? 'specialist')); ?></span>
                                             <?php else: ?>
-                                                <span class="inline-flex px-2 py-0.5 rounded-md bg-red-100 text-red-800 text-xs font-bold"><?php echo htmlspecialchars((string) ($r['status'] ?? 'pending')); ?></span>
+                                                <span class="text-orange-500 italic">Pending assignment</span>
                                             <?php endif; ?>
                                         </td>
                                         <td class="px-4 py-3 text-slate-700"><?php echo htmlspecialchars((string) ($r['specialist_name'] ?? '') !== '' ? (string) $r['specialist_name'] : '—'); ?></td>
