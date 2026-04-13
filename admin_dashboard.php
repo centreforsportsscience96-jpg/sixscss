@@ -87,10 +87,41 @@ $intern_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category=
 $visitor_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category='visitor' AND project_id IS NULL")->fetch_row()[0] ?? 0;
 
 $batch_counts = [];
-$batch_res = $conn->query("SELECT batch_number, COUNT(*) AS c FROM registrations WHERE category = 'intern' AND batch_number IS NOT NULL GROUP BY batch_number ORDER BY batch_number");
-if ($batch_res) while ($r = $batch_res->fetch_assoc()) $batch_counts[(int)$r['batch_number']] = (int)$r['c'];
-$current_batch = $batch_counts ? max(array_keys($batch_counts)) : 0;
+$selected_intern_month_raw = trim($_GET['batch_month_raw'] ?? '');
+if (preg_match('/^\d{4}-\d{2}$/', $selected_intern_month_raw)) {
+    $selected_intern_month = $selected_intern_month_raw;
+} else {
+    $selected_intern_month = date('Y-m');
+}
+
+$month_start = $selected_intern_month . '-01 00:00:00';
+$month_end_date = date('Y-m-t', strtotime($selected_intern_month . '-01'));
+$month_end = $month_end_date . ' 23:59:59';
+$display_month = date('F Y', strtotime($selected_intern_month . '-01'));
+$view_month = (int)date('m', strtotime($selected_intern_month . '-01'));
+$view_year = (int)date('Y', strtotime($selected_intern_month . '-01'));
+
 $cap_per_batch = 50;
+$stmt_batch = $conn->prepare("SELECT COUNT(*) AS c FROM registrations WHERE category = 'intern' AND reg_date >= ? AND reg_date <= ?");
+if ($stmt_batch) {
+    $stmt_batch->bind_param("ss", $month_start, $month_end);
+    $stmt_batch->execute();
+    $batch_res = $stmt_batch->get_result();
+    if ($r = $batch_res->fetch_assoc()) {
+        $total_monthly_interns = (int)$r['c'];
+        $remaining = $total_monthly_interns;
+        $cluster_idx = 1;
+        while ($remaining > 0) {
+            $batch_counts[$cluster_idx] = min($cap_per_batch, $remaining);
+            $remaining -= $cap_per_batch;
+            $cluster_idx++;
+        }
+    }
+    $stmt_batch->close();
+}
+
+$current_batch_res = $conn->query("SELECT MAX(batch_number) FROM registrations WHERE category='intern'");
+$current_batch = $current_batch_res ? (int)$current_batch_res->fetch_row()[0] : 0;
 
 // Ensure counselling_completed exists
 $cc = $conn->query("SHOW COLUMNS FROM registrations LIKE 'counselling_completed'");
@@ -106,6 +137,56 @@ if (!$cr_ref || $cr_ref->num_rows === 0) {
 $cr_ref2 = $conn->query("SHOW COLUMNS FROM registrations LIKE 'referred_to_department_id'");
 if (!$cr_ref2 || $cr_ref2->num_rows === 0) {
     $conn->query("ALTER TABLE registrations ADD COLUMN referred_to_department_id INT NULL DEFAULT NULL");
+}
+
+if (isset($_GET['ajax_batches'])) {
+    $selected_intern_month_raw = trim($_GET['batch_month_raw'] ?? '');
+    if (!preg_match('/^\d{4}-\d{2}$/', $selected_intern_month_raw)) {
+        $selected_intern_month = date('Y-m');
+    } else {
+        $selected_intern_month = $selected_intern_month_raw;
+    }
+    $month_start = $selected_intern_month . '-01 00:00:00';
+    $month_end_date = date('Y-m-t', strtotime($selected_intern_month . '-01'));
+    $month_end = $month_end_date . ' 23:59:59';
+    
+    $batch_counts = [];
+    $stmt_batch = $conn->prepare("SELECT COUNT(*) AS c FROM registrations WHERE category = 'intern' AND reg_date >= ? AND reg_date <= ?");
+    if ($stmt_batch) {
+        $stmt_batch->bind_param("ss", $month_start, $month_end);
+        $stmt_batch->execute();
+        $batch_res = $stmt_batch->get_result();
+        if ($r = $batch_res->fetch_assoc()) {
+            $total_monthly_interns = (int)$r['c'];
+            $remaining = $total_monthly_interns;
+            $cluster_idx = 1;
+            while ($remaining > 0) {
+                $batch_counts[$cluster_idx] = min(50, $remaining);
+                $remaining -= 50;
+                $cluster_idx++;
+            }
+        }
+        $stmt_batch->close();
+    }
+    
+    if (empty($batch_counts)) {
+        echo '<div class="w-full text-center py-4 text-slate-400 text-sm italic">No intern clusters found for this month.</div>';
+    } else {
+        foreach ($batch_counts as $bn => $cnt) {
+            $pct = min(100, ($cnt / 50) * 100);
+            $color = $cnt >= 50 ? 'text-red-500' : ($cnt > 40 ? 'text-amber-500' : 'text-blue-600');
+            echo '<div class="bg-white/60 border border-white/50 rounded-xl p-4 shadow-sm min-w-[160px] flex-1 md:flex-none">
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="text-[10px] font-black text-slate-400 uppercase tracking-wider">Cluster ' . (int)$bn . '</span>
+                        <span class="text-[10px] font-bold ' . $color . '">' . (int)$cnt . '/50</span>
+                    </div>
+                    <div class="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full bg-blue-500 rounded-full" style="width: ' . $pct . '%"></div>
+                    </div>
+                  </div>';
+        }
+    }
+    exit;
 }
 
 // 4. FETCH RECENT REGISTRATIONS (Latest on top)
@@ -427,15 +508,48 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 </div>
             </div>
 
-            <?php if ($intern_count > 0): ?>
+            <?php if ($intern_count > 0): 
+                $prev_month_val = date('Y-m', strtotime($selected_intern_month . '-01 -1 month'));
+                $next_month_val = date('Y-m', strtotime($selected_intern_month . '-01 +1 month'));
+            ?>
             <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl mb-8">
-                <h2 class="text-lg font-bold border-b border-white/50 pb-2 mb-3">🎓 Intern Batches (cap <?php echo $cap_per_batch; ?> per batch)</h2>
-                <p class="text-slate-500 text-sm mb-3">Current batch: <span class="font-bold text-yellow-400"><?php echo $current_batch ? 'Batch ' . $current_batch : '—'; ?></span></p>
-                <div class="flex flex-wrap gap-3">
-                    <?php foreach ($batch_counts as $bn => $cnt): ?>
-                        <span class="px-4 py-2 bg-white/60 border border-white/50 text-[#0a192f] rounded-lg text-sm shadow-sm">Batch <?php echo (int)$bn; ?>: <strong><?php echo (int)$cnt; ?></strong>/<?php echo $cap_per_batch; ?></span>
-                    <?php endforeach; ?>
+                <div class="flex items-center justify-between border-b border-white/50 pb-4 mb-4">
+                    <div class="flex items-center gap-3">
+                        <div class="w-8 h-8 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center text-sm shadow-sm border border-blue-100">🎓</div>
+                        <h2 class="text-sm font-black uppercase tracking-widest text-[#0a192f]">Intern Clusters</h2>
+                    </div>
+                    <div class="flex items-center gap-4 bg-slate-50/50 p-1.5 rounded-xl border border-slate-200">
+                        <a href="?batch_month_raw=<?php echo $prev_month_val; ?>" class="w-8 h-8 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-[#005af5] hover:border-[#005af5] transition shadow-sm" title="Previous Month">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path></svg>
+                        </a>
+                        <span class="text-xs font-black text-slate-700 uppercase tracking-widest min-w-[120px] text-center"><?php echo $display_month; ?></span>
+                        <a href="?batch_month_raw=<?php echo $next_month_val; ?>" class="w-8 h-8 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-[#005af5] hover:border-[#005af5] transition shadow-sm" title="Next Month">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"></path></svg>
+                        </a>
+                    </div>
                 </div>
+                
+                <div class="flex flex-wrap gap-4" id="intern-batch-list-container">
+                    <?php if (empty($batch_counts)): ?>
+                        <div class="w-full text-center py-4 text-slate-400 text-sm italic">No intern clusters found for this month.</div>
+                    <?php else: ?>
+                        <?php foreach ($batch_counts as $bn => $cnt): 
+                            $pct = min(100, ($cnt / $cap_per_batch) * 100);
+                            $color = $cnt >= $cap_per_batch ? 'text-red-500' : ($cnt > 40 ? 'text-amber-500' : 'text-blue-600');
+                        ?>
+                            <div class="bg-white/60 border border-white/50 rounded-xl p-4 shadow-sm min-w-[160px] flex-1 md:flex-none">
+                                <div class="flex justify-between items-center mb-2">
+                                    <span class="text-[10px] font-black text-slate-400 uppercase tracking-wider">Cluster <?php echo (int)$bn; ?></span>
+                                    <span class="text-[10px] font-bold <?php echo $color; ?>"><?php echo (int)$cnt; ?>/<?php echo $cap_per_batch; ?></span>
+                                </div>
+                                <div class="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                                    <div class="h-full bg-blue-500 rounded-full" style="width: <?php echo $pct; ?>%"></div>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </div>
+                <p class="text-[10px] text-slate-400 mt-4 pt-4 border-t border-slate-100/50">Current system-wide batch: <span class="font-bold text-yellow-500">Batch <?php echo $current_batch; ?></span></p>
             </div>
             <?php endif; ?>
 
@@ -575,11 +689,6 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                                 echo "<span class='inline-block px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tight border " . $b_color . "'>" . htmlspecialchars($b) . "</span>";
                                             }
                                             echo "</div>";
-                                        }
-                                        
-                                        // Remarks
-                                        if (!empty($parsed_note['remarks'])) {
-                                            echo "<div class='text-[10px] text-slate-500 leading-tight bg-slate-50/50 p-2 rounded border border-slate-100/50 italic break-words relative pl-3 overflow-hidden'><div class='absolute left-0 top-0 bottom-0 w-0.5 bg-slate-200'></div>" . htmlspecialchars($parsed_note['remarks']) . "</div>";
                                         }
                                         echo "</div>";
                                     }
@@ -2413,6 +2522,56 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 sidebarBackdrop.addEventListener('click', toggleSidebar);
             }
         });
+    // Dynamic Intern Cluster Navigation
+    document.addEventListener('click', function(e) {
+        var btn = e.target.closest('a[href^="?batch_month_raw="]');
+        if (btn) {
+            e.preventDefault();
+            var urlParams = new URLSearchParams(btn.search);
+            var monthRaw = urlParams.get('batch_month_raw');
+            var container = btn.closest('.bg-white\\/90');
+            var batchList = container.querySelector('#intern-batch-list-container');
+            var monthLabel = container.querySelector('.text-xs.font-black.text-slate-700');
+            var arrows = container.querySelectorAll('a[href^="?batch_month_raw="]');
+
+            if (!batchList || !monthLabel) return;
+
+            // Update UI state for loading
+            batchList.style.opacity = '0.5';
+            batchList.style.pointerEvents = 'none';
+
+            fetch('admin_dashboard.php?ajax_batches=1&batch_month_raw=' + monthRaw)
+                .then(r => r.text())
+                .then(html => {
+                    batchList.innerHTML = html;
+                    batchList.style.opacity = '1';
+                    batchList.style.pointerEvents = 'auto';
+
+                    // Update month label
+                    var parts = monthRaw.split('-');
+                    var year = parseInt(parts[0]);
+                    var month = parseInt(parts[1]);
+                    var dateObj = new Date(year, month - 1, 10);
+                    var monthName = dateObj.toLocaleString('default', { month: 'long' });
+                    monthLabel.textContent = monthName + ' ' + year;
+
+                    // Update arrows logic
+                    var d = new Date(year, month - 1, 1);
+                    d.setMonth(d.getMonth() - 1);
+                    var prevRaw = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+                    d = new Date(year, month - 1, 1);
+                    d.setMonth(d.getMonth() + 1);
+                    var nextRaw = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+
+                    arrows[0].href = '?batch_month_raw=' + prevRaw;
+                    arrows[1].href = '?batch_month_raw=' + nextRaw;
+                })
+                .catch(() => {
+                    batchList.style.opacity = '1';
+                    batchList.style.pointerEvents = 'auto';
+                });
+        }
+    });
     </script>
 </body>
 </html>
