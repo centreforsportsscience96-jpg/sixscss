@@ -106,6 +106,7 @@ try {
         'created_by' => "INT NULL",
         'Category' => "VARCHAR(100) DEFAULT 'General'",
         'department_id' => "INT NULL",
+        'assigned_hod_id' => "INT NULL",
     ];
     foreach ($projCols as $c => $def) {
         $check = $conn->query("SHOW COLUMNS FROM `Projects` LIKE '$c'");
@@ -1297,33 +1298,53 @@ if ($action === 'publish_project_form') {
     echo json_encode(['ok' => true, 'message' => 'Project published.', 'slug' => $slug, 'link' => $link]);
     exit;
 }
-
 if ($action === 'get_manage_projects_registry') {
     $categoryFilter = trim($_GET['category'] ?? '');
+    $isIT = rbac_session_has_it_console_access();
+    $userId = (int)($_SESSION['user_id'] ?? 0);
+    
     $rows = [];
     $sql = "
         SELECT p.ProjectID, p.ProjectName, COALESCE(p.slug, '') AS slug, COALESCE(p.status, 'Draft') AS status,
                COALESCE(p.Category, 'General') AS Category,
                COALESCE(p.coordination_status, 'Draft') AS coordination_status,
+               p.assigned_hod_id,
+               u_hod.name AS hod_name,
                COUNT(r.id) AS testee_count
         FROM Projects p
         LEFT JOIN registrations r ON r.project_id = p.ProjectID
+        LEFT JOIN users u_hod ON u_hod.id = p.assigned_hod_id
     ";
     
+    $where = [];
+    $params = [];
+    $types = "";
+
+    if (!$isIT) {
+        $sql .= " LEFT JOIN project_members pm ON pm.ProjectID = p.ProjectID ";
+        $where[] = "(p.created_by = ? OR pm.UserID = ? OR p.assigned_hod_id = ?)";
+        $params[] = $userId; $params[] = $userId; $params[] = $userId;
+        $types .= "iii";
+    }
+
     if ($categoryFilter !== '') {
-        $sql .= " WHERE p.Category = ? ";
+        $where[] = "p.Category = ?";
+        $params[] = $categoryFilter;
+        $types .= "s";
     }
     
-    $sql .= " GROUP BY p.ProjectID, p.ProjectName, p.slug, p.status, p.Category, p.coordination_status ORDER BY p.ProjectID DESC ";
-    
-    if ($categoryFilter !== '') {
-        $stmt = $conn->prepare($sql);
-        $stmt->bind_param("s", $categoryFilter);
-        $stmt->execute();
-        $res = $stmt->get_result();
-    } else {
-        $res = $conn->query($sql);
+    if (!empty($where)) {
+        $sql .= " WHERE " . implode(" AND ", $where);
     }
+    
+    $sql .= " GROUP BY p.ProjectID, p.ProjectName, p.slug, p.status, p.Category, p.coordination_status, p.assigned_hod_id, u_hod.name ORDER BY p.ProjectID DESC ";
+    
+    $stmt = $conn->prepare($sql);
+    if (!empty($params)) {
+        $stmt->bind_param($types, ...$params);
+    }
+    $stmt->execute();
+    $res = $stmt->get_result();
     
     if ($res) while ($r = $res->fetch_assoc()) $rows[] = $r;
     echo json_encode(['ok' => true, 'projects' => $rows]);
@@ -1541,22 +1562,25 @@ if ($action === 'assign_project_lead') {
 
 if ($action === 'initiate_hod_review') {
     $projectId = (int)($_POST['projectId'] ?? 0);
+    $hodId = (int)($_POST['hodId'] ?? 0);
     $userId = (int)($_SESSION['user_id'] ?? 0);
-    if ($projectId <= 0) {
-        echo json_encode(['ok' => false, 'message' => 'Invalid project']);
+    
+    if ($projectId <= 0 || $hodId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid project or HOD selection']);
         exit;
     }
-    if (!rbac_has_centre_head_dashboard() && !rbac_is_project_lead($conn, $projectId, $userId)) {
+    
+    if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access()) {
         echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
         exit;
     }
 
-    $stmt = $conn->prepare("UPDATE Projects SET coordination_status = 'Pending HOD' WHERE ProjectID = ?");
-    $stmt->bind_param("i", $projectId);
+    $stmt = $conn->prepare("UPDATE Projects SET coordination_status = 'Pending HOD', assigned_hod_id = ? WHERE ProjectID = ?");
+    $stmt->bind_param("ii", $hodId, $projectId);
     if ($stmt->execute()) {
-        echo json_encode(['ok' => true, 'message' => 'HOD review initiated.']);
+        echo json_encode(['ok' => true, 'message' => 'HOD review initiated. Status updated.']);
     } else {
-        echo json_encode(['ok' => false, 'message' => 'Failed to update status.']);
+        echo json_encode(['ok' => false, 'message' => 'Failed to initiate review.']);
     }
     $stmt->close();
     exit;
@@ -1638,14 +1662,122 @@ if ($action === 'update_param_visibility') {
 }
 
 if ($action === 'get_assignable_specialists') {
-    if (!rbac_has_centre_head_dashboard()) {
+    $res = $conn->query("
+        SELECT u.id, u.name, d.name AS dept_name, u.is_hod
+        FROM users u
+        LEFT JOIN departments d ON d.id = u.department_id
+        WHERE u.role IN ('Specialist', 'Counsellor', 'Centre Head', 'IT Support', 'Super Admin') OR u.is_hod = 1
+        ORDER BY d.name ASC, u.name ASC
+    ");
+    $list = [];
+    while ($r = $res->fetch_assoc()) {
+        $r['display_name'] = $r['name'] . ($r['dept_name'] ? " - " . $r['dept_name'] : "");
+        $list[] = $r;
+    }
+    echo json_encode(['ok' => true, 'users' => $list]);
+    exit;
+}
+
+if ($action === 'get_hod_for_department') {
+    $deptId = (int)($_GET['deptId'] ?? 0);
+    if ($deptId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid department']);
+        exit;
+    }
+    $stmt = $conn->prepare("SELECT id, name FROM users WHERE department_id = ? AND is_hod = 1 LIMIT 1");
+    $stmt->bind_param("i", $deptId);
+    $stmt->execute();
+    $hod = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    
+    if (!$hod) {
+        echo json_encode(['ok' => false, 'message' => 'No HOD currently assigned to this department.']);
+    } else {
+        echo json_encode(['ok' => true, 'hod' => $hod]);
+    }
+    exit;
+}
+
+if ($action === 'search_parameters_dict') {
+    $q = trim($_GET['q'] ?? '');
+    if (strlen($q) < 2) {
+        echo json_encode(['ok' => true, 'results' => []]);
+        exit;
+    }
+    $query = "SELECT ParameterID AS id, ParameterName AS name, Category FROM Parameters_Dictionary WHERE ParameterName LIKE ? LIMIT 20";
+    $stmt = $conn->prepare($query);
+    $search = "%$q%";
+    $stmt->bind_param("s", $search);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $data = [];
+    while ($r = $res->fetch_assoc()) $data[] = $r;
+    echo json_encode(['ok' => true, 'results' => $data]);
+    exit;
+}
+
+if ($action === 'save_project_form_fields_bulk') {
+    $projectId = (int)($_POST['projectId'] ?? 0);
+    $fields = json_decode($_POST['fields_json'] ?? '[]', true);
+    
+    if ($projectId <= 0 || !is_array($fields)) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid setup payload']);
+        exit;
+    }
+    
+    $conn->begin_transaction();
+    try {
+        // Clear existing and replace
+        $conn->query("DELETE FROM project_form_fields WHERE project_id = $projectId");
+        $stmt = $conn->prepare("INSERT INTO project_form_fields (project_id, field_label, field_type, is_mandatory, is_demographic, sort_order) VALUES (?, ?, ?, ?, ?, ?)");
+        
+        foreach ($fields as $idx => $f) {
+            $label = (string)($f['label'] ?? '');
+            $type = (string)($f['type'] ?? 'text');
+            $mand = !empty($f['is_mandatory']) ? 1 : 0;
+            $demo = !empty($f['is_demographic']) ? 1 : 0;
+            $stmt->bind_param("issiii", $projectId, $label, $type, $mand, $demo, $idx);
+            $stmt->execute();
+        }
+        $stmt->close();
+        $conn->commit();
+        echo json_encode(['ok' => true, 'message' => 'Project parameters mapped successfully.']);
+    } catch (Exception $e) {
+        $conn->rollback();
+        echo json_encode(['ok' => false, 'message' => 'Save failed: ' . $e->getMessage()]);
+    }
+    exit;
+}
+
+if ($action === 'force_live_project') {
+    if (!rbac_session_has_it_console_access()) {
         echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
         exit;
     }
-    $res = $conn->query("SELECT id, name FROM users WHERE role IN ('Specialist', 'Counsellor') OR is_hod = 1 ORDER BY name ASC");
-    $list = [];
-    while ($r = $res->fetch_assoc()) $list[] = $r;
-    echo json_encode(['ok' => true, 'users' => $list]);
+    $projectId = (int)($_POST['projectId'] ?? 0);
+    $stmt = $conn->prepare("UPDATE Projects SET coordination_status = 'Live' WHERE ProjectID = ?");
+    $stmt->bind_param("i", $projectId);
+    $stmt->execute();
+    echo json_encode(['ok' => true, 'message' => 'Project status FORCED to LIVE.']);
+    exit;
+}
+
+if ($action === 'get_master_it_dataset') {
+    if (!rbac_session_has_it_console_access() && !rbac_has_centre_head_dashboard()) {
+        echo json_encode(['ok' => false, 'message' => 'Access Denied']);
+        exit;
+    }
+    
+    $res = $conn->query("
+        SELECT r.ResultID, p.ProjectName, tr.unique_testee_id, tr.full_name, r.Metrics, r.DateRecorded
+        FROM test_results r
+        JOIN Projects p ON p.ProjectID = r.ProjectID
+        LEFT JOIN registrations tr ON tr.unique_testee_id = r.system_athlete_ref
+        ORDER BY r.DateRecorded DESC LIMIT 500
+    ");
+    $data = [];
+    while ($r = $res->fetch_assoc()) $data[] = $r;
+    echo json_encode(['ok' => true, 'dataset' => $data]);
     exit;
 }
 

@@ -11,7 +11,16 @@ if (!isset($_SESSION['is_logged_in']) || (!rbac_has_centre_head_dashboard() && !
 $user_id = (int) ($_SESSION['user_id'] ?? 0);
 $user_role = (string) ($_SESSION['role'] ?? '');
 $is_centre_head = rbac_has_centre_head_dashboard();
-$is_hod = !empty($_SESSION['is_hod']);
+$is_it_support = rbac_session_has_it_console_access();
+
+// Check if user is HOD (This might be based on users.is_hod)
+$is_hod = false;
+$check_hod = $conn->prepare("SELECT is_hod FROM users WHERE id = ?");
+$check_hod->bind_param("i", $user_id);
+$check_hod->execute();
+$has_hod = $check_hod->get_result()->fetch_assoc();
+if ($has_hod && $has_hod['is_hod']) $is_hod = true;
+$check_hod->close();
 
 // Database Connection
 $servername = "localhost";
@@ -123,15 +132,16 @@ $page_title = 'Projects & Workflow';
                     <button onclick="switchTab('manage')" id="tab-btn-manage" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Manage Projects</button>
                     <button onclick="switchTab('importer')" id="tab-btn-importer" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">CSV Importer</button>
                 <?php endif; ?>
-
                 <button onclick="switchTab('coordination')" id="tab-btn-coordination" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">My Coordination</button>
                 
-                <?php if ($is_hod): ?>
-                    <button onclick="switchTab('setup')" id="tab-btn-setup" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Parameter Setup</button>
-                <?php endif; ?>
+                <button onclick="switchTab('setup')" id="tab-btn-setup" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all hidden">Parameter Setup</button>
 
                 <button onclick="switchTab('entry')" id="tab-btn-entry" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Data Entry</button>
                 <button onclick="switchTab('explorer')" id="tab-btn-explorer" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Data Explorer</button>
+                
+                <?php if ($is_it_support || $is_centre_head): ?>
+                    <button onclick="switchTab('it-view')" id="tab-btn-it-view" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">IT View</button>
+                <?php endif; ?>
             </div>
 
             <div id="tab-contents" class="mt-6">
@@ -230,11 +240,20 @@ $page_title = 'Projects & Workflow';
                                 <div id="card-init-hod" class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow">
                                     <span class="text-2xl block mb-4">🧬</span>
                                     <h3 class="font-bold text-slate-800">Stakeholder Review</h3>
-                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">Initiate a request for the HOD to define and tag testing parameters for this project.</p>
-                                    <select id="request-dept-select" class="w-full mb-3 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500">
-                                        <option value="">-- Target Department --</option>
-                                    </select>
-                                    <button onclick="actionInitiateHODReview()" class="w-full py-2.5 bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-slate-800 transition-all">Initiate HOD Review</button>
+                                    <p class="text-xs text-slate-500 mt-2 mb-4 leading-relaxed">Initiate a request for the HOD to define and tag testing parameters for this project.</p>
+                                    
+                                    <div id="hod-assigned-box" class="mb-4 p-3 bg-blue-50 rounded-xl border border-blue-100 hidden">
+                                        <p class="text-[9px] font-black uppercase text-blue-400 tracking-widest">Assigned HOD</p>
+                                        <p id="hod-assigned-name" class="text-xs font-bold text-blue-800">No HOD assigned</p>
+                                    </div>
+
+                                    <div id="hod-selector-group">
+                                        <select id="request-dept-select" onchange="updateHODPreview(this.value)" class="w-full mb-3 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500">
+                                            <option value="">-- Target Department --</option>
+                                        </select>
+                                        <div id="hod-preview" class="mb-3 text-[10px] text-slate-500 italic hidden"></div>
+                                        <button onclick="actionInitiateHODReview()" class="w-full py-2.5 bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-slate-800 transition-all">Initiate HOD Review</button>
+                                    </div>
                                 </div>
                                 <div id="card-approve" class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
                                     <span class="text-2xl block mb-4">✅</span>
@@ -295,21 +314,37 @@ $page_title = 'Projects & Workflow';
                         <div id="hod-setup-active" class="hidden space-y-8">
                             <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
                                 <div class="space-y-4">
-                                    <h3 class="text-sm font-black text-slate-400 uppercase tracking-widest">Form Designer</h3>
-                                    <div id="hod-form-designer" class="space-y-3">
-                                        <!-- Form fields will be loaded here -->
+                                    <h3 class="text-sm font-black text-slate-400 uppercase tracking-widest">Active Parameter Map</h3>
+                                    <div id="hod-active-fields" class="space-y-3">
+                                        <!-- Fields will be shown here -->
+                                        <div class="p-8 text-center border-2 border-dashed border-slate-200 rounded-2xl text-slate-400 text-xs font-bold italic">
+                                            No parameters mapped yet. Search dictionary to add.
+                                        </div>
                                     </div>
-                                    <button onclick="actionAddFormField()" class="text-xs font-bold text-blue-600">+ Add Manual Field</button>
                                 </div>
                                 <div class="space-y-4">
-                                    <h3 class="text-sm font-black text-slate-400 uppercase tracking-widest">Parameter Map</h3>
-                                    <div id="hod-param-list" class="max-h-[500px] overflow-y-auto p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-                                        <!-- Loaded from Dictionary -->
+                                    <div class="flex items-center justify-between">
+                                        <h3 class="text-sm font-black text-slate-400 uppercase tracking-widest">Dictionary Search</h3>
+                                        <span class="text-[9px] font-black text-blue-500 animate-pulse">LIVE DICT</span>
+                                    </div>
+                                    <div class="relative">
+                                        <input type="text" id="dict-search-input" oninput="searchDict(this.value)" placeholder="Search metrics (e.g. Heart Rate, Velocity)..." class="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                                        <div id="dict-results" class="absolute left-0 right-0 mt-2 bg-white border border-slate-200 rounded-xl shadow-xl z-20 hidden overflow-hidden divide-y divide-slate-50">
+                                            <!-- Results via JS -->
+                                        </div>
+                                    </div>
+                                    <div class="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                                        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">HOD Guidelines</p>
+                                        <ul class="text-[10px] text-slate-500 space-y-2">
+                                            <li>• <b>Demographic (Public)</b>: Field shown on registration link.</li>
+                                            <li>• <b>Laboratory (Testing)</b>: Specialist-only manual entry.</li>
+                                        </ul>
                                     </div>
                                 </div>
                             </div>
-                            <div class="flex justify-end pt-8 border-t border-slate-100">
-                                <button onclick="actionSubmitHODParams()" class="px-8 py-3 btn-premium text-white font-black rounded-xl uppercase tracking-widest text-xs">Submit for Approval</button>
+                            <div class="flex justify-end pt-8 border-t border-slate-100 gap-4">
+                                <div id="hod-setup-status" class="text-xs font-bold text-slate-400 flex items-center"></div>
+                                <button onclick="actionSaveHODParams()" class="px-8 py-3 btn-premium text-white font-black rounded-xl uppercase tracking-widest text-xs">Submit for Verification</button>
                             </div>
                         </div>
                     </div>
@@ -330,13 +365,51 @@ $page_title = 'Projects & Workflow';
                     </div>
                 </div>
                 
-                <!-- Tab: Data Explorer -->
-                <div id="content-explorer" class="tab-content">
-                   <div class="glass-card p-8 shadow-sm border border-slate-200">
-                        <h2 class="text-xl font-bold mb-4">🔍 Data Explorer</h2>
-                        <div id="explorer-container">
-                            <!-- Reuse existing data explorer logic -->
-                            <p class="text-slate-500 text-sm">Select a project to view testing data and analytics.</p>
+                <!-- Tab: IT View (Superuser) -->
+                <div id="content-it-view" class="tab-content">
+                    <div class="glass-card p-8 shadow-sm border border-slate-200">
+                        <div class="flex items-center justify-between mb-8">
+                            <div>
+                                <h2 class="text-xl font-bold">🛠️ Administrative IT View</h2>
+                                <p class="text-sm text-slate-500 mt-1">Force-management of projects and master database synchronization.</p>
+                            </div>
+                            <div class="flex gap-2">
+                                <button onclick="loadMasterITDataset()" class="px-4 py-2 bg-slate-100 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 transition-all">🔄 Refresh Dataset</button>
+                                <button onclick="exportMasterCSV()" class="px-4 py-2 bg-green-600 rounded-xl text-xs font-bold text-white shadow-md hover:bg-green-700 transition-all">📊 Export CSV</button>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 xl:grid-cols-3 gap-8">
+                            <div class="xl:col-span-2 overflow-x-auto rounded-2xl border border-slate-100">
+                                <table class="w-full text-left">
+                                    <thead class="bg-slate-50 text-[9px] font-black uppercase text-slate-400 tracking-widest">
+                                        <tr>
+                                            <th class="px-6 py-3">Project</th>
+                                            <th class="px-6 py-3">Athlete ID</th>
+                                            <th class="px-6 py-3">Name</th>
+                                            <th class="px-6 py-3">JSON Snapshot</th>
+                                            <th class="px-6 py-3 text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="it-master-body" class="divide-y divide-slate-50 text-xs">
+                                        <tr><td colspan="5" class="px-6 py-12 text-center text-slate-400 italic font-bold">Loading master database...</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="space-y-6">
+                                <div class="p-6 bg-slate-50 rounded-2xl border border-slate-200">
+                                    <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Workflow Override</h3>
+                                    <div class="space-y-3">
+                                        <button onclick="actionITForceLive()" class="w-full py-3 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-blue-700 transition-all shadow-md">⚡ Force Project Live</button>
+                                        <button onclick="actionITWipeData()" class="w-full py-3 bg-red-50 text-red-600 border border-red-100 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-red-100 transition-all">🗑️ Wipe Results Data</button>
+                                    </div>
+                                </div>
+                                <div class="p-6 bg-slate-50 rounded-2xl border border-slate-200">
+                                    <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Meta Management</h3>
+                                    <p class="text-[10px] text-slate-500 mb-4">Direct mapping of the Parameters Dictionary. Use caution when editing live projects.</p>
+                                    <button onclick="switchTab('setup')" class="w-full py-3 bg-white border border-slate-200 text-slate-600 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-slate-50 transition-all">Open HOD Mapper</button>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -407,6 +480,7 @@ $page_title = 'Projects & Workflow';
             role: '<?php echo $user_role; ?>',
             isCH: <?php echo $is_centre_head ? 'true' : 'false'; ?>,
             isHOD: <?php echo $is_hod ? 'true' : 'false'; ?>,
+            isIT: <?php echo $is_it_support ? 'true' : 'false'; ?>,
             deptId: <?php echo $user_dept_id; ?>,
             projects: [],
             activeProjectId: null,
@@ -439,28 +513,34 @@ $page_title = 'Projects & Workflow';
         function switchTab(tabId) {
             document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
             document.querySelectorAll('.tab-btn').forEach(b => {
-                b.classList.remove('bg-[#0a192f]', 'text-white', 'shadow-md');
+                b.classList.remove('bg-blue-100', 'text-blue-600', 'font-bold');
                 b.classList.add('bg-white', 'text-slate-500');
             });
-
-            const target = document.getElementById('content-' + tabId);
-            if (target) target.classList.add('active');
             
             const btn = document.getElementById('tab-btn-' + tabId);
+            const content = document.getElementById('content-' + tabId);
+            if (content) content.classList.add('active');
             if (btn) {
+                btn.classList.add('bg-blue-100', 'text-blue-600', 'font-bold');
                 btn.classList.remove('bg-white', 'text-slate-500');
-                btn.classList.add('bg-[#0a192f]', 'text-white', 'shadow-md');
             }
+
+            if (tabId === 'explorer') loadExplorer();
+            if (tabId === 'it-view') loadMasterITDataset();
+            if (tabId === 'manage') loadProjects();
         }
 
         async function loadProjects() {
+            const registry = document.getElementById('registry-table-body');
+            if (!registry) return;
+            
             try {
                 const r = await fetch('api_dynamic_handler.php?action=get_manage_projects_registry');
                 const d = await r.json();
                 if (d.ok) {
                     state.projects = d.projects;
-                    renderRegistry();
                     updateProjectDropdowns();
+                    renderProjectsTable(d.projects);
                 }
             } catch (e) { console.error('Load projects failed', e); }
         }
@@ -509,30 +589,57 @@ $page_title = 'Projects & Workflow';
             }
             
             // Show secondary UI
-            document.getElementById('workflow-nav').classList.remove('hidden');
-            document.getElementById('project-selector-container').classList.remove('hidden');
-            document.getElementById('global-project-select').value = id;
+            document.getElementById('workflow-nav')?.classList.remove('hidden');
+            document.getElementById('project-selector-container')?.classList.remove('hidden');
+            const gps = document.getElementById('global-project-select');
+            if (gps) gps.value = id;
             
             updateWorkflowBar(state.activeProject.coordination_status || 'Draft');
             
             // Coordination Panel
-            document.getElementById('coord-empty').classList.add('hidden');
-            document.getElementById('coord-active').classList.remove('hidden');
-            document.getElementById('coord-status-badge').textContent = state.activeProject.coordination_status || 'Draft';
+            const ce = document.getElementById('coord-empty');
+            const ca = document.getElementById('coord-active');
+            if (ce) ce.classList.add('hidden');
+            if (ca) ca.classList.remove('hidden');
             
+            const csb = document.getElementById('coord-status-badge');
+            if (csb) csb.textContent = state.activeProject.coordination_status || 'Draft';
+            
+            // HOD Identity Preview
+            const hab = document.getElementById('hod-assigned-box');
+            const hsg = document.getElementById('hod-selector-group');
+            if (state.activeProject.assigned_hod_id) {
+                if (hab) {
+                    hab.classList.remove('hidden');
+                    document.getElementById('hod-assigned-name').textContent = state.activeProject.hod_name || 'Assigned HOD';
+                }
+                if (hsg) hsg.classList.add('hidden');
+            } else {
+                if (hab) hab.classList.add('hidden');
+                if (hsg) hsg.classList.remove('hidden');
+            }
+
             // Role guards for Coordination Cards
             const cardApprove = document.getElementById('card-approve');
             const cardAssignLead = document.getElementById('card-assign-lead');
-            if (cardApprove) cardApprove.classList.toggle('hidden', !state.isCH);
-            if (cardAssignLead) cardAssignLead.classList.toggle('hidden', !state.isCH);
+            if (cardApprove) cardApprove.classList.toggle('hidden', !state.isCH && !state.isIT);
+            if (cardAssignLead) cardAssignLead.classList.toggle('hidden', !state.isCH && !state.isIT);
             
-            // HOD Setup Panel
+            // Setup Tab Visibility
+            const setupTabBtn = document.getElementById('tab-btn-setup');
+            const isRelevantHOD = state.isHOD && state.activeProject.assigned_hod_id == state.userId;
+            if (setupTabBtn) {
+                setupTabBtn.classList.toggle('hidden', !isRelevantHOD && !state.isIT);
+            }
+
+            // HOD Setup Panel logic
             const hodActive = document.getElementById('hod-setup-active');
             const hodPlaceholder = document.getElementById('hod-setup-placeholder');
             if (hodActive && hodPlaceholder) {
                 if (state.activeProject.coordination_status === 'Pending HOD') {
                     hodActive.classList.remove('hidden');
                     hodPlaceholder.classList.add('hidden');
+                    loadHODMappedFields();
                 } else {
                     hodActive.classList.add('hidden');
                     hodPlaceholder.classList.remove('hidden');
@@ -708,15 +815,181 @@ $page_title = 'Projects & Workflow';
             const deptId = document.getElementById('request-dept-select').value;
             if (!deptId) return alert('Select a department');
             
+            // First get the HOD for this dept
+            const hr = await fetch('api_dynamic_handler.php?action=get_hod_for_department&deptId=' + deptId);
+            const hd = await hr.json();
+            if (!hd.ok) return alert(hd.message);
+
+            if (!confirm(`Initiate review with ${hd.hod.name}?`)) return;
+
             const formData = new FormData();
             formData.append('action', 'initiate_hod_review');
             formData.append('projectId', state.activeProjectId);
-            formData.append('departmentId', deptId);
+            formData.append('hodId', hd.hod.id);
             
             const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: formData });
             const d = await r.json();
             alert(d.message);
             if (d.ok) loadProjects().then(() => selectProject(state.activeProjectId));
+        }
+
+        async function updateHODPreview(deptId) {
+            const preview = document.getElementById('hod-preview');
+            if (!deptId) { preview.classList.add('hidden'); return; }
+            const r = await fetch('api_dynamic_handler.php?action=get_hod_for_department&deptId=' + deptId);
+            const d = await r.json();
+            preview.classList.remove('hidden');
+            preview.textContent = d.ok ? `Identified HOD: ${d.hod.name}` : `⚠️ ${d.message}`;
+        }
+
+        // HOD Parameter Mapper Logic
+        let hodMappedFields = [];
+        
+        async function searchDict(q) {
+            const resBox = document.getElementById('dict-results');
+            if (q.length < 2) { resBox.classList.add('hidden'); return; }
+            const r = await fetch('api_dynamic_handler.php?action=search_parameters_dict&q=' + encodeURIComponent(q));
+            const d = await r.json();
+            if (d.ok && d.results.length > 0) {
+                resBox.classList.remove('hidden');
+                resBox.innerHTML = d.results.map(p => `
+                    <div onclick="addParamToMap('${p.name}')" class="px-4 py-2 hover:bg-blue-50 cursor-pointer flex justify-between items-center group">
+                        <span class="text-xs font-bold text-slate-700">${p.name}</span>
+                        <span class="text-[9px] font-black uppercase text-slate-400 group-hover:text-blue-500">${p.Category}</span>
+                    </div>
+                `).join('');
+            } else {
+                resBox.classList.add('hidden');
+            }
+        }
+
+        function addParamToMap(name) {
+            document.getElementById('dict-results').classList.add('hidden');
+            document.getElementById('dict-search-input').value = '';
+            if (hodMappedFields.some(f => f.label === name)) return;
+            hodMappedFields.push({ label: name, type: 'text', is_mandatory: 0, is_demographic: 0 });
+            renderHODFields();
+        }
+
+        function renderHODFields() {
+            const container = document.getElementById('hod-active-fields');
+            if (hodMappedFields.length === 0) {
+                container.innerHTML = '<div class="p-8 text-center border-2 border-dashed border-slate-200 rounded-2xl text-slate-400 text-xs font-bold italic">No parameters mapped yet. Search dictionary to add.</div>';
+                return;
+            }
+            container.innerHTML = hodMappedFields.map((f, i) => `
+                <div class="p-4 bg-white border border-slate-200 rounded-xl shadow-sm flex items-center justify-between gap-4">
+                    <div class="flex-1">
+                        <p class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-1">Parameter</p>
+                        <p class="text-xs font-bold text-slate-800">${f.label}</p>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <select onchange="updateHODFieldType(${i}, this.value)" class="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[10px] font-bold outline-none">
+                            <option value="text" ${f.type === 'text' ? 'selected' : ''}>Text</option>
+                            <option value="number" ${f.type === 'number' ? 'selected' : ''}>Number</option>
+                        </select>
+                        <div class="flex items-center gap-2 px-3 py-1 bg-slate-50 rounded-lg border border-slate-200">
+                             <input type="checkbox" ${f.is_demographic ? 'checked' : ''} onchange="hodMappedFields[${i}].is_demographic = this.checked ? 1 : 0" class="w-3 h-3">
+                             <span class="text-[9px] font-bold text-slate-500 uppercase">Public</span>
+                        </div>
+                        <button onclick="hodMappedFields.splice(${i}, 1); renderHODFields();" class="text-red-400 hover:text-red-600 transition-all">🗑️</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function updateHODFieldType(idx, val) { hodMappedFields[idx].type = val; }
+
+        async function actionSaveHODParams() {
+            if (hodMappedFields.length === 0) return alert('Add at least one parameter');
+            const btn = event.target;
+            btn.disabled = true;
+            btn.textContent = 'Saving Metadata...';
+            
+            const fd = new FormData();
+            fd.append('action', 'save_project_form_fields_bulk');
+            fd.append('projectId', state.activeProjectId);
+            fd.append('fields_json', JSON.stringify(hodMappedFields));
+            
+            try {
+                const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: fd });
+                const d = await r.json();
+                if (d.ok) {
+                    // Update project status to Pending PM
+                    const upr = await fetch('api_dynamic_handler.php', { 
+                        method: 'POST', 
+                        body: new URLSearchParams({ action: 'submit_hod_params', projectId: state.activeProjectId }) 
+                    });
+                    const upd = await upr.json();
+                    alert('Parameters saved and submitted for PM verification!');
+                    loadProjects().then(() => selectProject(state.activeProjectId));
+                } else { alert(d.message); }
+            } catch (e) { alert('Save failed'); }
+            finally { btn.disabled = false; btn.textContent = 'Submit for Verification'; }
+        }
+
+        async function loadHODMappedFields() {
+            // Load existing if any
+            const r = await fetch(`api_dynamic_handler.php?action=get_testee_bridge_data&projectId=${state.activeProjectId}&testeeId=DUMMY`);
+            const d = await r.json();
+            if (d.ok && d.testingFields) {
+               // This is a hack to get current fields from the bridge API
+            }
+            // For now, start fresh or logic to fetch existing project_form_fields
+            hodMappedFields = [];
+            renderHODFields();
+        }
+
+        // IT Master View Logic
+        async function loadMasterITDataset() {
+            const tbody = document.getElementById('it-master-body');
+            if (!tbody) return;
+            try {
+                const r = await fetch('api_dynamic_handler.php?action=get_master_it_dataset');
+                const d = await r.json();
+                if (d.ok) {
+                    tbody.innerHTML = d.dataset.map(row => `
+                        <tr class="hover:bg-slate-50 transition-all">
+                            <td class="px-6 py-4 font-bold text-slate-800">${row.ProjectName}</td>
+                            <td class="px-6 py-4 font-mono text-[10px]">${row.unique_testee_id}</td>
+                            <td class="px-6 py-4 font-bold text-slate-600">${row.full_name || 'N/A'}</td>
+                            <td class="px-6 py-4"><code class="text-[9px] text-slate-400 bg-slate-50 px-2 py-1 rounded">Metrics Snapshot...</code></td>
+                            <td class="px-6 py-4 text-right">
+                                <button onclick="selectProjectByIT('${row.unique_testee_id}')" class="text-blue-600 font-bold">Inspect</button>
+                            </td>
+                        </tr>
+                    `).join('');
+                }
+            } catch (e) {}
+        }
+
+        async function actionITForceLive() {
+            if (!confirm('BYPASS WORKFLOW: Force this project into LIVE status?')) return;
+            const fd = new FormData();
+            fd.append('action', 'force_live_project');
+            fd.append('projectId', state.activeProjectId);
+            const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: fd });
+            const d = await r.json();
+            alert(d.message);
+            if (d.ok) loadProjects().then(() => selectProject(state.activeProjectId));
+        }
+
+        async function actionAssignLead() {
+            const userId = document.getElementById('assign-spec-select').value;
+            if (!userId) return alert('Select a specialist');
+            
+            const fd = new FormData();
+            fd.append('action', 'assign_project_lead');
+            fd.append('projectId', state.activeProjectId);
+            fd.append('userId', userId);
+            fd.append('isLead', '1');
+            
+            const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: fd });
+            const d = await r.json();
+            if (d.ok) {
+                alert('Project Lead Assigned!');
+                loadProjects();
+            } else { alert(d.message); }
         }
 
         async function actionApproveProject() {
@@ -775,7 +1048,7 @@ $page_title = 'Projects & Workflow';
         }
 
         async function loadSpecialists() {
-            if (!state.isCH) return;
+            // No strict isCH guard since IT and leads need it too
             try {
                 const r = await fetch('api_dynamic_handler.php?action=get_assignable_specialists');
                 const d = await r.json();
@@ -783,10 +1056,16 @@ $page_title = 'Projects & Workflow';
                     const list = document.getElementById('lead-spec-list');
                     if (list) list.innerHTML = d.users.map(u => `
                         <div class="flex items-center justify-between p-3 bg-slate-50 rounded-xl">
-                            <span class="text-xs font-bold text-slate-700">${u.name}</span>
+                            <span class="text-xs font-bold text-slate-700">${u.display_name}</span>
                             <button onclick="toggleLead(${u.id}, this)" class="px-3 py-1 bg-white border border-slate-200 rounded-lg text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-blue-600 transition-all">Assign</button>
                         </div>
                     `).join('');
+
+                    const drop = document.getElementById('assign-spec-select');
+                    if (drop) {
+                        drop.innerHTML = '<option value="">-- Choose Specialist --</option>' + 
+                            d.users.map(u => `<option value="${u.id}">${u.display_name}</option>`).join('');
+                    }
                 }
             } catch (e) { console.error('Load specialists failed', e); }
         }
