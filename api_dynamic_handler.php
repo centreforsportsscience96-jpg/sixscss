@@ -1304,6 +1304,7 @@ if ($action === 'get_manage_projects_registry') {
     $sql = "
         SELECT p.ProjectID, p.ProjectName, COALESCE(p.slug, '') AS slug, COALESCE(p.status, 'Draft') AS status,
                COALESCE(p.Category, 'General') AS Category,
+               COALESCE(p.coordination_status, 'Draft') AS coordination_status,
                COUNT(r.id) AS testee_count
         FROM Projects p
         LEFT JOIN registrations r ON r.project_id = p.ProjectID
@@ -1313,7 +1314,7 @@ if ($action === 'get_manage_projects_registry') {
         $sql .= " WHERE p.Category = ? ";
     }
     
-    $sql .= " GROUP BY p.ProjectID, p.ProjectName, p.slug, p.status, p.Category ORDER BY p.ProjectID DESC ";
+    $sql .= " GROUP BY p.ProjectID, p.ProjectName, p.slug, p.status, p.Category, p.coordination_status ORDER BY p.ProjectID DESC ";
     
     if ($categoryFilter !== '') {
         $stmt = $conn->prepare($sql);

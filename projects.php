@@ -501,7 +501,12 @@ $page_title = 'Projects & Workflow';
 
         async function selectProject(id) {
             state.activeProjectId = id;
-            state.activeProject = state.projects.find(p => p.ProjectID === id);
+            state.activeProject = state.projects.find(p => p.ProjectID == id);
+            
+            if (!state.activeProject) {
+                console.warn('Project not found in registry:', id);
+                return;
+            }
             
             // Show secondary UI
             document.getElementById('workflow-nav').classList.remove('hidden');
@@ -516,18 +521,22 @@ $page_title = 'Projects & Workflow';
             document.getElementById('coord-status-badge').textContent = state.activeProject.coordination_status || 'Draft';
             
             // Role guards for Coordination Cards
-            document.getElementById('card-approve').classList.toggle('hidden', !state.isCH);
-            document.getElementById('card-assign-lead').classList.toggle('hidden', !state.isCH);
+            const cardApprove = document.getElementById('card-approve');
+            const cardAssignLead = document.getElementById('card-assign-lead');
+            if (cardApprove) cardApprove.classList.toggle('hidden', !state.isCH);
+            if (cardAssignLead) cardAssignLead.classList.toggle('hidden', !state.isCH);
             
             // HOD Setup Panel
             const hodActive = document.getElementById('hod-setup-active');
             const hodPlaceholder = document.getElementById('hod-setup-placeholder');
-            if (state.activeProject.coordination_status === 'Pending HOD') {
-                hodActive.classList.remove('hidden');
-                hodPlaceholder.classList.add('hidden');
-            } else {
-                hodActive.classList.add('hidden');
-                hodPlaceholder.classList.remove('hidden');
+            if (hodActive && hodPlaceholder) {
+                if (state.activeProject.coordination_status === 'Pending HOD') {
+                    hodActive.classList.remove('hidden');
+                    hodPlaceholder.classList.add('hidden');
+                } else {
+                    hodActive.classList.add('hidden');
+                    hodPlaceholder.classList.remove('hidden');
+                }
             }
 
             switchTab('coordination');
