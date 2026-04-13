@@ -16,8 +16,7 @@ if ($session_role === 'Super User' && !rbac_is_super_user_admin_view()) {
 }
 
 $effective = rbac_session_effective_role();
-$allowed = ['Admin', 'Frontdesk', 'Admin/Frontdesk', 'Super Admin', 'IT Support', 'Director'];
-if ($session_role !== 'Super User' && !in_array($effective, $allowed, true)) {
+if ($session_role !== 'Super User' && !rbac_user_is_admin_equivalent($effective) && !in_array($effective, ['Super Admin', 'IT Support', 'Director'], true)) {
     header('Location: login.html');
     exit;
 }
@@ -319,7 +318,6 @@ if ($admin_user_id > 0) {
 }
 
 $nav_active = 'inventory';
-$conn->close();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -667,3 +665,4 @@ $conn->close();
     </script>
 </body>
 </html>
+<?php if (isset($conn)) $conn->close(); ?>

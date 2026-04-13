@@ -13,6 +13,16 @@ function rbac_user_is_specialist_equivalent(?string $role = null): bool
 }
 
 /**
+ * Roles that use the Admin/Frontdesk shared navigation and tools.
+ */
+function rbac_user_is_admin_equivalent(?string $role = null): bool
+{
+    $r = $role ?? rbac_session_effective_role();
+
+    return in_array($r, ['Admin', 'Front Desk', 'Frontdesk', 'Admin/Frontdesk'], true);
+}
+
+/**
  * Centre Head dashboard: role Centre Head, or IT-granted permission on a Specialist account.
  */
 function rbac_has_centre_head_dashboard(): bool

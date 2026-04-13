@@ -243,21 +243,31 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
     <title>Clinical Physiotherapy Workspace</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <style type="text/tailwindcss">
-        @layer components {
-            .card-base { @apply rounded-xl border border-slate-200 bg-white p-6 shadow-sm; }
-            .input-base { @apply mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 shadow-sm placeholder:text-slate-400 disabled:bg-slate-50 disabled:text-slate-500; }
-            .select-base { @apply input-base bg-white; }
-            .textarea-base { @apply input-base; }
-            .btn-primary { @apply inline-flex items-center gap-2 rounded-md bg-sky-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:opacity-50 transition-colors; }
-            .btn-secondary { @apply inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:opacity-50 transition-colors; }
-            .btn-danger { @apply inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-1 text-[10px] font-bold text-rose-600 border border-rose-100 hover:bg-rose-100 transition-colors; }
-            .checkbox-label { @apply flex items-center gap-2 text-sm text-slate-700 cursor-pointer; }
-            .checkbox-input { @apply rounded border-slate-300 text-sky-600 focus:ring-sky-200 h-4 w-4; }
-            .section-title { @apply flex items-center justify-between mb-4; }
-            .form-label { @apply block text-xs font-medium text-slate-500 mb-1; }
-            .library-item { @apply flex items-center justify-between p-3 rounded-lg border border-slate-100 hover:bg-sky-50 hover:border-sky-200 transition-all cursor-pointer group; }
-        }
+    <style>
+
+        .card-base { border-radius: 0.75rem; border: 1px solid #e2e8f0; background-color: #fff; padding: 1.5rem; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); }
+        .input-base { margin-top: 0.25rem; display: block; width: 100%; border-radius: 0.375rem; border: 1px solid #cbd5e1; padding: 0.5rem 0.75rem; font-size: 0.875rem; color: #1e293b; outline: none; transition: all 0.2s; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); }
+        .input-base:focus { border-color: #0ea5e9; box-shadow: 0 0 0 1px #0ea5e9; }
+        .input-base:disabled { background-color: #f8fafc; color: #64748b; }
+        .select-base { background-color: #fff; cursor: pointer; }
+        .textarea-base { resize: vertical; }
+        .btn-primary { display: inline-flex; align-items: center; gap: 0.5rem; border-radius: 0.375rem; background-color: #0284c7; padding: 0.5rem 1rem; font-size: 0.875rem; font-weight: 600; color: #fff; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); transition: background-color 0.2s; border: none; cursor: pointer; }
+        .btn-primary:hover { background-color: #0369a1; }
+        .btn-primary:focus { outline: none; box-shadow: 0 0 0 2px #0ea5e9, 0 0 0 4px #fff; }
+        .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-secondary { display: inline-flex; align-items: center; gap: 0.5rem; border-radius: 0.375rem; border: 1px solid #cbd5e1; background-color: #fff; padding: 0.5rem 1rem; font-size: 0.875rem; font-weight: 500; color: #334155; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); transition: background-color 0.2s; cursor: pointer; }
+        .btn-secondary:hover { background-color: #f8fafc; }
+        .btn-secondary:focus { outline: none; box-shadow: 0 0 0 2px #0ea5e9, 0 0 0 4px #fff; }
+        .btn-danger { display: inline-flex; align-items: center; gap: 0.25rem; border-radius: 0.375rem; background-color: #fff1f2; padding: 0.25rem 0.5rem; font-size: 10px; font-weight: 700; color: #e11d48; border: 1px solid #ffe4e6; transition: background-color 0.2s; cursor: pointer; }
+        .btn-danger:hover { background-color: #ffe4e6; }
+        .checkbox-label { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; color: #334155; cursor: pointer; }
+        .checkbox-input { border-radius: 0.25rem; border: 1px solid #cbd5e1; color: #0ea5e9; height: 1rem; width: 1rem; cursor: pointer; }
+        .checkbox-input:focus { box-shadow: 0 0 0 2px #bae6fd; }
+        .section-title { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
+        .form-label { display: block; font-size: 0.75rem; font-weight: 500; color: #64748b; margin-bottom: 0.25rem; }
+        .library-item { display: flex; align-items: center; justify-content: space-between; padding: 0.75rem; border-radius: 0.5rem; border: 1px solid #f1f5f9; transition: all 0.2s; cursor: pointer; }
+        .library-item:hover { background-color: #f0f9ff; border-color: #bae6fd; }
+
         @keyframes fade-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
         .animate-fade-in { animation: fade-in 0.3s ease-out forwards; }
     </style>

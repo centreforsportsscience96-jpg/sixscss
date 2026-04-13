@@ -8,8 +8,7 @@ if (!isset($_SESSION['is_logged_in'])) {
 }
 
 $effective = rbac_session_effective_role();
-$allowed_roles = ['Admin', 'Frontdesk', 'Admin/Frontdesk', 'Super Admin'];
-if (!in_array($effective, $allowed_roles, true)) {
+if (!rbac_user_is_admin_equivalent($effective) && !in_array($effective, ['Super Admin', 'IT Support', 'Director'], true)) {
     header('Location: login.html');
     exit;
 }

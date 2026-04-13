@@ -475,5 +475,6 @@ document.addEventListener('DOMContentLoaded', function () {
 })();
 </script>
 <?php endif; ?>
+    <?php include __DIR__ . '/includes/floating_faq_roles.php'; ?>
 </body>
 </html>

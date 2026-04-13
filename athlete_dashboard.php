@@ -2971,6 +2971,7 @@ if ($profile_data) {
             });
         });
     </script>
+    <?php include __DIR__ . '/includes/floating_faq_roles.php'; ?>
 </body>
 <?php $conn->close(); ?>
 </html>

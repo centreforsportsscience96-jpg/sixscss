@@ -128,5 +128,6 @@ $back_url = 'athlete_dashboard.php?page=reports';
         <?php endif; ?>
     </div>
 </div>
+    <?php include __DIR__ . '/includes/floating_faq_roles.php'; ?>
 </body>
 </html>
