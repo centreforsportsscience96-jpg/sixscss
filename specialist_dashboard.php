@@ -692,12 +692,10 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
     $is_today = (date('Y-m-d', $start_ts) === date('Y-m-d'));
     
     if ($is_today && !$kpi_completed) {
-        // In Progress / Ready: within 15 mins of start
-        if (abs($now - $start_ts) <= 900) {
+        if ($now >= $start_ts && $now < $end_ts) {
             $badge_html = '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 animate-pulse border border-green-200">● In Progress</span>';
         } 
-        // Pending Note: finished but no report
-        elseif ($now > $end_ts) {
+        elseif ($now >= $end_ts) {
             $badge_html = '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 border border-amber-200">Pending Note</span>';
         }
     }
@@ -713,13 +711,24 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
 
     $row_class = $highlight ? 'mystic-glow-row' : 'hover:bg-white/80';
 
-    echo "<tr class='$row_class transition'>";
+    $start_ms = $start_ts * 1000;
+    $end_ms = $end_ts * 1000;
+    echo "<tr class='$row_class transition js-session-countdown-row' data-start-ts='$start_ms' data-end-ts='$end_ms' data-kpi-completed='" . ($kpi_completed ? '1' : '0') . "'>";
     echo "<td class='p-4' data-label='Patient'><div class='flex flex-col'><span class='font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</span><div class='mt-1'>$badge_html</div></div></td>";
     echo "<td class='p-4 text-slate-600' data-label='Purpose'>" . htmlspecialchars($purpose) . "</td>";
     echo "<td class='p-4 text-blue-400 font-medium' data-label='Specialist'>" . htmlspecialchars($row['specialist_name'] ?? '—') . "</td>";
     echo "<td class='p-4 text-slate-600' data-label='Time'><span class='bg-slate-50 px-2 py-1 rounded text-xs font-medium'>" . specialist_dashboard_session_time_label($row) . "</span></td>";
     echo "<td class='p-4 text-right'>";
+    echo "<div class='flex flex-col sm:flex-row items-end sm:items-center justify-end gap-3'>";
+    if (!$kpi_completed && $is_today) {
+        echo "<span class='session-countdown hidden text-xs font-mono font-bold bg-slate-50 text-slate-600 px-2.5 py-1 rounded border border-slate-200'></span>";
+        echo "<span class='session-completed-label hidden text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200'>✅ Completed</span>";
+    }
+    if ($kpi_completed) {
+        echo "<span class='text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200'>✅ Completed</span>";
+    }
     echo "<a href='" . htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8') . "' class='inline-block w-full sm:w-auto text-center bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition shadow-sm'>Fill Report</a>";
+    echo "</div>";
     echo "</td>";
     echo "</tr>";
 }
@@ -2706,6 +2715,41 @@ else {
                 });
         });
     }
+})();
+</script>
+
+<script>
+// ---- Session Countdown Timer ----
+(function() {
+    function updateTimers() {
+        var now = Date.now();
+        var rows = document.querySelectorAll('.js-session-countdown-row');
+        rows.forEach(function(row) {
+            var kpiCompleted = row.getAttribute('data-kpi-completed') === '1';
+            var startTs = parseInt(row.getAttribute('data-start-ts') || '0', 10);
+            var endTs = parseInt(row.getAttribute('data-end-ts') || '0', 10);
+            if (kpiCompleted || startTs === 0 || endTs === 0) return;
+
+            var countdownEl = row.querySelector('.session-countdown');
+            var completedEl = row.querySelector('.session-completed-label');
+            if(!countdownEl || !completedEl) return;
+
+            if (now >= startTs && now < endTs) {
+                var diff = endTs - now;
+                var totalSeconds = Math.floor(diff / 1000);
+                var m = Math.floor(totalSeconds / 60);
+                var s = totalSeconds % 60;
+                countdownEl.textContent = '⏳ ' + m.toString().padStart(2, '0') + ':' + s.toString().padStart(2, '0');
+                countdownEl.classList.remove('hidden');
+            } else if (now >= endTs) {
+                countdownEl.classList.add('hidden');
+                completedEl.classList.remove('hidden');
+            }
+        });
+    }
+
+    updateTimers();
+    setInterval(updateTimers, 1000);
 })();
 </script>
 
