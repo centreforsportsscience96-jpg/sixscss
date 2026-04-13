@@ -277,15 +277,6 @@ $page_title = 'Projects & Workflow';
                                     <button onclick="copyRegistrationLink()" class="w-full py-2.5 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-blue-700 transition-all">Copy Registration Link</button>
                                     <div id="link-copy-success" class="text-[9px] font-bold text-green-600 mt-2 hidden text-center">✓ Link copied to clipboard</div>
                                 </div>
-                                <div id="card-assign-lead" class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
-                                    <span class="text-2xl block mb-4">👑</span>
-                                    <h3 class="font-bold text-slate-800">Lead Assignment</h3>
-                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">Assign or toggle a Specialist as the Project Lead for this specific initiative.</p>
-                                    <select id="assign-spec-select" class="w-full mb-3 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500">
-                                        <option value="">-- Choose Specialist --</option>
-                                    </select>
-                                    <button onclick="actionAssignLead()" class="w-full py-2.5 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-blue-700 transition-all">Assign Lead</button>
-                            </div>
 
                             <!-- Recent Registrations Section -->
                             <div class="pt-12 border-t border-slate-100">
@@ -529,17 +520,6 @@ $page_title = 'Projects & Workflow';
             </footer>
         </div>
     </div>
-        <div class="bg-white rounded-3xl p-8 max-w-sm w-full shadow-2xl">
-            <h3 class="text-lg font-bold mb-2">Assign Project Lead</h3>
-            <p class="text-xs text-slate-500 mb-6">Grants coordination console access for this specific project.</p>
-            <div id="lead-spec-list" class="space-y-2 mb-6 max-h-60 overflow-y-auto pr-2">
-                <!-- Specialists loaded here -->
-            </div>
-            <div class="flex justify-end gap-3">
-                <button onclick="closeLeadModal()" class="px-4 py-2 text-xs font-bold text-slate-400">Cancel</button>
-            </div>
-        </div>
-    </div>
 
     <script>
         // State Management
@@ -654,7 +634,7 @@ $page_title = 'Projects & Workflow';
                         <td class="px-6 py-4">
                              ${p.lead_name 
                                 ? `<span class="text-xs font-semibold text-slate-700 flex items-center gap-1">👤 ${p.lead_name} ${isMyLead ? '<span class="text-[8px] bg-indigo-100 text-indigo-600 px-1 rounded">My Project</span>' : ''}</span>` 
-                                : (state.isCH || state.isIT ? `<button onclick="openLeadModal(${p.ProjectID})" class="text-[10px] font-bold text-blue-600 hover:underline">Assign Lead Now</button>` : '<span class="text-slate-300 text-[10px]">Unassigned</span>')
+                                : '<span class="text-slate-300 text-[10px]">Unassigned</span>'
                              }
                         </td>
                         <td class="px-6 py-4"><span class="px-2 py-1 rounded-full text-[9px] font-black uppercase tracking-wider ${statusCls}">${p.status}</span></td>
@@ -1231,11 +1211,6 @@ $page_title = 'Projects & Workflow';
             if (d.ok) {
                 btn.textContent = isNowLead ? 'Active Lead' : 'Assign';
                 btn.classList.toggle('text-blue-600', isNowLead);
-                btn.classList.toggle('text-slate-400', !isNowLead);
-                loadProjects();
-            } else { alert(d.message); }
-        }
-
         async function openCreateProjectModal() {
             console.log('Opening Create Project Modal...');
             const modal = document.getElementById('createProjectModal');
