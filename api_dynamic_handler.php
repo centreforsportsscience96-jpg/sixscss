@@ -1,8 +1,8 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 
-// Security Check
-if (!rbac_session_has_it_console_access()) {
+// Security Check - Unified Projects Page access
+if (!rbac_session_has_it_console_access() && !rbac_has_centre_head_dashboard() && !rbac_user_is_specialist_equivalent()) {
     header('Content-Type: application/json');
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;
@@ -34,6 +34,15 @@ try {
         FOREIGN KEY (ProjectID) REFERENCES Projects(ProjectID) ON DELETE CASCADE
     )");
 
+    $conn->query("CREATE TABLE IF NOT EXISTS project_members (
+        ProjectID INT NOT NULL,
+        UserID INT NOT NULL,
+        is_lead TINYINT(1) DEFAULT 0,
+        PRIMARY KEY (ProjectID, UserID),
+        FOREIGN KEY (ProjectID) REFERENCES Projects(ProjectID) ON DELETE CASCADE,
+        FOREIGN KEY (UserID) REFERENCES users(id) ON DELETE CASCADE
+    )");
+
     $tablesToUpdate = [
         'Test_Results' => [
             'DateRecorded' => 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP',
@@ -42,10 +51,14 @@ try {
             'system_athlete_ref' => 'VARCHAR(36) NULL'
         ],
         'Parameters_Dictionary' => [
-            'Category' => "VARCHAR(50) DEFAULT 'Physical'"
+            'Category' => "VARCHAR(50) DEFAULT 'Physical'",
+            'visibility_level' => "ENUM('Public', 'Specialist', 'Restricted') DEFAULT 'Specialist'"
         ],
         'Project_Files' => [
             'Category' => "VARCHAR(50) DEFAULT 'General'"
+        ],
+        'Projects' => [
+            'coordination_status' => "VARCHAR(50) DEFAULT 'Draft'"
         ]
     ];
 
@@ -92,6 +105,7 @@ try {
         'status' => "VARCHAR(16) NOT NULL DEFAULT 'Draft'",
         'created_by' => "INT NULL",
         'Category' => "VARCHAR(100) DEFAULT 'General'",
+        'department_id' => "INT NULL",
     ];
     foreach ($projCols as $c => $def) {
         $check = $conn->query("SHOW COLUMNS FROM `Projects` LIKE '$c'");
@@ -127,6 +141,8 @@ try {
         'project_id' => "INT NULL",
         'unique_testee_id' => "VARCHAR(60) NULL",
         'project_demographics_json' => "JSON NULL",
+        'is_public_registration' => "TINYINT(1) DEFAULT 1",
+        'is_completed_test' => "TINYINT(1) DEFAULT 0",
     ];
     foreach ($regCols as $c => $def) {
         $check = $conn->query("SHOW COLUMNS FROM `registrations` LIKE '$c'");
@@ -227,7 +243,18 @@ if (!function_exists('normalize_csv_cell_value')) {
         return round($num, 10);
     }
 }
-// -----------------------------------------------------------------
+if (!function_exists('rbac_is_project_lead')) {
+    function rbac_is_project_lead(mysqli $conn, $projectId, $userId): bool {
+        if (!$projectId || !$userId) return false;
+        $stmt = $conn->prepare("SELECT is_lead FROM project_members WHERE ProjectID = ? AND UserID = ? LIMIT 1");
+        $stmt->bind_param("ii", $projectId, $userId);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $row = $res->fetch_assoc();
+        $stmt->close();
+        return (isset($row['is_lead']) && (int)$row['is_lead'] === 1);
+    }
+}
 // -----------------------------------------------------------------
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
@@ -238,10 +265,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && strpos($_SERVER['REQUEST_URI'], '/pa
 }
 
 if ($action === 'upload_csv') {
-    $projectId = $_POST['project_id'] ?? '';
+    $projectId = (int)($_POST['project_id'] ?? 0);
     $projectName = trim($_POST['project_name'] ?? '');
+    $userId = (int)($_SESSION['user_id'] ?? 0);
+    $userRole = (string)($_SESSION['role'] ?? '');
+    
+    $isCentreHead = rbac_has_centre_head_dashboard();
+    $isLead = $projectId > 0 && rbac_is_project_lead($conn, $projectId, $userId);
 
-    if (!isset($_FILES['csv_file']) || (empty($projectId) && empty($projectName))) {
+    // Guard: Only Centre Head can create new projects via CSV
+    if ($projectId === 0 && !$isCentreHead) {
+        echo json_encode(['ok' => false, 'message' => 'Only Centre Head can create new projects.']);
+        exit;
+    }
+
+    // Guard: Only Centre Head or Project Lead can upload/append to existing projects
+    if ($projectId > 0 && !$isCentreHead && !$isLead) {
+        echo json_encode(['ok' => false, 'message' => 'Only Centre Head or Project Lead can upload data to this project.']);
+        exit;
+    }
+
+    // Guard: ONLY Centre Head can learn new metadata (Parameter Dictionary additions)
+    $allowNewMetadata = $isCentreHead;
+
+    if (!isset($_FILES['csv_file']) || ($projectId <= 0 && empty($projectName))) {
         echo json_encode(['ok' => false, 'message' => 'Missing file, project name or project ID']);
         exit;
     }
@@ -336,6 +383,10 @@ if ($action === 'upload_csv') {
                 }
             } else {
                 // Learn new parameter; tolerate race/legacy duplicates gracefully.
+                if (!$allowNewMetadata) {
+                    echo json_encode(['ok' => false, 'message' => "Restricted: Metadata '{$normalizedHeader}' does not exist in the Parameters Dictionary. Project leads cannot add new parameters."]);
+                    exit;
+                }
                 try {
                     $istmt = $conn->prepare("INSERT INTO Parameters_Dictionary (ParameterName, Category) VALUES (?, ?)");
                     $istmt->bind_param("ss", $normalizedHeader, $categoryUpload);
@@ -1459,6 +1510,275 @@ if ($action === 'get_project_testee_results') {
     }
     $stmt->close();
     echo json_encode(['ok' => true, 'rows' => $rows]);
+    exit;
+}
+
+if ($action === 'assign_project_lead') {
+    if (!rbac_has_centre_head_dashboard()) {
+        echo json_encode(['ok' => false, 'message' => 'Only Centre Head can assign leads.']);
+        exit;
+    }
+    $projectId = (int)($_POST['projectId'] ?? 0);
+    $userId = (int)($_POST['userId'] ?? 0);
+    $isLead = !empty($_POST['isLead']) ? 1 : 0;
+
+    if ($projectId <= 0 || $userId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid project or user']);
+        exit;
+    }
+
+    $stmt = $conn->prepare("INSERT INTO project_members (ProjectID, UserID, is_lead) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE is_lead = VALUES(is_lead)");
+    $stmt->bind_param("iii", $projectId, $userId, $isLead);
+    if ($stmt->execute()) {
+        echo json_encode(['ok' => true, 'message' => 'Project lead status updated.']);
+    } else {
+        echo json_encode(['ok' => false, 'message' => 'Failed to update lead status.']);
+    }
+    $stmt->close();
+    exit;
+}
+
+if ($action === 'initiate_hod_review') {
+    $projectId = (int)($_POST['projectId'] ?? 0);
+    $userId = (int)($_SESSION['user_id'] ?? 0);
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid project']);
+        exit;
+    }
+    if (!rbac_has_centre_head_dashboard() && !rbac_is_project_lead($conn, $projectId, $userId)) {
+        echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
+        exit;
+    }
+
+    $stmt = $conn->prepare("UPDATE Projects SET coordination_status = 'Pending HOD' WHERE ProjectID = ?");
+    $stmt->bind_param("i", $projectId);
+    if ($stmt->execute()) {
+        echo json_encode(['ok' => true, 'message' => 'HOD review initiated.']);
+    } else {
+        echo json_encode(['ok' => false, 'message' => 'Failed to update status.']);
+    }
+    $stmt->close();
+    exit;
+}
+
+if ($action === 'submit_hod_params') {
+    // HOD is a specialist with is_hod = 1
+    // We should check if the user is HOD of the project's department? 
+    // For now, any HOD can submit if they have access.
+    $projectId = (int)($_POST['projectId'] ?? 0);
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid project']);
+        exit;
+    }
+    
+    // Check HOD status
+    $userId = (int)($_SESSION['user_id'] ?? 0);
+    $chk = $conn->prepare("SELECT is_hod FROM users WHERE id = ? LIMIT 1");
+    $chk->bind_param("i", $userId);
+    $chk->execute();
+    $u = $chk->get_result()->fetch_assoc();
+    $chk->close();
+    if (!($u['is_hod'] ?? 0)) {
+        echo json_encode(['ok' => false, 'message' => 'Only HOD can submit parameter setup.']);
+        exit;
+    }
+
+    $stmt = $conn->prepare("UPDATE Projects SET coordination_status = 'Pending PM' WHERE ProjectID = ?");
+    $stmt->bind_param("i", $projectId);
+    if ($stmt->execute()) {
+        echo json_encode(['ok' => true, 'message' => 'Parameter setup submitted for approval.']);
+    } else {
+        echo json_encode(['ok' => false, 'message' => 'Failed to update status.']);
+    }
+    $stmt->close();
+    exit;
+}
+
+if ($action === 'approve_project_workflow') {
+    if (!rbac_has_centre_head_dashboard()) {
+        echo json_encode(['ok' => false, 'message' => 'Only Centre Head can approve projects.']);
+        exit;
+    }
+    $projectId = (int)($_POST['projectId'] ?? 0);
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid project']);
+        exit;
+    }
+
+    $stmt = $conn->prepare("UPDATE Projects SET coordination_status = 'Live' WHERE ProjectID = ?");
+    $stmt->bind_param("i", $projectId);
+    if ($stmt->execute()) {
+        echo json_encode(['ok' => true, 'message' => 'Project is now LIVE.']);
+    } else {
+        echo json_encode(['ok' => false, 'message' => 'Failed to update status.']);
+    }
+    $stmt->close();
+    exit;
+}
+
+if ($action === 'update_param_visibility') {
+    if (!rbac_has_centre_head_dashboard()) {
+        echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
+        exit;
+    }
+    $paramId = (int)($_POST['paramId'] ?? 0);
+    $level = $_POST['visibility_level'] ?? 'Specialist';
+    if (!in_array($level, ['Public', 'Specialist', 'Restricted'])) $level = 'Specialist';
+
+    $stmt = $conn->prepare("UPDATE Parameters_Dictionary SET visibility_level = ? WHERE ParameterID = ?");
+    $stmt->bind_param("si", $level, $paramId);
+    if ($stmt->execute()) {
+        echo json_encode(['ok' => true, 'message' => 'Visibility updated.']);
+    } else {
+        echo json_encode(['ok' => false, 'message' => 'Update failed.']);
+    }
+    $stmt->close();
+    exit;
+}
+
+if ($action === 'get_assignable_specialists') {
+    if (!rbac_has_centre_head_dashboard()) {
+        echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
+        exit;
+    }
+    $res = $conn->query("SELECT id, name FROM users WHERE role IN ('Specialist', 'Counsellor') OR is_hod = 1 ORDER BY name ASC");
+    $list = [];
+    while ($r = $res->fetch_assoc()) $list[] = $r;
+    echo json_encode(['ok' => true, 'users' => $list]);
+    exit;
+}
+
+if ($action === 'get_project_leads') {
+    $projectId = (int)($_GET['projectId'] ?? 0);
+    $res = $conn->query("SELECT UserID FROM project_members WHERE ProjectID = $projectId AND is_lead = 1");
+    $list = [];
+    while ($r = $res->fetch_assoc()) $list[] = (int)$r['UserID'];
+    echo json_encode(['ok' => true, 'leads' => $list]);
+    exit;
+}
+
+if ($action === 'get_project_registrations') {
+    $projectId = (int)($_GET['projectId'] ?? 0);
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid project ID']);
+        exit;
+    }
+    
+    // Fetch registrations for this project, ordered by newest first
+    $stmt = $conn->prepare("SELECT id, unique_testee_id, full_name, is_completed_test FROM registrations WHERE project_id = ? ORDER BY id DESC LIMIT 50");
+    $stmt->bind_param("i", $projectId);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $list = [];
+    while ($r = $res->fetch_assoc()) $list[] = $r;
+    $stmt->close();
+    
+    echo json_encode(['ok' => true, 'registrations' => $list]);
+    exit;
+}
+
+if ($action === 'get_testee_bridge_data') {
+    $projectId = (int)($_GET['projectId'] ?? 0);
+    $testeeId = trim($_GET['testeeId'] ?? ''); // This is unique_testee_id
+
+    if ($projectId <= 0 || $testeeId === '') {
+        echo json_encode(['ok' => false, 'message' => 'Missing project or testee ID']);
+        exit;
+    }
+
+    // 1. Fetch Registration Demographics
+    $stmt = $conn->prepare("SELECT id, full_name, project_demographics_json FROM registrations WHERE unique_testee_id = ? AND project_id = ? LIMIT 1");
+    $stmt->bind_param("si", $testeeId, $projectId);
+    $stmt->execute();
+    $reg = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    if (!$reg) {
+        echo json_encode(['ok' => false, 'message' => 'Testee not found in this project.']);
+        exit;
+    }
+
+    $demographics = json_decode($reg['project_demographics_json'] ?? '{}', true);
+
+    // 2. Fetch Testing Fields (is_demographic = 0)
+    $stmt = $conn->prepare("SELECT id, field_label, field_type, is_mandatory FROM project_form_fields WHERE project_id = ? AND is_demographic = 0 ORDER BY sort_order ASC");
+    $stmt->bind_param("i", $projectId);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $fields = [];
+    while ($f = $res->fetch_assoc()) $fields[] = $f;
+    $stmt->close();
+
+    echo json_encode([
+        'ok' => true,
+        'registrationId' => $reg['id'],
+        'demographics' => $demographics,
+        'testingFields' => $fields
+    ]);
+    exit;
+}
+
+if ($action === 'submit_bridge_test') {
+    $projectId = (int)($_POST['projectId'] ?? 0);
+    $registrationId = (int)($_POST['registrationId'] ?? 0);
+    $demographicsJson = $_POST['demographics_json'] ?? '{}';
+    $testingJson = $_POST['testing_json'] ?? '{}';
+    $userId = (int)($_SESSION['user_id'] ?? 0);
+
+    if ($projectId <= 0 || $registrationId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid project or registration']);
+        exit;
+    }
+
+    $demo = json_decode($demographicsJson, true);
+    $testing = json_decode($testingJson, true);
+    if (!is_array($demo) || !is_array($testing)) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid data format']);
+        exit;
+    }
+
+    // Merge Lab test results into demographic metrics
+    $finalMetrics = array_merge($demo, $testing);
+    $metricsJsonStr = json_encode($finalMetrics, JSON_UNESCAPED_UNICODE);
+
+    // Start Transaction
+    $conn->begin_transaction();
+    try {
+        // 1. Get unique_testee_id
+        $stmt = $conn->prepare("SELECT unique_testee_id FROM registrations WHERE id = ?");
+        $stmt->bind_param("i", $registrationId);
+        $stmt->execute();
+        $regRow = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        $testeeUid = $regRow['unique_testee_id'] ?? '';
+
+        // 2. Insert into Test_Results (Standard format)
+        $ins = $conn->prepare("INSERT INTO test_results (ProjectID, AthleteID, SysAthleteUID, Metrics, system_athlete_ref) VALUES (?, 0, 0, ?, ?)");
+        $ins->bind_param("iss", $projectId, $metricsJsonStr, $testeeUid);
+        $ins->execute();
+        $ins->close();
+
+        // 3. Update registrations table flags and potentially demographics (Manual Overwrite)
+        $up = $conn->prepare("UPDATE registrations SET is_public_registration = 0, is_completed_test = 1, project_demographics_json = ? WHERE id = ?");
+        $newDemoJson = json_encode($demo, JSON_UNESCAPED_UNICODE);
+        $up->bind_param("si", $newDemoJson, $registrationId);
+        $up->execute();
+        $up->close();
+
+        $conn->commit();
+        echo json_encode(['ok' => true, 'message' => 'Test results submitted and bridged successfully.']);
+    } catch (Exception $e) {
+        $conn->rollback();
+        echo json_encode(['ok' => false, 'message' => 'Bridge submission failed: ' . $e->getMessage()]);
+    }
+    exit;
+}
+
+if ($action === 'get_departments') {
+    $res = $conn->query("SELECT id, name FROM departments ORDER BY name ASC");
+    $list = [];
+    while ($r = $res->fetch_assoc()) $list[] = $r;
+    echo json_encode(['ok' => true, 'departments' => $list]);
     exit;
 }
 

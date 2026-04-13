@@ -73,6 +73,14 @@ $is_super_user_centre_head = function_exists('rbac_is_super_user_centre_head_vie
                       : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?>">
             <span class="text-lg">📣</span> Promotions
         </a>
+
+        <a href="projects.php"
+           class="flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-sm
+                  <?php echo $nav_active === 'projects'
+                      ? 'bg-blue-100 text-blue-600 font-bold'
+                      : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?>">
+            <span class="text-lg">🧪</span> Projects
+        </a>
     </nav>
 
     <!-- Logout -->

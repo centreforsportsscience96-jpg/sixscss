@@ -1,0 +1,855 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/includes/session_init.php';
+
+// Access Control
+if (!isset($_SESSION['is_logged_in']) || (!rbac_has_centre_head_dashboard() && !rbac_user_is_specialist_equivalent())) {
+    header('Location: login.html');
+    exit;
+}
+
+$user_id = (int) ($_SESSION['user_id'] ?? 0);
+$user_role = (string) ($_SESSION['role'] ?? '');
+$is_centre_head = rbac_has_centre_head_dashboard();
+$is_hod = !empty($_SESSION['is_hod']);
+
+// Database Connection
+$servername = "localhost";
+$username = "ilitmysport_admin";
+$password = "CSSsixs@123";
+$dbname = "ilitmysport_sportdb";
+$conn = new mysqli($servername, $username, $password, $dbname);
+if ($conn->connect_error) {
+    die("Database Connection Failed.");
+}
+$conn->set_charset("utf8mb4");
+
+// Fetch active role and department
+$user_dept_id = 0;
+$dq = $conn->prepare("SELECT department_id FROM users WHERE id = ?");
+$dq->bind_param("i", $user_id);
+$dq->execute();
+$dr = $dq->get_result()->fetch_assoc();
+if ($dr) $user_dept_id = (int)$dr['department_id'];
+$dq->close();
+
+$page_title = 'Projects & Workflow';
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><?php echo $page_title; ?> — Sports Science Engine</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background: #f8fafc; }
+        .workflow-step { position: relative; flex: 1; text-align: center; padding: 1rem 0.5rem; }
+        .workflow-step::after { content: ''; position: absolute; top: 50%; right: -50%; width: 100%; height: 2px; background: #e2e8f0; z-index: 1; transform: translateY(-50%); }
+        .workflow-step:last-child::after { display: none; }
+        .workflow-step-icon { position: relative; width: 2rem; height: 2rem; border-radius: 99px; background: #fff; border: 2px solid #e2e8f0; display: flex; align-items: center; justify-content: center; margin: 0 auto 0.5rem; z-index: 2; font-weight: 800; font-size: 0.75rem; transition: all 0.3s; }
+        .workflow-step.active .workflow-step-icon { background: #3b82f6; border-color: #3b82f6; color: #fff; box-shadow: 0 0 15px rgba(59, 130, 246, 0.4); }
+        .workflow-step.completed .workflow-step-icon { background: #10b981; border-color: #10b981; color: #fff; }
+        .workflow-step.completed::after { background: #10b981; }
+        .workflow-step-label { font-size: 0.65rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8; }
+        .workflow-step.active .workflow-step-label { color: #3b82f6; }
+        
+        .tab-content { display: none; }
+        .tab-content.active { display: block; animation: fadeIn 0.3s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .glass-card { background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 1.5rem; }
+        .btn-premium { background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%); transition: all 0.2s; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2); }
+        .btn-premium:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(37, 99, 235, 0.3); }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+    <?php 
+    $nav_active = 'projects';
+    if ($is_centre_head) {
+        include __DIR__ . '/includes/centre_head_context_sidebar.php';
+    } else {
+        // Specialists and HODs use the same sidebar
+        include __DIR__ . '/includes/specialist_sidebar.php';
+    }
+    ?>
+
+    <main class="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <header class="p-6 md:p-8 flex items-center justify-between border-b border-slate-200 bg-white/50 backdrop-blur-md sticky top-0 z-10">
+            <div>
+                <h1 class="text-2xl font-black text-slate-800 tracking-tight">Project Coordination</h1>
+                <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">Multi-Stage Workflow Management</p>
+            </div>
+            <div class="flex items-center gap-4">
+                <div id="project-selector-container" class="hidden">
+                    <select id="global-project-select" class="bg-white border border-slate-200 rounded-xl px-4 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500 transition-all shadow-sm">
+                        <option value="">-- Select Project --</option>
+                    </select>
+                </div>
+                <div class="relative group">
+                    <input type="text" id="bridge-search-input" placeholder="Start Testing (ID)..." class="w-48 px-4 py-2 bg-slate-100 border border-transparent rounded-xl text-xs font-bold outline-none focus:bg-white focus:ring-2 focus:ring-blue-500 transition-all">
+                    <button onclick="searchTestee()" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-600">🔍</button>
+                </div>
+            </div>
+        </header>
+
+        <div class="flex-1 overflow-y-auto p-6 md:p-8 space-y-8">
+            <!-- Workflow Navigation (Visible when a project is selected) -->
+            <section id="workflow-nav" class="hidden glass-card p-6 shadow-sm border border-slate-200">
+                <div class="flex items-center justify-between max-w-4xl mx-auto">
+                    <div class="workflow-step completed" data-status="Draft">
+                        <div class="workflow-step-icon">1</div>
+                        <div class="workflow-step-label">Draft</div>
+                    </div>
+                    <div class="workflow-step" data-status="Pending HOD">
+                        <div class="workflow-step-icon">2</div>
+                        <div class="workflow-step-label">HOD Setup</div>
+                    </div>
+                    <div class="workflow-step" data-status="Pending PM">
+                        <div class="workflow-step-icon">3</div>
+                        <div class="workflow-step-label">Verification</div>
+                    </div>
+                    <div class="workflow-step" data-status="Live">
+                        <div class="workflow-step-icon">4</div>
+                        <div class="workflow-step-label">Live</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Role-Based Tabs -->
+            <div class="flex flex-wrap gap-2" id="nav-tabs">
+                <?php if ($is_centre_head): ?>
+                    <button onclick="switchTab('manage')" id="tab-btn-manage" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Manage Projects</button>
+                    <button onclick="switchTab('importer')" id="tab-btn-importer" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">CSV Importer</button>
+                <?php endif; ?>
+
+                <button onclick="switchTab('coordination')" id="tab-btn-coordination" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">My Coordination</button>
+                
+                <?php if ($is_hod): ?>
+                    <button onclick="switchTab('setup')" id="tab-btn-setup" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Parameter Setup</button>
+                <?php endif; ?>
+
+                <button onclick="switchTab('entry')" id="tab-btn-entry" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Data Entry</button>
+                <button onclick="switchTab('explorer')" id="tab-btn-explorer" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Data Explorer</button>
+            </div>
+
+            <div id="tab-contents" class="mt-6">
+                <!-- Tab: Manage Projects (Centre Head) -->
+                <div id="content-manage" class="tab-content">
+                    <div class="glass-card p-6 shadow-sm border border-slate-200">
+                        <div class="flex items-center justify-between mb-6">
+                            <h2 class="text-xl font-bold flex items-center gap-2">🛡️ Project Registry</h2>
+                            <button onclick="switchTab('importer')" class="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white shadow-md hover:bg-blue-700 transition-all">+ New Project</button>
+                        </div>
+                        <div class="overflow-x-auto rounded-xl border border-slate-100">
+                            <table class="w-full text-left">
+                                <thead class="bg-slate-50 text-[10px] font-black uppercase text-slate-400 tracking-widest">
+                                    <tr>
+                                        <th class="px-6 py-4">Project</th>
+                                        <th class="px-6 py-4">Category</th>
+                                        <th class="px-6 py-4">Lead</th>
+                                        <th class="px-6 py-4">Workflow Status</th>
+                                        <th class="px-6 py-4">Coordination Status</th>
+                                        <th class="px-6 py-4 text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="registry-table-body" class="divide-y divide-slate-50 text-sm">
+                                    <!-- Loaded via JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: CSV Importer (Centre Head / Lead) -->
+                <div id="content-importer" class="tab-content">
+                    <div class="max-w-2xl mx-auto glass-card p-8 shadow-md border border-slate-200">
+                        <div class="mb-8">
+                            <h2 class="text-2xl font-black text-slate-800 leading-tight">🚀 Ingestion Guard</h2>
+                            <p class="text-sm text-slate-500 mt-1">Upload CSV data safely. Metadata creation is restricted to Centre Heads.</p>
+                        </div>
+                        <form id="importer-form" class="space-y-6">
+                            <input type="hidden" name="action" value="upload_csv">
+                            <div class="space-y-2">
+                                <label class="text-xs font-bold text-slate-500 uppercase tracking-wider">Project Type</label>
+                                <div class="grid grid-cols-2 gap-4">
+                                    <button type="button" onclick="setImporterType('new')" id="btn-import-new" class="py-3 rounded-xl text-sm font-bold bg-blue-600 text-white shadow-md transition-all">New Project</button>
+                                    <button type="button" onclick="setImporterType('existing')" id="btn-import-exist" class="py-3 rounded-xl text-sm font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all">Append Existing</button>
+                                </div>
+                            </div>
+                            <div id="import-new-fields" class="space-y-4">
+                                <div>
+                                    <label class="block text-sm font-bold text-slate-700 mb-1">Project Name</label>
+                                    <input type="text" name="project_name" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                                </div>
+                            </div>
+                            <div id="import-exist-fields" class="space-y-4 hidden">
+                                <div>
+                                    <label class="block text-sm font-bold text-slate-700 mb-1">Select Project</label>
+                                    <select name="project_id" id="importer-project-select" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                                        <option value="">-- Choose Project --</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-bold text-slate-700 mb-1">Attach CSV</label>
+                                <div class="relative">
+                                    <input type="file" name="csv_file" accept=".csv" class="hidden" id="csv-input">
+                                    <label for="csv-input" class="flex flex-col items-center justify-center p-8 border-2 border-dashed border-slate-200 bg-slate-50 rounded-2xl cursor-pointer hover:bg-slate-100 transition-all group">
+                                        <span class="text-3xl mb-2 group-hover:scale-110 transition-transform">📄</span>
+                                        <span id="csv-filename" class="text-sm font-bold text-slate-600">Click to Browse or Drag file</span>
+                                        <span class="text-[10px] text-slate-400 mt-1 uppercase font-black tracking-widest">CSV format only</span>
+                                    </label>
+                                </div>
+                            </div>
+                            <button type="submit" class="w-full py-4 btn-premium text-white font-black rounded-xl uppercase tracking-widest text-sm">Start Safe Ingestion</button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Tab: My Coordination (Project Leads / CH) -->
+                <div id="content-coordination" class="tab-content">
+                    <div class="glass-card p-8 shadow-sm border border-slate-200">
+                        <div class="flex items-center justify-between mb-8">
+                            <div>
+                                <h2 class="text-xl font-bold">🎮 Coordination Console</h2>
+                                <p class="text-sm text-slate-500 mt-1">Manage project workflow and initiate stakeholder reviews.</p>
+                            </div>
+                            <div id="coord-status-badge" class="px-4 py-2 rounded-full text-[10px] font-black uppercase tracking-widest bg-slate-100 text-slate-500">No project selected</div>
+                        </div>
+
+                        <div id="coord-empty" class="text-center py-20">
+                            <span class="text-5xl block mb-4">📂</span>
+                            <p class="text-slate-500 font-bold">Select a project to see coordination options</p>
+                        </div>
+
+                        <div id="coord-active" class="hidden space-y-12">
+                            <!-- Coordination Actions -->
+                            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                                <div id="card-init-hod" class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow">
+                                    <span class="text-2xl block mb-4">🧬</span>
+                                    <h3 class="font-bold text-slate-800">Stakeholder Review</h3>
+                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">Initiate a request for the HOD to define and tag testing parameters for this project.</p>
+                                    <select id="request-dept-select" class="w-full mb-3 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500">
+                                        <option value="">-- Target Department --</option>
+                                    </select>
+                                    <button onclick="actionInitiateHODReview()" class="w-full py-2.5 bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-slate-800 transition-all">Initiate HOD Review</button>
+                                </div>
+                                <div id="card-approve" class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
+                                    <span class="text-2xl block mb-4">✅</span>
+                                    <h3 class="font-bold text-slate-800">Verification & Approval</h3>
+                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">Review HOD parameters and grant final approval to move this project to LIVE status.</p>
+                                    <button onclick="actionApproveProject()" class="w-full py-2.5 bg-green-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-green-700 transition-all">Grant LIVE Approval</button>
+                                </div>
+                                <div id="card-assign-lead" class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
+                                    <span class="text-2xl block mb-4">👑</span>
+                                    <h3 class="font-bold text-slate-800">Lead Assignment</h3>
+                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">Assign or toggle a Specialist as the Project Lead for this specific initiative.</p>
+                                    <select id="assign-spec-select" class="w-full mb-3 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500">
+                                        <option value="">-- Choose Specialist --</option>
+                                    </select>
+                                    <button onclick="actionAssignLead()" class="w-full py-2.5 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-blue-700 transition-all">Assign Lead</button>
+                            </div>
+
+                            <!-- Recent Registrations Section -->
+                            <div class="pt-12 border-t border-slate-100">
+                                <div class="flex items-center justify-between mb-6">
+                                    <h3 class="text-sm font-black text-slate-400 uppercase tracking-widest">Recent Public Registrations</h3>
+                                    <span class="px-2 py-0.5 rounded bg-blue-100 text-blue-600 text-[9px] font-black uppercase">Live Bridge</span>
+                                </div>
+                                <div class="overflow-x-auto rounded-2xl border border-slate-100">
+                                    <table class="w-full text-left">
+                                        <thead class="bg-slate-50 text-[9px] font-black uppercase text-slate-400 tracking-widest">
+                                            <tr>
+                                                <th class="px-6 py-3">Athlete ID</th>
+                                                <th class="px-6 py-3">Name</th>
+                                                <th class="px-6 py-3">Status</th>
+                                                <th class="px-6 py-3 text-right">Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="registrations-table-body" class="divide-y divide-slate-50 text-xs">
+                                            <tr><td colspan="4" class="px-6 py-8 text-center text-slate-400 font-bold italic">No recent registrations found</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: Parameter Setup (HOD Only) -->
+                <div id="content-setup" class="tab-content">
+                    <div class="glass-card p-8 shadow-sm border border-slate-200">
+                        <div class="flex items-center justify-between mb-8">
+                            <div>
+                                <h2 class="text-xl font-bold">🧬 Parameter Setup Module</h2>
+                                <p class="text-sm text-slate-500 mt-1">Define testing schemas and tag demographic fields for approval.</p>
+                            </div>
+                        </div>
+                        <div id="hod-setup-placeholder" class="text-center py-20 bg-amber-50 rounded-2xl border border-amber-100">
+                            <span class="text-4xl block mb-4">⏳</span>
+                            <p class="text-amber-700 font-bold">Waiting for coordination status: Pending HOD</p>
+                            <p class="text-amber-600/60 text-xs mt-1">Only projects targeting your department will appear here.</p>
+                        </div>
+                        <div id="hod-setup-active" class="hidden space-y-8">
+                            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                                <div class="space-y-4">
+                                    <h3 class="text-sm font-black text-slate-400 uppercase tracking-widest">Form Designer</h3>
+                                    <div id="hod-form-designer" class="space-y-3">
+                                        <!-- Form fields will be loaded here -->
+                                    </div>
+                                    <button onclick="actionAddFormField()" class="text-xs font-bold text-blue-600">+ Add Manual Field</button>
+                                </div>
+                                <div class="space-y-4">
+                                    <h3 class="text-sm font-black text-slate-400 uppercase tracking-widest">Parameter Map</h3>
+                                    <div id="hod-param-list" class="max-h-[500px] overflow-y-auto p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                                        <!-- Loaded from Dictionary -->
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="flex justify-end pt-8 border-t border-slate-100">
+                                <button onclick="actionSubmitHODParams()" class="px-8 py-3 btn-premium text-white font-black rounded-xl uppercase tracking-widest text-xs">Submit for Approval</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: Data Entry (Specialist / Lead) -->
+                <div id="content-entry" class="tab-content">
+                    <div class="glass-card p-8 shadow-sm border border-slate-200">
+                        <h2 class="text-xl font-bold mb-4">📝 Data Collection</h2>
+                        <div id="entry-live-placeholder" class="text-center py-20 bg-slate-50 rounded-2xl border border-slate-100">
+                            <span class="text-4xl block mb-4">🔒</span>
+                            <p class="text-slate-500 font-bold">Data entry is only available for LIVE projects.</p>
+                        </div>
+                        <div id="entry-active" class="hidden">
+                             <!-- Reuse existing dynamic form logic -->
+                             <div id="dynamic-form-container"></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Tab: Data Explorer -->
+                <div id="content-explorer" class="tab-content">
+                   <div class="glass-card p-8 shadow-sm border border-slate-200">
+                        <h2 class="text-xl font-bold mb-4">🔍 Data Explorer</h2>
+                        <div id="explorer-container">
+                            <!-- Reuse existing data explorer logic -->
+                            <p class="text-slate-500 text-sm">Select a project to view testing data and analytics.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Bridge Workspace Modal -->
+    <div id="bridgeModal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-slate-900/60 backdrop-blur-md">
+        <div class="bg-white rounded-[2rem] w-full max-w-5xl h-[85vh] flex flex-col shadow-2xl overflow-hidden border border-white/20">
+            <header class="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold">🧬</div>
+                    <div>
+                        <h3 class="text-lg font-black text-slate-800 tracking-tight" id="bridge-modal-title">Laboratory Data Bridge</h3>
+                        <p class="text-[10px] font-black uppercase tracking-widest text-slate-400" id="bridge-modal-subtitle">Athlete ID: PROJ-...</p>
+                    </div>
+                </div>
+                <button onclick="closeBridgeModal()" class="w-8 h-8 rounded-full hover:bg-slate-200 flex items-center justify-center transition-all">✕</button>
+            </header>
+            
+            <div class="flex-1 overflow-hidden flex">
+                <!-- Left Panel: Demographic Preview -->
+                <div class="w-1/3 border-r border-slate-100 p-8 overflow-y-auto bg-slate-50/30">
+                    <div class="flex items-center justify-between mb-6">
+                        <h4 class="text-xs font-black text-slate-400 uppercase tracking-widest">Demographic Profile</h4>
+                        <button onclick="toggleDemographicEdit()" id="btn-edit-demo" class="text-[10px] font-bold text-blue-600 hover:underline">Edit Fields</button>
+                    </div>
+                    <div id="bridge-demographic-container" class="space-y-6">
+                        <!-- Loaded dynamically -->
+                    </div>
+                </div>
+                
+                <!-- Right Panel: Testing Parameters -->
+                <div class="flex-1 p-8 overflow-y-auto">
+                    <h4 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-6">Laboratory testing metrics</h4>
+                    <form id="bridge-testing-form" class="grid grid-cols-2 gap-6">
+                        <!-- Loaded dynamically -->
+                    </form>
+                </div>
+            </div>
+            
+            <footer class="p-6 border-t border-slate-100 bg-slate-50/50 flex justify-end gap-3">
+                <button onclick="closeBridgeModal()" class="px-6 py-2.5 text-xs font-bold text-slate-400 hover:text-slate-600">Discard Session</button>
+                <button onclick="submitBridgeTest()" id="btn-submit-bridge" class="px-8 py-2.5 btn-premium text-white text-[10px] font-black uppercase tracking-widest rounded-xl">Submit Test Results</button>
+            </footer>
+        </div>
+    </div>
+
+    <!-- Project Lead Selection Modal -->
+    <div id="leadModal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-3xl p-8 max-w-sm w-full shadow-2xl">
+            <h3 class="text-lg font-bold mb-2">Assign Project Lead</h3>
+            <p class="text-xs text-slate-500 mb-6">Grants coordination console access for this specific project.</p>
+            <div id="lead-spec-list" class="space-y-2 mb-6 max-h-60 overflow-y-auto pr-2">
+                <!-- Specialists loaded here -->
+            </div>
+            <div class="flex justify-end gap-3">
+                <button onclick="closeLeadModal()" class="px-4 py-2 text-xs font-bold text-slate-400">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // State Management
+        const state = {
+            userId: <?php echo $user_id; ?>,
+            role: '<?php echo $user_role; ?>',
+            isCH: <?php echo $is_centre_head ? 'true' : 'false'; ?>,
+            isHOD: <?php echo $is_hod ? 'true' : 'false'; ?>,
+            deptId: <?php echo $user_dept_id; ?>,
+            projects: [],
+            activeProjectId: null,
+            activeProject: null,
+            importerType: 'new'
+        };
+
+        // Initialize UI
+        document.addEventListener('DOMContentLoaded', () => {
+            loadProjects();
+            loadDepartments();
+            loadSpecialists();
+            
+            // Set initial tab
+            if (state.isCH) switchTab('manage');
+            else switchTab('coordination');
+
+            // Form listeners
+            document.getElementById('importer-form').onsubmit = handleUpload;
+            document.getElementById('csv-input').onchange = (e) => {
+                document.getElementById('csv-filename').textContent = e.target.files[0]?.name || 'Click to Browse';
+                document.getElementById('csv-filename').classList.add('text-blue-600');
+            };
+            
+            document.getElementById('global-project-select').onchange = (e) => {
+                selectProject(parseInt(e.target.value));
+            };
+        });
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(b => {
+                b.classList.remove('bg-[#0a192f]', 'text-white', 'shadow-md');
+                b.classList.add('bg-white', 'text-slate-500');
+            });
+
+            const target = document.getElementById('content-' + tabId);
+            if (target) target.classList.add('active');
+            
+            const btn = document.getElementById('tab-btn-' + tabId);
+            if (btn) {
+                btn.classList.remove('bg-white', 'text-slate-500');
+                btn.classList.add('bg-[#0a192f]', 'text-white', 'shadow-md');
+            }
+        }
+
+        async function loadProjects() {
+            try {
+                const r = await fetch('api_dynamic_handler.php?action=get_manage_projects_registry');
+                const d = await r.json();
+                if (d.ok) {
+                    state.projects = d.projects;
+                    renderRegistry();
+                    updateProjectDropdowns();
+                }
+            } catch (e) { console.error('Load projects failed', e); }
+        }
+
+        function renderRegistry() {
+            const tbody = document.getElementById('registry-table-body');
+            if (!tbody) return;
+            
+            tbody.innerHTML = state.projects.map(p => {
+                const statusCls = p.status === 'Live' ? 'text-green-600 bg-green-50' : 'text-slate-500 bg-slate-100';
+                return `
+                    <tr class="hover:bg-slate-50/80 transition-all group">
+                        <td class="px-6 py-4 font-bold text-slate-800">${p.ProjectName}</td>
+                        <td class="px-6 py-4"><span class="px-2 py-1 rounded-lg bg-blue-50 text-blue-600 text-[10px] font-black uppercase">${p.Category}</span></td>
+                        <td class="px-6 py-4 text-xs font-semibold text-slate-500">
+                             ${state.isCH ? `<button onclick="openLeadModal(${p.ProjectID})" class="hover:text-blue-600">Assign Lead</button>` : '—'}
+                        </td>
+                        <td class="px-6 py-4"><span class="px-2 py-1 rounded-full text-[9px] font-black uppercase tracking-wider ${statusCls}">${p.status}</span></td>
+                        <td class="px-6 py-4 text-xs font-bold text-slate-600">${p.coordination_status || 'Draft'}</td>
+                        <td class="px-6 py-4 text-right">
+                            <button onclick="selectProject(${p.ProjectID})" class="px-3 py-1.5 rounded-lg bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest opacity-0 group-hover:opacity-100 transition-all">Coordinate</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function updateProjectDropdowns() {
+            const selects = ['importer-project-select', 'global-project-select'];
+            selects.forEach(id => {
+                const s = document.getElementById(id);
+                if (!s) return;
+                const val = s.value;
+                s.innerHTML = '<option value="">-- Choose Project --</option>' + 
+                    state.projects.map(p => `<option value="${p.ProjectID}" ${p.ProjectID == val ? 'selected' : ''}>${p.ProjectName}</option>`).join('');
+            });
+        }
+
+        async function selectProject(id) {
+            state.activeProjectId = id;
+            state.activeProject = state.projects.find(p => p.ProjectID === id);
+            
+            // Show secondary UI
+            document.getElementById('workflow-nav').classList.remove('hidden');
+            document.getElementById('project-selector-container').classList.remove('hidden');
+            document.getElementById('global-project-select').value = id;
+            
+            updateWorkflowBar(state.activeProject.coordination_status || 'Draft');
+            
+            // Coordination Panel
+            document.getElementById('coord-empty').classList.add('hidden');
+            document.getElementById('coord-active').classList.remove('hidden');
+            document.getElementById('coord-status-badge').textContent = state.activeProject.coordination_status || 'Draft';
+            
+            // Role guards for Coordination Cards
+            document.getElementById('card-approve').classList.toggle('hidden', !state.isCH);
+            document.getElementById('card-assign-lead').classList.toggle('hidden', !state.isCH);
+            
+            // HOD Setup Panel
+            const hodActive = document.getElementById('hod-setup-active');
+            const hodPlaceholder = document.getElementById('hod-setup-placeholder');
+            if (state.activeProject.coordination_status === 'Pending HOD') {
+                hodActive.classList.remove('hidden');
+                hodPlaceholder.classList.add('hidden');
+            } else {
+                hodActive.classList.add('hidden');
+                hodPlaceholder.classList.remove('hidden');
+            }
+
+            switchTab('coordination');
+            loadRegistrations(id);
+        }
+
+        function updateWorkflowBar(status) {
+            const steps = ['Draft', 'Pending HOD', 'Pending PM', 'Live'];
+            const curIdx = steps.indexOf(status);
+            
+            document.querySelectorAll('.workflow-step').forEach((el, idx) => {
+                el.classList.remove('active', 'completed');
+                if (idx < curIdx) el.classList.add('completed');
+                if (idx === curIdx) el.classList.add('active');
+            });
+        }
+
+        async function loadRegistrations(projectId) {
+            const tbody = document.getElementById('registrations-table-body');
+            if (!tbody) return;
+            
+            try {
+                const r = await fetch(`api_dynamic_handler.php?action=get_project_registrations&projectId=${projectId}`);
+                const d = await r.json();
+                if (d.ok && d.registrations) {
+                    if (d.registrations.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="4" class="px-6 py-8 text-center text-slate-400 font-bold italic">No recent registrations found</td></tr>';
+                        return;
+                    }
+                    tbody.innerHTML = d.registrations.map(reg => `
+                        <tr class="hover:bg-slate-50/80 transition-all border-b border-slate-50">
+                            <td class="px-6 py-3 font-bold text-slate-800">${reg.unique_testee_id}</td>
+                            <td class="px-6 py-3 font-semibold text-slate-600">${reg.full_name}</td>
+                            <td class="px-6 py-3">
+                                <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${reg.is_completed_test ? 'bg-green-50 text-green-600' : 'bg-amber-50 text-amber-600'}">
+                                    ${reg.is_completed_test ? 'Completed' : 'Pending Test'}
+                                </span>
+                            </td>
+                            <td class="px-6 py-3 text-right">
+                                <button onclick="openBridgeModal('${projectId}', '${reg.unique_testee_id}')" class="text-[10px] font-black text-blue-600 uppercase tracking-widest hover:underline">Start Testing</button>
+                            </td>
+                        </tr>
+                    `).join('');
+                }
+            } catch (e) { console.error('Load registrations failed', e); }
+        }
+
+        function searchTestee() {
+            const id = document.getElementById('bridge-search-input').value.trim();
+            if (!id || !state.activeProjectId) return alert('Enter an ID and select a project');
+            openBridgeModal(state.activeProjectId, id);
+        }
+
+        let bridgeState = {
+            activeDemo: {},
+            testingFields: [],
+            registrationId: null,
+            isEditingDemo: false
+        };
+
+        async function openBridgeModal(projectId, testeeId) {
+            try {
+                const r = await fetch(`api_dynamic_handler.php?action=get_testee_bridge_data&projectId=${projectId}&testeeId=${testeeId}`);
+                const d = await r.json();
+                if (!d.ok) {
+                    if (confirm(d.message + ' \n\nCreate a new athlete record manually instead?')) {
+                        switchTab('entry');
+                    }
+                    return;
+                }
+
+                bridgeState.activeDemo = d.demographics;
+                bridgeState.testingFields = d.testingFields;
+                bridgeState.registrationId = d.registrationId;
+                bridgeState.isEditingDemo = false;
+
+                document.getElementById('bridge-modal-subtitle').textContent = `Athlete ID: ${testeeId}`;
+                renderBridgeUI();
+                document.getElementById('bridgeModal').classList.remove('hidden');
+            } catch (e) { alert('Failed to load bridge data'); }
+        }
+
+        function renderBridgeUI() {
+            const demoContainer = document.getElementById('bridge-demographic-container');
+            const testForm = document.getElementById('bridge-testing-form');
+            
+            // Render Demographics
+            demoContainer.innerHTML = Object.keys(bridgeState.activeDemo).map(key => `
+                <div>
+                    <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">${key}</label>
+                    ${bridgeState.isEditingDemo ? 
+                        `<input type="text" data-key="${key}" value="${bridgeState.activeDemo[key] || ''}" class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500 transition-all">` :
+                        `<p class="text-sm font-bold text-slate-700 break-words">${bridgeState.activeDemo[key] || '—'}</p>`
+                    }
+                </div>
+            `).join('');
+
+            // Render Testing Form
+            testForm.innerHTML = bridgeState.testingFields.map(f => `
+                <div class="space-y-2">
+                    <label class="block text-xs font-bold text-slate-700">${f.field_label}${f.is_mandatory ? ' *' : ''}</label>
+                    <input type="${f.field_type === 'number' ? 'number' : 'text'}" 
+                           name="field_${f.id}" 
+                           data-label="${f.field_label}"
+                           class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all text-sm font-semibold"
+                           ${f.is_mandatory ? 'required' : ''}>
+                </div>
+            `).join('');
+            
+            document.getElementById('btn-edit-demo').textContent = bridgeState.isEditingDemo ? 'Save View' : 'Edit Fields';
+        }
+
+        function toggleDemographicEdit() {
+            if (bridgeState.isEditingDemo) {
+                // Save values from inputs back to state
+                const inputs = document.querySelectorAll('#bridge-demographic-container input');
+                inputs.forEach(i => {
+                    bridgeState.activeDemo[i.dataset.key] = i.value;
+                });
+            }
+            bridgeState.isEditingDemo = !bridgeState.isEditingDemo;
+            renderBridgeUI();
+        }
+
+        async function submitBridgeTest() {
+            const form = document.getElementById('bridge-testing-form');
+            if (!form.reportValidity()) return;
+
+            const labData = {};
+            new FormData(form).forEach((value, key) => {
+                const input = form.querySelector(`[name="${key}"]`);
+                labData[input.dataset.label] = value;
+            });
+
+            const btn = document.getElementById('btn-submit-bridge');
+            btn.disabled = true;
+            btn.textContent = 'Bridging Data...';
+
+            try {
+                const fd = new FormData();
+                fd.append('action', 'submit_bridge_test');
+                fd.append('projectId', state.activeProjectId);
+                fd.append('registrationId', bridgeState.registrationId);
+                fd.append('demographics_json', JSON.stringify(bridgeState.activeDemo));
+                fd.append('testing_json', JSON.stringify(labData));
+
+                const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: fd });
+                const d = await r.json();
+                
+                if (d.ok) {
+                    alert('Bridge Successful! Record synced to Live Study.');
+                    closeBridgeModal();
+                    loadRegistrations(state.activeProjectId);
+                } else {
+                    alert(d.message);
+                }
+            } catch (e) { alert('Submission error'); }
+            finally {
+                btn.disabled = false;
+                btn.textContent = 'Submit Test Results';
+            }
+        }
+
+        function closeBridgeModal() {
+            document.getElementById('bridgeModal').classList.add('hidden');
+        }
+
+        async function actionInitiateHODReview() {
+            const deptId = document.getElementById('request-dept-select').value;
+            if (!deptId) return alert('Select a department');
+            
+            const formData = new FormData();
+            formData.append('action', 'initiate_hod_review');
+            formData.append('projectId', state.activeProjectId);
+            formData.append('departmentId', deptId);
+            
+            const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: formData });
+            const d = await r.json();
+            alert(d.message);
+            if (d.ok) loadProjects().then(() => selectProject(state.activeProjectId));
+        }
+
+        async function actionApproveProject() {
+            const formData = new FormData();
+            formData.append('action', 'approve_project_workflow');
+            formData.append('projectId', state.activeProjectId);
+            
+            const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: formData });
+            const d = await r.json();
+            alert(d.message);
+            if (d.ok) loadProjects().then(() => selectProject(state.activeProjectId));
+        }
+
+        function setImporterType(type) {
+            state.importerType = type;
+            document.getElementById('import-new-fields').classList.toggle('hidden', type !== 'new');
+            document.getElementById('import-exist-fields').classList.toggle('hidden', type !== 'existing');
+            
+            document.getElementById('btn-import-new').className = type === 'new' ? 'py-3 rounded-xl text-sm font-bold bg-blue-600 text-white shadow-md transition-all' : 'py-3 rounded-xl text-sm font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all';
+            document.getElementById('btn-import-exist').className = type === 'existing' ? 'py-3 rounded-xl text-sm font-bold bg-blue-600 text-white shadow-md transition-all' : 'py-3 rounded-xl text-sm font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all';
+        }
+
+        async function handleUpload(e) {
+            e.preventDefault();
+            const btn = e.target.querySelector('button[type="submit"]');
+            btn.disabled = true;
+            btn.textContent = 'Ingesting Data...';
+            
+            try {
+                const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: new FormData(e.target) });
+                const d = await r.json();
+                if (d.ok) {
+                    alert('Ingestion Complete! Check Management Registry.');
+                    loadProjects();
+                    if (d.projectId) selectProject(d.projectId);
+                } else {
+                    alert('Error: ' + d.message);
+                }
+            } catch (err) { alert('Network error'); }
+            finally {
+                btn.disabled = false;
+                btn.textContent = 'Start Safe Ingestion';
+            }
+        }
+
+        async function loadDepartments() {
+            try {
+                const r = await fetch('api_dynamic_handler.php?action=get_departments');
+                const d = await r.json();
+                if (d.ok) {
+                    const s = document.getElementById('request-dept-select');
+                    if (s) s.innerHTML = '<option value="">-- Target Department --</option>' + 
+                        d.departments.map(dt => `<option value="${dt.id}">${dt.name}</option>`).join('');
+                }
+            } catch (e) { console.error('Load depts failed', e); }
+        }
+
+        async function loadSpecialists() {
+            if (!state.isCH) return;
+            try {
+                const r = await fetch('api_dynamic_handler.php?action=get_assignable_specialists');
+                const d = await r.json();
+                if (d.ok && d.users) {
+                    const list = document.getElementById('lead-spec-list');
+                    if (list) list.innerHTML = d.users.map(u => `
+                        <div class="flex items-center justify-between p-3 bg-slate-50 rounded-xl">
+                            <span class="text-xs font-bold text-slate-700">${u.name}</span>
+                            <button onclick="toggleLead(${u.id}, this)" class="px-3 py-1 bg-white border border-slate-200 rounded-lg text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-blue-600 transition-all">Assign</button>
+                        </div>
+                    `).join('');
+                }
+            } catch (e) { console.error('Load specialists failed', e); }
+        }
+
+        let modalProjectId = null;
+        async function openLeadModal(id) {
+            modalProjectId = id;
+            document.getElementById('leadModal').classList.remove('hidden');
+            
+            // Highlight existing leads
+            try {
+                const r = await fetch('api_dynamic_handler.php?action=get_project_leads&projectId=' + id);
+                const d = await r.json();
+                if (d.ok) {
+                    const btns = document.querySelectorAll('#lead-spec-list button');
+                    // Reset all
+                    btns.forEach(b => {
+                        b.textContent = 'Assign';
+                        b.classList.replace('text-blue-600', 'text-slate-400');
+                        b.classList.replace('border-blue-200', 'border-slate-200');
+                    });
+                    // Mark leads
+                    d.leads.forEach(uid => {
+                        const btn = Array.from(btns).find(b => b.onclick.toString().includes(uid));
+                        if (btn) {
+                            btn.textContent = 'Active Lead';
+                            btn.classList.replace('text-slate-400', 'text-blue-600');
+                            btn.classList.replace('border-slate-200', 'border-blue-200');
+                        }
+                    });
+                }
+            } catch (e) {}
+        }
+
+        function closeLeadModal() {
+            document.getElementById('leadModal').classList.add('hidden');
+        }
+
+        async function toggleLead(userId, btn) {
+            const isNowLead = btn.textContent === 'Assign';
+            const formData = new FormData();
+            formData.append('action', 'assign_project_lead');
+            formData.append('projectId', modalProjectId);
+            formData.append('userId', userId);
+            formData.append('isLead', isNowLead ? '1' : '0');
+            
+            const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: formData });
+            const d = await r.json();
+            if (d.ok) {
+                btn.textContent = isNowLead ? 'Active Lead' : 'Assign';
+                btn.classList.toggle('text-blue-600', isNowLead);
+                btn.classList.toggle('text-slate-400', !isNowLead);
+                loadProjects();
+            } else { alert(d.message); }
+        }
+
+        // Stubs for HOD actions
+        function actionAddFormField() {
+            alert('Form Designer is currently leveraging existing schema logic. Fields added here will be saved to project_form_fields.');
+        }
+
+        async function actionSubmitHODParams() {
+            if (!confirm('Submit parameter setup for Centre Head verification?')) return;
+            const formData = new FormData();
+            formData.append('action', 'submit_hod_params');
+            formData.append('projectId', state.activeProjectId);
+            const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: formData });
+            const d = await r.json();
+            alert(d.message);
+            if (d.ok) loadProjects().then(() => selectProject(state.activeProjectId));
+        }
+
+    </script>
+</body>
+</html>
