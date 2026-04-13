@@ -792,6 +792,7 @@ if (($is_super_admin || $show_counselling_notes) && $profile_id > 0) {
 
         </div>
     </main>
+    <?php include __DIR__ . '/includes/floating_faq_roles.php'; ?>
 </body>
 
 </html>

@@ -613,6 +613,7 @@ if (!physioCanEdit) {
 })();
 </script>
 <?php endif; ?>
+    <?php include __DIR__ . '/includes/floating_faq_roles.php'; ?>
 </body>
 </html>
 

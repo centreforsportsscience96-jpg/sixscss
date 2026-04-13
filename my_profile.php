@@ -583,6 +583,7 @@ if (!empty($profile['date_of_joining'])) {
     })();
     </script>
 
+    <?php include __DIR__ . '/includes/floating_faq_roles.php'; ?>
 </body>
 </html>
 <?php if (isset($conn)) $conn->close(); ?>

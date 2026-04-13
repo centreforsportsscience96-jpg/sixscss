@@ -806,6 +806,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
             }
         });
     </script>
+    <?php include __DIR__ . '/includes/floating_faq_roles.php'; ?>
 </body>
 </html>
 <?php if (isset($conn)) $conn->close(); ?>

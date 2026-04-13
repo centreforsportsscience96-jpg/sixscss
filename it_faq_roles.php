@@ -70,6 +70,32 @@ if ($check_intern && $check_intern->num_rows === 0) {
     }
 }
 
+// NEW: Seed Athlete FAQs/Roles if empty
+$check_athlete = $conn->query("SELECT 1 FROM app_faq_roles WHERE target_role = 'Athlete' LIMIT 1");
+if ($check_athlete && $check_athlete->num_rows === 0) {
+    include_once __DIR__ . '/includes/athlete_faq_initial_data.inc.php';
+    if (isset($athlete_faqs) && !empty($athlete_faqs)) {
+        $stmt_ath = $conn->prepare("INSERT INTO app_faq_roles (target_role, item_type, title, content, sort_order) VALUES ('Athlete', 'FAQ', ?, ?, ?)");
+        $sa = 1;
+        foreach ($athlete_faqs as $f) {
+            $stmt_ath->bind_param("ssi", $f[0], $f[1], $sa);
+            $stmt_ath->execute();
+            $sa++;
+        }
+        $stmt_ath->close();
+    }
+    if (isset($athlete_roles) && !empty($athlete_roles)) {
+        $stmt_ath_r = $conn->prepare("INSERT INTO app_faq_roles (target_role, item_type, title, content, sort_order) VALUES ('Athlete', 'ROLE', ?, ?, ?)");
+        $sar = 1;
+        foreach ($athlete_roles as $r) {
+            $stmt_ath_r->bind_param("ssi", $r[0], $r[1], $sar);
+            $stmt_ath_r->execute();
+            $sar++;
+        }
+        $stmt_ath_r->close();
+    }
+}
+
 // 3. Handle AJAX interactions
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     $action = $_POST['action'];
@@ -117,7 +143,7 @@ $db_roles = [];
 if ($target_roles_res) while ($r = $target_roles_res->fetch_assoc()) $db_roles[] = $r['target_role'];
 
 // Populate all relevant login/module options
-$predefined = ['Front Desk', 'Intern', 'Specialist', 'Director', 'Coach', 'IT Support', 'Patient / Athlete'];
+$predefined = ['Front Desk', 'Intern', 'Specialist', 'Director', 'Coach', 'IT Support', 'Athlete'];
 $target_roles = array_values(array_filter(array_unique(array_merge($predefined, $db_roles)), function($r) {
     return !in_array($r, ['Admin', 'Frontdesk']); // Remove legacy duplicates
 }));
@@ -199,7 +225,7 @@ $it_nav_active = 'faq_roles';
                                     <p class="text-sm text-slate-600 leading-relaxed"><?= nl2br(htmlspecialchars($f['content'])) ?></p>
                                 </div>
                                 <div class="flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                    <button onclick='editItem(<?= json_encode($f) ?>)' class="p-2 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 transition-colors">✏️</button>
+                                    <button onclick="editItemFromBtn(this)" data-item='<?= htmlspecialchars(json_encode($f), ENT_QUOTES, 'UTF-8') ?>' class="p-2 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 transition-colors">✏️</button>
                                     <button onclick="deleteItem(<?= $f['id'] ?>)" class="p-2 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors">🗑️</button>
                                 </div>
                             </div>
@@ -230,7 +256,7 @@ $it_nav_active = 'faq_roles';
                                     <p class="text-sm text-slate-600 leading-relaxed whitespace-pre-wrap"><?= htmlspecialchars($r['content']) ?></p>
                                 </div>
                                 <div class="flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                    <button onclick='editItem(<?= json_encode($r) ?>)' class="p-2 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 transition-colors">✏️</button>
+                                    <button onclick="editItemFromBtn(this)" data-item='<?= htmlspecialchars(json_encode($r), ENT_QUOTES, 'UTF-8') ?>' class="p-2 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 transition-colors">✏️</button>
                                     <button onclick="deleteItem(<?= $r['id'] ?>)" class="p-2 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors">🗑️</button>
                                 </div>
                             </div>
@@ -321,6 +347,15 @@ $it_nav_active = 'faq_roles';
 
         function closeModal() {
             document.getElementById('itemModal').classList.add('hidden');
+        }
+
+        function editItemFromBtn(btn) {
+            try {
+                const item = JSON.parse(btn.getAttribute('data-item'));
+                editItem(item);
+            } catch(e) {
+                console.error("Failed to parse item data", e);
+            }
         }
 
         function editItem(item) {

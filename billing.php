@@ -750,11 +750,11 @@ function fmtMoney($n) {
                                 <input type="date" id="invDate" class="w-full border border-slate-300 rounded px-3 py-2 text-sm">
                             </div>
                             <div>
-                                <label class="block text-xs text-slate-600 mb-1">Patient Name</label>
+                                <label class="block text-xs text-slate-600 mb-1">Name</label>
                                 <input type="text" id="invBilledName" class="w-full border border-slate-300 rounded px-3 py-2 text-sm">
                             </div>
                             <div>
-                                <label class="block text-xs text-slate-600 mb-1">Patient Address</label>
+                                <label class="block text-xs text-slate-600 mb-1">Address</label>
                                 <textarea id="invBilledAddr" class="w-full border border-slate-300 rounded px-3 py-2 text-sm" rows="2"></textarea>
                             </div>
                             <div>
@@ -1643,6 +1643,7 @@ function fmtMoney($n) {
     </script>
 
 
+    <?php include __DIR__ . '/includes/floating_faq_roles.php'; ?>
 </body>
 </html>
 <?php

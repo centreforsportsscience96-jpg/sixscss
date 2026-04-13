@@ -187,7 +187,7 @@ if ($staff_id !== null && $staff_id > 0) {
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="bg-slate-50/50 backdrop-blur-sm shadow-inner text-slate-500 text-xs uppercase tracking-wider">
-                                <th class="p-4 font-medium">Patient Name</th>
+                                <th class="p-4 font-medium">Name</th>
                                 <th class="p-4 font-medium">Sport / Purpose</th>
                                 <th class="p-4 font-medium">Session Time</th>
                                 <th class="p-4 font-medium text-right">Action</th>
