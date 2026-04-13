@@ -613,11 +613,16 @@ $page_title = 'Projects & Workflow';
             } catch (e) { console.error('Load projects failed', e); }
         }
 
-        function renderRegistry() {
+        function renderProjectsTable(data) {
             const tbody = document.getElementById('registry-table-body');
             if (!tbody) return;
             
-            tbody.innerHTML = state.projects.map(p => {
+            if (!data || data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="p-8 text-center text-slate-400 font-bold italic">No projects found. Use "+ Create New Project" to begin.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = data.map(p => {
                 const statusCls = p.status === 'Live' ? 'text-green-600 bg-green-50' : 'text-slate-500 bg-slate-100';
                 return `
                     <tr class="hover:bg-slate-50/80 transition-all group">

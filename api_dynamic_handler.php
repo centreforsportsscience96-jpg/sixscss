@@ -1335,21 +1335,25 @@ if ($action === 'get_manage_projects_registry') {
         $types .= "s";
     }
     
-    if (!empty($where)) {
-        $sql .= " WHERE " . implode(" AND ", $where);
+    try {
+        if (!empty($where)) {
+            $sql .= " WHERE " . implode(" AND ", $where);
+        }
+        
+        $sql .= " GROUP BY p.ProjectID, p.ProjectName, p.slug, p.status, p.Category, p.coordination_status, p.assigned_hod_id, u_hod.name ORDER BY p.ProjectID DESC ";
+        
+        $stmt = $conn->prepare($sql);
+        if (!empty($params)) {
+            $stmt->bind_param($types, ...$params);
+        }
+        $stmt->execute();
+        $res = $stmt->get_result();
+        
+        if ($res) while ($r = $res->fetch_assoc()) $rows[] = $r;
+        echo json_encode(['ok' => true, 'projects' => $rows, 'isIT' => $isIT, 'uid' => $userId]);
+    } catch (Exception $e) {
+        echo json_encode(['ok' => false, 'message' => 'Registry error: ' . $e->getMessage()]);
     }
-    
-    $sql .= " GROUP BY p.ProjectID, p.ProjectName, p.slug, p.status, p.Category, p.coordination_status, p.assigned_hod_id, u_hod.name ORDER BY p.ProjectID DESC ";
-    
-    $stmt = $conn->prepare($sql);
-    if (!empty($params)) {
-        $stmt->bind_param($types, ...$params);
-    }
-    $stmt->execute();
-    $res = $stmt->get_result();
-    
-    if ($res) while ($r = $res->fetch_assoc()) $rows[] = $r;
-    echo json_encode(['ok' => true, 'projects' => $rows]);
     exit;
 }
 
@@ -1540,14 +1544,16 @@ if ($action === 'get_project_testee_results') {
 if ($action === 'get_assignable_stakeholders') {
     // Return all HODs and Specialists for assignment
     $hods = [];
-    $res = $conn->query("SELECT u.id, u.name, d.name as dept_name FROM users u LEFT JOIN departments d ON d.id = u.department_id WHERE u.is_hod = 1 OR u.role = 'HOD' ORDER BY u.name");
+    // More permissive HOD matching
+    $res = $conn->query("SELECT u.id, u.name, d.name as dept_name FROM users u LEFT JOIN departments d ON d.id = u.department_id WHERE u.is_hod = 1 OR u.role LIKE '%HOD%' OR u.role LIKE '%Head%' ORDER BY u.name");
     while ($r = $res->fetch_assoc()) {
         $r['display_name'] = $r['name'] . ($r['dept_name'] ? " - " . $r['dept_name'] : "");
         $hods[] = $r;
     }
 
     $leads = [];
-    $res = $conn->query("SELECT u.id, u.name, d.name as dept_name FROM users u LEFT JOIN departments d ON d.id = u.department_id WHERE u.role IN ('Specialist', 'Centre Head') ORDER BY u.name");
+    // Leads can be Specialists, CH, OR HODs
+    $res = $conn->query("SELECT u.id, u.name, d.name as dept_name FROM users u LEFT JOIN departments d ON d.id = u.department_id WHERE u.role IN ('Specialist', 'Centre Head', 'Specialists') OR u.is_hod = 1 OR u.role LIKE '%HOD%' OR u.role LIKE '%Head%' ORDER BY u.name");
     while ($r = $res->fetch_assoc()) {
         $r['display_name'] = $r['name'] . ($r['dept_name'] ? " - " . $r['dept_name'] : "");
         $leads[] = $r;
