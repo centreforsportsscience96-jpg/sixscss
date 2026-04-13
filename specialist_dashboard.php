@@ -1219,39 +1219,36 @@ endif; ?>
 
                     <!-- Upcoming & Past Sessions Section (Secondary) -->
                     <div class="bg-white/60 backdrop-blur-xl shadow-sm border border-white/40 rounded-2xl overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
-                        <details class="group">
-                            <summary class="p-6 cursor-pointer list-none flex justify-between items-center bg-slate-50/30">
-                                <h2 class="text-lg font-bold text-slate-700 flex items-center gap-2">
-                                    ⏳ Upcoming & Past Sessions
-                                    <span class="bg-slate-200 text-slate-600 text-[10px] px-2 py-0.5 rounded-full"><?php echo count($other_sessions_list); ?> total</span>
-                                </h2>
-                                <span class="text-slate-400 group-open:rotate-180 transition-transform">▼</span>
-                            </summary>
-                            <div class="overflow-x-auto custom-scrollbar">
-                                <table class="w-full text-left border-collapse border-t border-white/50 responsive-table">
-                                    <thead>
-                                        <tr class="bg-slate-50/50 text-slate-400 text-[10px] uppercase tracking-wider">
-                                            <th class="p-4 font-medium">Patient</th>
-                                            <th class="p-4 font-medium">Purpose</th>
-                                            <th class="p-4 font-medium">Specialist</th>
-                                            <th class="p-4 font-medium">Date/Time</th>
-                                            <th class="p-4 font-medium text-right">Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="divide-y divide-white/40 text-xs">
-                                        <?php
-                                        if (!empty($other_sessions_list)) {
-                                            foreach ($other_sessions_list as $item) {
-                                                render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept_name_raw, $is_physio_specialist, $is_snc_specialist, $is_biomech_specialist, $is_psych_specialist);
-                                            }
-                                        } else {
-                                            echo "<tr><td colspan='5' class='p-8 text-center text-slate-400'>No past or future sessions found.</td></tr>";
+                        <div class="p-6 flex justify-between items-center bg-slate-50/30 border-b border-white/40">
+                            <h2 class="text-lg font-bold text-slate-700 flex items-center gap-2">
+                                ⏳ Upcoming & Past Sessions
+                                <span class="bg-slate-200 text-slate-600 text-[10px] px-2 py-0.5 rounded-full"><?php echo count($other_sessions_list); ?> total</span>
+                            </h2>
+                        </div>
+                        <div class="overflow-x-auto custom-scrollbar">
+                            <table class="w-full text-left border-collapse border-t border-white/50 responsive-table">
+                                <thead>
+                                    <tr class="bg-slate-50/50 text-slate-400 text-[10px] uppercase tracking-wider">
+                                        <th class="p-4 font-medium">Patient</th>
+                                        <th class="p-4 font-medium">Purpose</th>
+                                        <th class="p-4 font-medium">Specialist</th>
+                                        <th class="p-4 font-medium">Date/Time</th>
+                                        <th class="p-4 font-medium text-right">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-white/40 text-xs">
+                                    <?php
+                                    if (!empty($other_sessions_list)) {
+                                        foreach ($other_sessions_list as $item) {
+                                            render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept_name_raw, $is_physio_specialist, $is_snc_specialist, $is_biomech_specialist, $is_psych_specialist);
                                         }
-                                        ?>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </details>
+                                    } else {
+                                        echo "<tr><td colspan='5' class='p-8 text-center text-slate-400'>No past or future sessions found.</td></tr>";
+                                    }
+                                    ?>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
                 <?php if ($is_hod): ?>
