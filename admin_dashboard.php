@@ -1124,7 +1124,23 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             </div>
                             <div>
                                 <label class="block text-sm font-medium text-slate-500 mb-1">Select time slot (today)</label>
-                                <input type="time" id="expressTime" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" step="300" onchange="loadExpressSpecialists()">
+                                <div id="expressTimeSlots" class="grid grid-cols-4 gap-2 max-h-40 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner">
+                                    <?php 
+                                    $current_time = time();
+                                    $start = strtotime('09:00');
+                                    $end = strtotime('19:00');
+                                    while($start <= $end) {
+                                        // Show slot if it's in the future (plus a 10 min grace period for current slot)
+                                        if ($start >= ($current_time - 600)) {
+                                            $t = date('H:i', $start);
+                                            $label = date('h:i A', $start);
+                                            echo '<button type="button" class="express-time-slot-btn px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 hover:border-blue-500 hover:bg-blue-50 transition" onclick="selectExpressTimeSlot(\''.$t.'\', this)">'.$label.'</button>';
+                                        }
+                                        $start = strtotime('+30 minutes', $start);
+                                    }
+                                    ?>
+                                </div>
+                                <input type="hidden" id="expressTime" value="">
                             </div>
                             <div>
                                 <label class="block text-sm font-medium text-slate-500 mb-1">Available specialists</label>
@@ -1634,6 +1650,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         if (d) { d.value = today; d.min = today; }
         var et = document.getElementById('expressTime');
         if (et) et.value = '';
+        document.querySelectorAll('.express-time-slot-btn').forEach(function(b) {
+            b.classList.remove('border-blue-500', 'bg-blue-900/10', 'text-blue-600');
+            b.classList.add('border-slate-200', 'bg-white', 'text-slate-600');
+        });
         var ed = document.getElementById('expressDepartment');
         if (ed) ed.value = '';
         var esp = document.getElementById('expressSpecialists');
@@ -1753,6 +1773,16 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 noneEl.classList.remove('hidden');
                 refreshExpressBookButton();
             });
+    }
+    function selectExpressTimeSlot(time, btn) {
+        document.getElementById('expressTime').value = time;
+        document.querySelectorAll('.express-time-slot-btn').forEach(function(b) {
+            b.classList.remove('border-blue-500', 'bg-blue-900/10', 'text-blue-600');
+            b.classList.add('border-slate-200', 'bg-white', 'text-slate-600');
+        });
+        btn.classList.remove('border-slate-200', 'bg-white', 'text-slate-600');
+        btn.classList.add('border-blue-500', 'bg-blue-900/10', 'text-blue-600');
+        loadExpressSpecialists();
     }
     function submitExpressBypass() {
         var date = document.getElementById('expressDate').value;
