@@ -8,6 +8,17 @@ if (!isset($_SESSION['is_logged_in']) || (!rbac_has_centre_head_dashboard() && !
     exit;
 }
 
+// Database Connection
+$servername = "localhost";
+$username = "ilitmysport_admin";
+$password = "CSSsixs@123";
+$dbname = "ilitmysport_sportdb";
+$conn = new mysqli($servername, $username, $password, $dbname);
+if ($conn->connect_error) {
+    die("Database Connection Failed.");
+}
+$conn->set_charset("utf8mb4");
+
 $user_id = (int) ($_SESSION['user_id'] ?? 0);
 $user_role = (string) ($_SESSION['role'] ?? '');
 $is_centre_head = rbac_has_centre_head_dashboard();
@@ -21,17 +32,6 @@ $check_hod->execute();
 $has_hod = $check_hod->get_result()->fetch_assoc();
 if ($has_hod && $has_hod['is_hod']) $is_hod = true;
 $check_hod->close();
-
-// Database Connection
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
-$conn = new mysqli($servername, $username, $password, $dbname);
-if ($conn->connect_error) {
-    die("Database Connection Failed.");
-}
-$conn->set_charset("utf8mb4");
 
 // Fetch active role and department
 $user_dept_id = 0;
