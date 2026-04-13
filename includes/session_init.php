@@ -1,6 +1,4 @@
 <?php
-error_reporting(E_ALL);
-ini_set('display_errors', '1');
 /**
  * Central session initialization so the session cookie is sent on all dashboard requests.
  * Fixes automatic logout when navigating between dashboard pages (cookie path, SameSite, lifetime).

@@ -12,6 +12,7 @@ if (!isset($_SESSION['is_logged_in']) || empty($_SESSION['is_logged_in'])) {
 
 $role = trim($_SESSION['role'] ?? '');
 $effective_role = rbac_session_effective_role();
+$is_it = ($role === 'IT Support' || $role === 'Super Admin');
 if ($role === 'Interns') {
     header("Location: intern_dashboard.php");
     exit;

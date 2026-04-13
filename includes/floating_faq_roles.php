@@ -1,5 +1,4 @@
 <?php
-return;
 /**
  * Floating FAQ & Roles Icons
  * Included in sidebars to provide quick help and role descriptions.
@@ -8,38 +7,23 @@ if (isset($hide_floating_faq) && $hide_floating_faq === true) return;
 if (defined('FLOATING_FAQ_RENDERED')) return;
 define('FLOATING_FAQ_RENDERED', true);
 
-$faq_conn = null;
-$faq_db_alive = false;
+// Use a private connection to avoid conflicts with global $conn (which may be closed)
+$faq_conn = @mysqli_connect("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+if (!$faq_conn) return;
 
-// Attempt to use existing connection if healthy
-if (isset($conn) && $conn instanceof mysqli) {
-    // Check if the connection is actually open
-    if (@$conn->query("SELECT 1")) {
-        $faq_conn = $conn;
-        $faq_db_alive = true;
-    }
-}
-
-// Open a dedicated connection if needed
-if (!$faq_db_alive) {
-    $faq_conn = @new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
-}
-
-if (!$faq_conn || $faq_conn->connect_error) return;
-
-// Use the local connection variable for all queries
-$table_check = $faq_conn->query("SHOW TABLES LIKE 'app_faq_roles'");
-if (!$table_check || $table_check->num_rows === 0) {
-    if (!$faq_db_alive && $faq_conn) $faq_conn->close();
+// 1. Verify table exists
+$table_check = @mysqli_query($faq_conn, "SHOW TABLES LIKE 'app_faq_roles'");
+if (!$table_check || mysqli_num_rows($table_check) === 0) {
+    mysqli_close($faq_conn);
     return;
 }
 
 $current_role = $active_role ?? $_SESSION['role'] ?? 'Front Desk';
+$current_role_trimmed = trim((string)$current_role);
 
 // 2. Mapping logic
 $is_admin_staff = false;
 $admin_identifiers = ['Admin', 'Front', 'Desk', 'Counsellor', 'Reception', 'Billing', 'Staff', 'IT Support', 'Director', 'Head', 'Support', 'Frontdesk'];
-$current_role_trimmed = trim($current_role);
 
 foreach ($admin_identifiers as $idnt) {
     if (stripos($current_role_trimmed, $idnt) !== false) {
@@ -48,8 +32,8 @@ foreach ($admin_identifiers as $idnt) {
     }
 }
 
-// Build a list of potential target roles to search for
-$target_roles = ["'" . $faq_conn->real_escape_string($current_role_trimmed) . "'"];
+// Build a list of potential target roles
+$target_roles = ["'" . mysqli_real_escape_string($faq_conn, $current_role_trimmed) . "'"];
 if ($is_admin_staff) {
     if ($current_role_trimmed !== 'Front Desk') $target_roles[] = "'Front Desk'";
     if ($current_role_trimmed !== 'Admin') $target_roles[] = "'Admin'";
@@ -65,31 +49,31 @@ if (stripos($current_role_trimmed, 'Athlete') !== false || stripos($current_role
 }
 $target_list = implode(',', array_unique($target_roles));
 
-// Fetch items
+// 3. Fetch items
 $float_items = [];
-$res = $faq_conn->query("SELECT * FROM app_faq_roles WHERE target_role IN ($target_list) ORDER BY FIELD(target_role, $target_list), item_type, sort_order, id");
+$res = @mysqli_query($faq_conn, "SELECT * FROM app_faq_roles WHERE target_role IN ($target_list) ORDER BY FIELD(target_role, $target_list), item_type, sort_order, id");
 
 if ($res) {
-    while ($row = $res->fetch_assoc()) {
+    while ($row = mysqli_fetch_assoc($res)) {
         $float_items[] = $row;
     }
 }
 
-$float_faqs = array_filter($float_items, function($i) { return $i['item_type'] === 'FAQ'; });
-$float_roles = array_filter($float_items, function($i) { return $i['item_type'] === 'ROLE'; });
+// Clean up connection immediately
+mysqli_close($faq_conn);
 
-// Clean up local connection if we created it
-if (!$faq_db_alive && $faq_conn) $faq_conn->close();
+$float_faqs = array_filter($float_items, function($i) { return ($i['item_type'] ?? '') === 'FAQ'; });
+$float_roles = array_filter($float_items, function($i) { return ($i['item_type'] ?? '') === 'ROLE'; });
 
 if (empty($float_faqs) && empty($float_roles)) return;
 
-// Dynamic labels for UI
+// 4. Dynamic labels for UI
 $faq_label = 'Staff FAQ';
-if ($current_role === 'Athlete' || $current_role === 'Visitor') {
+if ($current_role_trimmed === 'Athlete' || $current_role_trimmed === 'Visitor') {
     $faq_label = 'Athlete FAQ';
-} elseif (stripos($current_role, 'Intern') !== false) {
+} elseif (stripos($current_role_trimmed, 'Intern') !== false) {
     $faq_label = 'Intern FAQ';
-} elseif (stripos($current_role, 'Specialist') !== false) {
+} elseif (stripos($current_role_trimmed, 'Specialist') !== false) {
     $faq_label = 'Specialist FAQ';
 }
 ?>
