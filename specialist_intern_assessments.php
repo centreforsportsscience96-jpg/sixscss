@@ -179,8 +179,10 @@ $weekly_rubric = internship_assessment_get($conn, 'weekly_assessments');
 
 $conn->close();
 
-/** @param list<array{title?:string,items?:list}> $groups */
 if (!function_exists('specialist_render_weekly_rating_groups')) {
+    /**
+     * @param array $groups List of rating groups to render
+     */
     function specialist_render_weekly_rating_groups(array $groups) {
         foreach ($groups as $grp) {
             if (!is_array($grp)) continue;

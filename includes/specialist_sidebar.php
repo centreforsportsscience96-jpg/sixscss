@@ -211,3 +211,5 @@ if ($is_super_user_specialist && $current_hod_department_id > 0) {
     setInterval(updateSidebarBadge, 30000);
 })();
 </script>
+
+<?php include __DIR__ . '/floating_faq_roles.php'; ?>

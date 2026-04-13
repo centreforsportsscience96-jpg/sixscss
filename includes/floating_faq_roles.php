@@ -3,7 +3,14 @@
  * Floating FAQ & Roles Icons
  * Included in sidebars to provide quick help and role descriptions.
  */
-if (!isset($conn)) {
+$faq_db_alive = false;
+if (isset($conn) && $conn instanceof mysqli && !$conn->connect_error) {
+    if (@$conn->thread_id) {
+        $faq_db_alive = true;
+    }
+}
+
+if (!$faq_db_alive) {
     $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 }
 
@@ -50,30 +57,29 @@ if ($count_res && $count_res->fetch_row()[0] == 0) {
 }
 
 // 2. Mapping logic
-$target = $current_role;
-
-// Map roles to a standard "Target" in the FAQ database
 $is_admin_staff = false;
-$admin_identifiers = ['Admin', 'Front', 'Desk', 'Counsellor', 'Reception', 'Billing', 'Staff', 'IT Support', 'Director', 'Head'];
+$admin_identifiers = ['Admin', 'Front', 'Desk', 'Counsellor', 'Reception', 'Billing', 'Staff', 'IT Support', 'Director', 'Head', 'Support', 'Frontdesk'];
+$current_role_trimmed = trim($current_role);
+
 foreach ($admin_identifiers as $idnt) {
-    if (stripos($current_role, $idnt) !== false) {
+    if (stripos($current_role_trimmed, $idnt) !== false) {
         $is_admin_staff = true;
         break;
     }
 }
 
+// Build a list of potential target roles to search for
+$target_roles = ["'" . $conn->real_escape_string($current_role_trimmed) . "'"];
 if ($is_admin_staff) {
-    $target = 'Front Desk';
+    if ($current_role_trimmed !== 'Front Desk') $target_roles[] = "'Front Desk'";
+    if ($current_role_trimmed !== 'Frontdesk') $target_roles[] = "'Frontdesk'";
+    if ($current_role_trimmed !== 'Admin') $target_roles[] = "'Admin'";
 }
+$target_list = implode(',', array_unique($target_roles));
 
 // Fetch items
 $float_items = [];
-$res = $conn->query("SELECT * FROM app_faq_roles WHERE target_role = '" . $conn->real_escape_string($target) . "' ORDER BY item_type, sort_order, id");
-
-// Final fallback: if nothing for current target, try "Front Desk" anyway if they are staff
-if ((!$res || $res->num_rows === 0) && $is_admin_staff && $target !== 'Front Desk') {
-    $res = $conn->query("SELECT * FROM app_faq_roles WHERE target_role = 'Front Desk' ORDER BY item_type, sort_order, id");
-}
+$res = $conn->query("SELECT * FROM app_faq_roles WHERE target_role IN ($target_list) ORDER BY FIELD(target_role, $target_list), item_type, sort_order, id");
 
 if ($res) {
     while ($row = $res->fetch_assoc()) {

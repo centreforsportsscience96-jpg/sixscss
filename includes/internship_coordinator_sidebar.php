@@ -29,3 +29,5 @@ if ($selected_batch !== '') {
         <a href="login.html" class="block w-full text-center px-4 py-2 bg-red-50 text-red-600 hover:bg-red-600 hover:text-white border border-red-200 rounded-lg transition font-medium text-sm">Logout</a>
     </div>
 </aside>
+
+<?php include __DIR__ . '/floating_faq_roles.php'; ?>

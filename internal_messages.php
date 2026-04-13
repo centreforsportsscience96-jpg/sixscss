@@ -38,7 +38,7 @@ if ($dr && $dr->num_rows > 0) {
 $roles_for_to = ['Super Admin', 'IT Support', 'Admin', 'Specialist', 'Centre Head', 'Coach'];
 
 $admin_has_internship_coordinator = false;
-if ($user_id > 0 && ($effective_role === 'Admin' || $role === 'Super Admin')) {
+if ($user_id > 0 && rbac_user_is_admin_equivalent($effective_role)) {
     $ap = $conn->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . (int)$user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
     if ($ap && $ap->num_rows > 0) $admin_has_internship_coordinator = true;
 }
@@ -57,8 +57,6 @@ if ($user_id > 0 && rbac_user_is_specialist_equivalent($effective_role)) {
         $conn_perm->close();
     }
 }
-$conn->close();
-
 $back_url = 'it_dashboard.php';
 if (rbac_is_super_user_it_support_view()) {
     $back_url = 'it_main_dashboard.php';
@@ -68,7 +66,7 @@ if ($effective_role === 'Centre Head') {
 } elseif (rbac_user_is_specialist_equivalent($effective_role)) {
     $back_url = 'specialist_dashboard.php';
 }
-elseif ($effective_role === 'Admin' || $role === 'Super Admin') $back_url = 'admin_dashboard.php';
+elseif (rbac_user_is_admin_equivalent($effective_role)) $back_url = 'admin_dashboard.php';
 
 $nav_active = 'internal_messages.php';
 $nav_link_class = 'block px-4 py-3 text-slate-500 hover:text-[#005af5] hover:bg-white font-medium rounded-lg transition';
@@ -113,7 +111,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
         $nav_active = 'messages';
         require __DIR__ . '/includes/specialist_sidebar.php';
         ?>
-    <?php elseif ($effective_role === 'Admin'): ?>
+    <?php elseif (rbac_user_is_admin_equivalent($effective_role)): ?>
         <?php
         $nav_active = 'messages';
         require __DIR__ . '/includes/admin_sidebar.php';
@@ -172,6 +170,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
                 <a href="central_scheduler.php" class="<?php echo $nav_link_class; ?>">📅 Scheduler</a>
                 <a href="interns.php" class="<?php echo $nav_link_class; ?>">🎓 Interns</a>
                 <a href="billing.php" class="<?php echo $nav_link_class; ?>">💰 Billing</a>
+                <a href="frontdesk_inventory.php" class="<?php echo $nav_link_class; ?>">📦 Inventory</a>
             <?php else: ?>
                 <a href="<?php echo htmlspecialchars($back_url); ?>" class="<?php echo $nav_link_class; ?>">← Back to Dashboard</a>
             <?php endif; ?>
@@ -809,5 +808,6 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
     </script>
 </body>
 </html>
+<?php if (isset($conn)) $conn->close(); ?>
 
 
