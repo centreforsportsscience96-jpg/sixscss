@@ -113,8 +113,8 @@ $db->close();
                                 <?php foreach ($requests as $r): ?>
                                     <?php
                                     $st = strtolower(trim((string) ($r['status'] ?? '')));
-                                    $is_assigned = ($st === 'assigned');
-                                    $rowClass = $is_assigned ? 'hover:bg-slate-50/80' : 'appt-row-needs-assignment';
+                                    $is_stable = ($st === 'assigned' || $st === 'auto_assigned');
+                                    $rowClass = $is_stable ? 'hover:bg-slate-50/80' : 'appt-row-needs-assignment';
                                     $ss = is_string($r['slot_start_time'] ?? null) ? substr((string) $r['slot_start_time'], 0, 5) : '';
                                     $se = is_string($r['slot_end_time'] ?? null) ? substr((string) $r['slot_end_time'], 0, 5) : '';
                                     $slotLabel = $ss . ($se !== '' && $se !== $ss ? ' – ' . $se : '');
@@ -137,8 +137,10 @@ $db->close();
                                         <td class="px-4 py-3 whitespace-nowrap"><?php echo htmlspecialchars((string) ($r['requested_date'] ?? '')); ?></td>
                                         <td class="px-4 py-3 whitespace-nowrap"><?php echo htmlspecialchars($slotLabel); ?></td>
                                         <td class="px-4 py-3">
-                                            <?php if ($is_assigned): ?>
+                                            <?php if ($st === 'assigned'): ?>
                                                 <span class="inline-flex px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-xs font-bold">Assigned</span>
+                                            <?php elseif ($st === 'auto_assigned'): ?>
+                                                <span class="inline-flex px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-xs font-bold">Auto Assigned</span>
                                             <?php else: ?>
                                                 <span class="inline-flex px-2 py-0.5 rounded-md bg-red-100 text-red-800 text-xs font-bold"><?php echo htmlspecialchars((string) ($r['status'] ?? 'pending')); ?></span>
                                             <?php endif; ?>
