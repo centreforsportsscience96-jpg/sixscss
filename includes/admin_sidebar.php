@@ -119,3 +119,5 @@ if (!isset($admin_has_internship_coordinator)) {
         }
     });
 </script>
+
+<?php include __DIR__ . '/floating_faq_roles.php'; ?>
