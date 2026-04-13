@@ -192,6 +192,8 @@ if (isset($_GET['ajax_batches'])) {
 // 4. FETCH RECENT REGISTRATIONS (Latest on top)
 $recent_regs = $conn->query("
     SELECT r.*,
+           s.full_name AS specialist_name,
+           d.name AS specialist_department_name,
            (SELECT COUNT(*) 
             FROM registrations r2 
             WHERE r2.phone = r.phone 
@@ -200,6 +202,9 @@ $recent_regs = $conn->query("
               AND r2.phone != ''
            ) AS session_count
     FROM registrations r
+    LEFT JOIN staff s ON s.staff_id = r.allotted_staff_id
+    LEFT JOIN users u ON u.id = s.user_id
+    LEFT JOIN departments d ON d.id = u.department_id
     WHERE LOWER(TRIM(COALESCE(r.category,''))) != 'intern' 
       AND r.project_id IS NULL 
     ORDER BY r.reg_date DESC 
@@ -712,7 +717,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                         || ($appt_date !== '' && $appt_date !== '0000-00-00')
                                         || ($appt_time !== '' && $appt_time !== '00:00:00')
                                     );
-                                    $default_book_again_dept = trim((string)($row['referred_to_department'] ?? ''));
+                                    $default_book_again_dept = trim((string)($row['specialist_department_name'] ?? ''));
+                                    if ($default_book_again_dept === '') {
+                                        $default_book_again_dept = trim((string)($row['referred_to_department'] ?? ''));
+                                    }
                                     if ($default_book_again_dept === '' && $allotted_dept > 0) {
                                         foreach ($dept_options as $dd) {
                                             if ((int)($dd['id'] ?? 0) === $allotted_dept) {
@@ -1127,17 +1135,17 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                 <label class="block text-sm font-medium text-slate-500 mb-1">Select time slot (today)</label>
                                 <div id="expressTimeSlots" class="grid grid-cols-4 gap-2 max-h-40 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner">
                                     <?php 
-                                    $current_time = time();
+                                    $now_hm = date('H:i');
                                     $start = strtotime('09:00');
                                     $end = strtotime('19:00');
                                     while($start <= $end) {
-                                        // Show slot if it's in the future (plus a 10 min grace period for current slot)
-                                        if ($start >= ($current_time - 600)) {
-                                            $t = date('H:i', $start);
+                                        $t = date('H:i', $start);
+                                        // Show slot if it's strictly in the future (starting from current time)
+                                        if ($t > $now_hm) {
                                             $label = date('h:i A', $start);
                                             echo '<button type="button" class="express-time-slot-btn px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 hover:border-blue-500 hover:bg-blue-50 transition" onclick="selectExpressTimeSlot(\''.$t.'\', this)">'.$label.'</button>';
                                         }
-                                        $start = strtotime('+30 minutes', $start);
+                                        $start = strtotime('+35 minutes', $start);
                                     }
                                     ?>
                                 </div>
