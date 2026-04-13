@@ -613,11 +613,16 @@ $page_title = 'Projects & Workflow';
             } catch (e) { console.error('Load projects failed', e); }
         }
 
-        function renderRegistry() {
+        function renderProjectsTable(data) {
             const tbody = document.getElementById('registry-table-body');
             if (!tbody) return;
             
-            tbody.innerHTML = state.projects.map(p => {
+            if (!data || data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="p-8 text-center text-slate-400 font-bold italic">No projects found. Use "+ Create New Project" to begin.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = data.map(p => {
                 const statusCls = p.status === 'Live' ? 'text-green-600 bg-green-50' : 'text-slate-500 bg-slate-100';
                 return `
                     <tr class="hover:bg-slate-50/80 transition-all group">
@@ -1204,18 +1209,26 @@ $page_title = 'Projects & Workflow';
         }
 
         async function openCreateProjectModal() {
-            document.getElementById('createProjectModal').classList.remove('hidden');
+            console.log('Opening Create Project Modal...');
+            const modal = document.getElementById('createProjectModal');
+            if (modal) modal.classList.remove('hidden');
+            
             // Load stakeholders
             try {
                 const r = await fetch('api_dynamic_handler.php?action=get_assignable_stakeholders');
                 const d = await r.json();
+                console.log('Stakeholders Response:', d);
                 if (d.ok) {
                     const hodSel = document.getElementById('new-proj-hod');
                     const leadSel = document.getElementById('new-proj-lead');
-                    hodSel.innerHTML = '<option value="">-- Select HOD --</option>' + d.hods.map(h => `<option value="${h.id}">${h.display_name}</option>`).join('');
-                    leadSel.innerHTML = '<option value="">-- Select Lead --</option>' + d.leads.map(l => `<option value="${l.id}">${l.display_name}</option>`).join('');
+                    if (hodSel) hodSel.innerHTML = '<option value="">-- Select HOD --</option>' + d.hods.map(h => `<option value="${h.id}">${h.display_name}</option>`).join('');
+                    if (leadSel) leadSel.innerHTML = '<option value="">-- Select Lead --</option>' + d.leads.map(l => `<option value="${l.id}">${l.display_name}</option>`).join('');
+                } else {
+                    console.error('Stakeholder fetch failed:', d.message);
                 }
-            } catch (e) {}
+            } catch (e) {
+                console.error('Network error during stakeholder fetch:', e);
+            }
         }
 
         function closeCreateProjectModal() {
