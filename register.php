@@ -48,6 +48,8 @@ foreach ([
     'project_id' => "ALTER TABLE `$registrationsTable` ADD COLUMN project_id INT NULL",
     'unique_testee_id' => "ALTER TABLE `$registrationsTable` ADD COLUMN unique_testee_id VARCHAR(60) NULL",
     'project_demographics_json' => "ALTER TABLE `$registrationsTable` ADD COLUMN project_demographics_json JSON NULL",
+    'is_public_registration' => "ALTER TABLE `$registrationsTable` ADD COLUMN is_public_registration TINYINT(1) DEFAULT 1",
+    'is_completed_test' => "ALTER TABLE `$registrationsTable` ADD COLUMN is_completed_test TINYINT(1) DEFAULT 0",
 ] as $col => $sql) {
     $targetTable = (strpos($col, 'project_') === 0 || $col === 'unique_testee_id') ? $registrationsTable : $projectsTable;
     $cr = $conn->query("SHOW COLUMNS FROM `$targetTable` LIKE '" . $conn->real_escape_string($col) . "'");
@@ -212,6 +214,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'project_id' => $projectId,
             'unique_testee_id' => $uniqueId,
             'project_demographics_json' => $demographicsJson,
+            'is_public_registration' => 1,
+            'is_completed_test' => 0
         ];
 
         $insertCols = [];
