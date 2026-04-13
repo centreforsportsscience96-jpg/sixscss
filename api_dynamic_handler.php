@@ -166,8 +166,9 @@ try {
 }
 
 if (!function_exists('slugify_project_name')) {
-    function slugify_project_name($name) {
-        $s = strtolower(trim((string)$name));
+    function slugify_project_name($name)
+    {
+        $s = strtolower(trim((string) $name));
         $s = preg_replace('/[^a-z0-9]+/', '-', $s);
         $s = trim($s, '-');
         return $s !== '' ? $s : ('project-' . date('YmdHis'));
@@ -176,19 +177,25 @@ if (!function_exists('slugify_project_name')) {
 
 // UUID Helper
 if (!function_exists('generate_uuid_v4')) {
-    function generate_uuid_v4() {
-        return sprintf('%04x%04x-%04x-%04x-%04x-%04x%04x%04x',
-            mt_rand(0, 0xffff), mt_rand(0, 0xffff),
+    function generate_uuid_v4()
+    {
+        return sprintf(
+            '%04x%04x-%04x-%04x-%04x-%04x%04x%04x',
+            mt_rand(0, 0xffff),
+            mt_rand(0, 0xffff),
             mt_rand(0, 0xffff),
             mt_rand(0, 0x0fff) | 0x4000,
             mt_rand(0, 0x3fff) | 0x8000,
-            mt_rand(0, 0xffff), mt_rand(0, 0xffff), mt_rand(0, 0xffff)
+            mt_rand(0, 0xffff),
+            mt_rand(0, 0xffff),
+            mt_rand(0, 0xffff)
         );
     }
 }
 
 if (!function_exists('clean_csv_header')) {
-    function clean_csv_header($value) {
+    function clean_csv_header($value)
+    {
         $value = is_string($value) ? $value : '';
         // Strip UTF-8 BOM when present on first header cell.
         $value = preg_replace('/^\xEF\xBB\xBF/', '', $value);
@@ -197,7 +204,8 @@ if (!function_exists('clean_csv_header')) {
 }
 
 if (!function_exists('normalize_header_key')) {
-    function normalize_header_key($value) {
+    function normalize_header_key($value)
+    {
         $value = strtolower(clean_csv_header($value));
         // Loose key: case-insensitive and separator-insensitive.
         return preg_replace('/[^a-z0-9]+/', '', $value);
@@ -205,8 +213,9 @@ if (!function_exists('normalize_header_key')) {
 }
 
 if (!function_exists('normalize_category_name')) {
-    function normalize_category_name($value) {
-        $value = trim((string)$value);
+    function normalize_category_name($value)
+    {
+        $value = trim((string) $value);
         if ($value === '') {
             return '';
         }
@@ -220,7 +229,8 @@ if (!function_exists('normalize_category_name')) {
  * non-whole numerics as float rounded slightly to reduce binary float noise.
  */
 if (!function_exists('normalize_csv_cell_value')) {
-    function normalize_csv_cell_value($val) {
+    function normalize_csv_cell_value($val)
+    {
         if ($val === null) {
             return '';
         }
@@ -247,15 +257,17 @@ if (!function_exists('normalize_csv_cell_value')) {
     }
 }
 if (!function_exists('rbac_is_project_lead')) {
-    function rbac_is_project_lead(mysqli $conn, $projectId, $userId): bool {
-        if (!$projectId || !$userId) return false;
+    function rbac_is_project_lead(mysqli $conn, $projectId, $userId): bool
+    {
+        if (!$projectId || !$userId)
+            return false;
         $stmt = $conn->prepare("SELECT is_lead FROM project_members WHERE ProjectID = ? AND UserID = ? LIMIT 1");
         $stmt->bind_param("ii", $projectId, $userId);
         $stmt->execute();
         $res = $stmt->get_result();
         $row = $res->fetch_assoc();
         $stmt->close();
-        return (isset($row['is_lead']) && (int)$row['is_lead'] === 1);
+        return (isset($row['is_lead']) && (int) $row['is_lead'] === 1);
     }
 }
 // -----------------------------------------------------------------
@@ -268,11 +280,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && strpos($_SERVER['REQUEST_URI'], '/pa
 }
 
 if ($action === 'upload_csv') {
-    $projectId = (int)($_POST['project_id'] ?? 0);
+    $projectId = (int) ($_POST['project_id'] ?? 0);
     $projectName = trim($_POST['project_name'] ?? '');
-    $userId = (int)($_SESSION['user_id'] ?? 0);
-    $userRole = (string)($_SESSION['role'] ?? '');
-    
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
+    $userRole = (string) ($_SESSION['role'] ?? '');
+
     $isCentreHead = rbac_has_centre_head_dashboard();
     $isLead = $projectId > 0 && rbac_is_project_lead($conn, $projectId, $userId);
 
@@ -307,273 +319,275 @@ if ($action === 'upload_csv') {
     $fileNameOriginal = !empty($fileCustomName) ? $fileCustomName : $_FILES['csv_file']['name'];
 
     if (($handle = fopen($file, "r")) !== FALSE) {
-      try {
-        $headers = fgetcsv($handle, 1000, ",");
-        if (!$headers) {
-            echo json_encode(['ok' => false, 'message' => 'Empty CSV']);
-            exit;
-        }
-        $headers = array_map('clean_csv_header', $headers);
+        try {
+            $headers = fgetcsv($handle, 1000, ",");
+            if (!$headers) {
+                echo json_encode(['ok' => false, 'message' => 'Empty CSV']);
+                exit;
+            }
+            $headers = array_map('clean_csv_header', $headers);
 
-        // 1. Get or Create Project
-        if (empty($projectId)) {
-            $stmt = $conn->prepare("SELECT ProjectID FROM Projects WHERE ProjectName = ?");
-            $stmt->bind_param("s", $projectName);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            if ($row = $res->fetch_assoc()) {
-                $projectId = $row['ProjectID'];
+            // 1. Get or Create Project
+            if (empty($projectId)) {
+                $stmt = $conn->prepare("SELECT ProjectID FROM Projects WHERE ProjectName = ?");
+                $stmt->bind_param("s", $projectName);
+                $stmt->execute();
+                $res = $stmt->get_result();
+                if ($row = $res->fetch_assoc()) {
+                    $projectId = $row['ProjectID'];
+                } else {
+                    $istmt = $conn->prepare("INSERT INTO Projects (ProjectName, Category) VALUES (?, ?)");
+                    $istmt->bind_param("ss", $projectName, $categoryUpload);
+                    $istmt->execute();
+                    $projectId = $conn->insert_id;
+                    $istmt->close();
+                }
+                $stmt->close();
             } else {
-                $istmt = $conn->prepare("INSERT INTO Projects (ProjectName, Category) VALUES (?, ?)");
-                $istmt->bind_param("ss", $projectName, $categoryUpload);
-                $istmt->execute();
-                $projectId = $conn->insert_id;
-                $istmt->close();
-            }
-            $stmt->close();
-        } else {
-            $projectId = (int)$projectId;
-        }
-
-        // 1.5 Create File Record
-        $pstmt = $conn->prepare("INSERT INTO Project_Files (ProjectID, FileName, Category) VALUES (?, ?, ?)");
-        $pstmt->bind_param("iss", $projectId, $fileNameOriginal, $categoryUpload);
-        $pstmt->execute();
-        $fileId = $conn->insert_id;
-        $pstmt->close();
-
-        $parameterMap = []; // Normalized Header name -> ParameterID
-        $headerIndices = []; // loose key -> index
-        $rawHeadersFound = $headers;
-        $nameHeaderKeys = ['athletename'];
-        $emailHeaderKeys = ['athleteemail'];
-        $idHeaderKeys = ['athleteid', 'id', 'athleteidref', 'athleteref', 'athleteno'];
-
-        // 2. Parse Headers & Learn Parameters
-        foreach ($headers as $index => $header) {
-            $header = clean_csv_header($header);
-            $normalizedHeader = strtolower($header);
-            $normalizedHeaderKey = normalize_header_key($header);
-            if ($normalizedHeaderKey === '') {
-                continue; // Ignore blank/garbled header cells safely.
-            }
-            $headerIndices[$normalizedHeaderKey] = $index;
-
-            if (in_array($normalizedHeaderKey, $nameHeaderKeys, true) || in_array($normalizedHeaderKey, $emailHeaderKeys, true) || in_array($normalizedHeaderKey, $idHeaderKeys, true)) {
-                continue;
+                $projectId = (int) $projectId;
             }
 
-            // Check if parameter exists (case-insensitive + trim + loose separator-insensitive)
-            $stmt = $conn->prepare("
+            // 1.5 Create File Record
+            $pstmt = $conn->prepare("INSERT INTO Project_Files (ProjectID, FileName, Category) VALUES (?, ?, ?)");
+            $pstmt->bind_param("iss", $projectId, $fileNameOriginal, $categoryUpload);
+            $pstmt->execute();
+            $fileId = $conn->insert_id;
+            $pstmt->close();
+
+            $parameterMap = []; // Normalized Header name -> ParameterID
+            $headerIndices = []; // loose key -> index
+            $rawHeadersFound = $headers;
+            $nameHeaderKeys = ['athletename'];
+            $emailHeaderKeys = ['athleteemail'];
+            $idHeaderKeys = ['athleteid', 'id', 'athleteidref', 'athleteref', 'athleteno'];
+
+            // 2. Parse Headers & Learn Parameters
+            foreach ($headers as $index => $header) {
+                $header = clean_csv_header($header);
+                $normalizedHeader = strtolower($header);
+                $normalizedHeaderKey = normalize_header_key($header);
+                if ($normalizedHeaderKey === '') {
+                    continue; // Ignore blank/garbled header cells safely.
+                }
+                $headerIndices[$normalizedHeaderKey] = $index;
+
+                if (in_array($normalizedHeaderKey, $nameHeaderKeys, true) || in_array($normalizedHeaderKey, $emailHeaderKeys, true) || in_array($normalizedHeaderKey, $idHeaderKeys, true)) {
+                    continue;
+                }
+
+                // Check if parameter exists (case-insensitive + trim + loose separator-insensitive)
+                $stmt = $conn->prepare("
                 SELECT ParameterID, Category, ParameterName
                 FROM Parameters_Dictionary
                 WHERE LOWER(TRIM(ParameterName)) = ?
                    OR LOWER(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(ParameterName), ' ', ''), '_', ''), '-', ''), '.', ''), '/', ''), '(', ''), ')', '')) = ?
                 LIMIT 1
             ");
-            $stmt->bind_param("ss", $normalizedHeader, $normalizedHeaderKey);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            if ($row = $res->fetch_assoc()) {
-                $paramId = $row['ParameterID'];
-                // Keep canonical existing ParameterName; only refresh category if needed.
-                $existingCategory = normalize_category_name($row['Category'] ?? '');
-                if ($existingCategory !== $categoryUpload) {
-                    $ustmt = $conn->prepare("UPDATE Parameters_Dictionary SET Category = ? WHERE ParameterID = ?");
-                    $ustmt->bind_param("si", $categoryUpload, $paramId);
-                    $ustmt->execute();
-                    $ustmt->close();
-                }
-            } else {
-                // Learn new parameter; tolerate race/legacy duplicates gracefully.
-                if (!$allowNewMetadata) {
-                    echo json_encode(['ok' => false, 'message' => "Restricted: Metadata '{$normalizedHeader}' does not exist in the Parameters Dictionary. Project leads cannot add new parameters."]);
-                    exit;
-                }
-                try {
-                    $istmt = $conn->prepare("INSERT INTO Parameters_Dictionary (ParameterName, Category) VALUES (?, ?)");
-                    $istmt->bind_param("ss", $normalizedHeader, $categoryUpload);
-                    $istmt->execute();
-                    $paramId = $conn->insert_id;
-                    $istmt->close();
-                } catch (Exception $paramEx) {
-                    // If duplicate-key happened, resolve by fetching the existing row and continue upload.
-                    $fstmt = $conn->prepare("
+                $stmt->bind_param("ss", $normalizedHeader, $normalizedHeaderKey);
+                $stmt->execute();
+                $res = $stmt->get_result();
+                if ($row = $res->fetch_assoc()) {
+                    $paramId = $row['ParameterID'];
+                    // Keep canonical existing ParameterName; only refresh category if needed.
+                    $existingCategory = normalize_category_name($row['Category'] ?? '');
+                    if ($existingCategory !== $categoryUpload) {
+                        $ustmt = $conn->prepare("UPDATE Parameters_Dictionary SET Category = ? WHERE ParameterID = ?");
+                        $ustmt->bind_param("si", $categoryUpload, $paramId);
+                        $ustmt->execute();
+                        $ustmt->close();
+                    }
+                } else {
+                    // Learn new parameter; tolerate race/legacy duplicates gracefully.
+                    if (!$allowNewMetadata) {
+                        echo json_encode(['ok' => false, 'message' => "Restricted: Metadata '{$normalizedHeader}' does not exist in the Parameters Dictionary. Project leads cannot add new parameters."]);
+                        exit;
+                    }
+                    try {
+                        $istmt = $conn->prepare("INSERT INTO Parameters_Dictionary (ParameterName, Category) VALUES (?, ?)");
+                        $istmt->bind_param("ss", $normalizedHeader, $categoryUpload);
+                        $istmt->execute();
+                        $paramId = $conn->insert_id;
+                        $istmt->close();
+                    } catch (Exception $paramEx) {
+                        // If duplicate-key happened, resolve by fetching the existing row and continue upload.
+                        $fstmt = $conn->prepare("
                         SELECT ParameterID
                         FROM Parameters_Dictionary
                         WHERE LOWER(TRIM(ParameterName)) = ?
                            OR LOWER(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(ParameterName), ' ', ''), '_', ''), '-', ''), '.', ''), '/', ''), '(', ''), ')', '')) = ?
                         LIMIT 1
                     ");
-                    $fstmt->bind_param("ss", $normalizedHeader, $normalizedHeaderKey);
-                    $fstmt->execute();
-                    $fres = $fstmt->get_result();
-                    if ($frow = $fres->fetch_assoc()) {
-                        $paramId = (int)$frow['ParameterID'];
-                    } else {
-                        throw $paramEx;
+                        $fstmt->bind_param("ss", $normalizedHeader, $normalizedHeaderKey);
+                        $fstmt->execute();
+                        $fres = $fstmt->get_result();
+                        if ($frow = $fres->fetch_assoc()) {
+                            $paramId = (int) $frow['ParameterID'];
+                        } else {
+                            throw $paramEx;
+                        }
+                        $fstmt->close();
                     }
-                    $fstmt->close();
+                }
+                $stmt->close();
+
+                $parameterMap[$normalizedHeader] = $paramId;
+
+                // Link to Project
+                $pstmt = $conn->prepare("INSERT IGNORE INTO Project_Parameters (ProjectID, ParameterID) VALUES (?, ?)");
+                $pstmt->bind_param("ii", $projectId, $paramId);
+                $pstmt->execute();
+                $pstmt->close();
+            }
+
+            // Detect if athleteid is a raw CSV column (fallback resolution key)
+            $athleteIdColKey = null;
+            foreach ($idHeaderKeys as $candidate) {
+                if (isset($headerIndices[$candidate])) {
+                    $athleteIdColKey = $candidate;
+                    break;
                 }
             }
-            $stmt->close();
-
-            $parameterMap[$normalizedHeader] = $paramId;
-
-            // Link to Project
-            $pstmt = $conn->prepare("INSERT IGNORE INTO Project_Parameters (ProjectID, ParameterID) VALUES (?, ?)");
-            $pstmt->bind_param("ii", $projectId, $paramId);
-            $pstmt->execute();
-            $pstmt->close();
-        }
-
-        // Detect if athleteid is a raw CSV column (fallback resolution key)
-        $athleteIdColKey = null;
-        foreach ($idHeaderKeys as $candidate) {
-            if (isset($headerIndices[$candidate])) {
-                $athleteIdColKey = $candidate;
-                break;
+            $athleteNameColKey = null;
+            foreach ($nameHeaderKeys as $candidate) {
+                if (isset($headerIndices[$candidate])) {
+                    $athleteNameColKey = $candidate;
+                    break;
+                }
             }
-        }
-        $athleteNameColKey = null;
-        foreach ($nameHeaderKeys as $candidate) {
-            if (isset($headerIndices[$candidate])) {
-                $athleteNameColKey = $candidate;
-                break;
-            }
-        }
-        $athleteEmailColKey = null;
-        foreach ($emailHeaderKeys as $candidate) {
-            if (isset($headerIndices[$candidate])) {
-                $athleteEmailColKey = $candidate;
-                break;
-            }
-        }
-
-        // 3. Process Rows
-        $successCount = 0;
-        $skippedCount = 0;
-        $rowNumber = 1;
-        
-        while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
-            $rowNumber++;
-            // Check if the entire row is empty
-            if (empty(array_filter($data, function($val) { return trim($val) !== ''; }))) {
-                $skippedCount++;
-                continue;
-            }
-
-            $athleteName = ($athleteNameColKey !== null && isset($headerIndices[$athleteNameColKey]) && isset($data[$headerIndices[$athleteNameColKey]])) ? trim($data[$headerIndices[$athleteNameColKey]]) : '';
-            $athleteEmail = ($athleteEmailColKey !== null && isset($headerIndices[$athleteEmailColKey]) && isset($data[$headerIndices[$athleteEmailColKey]])) ? trim($data[$headerIndices[$athleteEmailColKey]]) : null;
-            $athleteEmail = ($athleteEmail !== null && $athleteEmail !== '') ? $athleteEmail : null;
-            
-            // Fallback: use raw athleteid column if no athlete name column
-            $rawAthleteId = null;
-            if ($athleteIdColKey && isset($headerIndices[$athleteIdColKey]) && isset($data[$headerIndices[$athleteIdColKey]])) {
-                $rawAthleteId = trim($data[$headerIndices[$athleteIdColKey]]);
-            }
-
-            // Build Metrics JSON (before identity checks for intelligent fallback decisions)
-            $metrics = [];
-            $hasValidMetrics = false;
-            foreach ($parameterMap as $pName => $pId) {
-                $metricHeaderKey = normalize_header_key($pName);
-                if (isset($headerIndices[$metricHeaderKey]) && isset($data[$headerIndices[$metricHeaderKey]])) {
-                    $val = trim($data[$headerIndices[$metricHeaderKey]]);
-                    $metrics[$pName] = normalize_csv_cell_value($val);
-                    if ($val !== '') {
-                        $hasValidMetrics = true;
-                    }
+            $athleteEmailColKey = null;
+            foreach ($emailHeaderKeys as $candidate) {
+                if (isset($headerIndices[$candidate])) {
+                    $athleteEmailColKey = $candidate;
+                    break;
                 }
             }
 
-            // Preserve identity fields from CSV inside Metrics for full-column visibility in explorer.
-            if (!empty($rawAthleteId)) {
-                $metrics['athleteid'] = normalize_csv_cell_value($rawAthleteId);
-            }
-            if (!empty($athleteName)) {
-                $metrics['athlete name'] = $athleteName;
-            }
-            if (!empty($athleteEmail)) {
-                $metrics['athlete email'] = $athleteEmail;
-            }
+            // 3. Process Rows
+            $successCount = 0;
+            $skippedCount = 0;
+            $rowNumber = 1;
 
-            // Skip row only when it has no identity and no meaningful metric data.
-            if (empty($athleteName) && empty($rawAthleteId) && !$hasValidMetrics) {
-                $skippedCount++;
-                continue;
-            }
-
-            // Missing ID/name but has valid metrics -> assign deterministic placeholder for this CSV row.
-            if (empty($athleteName) && empty($rawAthleteId) && $hasValidMetrics) {
-                $rawAthleteId = "Unknown_Athlete_Row_" . $rowNumber;
-                $athleteName = $rawAthleteId;
-            }
-
-            try {
-                // --- Athlete & Reference Resolution ---
-                $sysAthleteUID = null;
-                $systemAthleteRef = null;
-
-                if (!empty($athleteName)) {
-                    // Primary resolution: by name (+email when available)
-                    if ($athleteEmail !== null) {
-                        $stmt = $conn->prepare("SELECT AthleteID FROM Athletes WHERE AthleteName = ? AND (AthleteEmail = ? OR AthleteEmail IS NULL) LIMIT 1");
-                        $stmt->bind_param("ss", $athleteName, $athleteEmail);
-                    } else {
-                        $stmt = $conn->prepare("SELECT AthleteID FROM Athletes WHERE AthleteName = ? LIMIT 1");
-                        $stmt->bind_param("s", $athleteName);
-                    }
-                    $stmt->execute();
-                    $res = $stmt->get_result();
-                    if ($arow = $res->fetch_assoc()) {
-                        $sysAthleteUID = $arow['AthleteID'];
-                    } else {
-                        $istmt = $conn->prepare("INSERT INTO Athletes (AthleteName, AthleteEmail) VALUES (?, ?)");
-                        $istmt->bind_param("ss", $athleteName, $athleteEmail);
-                        $istmt->execute();
-                        $sysAthleteUID = $conn->insert_id;
-                        $istmt->close();
-                    }
-                    $stmt->close();
-                }
-
-                // One system-generated UUID per ingested row (used for KPI "athletes" = distinct rows / system identities)
-                $systemAthleteRef = generate_uuid_v4();
-                $metrics['system_id'] = $systemAthleteRef;
-                // --- End Athlete & Reference Resolution ---
-
-                // FINAL VALIDATION: Ensure we have an AthleteID (Must not be NULL for DB constraint)
-                if ($sysAthleteUID === null) {
+            while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
+                $rowNumber++;
+                // Check if the entire row is empty
+                if (empty(array_filter($data, function ($val) {
+                    return trim($val) !== ''; }))) {
                     $skippedCount++;
                     continue;
                 }
 
-                $metricsJson = json_encode($metrics);
-                $rstmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID, system_athlete_ref) VALUES (?, ?, ?, ?, ?, ?)");
-                $rstmt->bind_param("iisiis", $projectId, $sysAthleteUID, $metricsJson, $fileId, $sysAthleteUID, $systemAthleteRef);
-                $rstmt->execute();
-                $rstmt->close();
-                $successCount++;
-            } catch (Exception $rowEx) {
-                // Continue ingestion even if one row fails.
-                $skippedCount++;
-                continue;
-            }
-        }
+                $athleteName = ($athleteNameColKey !== null && isset($headerIndices[$athleteNameColKey]) && isset($data[$headerIndices[$athleteNameColKey]])) ? trim($data[$headerIndices[$athleteNameColKey]]) : '';
+                $athleteEmail = ($athleteEmailColKey !== null && isset($headerIndices[$athleteEmailColKey]) && isset($data[$headerIndices[$athleteEmailColKey]])) ? trim($data[$headerIndices[$athleteEmailColKey]]) : null;
+                $athleteEmail = ($athleteEmail !== null && $athleteEmail !== '') ? $athleteEmail : null;
 
-        fclose($handle);
-        $message = "CSV imported successfully. $successCount rows added.";
-        if ($skippedCount > 0) {
-            $foundHeadersLog = implode(', ', array_filter($rawHeadersFound, function($h) { return $h !== ''; }));
-            $expectedHeadersLog = 'AthleteID, Athlete ID, athlete_id, id';
-            $message .= " Skipped $skippedCount rows due to missing IDs or empty data. Found headers: [" . $foundHeadersLog . "]. Expected one of: [" . $expectedHeadersLog . "].";
+                // Fallback: use raw athleteid column if no athlete name column
+                $rawAthleteId = null;
+                if ($athleteIdColKey && isset($headerIndices[$athleteIdColKey]) && isset($data[$headerIndices[$athleteIdColKey]])) {
+                    $rawAthleteId = trim($data[$headerIndices[$athleteIdColKey]]);
+                }
+
+                // Build Metrics JSON (before identity checks for intelligent fallback decisions)
+                $metrics = [];
+                $hasValidMetrics = false;
+                foreach ($parameterMap as $pName => $pId) {
+                    $metricHeaderKey = normalize_header_key($pName);
+                    if (isset($headerIndices[$metricHeaderKey]) && isset($data[$headerIndices[$metricHeaderKey]])) {
+                        $val = trim($data[$headerIndices[$metricHeaderKey]]);
+                        $metrics[$pName] = normalize_csv_cell_value($val);
+                        if ($val !== '') {
+                            $hasValidMetrics = true;
+                        }
+                    }
+                }
+
+                // Preserve identity fields from CSV inside Metrics for full-column visibility in explorer.
+                if (!empty($rawAthleteId)) {
+                    $metrics['athleteid'] = normalize_csv_cell_value($rawAthleteId);
+                }
+                if (!empty($athleteName)) {
+                    $metrics['athlete name'] = $athleteName;
+                }
+                if (!empty($athleteEmail)) {
+                    $metrics['athlete email'] = $athleteEmail;
+                }
+
+                // Skip row only when it has no identity and no meaningful metric data.
+                if (empty($athleteName) && empty($rawAthleteId) && !$hasValidMetrics) {
+                    $skippedCount++;
+                    continue;
+                }
+
+                // Missing ID/name but has valid metrics -> assign deterministic placeholder for this CSV row.
+                if (empty($athleteName) && empty($rawAthleteId) && $hasValidMetrics) {
+                    $rawAthleteId = "Unknown_Athlete_Row_" . $rowNumber;
+                    $athleteName = $rawAthleteId;
+                }
+
+                try {
+                    // --- Athlete & Reference Resolution ---
+                    $sysAthleteUID = null;
+                    $systemAthleteRef = null;
+
+                    if (!empty($athleteName)) {
+                        // Primary resolution: by name (+email when available)
+                        if ($athleteEmail !== null) {
+                            $stmt = $conn->prepare("SELECT AthleteID FROM Athletes WHERE AthleteName = ? AND (AthleteEmail = ? OR AthleteEmail IS NULL) LIMIT 1");
+                            $stmt->bind_param("ss", $athleteName, $athleteEmail);
+                        } else {
+                            $stmt = $conn->prepare("SELECT AthleteID FROM Athletes WHERE AthleteName = ? LIMIT 1");
+                            $stmt->bind_param("s", $athleteName);
+                        }
+                        $stmt->execute();
+                        $res = $stmt->get_result();
+                        if ($arow = $res->fetch_assoc()) {
+                            $sysAthleteUID = $arow['AthleteID'];
+                        } else {
+                            $istmt = $conn->prepare("INSERT INTO Athletes (AthleteName, AthleteEmail) VALUES (?, ?)");
+                            $istmt->bind_param("ss", $athleteName, $athleteEmail);
+                            $istmt->execute();
+                            $sysAthleteUID = $conn->insert_id;
+                            $istmt->close();
+                        }
+                        $stmt->close();
+                    }
+
+                    // One system-generated UUID per ingested row (used for KPI "athletes" = distinct rows / system identities)
+                    $systemAthleteRef = generate_uuid_v4();
+                    $metrics['system_id'] = $systemAthleteRef;
+                    // --- End Athlete & Reference Resolution ---
+
+                    // FINAL VALIDATION: Ensure we have an AthleteID (Must not be NULL for DB constraint)
+                    if ($sysAthleteUID === null) {
+                        $skippedCount++;
+                        continue;
+                    }
+
+                    $metricsJson = json_encode($metrics);
+                    $rstmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID, system_athlete_ref) VALUES (?, ?, ?, ?, ?, ?)");
+                    $rstmt->bind_param("iisiis", $projectId, $sysAthleteUID, $metricsJson, $fileId, $sysAthleteUID, $systemAthleteRef);
+                    $rstmt->execute();
+                    $rstmt->close();
+                    $successCount++;
+                } catch (Exception $rowEx) {
+                    // Continue ingestion even if one row fails.
+                    $skippedCount++;
+                    continue;
+                }
+            }
+
+            fclose($handle);
+            $message = "CSV imported successfully. $successCount rows added.";
+            if ($skippedCount > 0) {
+                $foundHeadersLog = implode(', ', array_filter($rawHeadersFound, function ($h) {
+                    return $h !== ''; }));
+                $expectedHeadersLog = 'AthleteID, Athlete ID, athlete_id, id';
+                $message .= " Skipped $skippedCount rows due to missing IDs or empty data. Found headers: [" . $foundHeadersLog . "]. Expected one of: [" . $expectedHeadersLog . "].";
+            }
+            echo json_encode(['ok' => true, 'message' => $message, 'projectId' => $projectId]);
+        } catch (Exception $e) {
+            fclose($handle);
+            echo json_encode(['ok' => false, 'message' => 'Upload failed: ' . $e->getMessage()]);
         }
-        echo json_encode(['ok' => true, 'message' => $message, 'projectId' => $projectId]);
-      } catch (Exception $e) {
-        fclose($handle);
-        echo json_encode(['ok' => false, 'message' => 'Upload failed: ' . $e->getMessage()]);
-      }
     } else {
         echo json_encode(['ok' => false, 'message' => 'Could not open file']);
     }
@@ -588,12 +602,14 @@ if ($action === 'get_all_parameters') {
         $stmt->execute();
         $res = $stmt->get_result();
         $list = [];
-        while ($row = $res->fetch_assoc()) $list[] = $row;
+        while ($row = $res->fetch_assoc())
+            $list[] = $row;
         $stmt->close();
     } else {
         $res = $conn->query("SELECT * FROM Parameters_Dictionary ORDER BY ParameterName");
         $list = [];
-        while ($row = $res->fetch_assoc()) $list[] = $row;
+        while ($row = $res->fetch_assoc())
+            $list[] = $row;
     }
 
     // Deduplication Logic: Normalize Input, Structural Cleaning, Compare and Resolve
@@ -603,7 +619,7 @@ if ($action === 'get_all_parameters') {
         $raw_name = $row['ParameterName'];
         // Convert to lowercase, strip leading/trailing whitespace, and remove all standard separators
         $clean_key = preg_replace('/[\s\-\_.,]+/', '', strtolower(trim($raw_name)));
-        
+
         // Use clean_key for comparison, display exactly once
         if (!isset($seen[$clean_key])) {
             $seen[$clean_key] = true;
@@ -655,12 +671,13 @@ if ($action === 'create_manual_project') {
         $chk->execute();
         $exists = $chk->get_result()->fetch_assoc();
         $chk->close();
-        if (!$exists) break;
+        if (!$exists)
+            break;
         $slug = $slugBase . '-' . $seq;
         $seq++;
     }
     $status = 'Draft';
-    $createdBy = (int)($_SESSION['user_id'] ?? 0);
+    $createdBy = (int) ($_SESSION['user_id'] ?? 0);
     $stmt = $conn->prepare("INSERT INTO Projects (ProjectName, slug, status, created_by, Category) VALUES (?, ?, ?, ?, ?)");
     $stmt->bind_param("sssis", $name, $slug, $status, $createdBy, $category);
     $stmt->execute();
@@ -714,19 +731,19 @@ if ($action === 'delete_parameters') {
 
     $stmt1 = $conn->prepare("DELETE FROM Project_Parameters WHERE ParameterID = ?");
     $stmt2 = $conn->prepare("DELETE FROM Parameters_Dictionary WHERE ParameterID = ?");
-    
+
     foreach ($params as $pid) {
-        $pid = (int)$pid;
+        $pid = (int) $pid;
         $stmt1->bind_param("i", $pid);
         $stmt1->execute();
-        
+
         $stmt2->bind_param("i", $pid);
         $stmt2->execute();
     }
-    
+
     $stmt1->close();
     $stmt2->close();
-    
+
     echo json_encode(['ok' => true, 'message' => 'Parameters deleted successfully.']);
     exit;
 }
@@ -747,7 +764,8 @@ if ($action === 'get_project_categories') {
         $list[] = $row['Category'];
     }
     // Add default if empty
-    if (empty($list)) $list = ['General', 'Physical', 'Cognitive', 'Nutritional'];
+    if (empty($list))
+        $list = ['General', 'Physical', 'Cognitive', 'Nutritional'];
     echo json_encode(['ok' => true, 'categories' => $list]);
     exit;
 }
@@ -762,8 +780,9 @@ if ($action === 'update_project_details') {
     if (strpos($projectIdsRaw, ',') !== false) {
         $ids = array_filter(array_map('intval', explode(',', $projectIdsRaw)));
     } else {
-        $id = (int)$projectIdsRaw;
-        if ($id > 0) $ids[] = $id;
+        $id = (int) $projectIdsRaw;
+        if ($id > 0)
+            $ids[] = $id;
     }
 
     if (empty($ids)) {
@@ -772,7 +791,8 @@ if ($action === 'update_project_details') {
     }
 
     $finalCategory = !empty($createCategory) ? $createCategory : $newCategory;
-    if (empty($finalCategory)) $finalCategory = 'General';
+    if (empty($finalCategory))
+        $finalCategory = 'General';
 
     $dbErrors = [];
     $updatedCount = 0;
@@ -850,56 +870,56 @@ if ($action === 'get_athletes') {
 }
 
 if ($action === 'save_manual_result') {
-  try {
-    $projectId = (int) ($_POST['projectId'] ?? 0);
-    $athleteId = (int) ($_POST['athleteId'] ?? 0);
-    $fileId = $_POST['fileId'] ?? ''; // Optional
-    $metrics = $_POST['metrics'] ?? []; // Associative array
+    try {
+        $projectId = (int) ($_POST['projectId'] ?? 0);
+        $athleteId = (int) ($_POST['athleteId'] ?? 0);
+        $fileId = $_POST['fileId'] ?? ''; // Optional
+        $metrics = $_POST['metrics'] ?? []; // Associative array
 
-    if ($projectId <= 0 || $athleteId <= 0) {
-        echo json_encode(['ok' => false, 'message' => 'Project and Athlete required']);
-        exit;
+        if ($projectId <= 0 || $athleteId <= 0) {
+            echo json_encode(['ok' => false, 'message' => 'Project and Athlete required']);
+            exit;
+        }
+
+        $normalizedMetrics = [];
+        foreach ($metrics as $key => $val) {
+            $normalizedMetrics[strtolower($key)] = is_numeric($val) ? (float) $val : $val;
+        }
+
+        $isNewSession = false;
+        if (empty($fileId)) {
+            $sessionName = "Manual Session - " . date("Y-m-d H:i:s");
+            $istmt = $conn->prepare("INSERT INTO Project_Files (ProjectID, FileName) VALUES (?, ?)");
+            $istmt->bind_param("is", $projectId, $sessionName);
+            $istmt->execute();
+            $fileId = $conn->insert_id;
+            $istmt->close();
+            $isNewSession = true;
+        } else {
+            $fileId = (int) $fileId;
+        }
+
+        // One system UUID per saved row so KPI athlete counts match distinct result rows
+        $systemAthleteRef = generate_uuid_v4();
+        $normalizedMetrics['system_id'] = $systemAthleteRef;
+        $metricsJson = json_encode($normalizedMetrics);
+
+        $stmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID, system_athlete_ref) VALUES (?, ?, ?, ?, ?, ?)");
+        if (!$stmt) {
+            echo json_encode(['ok' => false, 'message' => 'Prepare failed: ' . $conn->error]);
+            exit;
+        }
+        $stmt->bind_param("iisiis", $projectId, $athleteId, $metricsJson, $fileId, $athleteId, $systemAthleteRef);
+
+        if ($stmt->execute()) {
+            echo json_encode(['ok' => true, 'message' => 'Result saved within ' . ($isNewSession ? 'new manual session' : 'selected session')]);
+        } else {
+            echo json_encode(['ok' => false, 'message' => 'Save failed']);
+        }
+        $stmt->close();
+    } catch (Exception $e) {
+        echo json_encode(['ok' => false, 'message' => 'Save failed: ' . $e->getMessage()]);
     }
-
-    $normalizedMetrics = [];
-    foreach ($metrics as $key => $val) {
-        $normalizedMetrics[strtolower($key)] = is_numeric($val) ? (float) $val : $val;
-    }
-
-    $isNewSession = false;
-    if (empty($fileId)) {
-        $sessionName = "Manual Session - " . date("Y-m-d H:i:s");
-        $istmt = $conn->prepare("INSERT INTO Project_Files (ProjectID, FileName) VALUES (?, ?)");
-        $istmt->bind_param("is", $projectId, $sessionName);
-        $istmt->execute();
-        $fileId = $conn->insert_id;
-        $istmt->close();
-        $isNewSession = true;
-    } else {
-        $fileId = (int)$fileId;
-    }
-
-    // One system UUID per saved row so KPI athlete counts match distinct result rows
-    $systemAthleteRef = generate_uuid_v4();
-    $normalizedMetrics['system_id'] = $systemAthleteRef;
-    $metricsJson = json_encode($normalizedMetrics);
-
-    $stmt = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, FileID, SysAthleteUID, system_athlete_ref) VALUES (?, ?, ?, ?, ?, ?)");
-    if (!$stmt) {
-        echo json_encode(['ok' => false, 'message' => 'Prepare failed: ' . $conn->error]);
-        exit;
-    }
-    $stmt->bind_param("iisiis", $projectId, $athleteId, $metricsJson, $fileId, $athleteId, $systemAthleteRef);
-
-    if ($stmt->execute()) {
-        echo json_encode(['ok' => true, 'message' => 'Result saved within ' . ($isNewSession ? 'new manual session' : 'selected session')]);
-    } else {
-        echo json_encode(['ok' => false, 'message' => 'Save failed']);
-    }
-    $stmt->close();
-  } catch (Exception $e) {
-    echo json_encode(['ok' => false, 'message' => 'Save failed: ' . $e->getMessage()]);
-  }
     exit;
 }
 
@@ -977,7 +997,7 @@ if ($action === 'get_explorer_kpis') {
     }
 
     $whereSql = !empty($whereClauses) ? "WHERE " . implode(" AND ", $whereClauses) : "";
-    
+
     // 1. Athletes Count — distinct system-generated ID per row (system_athlete_ref); legacy rows fall back to ResultID
     $athleteExtraWhere = $whereSql;
     $aSql = "
@@ -990,7 +1010,8 @@ if ($action === 'get_explorer_kpis') {
         $aSql .= " JOIN Project_Parameters pp ON tr.ProjectID = pp.ProjectID JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID ";
     }
     $astmt = $conn->prepare("$aSql $athleteExtraWhere");
-    if (!empty($params)) $astmt->bind_param($types, ...$params);
+    if (!empty($params))
+        $astmt->bind_param($types, ...$params);
     $astmt->execute();
     $athletes = $astmt->get_result()->fetch_assoc()['cnt'] ?? 0;
     $astmt->close();
@@ -1005,7 +1026,8 @@ if ($action === 'get_explorer_kpis') {
         $fSql .= " JOIN Project_Parameters pp ON pf.ProjectID = pp.ProjectID JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID ";
     }
     $fstmt = $conn->prepare("$fSql $whereSql");
-    if (!empty($params)) $fstmt->bind_param($types, ...$params);
+    if (!empty($params))
+        $fstmt->bind_param($types, ...$params);
     $fstmt->execute();
     $files = $fstmt->get_result()->fetch_assoc()['cnt'] ?? 0;
     $fstmt->close();
@@ -1021,7 +1043,8 @@ if ($action === 'get_explorer_kpis') {
         $rSql .= " JOIN Project_Parameters pp ON tr.ProjectID = pp.ProjectID JOIN Parameters_Dictionary pd ON pp.ParameterID = pd.ParameterID ";
     }
     $rstmt = $conn->prepare("$rSql $whereSql");
-    if (!empty($params)) $rstmt->bind_param($types, ...$params);
+    if (!empty($params))
+        $rstmt->bind_param($types, ...$params);
     $rstmt->execute();
     $rows = $rstmt->get_result()->fetch_assoc()['cnt'] ?? 0;
     $rstmt->close();
@@ -1033,29 +1056,29 @@ if ($action === 'get_explorer_kpis') {
 if ($action === 'get_project_files') {
     $projectId = (int) ($_GET['projectId'] ?? 0);
     $category = trim($_GET['category'] ?? '');
-    
+
     $sql = "
         SELECT pf.FileID, pf.FileName, pf.UploadedAt, pf.Category
         FROM Project_Files pf
         JOIN Projects p ON pf.ProjectID = p.ProjectID
         WHERE p.ProjectName = (SELECT ProjectName FROM Projects WHERE ProjectID = ?)
     ";
-    
+
     $params = [$projectId];
     $types = "i";
-    
+
     if ($category !== '') {
         $stems = [
             'nutritional' => ['nutri', 'nutrition', 'nutritional'],
-            'physical'    => ['phys', 'physical'],
-            'cognitive'   => ['cog', 'cognitive', 'cognition']
+            'physical' => ['phys', 'physical'],
+            'cognitive' => ['cog', 'cognitive', 'cognition']
         ];
-        
+
         $lowCat = strtolower($category);
         $matchConditions = ["LOWER(pf.Category) = LOWER(?)"];
         $queryParams = [$category];
         $types = "s";
-        
+
         if (isset($stems[$lowCat])) {
             foreach ($stems[$lowCat] as $stem) {
                 $matchConditions[] = "LOWER(pf.FileName) LIKE LOWER(?)";
@@ -1068,12 +1091,12 @@ if ($action === 'get_project_files') {
             $queryParams[] = "%" . $category . "%";
             $types .= "s";
         }
-        
+
         $sql .= " AND (" . implode(" OR ", $matchConditions) . ")";
         $params = array_merge([$projectId], $queryParams);
         $types = "i" . $types;
     }
-    
+
     $sql .= " ORDER BY pf.UploadedAt DESC";
     $stmt = $conn->prepare($sql);
     $stmt->bind_param($types, ...$params);
@@ -1099,13 +1122,13 @@ if ($action === 'delete_project_file') {
 
     $stmt = $conn->prepare("DELETE FROM Test_Results WHERE FileID = ?");
     $stmt->bind_param("i", $fileId);
-    
+
     if ($stmt->execute()) {
         $fstmt = $conn->prepare("DELETE FROM Project_Files WHERE FileID = ?");
         $fstmt->bind_param("i", $fileId);
         $fstmt->execute();
         $fstmt->close();
-        
+
         echo json_encode(['ok' => true, 'message' => 'Test data for the selected file has been deleted.']);
     } else {
         echo json_encode(['ok' => false, 'message' => 'Failed to delete file data.']);
@@ -1155,8 +1178,9 @@ if ($action === 'delete_projects_bulk') {
     $ids = [];
     if (is_array($idsRaw)) {
         foreach ($idsRaw as $v) {
-            $id = (int)$v;
-            if ($id > 0) $ids[] = $id;
+            $id = (int) $v;
+            if ($id > 0)
+                $ids[] = $id;
         }
     }
     $ids = array_values(array_unique($ids));
@@ -1165,19 +1189,25 @@ if ($action === 'delete_projects_bulk') {
         exit;
     }
 
-    $tableExists = static function(mysqli $db, string $table): bool {
+    $tableExists = static function (mysqli $db, string $table): bool {
         $safe = $db->real_escape_string($table);
         $q = $db->query("SHOW TABLES LIKE '{$safe}'");
         return $q && $q->num_rows > 0;
     };
 
     $cleanupStatements = [];
-    if ($tableExists($conn, 'project_testee_results')) $cleanupStatements[] = ['label' => 'project_testee_results', 'sql' => "DELETE FROM project_testee_results WHERE project_id = ?"];
-    if ($tableExists($conn, 'registrations')) $cleanupStatements[] = ['label' => 'registrations', 'sql' => "DELETE FROM registrations WHERE project_id = ?"];
-    if ($tableExists($conn, 'project_form_fields')) $cleanupStatements[] = ['label' => 'project_form_fields', 'sql' => "DELETE FROM project_form_fields WHERE project_id = ?"];
-    if ($tableExists($conn, 'Test_Results')) $cleanupStatements[] = ['label' => 'Test_Results', 'sql' => "DELETE FROM Test_Results WHERE ProjectID = ?"];
-    if ($tableExists($conn, 'Project_Files')) $cleanupStatements[] = ['label' => 'Project_Files', 'sql' => "DELETE FROM Project_Files WHERE ProjectID = ?"];
-    if ($tableExists($conn, 'Project_Parameters')) $cleanupStatements[] = ['label' => 'Project_Parameters', 'sql' => "DELETE FROM Project_Parameters WHERE ProjectID = ?"];
+    if ($tableExists($conn, 'project_testee_results'))
+        $cleanupStatements[] = ['label' => 'project_testee_results', 'sql' => "DELETE FROM project_testee_results WHERE project_id = ?"];
+    if ($tableExists($conn, 'registrations'))
+        $cleanupStatements[] = ['label' => 'registrations', 'sql' => "DELETE FROM registrations WHERE project_id = ?"];
+    if ($tableExists($conn, 'project_form_fields'))
+        $cleanupStatements[] = ['label' => 'project_form_fields', 'sql' => "DELETE FROM project_form_fields WHERE project_id = ?"];
+    if ($tableExists($conn, 'Test_Results'))
+        $cleanupStatements[] = ['label' => 'Test_Results', 'sql' => "DELETE FROM Test_Results WHERE ProjectID = ?"];
+    if ($tableExists($conn, 'Project_Files'))
+        $cleanupStatements[] = ['label' => 'Project_Files', 'sql' => "DELETE FROM Project_Files WHERE ProjectID = ?"];
+    if ($tableExists($conn, 'Project_Parameters'))
+        $cleanupStatements[] = ['label' => 'Project_Parameters', 'sql' => "DELETE FROM Project_Parameters WHERE ProjectID = ?"];
 
     $warnings = [];
     $deletedProjects = 0;
@@ -1189,17 +1219,17 @@ if ($action === 'delete_projects_bulk') {
                 $st->execute();
                 $st->close();
             } catch (Throwable $e) {
-                $warnings[] = $spec['label'] . ': ' . trim((string)$e->getMessage());
+                $warnings[] = $spec['label'] . ': ' . trim((string) $e->getMessage());
             }
         }
         try {
             $delProj = $conn->prepare("DELETE FROM Projects WHERE ProjectID = ?");
             $delProj->bind_param("i", $pid);
             $delProj->execute();
-            $deletedProjects += (int)$delProj->affected_rows;
+            $deletedProjects += (int) $delProj->affected_rows;
             $delProj->close();
         } catch (Throwable $e) {
-            $warnings[] = 'Projects: ' . trim((string)$e->getMessage());
+            $warnings[] = 'Projects: ' . trim((string) $e->getMessage());
         }
     }
 
@@ -1217,7 +1247,7 @@ if ($action === 'delete_projects_bulk') {
 }
 
 if ($action === 'get_project_form_fields') {
-    $projectId = (int)($_GET['projectId'] ?? 0);
+    $projectId = (int) ($_GET['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Valid project required']);
         exit;
@@ -1227,30 +1257,33 @@ if ($action === 'get_project_form_fields') {
     $stmt->execute();
     $res = $stmt->get_result();
     $rows = [];
-    while ($r = $res->fetch_assoc()) $rows[] = $r;
+    while ($r = $res->fetch_assoc())
+        $rows[] = $r;
     $stmt->close();
     echo json_encode(['ok' => true, 'fields' => $rows]);
     exit;
 }
 
 if ($action === 'save_project_form_fields') {
-    $projectId = (int)($_POST['projectId'] ?? 0);
-    $fieldsJson = (string)($_POST['fields_json'] ?? '[]');
+    $projectId = (int) ($_POST['projectId'] ?? 0);
+    $fieldsJson = (string) ($_POST['fields_json'] ?? '[]');
     $fields = json_decode($fieldsJson, true);
     if ($projectId <= 0 || !is_array($fields)) {
         echo json_encode(['ok' => false, 'message' => 'Invalid payload']);
         exit;
     }
-    $conn->query("DELETE FROM project_form_fields WHERE project_id = " . (int)$projectId);
+    $conn->query("DELETE FROM project_form_fields WHERE project_id = " . (int) $projectId);
     $ins = $conn->prepare("INSERT INTO project_form_fields (project_id, field_label, field_type, is_mandatory, is_demographic, sort_order) VALUES (?, ?, ?, ?, ?, ?)");
     $sort = 1;
     foreach ($fields as $f) {
-        $label = trim((string)($f['field_label'] ?? ''));
-        $type = trim((string)($f['field_type'] ?? 'text'));
+        $label = trim((string) ($f['field_label'] ?? ''));
+        $type = trim((string) ($f['field_type'] ?? 'text'));
         $mandatory = !empty($f['is_mandatory']) ? 1 : 0;
         $isDemo = !empty($f['is_demographic']) ? 1 : 0;
-        if ($label === '') continue;
-        if (!in_array($type, ['text', 'email', 'date', 'number', 'tel'], true)) $type = 'text';
+        if ($label === '')
+            continue;
+        if (!in_array($type, ['text', 'email', 'date', 'number', 'tel'], true))
+            $type = 'text';
         $ins->bind_param("issiii", $projectId, $label, $type, $mandatory, $isDemo, $sort);
         $ins->execute();
         $sort++;
@@ -1261,7 +1294,7 @@ if ($action === 'save_project_form_fields') {
 }
 
 if ($action === 'publish_project_form') {
-    $projectId = (int)($_POST['projectId'] ?? 0);
+    $projectId = (int) ($_POST['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Valid project required']);
         exit;
@@ -1275,9 +1308,9 @@ if ($action === 'publish_project_form') {
         echo json_encode(['ok' => false, 'message' => 'Project not found']);
         exit;
     }
-    $slug = trim((string)$p['slug']);
+    $slug = trim((string) $p['slug']);
     if ($slug === '') {
-        $base = slugify_project_name((string)$p['ProjectName']);
+        $base = slugify_project_name((string) $p['ProjectName']);
         $slug = $base;
         $n = 2;
         while (true) {
@@ -1286,7 +1319,8 @@ if ($action === 'publish_project_form') {
             $c->execute();
             $exists = $c->get_result()->fetch_assoc();
             $c->close();
-            if (!$exists) break;
+            if (!$exists)
+                break;
             $slug = $base . '-' . $n;
             $n++;
         }
@@ -1303,8 +1337,8 @@ if ($action === 'publish_project_form') {
 if ($action === 'get_manage_projects_registry') {
     $categoryFilter = trim($_GET['category'] ?? '');
     $isIT = rbac_session_has_it_console_access() || rbac_has_centre_head_dashboard();
-    $userId = (int)($_SESSION['user_id'] ?? 0);
-    
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
+
     $rows = [];
     $sql = "
         SELECT p.ProjectID, p.ProjectName, COALESCE(p.slug, '') AS slug, COALESCE(p.status, 'Draft') AS status,
@@ -1317,17 +1351,17 @@ if ($action === 'get_manage_projects_registry') {
         LEFT JOIN registrations r ON r.project_id = p.ProjectID
         LEFT JOIN users u_hod ON u_hod.id = p.assigned_hod_id
     ";
-    
+
     $where = [];
     $params = [];
     $types = "";
 
-    // Centre Head and IT always see EVERYTHING. 
-    // Specialists only see what they created or where they are assigned.
     if (!$isIT) {
         $sql .= " LEFT JOIN project_members pm ON pm.ProjectID = p.ProjectID ";
         $where[] = "(p.created_by = ? OR pm.UserID = ? OR p.assigned_hod_id = ?)";
-        $params[] = $userId; $params[] = $userId; $params[] = $userId;
+        $params[] = $userId;
+        $params[] = $userId;
+        $params[] = $userId;
         $types .= "iii";
     }
 
@@ -1336,22 +1370,24 @@ if ($action === 'get_manage_projects_registry') {
         $params[] = $categoryFilter;
         $types .= "s";
     }
-    
+
     try {
         if (!empty($where)) {
             $sql .= " WHERE " . implode(" AND ", $where);
         }
-        
+
         $sql .= " GROUP BY p.ProjectID, p.ProjectName, p.slug, p.status, p.Category, p.coordination_status, p.assigned_hod_id, u_hod.name, u_hod.username ORDER BY p.ProjectID DESC ";
-        
+
         $stmt = $conn->prepare($sql);
         if (!empty($params)) {
             $stmt->bind_param($types, ...$params);
         }
         $stmt->execute();
         $res = $stmt->get_result();
-        
-        if ($res) while ($r = $res->fetch_assoc()) $rows[] = $r;
+
+        if ($res)
+            while ($r = $res->fetch_assoc())
+                $rows[] = $r;
         echo json_encode(['ok' => true, 'projects' => $rows, 'isIT' => $isIT, 'uid' => $userId]);
     } catch (Exception $e) {
         echo json_encode(['ok' => false, 'message' => 'Registry error: ' . $e->getMessage()]);
@@ -1360,7 +1396,7 @@ if ($action === 'get_manage_projects_registry') {
 }
 
 if ($action === 'get_project_registrations') {
-    $projectId = (int)($_GET['projectId'] ?? 0);
+    $projectId = (int) ($_GET['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Valid project required']);
         exit;
@@ -1381,7 +1417,8 @@ if ($action === 'get_project_registrations') {
         $r['project_demographics'] = null;
         if (is_string($json) && trim($json) !== '') {
             $dec = json_decode($json, true);
-            if (is_array($dec)) $r['project_demographics'] = $dec;
+            if (is_array($dec))
+                $r['project_demographics'] = $dec;
         }
         unset($r['project_demographics_json']);
         $rows[] = $r;
@@ -1392,7 +1429,7 @@ if ($action === 'get_project_registrations') {
 }
 
 if ($action === 'get_project_testees') {
-    $projectId = (int)($_GET['projectId'] ?? 0);
+    $projectId = (int) ($_GET['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Valid project required']);
         exit;
@@ -1412,7 +1449,8 @@ if ($action === 'get_project_testees') {
         $json = $r['project_demographics_json'] ?? null;
         if (is_string($json) && trim($json) !== '') {
             $dec = json_decode($json, true);
-            if (is_array($dec)) $r['project_demographics'] = $dec;
+            if (is_array($dec))
+                $r['project_demographics'] = $dec;
         }
         unset($r['project_demographics_json']);
         $rows[] = $r;
@@ -1423,7 +1461,7 @@ if ($action === 'get_project_testees') {
 }
 
 if ($action === 'get_project_testing_fields') {
-    $projectId = (int)($_GET['projectId'] ?? 0);
+    $projectId = (int) ($_GET['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Valid project required']);
         exit;
@@ -1438,19 +1476,20 @@ if ($action === 'get_project_testing_fields') {
     $stmt->bind_param("i", $projectId);
     $stmt->execute();
     $res = $stmt->get_result();
-    while ($r = $res->fetch_assoc()) $rows[] = $r;
+    while ($r = $res->fetch_assoc())
+        $rows[] = $r;
     $stmt->close();
     echo json_encode(['ok' => true, 'fields' => $rows]);
     exit;
 }
 
 if ($action === 'update_project_testee_demographics') {
-    $projectId = (int)($_POST['projectId'] ?? 0);
-    $registrationId = (int)($_POST['registrationId'] ?? 0);
-    $fullName = trim((string)($_POST['full_name'] ?? ''));
-    $phone = trim((string)($_POST['phone'] ?? ''));
-    $email = trim((string)($_POST['email'] ?? ''));
-    $demographicsJson = (string)($_POST['demographics_json'] ?? '{}');
+    $projectId = (int) ($_POST['projectId'] ?? 0);
+    $registrationId = (int) ($_POST['registrationId'] ?? 0);
+    $fullName = trim((string) ($_POST['full_name'] ?? ''));
+    $phone = trim((string) ($_POST['phone'] ?? ''));
+    $email = trim((string) ($_POST['email'] ?? ''));
+    $demographicsJson = (string) ($_POST['demographics_json'] ?? '{}');
     $demographics = json_decode($demographicsJson, true);
     if ($projectId <= 0 || $registrationId <= 0 || !is_array($demographics)) {
         echo json_encode(['ok' => false, 'message' => 'Invalid demographics payload.']);
@@ -1480,10 +1519,10 @@ if ($action === 'update_project_testee_demographics') {
 }
 
 if ($action === 'save_project_testee_result') {
-    $projectId = (int)($_POST['projectId'] ?? 0);
-    $registrationId = (int)($_POST['registrationId'] ?? 0);
-    $metricsJson = (string)($_POST['metrics_json'] ?? '{}');
-    $enteredBy = (int)($_SESSION['user_id'] ?? 0);
+    $projectId = (int) ($_POST['projectId'] ?? 0);
+    $registrationId = (int) ($_POST['registrationId'] ?? 0);
+    $metricsJson = (string) ($_POST['metrics_json'] ?? '{}');
+    $enteredBy = (int) ($_SESSION['user_id'] ?? 0);
     $metrics = json_decode($metricsJson, true);
     if ($projectId <= 0 || $registrationId <= 0 || !is_array($metrics)) {
         echo json_encode(['ok' => false, 'message' => 'Invalid payload']);
@@ -1498,7 +1537,7 @@ if ($action === 'save_project_testee_result') {
         echo json_encode(['ok' => false, 'message' => 'Testee not found for this project.']);
         exit;
     }
-    $uid = (string)($reg['unique_testee_id'] ?? '');
+    $uid = (string) ($reg['unique_testee_id'] ?? '');
     $metricsJsonNorm = json_encode($metrics, JSON_UNESCAPED_UNICODE);
     $ins = $conn->prepare("INSERT INTO project_testee_results (project_id, registration_id, testee_unique_id, metrics_json, entered_by) VALUES (?, ?, ?, ?, ?)");
     $ins->bind_param("iissi", $projectId, $registrationId, $uid, $metricsJsonNorm, $enteredBy);
@@ -1512,7 +1551,7 @@ if ($action === 'save_project_testee_result') {
 }
 
 if ($action === 'get_project_testee_results') {
-    $projectId = (int)($_GET['projectId'] ?? 0);
+    $projectId = (int) ($_GET['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Valid project required']);
         exit;
@@ -1532,8 +1571,9 @@ if ($action === 'get_project_testee_results') {
     while ($rr = $res->fetch_assoc()) {
         $rr['metrics'] = [];
         if (!empty($rr['metrics_json'])) {
-            $dec = json_decode((string)$rr['metrics_json'], true);
-            if (is_array($dec)) $rr['metrics'] = $dec;
+            $dec = json_decode((string) $rr['metrics_json'], true);
+            if (is_array($dec))
+                $rr['metrics'] = $dec;
         }
         unset($rr['metrics_json']);
         $rows[] = $rr;
@@ -1574,11 +1614,11 @@ if ($action === 'create_new_project') {
         echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
         exit;
     }
-    $name = trim((string)($_POST['name'] ?? ''));
-    $desc = trim((string)($_POST['description'] ?? ''));
-    $cat = trim((string)($_POST['category'] ?? 'General'));
-    $hodId = (int)($_POST['hodId'] ?? 0);
-    $leadId = (int)($_POST['leadId'] ?? 0);
+    $name = trim((string) ($_POST['name'] ?? ''));
+    $desc = trim((string) ($_POST['description'] ?? ''));
+    $cat = trim((string) ($_POST['category'] ?? 'General'));
+    $hodId = (int) ($_POST['hodId'] ?? 0);
+    $leadId = (int) ($_POST['leadId'] ?? 0);
 
     if (empty($name)) {
         echo json_encode(['ok' => false, 'message' => 'Project Name required']);
@@ -1586,9 +1626,9 @@ if ($action === 'create_new_project') {
     }
 
     $stmt = $conn->prepare("INSERT INTO Projects (ProjectName, Description, Category, assigned_hod_id, coordination_status, created_by) VALUES (?, ?, ?, ?, 'Draft', ?)");
-    $createdBy = (int)($_SESSION['user_id'] ?? 0);
+    $createdBy = (int) ($_SESSION['user_id'] ?? 0);
     $stmt->bind_param("ssiii", $name, $desc, $cat, $hodId, $createdBy);
-    
+
     if ($stmt->execute()) {
         $projectId = $stmt->insert_id;
         // Assign Lead in project_members
@@ -1611,8 +1651,8 @@ if ($action === 'assign_project_lead') {
         echo json_encode(['ok' => false, 'message' => 'Only Centre Head can assign leads.']);
         exit;
     }
-    $projectId = (int)($_POST['projectId'] ?? 0);
-    $userId = (int)($_POST['userId'] ?? 0);
+    $projectId = (int) ($_POST['projectId'] ?? 0);
+    $userId = (int) ($_POST['userId'] ?? 0);
     $isLead = !empty($_POST['isLead']) ? 1 : 0;
 
     if ($projectId <= 0 || $userId <= 0) {
@@ -1632,15 +1672,15 @@ if ($action === 'assign_project_lead') {
 }
 
 if ($action === 'initiate_hod_review') {
-    $projectId = (int)($_POST['projectId'] ?? 0);
-    $hodId = (int)($_POST['hodId'] ?? 0);
-    $userId = (int)($_SESSION['user_id'] ?? 0);
-    
+    $projectId = (int) ($_POST['projectId'] ?? 0);
+    $hodId = (int) ($_POST['hodId'] ?? 0);
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
+
     if ($projectId <= 0 || $hodId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Invalid project or HOD selection']);
         exit;
     }
-    
+
     if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access()) {
         echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
         exit;
@@ -1661,14 +1701,14 @@ if ($action === 'submit_hod_params') {
     // HOD is a specialist with is_hod = 1
     // We should check if the user is HOD of the project's department? 
     // For now, any HOD can submit if they have access.
-    $projectId = (int)($_POST['projectId'] ?? 0);
+    $projectId = (int) ($_POST['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Invalid project']);
         exit;
     }
-    
+
     // Check HOD status
-    $userId = (int)($_SESSION['user_id'] ?? 0);
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
     $chk = $conn->prepare("SELECT is_hod FROM users WHERE id = ? LIMIT 1");
     $chk->bind_param("i", $userId);
     $chk->execute();
@@ -1695,7 +1735,7 @@ if ($action === 'approve_project_workflow') {
         echo json_encode(['ok' => false, 'message' => 'Only Centre Head can approve projects.']);
         exit;
     }
-    $projectId = (int)($_POST['projectId'] ?? 0);
+    $projectId = (int) ($_POST['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Invalid project']);
         exit;
@@ -1717,9 +1757,10 @@ if ($action === 'update_param_visibility') {
         echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
         exit;
     }
-    $paramId = (int)($_POST['paramId'] ?? 0);
+    $paramId = (int) ($_POST['paramId'] ?? 0);
     $level = $_POST['visibility_level'] ?? 'Specialist';
-    if (!in_array($level, ['Public', 'Specialist', 'Restricted'])) $level = 'Specialist';
+    if (!in_array($level, ['Public', 'Specialist', 'Restricted']))
+        $level = 'Specialist';
 
     $stmt = $conn->prepare("UPDATE Parameters_Dictionary SET visibility_level = ? WHERE ParameterID = ?");
     $stmt->bind_param("si", $level, $paramId);
@@ -1750,7 +1791,7 @@ if ($action === 'get_assignable_specialists') {
 }
 
 if ($action === 'get_hod_for_department') {
-    $deptId = (int)($_GET['deptId'] ?? 0);
+    $deptId = (int) ($_GET['deptId'] ?? 0);
     if ($deptId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Invalid department']);
         exit;
@@ -1760,7 +1801,7 @@ if ($action === 'get_hod_for_department') {
     $stmt->execute();
     $hod = $stmt->get_result()->fetch_assoc();
     $stmt->close();
-    
+
     if (!$hod) {
         echo json_encode(['ok' => false, 'message' => 'No HOD currently assigned to this department.']);
     } else {
@@ -1782,29 +1823,30 @@ if ($action === 'search_parameters_dict') {
     $stmt->execute();
     $res = $stmt->get_result();
     $data = [];
-    while ($r = $res->fetch_assoc()) $data[] = $r;
+    while ($r = $res->fetch_assoc())
+        $data[] = $r;
     echo json_encode(['ok' => true, 'results' => $data]);
     exit;
 }
 
 if ($action === 'save_project_form_fields_bulk') {
-    $projectId = (int)($_POST['projectId'] ?? 0);
+    $projectId = (int) ($_POST['projectId'] ?? 0);
     $fields = json_decode($_POST['fields_json'] ?? '[]', true);
-    
+
     if ($projectId <= 0 || !is_array($fields)) {
         echo json_encode(['ok' => false, 'message' => 'Invalid setup payload']);
         exit;
     }
-    
+
     $conn->begin_transaction();
     try {
         // Clear existing and replace
         $conn->query("DELETE FROM project_form_fields WHERE project_id = $projectId");
         $stmt = $conn->prepare("INSERT INTO project_form_fields (project_id, field_label, field_type, is_mandatory, is_demographic, sort_order) VALUES (?, ?, ?, ?, ?, ?)");
-        
+
         foreach ($fields as $idx => $f) {
-            $label = (string)($f['label'] ?? '');
-            $type = (string)($f['type'] ?? 'text');
+            $label = (string) ($f['label'] ?? '');
+            $type = (string) ($f['type'] ?? 'text');
             $mand = !empty($f['is_mandatory']) ? 1 : 0;
             $demo = !empty($f['is_demographic']) ? 1 : 0;
             $stmt->bind_param("issiii", $projectId, $label, $type, $mand, $demo, $idx);
@@ -1825,7 +1867,7 @@ if ($action === 'force_live_project') {
         echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
         exit;
     }
-    $projectId = (int)($_POST['projectId'] ?? 0);
+    $projectId = (int) ($_POST['projectId'] ?? 0);
     $stmt = $conn->prepare("UPDATE Projects SET coordination_status = 'Live' WHERE ProjectID = ?");
     $stmt->bind_param("i", $projectId);
     $stmt->execute();
@@ -1838,7 +1880,7 @@ if ($action === 'get_master_it_dataset') {
         echo json_encode(['ok' => false, 'message' => 'Access Denied']);
         exit;
     }
-    
+
     $res = $conn->query("
         SELECT r.ResultID, p.ProjectName, tr.unique_testee_id, tr.full_name, r.Metrics, r.DateRecorded
         FROM test_results r
@@ -1847,42 +1889,45 @@ if ($action === 'get_master_it_dataset') {
         ORDER BY r.DateRecorded DESC LIMIT 500
     ");
     $data = [];
-    while ($r = $res->fetch_assoc()) $data[] = $r;
+    while ($r = $res->fetch_assoc())
+        $data[] = $r;
     echo json_encode(['ok' => true, 'dataset' => $data]);
     exit;
 }
 
 if ($action === 'get_project_leads') {
-    $projectId = (int)($_GET['projectId'] ?? 0);
+    $projectId = (int) ($_GET['projectId'] ?? 0);
     $res = $conn->query("SELECT UserID FROM project_members WHERE ProjectID = $projectId AND is_lead = 1");
     $list = [];
-    while ($r = $res->fetch_assoc()) $list[] = (int)$r['UserID'];
+    while ($r = $res->fetch_assoc())
+        $list[] = (int) $r['UserID'];
     echo json_encode(['ok' => true, 'leads' => $list]);
     exit;
 }
 
 if ($action === 'get_project_registrations') {
-    $projectId = (int)($_GET['projectId'] ?? 0);
+    $projectId = (int) ($_GET['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Invalid project ID']);
         exit;
     }
-    
+
     // Fetch registrations for this project, ordered by newest first
     $stmt = $conn->prepare("SELECT id, unique_testee_id, full_name, is_completed_test FROM registrations WHERE project_id = ? ORDER BY id DESC LIMIT 50");
     $stmt->bind_param("i", $projectId);
     $stmt->execute();
     $res = $stmt->get_result();
     $list = [];
-    while ($r = $res->fetch_assoc()) $list[] = $r;
+    while ($r = $res->fetch_assoc())
+        $list[] = $r;
     $stmt->close();
-    
+
     echo json_encode(['ok' => true, 'registrations' => $list]);
     exit;
 }
 
 if ($action === 'get_testee_bridge_data') {
-    $projectId = (int)($_GET['projectId'] ?? 0);
+    $projectId = (int) ($_GET['projectId'] ?? 0);
     $testeeId = trim($_GET['testeeId'] ?? ''); // This is unique_testee_id
 
     if ($projectId <= 0 || $testeeId === '') {
@@ -1910,7 +1955,8 @@ if ($action === 'get_testee_bridge_data') {
     $stmt->execute();
     $res = $stmt->get_result();
     $fields = [];
-    while ($f = $res->fetch_assoc()) $fields[] = $f;
+    while ($f = $res->fetch_assoc())
+        $fields[] = $f;
     $stmt->close();
 
     echo json_encode([
@@ -1923,11 +1969,11 @@ if ($action === 'get_testee_bridge_data') {
 }
 
 if ($action === 'submit_bridge_test') {
-    $projectId = (int)($_POST['projectId'] ?? 0);
-    $registrationId = (int)($_POST['registrationId'] ?? 0);
+    $projectId = (int) ($_POST['projectId'] ?? 0);
+    $registrationId = (int) ($_POST['registrationId'] ?? 0);
     $demographicsJson = $_POST['demographics_json'] ?? '{}';
     $testingJson = $_POST['testing_json'] ?? '{}';
-    $userId = (int)($_SESSION['user_id'] ?? 0);
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
 
     if ($projectId <= 0 || $registrationId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Invalid project or registration']);
@@ -1981,7 +2027,8 @@ if ($action === 'submit_bridge_test') {
 if ($action === 'get_departments') {
     $res = $conn->query("SELECT id, name FROM departments ORDER BY name ASC");
     $list = [];
-    while ($r = $res->fetch_assoc()) $list[] = $r;
+    while ($r = $res->fetch_assoc())
+        $list[] = $r;
     echo json_encode(['ok' => true, 'departments' => $list]);
     exit;
 }
