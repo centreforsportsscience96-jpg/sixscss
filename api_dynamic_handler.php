@@ -107,6 +107,8 @@ try {
         'Category' => "VARCHAR(100) DEFAULT 'General'",
         'department_id' => "INT NULL",
         'assigned_hod_id' => "INT NULL",
+        'Description' => "TEXT NULL",
+        'coordination_status' => "VARCHAR(40) NOT NULL DEFAULT 'Draft'",
     ];
     foreach ($projCols as $c => $def) {
         $check = $conn->query("SHOW COLUMNS FROM `Projects` LIKE '$c'");
@@ -1300,7 +1302,7 @@ if ($action === 'publish_project_form') {
 }
 if ($action === 'get_manage_projects_registry') {
     $categoryFilter = trim($_GET['category'] ?? '');
-    $isIT = rbac_session_has_it_console_access();
+    $isIT = rbac_session_has_it_console_access() || rbac_has_centre_head_dashboard();
     $userId = (int)($_SESSION['user_id'] ?? 0);
     
     $rows = [];
@@ -1333,21 +1335,25 @@ if ($action === 'get_manage_projects_registry') {
         $types .= "s";
     }
     
-    if (!empty($where)) {
-        $sql .= " WHERE " . implode(" AND ", $where);
+    try {
+        if (!empty($where)) {
+            $sql .= " WHERE " . implode(" AND ", $where);
+        }
+        
+        $sql .= " GROUP BY p.ProjectID, p.ProjectName, p.slug, p.status, p.Category, p.coordination_status, p.assigned_hod_id, u_hod.name ORDER BY p.ProjectID DESC ";
+        
+        $stmt = $conn->prepare($sql);
+        if (!empty($params)) {
+            $stmt->bind_param($types, ...$params);
+        }
+        $stmt->execute();
+        $res = $stmt->get_result();
+        
+        if ($res) while ($r = $res->fetch_assoc()) $rows[] = $r;
+        echo json_encode(['ok' => true, 'projects' => $rows, 'isIT' => $isIT, 'uid' => $userId]);
+    } catch (Exception $e) {
+        echo json_encode(['ok' => false, 'message' => 'Registry error: ' . $e->getMessage()]);
     }
-    
-    $sql .= " GROUP BY p.ProjectID, p.ProjectName, p.slug, p.status, p.Category, p.coordination_status, p.assigned_hod_id, u_hod.name ORDER BY p.ProjectID DESC ";
-    
-    $stmt = $conn->prepare($sql);
-    if (!empty($params)) {
-        $stmt->bind_param($types, ...$params);
-    }
-    $stmt->execute();
-    $res = $stmt->get_result();
-    
-    if ($res) while ($r = $res->fetch_assoc()) $rows[] = $r;
-    echo json_encode(['ok' => true, 'projects' => $rows]);
     exit;
 }
 
@@ -1532,6 +1538,65 @@ if ($action === 'get_project_testee_results') {
     }
     $stmt->close();
     echo json_encode(['ok' => true, 'rows' => $rows]);
+    exit;
+}
+
+if ($action === 'get_assignable_stakeholders') {
+    // Return all HODs and Specialists for assignment
+    $hods = [];
+    // More permissive HOD matching
+    $res = $conn->query("SELECT u.id, u.name, d.name as dept_name FROM users u LEFT JOIN departments d ON d.id = u.department_id WHERE u.is_hod = 1 OR u.role LIKE '%HOD%' OR u.role LIKE '%Head%' ORDER BY u.name");
+    while ($r = $res->fetch_assoc()) {
+        $r['display_name'] = $r['name'] . ($r['dept_name'] ? " - " . $r['dept_name'] : "");
+        $hods[] = $r;
+    }
+
+    $leads = [];
+    // Leads can be Specialists, CH, OR HODs
+    $res = $conn->query("SELECT u.id, u.name, d.name as dept_name FROM users u LEFT JOIN departments d ON d.id = u.department_id WHERE u.role IN ('Specialist', 'Centre Head', 'Specialists') OR u.is_hod = 1 OR u.role LIKE '%HOD%' OR u.role LIKE '%Head%' ORDER BY u.name");
+    while ($r = $res->fetch_assoc()) {
+        $r['display_name'] = $r['name'] . ($r['dept_name'] ? " - " . $r['dept_name'] : "");
+        $leads[] = $r;
+    }
+
+    echo json_encode(['ok' => true, 'hods' => $hods, 'leads' => $leads]);
+    exit;
+}
+
+if ($action === 'create_new_project') {
+    if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access()) {
+        echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
+        exit;
+    }
+    $name = trim((string)($_POST['name'] ?? ''));
+    $desc = trim((string)($_POST['description'] ?? ''));
+    $cat = trim((string)($_POST['category'] ?? 'General'));
+    $hodId = (int)($_POST['hodId'] ?? 0);
+    $leadId = (int)($_POST['leadId'] ?? 0);
+
+    if (empty($name)) {
+        echo json_encode(['ok' => false, 'message' => 'Project Name required']);
+        exit;
+    }
+
+    $stmt = $conn->prepare("INSERT INTO Projects (ProjectName, Description, Category, assigned_hod_id, coordination_status, created_by) VALUES (?, ?, ?, ?, 'Draft', ?)");
+    $createdBy = (int)($_SESSION['user_id'] ?? 0);
+    $stmt->bind_param("ssiii", $name, $desc, $cat, $hodId, $createdBy);
+    
+    if ($stmt->execute()) {
+        $projectId = $stmt->insert_id;
+        // Assign Lead in project_members
+        if ($leadId > 0) {
+            $ins = $conn->prepare("INSERT INTO project_members (ProjectID, UserID, is_lead) VALUES (?, ?, 1) ON DUPLICATE KEY UPDATE is_lead = 1");
+            $ins->bind_param("ii", $projectId, $leadId);
+            $ins->execute();
+            $ins->close();
+        }
+        echo json_encode(['ok' => true, 'message' => 'Project created successfully', 'projectId' => $projectId]);
+    } else {
+        echo json_encode(['ok' => false, 'message' => 'Database error: ' . $stmt->error]);
+    }
+    $stmt->close();
     exit;
 }
 
