@@ -2,6 +2,8 @@
 require_once __DIR__ . '/includes/session_init.php';
 header('Content-Type: application/json; charset=utf-8');
 
+date_default_timezone_set('Asia/Kolkata');
+
 if (!isset($_SESSION['is_logged_in'])) {
     echo json_encode(['ok' => false, 'specialists' => []]);
     exit;
@@ -42,12 +44,13 @@ if ($department === '' && $department_id <= 0) {
 
 $slot_date = trim($_GET['date'] ?? $_GET['appointment_date'] ?? $_POST['date'] ?? '');
 $slot_time = trim($_GET['time'] ?? $_GET['appointment_time'] ?? $_POST['time'] ?? '');
-$include_all = (string)($_GET['include_all'] ?? $_POST['include_all'] ?? '') === '1';
 if ($slot_time !== '' && preg_match('/^(\d{1,2}):(\d{2})/', $slot_time, $m)) {
     $slot_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
+    $slot_hm = sprintf('%02d:%02d', (int)$m[1], (int)$m[2]);
 }
 else {
     $slot_time = '';
+    $slot_hm = '';
 }
 
 $target_key = dept_key($department);
@@ -75,10 +78,44 @@ if ($department_id > 0 && $target_key === '') {
     }
 }
 
-// Ensure staff has user_id column
-$col = $conn->query("SHOW COLUMNS FROM staff LIKE 'user_id'");
-if (!$col || $col->num_rows === 0) {
-    $conn->query("ALTER TABLE staff ADD COLUMN user_id INT NULL DEFAULT NULL");
+// Global booking map for the requested slot
+$booked_staff_ids = [];
+if ($slot_date !== '' && $slot_hm !== '') {
+    $esc_date = $conn->real_escape_string($slot_date);
+    $esc_hm = $conn->real_escape_string($slot_hm);
+
+    // 1. Check registrations (Allotted)
+    $has_reg_date = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_date'")->num_rows > 0;
+    $has_reg_time = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_time'")->num_rows > 0;
+    if ($has_reg_date && $has_reg_time) {
+        $r = $conn->query("SELECT allotted_staff_id FROM registrations WHERE appointment_date = '$esc_date' AND LEFT(appointment_time, 5) = '$esc_hm' AND COALESCE(appointment_status,'') IN ('Allotted','Extended')");
+        if ($r) while($row=$r->fetch_assoc()) $booked_staff_ids[(int)$row['allotted_staff_id']] = true;
+    }
+
+    // 2. Check appointments
+    $apt_tbl = $conn->query("SHOW TABLES LIKE 'appointments'");
+    if ($apt_tbl && $apt_tbl->num_rows > 0) {
+        $slot_ts = strtotime("$slot_date $slot_time");
+        $r = $conn->query("SELECT staff_id FROM appointments WHERE status != 'Cancelled' AND '$slot_date $slot_time' >= start_time AND '$slot_date $slot_time' < end_time");
+        if ($r) while($row=$r->fetch_assoc()) $booked_staff_ids[(int)$row['staff_id']] = true;
+    }
+
+    // 3. Check session_allocations
+    $sa_tbl = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+    if ($sa_tbl && $sa_tbl->num_rows > 0) {
+        $r = $conn->query("SELECT staff_id FROM session_allocations WHERE scheduled_date = '$esc_date' AND LEFT(scheduled_time, 5) = '$esc_hm' AND status != 'Cancelled'");
+        if ($r) while($row=$r->fetch_assoc()) $booked_staff_ids[(int)$row['staff_id']] = true;
+    }
+
+    // 4. Check scheduler_activities
+    $act_tbl = $conn->query("SHOW TABLES LIKE 'scheduler_activities'");
+    if ($act_tbl && $act_tbl->num_rows > 0) {
+        $r = $conn->query("SELECT staff_id, department_id FROM scheduler_activities WHERE '$slot_date $slot_time' >= start_at AND '$slot_date $slot_time' < end_at");
+        if ($r) while($row=$r->fetch_assoc()) {
+            if ($row['staff_id']) $booked_staff_ids[(int)$row['staff_id']] = true;
+            // Also block by department? Usually we only want specific staff for walk-ins.
+        }
+    }
 }
 
 $leave_block_map = [];
@@ -97,7 +134,6 @@ $sql = "SELECT
         FROM staff s
         LEFT JOIN users u ON u.id = s.user_id
         LEFT JOIN departments d ON d.id = u.department_id
-        WHERE 1=1
         ORDER BY full_name";
 $res = $conn->query($sql);
 if (!$res) {
@@ -110,14 +146,17 @@ $specialists = [];
 while ($row = $res->fetch_assoc()) {
     $sid = (int)($row['staff_id'] ?? 0);
     if ($sid <= 0) continue;
+    
+    // Exclude if already booked in scheduler
+    if (isset($booked_staff_ids[$sid])) continue;
+    // Exclude if on leave
+    if (isset($leave_block_map[$sid])) continue;
+
     $role_name = strtolower(trim((string)($row['role_name'] ?? '')));
     if (!in_array($role_name, ['specialist', 'centre head', 'department head'], true)) {
         continue;
     }
 
-    $row_dept_id = (int)($row['department_id'] ?? 0);
-    $row_dept_name = (string)($row['department_name'] ?? '');
-    $row_dept_key = dept_key($row_dept_name);
     $row_dept_id = (int)($row['department_id'] ?? 0);
     $row_dept_name = (string)($row['department_name'] ?? '');
     $row_dept_key = dept_key($row_dept_name);
@@ -128,12 +167,6 @@ while ($row = $res->fetch_assoc()) {
         if (!$same_id && !$same_name) continue;
     } elseif ($target_key !== '' && $department !== 'Specialists') {
         if ($row_dept_key !== $target_key) continue;
-    }
-
-    // Direct Assignment Strategy: Ignore holidays, Sundays, and overlapping bookings.
-    // However, if the specialist is explicitly on Leave, skip them entirely.
-    if (isset($leave_block_map[$sid])) {
-        continue;
     }
 
     $specialists[] = [

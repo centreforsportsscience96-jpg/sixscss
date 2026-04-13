@@ -192,6 +192,8 @@ if (isset($_GET['ajax_batches'])) {
 // 4. FETCH RECENT REGISTRATIONS (Latest on top)
 $recent_regs = $conn->query("
     SELECT r.*,
+           s.full_name AS specialist_name,
+           d.name AS specialist_department_name,
            (SELECT COUNT(*) 
             FROM registrations r2 
             WHERE r2.phone = r.phone 
@@ -200,6 +202,9 @@ $recent_regs = $conn->query("
               AND r2.phone != ''
            ) AS session_count
     FROM registrations r
+    LEFT JOIN staff s ON s.staff_id = r.allotted_staff_id
+    LEFT JOIN users u ON u.id = s.user_id
+    LEFT JOIN departments d ON d.id = u.department_id
     WHERE LOWER(TRIM(COALESCE(r.category,''))) != 'intern' 
       AND r.project_id IS NULL 
     ORDER BY r.reg_date DESC 
@@ -549,7 +554,6 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         <?php endforeach; ?>
                     <?php endif; ?>
                 </div>
-                <p class="text-[10px] text-slate-400 mt-4 pt-4 border-t border-slate-100/50">Current system-wide batch: <span class="font-bold text-yellow-500">Batch <?php echo $current_batch; ?></span></p>
             </div>
             <?php endif; ?>
 
@@ -584,9 +588,25 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             </div>
 
             <div id="frontdeskWalkinsPanel" class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
-                <div class="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-2">
-                    <h2 class="text-lg font-bold text-[#0a192f]">Recent Walk-ins & Registrations</h2>
-                    <p class="text-xs text-slate-500">1) Use <strong class="text-indigo-400">Assign for counselling</strong> or <strong class="text-slate-700">Express Booking</strong>. 2) After counselling is complete, use <strong class="text-green-400">Proceed to pay</strong>. After payment completion, the person is auto-routed to the referred department queue.</p>
+                <div class="p-6 border-b border-white/50 flex flex-wrap items-center justify-between gap-4">
+                    <div class="flex items-center gap-4">
+                        <h2 class="text-lg font-bold text-[#0a192f]">Recent Walk-ins & Registrations</h2>
+                        <div class="relative group">
+                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <svg class="h-4 w-4 text-slate-400 group-focus-within:text-[#005af5] transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                                </svg>
+                            </div>
+                            <input 
+                                type="text" 
+                                id="walkinSearchInput" 
+                                placeholder="Search by name, phone or category..." 
+                                class="pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all w-64 md:w-80"
+                                onkeyup="filterWalkinTable()"
+                            >
+                        </div>
+                    </div>
+                    <p class="text-xs text-slate-500 max-w-md">1) Use <strong class="text-indigo-400">Assign for counselling</strong> or <strong class="text-slate-700">Express Booking</strong>. 2) After counselling is complete, use <strong class="text-green-400">Proceed to pay</strong>. After payment completion, the person is auto-routed to the referred department queue.</p>
                 </div>
                 
                 <div class="overflow-x-auto">
@@ -712,7 +732,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                         || ($appt_date !== '' && $appt_date !== '0000-00-00')
                                         || ($appt_time !== '' && $appt_time !== '00:00:00')
                                     );
-                                    $default_book_again_dept = trim((string)($row['referred_to_department'] ?? ''));
+                                    $default_book_again_dept = trim((string)($row['specialist_department_name'] ?? ''));
+                                    if ($default_book_again_dept === '') {
+                                        $default_book_again_dept = trim((string)($row['referred_to_department'] ?? ''));
+                                    }
                                     if ($default_book_again_dept === '' && $allotted_dept > 0) {
                                         foreach ($dept_options as $dd) {
                                             if ((int)($dd['id'] ?? 0) === $allotted_dept) {
@@ -1127,17 +1150,17 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                 <label class="block text-sm font-medium text-slate-500 mb-1">Select time slot (today)</label>
                                 <div id="expressTimeSlots" class="grid grid-cols-4 gap-2 max-h-40 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner">
                                     <?php 
-                                    $current_time = time();
+                                    $now_hm = date('H:i');
                                     $start = strtotime('09:00');
                                     $end = strtotime('19:00');
                                     while($start <= $end) {
-                                        // Show slot if it's in the future (plus a 10 min grace period for current slot)
-                                        if ($start >= ($current_time - 600)) {
-                                            $t = date('H:i', $start);
+                                        $t = date('H:i', $start);
+                                        // Show slot if it's strictly in the future (starting from current time)
+                                        if ($t > $now_hm) {
                                             $label = date('h:i A', $start);
                                             echo '<button type="button" class="express-time-slot-btn px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 hover:border-blue-500 hover:bg-blue-50 transition" onclick="selectExpressTimeSlot(\''.$t.'\', this)">'.$label.'</button>';
                                         }
-                                        $start = strtotime('+30 minutes', $start);
+                                        $start = strtotime('+35 minutes', $start);
                                     }
                                     ?>
                                 </div>
@@ -2576,7 +2599,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 .then(html => {
                     batchList.innerHTML = html;
                     batchList.style.opacity = '1';
-                    batchList.style.pointerEvents = 'auto';
+                      batchList.style.pointerEvents = 'auto';
 
                     // Update month label
                     var parts = monthRaw.split('-');
@@ -2603,6 +2626,30 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 });
         }
     });
+
+    function filterWalkinTable() {
+        var input = document.getElementById('walkinSearchInput');
+        var filter = input.value.toLowerCase();
+        var rows = document.querySelectorAll('.walkin-reg-row');
+        
+        rows.forEach(function(row) {
+            // Check Name, Phone, and Category cells (0, 3, 1 respectively)
+            var cells = row.getElementsByTagName('td');
+            if (cells.length > 0) {
+                var name = cells[0].textContent || cells[0].innerText;
+                var category = cells[1].textContent || cells[1].innerText;
+                var phone = cells[3].textContent || cells[3].innerText;
+                
+                var query = (name + " " + category + " " + phone).toLowerCase();
+                
+                if (query.indexOf(filter) > -1) {
+                    row.style.display = "";
+                } else {
+                    row.style.display = "none";
+                }
+            }
+        });
+    }
     </script>
 </body>
 </html>

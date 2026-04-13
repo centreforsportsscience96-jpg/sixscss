@@ -47,69 +47,77 @@ if (consultant_leave_is_staff_blocked_on_date($conn, $staff_id, $date)) {
     exit;
 }
 
-// Ensure schedule_blocks exists (table may exist with schedule_date, schedule_hour, staff_id, status)
-$tbl = $conn->query("SHOW TABLES LIKE 'schedule_blocks'");
-if (!$tbl || $tbl->num_rows === 0) {
-    $conn->query("CREATE TABLE IF NOT EXISTS schedule_blocks (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        staff_id INT NOT NULL,
-        schedule_date DATE NOT NULL,
-        schedule_hour TIME NOT NULL,
-        status VARCHAR(20) NOT NULL DEFAULT 'Available',
-        KEY idx_staff_date (staff_id, schedule_date)
-    )");
-}
-
-// Check if registrations has appointment columns (for excluding already booked)
-$has_date = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_date'")->num_rows > 0;
-$has_time = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_time'")->num_rows > 0;
 $booked_times = [];
-if ($has_date && $has_time) {
-    $esc_date = $conn->real_escape_string($date);
+$esc_date = $conn->real_escape_string($date);
+
+// 1. Check registrations table (Legacy Allotted)
+$has_reg_date = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_date'")->num_rows > 0;
+$has_reg_time = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_time'")->num_rows > 0;
+if ($has_reg_date && $has_reg_time) {
     $r = $conn->query("SELECT appointment_time FROM registrations WHERE allotted_staff_id = $staff_id AND appointment_date = '$esc_date' AND COALESCE(appointment_status,'') IN ('Allotted','Extended') AND appointment_time IS NOT NULL");
     if ($r) while ($row = $r->fetch_assoc()) {
-        $bt = $row['appointment_time'];
-        $booked_times[] = is_string($bt) ? substr($bt, 0, 5) : $bt;
+        $bt = (string)$row['appointment_time'];
+        if ($bt !== '') $booked_times[] = substr($bt, 0, 5);
     }
 }
 
-// Block slots if a pending/approved extension occupies an extra window for this specialist.
+// 2. Check appointments table (Direct Scheduler Bookings)
+$apt_tbl = $conn->query("SHOW TABLES LIKE 'appointments'");
+if ($apt_tbl && $apt_tbl->num_rows > 0) {
+    $r = $conn->query("SELECT start_time, end_time FROM appointments WHERE staff_id = $staff_id AND status != 'Cancelled' AND (DATE(start_time) = '$esc_date' OR DATE(end_time) = '$esc_date')");
+    if ($r) while ($row = $r->fetch_assoc()) {
+        $sTs = strtotime($row['start_time']);
+        $eTs = strtotime($row['end_time']);
+        // Mark every minute in the range as booked to block any overlapping slot
+        for ($t = $sTs; $t < $eTs; $t += 60) {
+            if (date('Y-m-d', $t) === $date) $booked_times[] = date('H:i', $t);
+        }
+    }
+}
+
+// 3. Check session_allocations table (HOD Allotted Sessions)
+$sa_tbl = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+if ($sa_tbl && $sa_tbl->num_rows > 0) {
+    $r = $conn->query("SELECT scheduled_time FROM session_allocations WHERE staff_id = $staff_id AND scheduled_date = '$esc_date' AND status != 'Cancelled'");
+    if ($r) while ($row = $r->fetch_assoc()) {
+        $st = (string)$row['scheduled_time'];
+        if ($st !== '') {
+            $h = substr($st, 0, 2);
+            $m = substr($st, 3, 2);
+            $booked_times[] = "$h:$m";
+        }
+    }
+}
+
+// 4. Check scheduler_activities (Meetings, Tasks)
+$act_tbl = $conn->query("SHOW TABLES LIKE 'scheduler_activities'");
+if ($act_tbl && $act_tbl->num_rows > 0) {
+    $r = $conn->query("SELECT start_at, end_at FROM scheduler_activities WHERE (staff_id = $staff_id OR (department_id IS NOT NULL AND department_id IN (SELECT department_id FROM users WHERE staff_id=$staff_id))) AND (DATE(start_at) = '$esc_date' OR DATE(end_at) = '$esc_date')");
+    if ($r) while ($row = $r->fetch_assoc()) {
+        $sTs = strtotime($row['start_at']);
+        $eTs = strtotime($row['end_at']);
+        for ($t = $sTs; $t < $eTs; $t += 60) {
+            if (date('Y-m-d', $t) === $date) $booked_times[] = date('H:i', $t);
+        }
+    }
+}
+
+// 5. Block slots if a pending/approved extension occupies an extra window
 $ext_tbl = $conn->query("SHOW TABLES LIKE 'session_extensions'");
 if ($ext_tbl && $ext_tbl->num_rows > 0) {
-    $ext_cols = $conn->query("SHOW COLUMNS FROM session_extensions LIKE 'extension_status'");
-    if ($ext_cols && $ext_cols->num_rows > 0) {
-        $esc_date = $conn->real_escape_string($date);
-        $ext_q = $conn->query("
-            SELECT extended_start, extended_end
-            FROM session_extensions
-            WHERE staff_id = " . (int)$staff_id . "
-              AND active_block = 1
-              AND COALESCE(extension_status,'pending') IN ('pending','approved')
-              AND DATE(extended_start) = '" . $esc_date . "'
-        ");
-        $ext_ranges = [];
-        if ($ext_q) {
-            while ($er = $ext_q->fetch_assoc()) {
-                $s = strtotime((string)($er['extended_start'] ?? ''));
-                $e = strtotime((string)($er['extended_end'] ?? ''));
-                if ($s && $e && $e > $s) {
-                    $ext_ranges[] = [$s, $e];
-                }
-            }
-        }
-        if (!empty($ext_ranges)) {
-            $booked_times = array_values(array_unique($booked_times));
-            foreach ($ext_ranges as $rg) {
-                [$sTs, $eTs] = $rg;
-                $cur = $sTs;
-                while ($cur < $eTs) {
-                    $booked_times[] = date('H:i', $cur);
-                    $cur += 60; // mark by minute granularity at slot starts in this app
-                }
+    $ext_q = $conn->query("SELECT extended_start, extended_end FROM session_extensions WHERE staff_id = $staff_id AND active_block = 1 AND COALESCE(extension_status,'pending') IN ('pending','approved') AND DATE(extended_start) = '$esc_date'");
+    if ($ext_q) while ($er = $ext_q->fetch_assoc()) {
+        $sTs = strtotime((string)$er['extended_start']);
+        $eTs = strtotime((string)$er['extended_end']);
+        if ($sTs && $eTs && $eTs > $sTs) {
+            for ($t = $sTs; $t < $eTs; $t += 60) {
+                if (date('Y-m-d', $t) === $date) $booked_times[] = date('H:i', $t);
             }
         }
     }
 }
+
+$booked_times = array_unique($booked_times);
 
 // When date is today, only show slots that start after current time
 $today = date('Y-m-d');
@@ -122,20 +130,25 @@ $session_mins = 30;
 $break_mins = 5;
 $interval_mins = $session_mins + $break_mins; // 35
 $start_mins = 9 * 60 + 0;   // 9:00 AM
-$end_limit_mins = 19 * 60 + 5; // 7:05 PM (last session must end by this time)
+$end_limit_mins = 19 * 60 + 5; // 7:05 PM
 for ($mins = $start_mins; $mins + $session_mins <= $end_limit_mins; $mins += $interval_mins) {
     $h = (int) floor($mins / 60);
     $m = $mins % 60;
     $timeStr = sprintf('%02d:%02d', $h, $m);
+    
+    // Past check
     if ($is_today && $now_hm !== null && $timeStr <= $now_hm) continue;
+    
+    // Availability check
+    if (in_array($timeStr, $booked_times)) continue;
+    
     $end_mins = $mins + $session_mins;
     $eh = (int) floor($end_mins / 60);
     $em = $end_mins % 60;
     $end_time_str = sprintf('%02d:%02d', $eh, $em);
     $label = date('g:i A', strtotime($date . ' ' . $timeStr)) . ' - ' . date('g:i A', strtotime($date . ' ' . $end_time_str));
-    if (in_array($timeStr, $booked_times)) continue;
+    
     $slots[] = ['time' => $timeStr, 'label' => $label];
 }
 $conn->close();
-
 echo json_encode(['ok' => true, 'slots' => $slots]);
