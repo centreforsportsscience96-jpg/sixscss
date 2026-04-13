@@ -713,7 +713,7 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
 
     $start_ms = $start_ts * 1000;
     $end_ms = $end_ts * 1000;
-    echo "<tr class='$row_class transition js-session-countdown-row' data-start-ts='$start_ms' data-end-ts='$end_ms' data-kpi-completed='" . ($kpi_completed ? '1' : '0') . "'>";
+    echo "<tr class='$row_class transition js-session-countdown-row' data-reg-id='$reg_id' data-start-ts='$start_ms' data-end-ts='$end_ms' data-kpi-completed='" . ($kpi_completed ? '1' : '0') . "'>";
     echo "<td class='p-4' data-label='Patient'><div class='flex flex-col'><span class='font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</span><div class='mt-1'>$badge_html</div></div></td>";
     echo "<td class='p-4 text-slate-600' data-label='Purpose'>" . htmlspecialchars($purpose) . "</td>";
     echo "<td class='p-4 text-blue-400 font-medium' data-label='Specialist'>" . htmlspecialchars($row['specialist_name'] ?? '—') . "</td>";
@@ -722,6 +722,8 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
     echo "<div class='flex flex-col sm:flex-row items-end sm:items-center justify-end gap-3'>";
     if (!$kpi_completed && $is_today) {
         echo "<span class='session-countdown hidden text-xs font-mono font-bold bg-slate-50 text-slate-600 px-2.5 py-1 rounded border border-slate-200'></span>";
+        echo "<button class='btn-stop-session hidden px-3 py-1.5 bg-red-50 text-red-600 rounded border border-red-200 text-xs font-bold hover:bg-red-100 transition shadow-sm' onclick='stopSession($reg_id, this)'>Stop</button>";
+        echo "<button class='btn-extend-session hidden px-3 py-1.5 bg-purple-50 text-purple-600 rounded border border-purple-200 text-xs font-bold hover:bg-purple-100 transition shadow-sm' onclick='extendSession($reg_id, this)'>Extend</button>";
         echo "<span class='session-completed-label hidden text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200'>✅ Completed</span>";
     }
     if ($kpi_completed) {
@@ -2721,6 +2723,33 @@ else {
 <script>
 // ---- Session Countdown Timer ----
 (function() {
+    window.stopSession = function(regId, btn) {
+        if (!confirm("Are you sure you want to stop this session early? This will resolve it immediately.")) return;
+        btn.disabled = true;
+        var fd = new FormData();
+        fd.append('registration_id', regId);
+        fetch('stop_specialist_session.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+          .then(function(res) { return res.json(); })
+          .then(function(data) {
+              alert(data.message || 'Session Stopped');
+              window.location.reload();
+          }).catch(function() { alert("Error connecting to server."); btn.disabled = false; });
+    };
+
+    window.extendSession = function(regId, btn) {
+        if (!confirm("Are you sure you want to extend this session based on your department buffer rules? An alert will be dispatched.")) return;
+        btn.disabled = true;
+        var fd = new FormData();
+        fd.append('registration_id', regId);
+        fetch('extend_specialist_session.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+          .then(function(res) { return res.json(); })
+          .then(function(data) {
+              alert(data.message || 'Extension Activated');
+              if (data.ok) window.location.reload();
+              else btn.disabled = false;
+          }).catch(function() { alert("Error connecting to server."); btn.disabled = false; });
+    };
+
     function updateTimers() {
         var now = Date.now();
         var rows = document.querySelectorAll('.js-session-countdown-row');
@@ -2732,6 +2761,9 @@ else {
 
             var countdownEl = row.querySelector('.session-countdown');
             var completedEl = row.querySelector('.session-completed-label');
+            var stopBtn = row.querySelector('.btn-stop-session');
+            var extendBtn = row.querySelector('.btn-extend-session');
+            
             if(!countdownEl || !completedEl) return;
 
             if (now >= startTs && now < endTs) {
@@ -2741,9 +2773,23 @@ else {
                 var s = totalSeconds % 60;
                 countdownEl.textContent = '⏳ ' + m.toString().padStart(2, '0') + ':' + s.toString().padStart(2, '0');
                 countdownEl.classList.remove('hidden');
+                
+                // Show Stop Session during first 15 mins
+                if (stopBtn) {
+                   if (now <= startTs + (15 * 60 * 1000)) stopBtn.classList.remove('hidden');
+                   else stopBtn.classList.add('hidden');
+                }
+                
+                // Show Extend Session during last 15 mins
+                if (extendBtn) {
+                   if (now >= endTs - (15 * 60 * 1000)) extendBtn.classList.remove('hidden');
+                   else extendBtn.classList.add('hidden');
+                }
             } else if (now >= endTs) {
                 countdownEl.classList.add('hidden');
                 completedEl.classList.remove('hidden');
+                if (stopBtn) stopBtn.classList.add('hidden');
+                if (extendBtn) extendBtn.classList.add('hidden');
             }
         });
     }
