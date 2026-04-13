@@ -45,7 +45,7 @@ try {
             'Category' => "VARCHAR(50) DEFAULT 'Physical'"
         ],
         'Project_Files' => [
-            'Category' => "VARCHAR(50) DEFAULT 'Physical'"
+            'Category' => "VARCHAR(50) DEFAULT 'General'"
         ]
     ];
 
@@ -57,6 +57,16 @@ try {
             }
         }
     }
+
+    // --- DATA CLEANUP: Fix incorrectly defaulted legacy files ---
+    // 1. Tag Nutritional files (if name matches and it's currently at default 'Physical' or 'General')
+    $conn->query("UPDATE Project_Files SET Category = 'Nutritional' WHERE (Category = 'Physical' OR Category = 'General' OR Category IS NULL) AND (LOWER(FileName) LIKE '%nutri%' OR LOWER(FileName) LIKE '%nutrition%')");
+    // 2. Tag Cognitive files
+    $conn->query("UPDATE Project_Files SET Category = 'Cognitive' WHERE (Category = 'Physical' OR Category = 'General' OR Category IS NULL) AND (LOWER(FileName) LIKE '%cog%' OR LOWER(FileName) LIKE '%cognition%')");
+    // 3. Ensure Physical files have correct category
+    $conn->query("UPDATE Project_Files SET Category = 'Physical' WHERE (Category = 'General' OR Category IS NULL) AND (LOWER(FileName) LIKE '%phys%' OR LOWER(FileName) LIKE '%physical%')");
+    // 4. Move "False Physicals" (files defaulted to Physical but with no Physical keywords) to General
+    $conn->query("UPDATE Project_Files SET Category = 'General' WHERE Category = 'Physical' AND LOWER(FileName) NOT LIKE '%phys%' AND LOWER(FileName) NOT LIKE '%physical%'");
 
     $conn->query("UPDATE Parameters_Dictionary SET Category = 'Physical' WHERE Category IS NULL");
 
@@ -981,14 +991,36 @@ if ($action === 'get_project_files') {
     $types = "i";
     
     if ($category !== '') {
-        $sql .= " AND (LOWER(pf.Category) = LOWER(?) OR ((pf.Category IS NULL OR pf.Category = '' OR pf.Category = 'General') AND LOWER(pf.FileName) LIKE LOWER(?)))";
-        $params[] = $category;
-        $params[] = "%" . $category . "%";
-        $types .= "ss";
+        $stems = [
+            'nutritional' => ['nutri', 'nutrition', 'nutritional'],
+            'physical'    => ['phys', 'physical'],
+            'cognitive'   => ['cog', 'cognitive', 'cognition']
+        ];
+        
+        $lowCat = strtolower($category);
+        $matchConditions = ["LOWER(pf.Category) = LOWER(?)"];
+        $queryParams = [$category];
+        $types = "s";
+        
+        if (isset($stems[$lowCat])) {
+            foreach ($stems[$lowCat] as $stem) {
+                $matchConditions[] = "LOWER(pf.FileName) LIKE LOWER(?)";
+                $queryParams[] = "%" . $stem . "%";
+                $types .= "s";
+            }
+        } else {
+            // Default fuzzy match if category is not in stem map
+            $matchConditions[] = "LOWER(pf.FileName) LIKE LOWER(?)";
+            $queryParams[] = "%" . $category . "%";
+            $types .= "s";
+        }
+        
+        $sql .= " AND (" . implode(" OR ", $matchConditions) . ")";
+        $params = array_merge([$projectId], $queryParams);
+        $types = "i" . $types;
     }
     
     $sql .= " ORDER BY pf.UploadedAt DESC";
-    
     $stmt = $conn->prepare($sql);
     $stmt->bind_param($types, ...$params);
     $stmt->execute();
