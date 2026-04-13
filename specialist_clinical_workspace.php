@@ -243,6 +243,8 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
     <title>Clinical Physiotherapy Workspace</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
     <style>
 
         .card-base { border-radius: 0.75rem; border: 1px solid #e2e8f0; background-color: #fff; padding: 1.5rem; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); }
@@ -300,7 +302,7 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
             <!-- Left Panel: Case history -->
-            <section class="lg:col-span-5 bg-white border border-slate-200 rounded-2xl overflow-hidden">
+            <section id="physio-left-panel" class="lg:col-span-5 bg-white border border-slate-200 rounded-2xl overflow-hidden transition-all duration-300">
                 <div class="p-4 border-b border-slate-100">
                     <h2 class="font-black text-lg">History Timeline</h2>
                     <p class="text-xs text-slate-500 mt-1">Previous SOAP reports for this case.</p>
@@ -370,18 +372,57 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                     <?php endif; ?>
                 </div>
             </section>
-
+ 
             <!-- Right Panel: current phase form -->
-            <section class="lg:col-span-7 bg-white border border-slate-200 rounded-2xl overflow-hidden">
-                <div class="p-4 border-b border-slate-100">
-                    <h2 class="font-black text-lg">Current Session Reporting</h2>
-                    <?php if ($physio_phase_step >= 1 && $physio_phase_step <= 3): ?>
-                    <p class="text-xs text-slate-500 mt-1">Dynamic form based on case phase. Use <strong>Complete Phase</strong> to move to the next step, or <strong>Complete Treatment</strong> to finish the pathway.</p>
-                    <?php elseif ($physio_phase_step === 4): ?>
-                    <p class="text-xs text-slate-500 mt-1">Send this athlete to Strength &amp; Conditioning, or mark treatment complete.</p>
-                    <?php endif; ?>
+            <section id="physio-right-panel" class="lg:col-span-7 bg-white border border-slate-200 rounded-2xl overflow-hidden transition-all duration-300">
+                <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4">
+                    <div class="flex items-center gap-4 overflow-x-auto no-scrollbar">
+                        <button type="button" class="physio-tab-btn active text-sm font-bold px-4 py-2 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 whitespace-nowrap" data-tab="form">Clinical Entry</button>
+                        <button type="button" class="physio-tab-btn text-sm font-bold px-4 py-2 rounded-xl text-slate-500 hover:bg-slate-50 border border-transparent whitespace-nowrap" data-tab="analytics">Recovery Analytics</button>
+                    </div>
                 </div>
                 <div class="p-2 md:p-4">
+                    <!-- Recovery Analytics Tab Content -->
+                    <div id="physio-analytics-view" class="hidden space-y-6 animate-in fade-in slide-in-from-bottom-2">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <!-- Pain Trend -->
+                            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-6">
+                                <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-6 border-b border-slate-200 pb-3">Pain Trend (VAS)</h3>
+                                <div class="h-[280px]">
+                                    <canvas id="chart-pain-trend"></canvas>
+                                </div>
+                            </div>
+                            <!-- Strength Progress -->
+                            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-6">
+                                <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-6 border-b border-slate-200 pb-3">Strength Progress (MMT)</h3>
+                                <div class="h-[280px]">
+                                    <canvas id="chart-strength-progress"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                        <!-- Mobility Comparison -->
+                        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-6">
+                            <div class="flex flex-wrap items-center justify-between gap-4 mb-6 border-b border-slate-200 pb-3">
+                                <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest">Mobility Comparison (ROM)</h3>
+                                <div class="flex items-center gap-2">
+                                    <label class="text-[10px] font-bold text-slate-500 uppercase">Joint:</label>
+                                    <select id="analytics-rom-joint" class="text-xs font-bold bg-white border border-slate-200 rounded-lg px-2 py-1 outline-none text-sky-700">
+                                        <option value="">Select Joint</option>
+                                    </select>
+                                    <label class="text-[10px] font-bold text-slate-500 uppercase ml-2">Movement:</label>
+                                    <select id="analytics-rom-movement" class="text-xs font-bold bg-white border border-slate-200 rounded-lg px-2 py-1 outline-none text-sky-700">
+                                        <option value="">Select Movement</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="h-[400px]">
+                                <canvas id="chart-mobility-comparison"></canvas>
+                            </div>
+                        </div>
+                    </div>
+      </div>
+
+                    <div id="physio-form-view">
                     <?php if ($physio_phase_step <= 4): ?>
                     <?php
                     $phase_badge_class = 'p-3 rounded-xl text-sm font-semibold ';
@@ -648,10 +689,255 @@ $back_url = ($source === 'dashboard') ? 'specialist_dashboard.php#specialist' : 
                         </div>
                     </div>
                     <?php endif; ?>
+                    </div> <!-- End #physio-form-view -->
                 </div>
             </section>
         </div>
     </div>
+    <script>
+    (function() {
+        // Tab switching logic
+        const tabBtns = document.querySelectorAll('.physio-tab-btn');
+        const formView = document.getElementById('physio-form-view');
+        const analyticsView = document.getElementById('physio-analytics-view');
+        let chartsInitialized = false;
+
+        tabBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const tab = btn.getAttribute('data-tab');
+                
+                // Update buttons
+                tabBtns.forEach(b => {
+                    b.classList.remove('active', 'bg-sky-50', 'text-sky-700', 'border-sky-200');
+                    b.classList.add('text-slate-500', 'border-transparent');
+                });
+                btn.classList.add('active', 'bg-sky-50', 'text-sky-700', 'border-sky-200');
+                btn.classList.remove('text-slate-500', 'border-transparent');
+
+                const leftPanel = document.getElementById('physio-left-panel');
+                const rightPanel = document.getElementById('physio-right-panel');
+
+                // Toggle views
+                if (tab === 'analytics') {
+                    formView.classList.add('hidden');
+                    analyticsView.classList.remove('hidden');
+                    
+                    // Hide left panel and expand right panel to full width
+                    if (leftPanel) leftPanel.classList.add('hidden');
+                    if (rightPanel) {
+                        rightPanel.classList.remove('lg:col-span-7');
+                        rightPanel.classList.add('lg:col-span-12');
+                    }
+
+                    if (!chartsInitialized) {
+                        initAnalytics();
+                        chartsInitialized = true;
+                    }
+                } else {
+                    formView.classList.remove('hidden');
+                    analyticsView.classList.add('hidden');
+
+                    // Restore sidebar and original grid
+                    if (leftPanel) leftPanel.classList.remove('hidden');
+                    if (rightPanel) {
+                        rightPanel.classList.remove('lg:col-span-12');
+                        rightPanel.classList.add('lg:col-span-7');
+                    }
+                }
+            });
+        });
+
+        // Analytics Logic
+        let allData = [];
+        let painChart, strengthChart, mobilityChart;
+
+        async function initAnalytics() {
+            const caseId = <?php echo (int)$case_id; ?>;
+            try {
+                const resp = await fetch(`ajax_get_physio_analytics.php?case_id=${caseId}`);
+                const result = await resp.json();
+                if (result.success) {
+                    allData = result.data;
+                    renderPainTrend();
+                    renderStrengthProgress();
+                    populateRomDropdowns();
+                    renderMobilityComparison();
+                }
+            } catch (e) {
+                console.error('Failed to load analytics', e);
+            }
+        }
+
+        function renderPainTrend() {
+            const ctx = document.getElementById('chart-pain-trend').getContext('2d');
+            const labels = allData.map(d => d.date);
+            const values = allData.map(d => d.vas_score);
+
+            painChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'VAS Score',
+                        data: values,
+                        borderColor: '#0ea5e9',
+                        backgroundColor: 'rgba(14, 165, 233, 0.1)',
+                        fill: true,
+                        tension: 0.3,
+                        pointBackgroundColor: '#0ea5e9',
+                        pointRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { min: 0, max: 10, ticks: { stepSize: 1 } }
+                    },
+                    plugins: {
+                        autocolors: false,
+                        annotation: {
+                            annotations: {
+                                line1: {
+                                    type: 'box',
+                                    yMin: 0,
+                                    yMax: 2,
+                                    backgroundColor: 'rgba(34, 197, 94, 0.1)',
+                                    borderWidth: 0,
+                                    label: { content: 'Recovery Zone', display: true }
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderStrengthProgress() {
+            const ctx = document.getElementById('chart-strength-progress').getContext('2d');
+            const labels = allData.map(d => d.date);
+            
+            // Extract latest MMT grade from first joint/movement found if not specific
+            const values = allData.map(d => {
+                if (d.mmt && d.mmt[0] && d.mmt[0].rows && d.mmt[0].rows[0]) {
+                    const l = parseFloat(d.mmt[0].rows[0].left) || 0;
+                    const r = parseFloat(d.mmt[0].rows[0].right) || 0;
+                    return Math.max(l, r);
+                }
+                return 0;
+            });
+
+            strengthChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Max MMT Grade',
+                        data: values,
+                        borderColor: '#6366f1',
+                        stepped: true,
+                        pointRadius: 5,
+                        pointBackgroundColor: '#6366f1'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { min: 0, max: 5, ticks: { stepSize: 1 } }
+                    }
+                }
+            });
+        }
+
+        function populateRomDropdowns() {
+            const jointSel = document.getElementById('analytics-rom-joint');
+            const joints = new Set();
+            allData.forEach(d => {
+                (d.rom || []).forEach(j => joints.add(j.jointName));
+            });
+            
+            joints.forEach(j => {
+                const opt = document.createElement('option');
+                opt.value = opt.textContent = j;
+                jointSel.appendChild(opt);
+            });
+
+            jointSel.addEventListener('change', () => {
+                populateMovementDropdown(jointSel.value);
+                renderMobilityComparison();
+            });
+
+            document.getElementById('analytics-rom-movement').addEventListener('change', renderMobilityComparison);
+            
+            if (joints.size > 0) {
+                jointSel.value = Array.from(joints)[0];
+                populateMovementDropdown(jointSel.value);
+            }
+        }
+
+        function populateMovementDropdown(joint) {
+            const moveSel = document.getElementById('analytics-rom-movement');
+            moveSel.innerHTML = '<option value="">Select Movement</option>';
+            if (!joint) return;
+
+            const movements = new Set();
+            allData.forEach(d => {
+                const jData = (d.rom || []).find(j => j.jointName === joint);
+                if (jData) {
+                    (jData.rows || []).forEach(r => movements.add(r.movement));
+                }
+            });
+
+            movements.forEach(m => {
+                const opt = document.createElement('option');
+                opt.value = opt.textContent = m;
+                moveSel.appendChild(opt);
+            });
+
+            if (movements.size > 0) moveSel.value = Array.from(movements)[0];
+        }
+
+        function renderMobilityComparison() {
+            const joint = document.getElementById('analytics-rom-joint').value;
+            const movement = document.getElementById('analytics-rom-movement').value;
+            const ctx = document.getElementById('chart-mobility-comparison').getContext('2d');
+
+            if (!joint || !movement) return;
+
+            const last5 = allData.slice(-5);
+            const labels = last5.map(d => d.date);
+            const leftData = last5.map(d => {
+                const jData = (d.rom || []).find(j => j.jointName === joint);
+                const rData = (jData?.rows || []).find(r => r.movement === movement);
+                return parseFloat(rData?.left) || 0;
+            });
+            const rightData = last5.map(d => {
+                const jData = (d.rom || []).find(j => j.jointName === joint);
+                const rData = (jData?.rows || []).find(r => r.movement === movement);
+                return parseFloat(rData?.right) || 0;
+            });
+
+            if (mobilityChart) mobilityChart.destroy();
+
+            mobilityChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        { label: 'Left', data: leftData, backgroundColor: '#38bdf8' },
+                        { label: 'Right', data: rightData, backgroundColor: '#fb7185' }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+        }
+    })();
+    </script>
     <?php if ($physio_phase_step >= 1 && $physio_phase_step <= 4): ?>
     <?php include __DIR__ . '/includes/physio_report_workspace_scripts.php'; ?>
     <?php elseif ($physio_phase_step >= 5): ?>

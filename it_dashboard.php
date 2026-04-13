@@ -228,7 +228,7 @@ if ($pr && $pr->num_rows > 0) {
 }
 
 $users_list = [];
-$ur = $conn->query("SELECT id, username, full_name, role, created_at, COALESCE(suspended,0) AS suspended FROM users WHERE role != 'Interns' ORDER BY role, username");
+$ur = $conn->query("SELECT u.id, u.username, u.full_name, COALESCE((SELECT s.role FROM staff s WHERE s.user_id = u.id AND s.role != '' LIMIT 1), u.role) AS role, u.created_at, COALESCE(u.suspended,0) AS suspended FROM users u WHERE u.role != 'Interns' ORDER BY role, u.username");
 if ($ur && $ur->num_rows > 0) {
     while ($row = $ur->fetch_assoc()) $users_list[] = $row;
 }
@@ -322,8 +322,8 @@ if ($log_sub === 'active_login') {
         "SELECT u.id, u.username, u.full_name, u.role, du.first_seen_at, du.last_seen_at, COALESCE(du.total_seconds, 0) AS total_seconds
          FROM users u
          LEFT JOIN user_daily_app_usage du ON du.user_id = u.id AND du.usage_date = ?
-         WHERE u.role IN ('Super Admin', 'IT Support', 'Admin', 'Specialist', 'Admin/Frontdesk')
-         ORDER BY FIELD(u.role, 'Super Admin', 'IT Support', 'Admin', 'Admin/Frontdesk', 'Specialist'), COALESCE(NULLIF(TRIM(u.full_name), ''), u.username)"
+         WHERE u.role IN ('Super Admin', 'IT Support', 'Admin', 'Specialist', 'Admin/Frontdesk', 'Department Head', 'Frontdesk', 'Centre Head')
+         ORDER BY FIELD(u.role, 'Super Admin', 'IT Support', 'Admin', 'Admin/Frontdesk', 'Specialist', 'Department Head', 'Frontdesk', 'Centre Head'), COALESCE(NULLIF(TRIM(u.full_name), ''), u.username)"
     );
     if ($st) {
         $st->bind_param('s', $usage_date_filter);
@@ -850,6 +850,11 @@ $it_on_dashboard = true;
                 var r = (tr.getAttribute('data-role') || '').toLowerCase();
                 var s = (tr.getAttribute('data-search') || '').toLowerCase();
                 var roleMatch = !role || r === role;
+                if (!roleMatch && (role === 'admin' || role === 'frontdesk' || role === 'admin/frontdesk')) {
+                    if (r === 'admin' || r === 'frontdesk' || r === 'admin/frontdesk' || r === 'admin / frontdesk') {
+                        roleMatch = true;
+                    }
+                }
                 var searchMatch = !search || s.indexOf(search) !== -1;
                 var show = roleMatch && searchMatch;
                 tr.style.display = show ? '' : 'none';
