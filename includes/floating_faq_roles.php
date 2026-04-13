@@ -3,6 +3,7 @@
  * Floating FAQ & Roles Icons
  * Included in sidebars to provide quick help and role descriptions.
  */
+if (isset($hide_floating_faq) && $hide_floating_faq === true) return;
 $faq_db_alive = false;
 if (isset($conn) && $conn instanceof mysqli && !$conn->connect_error) {
     if (@$conn->thread_id) {
@@ -72,8 +73,15 @@ foreach ($admin_identifiers as $idnt) {
 $target_roles = ["'" . $conn->real_escape_string($current_role_trimmed) . "'"];
 if ($is_admin_staff) {
     if ($current_role_trimmed !== 'Front Desk') $target_roles[] = "'Front Desk'";
-    if ($current_role_trimmed !== 'Frontdesk') $target_roles[] = "'Frontdesk'";
     if ($current_role_trimmed !== 'Admin') $target_roles[] = "'Admin'";
+}
+// Mapping for Interns (e.g. "Interns" role maps to "Intern" FAQ)
+if (stripos($current_role_trimmed, 'Intern') !== false) {
+    if ($current_role_trimmed !== 'Intern') $target_roles[] = "'Intern'";
+}
+// Mapping for Specialists
+if (stripos($current_role_trimmed, 'Specialist') !== false || $current_role_trimmed === 'Centre Head') {
+    if ($current_role_trimmed !== 'Specialist') $target_roles[] = "'Specialist'";
 }
 $target_list = implode(',', array_unique($target_roles));
 

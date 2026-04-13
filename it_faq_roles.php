@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 rbac_require_it_console_access();
+$hide_floating_faq = true;
 
 $servername = "localhost";
 $username = "ilitmysport_admin";
@@ -26,6 +27,9 @@ $conn->query("CREATE TABLE IF NOT EXISTS app_faq_roles (
     INDEX idx_item_type (item_type)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+// NEW: Unify "Admin" and "Frontdesk" into "Front Desk"
+$conn->query("UPDATE app_faq_roles SET target_role = 'Front Desk' WHERE target_role IN ('Admin', 'Frontdesk')");
+
 // 2. Initial Data Population (only if empty)
 $check_empty = $conn->query("SELECT 1 FROM app_faq_roles LIMIT 1");
 if ($check_empty && $check_empty->num_rows === 0) {
@@ -47,6 +51,22 @@ if ($check_empty && $check_empty->num_rows === 0) {
         $stmt->bind_param("sssi", $type, $role[0], $role[1], $sort);
         $stmt->execute();
         $sort++;
+    }
+}
+
+// NEW: Seed Intern FAQs from the system modal data if Intern module is empty
+$check_intern = $conn->query("SELECT 1 FROM app_faq_roles WHERE target_role = 'Intern' LIMIT 1");
+if ($check_intern && $check_intern->num_rows === 0) {
+    include_once __DIR__ . '/includes/intern_faq_modal.php';
+    if (isset($intern_faq_data) && !empty($intern_faq_data)) {
+        $stmt_intern = $conn->prepare("INSERT INTO app_faq_roles (target_role, item_type, title, content, sort_order) VALUES ('Intern', 'FAQ', ?, ?, ?)");
+        $si = 1;
+        foreach ($intern_faq_data as $q => $a) {
+            $stmt_intern->bind_param("ssi", $q, $a, $si);
+            $stmt_intern->execute();
+            $si++;
+        }
+        $stmt_intern->close();
     }
 }
 
@@ -93,8 +113,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
 // 4. Fetch Data
 $target_roles_res = $conn->query("SELECT DISTINCT target_role FROM app_faq_roles ORDER BY target_role");
-$target_roles = [];
-if ($target_roles_res) while ($r = $target_roles_res->fetch_assoc()) $target_roles[] = $r['target_role'];
+$db_roles = [];
+if ($target_roles_res) while ($r = $target_roles_res->fetch_assoc()) $db_roles[] = $r['target_role'];
+
+// Populate all relevant login/module options
+$predefined = ['Front Desk', 'Intern', 'Specialist', 'Director', 'Coach', 'IT Support', 'Patient / Athlete'];
+$target_roles = array_values(array_filter(array_unique(array_merge($predefined, $db_roles)), function($r) {
+    return !in_array($r, ['Admin', 'Frontdesk']); // Remove legacy duplicates
+}));
+sort($target_roles);
 
 if (empty($target_roles)) $target_roles = ['Front Desk'];
 
@@ -231,9 +258,12 @@ $it_nav_active = 'faq_roles';
                 <div class="grid grid-cols-2 gap-4">
                     <div>
                         <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Target Module/Login</label>
-                        <input type="text" name="target_role" id="f_target_role" 
-                               class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" 
-                               value="<?= htmlspecialchars($selected_target_role) ?>" required>
+                        <select name="target_role" id="f_target_role" 
+                               class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" required>
+                            <?php foreach ($target_roles as $tr): ?>
+                                <option value="<?= htmlspecialchars($tr) ?>" <?= $selected_target_role === $tr ? 'selected' : '' ?>><?= htmlspecialchars($tr) ?></option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Type</label>
