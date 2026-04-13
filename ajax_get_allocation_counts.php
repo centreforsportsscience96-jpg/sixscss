@@ -119,6 +119,22 @@ if ($staff_id !== null && $staff_id > 0) {
     $res = $conn->query("SELECT COUNT(*) AS c FROM registrations WHERE $where");
     if ($res && ($row = $res->fetch_assoc())) {
         $specialist_allotted_count = (int)$row['c'];
+        
+        // If not HOD, filter to only Today's Queue as per user request
+        if (!$is_hod) {
+            $today_val = date('Y-m-d');
+            // Exclude sessions that are today but whose scheduled time + 30 minutes has already passed (matching dashboard auto-complete logic)
+            $res_today = $conn->query("
+                SELECT COUNT(*) AS c 
+                FROM registrations 
+                WHERE ($where) 
+                  AND appointment_date = '$today_val'
+                  AND (STR_TO_DATE(CONCAT(appointment_date, ' ', appointment_time), '%Y-%m-%d %H:%i:%s') + INTERVAL 30 MINUTE) > NOW()
+            ");
+            if ($res_today && ($row_t = $res_today->fetch_assoc())) {
+                $specialist_allotted_count = (int)$row_t['c'];
+            }
+        }
     }
 
     // Specialist allocated-to-department count (HOD only)
@@ -188,7 +204,12 @@ if ($staff_id !== null && $staff_id > 0) {
 
 $conn->close();
 
-$specialist_total = $specialist_allotted_count + $specialist_department_count + $specialist_requests_count;
+if (!$is_hod) {
+    // For non-HOD specialists, the badge should strictly match Today's Queue
+    $specialist_total = $specialist_allotted_count;
+} else {
+    $specialist_total = $specialist_allotted_count + $specialist_department_count + $specialist_requests_count;
+}
 
 echo json_encode([
     'specialist_allotted' => $specialist_allotted_count,

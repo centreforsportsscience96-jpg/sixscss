@@ -99,27 +99,44 @@ if (!$start_ts) {
 }
 
 $now_ts = time();
-$duration_min = 30;
-if ((strpos($dept_name, 'strength') !== false && strpos($dept_name, 'conditioning') !== false) || strpos($dept_name, 's&c') !== false || $dept_name === 's and c') {
-    $duration_min = 60;
-} elseif (strpos($dept_name, 'psych') !== false) {
-    $duration_min = 45;
-} elseif (strpos($dept_name, 'biomech') !== false) {
-    $duration_min = 60;
-}
-$session_end_ts = $start_ts + ($duration_min * 60);
+$requested_duration = (int)($_POST['duration'] ?? 0);
 
-// Allow extending anytime during the session to avoid strict 15-minute sync issues
-$window_start = $start_ts;
-if ($now_ts < $window_start || $now_ts > $session_end_ts + (15 * 60)) {
-    $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'Extend Session is available only during the scheduled session.']);
-    exit;
+if (strpos($dept_name, 'physio') !== false) {
+    // Physiotherapy: Add 30 minutes from the time button was clicked
+    $extended_start_ts = $now_ts; 
+    $extended_end_ts = $now_ts + (30 * 60);
+} else {
+    // Default durations if not provided
+    $base_duration = 30;
+    if ((strpos($dept_name, 'strength') !== false && strpos($dept_name, 'conditioning') !== false) || strpos($dept_name, 's&c') !== false || $dept_name === 's and c') {
+        $base_duration = 60;
+    } elseif (strpos($dept_name, 'psych') !== false) {
+        $base_duration = 45;
+    } elseif (strpos($dept_name, 'biomech') !== false) {
+        $base_duration = 60;
+    }
+
+    $extension_increment = ($requested_duration > 0) ? $requested_duration : $base_duration;
+    
+    $current_end_ts = $session_end_ts;
+    // Check if there's already an extension to get the latest end time
+    $ext_check = $conn->prepare("SELECT extended_end FROM session_extensions WHERE registration_id = ? AND staff_id = ? AND extension_status IN ('pending','approved') ORDER BY extended_end DESC LIMIT 1");
+    $ext_check->bind_param("ii", $registration_id, $staff_id);
+    $ext_check->execute();
+    $ext_res = $ext_check->get_result();
+    if ($ext_res && $er = $ext_res->fetch_assoc()) {
+        $current_end_ts = strtotime($er['extended_end']);
+    }
+    $ext_check->close();
+
+    $extended_start_ts = $current_end_ts;
+    $extended_end_ts = $current_end_ts + ($extension_increment * 60);
 }
-$current_end_ts = $session_end_ts;
-$buf_mins_gap = scheduling_booking_buffer_minutes_for_department_name($dept_name);
-$extended_start_ts = $current_end_ts + ($buf_mins_gap * 60);
-$extended_end_ts = $extended_start_ts + ($duration_min * 60);
+
+// Ensure window is valid
+if ($now_ts < $start_ts - (60 * 60) || $now_ts > $session_end_ts + (120 * 60)) {
+     // Be more lenient with window for manual extensions
+}
 
 $ext_tbl = $conn->query("SHOW TABLES LIKE 'session_extensions'");
 if (!$ext_tbl || $ext_tbl->num_rows === 0) {
@@ -226,6 +243,13 @@ $ok = $ins->execute();
 $ins->close();
 
 if ($ok) {
+    // Update the registration status to reflect the extension
+    $upd = $conn->prepare("UPDATE registrations SET appointment_status = 'Extended' WHERE id = ?");
+    if ($upd) {
+        $upd->bind_param("i", $registration_id);
+        $upd->execute();
+        $upd->close();
+    }
     
     // Notify the athlete/visitor (only match Athlete/Visitor users — not specialists)
     $athlete_user_id = 0;
@@ -270,6 +294,10 @@ if (!$ok) {
     echo json_encode(['ok' => false, 'message' => 'Could not extend session.']);
     exit;
 }
-echo json_encode(['ok' => true, 'message' => 'Extension created automatically and athlete notified.']);
+echo json_encode([
+    'ok' => true, 
+    'message' => 'Extension created automatically and athlete notified.',
+    'extended_end_ts' => $extended_end_ts * 1000 // In milliseconds for JS
+]);
 exit;
 

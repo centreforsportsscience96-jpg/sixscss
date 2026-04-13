@@ -527,7 +527,6 @@ if ($ar_department_id > 0 && empty($appointment_requests_list)) {
 $dept_allocated_count = count($dept_allocated_list);
 $appointment_requests_count = count($appointment_requests_list);
 $counsellor_count = count($counsellor_list);
-$specialist_role_badge_count = $allotted_count + $dept_allocated_count + $appointment_requests_count;
 
 $ar_department_name = $hod_department_name;
 if ($ar_department_name === '' && $ar_department_id > 0) {
@@ -538,11 +537,12 @@ if ($ar_department_name === '' && $ar_department_id > 0) {
 }
 
 // Recompute counts after all specialist/HOD lists are fully built.
-$allotted_count = count($specialist_list);
+$allotted_count_raw = count($specialist_list);
+$allotted_count = $allotted_count_raw; 
 $dept_allocated_count = count($dept_allocated_list);
 $appointment_requests_count = count($appointment_requests_list);
 $counsellor_count = count($counsellor_list);
-$specialist_role_badge_count = $allotted_count + $dept_allocated_count + $appointment_requests_count;
+$specialist_role_badge_count = 0; // Will be properly calculated after queue filtering
 
 // Booked appointments KPI list (regular allotted/extended sessions) — most recent first.
 $appointments_kpi_list = [];
@@ -667,6 +667,15 @@ foreach ($appointments_kpi_list as $item) {
 $allotted_count = count($today_queue_list); 
 $appointments_kpi_count = $upcoming_future_count; 
 
+// Recalculate badge counts to reflect only Today's Queue for regular specialists
+if (!$is_hod) {
+    // For non-HODs, the badge is just the count of Today's Queue
+    $specialist_role_badge_count = $allotted_count; 
+} else {
+    // For HODs, include the full raw count plus HOD tasks
+    $specialist_role_badge_count = $allotted_count_raw + $dept_allocated_count + $appointment_requests_count;
+}
+
 // Re-sort Today's Queue by time ASC (primary focus)
 usort($today_queue_list, function($a, $b) {
     return ($a['start_ts'] ?? 0) <=> ($b['start_ts'] ?? 0);
@@ -720,10 +729,26 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
     if ($highlight) $row_class = 'mystic-glow-row';
     elseif ($is_future_date && !$kpi_completed) $row_class = 'golden-gradient-row';
 
+    // Get completed count for badge
+    $c_email = $conn->real_escape_string($row['email'] ?? '');
+    $comp_count = 0;
+    if ($c_email !== '') {
+        $c_res = $conn->query("SELECT COUNT(*) as c FROM registrations WHERE email = '$c_email' AND (COALESCE(appointment_status,'') = 'Completed')");
+        if ($c_res && ($cr = $c_res->fetch_assoc())) $comp_count = (int)$cr['c'];
+    }
+
     $start_ms = $start_ts * 1000;
     $end_ms = $end_ts * 1000;
-    echo "<tr class='$row_class transition js-session-countdown-row' data-reg-id='$reg_id' data-start-ts='$start_ms' data-end-ts='$end_ms' data-kpi-completed='" . ($kpi_completed ? '1' : '0') . "'>";
-    echo "<td class='p-4' data-label='Patient'><div class='flex flex-col'><span class='font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</span><div class='mt-1'>$badge_html</div></div></td>";
+    echo "<tr class='$row_class transition js-session-countdown-row cursor-pointer' data-reg-id='$reg_id' data-start-ts='$start_ms' data-end-ts='$end_ms' data-kpi-completed='" . ($kpi_completed ? '1' : '0') . "' onclick='showAthleteHistory($reg_id)'>";
+    echo "<td class='p-4' data-label='Patient'>
+            <div class='flex flex-col'>
+                <div class='flex items-center gap-2'>
+                    <span class='font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']) . "</span>
+                    " . ($comp_count > 0 ? "<span class='bg-emerald-100 text-emerald-700 text-[10px] font-black px-1.5 py-0.5 rounded border border-emerald-200 shadow-sm'>$comp_count</span>" : "") . "
+                </div>
+                <div class='mt-1'>$badge_html</div>
+            </div>
+          </td>";
     echo "<td class='p-4 text-slate-600' data-label='Purpose'>" . htmlspecialchars($purpose) . "</td>";
     echo "<td class='p-4 text-blue-400 font-medium' data-label='Specialist'>" . htmlspecialchars($row['specialist_name'] ?? '—') . "</td>";
     echo "<td class='p-4 text-slate-600' data-label='Time'><span class='bg-slate-50 px-2 py-1 rounded text-xs font-medium'>" . specialist_dashboard_session_time_label($row) . "</span></td>";
@@ -731,14 +756,18 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
     echo "<div class='flex flex-col sm:flex-row items-end sm:items-center justify-end gap-3'>";
     if (!$kpi_completed && $is_today) {
         echo "<span class='session-countdown hidden text-xs font-mono font-bold bg-slate-50 text-slate-600 px-2.5 py-1 rounded border border-slate-200'></span>";
-        echo "<button class='btn-stop-session hidden px-3 py-1.5 bg-red-50 text-red-600 rounded border border-red-200 text-xs font-bold hover:bg-red-100 transition shadow-sm' onclick='stopSession($reg_id, this)'>Stop</button>";
-        echo "<button class='btn-extend-session hidden px-3 py-1.5 bg-purple-50 text-purple-600 rounded border border-purple-200 text-xs font-bold hover:bg-purple-100 transition shadow-sm' onclick='extendSession($reg_id, this)'>Extend</button>";
+        echo "<button class='btn-stop-session hidden px-3 py-1.5 bg-red-50 text-red-600 rounded border border-red-200 text-xs font-bold hover:bg-red-100 transition shadow-sm' onclick='event.stopPropagation(); stopSession($reg_id, this)'>Stop</button>";
+        echo "<button class='btn-extend-session hidden px-3 py-1.5 bg-purple-50 text-purple-600 rounded border border-purple-200 text-xs font-bold hover:bg-purple-100 transition shadow-sm' 
+                data-registration-id='$reg_id' 
+                data-is-snc='" . ($is_snc_specialist ? '1' : '0') . "' 
+                data-is-physio='" . ($is_physio_specialist ? '1' : '0') . "' 
+                onclick='event.stopPropagation(); extendSession($reg_id, this)'>Extend</button>";
         echo "<span class='session-completed-label hidden text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200'>✅ Completed</span>";
     }
     if ($kpi_completed) {
         echo "<span class='text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200'>✅ Completed</span>";
     }
-    echo "<a href='" . htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8') . "' class='inline-block w-full sm:w-auto text-center bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition shadow-sm'>Fill Report</a>";
+    echo "<a href='" . htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8') . "' class='inline-block w-full sm:w-auto text-center bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition shadow-sm' onclick='event.stopPropagation();'>Fill Report</a>";
     echo "</div>";
     echo "</td>";
     echo "</tr>";
@@ -1184,13 +1213,6 @@ endif; ?>
                             <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo $completed_count; ?></p>
                         </div>
                         <div class="w-12 h-12 rounded-full bg-green-500/20 flex items-center justify-center text-[#005af5] text-2xl">✅</div>
-                    </div>
-                    <div class="kpi-card bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
-                        <div>
-                            <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Pending Notes</p>
-                            <p class="text-3xl font-bold text-red-400 mt-1">—</p>
-                        </div>
-                        <div class="w-12 h-12 rounded-full bg-red-500/20 flex items-center justify-center text-red-400 text-2xl">📝</div>
                     </div>
                     <button type="button" id="appointmentsKpiCard" class="kpi-card bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between w-full cursor-pointer text-left hover:shadow-md transition">
                         <div>
@@ -2761,18 +2783,126 @@ else {
     };
 
     window.extendSession = function(regId, btn) {
-        if (!confirm("Are you sure you want to extend this session based on your department buffer rules? An alert will be dispatched.")) return;
+        var isSnc = btn.getAttribute('data-is-snc') === '1';
+        var isPhysio = btn.getAttribute('data-is-physio') === '1';
+
+        if (isSnc) {
+            // Show S&C Modal
+            var modal = document.getElementById('sncExtendModal');
+            modal.classList.remove('hidden');
+            
+            var backdrop = document.getElementById('sncExtendBackdrop');
+            var cancelBtn = document.getElementById('sncExtendCancel');
+            
+            var closeModal = function() { modal.classList.add('hidden'); };
+            backdrop.onclick = closeModal;
+            cancelBtn.onclick = closeModal;
+
+            document.querySelectorAll('.snc-dur-btn').forEach(function(dbtn) {
+                dbtn.onclick = function() {
+                    var mins = dbtn.getAttribute('data-mins');
+                    performExtension(regId, btn, mins);
+                    closeModal();
+                };
+            });
+        } else {
+            // Default/Physio behavior
+            var msg = isPhysio ? "Extend this session by 30 minutes?" : "Are you sure you want to extend this session?";
+            if (!confirm(msg)) return;
+            performExtension(regId, btn, 0);
+        }
+    };
+
+        window.showAthleteHistory = function(regId) {
+        var modal = document.getElementById('historyModal');
+        var container = document.getElementById('historyList');
+        var title = document.getElementById('historyModalTitle');
+        
+        modal.classList.remove('hidden');
+        container.innerHTML = '<div class="flex justify-center p-8"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div></div>';
+        
+        fetch('ajax_get_athlete_session_history.php?registration_id=' + regId)
+            .then(function(r) { 
+                if (!r.ok) {
+                    throw new Error('HTTP ' + r.status);
+                }
+                return r.json(); 
+            })
+            .then(function(data) {
+                if (!data.ok) {
+                    container.innerHTML = '<p class="text-center text-slate-500 p-8">' + (data.message || 'Error loading history.') + '</p>';
+                    return;
+                }
+                title.textContent = 'Session History: ' + data.full_name;
+                if (!data.history || data.history.length === 0) {
+                    container.innerHTML = '<p class="text-center text-slate-500 p-8">No previous sessions found.</p>';
+                    return;
+                }
+                
+                var html = '<div class="space-y-3">';
+                data.history.forEach(function(h) {
+                    var statusColor = h.status === 'Completed' ? 'text-emerald-600 bg-emerald-50' : 'text-slate-600 bg-slate-50';
+                    html += '<div class="p-4 rounded-xl border border-slate-100 hover:bg-slate-50 transition">' +
+                            '<div class="flex justify-between items-start mb-2">' +
+                                '<span class="text-xs font-black uppercase tracking-widest text-slate-400">' + h.date + '</span>' +
+                                '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full ' + statusColor + '">' + h.status + '</span>' +
+                            '</div>' +
+                            '<div class="flex justify-between items-center">' +
+                                '<div>' +
+                                    '<p class="text-sm font-bold text-slate-800">' + (h.dept || h.purpose || 'Session') + '</p>' +
+                                    '<p class="text-xs text-slate-500">' + (h.purpose || 'Follow-up') + '</p>' +
+                                '</div>' +
+                                '<div class="text-right">' +
+                                    '<p class="text-xs font-bold text-blue-600">' + h.time + '</p>' +
+                                    '<p class="text-[10px] text-slate-400">' + h.duration + '</p>' +
+                                '</div>' +
+                            '</div>' +
+                        '</div>';
+                });
+                html += '</div>';
+                container.innerHTML = html;
+            })
+            .catch(function(err) {
+                container.innerHTML = '<div class="text-center p-8"><p class="text-red-500 mb-2">Failed to connect to server.</p><p class="text-[10px] text-slate-400">' + err.message + '</p></div>';
+            });
+    }
+
+    window.closeHistoryModal = function() {
+        document.getElementById('historyModal').classList.add('hidden');
+    }
+
+    function performExtension(regId, btn, duration) {
         btn.disabled = true;
         var fd = new FormData();
         fd.append('registration_id', regId);
+        if (duration > 0) fd.append('duration', duration);
+
         fetch('extend_specialist_session.php', { method: 'POST', body: fd, credentials: 'same-origin' })
           .then(function(res) { return res.json(); })
           .then(function(data) {
-              alert(data.message || 'Extension Activated');
-              if (data.ok) window.location.reload();
-              else btn.disabled = false;
-          }).catch(function() { alert("Error connecting to server."); btn.disabled = false; });
-    };
+              if (data.ok) {
+                  alert(data.message || 'Session extended.');
+                  // Automatically update the timer
+                  if (data.extended_end_ts) {
+                      var row = btn.closest('.js-session-countdown-row');
+                      if (row) {
+                          row.setAttribute('data-end-ts', data.extended_end_ts);
+                          row.setAttribute('data-kpi-completed', '0'); // Safety
+                          // Force immediate timer refresh
+                          if (typeof updateTimers === 'function') updateTimers();
+                      }
+                  } else {
+                      window.location.reload();
+                  }
+              } else {
+                  alert(data.message || 'Error extending session.');
+                  btn.disabled = false;
+              }
+          }).catch(function() { 
+              alert("Error connecting to server."); 
+              btn.disabled = false; 
+          });
+    }
 
     function updateTimers() {
         var now = Date.now();
@@ -2856,6 +2986,42 @@ else {
 })();
 </script>
 
-<?php $conn->close(); ?>
+    <!-- Patient Session History Modal -->
+    <div id="historyModal" class="hidden fixed inset-0 z-[100] flex items-center justify-center p-4">
+        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm" onclick="closeHistoryModal()"></div>
+        <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden transform transition-all flex flex-col max-h-[85vh]">
+            <div class="p-6 border-b border-slate-100 flex justify-between items-center">
+                <h3 id="historyModalTitle" class="text-xl font-bold text-slate-800">Session History</h3>
+                <button type="button" onclick="closeHistoryModal()" class="text-slate-400 hover:text-slate-600">✕</button>
+            </div>
+            <div id="historyList" class="p-6 overflow-y-auto custom-scrollbar flex-1 bg-slate-50/30">
+                <!-- Loaded via AJAX -->
+            </div>
+            <div class="p-4 bg-slate-50 border-t border-slate-100 flex justify-end">
+                <button type="button" onclick="closeHistoryModal()" class="px-6 py-2 bg-slate-800 text-white rounded-xl text-sm font-bold hover:bg-slate-900 transition shadow-sm">Close</button>
+            </div>
+        </div>
+    </div>
+
+<?php // ---- Session Extension Modal for S&C ---- ?>
+    <div id="sncExtendModal" class="hidden fixed inset-0 z-[100] flex items-center justify-center p-4">
+        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm" id="sncExtendBackdrop"></div>
+        <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden transform transition-all">
+            <div class="p-6">
+                <h3 class="text-xl font-bold text-slate-800 mb-2">Extend S&C Session</h3>
+                <p class="text-sm text-slate-500 mb-6">Select the additional duration for this session.</p>
+                <div class="grid grid-cols-3 gap-3">
+                    <button type="button" class="snc-dur-btn p-3 rounded-xl border-2 border-slate-100 hover:border-blue-500 hover:bg-blue-50 transition font-bold text-slate-700" data-mins="30">30 min</button>
+                    <button type="button" class="snc-dur-btn p-3 rounded-xl border-2 border-slate-100 hover:border-blue-500 hover:bg-blue-50 transition font-bold text-slate-700" data-mins="45">45 min</button>
+                    <button type="button" class="snc-dur-btn p-3 rounded-xl border-2 border-slate-100 hover:border-blue-500 hover:bg-blue-50 transition font-bold text-slate-700" data-mins="60">60 min</button>
+                </div>
+            </div>
+            <div class="p-4 bg-slate-50 border-t border-slate-100 flex justify-end">
+                <button type="button" id="sncExtendCancel" class="px-4 py-2 text-sm font-bold text-slate-500 hover:text-slate-800 transition">Cancel</button>
+            </div>
+        </div>
+    </div>
+    <?php
+    $conn->close(); ?>
 </body>
 </html>
