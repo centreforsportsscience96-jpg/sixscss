@@ -1322,6 +1322,8 @@ if ($action === 'get_manage_projects_registry') {
     $params = [];
     $types = "";
 
+    // Centre Head and IT always see EVERYTHING. 
+    // Specialists only see what they created or where they are assigned.
     if (!$isIT) {
         $sql .= " LEFT JOIN project_members pm ON pm.ProjectID = p.ProjectID ";
         $where[] = "(p.created_by = ? OR pm.UserID = ? OR p.assigned_hod_id = ?)";
