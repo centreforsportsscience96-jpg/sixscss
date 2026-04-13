@@ -1,4 +1,5 @@
 <?php
+return;
 /**
  * Floating FAQ & Roles Icons
  * Included in sidebars to provide quick help and role descriptions.
@@ -6,58 +7,34 @@
 if (isset($hide_floating_faq) && $hide_floating_faq === true) return;
 if (defined('FLOATING_FAQ_RENDERED')) return;
 define('FLOATING_FAQ_RENDERED', true);
+
+$faq_conn = null;
 $faq_db_alive = false;
-if (isset($conn) && $conn instanceof mysqli && !$conn->connect_error) {
-    if (@$conn->thread_id) {
+
+// Attempt to use existing connection if healthy
+if (isset($conn) && $conn instanceof mysqli) {
+    // Check if the connection is actually open
+    if (@$conn->query("SELECT 1")) {
+        $faq_conn = $conn;
         $faq_db_alive = true;
     }
 }
 
+// Open a dedicated connection if needed
 if (!$faq_db_alive) {
-    $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+    $faq_conn = @new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 }
 
-// Ensure table exists
-$conn->query("CREATE TABLE IF NOT EXISTS app_faq_roles (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    target_role VARCHAR(100) NOT NULL,
-    item_type ENUM('FAQ', 'ROLE') NOT NULL,
-    title TEXT NOT NULL,
-    content TEXT NOT NULL,
-    sort_order INT DEFAULT 0,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    INDEX idx_target_role (target_role),
-    INDEX idx_item_type (item_type)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+if (!$faq_conn || $faq_conn->connect_error) return;
+
+// Use the local connection variable for all queries
+$table_check = $faq_conn->query("SHOW TABLES LIKE 'app_faq_roles'");
+if (!$table_check || $table_check->num_rows === 0) {
+    if (!$faq_db_alive && $faq_conn) $faq_conn->close();
+    return;
+}
 
 $current_role = $active_role ?? $_SESSION['role'] ?? 'Front Desk';
-
-// 1. Initial Data check (if table empty, we'll populate it)
-$count_res = $conn->query("SELECT COUNT(*) FROM app_faq_roles");
-if ($count_res && $count_res->fetch_row()[0] == 0) {
-    $dataFile = __DIR__ . '/faq_initial_data.inc.php';
-    if (file_exists($dataFile)) {
-        require_once $dataFile;
-        $stmt = $conn->prepare("INSERT INTO app_faq_roles (target_role, item_type, title, content, sort_order) VALUES ('Front Desk', ?, ?, ?, ?)");
-        
-        $sort = 1;
-        if (isset($initial_faqs)) foreach ($initial_faqs as $faq) {
-            $type = 'FAQ';
-            $stmt->bind_param("sssi", $type, $faq[0], $faq[1], $sort);
-            $stmt->execute();
-            $sort++;
-        }
-        
-        $sort = 1;
-        if (isset($initial_roles)) foreach ($initial_roles as $role) {
-            $type = 'ROLE';
-            $stmt->bind_param("sssi", $type, $role[0], $role[1], $sort);
-            $stmt->execute();
-            $sort++;
-        }
-    }
-}
 
 // 2. Mapping logic
 $is_admin_staff = false;
@@ -72,20 +49,17 @@ foreach ($admin_identifiers as $idnt) {
 }
 
 // Build a list of potential target roles to search for
-$target_roles = ["'" . $conn->real_escape_string($current_role_trimmed) . "'"];
+$target_roles = ["'" . $faq_conn->real_escape_string($current_role_trimmed) . "'"];
 if ($is_admin_staff) {
     if ($current_role_trimmed !== 'Front Desk') $target_roles[] = "'Front Desk'";
     if ($current_role_trimmed !== 'Admin') $target_roles[] = "'Admin'";
 }
-// Mapping for Interns (e.g. "Interns" role maps to "Intern" FAQ)
 if (stripos($current_role_trimmed, 'Intern') !== false) {
     if ($current_role_trimmed !== 'Intern') $target_roles[] = "'Intern'";
 }
-// Mapping for Specialists
 if (stripos($current_role_trimmed, 'Specialist') !== false || $current_role_trimmed === 'Centre Head') {
     if ($current_role_trimmed !== 'Specialist') $target_roles[] = "'Specialist'";
 }
-// Mapping for Athletes and Visitors
 if (stripos($current_role_trimmed, 'Athlete') !== false || stripos($current_role_trimmed, 'Visitor') !== false) {
     if ($current_role_trimmed !== 'Athlete') $target_roles[] = "'Athlete'";
 }
@@ -93,7 +67,7 @@ $target_list = implode(',', array_unique($target_roles));
 
 // Fetch items
 $float_items = [];
-$res = $conn->query("SELECT * FROM app_faq_roles WHERE target_role IN ($target_list) ORDER BY FIELD(target_role, $target_list), item_type, sort_order, id");
+$res = $faq_conn->query("SELECT * FROM app_faq_roles WHERE target_role IN ($target_list) ORDER BY FIELD(target_role, $target_list), item_type, sort_order, id");
 
 if ($res) {
     while ($row = $res->fetch_assoc()) {
@@ -104,8 +78,20 @@ if ($res) {
 $float_faqs = array_filter($float_items, function($i) { return $i['item_type'] === 'FAQ'; });
 $float_roles = array_filter($float_items, function($i) { return $i['item_type'] === 'ROLE'; });
 
-// Always show icons for admin staff if content exists in the system for "Front Desk"
+// Clean up local connection if we created it
+if (!$faq_db_alive && $faq_conn) $faq_conn->close();
+
 if (empty($float_faqs) && empty($float_roles)) return;
+
+// Dynamic labels for UI
+$faq_label = 'Staff FAQ';
+if ($current_role === 'Athlete' || $current_role === 'Visitor') {
+    $faq_label = 'Athlete FAQ';
+} elseif (stripos($current_role, 'Intern') !== false) {
+    $faq_label = 'Intern FAQ';
+} elseif (stripos($current_role, 'Specialist') !== false) {
+    $faq_label = 'Specialist FAQ';
+}
 ?>
 
 <!-- Floating UI Container -->
@@ -113,7 +99,7 @@ if (empty($float_faqs) && empty($float_roles)) return;
     <?php if (!empty($float_faqs)): ?>
     <button type="button" onclick="toggleFloatModal('faq')" class="pointer-events-auto w-14 h-14 bg-blue-600 text-white rounded-full shadow-2xl flex items-center justify-center hover:scale-110 hover:bg-blue-700 transition-all group relative" title="View FAQs">
         <span class="text-2xl">❓</span>
-        <span class="absolute right-full mr-3 px-3 py-1 bg-slate-800 text-white text-xs font-bold rounded-lg opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap shadow-xl"><?= ($current_role === 'Athlete' || $current_role === 'Visitor') ? 'Athlete FAQ' : (stripos($current_role, 'Intern') !== false ? 'Intern FAQ' : (stripos($current_role, 'Specialist') !== false ? 'Specialist FAQ' : 'Staff FAQ')) ?></span>
+        <span class="absolute right-full mr-3 px-3 py-1 bg-slate-800 text-white text-xs font-bold rounded-lg opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap shadow-xl"><?= $faq_label ?></span>
     </button>
     <?php endif; ?>
 
@@ -130,7 +116,7 @@ if (empty($float_faqs) && empty($float_roles)) return;
     <div class="bg-white rounded-[2rem] w-full max-w-2xl max-h-[85vh] shadow-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in duration-200">
         <div class="p-8 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-blue-50 to-white">
             <div>
-                <h3 class="text-2xl font-black text-slate-800"><?= ($current_role === 'Athlete' || $current_role === 'Visitor') ? 'Athlete FAQ' : (stripos($current_role, 'Intern') !== false ? 'Intern FAQ' : (stripos($current_role, 'Specialist') !== false ? 'Specialist FAQ' : 'Staff FAQ')) ?></h3>
+                <h3 class="text-2xl font-black text-slate-800"><?= $faq_label ?></h3>
                 <p class="text-xs font-bold text-blue-500 uppercase tracking-widest mt-1">Common Questions & Procedures</p>
             </div>
             <button onclick="toggleFloatModal('faq')" class="w-10 h-10 flex items-center justify-center rounded-xl bg-white border border-slate-100 text-slate-400 hover:text-red-500 hover:border-red-100 transition-all shadow-sm">

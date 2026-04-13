@@ -11,7 +11,7 @@ $is_hod = $is_hod ?? false;
 $show_centre_head_sidebar = $show_centre_head_sidebar ?? !empty($_SESSION['centre_head_permission']);
 $is_super_user_specialist = function_exists('rbac_is_super_user_specialist_view') && rbac_is_super_user_specialist_view();
 $current_hod_department_id = (int)($hod_department_id ?? ($_SESSION['super_user_hod_department_id'] ?? 0));
-$current_role = $_SESSION['role'] ?? ($profile['role'] ?? '');
+$current_role = $_SESSION['role'] ?? 'Specialist';
 $workspace_href = ($current_role === 'Centre Head') ? 'centre_head_dashboard.php' : 'specialist_dashboard.php';
 $scheduler_href = 'specialist_scheduler.php';
 $reports_href = 'specialist_reports.php';
@@ -118,13 +118,16 @@ if ($is_super_user_specialist && $current_hod_department_id > 0) {
             <span class="text-lg">📨</span> Messages
         </a>
 
-        <?php if (($can_mentor ?? false) || ($has_internship_coordinator_permission ?? false)): ?>
+        <?php 
+        $is_specialist_equivalent = ($current_role === 'Specialist' || $current_role === 'Centre Head' || stripos($current_role, 'Specialist') !== false);
+        if ($is_specialist_equivalent || ($can_mentor ?? false) || ($has_internship_coordinator_permission ?? false)): 
+        ?>
         <a href="specialist_interns.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'interns' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             <span class="text-lg">🎓</span> Mentorship
         </a>
         <?php endif; ?>
 
-        <?php if ($can_mentor || $has_internship_coordinator_permission): ?>
+        <?php if ($is_specialist_equivalent || ($can_mentor ?? false) || ($has_internship_coordinator_permission ?? false)): ?>
         <a href="intern_feedback_responses.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'intern_feedback' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
             <span class="text-lg">💬</span> Intern feedback
         </a>
