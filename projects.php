@@ -547,6 +547,7 @@ $page_title = 'Projects & Workflow';
             userId: <?php echo $user_id; ?>,
             role: '<?php echo $user_role; ?>',
             isCH: <?php echo $is_centre_head ? 'true' : 'false'; ?>,
+            isSpecialist: <?php echo rbac_user_is_specialist_equivalent() ? 'true' : 'false'; ?>,
             isHOD: <?php echo $is_hod ? 'true' : 'false'; ?>,
             isIT: <?php echo $is_it_support ? 'true' : 'false'; ?>,
             deptId: <?php echo $user_dept_id; ?>,
@@ -609,8 +610,14 @@ $page_title = 'Projects & Workflow';
                     state.projects = d.projects;
                     updateProjectDropdowns();
                     renderProjectsTable(d.projects);
+                } else {
+                    console.error('API Error:', d.message);
+                    alert('Registry Diagnostic: ' + (d.message || 'Unknown Server Error'));
                 }
-            } catch (e) { console.error('Load projects failed', e); }
+            } catch (e) { 
+                console.error('Load projects failed', e);
+                alert('Connection Diagnostic: Failed to fetch registry rows. Please check console.');
+            }
         }
 
         function renderProjectsTable(data) {

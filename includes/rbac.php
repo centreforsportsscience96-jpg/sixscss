@@ -7,8 +7,12 @@ declare(strict_types=1);
 
 function rbac_user_is_specialist_equivalent(?string $role = null): bool
 {
-    $r = $role ?? rbac_session_effective_role();
+    // A Centre Head is always a Specialist-equivalent coordinator
+    if (rbac_has_centre_head_dashboard()) {
+        return true;
+    }
 
+    $r = $role ?? rbac_session_effective_role();
     return $r === 'Specialist' || $r === 'Centre Head';
 }
 
