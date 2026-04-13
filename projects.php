@@ -1209,18 +1209,26 @@ $page_title = 'Projects & Workflow';
         }
 
         async function openCreateProjectModal() {
-            document.getElementById('createProjectModal').classList.remove('hidden');
+            console.log('Opening Create Project Modal...');
+            const modal = document.getElementById('createProjectModal');
+            if (modal) modal.classList.remove('hidden');
+            
             // Load stakeholders
             try {
                 const r = await fetch('api_dynamic_handler.php?action=get_assignable_stakeholders');
                 const d = await r.json();
+                console.log('Stakeholders Response:', d);
                 if (d.ok) {
                     const hodSel = document.getElementById('new-proj-hod');
                     const leadSel = document.getElementById('new-proj-lead');
-                    hodSel.innerHTML = '<option value="">-- Select HOD --</option>' + d.hods.map(h => `<option value="${h.id}">${h.display_name}</option>`).join('');
-                    leadSel.innerHTML = '<option value="">-- Select Lead --</option>' + d.leads.map(l => `<option value="${l.id}">${l.display_name}</option>`).join('');
+                    if (hodSel) hodSel.innerHTML = '<option value="">-- Select HOD --</option>' + d.hods.map(h => `<option value="${h.id}">${h.display_name}</option>`).join('');
+                    if (leadSel) leadSel.innerHTML = '<option value="">-- Select Lead --</option>' + d.leads.map(l => `<option value="${l.id}">${l.display_name}</option>`).join('');
+                } else {
+                    console.error('Stakeholder fetch failed:', d.message);
                 }
-            } catch (e) {}
+            } catch (e) {
+                console.error('Network error during stakeholder fetch:', e);
+            }
         }
 
         function closeCreateProjectModal() {
