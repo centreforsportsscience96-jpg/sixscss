@@ -109,6 +109,7 @@ try {
         'assigned_hod_id' => "INT NULL",
         'Description' => "TEXT NULL",
         'coordination_status' => "VARCHAR(40) NOT NULL DEFAULT 'Draft'",
+        'created_at' => "TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
     ];
     foreach ($projCols as $c => $def) {
         $check = $conn->query("SHOW COLUMNS FROM `Projects` LIKE '$c'");
@@ -1346,10 +1347,18 @@ if ($action === 'get_manage_projects_registry') {
                COALESCE(p.coordination_status, 'Draft') AS coordination_status,
                p.assigned_hod_id,
                COALESCE(u_hod.name, u_hod.username) AS hod_name,
+               pm_lead.UserID as lead_id,
+               COALESCE(u_lead.name, u_lead.username) as lead_name,
+               p.created_by,
+               COALESCE(u_creator.name, u_creator.username) as creator_name,
+               p.created_at,
                COUNT(r.id) AS testee_count
         FROM Projects p
         LEFT JOIN registrations r ON r.project_id = p.ProjectID
         LEFT JOIN users u_hod ON u_hod.id = p.assigned_hod_id
+        LEFT JOIN project_members pm_lead ON pm_lead.ProjectID = p.ProjectID AND pm_lead.is_lead = 1
+        LEFT JOIN users u_lead ON u_lead.id = pm_lead.UserID
+        LEFT JOIN users u_creator ON u_creator.id = p.created_by
     ";
 
     $where = [];
@@ -1376,7 +1385,7 @@ if ($action === 'get_manage_projects_registry') {
             $sql .= " WHERE " . implode(" AND ", $where);
         }
 
-        $sql .= " GROUP BY p.ProjectID, p.ProjectName, p.slug, p.status, p.Category, p.coordination_status, p.assigned_hod_id, u_hod.name, u_hod.username ORDER BY p.ProjectID DESC ";
+        $sql .= " GROUP BY p.ProjectID, p.ProjectName, p.slug, p.status, p.Category, p.coordination_status, p.assigned_hod_id, u_hod.name, u_hod.username, pm_lead.UserID, u_lead.name, u_lead.username, p.created_by, u_creator.name, u_creator.username, p.created_at ORDER BY p.ProjectID DESC ";
 
         $stmt = $conn->prepare($sql);
         if (!empty($params)) {

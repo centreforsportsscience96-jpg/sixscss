@@ -614,27 +614,48 @@ $page_title = 'Projects & Workflow';
         }
 
         function renderProjectsTable(data) {
-            const tbody = document.getElementById('registry-table-body');
-            if (!tbody) return;
+            const registry = document.getElementById('registry-table-body');
+            if (!registry) return;
             
             if (!data || data.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="6" class="p-8 text-center text-slate-400 font-bold italic">No projects found. Use "+ Create New Project" to begin.</td></tr>';
+                registry.innerHTML = '<tr><td colspan="6" class="p-8 text-center text-slate-400 font-bold italic">No projects found. Use "+ Create New Project" to begin.</td></tr>';
                 return;
             }
 
-            tbody.innerHTML = data.map(p => {
-                const statusCls = p.status === 'Live' ? 'text-green-600 bg-green-50' : 'text-slate-500 bg-slate-100';
+            registry.innerHTML = data.map(p => {
+                const isMyLead = p.lead_id == state.userId;
+                const isMyHOD = p.assigned_hod_id == state.userId;
+                const statusCls = p.status === 'Published' ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700';
+                
+                // Coordination Status Highlighting
+                let coordStatusHtml = `<span class="text-xs font-bold text-slate-600">${p.coordination_status || 'Draft'}</span>`;
+                if (isMyHOD && p.coordination_status === 'Pending HOD') {
+                    coordStatusHtml = `<span class="px-2 py-1 rounded bg-red-100 text-red-600 text-[10px] font-black animate-pulse">AWAITING SETUP</span>`;
+                }
+
+                const createdDate = p.created_at ? new Date(p.created_at).toLocaleDateString() : 'N/A';
+
                 return `
-                    <tr class="hover:bg-slate-50/80 transition-all group">
-                        <td class="px-6 py-4 font-bold text-slate-800">${p.ProjectName}</td>
+                    <tr class="group hover:bg-slate-50 border-b border-slate-50 transition-colors">
+                        <td class="px-6 py-4">
+                            <div class="flex flex-col">
+                                <span class="text-sm font-bold text-[#1e293b]">${p.ProjectName}</span>
+                                <span class="text-[9px] text-slate-400 font-medium uppercase tracking-tight">Created by: ${p.creator_name || 'Admin'} • ${createdDate}</span>
+                            </div>
+                        </td>
                         <td class="px-6 py-4"><span class="px-2 py-1 rounded-lg bg-blue-50 text-blue-600 text-[10px] font-black uppercase">${p.Category}</span></td>
-                        <td class="px-6 py-4 text-xs font-semibold text-slate-500">
-                             ${state.isCH ? `<button onclick="openLeadModal(${p.ProjectID})" class="hover:text-blue-600">Assign Lead</button>` : '—'}
+                        <td class="px-6 py-4">
+                             ${p.lead_name 
+                                ? `<span class="text-xs font-semibold text-slate-700 flex items-center gap-1">👤 ${p.lead_name} ${isMyLead ? '<span class="text-[8px] bg-indigo-100 text-indigo-600 px-1 rounded">My Project</span>' : ''}</span>` 
+                                : (state.isCH || state.isIT ? `<button onclick="openLeadModal(${p.ProjectID})" class="text-[10px] font-bold text-blue-600 hover:underline">Assign Lead Now</button>` : '<span class="text-slate-300 text-[10px]">Unassigned</span>')
+                             }
                         </td>
                         <td class="px-6 py-4"><span class="px-2 py-1 rounded-full text-[9px] font-black uppercase tracking-wider ${statusCls}">${p.status}</span></td>
-                        <td class="px-6 py-4 text-xs font-bold text-slate-600">${p.coordination_status || 'Draft'}</td>
+                        <td class="px-6 py-4">${coordStatusHtml}</td>
                         <td class="px-6 py-4 text-right">
-                            <button onclick="selectProject(${p.ProjectID})" class="px-3 py-1.5 rounded-lg bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest opacity-0 group-hover:opacity-100 transition-all">Coordinate</button>
+                            <div class="flex justify-end gap-2">
+                                <button onclick="selectProject(${p.ProjectID})" class="px-3 py-1.5 rounded-lg bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest opacity-0 group-hover:opacity-100 transition-all">Coordinate</button>
+                            </div>
                         </td>
                     </tr>
                 `;
@@ -1251,11 +1272,12 @@ $page_title = 'Projects & Workflow';
                 const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: fd });
                 const d = await r.json();
                 if (d.ok) {
-                    alert('Project Initialized!');
+                    // Success Toast logic could be expanded, but for now simple feedback
+                    alert(`✅ Project Created!\nAssigned Lead: ${document.getElementById('new-proj-lead').selectedOptions[0]?.text || 'None'}\nAssigned HOD: ${document.getElementById('new-proj-hod').selectedOptions[0]?.text || 'None'}`);
                     closeCreateProjectModal();
                     loadProjects().then(() => selectProject(d.projectId));
                 } else { alert(d.message); }
-            } catch (e) { alert('Creation failed'); }
+            } catch (e) { console.error(e); alert('Creation failed'); }
         }
 
         function copyRegistrationLink() {
