@@ -1254,7 +1254,6 @@ endif; ?>
                         </details>
                     </div>
                 </div>
-                </div>
                 <?php if ($is_hod): ?>
                 <div id="patientListDept" class="patient-list-panel hidden">
                 <?php if ($can_people_dept): ?>
@@ -1476,8 +1475,8 @@ endif; ?>
 
             <!-- Tab 3: Counsellor -->
             <div id="content-counsellor" class="role-content hidden">
-                <div class="mb-6 p-4 bg-[#005af5]/10 border border-[#005af5]/50 rounded-xl text-indigo-200">
-                    <span class="font-medium">💬 Counsellor view</span> — When Front Desk assigns a case to you via &quot;Assign to Counsellor&quot;, it appears here. Review the case and use <strong>View Profile &amp; Counsel</strong> to open the profile and counselling form, add notes, and mark the session as Completed when done.
+                <div class="mb-6 p-4 bg-[#005af5]/10 border border-[#005af5]/50 rounded-xl text-indigo-900 shadow-sm">
+                    <span class="font-bold text-[#005af5]">💬 Counsellor view</span> — When Front Desk assigns a case to you via &quot;Assign to Counsellor&quot;, it appears here. Review the case and use <strong>View Profile &amp; Counsel</strong> to open the profile and counselling form, add notes, and mark the session as Completed when done.
                 </div>
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                     <div class="p-6 border-b border-white/50">
