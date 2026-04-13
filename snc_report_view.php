@@ -342,11 +342,6 @@ $snc_assessment_readonly = !$can_edit_report;
             color: #94a3b8;
         }
         .select-base {
-            composes: input-base;
-            background-color: #ffffff;
-            cursor: pointer;
-        }
-        .select-base {
             margin-top: 0.25rem;
             display: block;
             width: 100%;
@@ -382,7 +377,7 @@ $snc_assessment_readonly = !$can_edit_report;
         }
         .btn-primary {
             display: inline-flex;
-            items-center: center;
+            align-items: center;
             gap: 0.5rem;
             border-radius: 0.375rem;
             background-color: #0284c7;
