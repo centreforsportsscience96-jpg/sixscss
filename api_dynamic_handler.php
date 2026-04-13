@@ -1346,11 +1346,11 @@ if ($action === 'get_manage_projects_registry') {
                COALESCE(p.Category, 'General') AS Category,
                COALESCE(p.coordination_status, 'Draft') AS coordination_status,
                p.assigned_hod_id,
-               COALESCE(u_hod.name, u_hod.username) AS hod_name,
+               COALESCE(u_hod.username, 'N/A') AS hod_name,
                pm_lead.UserID as lead_id,
-               COALESCE(u_lead.name, u_lead.username) as lead_name,
+               COALESCE(u_lead.username, 'Unassigned') as lead_name,
                p.created_by,
-               COALESCE(u_creator.name, u_creator.username) as creator_name,
+               COALESCE(u_creator.username, 'Admin') as creator_name,
                p.created_at,
                (SELECT COUNT(*) FROM registrations r WHERE r.project_id = p.ProjectID) AS testee_count
         FROM Projects p
