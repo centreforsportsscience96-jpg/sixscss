@@ -1337,7 +1337,7 @@ if ($action === 'publish_project_form') {
 }
 if ($action === 'get_manage_projects_registry') {
     $categoryFilter = trim($_GET['category'] ?? '');
-    $isIT = rbac_session_has_it_console_access() || rbac_has_centre_head_dashboard();
+    $isIT = rbac_session_has_it_console_access() || rbac_has_centre_head_dashboard() || rbac_user_is_specialist_equivalent();
     $userId = (int) ($_SESSION['user_id'] ?? 0);
 
     $rows = [];
@@ -1619,7 +1619,7 @@ if ($action === 'get_assignable_stakeholders') {
 }
 
 if ($action === 'create_new_project') {
-    if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access()) {
+    if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access() && !rbac_user_is_specialist_equivalent()) {
         echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
         exit;
     }
@@ -1690,7 +1690,7 @@ if ($action === 'initiate_hod_review') {
         exit;
     }
 
-    if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access()) {
+    if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access() && !rbac_user_is_specialist_equivalent()) {
         echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
         exit;
     }
@@ -1739,9 +1739,9 @@ if ($action === 'submit_hod_params') {
     exit;
 }
 
-if ($action === 'approve_project_workflow') {
-    if (!rbac_has_centre_head_dashboard()) {
-        echo json_encode(['ok' => false, 'message' => 'Only Centre Head can approve projects.']);
+if ($action === 'approve_project') {
+    if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access() && !rbac_user_is_specialist_equivalent()) {
+        echo json_encode(['ok' => false, 'message' => 'Only authorized coordinators can approve projects.']);
         exit;
     }
     $projectId = (int) ($_POST['projectId'] ?? 0);
