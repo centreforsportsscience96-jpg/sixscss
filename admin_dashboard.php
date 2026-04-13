@@ -746,8 +746,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     }
                                     if ($has_initial_booking) {
                                         $assigned_spec_name = trim((string)($row['specialist_name'] ?? ''));
-                                        echo "<button type='button' onclick='openBookAgainModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ", " . json_encode($default_book_again_dept) . ", " . (int)$allotted_staff . ", " . json_encode($assigned_spec_name) . ")' class='inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition shadow mr-2'>Book Again</button>";
-                                        echo "<button type='button' onclick='openExpressBypassModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-white hover:bg-slate-50 text-[#0a192f] border border-slate-200 shadow-sm px-3 py-2 rounded text-xs transition shadow' title='Same-day direct assignment'>Express Booking</button>";
+                                        echo "<button type='button' onclick='openBookAgainModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ", " . json_encode($default_book_again_dept) . ", " . (int)$allotted_staff . ", " . json_encode($assigned_spec_name) . ")' class='inline-block bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg mr-2'>Book Again</button>";
                                     } elseif (!empty($row['counselling_completed'])) {
                                         $has_payment = registration_payment_completed_for_billing($row['amount_paid'] ?? null);
                                         if (!$has_payment) {
@@ -759,8 +758,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                         if ($has_counsellor) {
                                             echo "<span class='inline-block bg-indigo-100 text-indigo-700 px-3 py-2 rounded border border-indigo-200 text-xs font-semibold mr-2'>With Counsellor</span>";
                                         } else {
-                                            echo "<button type='button' onclick='openCounsellorModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded border border-indigo-600 text-xs transition shadow mr-2'>Assign for counselling</button>";
-                                            echo "<button type='button' onclick='openExpressBypassModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-white hover:bg-slate-50 text-[#0a192f] border border-slate-200 shadow-sm px-3 py-2 rounded text-xs transition shadow' title='Same-day direct assignment'>Express Booking</button>";
+                                            echo "<button type='button' onclick='openCounsellorModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg mr-2'>Assign for counselling</button>";
+                                            echo "<button type='button' onclick='openExpressBypassModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg' title='Same-day direct assignment'>Express Booking</button>";
                                         }
                                     }
                                     echo "</td>";
@@ -1127,13 +1126,22 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                     <div class="p-6 border-b border-white/50">
                         <h3 class="text-xl font-bold">Same-Day Walk-In Assignment</h3>
                         <p id="expressRegName" class="text-slate-500 text-sm mt-1"></p>
+                        <div class="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                            <p class="text-[11px] text-amber-800 leading-relaxed">
+                                <strong>Disclaimer:</strong> Use this Appointment Booking Module only to book appointments for people who have not yet been assigned to a specialist or in case of an emergency.
+                            </p>
+                            <p class="text-[11px] text-amber-800 leading-relaxed mt-2">
+                                <strong>Note:</strong> By making use of this module to book appointement , you are assigning a specialist to the person without HOD intervention.
+                            </p>
+                        </div>
                     </div>
                     <div class="p-6 space-y-4">
                         <div class="flex gap-2 border-b border-slate-200">
-                            <button type="button" id="expressTabInfoBtn" class="px-3 py-2 text-sm font-semibold border-b-2 border-blue-600 text-blue-700">Info</button>
-                            <button type="button" id="expressTabAppointmentBtn" class="px-3 py-2 text-sm font-semibold border-b-2 border-transparent text-slate-500">Appointment</button>
+                            <button type="button" id="expressTabInfoBtn" class="px-3 py-2 text-sm font-semibold border-b-2 border-blue-600 text-blue-700">Book Appointment</button>
                         </div>
                         <div id="expressTabInfo" class="space-y-3">
+                            <input type="hidden" id="expressDate">
+                            <input type="hidden" id="expressSpecialistName">
                             <div>
                                 <label class="block text-sm font-medium text-slate-500 mb-1">Select department</label>
                                 <select id="expressDepartment" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" onchange="loadExpressSpecialists()">
@@ -1155,7 +1163,6 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     $end = strtotime('19:00');
                                     while($start <= $end) {
                                         $t = date('H:i', $start);
-                                        // Show slot if it's strictly in the future (starting from current time)
                                         if ($t > $now_hm) {
                                             $label = date('h:i A', $start);
                                             echo '<button type="button" class="express-time-slot-btn px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 hover:border-blue-500 hover:bg-blue-50 transition" onclick="selectExpressTimeSlot(\''.$t.'\', this)">'.$label.'</button>';
@@ -1170,22 +1177,6 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                 <label class="block text-sm font-medium text-slate-500 mb-1">Available specialists</label>
                                 <div id="expressSpecialists" class="space-y-2 max-h-40 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner"></div>
                                 <p id="expressSpecialistsNone" class="text-slate-500 text-sm mt-2 hidden">No available specialists for this department and time slot.</p>
-                            </div>
-                            <p class="text-xs text-slate-500">Selecting a specialist here auto-fills the Appointment tab specialist.</p>
-                        </div>
-                        <div id="expressTabAppointment" class="space-y-3 hidden">
-                            <div>
-                                <label class="block text-sm font-medium text-slate-500 mb-1">Date</label>
-                                <input type="date" id="expressDate" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none">
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium text-slate-500 mb-1">Specialist (HOD assigned)</label>
-                                <input type="text" id="expressSpecialistName" readonly class="w-full bg-slate-100 border border-slate-300 rounded-lg px-3 py-2 text-slate-700">
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium text-slate-500 mb-1">Available slots</label>
-                                <div id="expressSlots" class="space-y-2 max-h-48 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner"></div>
-                                <p id="expressSlotsNone" class="text-slate-500 text-sm mt-2 hidden">No available slots for the selected date.</p>
                             </div>
                         </div>
                     </div>
@@ -1645,9 +1636,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
     }
     function setExpressActiveTab(tab) {
         var infoBtn = document.getElementById('expressTabInfoBtn');
-        var apptBtn = document.getElementById('expressTabAppointmentBtn');
         var infoTab = document.getElementById('expressTabInfo');
-        var apptTab = document.getElementById('expressTabAppointment');
         var isInfo = tab === 'info';
         if (infoBtn) {
             infoBtn.classList.toggle('border-blue-600', isInfo);
@@ -1655,14 +1644,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             infoBtn.classList.toggle('border-transparent', !isInfo);
             infoBtn.classList.toggle('text-slate-500', !isInfo);
         }
-        if (apptBtn) {
-            apptBtn.classList.toggle('border-blue-600', !isInfo);
-            apptBtn.classList.toggle('text-blue-700', !isInfo);
-            apptBtn.classList.toggle('border-transparent', isInfo);
-            apptBtn.classList.toggle('text-slate-500', isInfo);
-        }
         if (infoTab) infoTab.classList.toggle('hidden', !isInfo);
-        if (apptTab) apptTab.classList.toggle('hidden', isInfo);
     }
     function openExpressBypassModal(regId, regName) {
         expressRegId = parseInt(regId, 10) || 0;
@@ -1684,9 +1666,12 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         if (esp) esp.innerHTML = '';
         var espNone = document.getElementById('expressSpecialistsNone');
         if (espNone) espNone.classList.add('hidden');
-        document.getElementById('expressSpecialistName').value = '';
-        document.getElementById('expressSlots').innerHTML = '';
-        document.getElementById('expressSlotsNone').classList.add('hidden');
+        var es = document.getElementById('expressSpecialistName');
+        if (es) es.value = '';
+        var esl = document.getElementById('expressSlots');
+        if (esl) esl.innerHTML = '';
+        var esn = document.getElementById('expressSlotsNone');
+        if (esn) esn.classList.add('hidden');
         document.getElementById('expressAssignBtn').disabled = true;
         setExpressActiveTab('info');
         fetch('get_athlete_info.php?registration_id=' + encodeURIComponent(String(expressRegId)), { credentials: 'same-origin' })
@@ -1755,13 +1740,14 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         document.getElementById('expressBypassModal').classList.add('hidden');
     }
     function loadExpressSlots() {
-        var date = document.getElementById('expressDate').value;
+        var dateEl = document.getElementById('expressDate');
+        var date = dateEl ? dateEl.value : '';
         var list = document.getElementById('expressSlots');
         var noneEl = document.getElementById('expressSlotsNone');
-        list.innerHTML = '';
-        noneEl.classList.add('hidden');
+        if (list) list.innerHTML = '';
+        if (noneEl) noneEl.classList.add('hidden');
         expressSelectedTime = '';
-        if (!date || expressStaffId <= 0) {
+        if (!date || expressStaffId <= 0 || !list) {
             refreshExpressBookButton();
             return;
         }
@@ -1789,12 +1775,12 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         list.appendChild(btn);
                     });
                 } else {
-                    noneEl.classList.remove('hidden');
+                    if (noneEl) noneEl.classList.remove('hidden');
                 }
                 refreshExpressBookButton();
             })
             .catch(function() {
-                noneEl.classList.remove('hidden');
+                if (noneEl) noneEl.classList.remove('hidden');
                 refreshExpressBookButton();
             });
     }
@@ -1812,7 +1798,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         var date = document.getElementById('expressDate').value;
         var apptTime = expressSelectedTime || expressWalkInTimeFromInfo();
         if (!date || !apptTime || expressRegId <= 0 || expressStaffId <= 0) {
-            alert('Choose department, walk-in time, and a specialist on the Info tab (or pick a slot on the Appointment tab).');
+            alert('Choose department, walk-in time, and a specialist.');
             return;
         }
         var fd = new FormData();
@@ -1835,7 +1821,6 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             .catch(function() { alert('Request failed.'); });
     }
     if (document.getElementById('expressTabInfoBtn')) document.getElementById('expressTabInfoBtn').addEventListener('click', function(){ setExpressActiveTab('info'); });
-    if (document.getElementById('expressTabAppointmentBtn')) document.getElementById('expressTabAppointmentBtn').addEventListener('click', function(){ setExpressActiveTab('appointment'); });
     if (document.getElementById('expressDate')) document.getElementById('expressDate').addEventListener('change', loadExpressSlots);
 
     var bookAgainRegId = 0;
