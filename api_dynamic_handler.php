@@ -761,10 +761,10 @@ if ($action === 'get_projects') {
             p.slug, 
             p.status, 
             p.Category, 
-            p.coordination_status, 
-            p.assigned_hod_id,
-            u_hod.name as hod_name,
-            u_lead.name as lead_name,
+            COALESCE(p.coordination_status, 'Draft') as coordination_status, 
+            COALESCE(p.assigned_hod_id, 0) as assigned_hod_id,
+            u_hod.username as hod_name,
+            u_lead.username as lead_name,
             pm.UserID as lead_id
         FROM Projects p
         LEFT JOIN users u_hod ON u_hod.id = p.assigned_hod_id
@@ -1882,7 +1882,8 @@ if ($action === 'save_project_form_fields_bulk') {
         $stmt = $conn->prepare("INSERT INTO project_form_fields (project_id, field_label, field_type, is_mandatory, is_demographic, sort_order) VALUES (?, ?, ?, ?, ?, ?)");
 
         foreach ($fields as $idx => $f) {
-            $label = (string) ($f['label'] ?? '');
+            $label = (string) ($f['field_label'] ?? $f['label'] ?? '');
+            if (empty($label) || $label === 'undefined') continue; 
             $type = (string) ($f['type'] ?? 'text');
             $mand = !empty($f['is_mandatory']) ? 1 : 0;
             $demo = !empty($f['is_demographic']) ? 1 : 0;
@@ -1905,7 +1906,7 @@ if ($action === 'get_project_form_fields') {
         echo json_encode(['ok' => false, 'message' => 'Invalid project ID']);
         exit;
     }
-    $stmt = $conn->prepare("SELECT field_label as label, field_type as type, is_mandatory, is_demographic FROM project_form_fields WHERE project_id = ? ORDER BY sort_order ASC");
+    $stmt = $conn->prepare("SELECT field_label, field_label as label, field_type as type, is_mandatory, is_demographic FROM project_form_fields WHERE project_id = ? ORDER BY sort_order ASC");
     $stmt->bind_param("i", $projectId);
     $stmt->execute();
     $res = $stmt->get_result();
