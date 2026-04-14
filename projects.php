@@ -3,7 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/session_init.php';
 
 // Access Control
-if (!isset($_SESSION['is_logged_in']) || (!rbac_has_centre_head_dashboard() && !rbac_user_is_specialist_equivalent())) {
+if (!isset($_SESSION['is_logged_in']) || (!rbac_has_centre_head_dashboard() && !rbac_user_is_specialist_equivalent() && !rbac_session_has_it_console_access())) {
     header('Location: login.html');
     exit;
 }
