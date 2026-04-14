@@ -757,16 +757,17 @@ if ($action === 'get_projects') {
             p.slug, 
             p.status, 
             p.Category, 
-            p.coordination_status, 
-            p.assigned_hod_id,
+            COALESCE(p.coordination_status, 'Draft') as coordination_status, 
+            COALESCE(p.assigned_hod_id, 0) as assigned_hod_id,
             u_hod.name as hod_name,
             u_lead.name as lead_name,
+            u_creator.name as creator_name,
             pm.UserID as lead_id
         FROM Projects p
         LEFT JOIN users u_hod ON u_hod.id = p.assigned_hod_id
         LEFT JOIN project_members pm ON pm.ProjectID = p.ProjectID AND pm.is_lead = 1
         LEFT JOIN users u_lead ON u_lead.id = pm.UserID
-        GROUP BY p.ProjectID
+        LEFT JOIN users u_creator ON u_creator.id = p.created_by
         ORDER BY p.ProjectID DESC
     ");
     $list = [];
