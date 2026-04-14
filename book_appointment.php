@@ -68,7 +68,10 @@ if (!$scheduled_ts) {
 }
 $booking_user_id = (int)($_SESSION['user_id'] ?? 0);
 $override_lead = !empty($_POST['override_booking_lead_time']) && (string) $_POST['override_booking_lead_time'] === '1';
-$hod_ok = scheduling_user_is_department_hod($conn, $booking_user_id);
+$session_role = strtolower(trim((string)($_SESSION['role'] ?? '')));
+$is_privileged_role = in_array($session_role, ['frontdesk', 'front desk', 'admin', 'super admin', 'director', 'it support'], true);
+$hod_ok = scheduling_user_is_department_hod($conn, $booking_user_id) || $is_privileged_role;
+
 if (($scheduled_ts - time()) < (20 * 60)) {
     if (!($override_lead && $hod_ok)) {
         $conn->close();

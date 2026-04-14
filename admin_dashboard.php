@@ -746,7 +746,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     }
                                     if ($has_initial_booking) {
                                         $assigned_spec_name = trim((string)($row['specialist_name'] ?? ''));
-                                        echo "<button type='button' onclick='openBookAgainModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ", " . json_encode($default_book_again_dept) . ", " . (int)$allotted_staff . ", " . json_encode($assigned_spec_name) . ")' class='inline-block bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg mr-2'>Book Again</button>";
+                                        $onclick_ba = "openBookAgainModal(" . (int)$row['id'] . ", " . json_encode($row['full_name'], JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) . ", " . json_encode($default_book_again_dept, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) . ", " . (int)$allotted_staff . ", " . json_encode($assigned_spec_name, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) . ")";
+                                        echo '<button type="button" onclick="' . htmlspecialchars($onclick_ba, ENT_QUOTES, 'UTF-8') . '" class="inline-block bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg mr-2">Book Again</button>';
                                     } elseif (!empty($row['counselling_completed'])) {
                                         $has_payment = registration_payment_completed_for_billing($row['amount_paid'] ?? null);
                                         if (!$has_payment) {
@@ -758,8 +759,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                         if ($has_counsellor) {
                                             echo "<span class='inline-block bg-indigo-100 text-indigo-700 px-3 py-2 rounded border border-indigo-200 text-xs font-semibold mr-2'>With Counsellor</span>";
                                         } else {
-                                            echo "<button type='button' onclick='openCounsellorModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg mr-2'>Assign for counselling</button>";
-                                            echo "<button type='button' onclick='openExpressBypassModal(" . (int)$row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg' title='Same-day direct assignment'>Express Booking</button>";
+                                            $onclick_c = "openCounsellorModal(" . (int)$row['id'] . ", " . json_encode($row['full_name'], JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) . ")";
+                                            echo '<button type="button" onclick="' . htmlspecialchars($onclick_c, ENT_QUOTES, 'UTF-8') . '" class="inline-block bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg mr-2">Assign for counselling</button>';
+                                            $onclick_eb = "openExpressBypassModal(" . (int)$row['id'] . ", " . json_encode($row['full_name'], JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) . ")";
+                                            echo '<button type="button" onclick="' . htmlspecialchars($onclick_eb, ENT_QUOTES, 'UTF-8') . '" class="inline-block bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg" title="Same-day direct assignment">Express Booking</button>';
                                         }
                                     }
                                     echo "</td>";
@@ -1177,10 +1180,17 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                 <label class="block text-sm font-medium text-slate-500 mb-1">Available specialists</label>
                                 <div id="expressSpecialists" class="space-y-2 max-h-40 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner"></div>
                                 <p id="expressSpecialistsNone" class="text-slate-500 text-sm mt-2 hidden">No available specialists for this department and time slot.</p>
-                            </div>
+                        <?php if (!empty($admin_user_id)) : ?>
+                        <div class="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2">
+                            <input type="checkbox" id="expressUnlockDeadline" name="override_booking_lead_time" value="1" class="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                            <label for="expressUnlockDeadline" class="text-[12px] text-slate-700 leading-snug cursor-pointer font-medium">
+                                <span class="font-semibold text-amber-900">Unlock closed slots</span> (Front desk / Admin): override lead-time restrictions.
+                            </label>
                         </div>
+                        <?php endif; ?>
                     </div>
-                    <div class="p-6 border-t border-white/50 flex justify-end gap-2">
+                </div>
+                <div class="p-6 border-t border-white/50 flex justify-end gap-2">
                         <button type="button" onclick="closeExpressBypassModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
                         <button type="button" id="expressAssignBtn" onclick="submitExpressBypass()" disabled class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition disabled:opacity-50 disabled:cursor-not-allowed">Book Appointment</button>
                     </div>
@@ -1278,6 +1288,14 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             <div id="bookAgainSlots" class="flex flex-wrap gap-2 max-h-48 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner"></div>
                             <p id="bookAgainSlotsNone" class="text-slate-500 text-sm mt-2 hidden">No available slots for selected date.</p>
                         </div>
+                        <?php if (!empty($admin_user_id)) : ?>
+                        <div class="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2">
+                            <input type="checkbox" id="bookAgainUnlockDeadline" name="override_booking_lead_time" value="1" class="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                            <label for="bookAgainUnlockDeadline" class="text-[12px] text-slate-700 leading-snug cursor-pointer font-medium">
+                                <span class="font-semibold text-amber-900">Unlock closed slots</span> (Front desk / Admin): override lead-time restrictions.
+                            </label>
+                        </div>
+                        <?php endif; ?>
                     </div>
                     <div class="p-6 border-t border-white/50 flex justify-end gap-2">
                         <button type="button" onclick="closeBookAgainModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
@@ -1647,10 +1665,17 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         if (infoTab) infoTab.classList.toggle('hidden', !isInfo);
     }
     function openExpressBypassModal(regId, regName) {
+        document.getElementById('expressBypassModal').classList.remove('hidden');
+        var bam = document.getElementById('bookAgainModal');
+        if (bam) bam.classList.add('hidden');
+
         expressRegId = parseInt(regId, 10) || 0;
+        var unlockBox = document.getElementById('expressUnlockDeadline');
+        if (unlockBox) unlockBox.checked = false;
         expressStaffId = 0;
         expressSelectedTime = '';
-        document.getElementById('expressRegName').textContent = regName || ('Registration #' + regId);
+        var nameEl = document.getElementById('expressRegName');
+        if (nameEl) nameEl.textContent = regName || ('Registration #' + regId);
         var today = new Date().toISOString().slice(0, 10);
         var d = document.getElementById('expressDate');
         if (d) { d.value = today; d.min = today; }
@@ -1672,7 +1697,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         if (esl) esl.innerHTML = '';
         var esn = document.getElementById('expressSlotsNone');
         if (esn) esn.classList.add('hidden');
-        document.getElementById('expressAssignBtn').disabled = true;
+        var abtn = document.getElementById('expressAssignBtn');
+        if (abtn) abtn.disabled = true;
         setExpressActiveTab('info');
         fetch('get_athlete_info.php?registration_id=' + encodeURIComponent(String(expressRegId)), { credentials: 'same-origin' })
             .then(function(r) { return r.json(); })
@@ -1680,12 +1706,12 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 if (!data || !data.ok || !data.athlete) return;
                 expressStaffId = parseInt(data.athlete.allotted_staff_id || '0', 10) || 0;
                 var specName = String(data.athlete.specialist_name || '').trim();
-                document.getElementById('expressSpecialistName').value = specName || (expressStaffId > 0 ? ('Staff #' + expressStaffId) : 'Not assigned by HOD');
+                var specInput = document.getElementById('expressSpecialistName');
+                if (specInput) specInput.value = specName || (expressStaffId > 0 ? ('Staff #' + expressStaffId) : 'Not assigned by HOD');
                 if (expressStaffId > 0) loadExpressSlots();
                 refreshExpressBookButton();
             })
             .catch(function() {});
-        document.getElementById('expressBypassModal').classList.remove('hidden');
     }
     function loadExpressSpecialists() {
         var dept = document.getElementById('expressDepartment').value;
@@ -1701,6 +1727,12 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         }
         var today = new Date().toISOString().slice(0, 10);
         var url = 'get_in_office_specialists.php?department=' + encodeURIComponent(dept) + '&date=' + encodeURIComponent(today) + '&time=' + encodeURIComponent(time);
+        
+        var unlockBox = document.getElementById('expressUnlockDeadline');
+        if (unlockBox && unlockBox.checked) {
+            url += '&override_booking_lead_time=1';
+        }
+
         fetch(url, { credentials: 'same-origin', cache: 'no-store' })
             .then(function(r) { return r.json(); })
             .then(function(data) {
@@ -1740,18 +1772,24 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         document.getElementById('expressBypassModal').classList.add('hidden');
     }
     function loadExpressSlots() {
-        var dateEl = document.getElementById('expressDate');
-        var date = dateEl ? dateEl.value : '';
+        var dateVal = document.getElementById('expressDate').value;
         var list = document.getElementById('expressSlots');
         var noneEl = document.getElementById('expressSlotsNone');
-        if (list) list.innerHTML = '';
-        if (noneEl) noneEl.classList.add('hidden');
+        if (!list || !noneEl) return;
+        list.innerHTML = '';
+        noneEl.classList.add('hidden');
         expressSelectedTime = '';
-        if (!date || expressStaffId <= 0 || !list) {
+        if (!expressStaffId || !dateVal) {
             refreshExpressBookButton();
             return;
         }
-        var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(expressStaffId)) + '&date=' + encodeURIComponent(date);
+        var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(expressStaffId)) + '&date=' + encodeURIComponent(dateVal);
+        
+        var unlockBox = document.getElementById('expressUnlockDeadline');
+        if (unlockBox && unlockBox.checked) {
+            url += '&override_booking_lead_time=1';
+        }
+
         fetch(url, { credentials: 'same-origin', cache: 'no-store' })
             .then(function(r) { return r.json(); })
             .then(function(data) {
@@ -1807,6 +1845,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         fd.append('appointment_date', date);
         fd.append('appointment_time', apptTime);
         fd.append('express_booking', '1');
+        var overrideBox = document.getElementById('expressUnlockDeadline');
+        if (overrideBox && overrideBox.checked) {
+            fd.append('override_booking_lead_time', '1');
+        }
         fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
             .then(function(r) { return r.json(); })
             .then(function(data) {
@@ -1822,68 +1864,91 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
     }
     if (document.getElementById('expressTabInfoBtn')) document.getElementById('expressTabInfoBtn').addEventListener('click', function(){ setExpressActiveTab('info'); });
     if (document.getElementById('expressDate')) document.getElementById('expressDate').addEventListener('change', loadExpressSlots);
+    if (document.getElementById('expressUnlockDeadline')) {
+        document.getElementById('expressUnlockDeadline').addEventListener('change', function() {
+            loadExpressSpecialists();
+            loadExpressSlots();
+        });
+    }
 
     var bookAgainRegId = 0;
     var bookAgainStaffId = 0;
     var bookAgainSelectedTime = '';
     function openBookAgainModal(regId, regName, defaultDepartment, assignedStaffId, assignedStaffName) {
-        bookAgainRegId = parseInt(regId, 10) || 0;
-        bookAgainStaffId = parseInt(assignedStaffId, 10) || 0;
-        bookAgainSelectedTime = '';
-        document.getElementById('bookAgainRegName').textContent = regName || ('Registration #' + regId);
-        var deptEl = document.getElementById('bookAgainDepartment');
-        var dateEl = document.getElementById('bookAgainDate');
-        var specialistEl = document.getElementById('bookAgainAssignedSpecialist');
-        var slotsEl = document.getElementById('bookAgainSlots');
-        var noneEl = document.getElementById('bookAgainSlotsNone');
-        var hintEl = document.getElementById('bookAgainAssignedHint');
-        var btn = document.getElementById('bookAgainBtn');
-        var today = new Date().toISOString().slice(0, 10);
-        if (deptEl) deptEl.value = defaultDepartment || '';
-        if (dateEl) {
-            dateEl.min = today;
-            dateEl.value = today;
-        }
-        if (specialistEl) specialistEl.value = assignedStaffName || '';
-        if (hintEl) {
-            if (bookAgainStaffId > 0) {
-                hintEl.classList.add('hidden');
-            } else {
-                hintEl.classList.remove('hidden');
+        try {
+            var modal = document.getElementById('bookAgainModal');
+            if (modal) modal.classList.remove('hidden');
+            var ebm = document.getElementById('expressBypassModal');
+            if (ebm) ebm.classList.add('hidden');
+
+            bookAgainRegId = parseInt(regId, 10) || 0;
+            bookAgainStaffId = parseInt(assignedStaffId, 10) || 0;
+            bookAgainSelectedTime = '';
+            var unlockBox = document.getElementById('bookAgainUnlockDeadline');
+            if (unlockBox) unlockBox.checked = false;
+            var nameEl = document.getElementById('bookAgainRegName');
+            if (nameEl) nameEl.textContent = regName || ('Registration #' + regId);
+            var deptEl = document.getElementById('bookAgainDepartment');
+            var dateEl = document.getElementById('bookAgainDate');
+            var specialistEl = document.getElementById('bookAgainAssignedSpecialist');
+            var slotsEl = document.getElementById('bookAgainSlots');
+            var noneEl = document.getElementById('bookAgainSlotsNone');
+            var hintEl = document.getElementById('bookAgainAssignedHint');
+            var btn = document.getElementById('bookAgainBtn');
+            var today = new Date().toISOString().slice(0, 10);
+            if (deptEl) deptEl.value = defaultDepartment || '';
+            if (dateEl) {
+                dateEl.min = today;
+                dateEl.value = today;
             }
-        }
-        if (slotsEl) slotsEl.innerHTML = '';
-        if (noneEl) noneEl.classList.add('hidden');
-        if (btn) btn.disabled = true;
-        if (bookAgainRegId > 0) {
-            fetch('get_athlete_info.php?registration_id=' + encodeURIComponent(String(bookAgainRegId)), { credentials: 'same-origin', cache: 'no-store' })
-                .then(function(r) { return r.json(); })
-                .then(function(data) {
-                    if (!data || !data.ok || !data.athlete) {
+            if (specialistEl) specialistEl.value = assignedStaffName || '';
+            if (hintEl) {
+                if (bookAgainStaffId > 0) {
+                    hintEl.classList.add('hidden');
+                } else {
+                    hintEl.classList.remove('hidden');
+                }
+            }
+            if (slotsEl) slotsEl.innerHTML = '';
+            if (noneEl) noneEl.classList.add('hidden');
+            if (btn) btn.disabled = true;
+            if (bookAgainRegId > 0) {
+                fetch('get_athlete_info.php?registration_id=' + encodeURIComponent(String(bookAgainRegId)), { credentials: 'same-origin', cache: 'no-store' })
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        try {
+                            if (!data || !data.ok || !data.athlete) {
+                                loadBookAgainSlots();
+                                return;
+                            }
+                            var ath = data.athlete || {};
+                            var sid = parseInt(ath.allotted_staff_id || '0', 10) || 0;
+                            var sname = String(ath.specialist_name || '').trim();
+                            if (sid > 0) {
+                                bookAgainStaffId = sid;
+                            }
+                            if (specialistEl) {
+                                specialistEl.value = sname || specialistEl.value || '';
+                            }
+                            if (hintEl) {
+                                hintEl.classList.toggle('hidden', bookAgainStaffId > 0);
+                            }
+                            loadBookAgainSlots();
+                        } catch(e2) {
+                            console.error(e2);
+                            loadBookAgainSlots();
+                        }
+                    })
+                    .catch(function() {
                         loadBookAgainSlots();
-                        return;
-                    }
-                    var ath = data.athlete || {};
-                    var sid = parseInt(ath.allotted_staff_id || '0', 10) || 0;
-                    var sname = String(ath.specialist_name || '').trim();
-                    if (sid > 0) {
-                        bookAgainStaffId = sid;
-                    }
-                    if (specialistEl) {
-                        specialistEl.value = sname || specialistEl.value || '';
-                    }
-                    if (hintEl) {
-                        hintEl.classList.toggle('hidden', bookAgainStaffId > 0);
-                    }
-                    loadBookAgainSlots();
-                })
-                .catch(function() {
-                    loadBookAgainSlots();
-                });
-        } else {
-            loadBookAgainSlots();
+                    });
+            } else {
+                loadBookAgainSlots();
+            }
+        } catch (e) {
+            console.error(e);
+            alert('Could not open Book Again window.');
         }
-        document.getElementById('bookAgainModal').classList.remove('hidden');
     }
     function closeBookAgainModal() {
         document.getElementById('bookAgainModal').classList.add('hidden');
@@ -1893,12 +1958,19 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         var date = document.getElementById('bookAgainDate').value;
         var list = document.getElementById('bookAgainSlots');
         var noneEl = document.getElementById('bookAgainSlotsNone');
+        if (!list || !noneEl) return;
         list.innerHTML = '';
         noneEl.classList.add('hidden');
         bookAgainSelectedTime = '';
         document.getElementById('bookAgainBtn').disabled = true;
         if (!dept || !date || bookAgainStaffId <= 0) return;
         var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(bookAgainStaffId)) + '&date=' + encodeURIComponent(date);
+        
+        var unlockBox = document.getElementById('bookAgainUnlockDeadline');
+        if (unlockBox && unlockBox.checked) {
+            url += '&override_booking_lead_time=1';
+        }
+
         fetch(url, { credentials: 'same-origin', cache: 'no-store' })
             .then(function(r) { return r.json(); })
             .then(function(data) {
@@ -1942,6 +2014,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         fd.append('staff_id', String(bookAgainStaffId));
         fd.append('appointment_date', date);
         fd.append('appointment_time', time);
+        var overrideBox = document.getElementById('bookAgainUnlockDeadline');
+        if (overrideBox && overrideBox.checked) {
+            fd.append('override_booking_lead_time', '1');
+        }
         fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
             .then(function(r) { return r.json(); })
             .then(function(data) {
@@ -1954,6 +2030,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 }
             })
             .catch(function() { alert('Request failed.'); });
+    }
+
+    if (document.getElementById('bookAgainUnlockDeadline')) {
+        document.getElementById('bookAgainUnlockDeadline').addEventListener('change', loadBookAgainSlots);
     }
 
     // Counsellor Assignment

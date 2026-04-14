@@ -124,6 +124,26 @@ $today = date('Y-m-d');
 $is_today = ($date === $today);
 $now_hm = $is_today ? date('H:i') : null;
 
+if ($is_today) {
+    // Strict In-Office check for same-day bookings
+    $allow_override = (string)($_GET['override_booking_lead_time'] ?? $_POST['override_booking_lead_time'] ?? '') === '1';
+    if (!$allow_override) {
+        $attStmt = $conn->prepare("SELECT a.id FROM specialist_attendance a INNER JOIN staff s ON s.user_id = a.user_id WHERE s.staff_id = ? AND a.attendance_date = ? AND a.start_type = 'in_office' AND a.end_ts IS NULL LIMIT 1");
+        if ($attStmt) {
+            $attStmt->bind_param("is", $staff_id, $today);
+            $attStmt->execute();
+            $attRes = $attStmt->get_result();
+            if (!$attRes || $attRes->num_rows === 0) {
+                $attStmt->close();
+                $conn->close();
+                echo json_encode(['ok' => true, 'slots' => [], 'in_office_required' => true]);
+                exit;
+            }
+            $attStmt->close();
+        }
+    }
+}
+
 // Apply same slot logic for every specialist: 30-min session + 5-min break, 9:00 AM to 7:05 PM
 $slots = [];
 $session_mins = 30;
