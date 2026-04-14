@@ -1275,15 +1275,19 @@ $page_title = 'Projects & Workflow';
         }
 
         async function loadHODMappedFields() {
-            // Load existing if any
-            const r = await fetch(`api_dynamic_handler.php?action=get_testee_bridge_data&projectId=${state.activeProjectId}&testeeId=DUMMY`);
-            const d = await r.json();
-            if (d.ok && d.testingFields) {
-               // This is a hack to get current fields from the bridge API
+            if (!state.activeProjectId) return;
+            try {
+                const r = await fetch(`api_dynamic_handler.php?action=get_project_form_fields&projectId=${state.activeProjectId}`);
+                const d = await r.json();
+                if (d.ok) {
+                    hodMappedFields = d.fields || [];
+                    renderHODFields();
+                }
+            } catch (e) { 
+                console.error('Failed to load fields', e); 
+                hodMappedFields = [];
+                renderHODFields();
             }
-            // For now, start fresh or logic to fetch existing project_form_fields
-            hodMappedFields = [];
-            renderHODFields();
         }
 
         // IT Master View Logic

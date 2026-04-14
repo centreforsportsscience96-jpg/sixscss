@@ -1895,6 +1895,27 @@ if ($action === 'save_project_form_fields_bulk') {
     exit;
 }
 
+if ($action === 'get_project_form_fields') {
+    $projectId = (int) ($_GET['projectId'] ?? 0);
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid project ID']);
+        exit;
+    }
+    $stmt = $conn->prepare("SELECT field_label as label, field_type as type, is_mandatory, is_demographic FROM project_form_fields WHERE project_id = ? ORDER BY sort_order ASC");
+    $stmt->bind_param("i", $projectId);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $fields = [];
+    while ($f = $res->fetch_assoc()) {
+        $f['is_mandatory'] = (int) $f['is_mandatory'];
+        $f['is_demographic'] = (int) $f['is_demographic'];
+        $fields[] = $f;
+    }
+    $stmt->close();
+    echo json_encode(['ok' => true, 'fields' => $fields]);
+    exit;
+}
+
 if ($action === 'force_live_project') {
     if (!rbac_session_has_it_console_access()) {
         echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
