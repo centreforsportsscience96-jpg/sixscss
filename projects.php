@@ -76,7 +76,10 @@ $page_title = 'Projects & Workflow';
 <body class="flex h-screen overflow-hidden">
     <?php 
     $nav_active = 'projects';
-    if ($is_centre_head) {
+    if ($is_it_support) {
+        $it_nav_active = 'projects';
+        include __DIR__ . '/includes/it_sidebar.php';
+    } elseif ($is_centre_head) {
         include __DIR__ . '/includes/centre_head_context_sidebar.php';
     } else {
         // Specialists and HODs use the same sidebar
