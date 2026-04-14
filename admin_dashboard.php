@@ -1790,17 +1790,27 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         var list = document.getElementById('expressSlots');
         var noneEl = document.getElementById('expressSlotsNone');
         if (!list || !noneEl) return;
-        list.innerHTML = '';
+
+        // Visual Reset (User Hard-Fix #3)
+        list.innerHTML = '<div class="col-span-4 py-4 text-center"><p class="text-xs text-slate-400 italic animate-pulse">Updating slots...</p></div>';
         noneEl.classList.add('hidden');
         expressSelectedTime = '';
+
         if (!expressStaffId || !dateVal) {
+            // If no specialist, clear "Updating" message and wait
+            list.innerHTML = '';
             refreshExpressBookButton();
             return;
         }
+
         var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(expressStaffId)) + '&date=' + encodeURIComponent(dateVal);
         
+        // Read directly from DOM for Global Sync (User Hard-Fix #2)
         var unlockBox = document.getElementById('expressUnlockDeadline');
-        if (unlockBox && unlockBox.checked) {
+        var isUnlocked = (unlockBox && unlockBox.checked) ? 1 : 0;
+        console.log("[DEBUG-SYNC] loadExpressSlots reading state. Specialist:", expressStaffId, "Unlocked:", isUnlocked);
+        
+        if (isUnlocked) {
             url += '&override_booking_lead_time=1';
         }
 
@@ -1890,14 +1900,27 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             })
             .catch(function() { alert('Request failed.'); });
     }
+    // Event Delegation with Order of Operations Fix (User Hard-Fix #1)
+    document.addEventListener('change', function(e) {
+        if (e.target && e.target.id === 'expressUnlockDeadline') {
+            var isChecked = e.target.checked;
+            var deptVal = document.getElementById('expressDepartment') ? document.getElementById('expressDepartment').value : '';
+            console.log("[DEBUG-OPS] Checkbox: " + isChecked + " | Dept: " + deptVal + " | Specialist: " + expressStaffId);
+            
+            // Re-trigger both specialists and slots (if available)
+            loadExpressSpecialists();
+            if (expressStaffId > 0) {
+                loadExpressSlots();
+            }
+        }
+        if (e.target && e.target.id === 'bookAgainUnlockDeadline') {
+            console.log("[REFRESH] #bookAgainUnlockDeadline changed. State: " + e.target.checked);
+            loadBookAgainSlots();
+        }
+    });
+
     if (document.getElementById('expressTabInfoBtn')) document.getElementById('expressTabInfoBtn').addEventListener('click', function(){ setExpressActiveTab('info'); });
     if (document.getElementById('expressDate')) document.getElementById('expressDate').addEventListener('change', loadExpressSlots);
-    if (document.getElementById('expressUnlockDeadline')) {
-        document.getElementById('expressUnlockDeadline').addEventListener('change', function() {
-            loadExpressSpecialists();
-            loadExpressSlots();
-        });
-    }
 
     var bookAgainRegId = 0;
     var bookAgainStaffId = 0;
@@ -2009,7 +2032,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(bookAgainStaffId)) + '&date=' + encodeURIComponent(date);
         
         var unlockBox = document.getElementById('bookAgainUnlockDeadline');
-        if (unlockBox && unlockBox.checked) {
+        var isUnlocked = (unlockBox && unlockBox.checked) ? 1 : 0;
+        console.log('[loadBookAgainSlots] Fetching slots. Date:', date, 'Staff:', bookAgainStaffId, 'Override:', isUnlocked);
+        
+        if (isUnlocked) {
             url += '&override_booking_lead_time=1';
         }
 
@@ -2087,9 +2113,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             .catch(function() { alert('Request failed.'); });
     }
 
-    if (document.getElementById('bookAgainUnlockDeadline')) {
-        document.getElementById('bookAgainUnlockDeadline').addEventListener('change', loadBookAgainSlots);
-    }
+    // bookAgainUnlockDeadline now handled via event delegation above
 
     // Counsellor Assignment
     var counsellorSelectedTime = '';
