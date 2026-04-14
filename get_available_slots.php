@@ -119,6 +119,11 @@ if ($ext_tbl && $ext_tbl->num_rows > 0) {
 
 $booked_times = array_unique($booked_times);
 
+$allow_override = (
+    (string)($_GET['override_same_day_deadline'] ?? $_POST['override_same_day_deadline'] ?? '') === '1'
+    || (string)($_GET['override_booking_lead_time'] ?? $_POST['override_booking_lead_time'] ?? '') === '1'
+);
+
 // When date is today, only show slots that start after current time (with 15 min buffer)
 $today = date('Y-m-d');
 $is_today = ($date === $today);
@@ -126,7 +131,6 @@ $now_hm = $is_today ? date('H:i', strtotime('+15 minutes')) : null;
 
 if ($is_today) {
     // Strict In-Office check for same-day bookings
-    $allow_override = (string)($_GET['override_booking_lead_time'] ?? $_POST['override_booking_lead_time'] ?? '') === '1';
     if (!$allow_override) {
         $attStmt = $conn->prepare("SELECT a.id FROM specialist_attendance a INNER JOIN staff s ON s.user_id = a.user_id WHERE s.staff_id = ? AND a.attendance_date = ? AND a.start_type = 'in_office' AND a.end_ts IS NULL LIMIT 1");
         if ($attStmt) {
