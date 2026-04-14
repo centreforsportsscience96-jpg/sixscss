@@ -1181,12 +1181,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                 <div id="expressSpecialists" class="space-y-2 max-h-40 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner"></div>
                                 <p id="expressSpecialistsNone" class="text-slate-500 text-sm mt-2 hidden">No available specialists for this department and time slot.</p>
                         <?php if (!empty($admin_user_id)) : ?>
-                        <div class="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2">
-                            <input type="checkbox" id="expressUnlockDeadline" name="override_booking_lead_time" value="1" class="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
-                            <label for="expressUnlockDeadline" class="text-[12px] text-slate-700 leading-snug cursor-pointer font-medium">
-                                <span class="font-semibold text-amber-900">Unlock closed slots</span> (Front desk / Admin): override lead-time restrictions.
-                            </label>
-                        </div>
+                        <!-- Unlock closed slots option removed -->
                         <?php endif; ?>
                     </div>
                 </div>
@@ -1289,12 +1284,6 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             <p id="bookAgainSlotsNone" class="text-slate-500 text-sm mt-2 hidden">No available slots for selected date.</p>
                         </div>
                         <?php if (!empty($admin_user_id)) : ?>
-                        <div class="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2">
-                            <input type="checkbox" id="bookAgainUnlockDeadline" name="override_booking_lead_time" value="1" class="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
-                            <label for="bookAgainUnlockDeadline" class="text-[12px] text-slate-700 leading-snug cursor-pointer font-medium">
-                                <span class="font-semibold text-amber-900">Unlock closed slots</span> (Front desk / Admin): override lead-time restrictions.
-                            </label>
-                        </div>
                         <?php endif; ?>
                     </div>
                     <div class="p-6 border-t border-white/50 flex justify-end gap-2">
@@ -1680,8 +1669,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         });
 
         expressRegId = parseInt(regId, 10) || 0;
-        var unlockBox = document.getElementById('expressUnlockDeadline');
-        if (unlockBox) unlockBox.checked = false;
+        // expressUnlockDeadline removal logic
         expressStaffId = 0;
         expressSelectedTime = '';
         var nameEl = document.getElementById('expressRegName');
@@ -1738,10 +1726,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         var today = new Date().toISOString().slice(0, 10);
         var url = 'get_in_office_specialists.php?department=' + encodeURIComponent(dept) + '&date=' + encodeURIComponent(today) + '&time=' + encodeURIComponent(time);
         
-        var unlockBox = document.getElementById('expressUnlockDeadline');
-        if (unlockBox && unlockBox.checked) {
-            url += '&override_booking_lead_time=1';
-        }
+        // expressUnlockDeadline override removed
 
         fetch(url, { credentials: 'same-origin', cache: 'no-store' })
             .then(function(r) { return r.json(); })
@@ -1791,7 +1776,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         var noneEl = document.getElementById('expressSlotsNone');
         if (!list || !noneEl) return;
 
-        // Visual Reset (User Hard-Fix #3)
+        // Visual Reset
         list.innerHTML = '<div class="col-span-4 py-4 text-center"><p class="text-xs text-slate-400 italic animate-pulse">Updating slots...</p></div>';
         noneEl.classList.add('hidden');
         expressSelectedTime = '';
@@ -1805,14 +1790,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
         var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(expressStaffId)) + '&date=' + encodeURIComponent(dateVal);
         
-        // Read directly from DOM for Global Sync (User Hard-Fix #2)
-        var unlockBox = document.getElementById('expressUnlockDeadline');
-        var isUnlocked = (unlockBox && unlockBox.checked) ? 1 : 0;
-        console.log("[DEBUG-SYNC] loadExpressSlots reading state. Specialist:", expressStaffId, "Unlocked:", isUnlocked);
-        
-        if (isUnlocked) {
-            url += '&override_booking_lead_time=1';
-        }
+        // Override logic removed
 
         fetch(url, { credentials: 'same-origin', cache: 'no-store' })
             .then(function(r) { return r.json(); })
@@ -1883,10 +1861,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         fd.append('appointment_date', date);
         fd.append('appointment_time', apptTime);
         fd.append('express_booking', '1');
-        var overrideBox = document.getElementById('expressUnlockDeadline');
-        if (overrideBox && overrideBox.checked) {
-            fd.append('override_booking_lead_time', '1');
-        }
+        // override_booking_lead_time logic removed
         fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
             .then(function(r) { return r.json(); })
             .then(function(data) {
@@ -1900,23 +1875,9 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             })
             .catch(function() { alert('Request failed.'); });
     }
-    // Event Delegation with Order of Operations Fix (User Hard-Fix #1)
+    // Event Delegation for Unlock Checkboxes removed
     document.addEventListener('change', function(e) {
-        if (e.target && e.target.id === 'expressUnlockDeadline') {
-            var isChecked = e.target.checked;
-            var deptVal = document.getElementById('expressDepartment') ? document.getElementById('expressDepartment').value : '';
-            console.log("[DEBUG-OPS] Checkbox: " + isChecked + " | Dept: " + deptVal + " | Specialist: " + expressStaffId);
-            
-            // Re-trigger both specialists and slots (if available)
-            loadExpressSpecialists();
-            if (expressStaffId > 0) {
-                loadExpressSlots();
-            }
-        }
-        if (e.target && e.target.id === 'bookAgainUnlockDeadline') {
-            console.log("[REFRESH] #bookAgainUnlockDeadline changed. State: " + e.target.checked);
-            loadBookAgainSlots();
-        }
+        // Redundant listeners removed
     });
 
     if (document.getElementById('expressTabInfoBtn')) document.getElementById('expressTabInfoBtn').addEventListener('click', function(){ setExpressActiveTab('info'); });
@@ -1944,8 +1905,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             bookAgainRegId = parseInt(regId, 10) || 0;
             bookAgainStaffId = parseInt(assignedStaffId, 10) || 0;
             bookAgainSelectedTime = '';
-            var unlockBox = document.getElementById('bookAgainUnlockDeadline');
-            if (unlockBox) unlockBox.checked = false;
+            // bookAgainUnlockDeadline removal logic
             var nameEl = document.getElementById('bookAgainRegName');
             if (nameEl) nameEl.textContent = regName || ('Registration #' + regId);
             var deptEl = document.getElementById('bookAgainDepartment');
@@ -2031,13 +1991,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         if (!dept || !date || bookAgainStaffId <= 0) return;
         var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(bookAgainStaffId)) + '&date=' + encodeURIComponent(date);
         
-        var unlockBox = document.getElementById('bookAgainUnlockDeadline');
-        var isUnlocked = (unlockBox && unlockBox.checked) ? 1 : 0;
-        console.log('[loadBookAgainSlots] Fetching slots. Date:', date, 'Staff:', bookAgainStaffId, 'Override:', isUnlocked);
-        
-        if (isUnlocked) {
-            url += '&override_booking_lead_time=1';
-        }
+        // Override logic removed
 
         fetch(url, { credentials: 'same-origin', cache: 'no-store' })
             .then(function(r) { return r.json(); })
@@ -2095,10 +2049,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         fd.append('staff_id', String(bookAgainStaffId));
         fd.append('appointment_date', date);
         fd.append('appointment_time', time);
-        var overrideBox = document.getElementById('bookAgainUnlockDeadline');
-        if (overrideBox && overrideBox.checked) {
-            fd.append('override_booking_lead_time', '1');
-        }
+        // override_booking_lead_time logic removed
         fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
             .then(function(r) { return r.json(); })
             .then(function(data) {

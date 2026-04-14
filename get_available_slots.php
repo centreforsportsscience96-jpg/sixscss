@@ -3,7 +3,6 @@ require_once __DIR__ . '/includes/session_init.php';
 header('Content-Type: application/json; charset=utf-8');
 
 date_default_timezone_set('Asia/Kolkata');
-error_log("[DEBUG] get_available_slots.php - Override Param Received: " . ($_REQUEST['override_booking_lead_time'] ?? 'NOT SET'));
 
 if (!isset($_SESSION['is_logged_in'])) {
     echo json_encode(['ok' => false, 'slots' => []]);
