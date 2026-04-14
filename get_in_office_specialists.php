@@ -125,6 +125,12 @@ if ($slot_date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $slot_date)) {
     }
 }
 
+$allow_override = (string)($_GET['override_booking_lead_time'] ?? $_POST['override_booking_lead_time'] ?? '') === '1';
+$attendance_join = "INNER JOIN specialist_attendance a ON a.user_id = u.id AND a.attendance_date = CURDATE() AND a.start_type = 'in_office' AND a.end_ts IS NULL";
+if ($allow_override) {
+    $attendance_join = "LEFT JOIN specialist_attendance a ON a.user_id = u.id AND a.attendance_date = CURDATE() AND a.start_type = 'in_office' AND a.end_ts IS NULL";
+}
+
 $sql = "SELECT
             s.staff_id,
             COALESCE(NULLIF(TRIM(s.full_name), ''), NULLIF(TRIM(u.full_name), ''), u.username, CONCAT('Staff #', s.staff_id)) AS full_name,
@@ -132,7 +138,8 @@ $sql = "SELECT
             COALESCE(u.department_id, 0) AS department_id,
             LOWER(TRIM(COALESCE(u.role, s.role, ''))) AS role_name
         FROM staff s
-        LEFT JOIN users u ON u.id = s.user_id
+        INNER JOIN users u ON u.id = s.user_id
+        $attendance_join
         LEFT JOIN departments d ON d.id = u.department_id
         ORDER BY full_name";
 $res = $conn->query($sql);
