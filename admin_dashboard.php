@@ -1122,177 +1122,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             </div>
         </div>
 
-        <div id="expressBypassModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
-            <div class="flex min-h-full items-center justify-center p-4">
-                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeExpressBypassModal()"></div>
-                <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-                    <div class="p-6 border-b border-white/50">
-                        <h3 class="text-xl font-bold">Same-Day Walk-In Assignment</h3>
-                        <p id="expressRegName" class="text-slate-500 text-sm mt-1"></p>
-                        <div class="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
-                            <p class="text-[11px] text-amber-800 leading-relaxed">
-                                <strong>Disclaimer:</strong> Use this Appointment Booking Module only to book appointments for people who have not yet been assigned to a specialist or in case of an emergency.
-                            </p>
-                            <p class="text-[11px] text-amber-800 leading-relaxed mt-2">
-                                <strong>Note:</strong> By making use of this module to book appointement , you are assigning a specialist to the person without HOD intervention.
-                            </p>
-                        </div>
-                    </div>
-                    <div class="p-6 space-y-4">
-                        <div class="flex gap-2 border-b border-slate-200">
-                            <button type="button" id="expressTabInfoBtn" class="px-3 py-2 text-sm font-semibold border-b-2 border-blue-600 text-blue-700">Book Appointment</button>
-                        </div>
-                        <div id="expressTabInfo" class="space-y-3">
-                            <input type="hidden" id="expressDate">
-                            <input type="hidden" id="expressSpecialistName">
-                            <div>
-                                <label class="block text-sm font-medium text-slate-500 mb-1">Select department</label>
-                                <select id="expressDepartment" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" onchange="loadExpressSpecialists()">
-                                    <option value="">— Choose department —</option>
-                                    <option value="Physiotherapy">Physiotherapy</option>
-                                    <option value="Biomechanics">Biomechanics</option>
-                                    <option value="S and C">S and C</option>
-                                    <option value="Physiology">Physiology</option>
-                                    <option value="Psychology">Psychology</option>
-                                    <option value="Nutrition">Nutrition</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium text-slate-500 mb-1">Select time slot (today)</label>
-                                <div id="expressTimeSlots" class="grid grid-cols-4 gap-2 max-h-40 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner">
-                                    <?php 
-                                    $now_hm = date('H:i');
-                                    $start = strtotime('09:00');
-                                    $end = strtotime('19:00');
-                                    while($start <= $end) {
-                                        $t = date('H:i', $start);
-                                        if ($t > $now_hm) {
-                                            $label = date('h:i A', $start);
-                                            echo '<button type="button" class="express-time-slot-btn px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 hover:border-blue-500 hover:bg-blue-50 transition" onclick="selectExpressTimeSlot(\''.$t.'\', this)">'.$label.'</button>';
-                                        }
-                                        $start = strtotime('+35 minutes', $start);
-                                    }
-                                    ?>
-                                </div>
-                                <input type="hidden" id="expressTime" value="">
-                            </div>
-                            <div>
-                                <label class="block text-sm font-medium text-slate-500 mb-1">Available specialists</label>
-                                <div id="expressSpecialists" class="space-y-2 max-h-40 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner"></div>
-                                <p id="expressSpecialistsNone" class="text-slate-500 text-sm mt-2 hidden">No available specialists for this department and time slot.</p>
-                        <?php if (!empty($admin_user_id)) : ?>
-                        <!-- Unlock closed slots option removed -->
-                        <?php endif; ?>
-                    </div>
-                </div>
-                <div class="p-6 border-t border-white/50 flex justify-end gap-2">
-                        <button type="button" onclick="closeExpressBypassModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
-                        <button type="button" id="expressAssignBtn" onclick="submitExpressBypass()" disabled class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition disabled:opacity-50 disabled:cursor-not-allowed">Book Appointment</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div id="counsellorModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
-            <div class="flex min-h-full items-center justify-center p-4">
-                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeCounsellorModal()"></div>
-                <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
-                    <div class="p-6 border-b border-white/50">
-                        <h3 class="text-xl font-bold">Assign for counselling</h3>
-                        <p id="counsellorRegName" class="text-slate-500 text-sm mt-1"></p>
-                    </div>
-                    <div class="p-6 space-y-4 overflow-y-auto flex-1">
-                        <div>
-                            <label class="block text-sm font-medium text-slate-500 mb-1">Counselling date</label>
-                            <input type="date" id="counsellorDate" class="w-full max-w-xs bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-indigo-500 outline-none">
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-slate-500 mb-2">Select specialist (counsellor)</label>
-                            <select id="counsellorStaffId" class="w-full max-w-md bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-indigo-500 outline-none">
-                                <option value="">— Choose specialist —</option>
-                            </select>
-                            <p id="counsellorListHint" class="text-slate-500 text-xs mt-2">Only specialists marked <strong>In Office</strong> today are listed.</p>
-                            <p id="counsellorListNone" class="text-amber-400/90 text-xs mt-2 hidden">No specialists in office today.</p>
-                        </div>
-                        <div id="counsellorSlotSection" class="hidden">
-                            <label class="block text-sm font-medium text-slate-500 mb-2">Time slot <span class="text-red-400">*</span></label>
-                            <div id="counsellorSlotGrid" class="grid grid-cols-3 gap-3 max-h-56 overflow-y-auto rounded-lg border border-slate-300 p-3 bg-slate-50 border border-slate-200 shadow-inner"></div>
-                            <p id="counsellorSlotNone" class="text-slate-500 text-sm mt-2 hidden">No available slots for this date. Past and already booked slots are hidden.</p>
-                            <p class="text-slate-500 text-xs mt-2">30-minute slots, 5-min break. For today, only slots after the current time are shown.</p>
-                        </div>
-                    </div>
-                    <div class="p-6 border-t border-white/50 flex justify-end gap-2">
-                        <button type="button" onclick="closeCounsellorModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
-                        <button type="button" id="assignCounsellorBtn" onclick="assignCounsellor()" class="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 transition disabled:opacity-50 disabled:cursor-not-allowed" disabled>Assign</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-
-        <div id="notesModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
-            <div class="flex min-h-full items-center justify-center p-4">
-                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeNotesModal()"></div>
-                <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
-                    <div class="p-6 border-b border-white/50 flex justify-between items-center">
-                        <div>
-                            <h3 class="text-xl font-bold">Counselling notes</h3>
-                            <p id="notesModalRegName" class="text-slate-500 text-sm mt-1"></p>
-                        </div>
-                        <button type="button" onclick="closeNotesModal()" class="text-slate-500 hover:text-white p-1 rounded">✕</button>
-                    </div>
-                    <div id="notesModalContent" class="p-6 overflow-y-auto flex-1">
-                        <p class="text-slate-500">Loading…</p>
-                    </div>
-                    <div class="p-4 border-t border-white/50">
-                        <button type="button" onclick="closeNotesModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Close</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div id="bookAgainModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
-            <div class="flex min-h-full items-center justify-center p-4">
-                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeBookAgainModal()"></div>
-                <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-                    <div class="p-6 border-b border-white/50">
-                        <h3 class="text-xl font-bold">Book Again</h3>
-                        <p id="bookAgainRegName" class="text-slate-500 text-sm mt-1"></p>
-                    </div>
-                    <div class="p-6 space-y-4">
-                        <div>
-                            <label class="block text-sm font-medium text-slate-500 mb-2">Department</label>
-                            <select id="bookAgainDepartment" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" onchange="loadBookAgainSlots()">
-                                <option value="">— Choose department —</option>
-                                <?php foreach ($dept_options as $d): ?>
-                                <option value="<?php echo htmlspecialchars($d['name'], ENT_QUOTES); ?>"><?php echo htmlspecialchars($d['name']); ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-slate-500 mb-2">Assigned specialist</label>
-                            <input type="text" id="bookAgainAssignedSpecialist" class="w-full bg-slate-100 border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm outline-none" readonly>
-                            <p id="bookAgainAssignedHint" class="text-slate-500 text-xs mt-2">HOD-assigned specialist is required before booking.</p>
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-slate-500 mb-2">Date</label>
-                            <input type="date" id="bookAgainDate" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" onchange="loadBookAgainSlots()">
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-slate-500 mb-2">Time slots</label>
-                            <div id="bookAgainSlots" class="flex flex-wrap gap-2 max-h-48 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner"></div>
-                            <p id="bookAgainSlotsNone" class="text-slate-500 text-sm mt-2 hidden">No available slots for selected date.</p>
-                        </div>
-                        <?php if (!empty($admin_user_id)) : ?>
-                        <?php endif; ?>
-                    </div>
-                    <div class="p-6 border-t border-white/50 flex justify-end gap-2">
-                        <button type="button" onclick="closeBookAgainModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
-                        <button type="button" id="bookAgainBtn" onclick="submitBookAgain()" disabled class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition disabled:opacity-50 disabled:cursor-not-allowed">Book Appointment</button>
-                    </div>
-                </div>
-            </div>
-        </div>
+        <!-- Modals relocated to end of body -->
     </main>
 
     <script>
@@ -1887,13 +1717,22 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
     var bookAgainStaffId = 0;
     var bookAgainSelectedTime = '';
     function openBookAgainModal(regId, regName, defaultDepartment, assignedStaffId, assignedStaffName) {
+        console.log('[BOOK AGAIN] Triggered for:', regName, 'ID:', regId);
         try {
             var modal = document.getElementById('bookAgainModal');
             if (modal) {
                 modal.classList.remove('hidden');
-                modal.style.display = 'block';
+                modal.style.setProperty('display', 'block', 'important');
+                modal.style.setProperty('z-index', '9999', 'important');
+                modal.style.setProperty('visibility', 'visible', 'important');
+                modal.style.setProperty('opacity', '1', 'important');
+                console.log('[BOOK AGAIN] Modal forced to block/z9999');
+            } else {
+                console.error('bookAgainModal NOT FOUND');
+                alert('Fatal Error: Booking modal not found in DOM.');
+                return;
             }
-            // Ensure other potentially conflicting modals are hidden
+            // Mutual exclusivity
             ['expressBypassModal', 'counsellorModal', 'notesModal', 'scheduleModal'].forEach(function(id) {
                 var m = document.getElementById(id);
                 if (m) {
@@ -2777,6 +2616,179 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         });
     }
     </script>
+        <!-- Re-located Modals Start -->
+        <div id="expressBypassModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
+            <div class="flex min-h-full items-center justify-center p-4">
+                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeExpressBypassModal()"></div>
+                <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+                    <div class="p-6 border-b border-white/50">
+                        <h3 class="text-xl font-bold">Same-Day Walk-In Assignment</h3>
+                        <p id="expressRegName" class="text-slate-500 text-sm mt-1"></p>
+                        <div class="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                            <p class="text-[11px] text-amber-800 leading-relaxed">
+                                <strong>Disclaimer:</strong> Use this Appointment Booking Module only to book appointments for people who have not yet been assigned to a specialist or in case of an emergency.
+                            </p>
+                            <p class="text-[11px] text-amber-800 leading-relaxed mt-2">
+                                <strong>Note:</strong> By making use of this module to book appointement , you are assigning a specialist to the person without HOD intervention.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="p-6 space-y-4">
+                        <div class="flex gap-2 border-b border-slate-200">
+                            <button type="button" id="expressTabInfoBtn" class="px-3 py-2 text-sm font-semibold border-b-2 border-blue-600 text-blue-700">Book Appointment</button>
+                        </div>
+                        <div id="expressTabInfo" class="space-y-3">
+                            <input type="hidden" id="expressDate">
+                            <input type="hidden" id="expressSpecialistName">
+                            <div>
+                                <label class="block text-sm font-medium text-slate-500 mb-1">Select department</label>
+                                <select id="expressDepartment" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" onchange="loadExpressSpecialists()">
+                                    <option value="">— Choose department —</option>
+                                    <option value="Physiotherapy">Physiotherapy</option>
+                                    <option value="Biomechanics">Biomechanics</option>
+                                    <option value="S and C">S and C</option>
+                                    <option value="Physiology">Physiology</option>
+                                    <option value="Psychology">Psychology</option>
+                                    <option value="Nutrition">Nutrition</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-slate-500 mb-1">Select time slot (today)</label>
+                                <div id="expressTimeSlots" class="grid grid-cols-4 gap-2 max-h-40 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner">
+                                    <?php 
+                                    $now_hm = date('H:i');
+                                    $start = strtotime('09:00');
+                                    $end = strtotime('19:00');
+                                    while($start <= $end) {
+                                        $t = date('H:i', $start);
+                                        if ($t > $now_hm) {
+                                            $label = date('h:i A', $start);
+                                            echo '<button type="button" class="express-time-slot-btn px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 hover:border-blue-500 hover:bg-blue-50 transition" onclick="selectExpressTimeSlot(\''.$t.'\', this)">'.$label.'</button>';
+                                        }
+                                        $start = strtotime('+35 minutes', $start);
+                                    }
+                                    ?>
+                                </div>
+                                <input type="hidden" id="expressTime" value="">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-slate-500 mb-1">Available specialists</label>
+                                <div id="expressSpecialists" class="space-y-2 max-h-40 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner"></div>
+                                <p id="expressSpecialistsNone" class="text-slate-500 text-sm mt-2 hidden">No available specialists for this department and time slot.</p>
+                        <?php if (!empty($admin_user_id)) : ?>
+                        <!-- Unlock closed slots option removed -->
+                        <?php endif; ?>
+                    </div>
+                </div>
+                <div class="p-6 border-t border-white/50 flex justify-end gap-2">
+                        <button type="button" onclick="closeExpressBypassModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+                        <button type="button" id="expressAssignBtn" onclick="submitExpressBypass()" disabled class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition disabled:opacity-50 disabled:cursor-not-allowed">Book Appointment</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="counsellorModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
+            <div class="flex min-h-full items-center justify-center p-4">
+                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeCounsellorModal()"></div>
+                <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+                    <div class="p-6 border-b border-white/50">
+                        <h3 class="text-xl font-bold">Assign for counselling</h3>
+                        <p id="counsellorRegName" class="text-slate-500 text-sm mt-1"></p>
+                    </div>
+                    <div class="p-6 space-y-4 overflow-y-auto flex-1">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-500 mb-1">Counselling date</label>
+                            <input type="date" id="counsellorDate" class="w-full max-w-xs bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-indigo-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-500 mb-2">Select specialist (counsellor)</label>
+                            <select id="counsellorStaffId" class="w-full max-w-md bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-indigo-500 outline-none">
+                                <option value="">— Choose specialist —</option>
+                            </select>
+                            <p id="counsellorListHint" class="text-slate-500 text-xs mt-2">Only specialists marked <strong>In Office</strong> today are listed.</p>
+                            <p id="counsellorListNone" class="text-amber-400/90 text-xs mt-2 hidden">No specialists in office today.</p>
+                        </div>
+                        <div id="counsellorSlotSection" class="hidden">
+                            <label class="block text-sm font-medium text-slate-500 mb-2">Time slot <span class="text-red-400">*</span></label>
+                            <div id="counsellorSlotGrid" class="grid grid-cols-3 gap-3 max-h-56 overflow-y-auto rounded-lg border border-slate-300 p-3 bg-slate-50 border border-slate-200 shadow-inner"></div>
+                            <p id="counsellorSlotNone" class="text-slate-500 text-sm mt-2 hidden">No available slots for this date. Past and already booked slots are hidden.</p>
+                            <p class="text-slate-500 text-xs mt-2">30-minute slots, 5-min break. For today, only slots after the current time are shown.</p>
+                        </div>
+                    </div>
+                    <div class="p-6 border-t border-white/50 flex justify-end gap-2">
+                        <button type="button" onclick="closeCounsellorModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+                        <button type="button" id="assignCounsellorBtn" onclick="assignCounsellor()" class="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 transition disabled:opacity-50 disabled:cursor-not-allowed" disabled>Assign</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+
+        <div id="notesModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true">
+            <div class="flex min-h-full items-center justify-center p-4">
+                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeNotesModal()"></div>
+                <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+                    <div class="p-6 border-b border-white/50 flex justify-between items-center">
+                        <div>
+                            <h3 class="text-xl font-bold">Counselling notes</h3>
+                            <p id="notesModalRegName" class="text-slate-500 text-sm mt-1"></p>
+                        </div>
+                        <button type="button" onclick="closeNotesModal()" class="text-slate-500 hover:text-white p-1 rounded">✕</button>
+                    </div>
+                    <div id="notesModalContent" class="p-6 overflow-y-auto flex-1">
+                        <p class="text-slate-500">Loading…</p>
+                    </div>
+                    <div class="p-4 border-t border-white/50">
+                        <button type="button" onclick="closeNotesModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Close</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="bookAgainModal" class="fixed inset-0 z-9999 hidden overflow-y-auto" aria-modal="true" style="z-index: 9999 !important;">
+            <div class="flex min-h-full items-center justify-center p-4">
+                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onclick="closeBookAgainModal()"></div>
+                <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+                    <div class="p-6 border-b border-white/50">
+                        <h3 class="text-xl font-bold">Book Again</h3>
+                        <p id="bookAgainRegName" class="text-slate-500 text-sm mt-1"></p>
+                    </div>
+                    <div class="p-6 space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-500 mb-2">Department</label>
+                            <select id="bookAgainDepartment" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" onchange="loadBookAgainSlots()">
+                                <option value="">— Choose department —</option>
+                                <?php foreach ($dept_options as $d): ?>
+                                <option value="<?php echo htmlspecialchars($d['name'], ENT_QUOTES); ?>"><?php echo htmlspecialchars($d['name']); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-500 mb-2">Assigned specialist</label>
+                            <input type="text" id="bookAgainAssignedSpecialist" class="w-full bg-slate-100 border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm outline-none" readonly>
+                            <p id="bookAgainAssignedHint" class="text-slate-500 text-xs mt-2">HOD-assigned specialist is required before booking.</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-500 mb-2">Date</label>
+                            <input type="date" id="bookAgainDate" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" onchange="loadBookAgainSlots()">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-500 mb-2">Time slots</label>
+                            <div id="bookAgainSlots" class="flex flex-wrap gap-2 max-h-48 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner"></div>
+                            <p id="bookAgainSlotsNone" class="text-slate-500 text-sm mt-2 hidden">No available slots for selected date.</p>
+                        </div>
+                        <?php if (!empty($admin_user_id)) : ?>
+                        <?php endif; ?>
+                    </div>
+                    <div class="p-6 border-t border-white/50 flex justify-end gap-2">
+                        <button type="button" onclick="closeBookAgainModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+                        <button type="button" id="bookAgainBtn" onclick="submitBookAgain()" disabled class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition disabled:opacity-50 disabled:cursor-not-allowed">Book Appointment</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- Re-located Modals End -->
 </body>
 </html>
 <?php 
