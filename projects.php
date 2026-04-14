@@ -413,7 +413,10 @@ $page_title = 'Projects & Workflow';
                             </div>
                             <div class="flex justify-end pt-8 border-t border-slate-100 gap-4">
                                 <div id="hod-setup-status" class="text-xs font-bold text-slate-400 flex items-center"></div>
-                                <button onclick="actionSaveHODParams()" class="px-8 py-3 btn-premium text-white font-black rounded-xl uppercase tracking-widest text-xs">Submit for Verification</button>
+                                <div id="setup-action-container" class="flex gap-4">
+                                    <button id="setup-submit-btn" onclick="actionSaveHODParams()" class="px-8 py-3 btn-premium text-white font-black rounded-xl uppercase tracking-widest text-xs">Submit for Verification</button>
+                                    <button id="setup-approve-btn" onclick="actionApproveProject()" class="hidden px-8 py-3 bg-green-600 hover:bg-green-700 text-white font-black rounded-xl uppercase tracking-widest text-xs shadow-lg shadow-green-100 transition-all">Verify & Go-Live</button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -924,6 +927,27 @@ $page_title = 'Projects & Workflow';
                 document.getElementById('setup-listing')?.classList.add('hidden');
                 document.getElementById('hod-setup-active')?.classList.remove('hidden');
                 document.getElementById('active-setup-title').textContent = state.activeProject.ProjectName;
+                
+                // Submission button state handling
+                const status = (state.activeProject.coordination_status || 'Draft').trim().toUpperCase();
+                const submitBtn = document.getElementById('setup-submit-btn');
+                const approveBtn = document.getElementById('setup-approve-btn');
+                
+                if (submitBtn) {
+                    if (status === 'PENDING PM' || status === 'LIVE') {
+                        submitBtn.textContent = status === 'LIVE' ? 'Approved (LIVE)' : 'Submitted (In Review)';
+                        submitBtn.classList.add('opacity-50', 'pointer-events-none');
+                    } else {
+                        submitBtn.textContent = 'Submit for Verification';
+                        submitBtn.classList.remove('opacity-50', 'pointer-events-none');
+                    }
+                }
+
+                if (approveBtn) {
+                    // Only show Go-Live on Setup tab for CH/IT when project is Pending PM
+                    const canApprove = (state.isCH || state.isIT) && status === 'PENDING PM';
+                    approveBtn.classList.toggle('hidden', !canApprove);
+                }
                 loadHODMappedFields();
             }
 
@@ -1219,36 +1243,39 @@ $page_title = 'Projects & Workflow';
         function addParamToMap(name) {
             document.getElementById('dict-results').classList.add('hidden');
             document.getElementById('dict-search-input').value = '';
-            if (hodMappedFields.some(f => f.label === name)) return;
-            hodMappedFields.push({ label: name, type: 'text', is_mandatory: 0, is_demographic: 0 });
+            if (hodMappedFields.some(f => (f.field_label || f.label) === name)) return;
+            hodMappedFields.push({ field_label: name, type: 'text', is_mandatory: 0, is_demographic: 0 });
             renderHODFields();
         }
 
         function renderHODFields() {
             const container = document.getElementById('hod-active-fields');
+            if (!container) return;
             if (hodMappedFields.length === 0) {
                 container.innerHTML = '<div class="p-8 text-center border-2 border-dashed border-slate-200 rounded-2xl text-slate-400 text-xs font-bold italic">No parameters mapped yet. Search dictionary to add.</div>';
                 return;
             }
-            const isReadOnly = (state.activeProject?.coordination_status?.toUpperCase() === 'PENDING PM' || state.activeProject?.coordination_status?.toUpperCase() === 'LIVE');
+            const statusRaw = state.activeProject?.coordination_status || 'Draft';
+            const status = statusRaw.trim().toUpperCase();
+            const isReadOnly = (status === 'PENDING PM' || status === 'LIVE');
 
             container.innerHTML = hodMappedFields.map((f, i) => `
-                <div class="p-4 bg-white border border-slate-200 rounded-xl shadow-sm flex items-center justify-between gap-4">
+                <div class="p-4 bg-white border border-slate-200 rounded-xl shadow-sm flex items-center justify-between gap-4 transition-all hover:border-slate-300">
                     <div class="flex-1">
                         <p class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-1">Parameter</p>
-                        <p class="text-xs font-bold text-slate-800">${f.label || f.field_label || 'Untitled'}</p>
+                        <p class="text-xs font-bold text-slate-800">${f.field_label || f.label || 'Untitled'}</p>
                     </div>
                     <div class="flex items-center gap-3">
                         <select onchange="hodMappedFields[${i}].type = this.value" ${isReadOnly ? 'disabled' : ''} class="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[10px] font-bold outline-none ${isReadOnly ? 'opacity-50 cursor-not-allowed' : ''}">
                             <option value="text" ${f.type === 'text' ? 'selected' : ''}>Text</option>
                             <option value="number" ${f.type === 'number' ? 'selected' : ''}>Number</option>
                         </select>
-                        <div class="flex items-center gap-2 px-3 py-1 bg-slate-50 rounded-lg border border-slate-200">
+                        <label class="flex items-center gap-2 px-3 py-1 bg-slate-50 rounded-lg border border-slate-200 cursor-pointer">
                              <input type="checkbox" ${f.is_demographic ? 'checked' : ''} ${isReadOnly ? 'disabled' : ''} onchange="hodMappedFields[${i}].is_demographic = this.checked ? 1 : 0" class="w-3 h-3">
                              <span class="text-[9px] font-bold text-slate-500 uppercase">Public</span>
-                        </div>
+                        </label>
                         ${!isReadOnly ? `
-                            <button onclick="hodMappedFields.splice(${i}, 1); renderHODFields();" class="text-red-400 hover:text-red-600 transition-all">🗑️</button>
+                            <button onclick="hodMappedFields.splice(${i}, 1); renderHODFields();" class="p-2 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all">🗑️</button>
                         ` : ''}
                     </div>
                 </div>
