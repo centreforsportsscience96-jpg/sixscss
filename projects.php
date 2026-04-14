@@ -1227,7 +1227,7 @@ $page_title = 'Projects & Workflow';
                 <div class="p-4 bg-white border border-slate-200 rounded-xl shadow-sm flex items-center justify-between gap-4">
                     <div class="flex-1">
                         <p class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-1">Parameter</p>
-                        <p class="text-xs font-bold text-slate-800">${f.label}</p>
+                        <p class="text-xs font-bold text-slate-800">${f.label || f.field_label || 'Untitled'}</p>
                     </div>
                     <div class="flex items-center gap-3">
                         <select onchange="updateHODFieldType(${i}, this.value)" class="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[10px] font-bold outline-none">
