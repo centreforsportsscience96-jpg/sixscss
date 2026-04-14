@@ -30,7 +30,8 @@ $check_hod = $conn->prepare("SELECT is_hod FROM users WHERE id = ?");
 $check_hod->bind_param("i", $user_id);
 $check_hod->execute();
 $has_hod = $check_hod->get_result()->fetch_assoc();
-if ($has_hod && $has_hod['is_hod']) $is_hod = true;
+if ($has_hod && $has_hod['is_hod'])
+    $is_hod = true;
 $check_hod->close();
 
 // Fetch active role and department
@@ -39,42 +40,140 @@ $dq = $conn->prepare("SELECT department_id FROM users WHERE id = ?");
 $dq->bind_param("i", $user_id);
 $dq->execute();
 $dr = $dq->get_result()->fetch_assoc();
-if ($dr) $user_dept_id = (int)$dr['department_id'];
+if ($dr)
+    $user_dept_id = (int) $dr['department_id'];
 $dq->close();
 
 $page_title = 'Projects & Workflow';
 ?>
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo $page_title; ?> — Sports Science Engine</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"
+        rel="stylesheet">
     <style>
-        body { font-family: 'Inter', sans-serif; background: #f8fafc; }
-        .workflow-step { position: relative; flex: 1; text-align: center; padding: 1rem 0.5rem; }
-        .workflow-step::after { content: ''; position: absolute; top: 50%; right: -50%; width: 100%; height: 2px; background: #e2e8f0; z-index: 1; transform: translateY(-50%); }
-        .workflow-step:last-child::after { display: none; }
-        .workflow-step-icon { position: relative; width: 2rem; height: 2rem; border-radius: 99px; background: #fff; border: 2px solid #e2e8f0; display: flex; align-items: center; justify-content: center; margin: 0 auto 0.5rem; z-index: 2; font-weight: 800; font-size: 0.75rem; transition: all 0.3s; }
-        .workflow-step.active .workflow-step-icon { background: #3b82f6; border-color: #3b82f6; color: #fff; box-shadow: 0 0 15px rgba(59, 130, 246, 0.4); }
-        .workflow-step.completed .workflow-step-icon { background: #10b981; border-color: #10b981; color: #fff; }
-        .workflow-step.completed::after { background: #10b981; }
-        .workflow-step-label { font-size: 0.65rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8; }
-        .workflow-step.active .workflow-step-label { color: #3b82f6; }
-        
-        .tab-content { display: none; }
-        .tab-content.active { display: block; animation: fadeIn 0.3s ease-out; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
-        
-        .glass-card { background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 1.5rem; }
-        .btn-premium { background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%); transition: all 0.2s; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2); }
-        .btn-premium:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(37, 99, 235, 0.3); }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #f8fafc;
+        }
+
+        .workflow-step {
+            position: relative;
+            flex: 1;
+            text-align: center;
+            padding: 1rem 0.5rem;
+        }
+
+        .workflow-step::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            right: -50%;
+            width: 100%;
+            height: 2px;
+            background: #e2e8f0;
+            z-index: 1;
+            transform: translateY(-50%);
+        }
+
+        .workflow-step:last-child::after {
+            display: none;
+        }
+
+        .workflow-step-icon {
+            position: relative;
+            width: 2rem;
+            height: 2rem;
+            border-radius: 99px;
+            background: #fff;
+            border: 2px solid #e2e8f0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 0.5rem;
+            z-index: 2;
+            font-weight: 800;
+            font-size: 0.75rem;
+            transition: all 0.3s;
+        }
+
+        .workflow-step.active .workflow-step-icon {
+            background: #3b82f6;
+            border-color: #3b82f6;
+            color: #fff;
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.4);
+        }
+
+        .workflow-step.completed .workflow-step-icon {
+            background: #10b981;
+            border-color: #10b981;
+            color: #fff;
+        }
+
+        .workflow-step.completed::after {
+            background: #10b981;
+        }
+
+        .workflow-step-label {
+            font-size: 0.65rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #94a3b8;
+        }
+
+        .workflow-step.active .workflow-step-label {
+            color: #3b82f6;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(5px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 1.5rem;
+        }
+
+        .btn-premium {
+            background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+            transition: all 0.2s;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2);
+        }
+
+        .btn-premium:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(37, 99, 235, 0.3);
+        }
     </style>
 </head>
+
 <body class="flex h-screen overflow-hidden">
-    <?php 
+    <?php
     $nav_active = 'projects';
     if ($is_it_support) {
         $it_nav_active = 'projects';
@@ -88,20 +187,25 @@ $page_title = 'Projects & Workflow';
     ?>
 
     <main class="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <header class="p-6 md:p-8 flex items-center justify-between border-b border-slate-200 bg-white/50 backdrop-blur-md sticky top-0 z-10">
+        <header
+            class="p-6 md:p-8 flex items-center justify-between border-b border-slate-200 bg-white/50 backdrop-blur-md sticky top-0 z-10">
             <div>
                 <h1 class="text-2xl font-black text-slate-800 tracking-tight">Project Coordination</h1>
-                <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">Multi-Stage Workflow Management</p>
+                <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">Multi-Stage Workflow
+                    Management</p>
             </div>
             <div class="flex items-center gap-4">
                 <div id="project-selector-container" class="hidden">
-                    <select id="global-project-select" class="bg-white border border-slate-200 rounded-xl px-4 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500 transition-all shadow-sm">
+                    <select id="global-project-select"
+                        class="bg-white border border-slate-200 rounded-xl px-4 py-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500 transition-all shadow-sm">
                         <option value="">-- Select Project --</option>
                     </select>
                 </div>
                 <div class="relative group">
-                    <input type="text" id="bridge-search-input" placeholder="Start Testing (ID)..." class="w-48 px-4 py-2 bg-slate-100 border border-transparent rounded-xl text-xs font-bold outline-none focus:bg-white focus:ring-2 focus:ring-blue-500 transition-all">
-                    <button onclick="searchTestee()" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-600">🔍</button>
+                    <input type="text" id="bridge-search-input" placeholder="Start Testing (ID)..."
+                        class="w-48 px-4 py-2 bg-slate-100 border border-transparent rounded-xl text-xs font-bold outline-none focus:bg-white focus:ring-2 focus:ring-blue-500 transition-all">
+                    <button onclick="searchTestee()"
+                        class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-600">🔍</button>
                 </div>
             </div>
         </header>
@@ -111,12 +215,15 @@ $page_title = 'Projects & Workflow';
             <section id="workflow-nav" class="hidden glass-card p-6 shadow-sm border border-slate-200">
                 <div class="max-w-4xl mx-auto">
                     <div class="flex items-center justify-between mb-2">
-                        <span class="text-[10px] font-black uppercase text-slate-400 tracking-widest">Project Lifecycle Phase</span>
-                        <span id="lifecycle-badge" class="px-2 py-0.5 rounded bg-blue-100 text-blue-600 text-[9px] font-black uppercase">Draft</span>
+                        <span class="text-[10px] font-black uppercase text-slate-400 tracking-widest">Project Lifecycle
+                            Phase</span>
+                        <span id="lifecycle-badge"
+                            class="px-2 py-0.5 rounded bg-blue-100 text-blue-600 text-[9px] font-black uppercase">Draft</span>
                     </div>
                     <div class="flex items-center justify-between relative">
                         <div class="absolute top-4 left-0 right-0 h-1 bg-slate-100 -z-0">
-                            <div id="status-progress-fill" class="h-full bg-blue-500 transition-all duration-700" style="width: 0%"></div>
+                            <div id="status-progress-fill" class="h-full bg-blue-500 transition-all duration-700"
+                                style="width: 0%"></div>
                         </div>
                         <div class="workflow-step" data-status="Draft">
                             <div class="workflow-step-icon">1</div>
@@ -141,19 +248,32 @@ $page_title = 'Projects & Workflow';
             <!-- Role-Based Tabs -->
             <div class="flex flex-wrap gap-2" id="nav-tabs">
                 <?php if ($is_centre_head || $is_it_support): ?>
-                    <button onclick="switchTab('manage')" id="tab-btn-manage" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Manage Projects</button>
-                    <button onclick="switchTab('importer')" id="tab-btn-importer" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">CSV Importer</button>
+                    <button onclick="switchTab('manage')" id="tab-btn-manage"
+                        class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Manage
+                        Projects</button>
+                    <button onclick="switchTab('importer')" id="tab-btn-importer"
+                        class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">CSV
+                        Importer</button>
                 <?php endif; ?>
-                
-                <button onclick="switchTab('coordination')" id="tab-btn-coordination" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Coordination</button>
-                
-                <button onclick="switchTab('setup')" id="tab-btn-setup" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all <?php echo ($is_hod || $is_it_support || $is_centre_head) ? '' : 'hidden'; ?>">Parameter Setup</button>
-                
-                <button onclick="switchTab('entry')" id="tab-btn-entry" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Data Entry</button>
-                <button onclick="switchTab('explorer')" id="tab-btn-explorer" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Data Explorer</button>
-                
+
+                <button onclick="switchTab('coordination')" id="tab-btn-coordination"
+                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Coordination</button>
+
+                <button onclick="switchTab('setup')" id="tab-btn-setup"
+                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all <?php echo ($is_hod || $is_it_support || $is_centre_head) ? '' : 'hidden'; ?>">Parameter
+                    Setup</button>
+
+                <button onclick="switchTab('entry')" id="tab-btn-entry"
+                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Data
+                    Entry</button>
+                <button onclick="switchTab('explorer')" id="tab-btn-explorer"
+                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Data
+                    Explorer</button>
+
                 <?php if ($is_it_support): ?>
-                    <button onclick="switchTab('it-view')" id="tab-btn-it-view" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">IT View</button>
+                    <button onclick="switchTab('it-view')" id="tab-btn-it-view"
+                        class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">IT
+                        View</button>
                 <?php endif; ?>
             </div>
 
@@ -164,13 +284,18 @@ $page_title = 'Projects & Workflow';
                         <div class="flex items-center justify-between mb-6">
                             <h2 class="text-xl font-bold flex items-center gap-2">🛡️ Project Registry</h2>
                             <div class="flex gap-2">
-                                <button onclick="openCreateProjectModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white shadow-md hover:bg-blue-700 transition-all">+ Create New Project</button>
-                                <button onclick="switchTab('importer')" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200 transition-all">CSV Loader</button>
+                                <button onclick="openCreateProjectModal()"
+                                    class="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white shadow-md hover:bg-blue-700 transition-all">+
+                                    Create New Project</button>
+                                <button onclick="switchTab('importer')"
+                                    class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200 transition-all">CSV
+                                    Loader</button>
                             </div>
                         </div>
                         <div class="overflow-x-auto rounded-xl border border-slate-100">
                             <table class="w-full text-left">
-                                <thead class="bg-slate-50 text-[10px] font-black uppercase text-slate-400 tracking-widest">
+                                <thead
+                                    class="bg-slate-50 text-[10px] font-black uppercase text-slate-400 tracking-widest">
                                     <tr>
                                         <th class="px-6 py-4">Project</th>
                                         <th class="px-6 py-4">Category</th>
@@ -193,27 +318,35 @@ $page_title = 'Projects & Workflow';
                     <div class="max-w-2xl mx-auto glass-card p-8 shadow-md border border-slate-200">
                         <div class="mb-8">
                             <h2 class="text-2xl font-black text-slate-800 leading-tight">🚀 Ingestion Guard</h2>
-                            <p class="text-sm text-slate-500 mt-1">Upload CSV data safely. Metadata creation is restricted to Centre Heads.</p>
+                            <p class="text-sm text-slate-500 mt-1">Upload CSV data safely. Metadata creation is
+                                restricted to Centre Heads.</p>
                         </div>
                         <form id="importer-form" class="space-y-6">
                             <input type="hidden" name="action" value="upload_csv">
                             <div class="space-y-2">
-                                <label class="text-xs font-bold text-slate-500 uppercase tracking-wider">Project Type</label>
+                                <label class="text-xs font-bold text-slate-500 uppercase tracking-wider">Project
+                                    Type</label>
                                 <div class="grid grid-cols-2 gap-4">
-                                    <button type="button" onclick="setImporterType('new')" id="btn-import-new" class="py-3 rounded-xl text-sm font-bold bg-blue-600 text-white shadow-md transition-all">New Project</button>
-                                    <button type="button" onclick="setImporterType('existing')" id="btn-import-exist" class="py-3 rounded-xl text-sm font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all">Append Existing</button>
+                                    <button type="button" onclick="setImporterType('new')" id="btn-import-new"
+                                        class="py-3 rounded-xl text-sm font-bold bg-blue-600 text-white shadow-md transition-all">New
+                                        Project</button>
+                                    <button type="button" onclick="setImporterType('existing')" id="btn-import-exist"
+                                        class="py-3 rounded-xl text-sm font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all">Append
+                                        Existing</button>
                                 </div>
                             </div>
                             <div id="import-new-fields" class="space-y-4">
                                 <div>
                                     <label class="block text-sm font-bold text-slate-700 mb-1">Project Name</label>
-                                    <input type="text" name="project_name" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                                    <input type="text" name="project_name"
+                                        class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all">
                                 </div>
                             </div>
                             <div id="import-exist-fields" class="space-y-4 hidden">
                                 <div>
                                     <label class="block text-sm font-bold text-slate-700 mb-1">Select Project</label>
-                                    <select name="project_id" id="importer-project-select" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                                    <select name="project_id" id="importer-project-select"
+                                        class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all">
                                         <option value="">-- Choose Project --</option>
                                     </select>
                                 </div>
@@ -222,14 +355,20 @@ $page_title = 'Projects & Workflow';
                                 <label class="block text-sm font-bold text-slate-700 mb-1">Attach CSV</label>
                                 <div class="relative">
                                     <input type="file" name="csv_file" accept=".csv" class="hidden" id="csv-input">
-                                    <label for="csv-input" class="flex flex-col items-center justify-center p-8 border-2 border-dashed border-slate-200 bg-slate-50 rounded-2xl cursor-pointer hover:bg-slate-100 transition-all group">
+                                    <label for="csv-input"
+                                        class="flex flex-col items-center justify-center p-8 border-2 border-dashed border-slate-200 bg-slate-50 rounded-2xl cursor-pointer hover:bg-slate-100 transition-all group">
                                         <span class="text-3xl mb-2 group-hover:scale-110 transition-transform">📄</span>
-                                        <span id="csv-filename" class="text-sm font-bold text-slate-600">Click to Browse or Drag file</span>
-                                        <span class="text-[10px] text-slate-400 mt-1 uppercase font-black tracking-widest">CSV format only</span>
+                                        <span id="csv-filename" class="text-sm font-bold text-slate-600">Click to Browse
+                                            or Drag file</span>
+                                        <span
+                                            class="text-[10px] text-slate-400 mt-1 uppercase font-black tracking-widest">CSV
+                                            format only</span>
                                     </label>
                                 </div>
                             </div>
-                            <button type="submit" class="w-full py-4 btn-premium text-white font-black rounded-xl uppercase tracking-widest text-sm">Start Safe Ingestion</button>
+                            <button type="submit"
+                                class="w-full py-4 btn-premium text-white font-black rounded-xl uppercase tracking-widest text-sm">Start
+                                Safe Ingestion</button>
                         </form>
                     </div>
                 </div>
@@ -240,15 +379,19 @@ $page_title = 'Projects & Workflow';
                         <div class="flex items-center justify-between mb-8">
                             <div>
                                 <h2 class="text-xl font-bold">🎮 Coordination Console</h2>
-                                <p class="text-sm text-slate-500 mt-1">Manage project workflow and initiate stakeholder reviews.</p>
+                                <p class="text-sm text-slate-500 mt-1">Manage project workflow and initiate stakeholder
+                                    reviews.</p>
                             </div>
-                            <div id="coord-status-badge" class="px-4 py-2 rounded-full text-[10px] font-black uppercase tracking-widest bg-slate-100 text-slate-500">No project selected</div>
+                            <div id="coord-status-badge"
+                                class="px-4 py-2 rounded-full text-[10px] font-black uppercase tracking-widest bg-slate-100 text-slate-500">
+                                No project selected</div>
                         </div>
 
                         <div id="coord-listing" class="">
                             <div class="overflow-x-auto rounded-2xl border border-slate-100">
                                 <table class="w-full text-left">
-                                    <thead class="bg-slate-50 text-[10px] font-black uppercase text-slate-400 tracking-widest">
+                                    <thead
+                                        class="bg-slate-50 text-[10px] font-black uppercase text-slate-400 tracking-widest">
                                         <tr>
                                             <th class="px-6 py-4">Project</th>
                                             <th class="px-6 py-4">Workflow Phase</th>
@@ -258,7 +401,10 @@ $page_title = 'Projects & Workflow';
                                         </tr>
                                     </thead>
                                     <tbody id="coord-listing-body" class="divide-y divide-slate-50 text-sm">
-                                        <tr><td colspan="5" class="p-12 text-center text-slate-400 font-bold italic">Loading coordination registry...</td></tr>
+                                        <tr>
+                                            <td colspan="5" class="p-12 text-center text-slate-400 font-bold italic">
+                                                Loading coordination registry...</td>
+                                        </tr>
                                     </tbody>
                                 </table>
                             </div>
@@ -266,69 +412,105 @@ $page_title = 'Projects & Workflow';
 
                         <div id="coord-active" class="hidden space-y-12">
                             <div class="flex items-center gap-4 mb-4">
-                                <button onclick="exitCoordinationConsole()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-black uppercase hover:bg-slate-200 transition-all flex items-center gap-2">← Back to Projects</button>
+                                <button onclick="exitCoordinationConsole()"
+                                    class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-black uppercase hover:bg-slate-200 transition-all flex items-center gap-2">←
+                                    Back to Projects</button>
                                 <div class="h-4 w-px bg-slate-200"></div>
-                                <h3 id="active-coord-title" class="text-sm font-black text-slate-800 uppercase tracking-tight">Project Name Placeholder</h3>
+                                <h3 id="active-coord-title"
+                                    class="text-sm font-black text-slate-800 uppercase tracking-tight">Project Name
+                                    Placeholder</h3>
                             </div>
                             <!-- Coordination Actions -->
                             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                                <div id="card-init-hod" class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow">
+                                <div id="card-init-hod"
+                                    class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow">
                                     <span class="text-2xl block mb-4">🧬</span>
                                     <h3 class="font-bold text-slate-800">Stakeholder Review</h3>
-                                    <p class="text-xs text-slate-500 mt-2 mb-4 leading-relaxed">Initiate a request for the HOD to define and tag testing parameters for this project.</p>
-                                    
-                                    <div id="hod-assigned-box" class="mb-4 p-3 bg-blue-50 rounded-xl border border-blue-100 hidden">
-                                        <p class="text-[9px] font-black uppercase text-blue-400 tracking-widest">Assigned HOD</p>
-                                        <p id="hod-assigned-name" class="text-xs font-bold text-blue-800">No HOD assigned</p>
+                                    <p class="text-xs text-slate-500 mt-2 mb-4 leading-relaxed">Initiate a request for
+                                        the HOD to define and tag testing parameters for this project.</p>
+
+                                    <div id="hod-assigned-box"
+                                        class="mb-4 p-3 bg-blue-50 rounded-xl border border-blue-100 hidden">
+                                        <p class="text-[9px] font-black uppercase text-blue-400 tracking-widest">
+                                            Assigned HOD</p>
+                                        <p id="hod-assigned-name" class="text-xs font-bold text-blue-800">No HOD
+                                            assigned</p>
                                     </div>
 
                                     <div id="hod-selector-group">
-                                        <select id="request-dept-select" onchange="updateHODPreview(this.value)" class="w-full mb-3 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500">
+                                        <select id="request-dept-select" onchange="updateHODPreview(this.value)"
+                                            class="w-full mb-3 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500">
                                             <option value="">-- Target Department --</option>
                                         </select>
-                                        <div id="hod-preview" class="mb-3 text-[10px] text-slate-500 italic hidden"></div>
-                                        <button onclick="actionInitiateHODReview()" class="w-full py-2.5 bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-slate-800 transition-all">Initiate HOD Review</button>
+                                        <div id="hod-preview" class="mb-3 text-[10px] text-slate-500 italic hidden">
+                                        </div>
+                                        <button onclick="actionInitiateHODReview()"
+                                            class="w-full py-2.5 bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-slate-800 transition-all">Initiate
+                                            HOD Review</button>
                                     </div>
                                 </div>
-                                <div id="card-approve" class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
+                                <div id="card-approve"
+                                    class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
                                     <span class="text-2xl block mb-4">✅</span>
                                     <h3 class="font-bold text-slate-800">Verification & Approval</h3>
-                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">Review HOD parameters and grant final approval to move this project to LIVE status.</p>
+                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">Review HOD parameters
+                                        and grant final approval to move this project to LIVE status.</p>
                                     <div class="space-y-2">
-                                        <button onclick="selectProject(state.activeProjectId, 'setup')" class="w-full py-2.5 bg-slate-100 text-slate-600 text-[10px] font-black uppercase tracking-widest rounded-lg border border-slate-200 hover:bg-slate-200 transition-all">🔍 Review Parameters</button>
-                                        <button onclick="actionApproveProject()" class="w-full py-2.5 bg-green-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-green-700 transition-all">Grant LIVE Approval</button>
+                                        <button onclick="selectProject(state.activeProjectId, 'setup')"
+                                            class="w-full py-2.5 bg-slate-100 text-slate-600 text-[10px] font-black uppercase tracking-widest rounded-lg border border-slate-200 hover:bg-slate-200 transition-all">🔍
+                                            Review Parameters</button>
+                                        <button onclick="actionApproveProject()"
+                                            class="w-full py-2.5 bg-green-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-green-700 transition-all">Grant
+                                            LIVE Approval</button>
                                         <?php if ($is_it_support || $is_centre_head): ?>
-                                            <button onclick="actionITForceLive()" class="w-full py-2 bg-blue-50 text-blue-600 text-[10px] font-black uppercase tracking-widest rounded-lg border border-blue-100 hover:bg-blue-100 transition-all">⚡ Force Go-Live (Admin)</button>
+                                            <button onclick="actionITForceLive()"
+                                                class="w-full py-2 bg-blue-50 text-blue-600 text-[10px] font-black uppercase tracking-widest rounded-lg border border-blue-100 hover:bg-blue-100 transition-all">⚡
+                                                Force Go-Live (Admin)</button>
                                         <?php endif; ?>
                                     </div>
                                 </div>
-                                <div id="card-live-tools" class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
+                                <div id="card-live-tools"
+                                    class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
                                     <span class="text-2xl block mb-4">🔗</span>
                                     <h3 class="font-bold text-slate-800">Operational Tools</h3>
-                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">This project is LIVE. You can now distribute the public registration link to athletes.</p>
-                                    <button onclick="copyRegistrationLink()" class="w-full py-2.5 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-blue-700 transition-all">Copy Registration Link</button>
-                                    <div id="link-copy-success" class="text-[9px] font-bold text-green-600 mt-2 hidden text-center">✓ Link copied to clipboard</div>
+                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">This project is LIVE.
+                                        You can now distribute the public registration link to athletes.</p>
+                                    <button onclick="copyRegistrationLink()"
+                                        class="w-full py-2.5 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-blue-700 transition-all">Copy
+                                        Registration Link</button>
+                                    <div id="link-copy-success"
+                                        class="text-[9px] font-bold text-green-600 mt-2 hidden text-center">✓ Link
+                                        copied to clipboard</div>
                                 </div>
-                                <div id="card-assign-lead" class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
+                                <div id="card-assign-lead"
+                                    class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
                                     <span class="text-2xl block mb-4">👑</span>
                                     <h3 class="font-bold text-slate-800">Lead Assignment</h3>
-                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">Assign or toggle a Specialist as the Project Lead for this specific initiative.</p>
-                                    <select id="assign-spec-select" class="w-full mb-3 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500">
+                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">Assign or toggle a
+                                        Specialist as the Project Lead for this specific initiative.</p>
+                                    <select id="assign-spec-select"
+                                        class="w-full mb-3 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500">
                                         <option value="">-- Choose Specialist --</option>
                                     </select>
-                                    <button onclick="actionAssignLead()" class="w-full py-2.5 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-blue-700 transition-all">Assign Lead</button>
+                                    <button onclick="actionAssignLead()"
+                                        class="w-full py-2.5 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-blue-700 transition-all">Assign
+                                        Lead</button>
                                 </div>
                             </div>
 
                             <!-- Recent Registrations Section -->
                             <div class="pt-12 border-t border-slate-100">
                                 <div class="flex items-center justify-between mb-6">
-                                    <h3 class="text-sm font-black text-slate-400 uppercase tracking-widest">Recent Public Registrations</h3>
-                                    <span class="px-2 py-0.5 rounded bg-blue-100 text-blue-600 text-[9px] font-black uppercase">Live Bridge</span>
+                                    <h3 class="text-sm font-black text-slate-400 uppercase tracking-widest">Recent
+                                        Public Registrations</h3>
+                                    <span
+                                        class="px-2 py-0.5 rounded bg-blue-100 text-blue-600 text-[9px] font-black uppercase">Live
+                                        Bridge</span>
                                 </div>
                                 <div class="overflow-x-auto rounded-2xl border border-slate-100">
                                     <table class="w-full text-left">
-                                        <thead class="bg-slate-50 text-[9px] font-black uppercase text-slate-400 tracking-widest">
+                                        <thead
+                                            class="bg-slate-50 text-[9px] font-black uppercase text-slate-400 tracking-widest">
                                             <tr>
                                                 <th class="px-6 py-3">Athlete ID</th>
                                                 <th class="px-6 py-3">Name</th>
@@ -337,7 +519,11 @@ $page_title = 'Projects & Workflow';
                                             </tr>
                                         </thead>
                                         <tbody id="registrations-table-body" class="divide-y divide-slate-50 text-xs">
-                                            <tr><td colspan="4" class="px-6 py-8 text-center text-slate-400 font-bold italic">No recent registrations found</td></tr>
+                                            <tr>
+                                                <td colspan="4"
+                                                    class="px-6 py-8 text-center text-slate-400 font-bold italic">No
+                                                    recent registrations found</td>
+                                            </tr>
                                         </tbody>
                                     </table>
                                 </div>
@@ -353,13 +539,15 @@ $page_title = 'Projects & Workflow';
                         <div class="flex items-center justify-between mb-8">
                             <div>
                                 <h2 class="text-xl font-bold">🧬 Parameter Setup Module</h2>
-                                <p class="text-sm text-slate-500 mt-1">Define testing schemas and tag demographic fields for approval.</p>
+                                <p class="text-sm text-slate-500 mt-1">Define testing schemas and tag demographic fields
+                                    for approval.</p>
                             </div>
                         </div>
                         <div id="setup-listing" class="">
                             <div class="overflow-x-auto rounded-2xl border border-slate-100">
                                 <table class="w-full text-left">
-                                    <thead class="bg-slate-50 text-[10px] font-black uppercase text-slate-400 tracking-widest">
+                                    <thead
+                                        class="bg-slate-50 text-[10px] font-black uppercase text-slate-400 tracking-widest">
                                         <tr>
                                             <th class="px-6 py-4">Project</th>
                                             <th class="px-6 py-4">Workflow Phase</th>
@@ -368,7 +556,10 @@ $page_title = 'Projects & Workflow';
                                         </tr>
                                     </thead>
                                     <tbody id="setup-listing-body" class="divide-y divide-slate-50 text-sm">
-                                        <tr><td colspan="4" class="p-12 text-center text-slate-400 font-bold italic">Loading technical registry...</td></tr>
+                                        <tr>
+                                            <td colspan="4" class="p-12 text-center text-slate-400 font-bold italic">
+                                                Loading technical registry...</td>
+                                        </tr>
                                     </tbody>
                                 </table>
                             </div>
@@ -376,34 +567,45 @@ $page_title = 'Projects & Workflow';
 
                         <div id="hod-setup-active" class="hidden space-y-8">
                             <div class="flex items-center gap-4 mb-4">
-                                <button onclick="exitSetupConsole()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-black uppercase hover:bg-slate-200 transition-all flex items-center gap-2">← Back to Projects</button>
+                                <button onclick="exitSetupConsole()"
+                                    class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-black uppercase hover:bg-slate-200 transition-all flex items-center gap-2">←
+                                    Back to Projects</button>
                                 <div class="h-4 w-px bg-slate-200"></div>
-                                <h3 id="active-setup-title" class="text-sm font-black text-slate-800 uppercase tracking-tight">Project Name Placeholder</h3>
+                                <h3 id="active-setup-title"
+                                    class="text-sm font-black text-slate-800 uppercase tracking-tight">Project Name
+                                    Placeholder</h3>
                             </div>
 
                             <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
                                 <div class="space-y-4">
-                                    <h3 class="text-sm font-black text-slate-400 uppercase tracking-widest">Active Parameter Map</h3>
+                                    <h3 class="text-sm font-black text-slate-400 uppercase tracking-widest">Active
+                                        Parameter Map</h3>
                                     <div id="hod-active-fields" class="space-y-3">
                                         <!-- Fields will be shown here -->
-                                        <div class="p-8 text-center border-2 border-dashed border-slate-200 rounded-2xl text-slate-400 text-xs font-bold italic">
+                                        <div
+                                            class="p-8 text-center border-2 border-dashed border-slate-200 rounded-2xl text-slate-400 text-xs font-bold italic">
                                             No parameters mapped yet. Search dictionary to add.
                                         </div>
                                     </div>
                                 </div>
                                 <div class="space-y-4">
                                     <div class="flex items-center justify-between">
-                                        <h3 class="text-sm font-black text-slate-400 uppercase tracking-widest">Dictionary Search</h3>
+                                        <h3 class="text-sm font-black text-slate-400 uppercase tracking-widest">
+                                            Dictionary Search</h3>
                                         <span class="text-[9px] font-black text-blue-500 animate-pulse">LIVE DICT</span>
                                     </div>
                                     <div class="relative">
-                                        <input type="text" id="dict-search-input" oninput="searchDict(this.value)" placeholder="Search metrics (e.g. Heart Rate, Velocity)..." class="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all">
-                                        <div id="dict-results" class="absolute left-0 right-0 mt-2 bg-white border border-slate-200 rounded-xl shadow-xl z-20 hidden overflow-hidden divide-y divide-slate-50">
+                                        <input type="text" id="dict-search-input" oninput="searchDict(this.value)"
+                                            placeholder="Search metrics (e.g. Heart Rate, Velocity)..."
+                                            class="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                                        <div id="dict-results"
+                                            class="absolute left-0 right-0 mt-2 bg-white border border-slate-200 rounded-xl shadow-xl z-20 hidden overflow-hidden divide-y divide-slate-50">
                                             <!-- Results via JS -->
                                         </div>
                                     </div>
                                     <div class="p-4 bg-slate-50 rounded-xl border border-slate-200">
-                                        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">HOD Guidelines</p>
+                                        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">
+                                            HOD Guidelines</p>
                                         <ul class="text-[10px] text-slate-500 space-y-2">
                                             <li>• <b>Demographic (Public)</b>: Field shown on registration link.</li>
                                             <li>• <b>Laboratory (Testing)</b>: Specialist-only manual entry.</li>
@@ -412,11 +614,11 @@ $page_title = 'Projects & Workflow';
                                 </div>
                             </div>
                             <div class="flex justify-end pt-8 border-t border-slate-100 gap-4">
-                                <div id="hod-setup-status" class="text-xs font-bold text-slate-400 flex items-center"></div>
-                                <div id="setup-action-container" class="flex gap-4">
-                                    <button id="setup-submit-btn" onclick="actionSaveHODParams()" class="px-8 py-3 btn-premium text-white font-black rounded-xl uppercase tracking-widest text-xs">Submit for Verification</button>
-                                    <button id="setup-approve-btn" onclick="actionApproveProject()" class="hidden px-8 py-3 bg-green-600 hover:bg-green-700 text-white font-black rounded-xl uppercase tracking-widest text-xs shadow-lg shadow-green-100 transition-all">Verify & Go-Live</button>
+                                <div id="hod-setup-status" class="text-xs font-bold text-slate-400 flex items-center">
                                 </div>
+                                <button onclick="actionSaveHODParams()"
+                                    class="px-8 py-3 btn-premium text-white font-black rounded-xl uppercase tracking-widest text-xs">Submit
+                                    for Verification</button>
                             </div>
                         </div>
                     </div>
@@ -426,35 +628,42 @@ $page_title = 'Projects & Workflow';
                 <div id="content-entry" class="tab-content">
                     <div class="glass-card p-8 shadow-sm border border-slate-200">
                         <h2 class="text-xl font-bold mb-4">📝 Data Collection</h2>
-                        <div id="entry-live-placeholder" class="text-center py-20 bg-slate-50 rounded-2xl border border-slate-100">
+                        <div id="entry-live-placeholder"
+                            class="text-center py-20 bg-slate-50 rounded-2xl border border-slate-100">
                             <span class="text-4xl block mb-4">🔒</span>
                             <p class="text-slate-500 font-bold">Data entry is only available for LIVE projects.</p>
                         </div>
                         <div id="entry-active" class="hidden">
-                             <!-- Reuse existing dynamic form logic -->
-                             <div id="dynamic-form-container"></div>
+                            <!-- Reuse existing dynamic form logic -->
+                            <div id="dynamic-form-container"></div>
                         </div>
                     </div>
                 </div>
-                
+
                 <!-- Tab: IT View (Superuser) -->
                 <div id="content-it-view" class="tab-content">
                     <div class="glass-card p-8 shadow-sm border border-slate-200">
                         <div class="flex items-center justify-between mb-8">
                             <div>
                                 <h2 class="text-xl font-bold">🛠️ Administrative IT View</h2>
-                                <p class="text-sm text-slate-500 mt-1">Force-management of projects and master database synchronization.</p>
+                                <p class="text-sm text-slate-500 mt-1">Force-management of projects and master database
+                                    synchronization.</p>
                             </div>
                             <div class="flex gap-2">
-                                <button onclick="loadMasterITDataset()" class="px-4 py-2 bg-slate-100 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 transition-all">🔄 Refresh Dataset</button>
-                                <button onclick="exportMasterCSV()" class="px-4 py-2 bg-green-600 rounded-xl text-xs font-bold text-white shadow-md hover:bg-green-700 transition-all">📊 Export CSV</button>
+                                <button onclick="loadMasterITDataset()"
+                                    class="px-4 py-2 bg-slate-100 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 transition-all">🔄
+                                    Refresh Dataset</button>
+                                <button onclick="exportMasterCSV()"
+                                    class="px-4 py-2 bg-green-600 rounded-xl text-xs font-bold text-white shadow-md hover:bg-green-700 transition-all">📊
+                                    Export CSV</button>
                             </div>
                         </div>
 
                         <div class="grid grid-cols-1 xl:grid-cols-3 gap-8">
                             <div class="xl:col-span-2 overflow-x-auto rounded-2xl border border-slate-100">
                                 <table class="w-full text-left">
-                                    <thead class="bg-slate-50 text-[9px] font-black uppercase text-slate-400 tracking-widest">
+                                    <thead
+                                        class="bg-slate-50 text-[9px] font-black uppercase text-slate-400 tracking-widest">
                                         <tr>
                                             <th class="px-6 py-3">Project</th>
                                             <th class="px-6 py-3">Athlete ID</th>
@@ -464,22 +673,35 @@ $page_title = 'Projects & Workflow';
                                         </tr>
                                     </thead>
                                     <tbody id="it-master-body" class="divide-y divide-slate-50 text-xs">
-                                        <tr><td colspan="5" class="px-6 py-12 text-center text-slate-400 italic font-bold">Loading master database...</td></tr>
+                                        <tr>
+                                            <td colspan="5"
+                                                class="px-6 py-12 text-center text-slate-400 italic font-bold">Loading
+                                                master database...</td>
+                                        </tr>
                                     </tbody>
                                 </table>
                             </div>
                             <div class="space-y-6">
                                 <div class="p-6 bg-slate-50 rounded-2xl border border-slate-200">
-                                    <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Workflow Override</h3>
+                                    <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">
+                                        Workflow Override</h3>
                                     <div class="space-y-3">
-                                        <button onclick="actionITForceLive()" class="w-full py-3 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-blue-700 transition-all shadow-md">⚡ Force Project Live</button>
-                                        <button onclick="actionITWipeData()" class="w-full py-3 bg-red-50 text-red-600 border border-red-100 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-red-100 transition-all">🗑️ Wipe Results Data</button>
+                                        <button onclick="actionITForceLive()"
+                                            class="w-full py-3 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-blue-700 transition-all shadow-md">⚡
+                                            Force Project Live</button>
+                                        <button onclick="actionITWipeData()"
+                                            class="w-full py-3 bg-red-50 text-red-600 border border-red-100 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-red-100 transition-all">🗑️
+                                            Wipe Results Data</button>
                                     </div>
                                 </div>
                                 <div class="p-6 bg-slate-50 rounded-2xl border border-slate-200">
-                                    <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Meta Management</h3>
-                                    <p class="text-[10px] text-slate-500 mb-4">Direct mapping of the Parameters Dictionary. Use caution when editing live projects.</p>
-                                    <button onclick="switchTab('setup')" class="w-full py-3 bg-white border border-slate-200 text-slate-600 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-slate-50 transition-all">Open HOD Mapper</button>
+                                    <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Meta
+                                        Management</h3>
+                                    <p class="text-[10px] text-slate-500 mb-4">Direct mapping of the Parameters
+                                        Dictionary. Use caution when editing live projects.</p>
+                                    <button onclick="switchTab('setup')"
+                                        class="w-full py-3 bg-white border border-slate-200 text-slate-600 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-slate-50 transition-all">Open
+                                        HOD Mapper</button>
                                 </div>
                             </div>
                         </div>
@@ -490,70 +712,91 @@ $page_title = 'Projects & Workflow';
     </main>
 
     <!-- Bridge Workspace Modal -->
-    <div id="bridgeModal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-slate-900/60 backdrop-blur-md">
-        <div class="bg-white rounded-[2rem] w-full max-w-5xl h-[85vh] flex flex-col shadow-2xl overflow-hidden border border-white/20">
+    <div id="bridgeModal"
+        class="fixed inset-0 z-50 hidden flex items-center justify-center bg-slate-900/60 backdrop-blur-md">
+        <div
+            class="bg-white rounded-[2rem] w-full max-w-5xl h-[85vh] flex flex-col shadow-2xl overflow-hidden border border-white/20">
             <header class="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
                 <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold">🧬</div>
+                    <div
+                        class="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold">
+                        🧬</div>
                     <div>
-                        <h3 class="text-lg font-black text-slate-800 tracking-tight" id="bridge-modal-title">Laboratory Data Bridge</h3>
-                        <p class="text-[10px] font-black uppercase tracking-widest text-slate-400" id="bridge-modal-subtitle">Athlete ID: PROJ-...</p>
+                        <h3 class="text-lg font-black text-slate-800 tracking-tight" id="bridge-modal-title">Laboratory
+                            Data Bridge</h3>
+                        <p class="text-[10px] font-black uppercase tracking-widest text-slate-400"
+                            id="bridge-modal-subtitle">Athlete ID: PROJ-...</p>
                     </div>
                 </div>
-                <button onclick="closeBridgeModal()" class="w-8 h-8 rounded-full hover:bg-slate-200 flex items-center justify-center transition-all">✕</button>
+                <button onclick="closeBridgeModal()"
+                    class="w-8 h-8 rounded-full hover:bg-slate-200 flex items-center justify-center transition-all">✕</button>
             </header>
-            
+
             <div class="flex-1 overflow-hidden flex">
                 <!-- Left Panel: Demographic Preview -->
                 <div class="w-1/3 border-r border-slate-100 p-8 overflow-y-auto bg-slate-50/30">
                     <div class="flex items-center justify-between mb-6">
                         <h4 class="text-xs font-black text-slate-400 uppercase tracking-widest">Demographic Profile</h4>
-                        <button onclick="toggleDemographicEdit()" id="btn-edit-demo" class="text-[10px] font-bold text-blue-600 hover:underline">Edit Fields</button>
+                        <button onclick="toggleDemographicEdit()" id="btn-edit-demo"
+                            class="text-[10px] font-bold text-blue-600 hover:underline">Edit Fields</button>
                     </div>
                     <div id="bridge-demographic-container" class="space-y-6">
                         <!-- Loaded dynamically -->
                     </div>
                 </div>
-                
+
                 <!-- Right Panel: Testing Parameters -->
                 <div class="flex-1 p-8 overflow-y-auto">
-                    <h4 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-6">Laboratory testing metrics</h4>
+                    <h4 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-6">Laboratory testing
+                        metrics</h4>
                     <form id="bridge-testing-form" class="grid grid-cols-2 gap-6">
                         <!-- Loaded dynamically -->
                     </form>
                 </div>
             </div>
-            
+
             <footer class="p-6 border-t border-slate-100 bg-slate-50/50 flex justify-end gap-3">
-                <button onclick="closeBridgeModal()" class="px-6 py-2.5 text-xs font-bold text-slate-400 hover:text-slate-600">Discard Session</button>
-                <button onclick="submitBridgeTest()" id="btn-submit-bridge" class="px-8 py-2.5 btn-premium text-white text-[10px] font-black uppercase tracking-widest rounded-xl">Submit Test Results</button>
+                <button onclick="closeBridgeModal()"
+                    class="px-6 py-2.5 text-xs font-bold text-slate-400 hover:text-slate-600">Discard Session</button>
+                <button onclick="submitBridgeTest()" id="btn-submit-bridge"
+                    class="px-8 py-2.5 btn-premium text-white text-[10px] font-black uppercase tracking-widest rounded-xl">Submit
+                    Test Results</button>
             </footer>
         </div>
     </div>
 
     <!-- Create Project Modal -->
-    <div id="createProjectModal" class="fixed inset-0 z-[60] hidden flex items-center justify-center bg-slate-900/40 backdrop-blur-sm">
+    <div id="createProjectModal"
+        class="fixed inset-0 z-[60] hidden flex items-center justify-center bg-slate-900/40 backdrop-blur-sm">
         <div class="bg-white rounded-[2rem] w-full max-w-xl shadow-2xl overflow-hidden border border-slate-100">
             <header class="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
                 <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold">➕</div>
+                    <div
+                        class="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold">
+                        ➕</div>
                     <h3 class="text-lg font-black text-slate-800 tracking-tight">Initialize New Project</h3>
                 </div>
                 <button onclick="closeCreateProjectModal()" class="text-slate-400 hover:text-slate-600">✕</button>
             </header>
             <div class="p-8 space-y-6">
                 <div>
-                    <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Project Identity</label>
-                    <input type="text" id="new-proj-name" placeholder="Project Title" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                    <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Project
+                        Identity</label>
+                    <input type="text" id="new-proj-name" placeholder="Project Title"
+                        class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500 transition-all">
                 </div>
                 <div>
-                    <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Brief Description</label>
-                    <textarea id="new-proj-desc" placeholder="Objectives & Scope..." class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-600 outline-none focus:ring-2 focus:ring-blue-500 transition-all h-24"></textarea>
+                    <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Brief
+                        Description</label>
+                    <textarea id="new-proj-desc" placeholder="Objectives & Scope..."
+                        class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-600 outline-none focus:ring-2 focus:ring-blue-500 transition-all h-24"></textarea>
                 </div>
                 <div class="grid grid-cols-2 gap-4">
                     <div>
-                        <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Category</label>
-                        <select id="new-proj-cat" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 outline-none">
+                        <label
+                            class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Category</label>
+                        <select id="new-proj-cat"
+                            class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 outline-none">
                             <option value="Physical">Physical</option>
                             <option value="Nutritional">Nutritional</option>
                             <option value="Cognitive">Cognitive</option>
@@ -561,27 +804,36 @@ $page_title = 'Projects & Workflow';
                         </select>
                     </div>
                     <div>
-                        <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Initial Status</label>
-                        <div class="px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-400 uppercase italic">Draft (Locked)</div>
+                        <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Initial
+                            Status</label>
+                        <div
+                            class="px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-400 uppercase italic">
+                            Draft (Locked)</div>
                     </div>
                 </div>
                 <div class="border-t border-slate-100 pt-6">
-                    <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Stakeholder Assignment</label>
+                    <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Stakeholder
+                        Assignment</label>
                     <div class="grid grid-cols-2 gap-4">
                         <div>
                             <p class="text-[9px] font-black text-slate-400 uppercase mb-2">Technical HOD</p>
-                            <select id="new-proj-hod" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-[10px] font-bold outline-none"></select>
+                            <select id="new-proj-hod"
+                                class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-[10px] font-bold outline-none"></select>
                         </div>
                         <div>
                             <p class="text-[9px] font-black text-slate-400 uppercase mb-2">Project Lead</p>
-                            <select id="new-proj-lead" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-[10px] font-bold outline-none"></select>
+                            <select id="new-proj-lead"
+                                class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-[10px] font-bold outline-none"></select>
                         </div>
                     </div>
                 </div>
             </div>
             <footer class="p-6 bg-slate-50/50 border-t border-slate-100 flex justify-end gap-3">
-                <button onclick="closeCreateProjectModal()" class="px-6 py-2.5 text-xs font-bold text-slate-400 hover:text-slate-600">Cancel</button>
-                <button onclick="submitCreateProject()" class="px-8 py-2.5 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-xl shadow-lg shadow-blue-200">Initialize Project</button>
+                <button onclick="closeCreateProjectModal()"
+                    class="px-6 py-2.5 text-xs font-bold text-slate-400 hover:text-slate-600">Cancel</button>
+                <button onclick="submitCreateProject()"
+                    class="px-8 py-2.5 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-xl shadow-lg shadow-blue-200">Initialize
+                    Project</button>
             </footer>
         </div>
     </div>
@@ -608,7 +860,7 @@ $page_title = 'Projects & Workflow';
             loadProjects();
             loadDepartments();
             loadSpecialists();
-            
+
             // Set initial tab based on role
             if (state.isCH || state.isIT) switchTab('manage');
             else if (state.isHOD || state.isSpecialist) switchTab('coordination');
@@ -620,7 +872,7 @@ $page_title = 'Projects & Workflow';
                 document.getElementById('csv-filename').textContent = e.target.files[0]?.name || 'Click to Browse';
                 document.getElementById('csv-filename').classList.add('text-blue-600');
             };
-            
+
             document.getElementById('global-project-select').onchange = (e) => {
                 selectProject(parseInt(e.target.value));
             };
@@ -632,7 +884,7 @@ $page_title = 'Projects & Workflow';
                 b.classList.remove('bg-blue-100', 'text-blue-600', 'font-bold');
                 b.classList.add('bg-white', 'text-slate-500');
             });
-            
+
             const btn = document.getElementById('tab-btn-' + tabId);
             const content = document.getElementById('content-' + tabId);
             if (content) content.classList.add('active');
@@ -646,29 +898,27 @@ $page_title = 'Projects & Workflow';
             if (tabId === 'manage') loadProjects();
             if (tabId === 'coordination') {
                 if (!state.activeProjectId) {
-                   renderCoordinationListing();
+                    renderCoordinationListing();
                 }
             }
             if (tabId === 'setup') {
                 if (!state.activeProjectId) {
-                   renderSetupListing();
+                    renderSetupListing();
                 }
             }
         }
 
         async function loadProjects() {
+            const registry = document.getElementById('registry-table-body');
+            if (!registry) return;
+
             try {
-                const r = await fetch('api_dynamic_handler.php?action=get_projects');
+                const r = await fetch('api_dynamic_handler.php?action=get_manage_projects_registry');
                 const d = await r.json();
                 if (d.ok) {
                     state.projects = d.projects;
                     updateProjectDropdowns();
-                    renderProjectsTable(state.projects);
-                    
-                    // Refresh active project if one is selected
-                    if (state.activeProjectId) {
-                        state.activeProject = state.projects.find(p => p.ProjectID == state.activeProjectId);
-                    }
+                    renderProjectsTable(d.projects);
 
                     // Automatically render the active tab view if it depends on project data
                     const activeTab = document.querySelector('.tab-content.active')?.id.replace('content-', '');
@@ -678,18 +928,21 @@ $page_title = 'Projects & Workflow';
                     if (activeTab === 'setup' && !state.activeProjectId) {
                         renderSetupListing();
                     }
+
+                } else {
+                    console.error('API Error:', d.message);
+                    alert('Registry Diagnostic: ' + (d.message || 'Unknown Server Error'));
                 }
-                return d;
-            } catch (e) { 
+            } catch (e) {
                 console.error('Load projects failed', e);
-                return { ok: false };
+                alert('Connection Diagnostic: Failed to fetch registry rows. Please check console.');
             }
         }
 
         function renderProjectsTable(data) {
             const registry = document.getElementById('registry-table-body');
             if (!registry) return;
-            
+
             if (!data || data.length === 0) {
                 registry.innerHTML = '<tr><td colspan="6" class="p-8 text-center text-slate-400 font-bold italic">No projects found. Use "+ Create New Project" to begin.</td></tr>';
                 return;
@@ -699,7 +952,7 @@ $page_title = 'Projects & Workflow';
                 const isMyLead = p.lead_id == state.userId;
                 const isMyHOD = p.assigned_hod_id == state.userId;
                 const statusCls = p.status === 'Published' ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700';
-                
+
                 // Coordination Status Highlighting
                 let coordStatusHtml = `<span class="text-xs font-bold text-slate-600">${p.coordination_status || 'Draft'}</span>`;
                 if (isMyHOD && p.coordination_status === 'Pending HOD') {
@@ -718,10 +971,10 @@ $page_title = 'Projects & Workflow';
                         </td>
                         <td class="px-6 py-4"><span class="px-2 py-1 rounded-lg bg-blue-50 text-blue-600 text-[10px] font-black uppercase">${p.Category}</span></td>
                         <td class="px-6 py-4">
-                             ${p.lead_name 
-                                ? `<span class="text-xs font-semibold text-slate-700 flex items-center gap-1">👤 ${p.lead_name} ${isMyLead ? '<span class="text-[8px] bg-indigo-100 text-indigo-600 px-1 rounded">My Project</span>' : ''}</span>` 
-                                : '<span class="text-slate-300 text-[10px]">Unassigned</span>'
-                             }
+                             ${p.lead_name
+                        ? `<span class="text-xs font-semibold text-slate-700 flex items-center gap-1">👤 ${p.lead_name} ${isMyLead ? '<span class="text-[8px] bg-indigo-100 text-indigo-600 px-1 rounded">My Project</span>' : ''}</span>`
+                        : '<span class="text-slate-300 text-[10px]">Unassigned</span>'
+                    }
                         </td>
                         <td class="px-6 py-4"><span class="px-2 py-1 rounded-full text-[9px] font-black uppercase tracking-wider ${statusCls}">${p.status}</span></td>
                         <td class="px-6 py-4">${coordStatusHtml}</td>
@@ -759,7 +1012,7 @@ $page_title = 'Projects & Workflow';
                 const isMyLead = p.lead_id == state.userId;
                 const isMyHOD = p.assigned_hod_id == state.userId;
                 const phase = p.coordination_status || 'Initialization';
-                
+
                 let phaseCls = 'bg-slate-100 text-slate-500';
                 if (phase === 'Live') phaseCls = 'bg-green-100 text-green-700';
                 else if (phase === 'Pending HOD') phaseCls = 'bg-orange-100 text-orange-700';
@@ -787,9 +1040,9 @@ $page_title = 'Projects & Workflow';
                         </td>
                         <td class="px-6 py-4 text-right">
                             <div class="flex justify-end gap-2">
-                                ${isMyHOD && phase === 'Pending HOD' ? 
-                                    `<button onclick="selectProject(${p.ProjectID}, 'setup')" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-[10px] font-black uppercase tracking-widest hover:bg-amber-600 transition-all">Choose Parameters</button>` : ''
-                                }
+                                ${isMyHOD && phase === 'Pending HOD' ?
+                        `<button onclick="selectProject(${p.ProjectID}, 'setup')" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-[10px] font-black uppercase tracking-widest hover:bg-amber-600 transition-all">Choose Parameters</button>` : ''
+                    }
                                 <button onclick="selectProject(${p.ProjectID})" class="px-3 py-1.5 rounded-lg bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 transition-all">
                                     ${(state.isCH || state.isIT || isMyLead) ? 'Manage Workflow' : 'View Status'}
                                 </button>
@@ -804,7 +1057,7 @@ $page_title = 'Projects & Workflow';
             state.activeProjectId = null;
             state.activeProject = null;
             renderCoordinationListing();
-            
+
             // Hide secondary UI markers
             document.getElementById('workflow-nav')?.classList.add('hidden');
             document.getElementById('project-selector-container')?.classList.add('hidden');
@@ -839,7 +1092,7 @@ $page_title = 'Projects & Workflow';
             body.innerHTML = filtered.map(p => {
                 const phase = p.coordination_status || 'Initialization';
                 const isMyPending = p.assigned_hod_id == state.userId && phase === 'Pending HOD';
-                
+
                 let phaseCls = 'bg-slate-100 text-slate-500';
                 if (phase === 'Live') phaseCls = 'bg-green-100 text-green-700';
                 else if (phase === 'Pending HOD') phaseCls = 'bg-amber-100 text-amber-700';
@@ -879,7 +1132,7 @@ $page_title = 'Projects & Workflow';
             state.activeProjectId = null;
             state.activeProject = null;
             renderSetupListing();
-            
+
             // Hide secondary UI markers
             document.getElementById('workflow-nav')?.classList.add('hidden');
             document.getElementById('project-selector-container')?.classList.add('hidden');
@@ -891,33 +1144,28 @@ $page_title = 'Projects & Workflow';
                 const s = document.getElementById(id);
                 if (!s) return;
                 const val = s.value;
-                s.innerHTML = '<option value="">-- Choose Project --</option>' + 
+                s.innerHTML = '<option value="">-- Choose Project --</option>' +
                     state.projects.map(p => `<option value="${p.ProjectID}" ${p.ProjectID == val ? 'selected' : ''}>${p.ProjectName}</option>`).join('');
             });
         }
 
-        async function selectProject(id, targetTab) {
+        async function selectProject(id, targetTab = 'coordination') {
             state.activeProjectId = id;
             state.activeProject = state.projects.find(p => p.ProjectID == id);
-            
-            if (!state.activeProject) return;
 
-            // Maintain current main tab if not explicitly overridden
-            const currentTabId = document.querySelector('.tab-content.active')?.id.replace('content-', '');
-            if (!targetTab && ['setup', 'coordination', 'entry', 'explorer'].includes(currentTabId)) {
-                targetTab = currentTabId;
-            } else if (!targetTab) {
-                targetTab = 'coordination';
+            if (!state.activeProject) {
+                console.warn('Project not found in registry:', id);
+                return;
             }
-            
+
             // Show secondary UI
             document.getElementById('workflow-nav')?.classList.remove('hidden');
             document.getElementById('project-selector-container')?.classList.remove('hidden');
             const gps = document.getElementById('global-project-select');
             if (gps) gps.value = id;
-            
+
             updateWorkflowBar(state.activeProject.coordination_status || 'Draft');
-            
+
             // UI Toggle logic for tabs
             if (targetTab === 'coordination') {
                 document.getElementById('coord-listing')?.classList.add('hidden');
@@ -927,33 +1175,12 @@ $page_title = 'Projects & Workflow';
                 document.getElementById('setup-listing')?.classList.add('hidden');
                 document.getElementById('hod-setup-active')?.classList.remove('hidden');
                 document.getElementById('active-setup-title').textContent = state.activeProject.ProjectName;
-                
-                // Submission button state handling
-                const status = (state.activeProject.coordination_status || 'Draft').trim().toUpperCase();
-                const submitBtn = document.getElementById('setup-submit-btn');
-                const approveBtn = document.getElementById('setup-approve-btn');
-                
-                if (submitBtn) {
-                    if (status === 'PENDING PM' || status === 'LIVE') {
-                        submitBtn.textContent = status === 'LIVE' ? 'Approved (LIVE)' : 'Submitted (In Review)';
-                        submitBtn.classList.add('opacity-50', 'pointer-events-none');
-                    } else {
-                        submitBtn.textContent = 'Submit for Verification';
-                        submitBtn.classList.remove('opacity-50', 'pointer-events-none');
-                    }
-                }
-
-                if (approveBtn) {
-                    // Only show Go-Live on Setup tab for CH/IT when project is Pending PM
-                    const canApprove = (state.isCH || state.isIT) && status === 'PENDING PM';
-                    approveBtn.classList.toggle('hidden', !canApprove);
-                }
                 loadHODMappedFields();
             }
 
             const csb = document.getElementById('coord-status-badge');
             if (csb) csb.textContent = state.activeProject.coordination_status || 'Draft';
-            
+
             // Toggle setup tab button visibility if needed (though it should mostly stay visible for HODs)
             const setupTabBtn = document.getElementById('tab-btn-setup');
             if (setupTabBtn) {
@@ -992,18 +1219,18 @@ $page_title = 'Projects & Workflow';
                 const shouldHideInit = (status !== 'DRAFT');
                 cInit.classList.toggle('hidden', shouldHideInit);
             }
-            
+
             // Show approval card for CH/IT when project is Pending PM
             if (cApprove) {
                 const isPendingPM = (status === 'PENDING PM');
                 cApprove.classList.toggle('hidden', !isCH_or_IT || !isPendingPM);
             }
-            
+
             // Show live tools for everyone when project is Live
             if (cLive) {
                 cLive.classList.toggle('hidden', status !== 'LIVE');
             }
-            
+
             // Allow Lead Assignment for CH/IT always
             if (cLead) {
                 cLead.classList.toggle('hidden', !isCH_or_IT);
@@ -1014,14 +1241,11 @@ $page_title = 'Projects & Workflow';
             loadRegistrations(id);
         }
 
-        function updateWorkflowBar(statusRaw) {
+        function updateWorkflowBar(status) {
             const steps = ['Draft', 'Pending HOD', 'Pending PM', 'Live'];
-            const status = (statusRaw || 'Draft').trim();
-            const upperStatus = status.toUpperCase();
-            
-            const curIdx = steps.findIndex(s => s.toUpperCase() === upperStatus);
+            const curIdx = steps.indexOf(status);
             const progress = (curIdx / (steps.length - 1)) * 100;
-            
+
             const fill = document.getElementById('status-progress-fill');
             if (fill) fill.style.width = `${progress}%`;
 
@@ -1041,7 +1265,7 @@ $page_title = 'Projects & Workflow';
         async function loadRegistrations(projectId) {
             const tbody = document.getElementById('registrations-table-body');
             if (!tbody) return;
-            
+
             try {
                 const r = await fetch(`api_dynamic_handler.php?action=get_project_registrations&projectId=${projectId}`);
                 const d = await r.json();
@@ -1106,15 +1330,15 @@ $page_title = 'Projects & Workflow';
         function renderBridgeUI() {
             const demoContainer = document.getElementById('bridge-demographic-container');
             const testForm = document.getElementById('bridge-testing-form');
-            
+
             // Render Demographics
             demoContainer.innerHTML = Object.keys(bridgeState.activeDemo).map(key => `
                 <div>
                     <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">${key}</label>
-                    ${bridgeState.isEditingDemo ? 
-                        `<input type="text" data-key="${key}" value="${bridgeState.activeDemo[key] || ''}" class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500 transition-all">` :
-                        `<p class="text-sm font-bold text-slate-700 break-words">${bridgeState.activeDemo[key] || '—'}</p>`
-                    }
+                    ${bridgeState.isEditingDemo ?
+                    `<input type="text" data-key="${key}" value="${bridgeState.activeDemo[key] || ''}" class="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500 transition-all">` :
+                    `<p class="text-sm font-bold text-slate-700 break-words">${bridgeState.activeDemo[key] || '—'}</p>`
+                }
                 </div>
             `).join('');
 
@@ -1129,7 +1353,7 @@ $page_title = 'Projects & Workflow';
                            ${f.is_mandatory ? 'required' : ''}>
                 </div>
             `).join('');
-            
+
             document.getElementById('btn-edit-demo').textContent = bridgeState.isEditingDemo ? 'Save View' : 'Edit Fields';
         }
 
@@ -1169,7 +1393,7 @@ $page_title = 'Projects & Workflow';
 
                 const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: fd });
                 const d = await r.json();
-                
+
                 if (d.ok) {
                     alert('Bridge Successful! Record synced to Live Study.');
                     closeBridgeModal();
@@ -1191,7 +1415,7 @@ $page_title = 'Projects & Workflow';
         async function actionInitiateHODReview() {
             const deptId = document.getElementById('request-dept-select').value;
             if (!deptId) return alert('Select a department');
-            
+
             // First get the HOD for this dept
             const hr = await fetch('api_dynamic_handler.php?action=get_hod_for_department&deptId=' + deptId);
             const hd = await hr.json();
@@ -1203,7 +1427,7 @@ $page_title = 'Projects & Workflow';
             formData.append('action', 'initiate_hod_review');
             formData.append('projectId', state.activeProjectId);
             formData.append('hodId', hd.hod.id);
-            
+
             const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: formData });
             const d = await r.json();
             alert(d.message);
@@ -1221,7 +1445,7 @@ $page_title = 'Projects & Workflow';
 
         // HOD Parameter Mapper Logic
         let hodMappedFields = [];
-        
+
         async function searchDict(q) {
             const resBox = document.getElementById('dict-results');
             if (q.length < 2) { resBox.classList.add('hidden'); return; }
@@ -1243,49 +1467,36 @@ $page_title = 'Projects & Workflow';
         function addParamToMap(name) {
             document.getElementById('dict-results').classList.add('hidden');
             document.getElementById('dict-search-input').value = '';
-            if (hodMappedFields.some(f => (f.field_label || f.label) === name)) return;
-            hodMappedFields.push({ field_label: name, type: 'text', is_mandatory: 0, is_demographic: 0 });
+            if (hodMappedFields.some(f => f.label === name)) return;
+            hodMappedFields.push({ label: name, type: 'text', is_mandatory: 0, is_demographic: 0 });
             renderHODFields();
         }
 
         function renderHODFields() {
             const container = document.getElementById('hod-active-fields');
-            if (!container) return;
             if (hodMappedFields.length === 0) {
                 container.innerHTML = '<div class="p-8 text-center border-2 border-dashed border-slate-200 rounded-2xl text-slate-400 text-xs font-bold italic">No parameters mapped yet. Search dictionary to add.</div>';
                 return;
             }
-            const statusRaw = state.activeProject?.coordination_status || 'Draft';
-            const status = statusRaw.trim().toUpperCase();
-            const isReadOnly = (status === 'PENDING PM' || status === 'LIVE');
-
             container.innerHTML = hodMappedFields.map((f, i) => `
-                <div class="p-4 bg-white border border-slate-200 rounded-xl shadow-sm flex items-center justify-between gap-4 transition-all hover:border-slate-300">
+                <div class="p-4 bg-white border border-slate-200 rounded-xl shadow-sm flex items-center justify-between gap-4">
                     <div class="flex-1">
                         <p class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-1">Parameter</p>
-                        <p class="text-xs font-bold text-slate-800">${f.field_label || f.label || 'Untitled'}</p>
+                        <p class="text-xs font-bold text-slate-800">${f.label}</p>
                     </div>
                     <div class="flex items-center gap-3">
-                        <select onchange="hodMappedFields[${i}].type = this.value" ${isReadOnly ? 'disabled' : ''} class="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[10px] font-bold outline-none ${isReadOnly ? 'opacity-50 cursor-not-allowed' : ''}">
+                        <select onchange="updateHODFieldType(${i}, this.value)" class="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[10px] font-bold outline-none">
                             <option value="text" ${f.type === 'text' ? 'selected' : ''}>Text</option>
                             <option value="number" ${f.type === 'number' ? 'selected' : ''}>Number</option>
                         </select>
-                        <label class="flex items-center gap-2 px-3 py-1 bg-slate-50 rounded-lg border border-slate-200 cursor-pointer">
-                             <input type="checkbox" ${f.is_demographic ? 'checked' : ''} ${isReadOnly ? 'disabled' : ''} onchange="hodMappedFields[${i}].is_demographic = this.checked ? 1 : 0" class="w-3 h-3">
+                        <div class="flex items-center gap-2 px-3 py-1 bg-slate-50 rounded-lg border border-slate-200">
+                             <input type="checkbox" ${f.is_demographic ? 'checked' : ''} onchange="hodMappedFields[${i}].is_demographic = this.checked ? 1 : 0" class="w-3 h-3">
                              <span class="text-[9px] font-bold text-slate-500 uppercase">Public</span>
-                        </label>
-                        ${!isReadOnly ? `
-                            <button onclick="hodMappedFields.splice(${i}, 1); renderHODFields();" class="p-2 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all">🗑️</button>
-                        ` : ''}
+                        </div>
+                        <button onclick="hodMappedFields.splice(${i}, 1); renderHODFields();" class="text-red-400 hover:text-red-600 transition-all">🗑️</button>
                     </div>
                 </div>
             `).join('');
-
-            const searchGroup = document.getElementById('dict-search-input')?.closest('.space-y-4');
-            if (searchGroup) {
-                searchGroup.classList.toggle('opacity-50', isReadOnly);
-                searchGroup.classList.toggle('pointer-events-none', isReadOnly);
-            }
         }
 
         function updateHODFieldType(idx, val) { hodMappedFields[idx].type = val; }
@@ -1295,24 +1506,24 @@ $page_title = 'Projects & Workflow';
             const btn = event.target;
             btn.disabled = true;
             btn.textContent = 'Saving Metadata...';
-            
+
             const fd = new FormData();
             fd.append('action', 'save_project_form_fields_bulk');
             fd.append('projectId', state.activeProjectId);
             fd.append('fields_json', JSON.stringify(hodMappedFields));
-            
+
             try {
                 const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: fd });
                 const d = await r.json();
                 if (d.ok) {
                     // Update project status to Pending PM
-                    const upr = await fetch('api_dynamic_handler.php', { 
-                        method: 'POST', 
-                        body: new URLSearchParams({ action: 'submit_hod_params', projectId: state.activeProjectId }) 
+                    const upr = await fetch('api_dynamic_handler.php', {
+                        method: 'POST',
+                        body: new URLSearchParams({ action: 'submit_hod_params', projectId: state.activeProjectId })
                     });
                     const upd = await upr.json();
                     alert('Parameters saved and submitted for PM verification!');
-                    loadProjects().then(() => selectProject(state.activeProjectId, 'setup'));
+                    loadProjects().then(() => selectProject(state.activeProjectId));
                 } else { alert(d.message); }
             } catch (e) { alert('Save failed'); }
             finally { btn.disabled = false; btn.textContent = 'Submit for Verification'; }
@@ -1327,8 +1538,8 @@ $page_title = 'Projects & Workflow';
                     hodMappedFields = d.fields || [];
                     renderHODFields();
                 }
-            } catch (e) { 
-                console.error('Failed to load fields', e); 
+            } catch (e) {
+                console.error('Failed to load fields', e);
                 hodMappedFields = [];
                 renderHODFields();
             }
@@ -1354,7 +1565,7 @@ $page_title = 'Projects & Workflow';
                         </tr>
                     `).join('');
                 }
-            } catch (e) {}
+            } catch (e) { }
         }
 
         async function actionITForceLive() {
@@ -1371,13 +1582,13 @@ $page_title = 'Projects & Workflow';
         async function actionAssignLead() {
             const userId = document.getElementById('assign-spec-select').value;
             if (!userId) return alert('Select a specialist');
-            
+
             const fd = new FormData();
             fd.append('action', 'assign_project_lead');
             fd.append('projectId', state.activeProjectId);
             fd.append('userId', userId);
             fd.append('isLead', '1');
-            
+
             const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: fd });
             const d = await r.json();
             if (d.ok) {
@@ -1390,7 +1601,7 @@ $page_title = 'Projects & Workflow';
             const formData = new FormData();
             formData.append('action', 'approve_project_workflow');
             formData.append('projectId', state.activeProjectId);
-            
+
             const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: formData });
             const d = await r.json();
             alert(d.message);
@@ -1401,7 +1612,7 @@ $page_title = 'Projects & Workflow';
             state.importerType = type;
             document.getElementById('import-new-fields').classList.toggle('hidden', type !== 'new');
             document.getElementById('import-exist-fields').classList.toggle('hidden', type !== 'existing');
-            
+
             document.getElementById('btn-import-new').className = type === 'new' ? 'py-3 rounded-xl text-sm font-bold bg-blue-600 text-white shadow-md transition-all' : 'py-3 rounded-xl text-sm font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all';
             document.getElementById('btn-import-exist').className = type === 'existing' ? 'py-3 rounded-xl text-sm font-bold bg-blue-600 text-white shadow-md transition-all' : 'py-3 rounded-xl text-sm font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all';
         }
@@ -1411,7 +1622,7 @@ $page_title = 'Projects & Workflow';
             const btn = e.target.querySelector('button[type="submit"]');
             btn.disabled = true;
             btn.textContent = 'Ingesting Data...';
-            
+
             try {
                 const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: new FormData(e.target) });
                 const d = await r.json();
@@ -1435,7 +1646,7 @@ $page_title = 'Projects & Workflow';
                 const d = await r.json();
                 if (d.ok) {
                     const s = document.getElementById('request-dept-select');
-                    if (s) s.innerHTML = '<option value="">-- Target Department --</option>' + 
+                    if (s) s.innerHTML = '<option value="">-- Target Department --</option>' +
                         d.departments.map(dt => `<option value="${dt.id}">${dt.name}</option>`).join('');
                 }
             } catch (e) { console.error('Load depts failed', e); }
@@ -1457,7 +1668,7 @@ $page_title = 'Projects & Workflow';
 
                     const drop = document.getElementById('assign-spec-select');
                     if (drop) {
-                        drop.innerHTML = '<option value="">-- Choose Specialist --</option>' + 
+                        drop.innerHTML = '<option value="">-- Choose Specialist --</option>' +
                             d.users.map(u => `<option value="${u.id}">${u.display_name}</option>`).join('');
                     }
                 }
@@ -1470,7 +1681,7 @@ $page_title = 'Projects & Workflow';
             console.log('Opening Create Project Modal...');
             const modal = document.getElementById('createProjectModal');
             if (modal) modal.classList.remove('hidden');
-            
+
             // Load stakeholders
             try {
                 const r = await fetch('api_dynamic_handler.php?action=get_assignable_stakeholders');
@@ -1496,7 +1707,7 @@ $page_title = 'Projects & Workflow';
         async function submitCreateProject() {
             const name = document.getElementById('new-proj-name').value.trim();
             if (!name) return alert('Project Name is required');
-            
+
             const fd = new FormData();
             fd.append('action', 'create_new_project');
             fd.append('name', name);
@@ -1528,4 +1739,5 @@ $page_title = 'Projects & Workflow';
         }
     </script>
 </body>
+
 </html>
