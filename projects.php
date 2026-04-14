@@ -316,6 +316,7 @@ $page_title = 'Projects & Workflow';
                                         <option value="">-- Choose Specialist --</option>
                                     </select>
                                     <button onclick="actionAssignLead()" class="w-full py-2.5 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-blue-700 transition-all">Assign Lead</button>
+                                </div>
                             </div>
 
                             <!-- Recent Registrations Section -->
@@ -343,6 +344,7 @@ $page_title = 'Projects & Workflow';
                         </div>
                     </div>
                 </div>
+
 
                 <!-- Tab: Parameter Setup (HOD Only) -->
                 <div id="content-setup" class="tab-content">
