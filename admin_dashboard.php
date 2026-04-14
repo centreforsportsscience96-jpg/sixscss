@@ -1160,8 +1160,12 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     <option value="Nutrition">Nutrition</option>
                                 </select>
                             </div>
+                            <div class="mt-2">
+                                <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Confirm/Edit Start Time</label>
+                                <input type="time" id="expressTime" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" onchange="onExpressTimeChange()">
+                            </div>
                             <div>
-                                <label class="block text-sm font-medium text-slate-500 mb-1">Select time slot (today)</label>
+                                <label class="block text-sm font-medium text-slate-500 mb-1">Select time slot</label>
                                 <div id="expressTimeSlots" class="grid grid-cols-4 gap-2 max-h-40 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner">
                                     <?php 
                                     $now_hm = date('H:i');
@@ -1178,7 +1182,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     }
                                     ?>
                                 </div>
-                                <input type="hidden" id="expressTime" value="">
+                                <div class="mt-2">
+                                    <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Confirm/Edit Start Time</label>
+                                    <input type="time" id="expressTime" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" onchange="loadExpressSpecialists(); refreshExpressBookButton();">
+                                </div>
                             </div>
                             <div>
                                 <label class="block text-sm font-medium text-slate-500 mb-1">Available specialists</label>
@@ -1275,6 +1282,15 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             <label class="block text-sm font-medium text-slate-500 mb-2">Assigned specialist</label>
                             <input type="text" id="bookAgainAssignedSpecialist" class="w-full bg-slate-100 border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm outline-none" readonly>
                             <p id="bookAgainAssignedHint" class="text-slate-500 text-xs mt-2">HOD-assigned specialist is required before booking.</p>
+                            <div id="bookAgainSpecialistStatus" class="hidden mt-2 p-2 rounded-lg text-[10px] font-bold bg-red-50 text-red-600 border border-red-200">
+                                Assigned specialist is absent today
+                            </div>
+                        </div>
+                        <div id="bookAgainAltSection" class="hidden">
+                            <label class="block text-sm font-medium text-slate-500 mb-2">Select alternative specialist (In Office)</label>
+                            <select id="bookAgainAltSpecialist" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" onchange="updateBookAgainStaffId()">
+                                <option value="">— Choose specialist —</option>
+                            </select>
                         </div>
                         <div class="flex items-center justify-between">
                             <label class="block text-sm font-medium text-slate-500 mb-2">Date</label>
@@ -1290,6 +1306,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             <label class="block text-sm font-medium text-slate-500 mb-2">Time slots</label>
                             <div id="bookAgainSlots" class="flex flex-wrap gap-2 max-h-48 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner"></div>
                             <p id="bookAgainSlotsNone" class="text-slate-500 text-sm mt-2 hidden">No available slots for selected date.</p>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Confirm/Edit Start Time</label>
+                            <input type="time" id="bookAgainTime" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" onchange="onBookAgainTimeChange();">
                         </div>
                     </div>
                     <div class="p-6 border-t border-white/50 flex justify-end gap-2">
@@ -1632,7 +1652,64 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
     // Express booking: Frontdesk books using HOD-assigned specialist.
     var expressRegId = 0;
     var expressStaffId = 0;
-    var expressSelectedTime = '';
+    var expressBookedTimes = [];
+    
+    function formatTimeLabel(h, m) {
+        var ampm = h >= 12 ? 'PM' : 'AM';
+        var h12 = h % 12;
+        if (h12 === 0) h12 = 12;
+        return h12 + ':' + (m < 10 ? '0' + m : m) + ' ' + ampm;
+    }
+
+    function renderDynamicSlots(container, baseTime, bookedTimes, date, isToday, allowOverride) {
+        if (!container) return;
+        container.innerHTML = '';
+        if (!baseTime || !Array.isArray(bookedTimes)) return;
+        var parts = baseTime.split(':');
+        if (parts.length < 2) return;
+        var startMins = parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
+        var sessionMins = 30;
+        var breakMins = 5;
+        var intervalMins = sessionMins + breakMins;
+        var endLimitMins = 19 * 60 + 5; 
+        var now = new Date();
+        var nowMins = (now.getHours() * 60 + now.getMinutes()) + 15;
+        for (var mins = startMins; mins + sessionMins <= endLimitMins; mins += intervalMins) {
+            var h = Math.floor(mins / 60);
+            var m = mins % 60;
+            var timeStr = (h < 10 ? '0' + h : h) + ':' + (m < 10 ? '0' + m : m);
+            if (bookedTimes.indexOf(timeStr) !== -1) continue;
+            if (isToday && !allowOverride && mins <= nowMins) continue;
+            var eh = Math.floor((mins + sessionMins) / 60);
+            var em = (mins + sessionMins) % 60;
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'px-3 py-2 rounded-lg border border-slate-300 hover:border-green-500 hover:bg-green-100 text-slate-600 transition';
+            btn.textContent = formatTimeLabel(h, m) + ' - ' + formatTimeLabel(eh, em);
+            btn.dataset.time = timeStr;
+            btn.onclick = (function(ts, b) {
+                return function() {
+                    container.querySelectorAll('button').forEach(function(x) {
+                        x.classList.remove('border-green-500', 'bg-green-100', 'text-green-800');
+                        x.classList.add('border-slate-300', 'text-slate-600');
+                    });
+                    b.classList.remove('border-slate-300', 'text-slate-600');
+                    b.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
+                    if (container.id === 'expressSlots') {
+                        var ti = document.getElementById('expressTime');
+                        if (ti) ti.value = ts;
+                        refreshExpressBookButton();
+                    } else if (container.id === 'bookAgainSlots') {
+                        var ti = document.getElementById('bookAgainTime');
+                        if (ti) ti.value = ts;
+                        refreshBookAgainButton();
+                    }
+                };
+            })(timeStr, btn);
+            container.appendChild(btn);
+        }
+    }
+
     function expressWalkInTimeFromInfo() {
         var et = document.getElementById('expressTime');
         return et ? String(et.value || '').trim() : '';
@@ -1643,9 +1720,31 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         if (!btn) return;
         var dateEl = document.getElementById('expressDate');
         var date = dateEl ? String(dateEl.value || '').trim() : '';
-        var apptTime = expressSelectedTime || expressWalkInTimeFromInfo();
+        var expressTimeInput = document.getElementById('expressTime');
+        var apptTime = expressTimeInput ? expressTimeInput.value : '';
         var ok = expressRegId > 0 && expressStaffId > 0 && date !== '' && apptTime !== '';
         btn.disabled = !ok;
+        
+        // Dynamic slot update
+        var today = new Date().toISOString().slice(0, 10);
+        var unlock = document.getElementById('expressUnlock') && document.getElementById('expressUnlock').checked;
+        if (apptTime && expressBookedTimes.length > 0) {
+            // We only want to trigger this if the change came from manual input, 
+            // but let's just always do it for consistency.
+            // Avoid recursion: only render if container is empty or we explicitly triggered it.
+            // Actually, we'll use a safer approach:
+        }
+    }
+
+    function onExpressTimeChange() {
+        var time = document.getElementById('expressTime').value;
+        var container = document.getElementById('expressSlots');
+        var date = document.getElementById('expressDate').value;
+        var today = new Date().toISOString().slice(0, 10);
+        var unlock = document.getElementById('expressUnlock') && document.getElementById('expressUnlock').checked;
+        renderDynamicSlots(container, time, expressBookedTimes, date, date === today, unlock);
+        loadExpressSpecialists(); 
+        refreshExpressBookButton();
     }
     function setExpressActiveTab(tab) {
         var infoBtn = document.getElementById('expressTabInfoBtn');
@@ -1662,11 +1761,11 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
     function openExpressBypassModal(regId, regName) {
         expressRegId = parseInt(regId, 10) || 0;
         expressStaffId = 0;
-        expressSelectedTime = '';
         document.getElementById('expressRegName').textContent = regName || ('Registration #' + regId);
         var today = new Date().toISOString().slice(0, 10);
         var d = document.getElementById('expressDate');
         if (d) { d.value = today; d.min = today; }
+        expressBookedTimes = [];
         var et = document.getElementById('expressTime');
         if (et) et.value = '';
         var eu = document.getElementById('expressUnlock');
@@ -1704,7 +1803,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
     }
     function loadExpressSpecialists() {
         var dept = document.getElementById('expressDepartment').value;
-        var time = document.getElementById('expressTime').value;
+        var timeInput = document.getElementById('expressTime');
+        var time = timeInput ? timeInput.value : '';
         var list = document.getElementById('expressSpecialists');
         var noneEl = document.getElementById('expressSpecialistsNone');
         if (!list || !noneEl) return;
@@ -1774,7 +1874,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         var noneEl = document.getElementById('expressSlotsNone');
         if (list) list.innerHTML = '';
         if (noneEl) noneEl.classList.add('hidden');
-        expressSelectedTime = '';
+        expressBookedTimes = [];
         if (!date || expressStaffId <= 0 || !list) {
             refreshExpressBookButton();
             return;
@@ -1785,6 +1885,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             .then(function(r) { return r.json(); })
             .then(function(data) {
                 if (data && data.ok && Array.isArray(data.slots) && data.slots.length > 0) {
+                    expressBookedTimes = Array.isArray(data.booked_times) ? data.booked_times : [];
                     data.slots.forEach(function(s) {
                         var btn = document.createElement('button');
                         btn.type = 'button';
@@ -1798,8 +1899,20 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             });
                             btn.classList.remove('border-slate-300', 'text-slate-600');
                             btn.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
-                            expressSelectedTime = String(btn.dataset.time || '');
+                            var timeInput = document.getElementById('expressTime');
+                            if (timeInput) timeInput.value = String(btn.dataset.time || '');
                             refreshExpressBookButton();
+                            // Shift upcoming slots!
+                            var today = new Date().toISOString().slice(0, 10);
+                            var unlock = document.getElementById('expressUnlock') && document.getElementById('expressUnlock').checked;
+                            renderDynamicSlots(list, timeInput.value, expressBookedTimes, date, date === today, unlock);
+                            // Remark as active
+                            list.querySelectorAll('button').forEach(function(x) {
+                                if (x.dataset.time === timeInput.value) {
+                                    x.classList.remove('border-slate-300', 'text-slate-600');
+                                    x.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
+                                }
+                            });
                         };
                         list.appendChild(btn);
                     });
@@ -1814,7 +1927,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             });
     }
     function selectExpressTimeSlot(time, btn) {
-        document.getElementById('expressTime').value = time;
+        var ti = document.getElementById('expressTime');
+        if (ti) ti.value = time;
         document.querySelectorAll('.express-time-slot-btn').forEach(function(b) {
             b.classList.remove('border-blue-500', 'bg-blue-900/10', 'text-blue-600');
             b.classList.add('border-slate-200', 'bg-white', 'text-slate-600');
@@ -1825,7 +1939,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
     }
     function submitExpressBypass() {
         var date = document.getElementById('expressDate').value;
-        var apptTime = expressSelectedTime || expressWalkInTimeFromInfo();
+        var apptTime = expressWalkInTimeFromInfo();
         if (!date || !apptTime || expressRegId <= 0 || expressStaffId <= 0) {
             alert('Choose department, walk-in time, and a specialist.');
             return;
@@ -1854,11 +1968,85 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
     var bookAgainRegId = 0;
     var bookAgainStaffId = 0;
-    var bookAgainSelectedTime = '';
+    var bookAgainBookedTimes = [];
+    
+    function refreshBookAgainButton() {
+        var btn = document.getElementById('bookAgainBtn');
+        if (!btn) return;
+        var timeInput = document.getElementById('bookAgainTime');
+        var time = timeInput ? timeInput.value : '';
+        btn.disabled = !(bookAgainStaffId > 0 && time !== '');
+    }
+
+    function onBookAgainTimeChange() {
+        var time = document.getElementById('bookAgainTime').value;
+        var container = document.getElementById('bookAgainSlots');
+        var date = document.getElementById('bookAgainDate').value;
+        var today = new Date().toISOString().slice(0, 10);
+        var unlock = document.getElementById('bookAgainUnlock') && document.getElementById('bookAgainUnlock').checked;
+        renderDynamicSlots(container, time, bookAgainBookedTimes, date, date === today, unlock);
+        refreshBookAgainButton();
+    }
+
+    function updateBookAgainStaffId() {
+        var altSelect = document.getElementById('bookAgainAltSpecialist');
+        if (altSelect && altSelect.value) {
+            bookAgainStaffId = parseInt(altSelect.value, 10);
+            loadBookAgainSlots();
+        }
+    }
+
+    function checkBookAgainSpecialistAttendance() {
+        var dept = document.getElementById('bookAgainDepartment').value;
+        var date = document.getElementById('bookAgainDate').value;
+        var today = new Date().toISOString().slice(0, 10);
+        
+        var statusEl = document.getElementById('bookAgainSpecialistStatus');
+        var altSection = document.getElementById('bookAgainAltSection');
+        var altSelect = document.getElementById('bookAgainAltSpecialist');
+        
+        if (date !== today || !dept) {
+            if (statusEl) statusEl.classList.add('hidden');
+            if (altSection) altSection.classList.add('hidden');
+            return;
+        }
+
+        // Fetch in-office specialists for the department
+        var url = 'get_in_office_specialists.php?department=' + encodeURIComponent(dept) + '&date=' + encodeURIComponent(date);
+        fetch(url, { credentials: 'same-origin', cache: 'no-store' })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.ok && Array.isArray(data.specialists)) {
+                    var inOffice = false;
+                    altSelect.innerHTML = '<option value="">— Choose specialist —</option>';
+                    data.specialists.forEach(function(s) {
+                        if (parseInt(s.staff_id, 10) === bookAgainStaffId) {
+                            inOffice = true;
+                        }
+                        var opt = document.createElement('option');
+                        opt.value = s.staff_id;
+                        opt.textContent = s.full_name;
+                        if (parseInt(s.staff_id, 10) === bookAgainStaffId) opt.selected = true;
+                        altSelect.appendChild(opt);
+                    });
+
+                    if (!inOffice && bookAgainStaffId > 0) {
+                        if (statusEl) statusEl.classList.remove('hidden');
+                        if (altSection) altSection.classList.remove('hidden');
+                    } else {
+                        if (statusEl) statusEl.classList.add('hidden');
+                        if (altSection) altSection.classList.remove('hidden'); // Always allow selection? 
+                        // The prompt says "also the frontdesk should be able to select some other specialist"
+                        // So I'll keep it visible if department is selected.
+                    }
+                }
+            })
+            .catch(function() {});
+    }
+
     function openBookAgainModal(regId, regName, defaultDepartment, assignedStaffId, assignedStaffName) {
         bookAgainRegId = parseInt(regId, 10) || 0;
         bookAgainStaffId = parseInt(assignedStaffId, 10) || 0;
-        bookAgainSelectedTime = '';
         document.getElementById('bookAgainRegName').textContent = regName || ('Registration #' + regId);
         var deptEl = document.getElementById('bookAgainDepartment');
         var dateEl = document.getElementById('bookAgainDate');
@@ -1883,8 +2071,17 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         }
         if (slotsEl) slotsEl.innerHTML = '';
         if (noneEl) noneEl.classList.add('hidden');
+        var statusEl = document.getElementById('bookAgainSpecialistStatus');
+        if (statusEl) statusEl.classList.add('hidden');
+        var altSection = document.getElementById('bookAgainAltSection');
+        if (altSection) altSection.classList.add('hidden');
+        var altSelect = document.getElementById('bookAgainAltSpecialist');
+        if (altSelect) altSelect.innerHTML = '<option value="">— Choose specialist —</option>';
+        bookAgainBookedTimes = [];
         var bu = document.getElementById('bookAgainUnlock');
         if (bu) bu.checked = false;
+        var timeInput = document.getElementById('bookAgainTime');
+        if (timeInput) timeInput.value = '';
         if (btn) btn.disabled = true;
         if (bookAgainRegId > 0) {
             fetch('get_athlete_info.php?registration_id=' + encodeURIComponent(String(bookAgainRegId)), { credentials: 'same-origin', cache: 'no-store' })
@@ -1906,12 +2103,15 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                     if (hintEl) {
                         hintEl.classList.toggle('hidden', bookAgainStaffId > 0);
                     }
+                    checkBookAgainSpecialistAttendance();
                     loadBookAgainSlots();
                 })
                 .catch(function() {
+                    checkBookAgainSpecialistAttendance();
                     loadBookAgainSlots();
                 });
         } else {
+            checkBookAgainSpecialistAttendance();
             loadBookAgainSlots();
         }
         document.getElementById('bookAgainModal').classList.remove('hidden');
@@ -1926,8 +2126,13 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         var noneEl = document.getElementById('bookAgainSlotsNone');
         list.innerHTML = '';
         noneEl.classList.add('hidden');
-        bookAgainSelectedTime = '';
+        bookAgainBookedTimes = [];
+        var timeInput = document.getElementById('bookAgainTime');
+        if (timeInput) timeInput.value = '';
         document.getElementById('bookAgainBtn').disabled = true;
+        
+        checkBookAgainSpecialistAttendance();
+
         if (!dept || !date || bookAgainStaffId <= 0) return;
         var unlock = document.getElementById('bookAgainUnlock') && document.getElementById('bookAgainUnlock').checked ? '1' : '0';
         var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(bookAgainStaffId)) + '&date=' + encodeURIComponent(date) + '&override_same_day_deadline=' + unlock;
@@ -1935,6 +2140,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             .then(function(r) { return r.json(); })
             .then(function(data) {
                 if (data && data.ok && Array.isArray(data.slots) && data.slots.length > 0) {
+                    bookAgainBookedTimes = Array.isArray(data.booked_times) ? data.booked_times : [];
                     data.slots.forEach(function(s) {
                         var btn = document.createElement('button');
                         btn.type = 'button';
@@ -1948,8 +2154,20 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             });
                             btn.classList.remove('border-slate-300', 'text-slate-600');
                             btn.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
-                            bookAgainSelectedTime = String(btn.dataset.time || '');
-                            document.getElementById('bookAgainBtn').disabled = !(bookAgainStaffId > 0 && bookAgainSelectedTime !== '');
+                            var timeInput = document.getElementById('bookAgainTime');
+                            if (timeInput) timeInput.value = String(btn.dataset.time || '');
+                            refreshBookAgainButton();
+                            // Shift upcoming slots!
+                            var today = new Date().toISOString().slice(0, 10);
+                            var unlock = document.getElementById('bookAgainUnlock') && document.getElementById('bookAgainUnlock').checked;
+                            renderDynamicSlots(list, timeInput.value, bookAgainBookedTimes, date, date === today, unlock);
+                            // Remark as active
+                            list.querySelectorAll('button').forEach(function(x) {
+                                if (x.dataset.time === timeInput.value) {
+                                    x.classList.remove('border-slate-300', 'text-slate-600');
+                                    x.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
+                                }
+                            });
                         };
                         list.appendChild(btn);
                     });
@@ -1964,7 +2182,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
     function submitBookAgain() {
         var dept = document.getElementById('bookAgainDepartment').value;
         var date = document.getElementById('bookAgainDate').value;
-        var time = bookAgainSelectedTime;
+        var timeInput = document.getElementById('bookAgainTime');
+        var time = timeInput ? timeInput.value : '';
         if (!dept || !date || !time || bookAgainRegId <= 0 || bookAgainStaffId <= 0) {
             alert('Please select department, date, and a time slot. HOD-assigned specialist is required.');
             return;

@@ -179,4 +179,4 @@ for ($mins = $start_mins; $mins + $session_mins <= $end_limit_mins; $mins += $in
     ];
 }
 $conn->close();
-echo json_encode(['ok' => true, 'slots' => $slots]);
+echo json_encode(['ok' => true, 'slots' => $slots, 'booked_times' => $booked_times]);
