@@ -23,7 +23,10 @@ if ($conn->connect_error) {
 }
 
 // 5. Fetch Athlete Details
-$q_ath = "SELECT full_name, email, department FROM registrations WHERE id = $registration_id LIMIT 1";
+$q_ath = "SELECT r.full_name, r.email, s.department 
+          FROM registrations r 
+          LEFT JOIN staff s ON r.allotted_staff_id = s.staff_id 
+          WHERE r.id = $registration_id LIMIT 1";
 $res_ath = $conn->query($q_ath);
 $athlete = ($res_ath) ? $res_ath->fetch_assoc() : null;
 
@@ -35,7 +38,7 @@ if (!$athlete) {
 
 $name = (string)$athlete['full_name'];
 $email = (string)$athlete['email'];
-$dept_main = (string)$athlete['department'];
+$dept_main = (string)($athlete['department'] ?? '');
 
 $history = [];
 
@@ -54,6 +57,7 @@ if ($tbl_sa && $tbl_sa->num_rows > 0) {
                 'time' => $r['scheduled_time'],
                 'status' => ucfirst((string)$r['status']),
                 'purpose' => ($r['session_type'] === 'regular') ? $dept_main : $r['session_type'],
+                'dept' => $dept_main,
                 'duration' => '30 min'
             ];
         }
@@ -63,10 +67,11 @@ if ($tbl_sa && $tbl_sa->num_rows > 0) {
 // 7. Context: registrations history (exclude self)
 if ($email !== '') {
     $esc_email = $conn->real_escape_string($email);
-    $q_reg = "SELECT appointment_date, appointment_time, visit_purpose, department, appointment_status 
-              FROM registrations 
-              WHERE email = '$esc_email' AND id != $registration_id
-              ORDER BY appointment_date DESC, appointment_time DESC";
+    $q_reg = "SELECT r.appointment_date, r.appointment_time, r.visit_purpose, s.department, r.appointment_status 
+              FROM registrations r
+              LEFT JOIN staff s ON r.allotted_staff_id = s.staff_id
+              WHERE r.email = '$esc_email' AND r.id != $registration_id
+              ORDER BY r.appointment_date DESC, r.appointment_time DESC";
     $res_reg = $conn->query($q_reg);
     if ($res_reg) {
         while ($r = $res_reg->fetch_assoc()) {
@@ -75,6 +80,7 @@ if ($email !== '') {
                 'time' => $r['appointment_time'],
                 'status' => $r['appointment_status'],
                 'purpose' => $r['visit_purpose'],
+                'dept' => (string)($r['department'] ?? ''),
                 'duration' => '30 min'
             ];
         }

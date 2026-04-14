@@ -2850,7 +2850,7 @@ else {
                             '<div class="flex justify-between items-center">' +
                                 '<div>' +
                                     '<p class="text-sm font-bold text-slate-800">' + (h.dept || h.purpose || 'Session') + '</p>' +
-                                    '<p class="text-xs text-slate-500">' + (h.purpose || 'Follow-up') + '</p>' +
+                                    '<p class="text-xs text-slate-500">' + (h.purpose || 'Duration') + '</p>' +
                                 '</div>' +
                                 '<div class="text-right">' +
                                     '<p class="text-xs font-bold text-blue-600">' + h.time + '</p>' +
