@@ -634,6 +634,13 @@ $page_title = 'Projects & Workflow';
                     state.projects = d.projects;
                     updateProjectDropdowns();
                     renderProjectsTable(d.projects);
+                    
+                    // Automatically render the active tab view if it depends on project data
+                    const activeTab = document.querySelector('.tab-content.active')?.id.replace('content-', '');
+                    if (activeTab === 'coordination' && !state.activeProjectId) {
+                        renderCoordinationListing();
+                    }
+
                 } else {
                     console.error('API Error:', d.message);
                     alert('Registry Diagnostic: ' + (d.message || 'Unknown Server Error'));
@@ -684,8 +691,9 @@ $page_title = 'Projects & Workflow';
                         <td class="px-6 py-4"><span class="px-2 py-1 rounded-full text-[9px] font-black uppercase tracking-wider ${statusCls}">${p.status}</span></td>
                         <td class="px-6 py-4">${coordStatusHtml}</td>
                         <td class="px-6 py-4 text-right">
-                                <button onclick="selectProject(${p.ProjectID})" class="px-3 py-1.5 rounded-lg bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest opacity-0 group-hover:opacity-100 transition-all">Coordinate</button>
-                                <button onclick="selectProject(${p.ProjectID}, 'explorer')" class="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-600 text-[10px] font-black uppercase tracking-widest opacity-0 group-hover:opacity-100 transition-all">Explore</button>
+                                <button onclick="selectProject(${p.ProjectID})" class="px-3 py-1.5 rounded-lg bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest transition-all">Coordinate</button>
+                                <button onclick="selectProject(${p.ProjectID}, 'explorer')" class="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-600 text-[10px] font-black uppercase tracking-widest transition-all">Explore</button>
+
 
                         </td>
                     </tr>
