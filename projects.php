@@ -147,7 +147,7 @@ $page_title = 'Projects & Workflow';
                 
                 <button onclick="switchTab('coordination')" id="tab-btn-coordination" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Coordination</button>
                 
-                <button onclick="switchTab('setup')" id="tab-btn-setup" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all hidden">Parameter Setup</button>
+                <button onclick="switchTab('setup')" id="tab-btn-setup" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all <?php echo ($is_hod || $is_it_support) ? '' : 'hidden'; ?>">Parameter Setup</button>
                 
                 <button onclick="switchTab('entry')" id="tab-btn-entry" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Data Entry</button>
                 <button onclick="switchTab('explorer')" id="tab-btn-explorer" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Data Explorer</button>
@@ -353,12 +353,31 @@ $page_title = 'Projects & Workflow';
                                 <p class="text-sm text-slate-500 mt-1">Define testing schemas and tag demographic fields for approval.</p>
                             </div>
                         </div>
-                        <div id="hod-setup-placeholder" class="text-center py-20 bg-amber-50 rounded-2xl border border-amber-100">
-                            <span class="text-4xl block mb-4">⏳</span>
-                            <p class="text-amber-700 font-bold">Waiting for coordination status: Pending HOD</p>
-                            <p class="text-amber-600/60 text-xs mt-1">Only projects targeting your department will appear here.</p>
+                        <div id="setup-listing" class="">
+                            <div class="overflow-x-auto rounded-2xl border border-slate-100">
+                                <table class="w-full text-left">
+                                    <thead class="bg-slate-50 text-[10px] font-black uppercase text-slate-400 tracking-widest">
+                                        <tr>
+                                            <th class="px-6 py-4">Project</th>
+                                            <th class="px-6 py-4">Workflow Phase</th>
+                                            <th class="px-6 py-4">Stakeholders</th>
+                                            <th class="px-6 py-4 text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="setup-listing-body" class="divide-y divide-slate-50 text-sm">
+                                        <tr><td colspan="4" class="p-12 text-center text-slate-400 font-bold italic">Loading technical registry...</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
+
                         <div id="hod-setup-active" class="hidden space-y-8">
+                            <div class="flex items-center gap-4 mb-4">
+                                <button onclick="exitSetupConsole()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-black uppercase hover:bg-slate-200 transition-all flex items-center gap-2">← Back to Projects</button>
+                                <div class="h-4 w-px bg-slate-200"></div>
+                                <h3 id="active-setup-title" class="text-sm font-black text-slate-800 uppercase tracking-tight">Project Name Placeholder</h3>
+                            </div>
+
                             <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
                                 <div class="space-y-4">
                                     <h3 class="text-sm font-black text-slate-400 uppercase tracking-widest">Active Parameter Map</h3>
@@ -624,6 +643,11 @@ $page_title = 'Projects & Workflow';
                    renderCoordinationListing();
                 }
             }
+            if (tabId === 'setup') {
+                if (!state.activeProjectId) {
+                   renderSetupListing();
+                }
+            }
         }
 
         async function loadProjects() {
@@ -642,6 +666,9 @@ $page_title = 'Projects & Workflow';
                     const activeTab = document.querySelector('.tab-content.active')?.id.replace('content-', '');
                     if (activeTab === 'coordination' && !state.activeProjectId) {
                         renderCoordinationListing();
+                    }
+                    if (activeTab === 'setup' && !state.activeProjectId) {
+                        renderSetupListing();
                     }
 
                 } else {
@@ -786,6 +813,73 @@ $page_title = 'Projects & Workflow';
             }
         }
 
+        function renderSetupListing() {
+            const body = document.getElementById('setup-listing-body');
+            if (!body) return;
+
+            document.getElementById('setup-listing').classList.remove('hidden');
+            document.getElementById('hod-setup-active').classList.add('hidden');
+
+            if (state.projects.length === 0) {
+                body.innerHTML = '<tr><td colspan="4" class="p-12 text-center text-slate-400 font-bold italic">No projects available for technical setup.</td></tr>';
+                return;
+            }
+
+            // Filter projects based on role: show only if user is assigned HOD, OR IT support
+            const filtered = state.projects.filter(p => {
+                if (state.isIT) return true;
+                return p.assigned_hod_id == state.userId;
+            });
+
+            body.innerHTML = filtered.map(p => {
+                const phase = p.coordination_status || 'Initialization';
+                const isMyPending = p.assigned_hod_id == state.userId && phase === 'Pending HOD';
+                
+                let phaseCls = 'bg-slate-100 text-slate-500';
+                if (phase === 'Live') phaseCls = 'bg-green-100 text-green-700';
+                else if (phase === 'Pending HOD') phaseCls = 'bg-amber-100 text-amber-700';
+                else if (phase === 'Pending PM') phaseCls = 'bg-blue-100 text-blue-700';
+
+                return `
+                    <tr class="group hover:bg-slate-50 border-b border-slate-50 transition-colors">
+                        <td class="px-6 py-4">
+                            <div class="flex flex-col">
+                                <span class="text-sm font-bold text-slate-800">${p.ProjectName}</span>
+                                <span class="text-[9px] text-slate-400 font-medium uppercase tracking-tight">${p.Category}</span>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4">
+                            <span class="px-2 py-1 rounded text-[10px] font-black uppercase tracking-wider ${phaseCls}">${phase}</span>
+                            ${isMyPending ? '<span class="ml-2 px-1.5 py-0.5 rounded bg-red-100 text-red-600 text-[8px] font-black animate-pulse">ACTION REQUIRED</span>' : ''}
+                        </td>
+                        <td class="px-6 py-4">
+                             <div class="flex flex-col gap-1">
+                                <span class="text-[10px] font-semibold text-slate-600">HOD: ${p.hod_name || 'Unassigned'}</span>
+                                <span class="text-[10px] font-semibold text-slate-600">Lead: ${p.lead_name || 'Unassigned'}</span>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4 text-right">
+                            <div class="flex justify-end gap-2">
+                                <button onclick="selectProject(${p.ProjectID}, 'setup')" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-[10px] font-black uppercase tracking-widest hover:bg-amber-600 transition-all">
+                                    ${phase === 'Pending HOD' ? 'Setup Parameters' : 'View Mapping'}
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function exitSetupConsole() {
+            state.activeProjectId = null;
+            state.activeProject = null;
+            renderSetupListing();
+            
+            // Hide secondary UI markers
+            document.getElementById('workflow-nav')?.classList.add('hidden');
+            document.getElementById('project-selector-container')?.classList.add('hidden');
+        }
+
         function updateProjectDropdowns() {
             const selects = ['importer-project-select', 'global-project-select'];
             selects.forEach(id => {
@@ -814,56 +908,27 @@ $page_title = 'Projects & Workflow';
             
             updateWorkflowBar(state.activeProject.coordination_status || 'Draft');
             
-            // Coordination Panel Switch
-            document.getElementById('coord-listing').classList.add('hidden');
-            document.getElementById('coord-active').classList.remove('hidden');
-            document.getElementById('active-coord-title').textContent = state.activeProject.ProjectName;
-            
+            // UI Toggle logic for tabs
+            if (targetTab === 'coordination') {
+                document.getElementById('coord-listing')?.classList.add('hidden');
+                document.getElementById('coord-active')?.classList.remove('hidden');
+                document.getElementById('active-coord-title').textContent = state.activeProject.ProjectName;
+            } else if (targetTab === 'setup') {
+                document.getElementById('setup-listing')?.classList.add('hidden');
+                document.getElementById('hod-setup-active')?.classList.remove('hidden');
+                document.getElementById('active-setup-title').textContent = state.activeProject.ProjectName;
+                loadHODMappedFields();
+            }
+
             const csb = document.getElementById('coord-status-badge');
             if (csb) csb.textContent = state.activeProject.coordination_status || 'Draft';
             
-            // HOD Identity Preview
-            const hab = document.getElementById('hod-assigned-box');
-            const hsg = document.getElementById('hod-selector-group');
-            if (state.activeProject.assigned_hod_id) {
-                if (hab) {
-                    hab.classList.remove('hidden');
-                    document.getElementById('hod-assigned-name').textContent = state.activeProject.hod_name || 'Assigned HOD';
-                }
-                if (hsg) hsg.classList.add('hidden');
-            } else {
-                if (hab) hab.classList.add('hidden');
-                if (hsg) hsg.classList.remove('hidden');
-            }
-
-            // Role guards for Coordination Cards
-            const cardApprove = document.getElementById('card-approve');
-            const cardAssignLead = document.getElementById('card-assign-lead');
-            const cardLiveTools = document.getElementById('card-live-tools');
-            
-            if (cardApprove) cardApprove.classList.toggle('hidden', !state.isCH && !state.isIT);
-            if (cardAssignLead) cardAssignLead.classList.toggle('hidden', !state.isCH && !state.isIT);
-            if (cardLiveTools) cardLiveTools.classList.toggle('hidden', state.activeProject.coordination_status !== 'Live');
-            
-            // Setup Tab Visibility
+            // Toggle setup tab button visibility if needed (though it should mostly stay visible for HODs)
             const setupTabBtn = document.getElementById('tab-btn-setup');
-            const isRelevantHOD = state.isHOD && state.activeProject.assigned_hod_id == state.userId;
             if (setupTabBtn) {
-                setupTabBtn.classList.toggle('hidden', !isRelevantHOD && !state.isIT);
-            }
-
-            // HOD Setup Panel logic
-            const hodActive = document.getElementById('hod-setup-active');
-            const hodPlaceholder = document.getElementById('hod-setup-placeholder');
-            if (hodActive && hodPlaceholder) {
-                if (state.activeProject.coordination_status === 'Pending HOD') {
-                    hodActive.classList.remove('hidden');
-                    hodPlaceholder.classList.add('hidden');
-                    loadHODMappedFields();
-                } else {
-                    hodActive.classList.add('hidden');
-                    hodPlaceholder.classList.remove('hidden');
-                }
+                const isRelevantHOD = state.isHOD && state.activeProject.assigned_hod_id == state.userId;
+                if (!state.isIT && !isRelevantHOD) setupTabBtn.classList.add('hidden');
+                else setupTabBtn.classList.remove('hidden');
             }
 
             switchTab(targetTab);
