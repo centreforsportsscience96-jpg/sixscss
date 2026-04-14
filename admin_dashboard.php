@@ -1142,8 +1142,14 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                         <div id="expressTabInfo" class="space-y-3">
                             <input type="hidden" id="expressDate">
                             <input type="hidden" id="expressSpecialistName">
-                            <div>
+                            <div class="flex items-center justify-between">
                                 <label class="block text-sm font-medium text-slate-500 mb-1">Select department</label>
+                                <label class="flex items-center gap-2 text-[10px] font-bold text-slate-500 cursor-pointer hover:text-blue-500 transition">
+                                    <input type="checkbox" id="expressUnlock" onchange="toggleExpressUnlockSlots()" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                    Unlock Previous Slots
+                                </label>
+                            </div>
+                            <div>
                                 <select id="expressDepartment" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" onchange="loadExpressSpecialists()">
                                     <option value="">— Choose department —</option>
                                     <option value="Physiotherapy">Physiotherapy</option>
@@ -1163,10 +1169,11 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     $end = strtotime('19:00');
                                     while($start <= $end) {
                                         $t = date('H:i', $start);
-                                        if ($t > $now_hm) {
-                                            $label = date('h:i A', $start);
-                                            echo '<button type="button" class="express-time-slot-btn px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 hover:border-blue-500 hover:bg-blue-50 transition" onclick="selectExpressTimeSlot(\''.$t.'\', this)">'.$label.'</button>';
-                                        }
+                                        $label = date('h:i A', $start);
+                                        $is_past = ($t <= $now_hm);
+                                        $btn_class = 'express-time-slot-btn px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 hover:border-blue-500 hover:bg-blue-50 transition';
+                                        if ($is_past) $btn_class .= ' is-past-slot hidden opacity-60';
+                                        echo '<button type="button" class="'.$btn_class.'" onclick="selectExpressTimeSlot(\''.$t.'\', this)">'.$label.'</button>';
                                         $start = strtotime('+35 minutes', $start);
                                     }
                                     ?>
@@ -1269,8 +1276,14 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             <input type="text" id="bookAgainAssignedSpecialist" class="w-full bg-slate-100 border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm outline-none" readonly>
                             <p id="bookAgainAssignedHint" class="text-slate-500 text-xs mt-2">HOD-assigned specialist is required before booking.</p>
                         </div>
-                        <div>
+                        <div class="flex items-center justify-between">
                             <label class="block text-sm font-medium text-slate-500 mb-2">Date</label>
+                            <label class="flex items-center gap-2 text-[10px] font-bold text-slate-500 cursor-pointer hover:text-blue-500 transition">
+                                <input type="checkbox" id="bookAgainUnlock" onchange="loadBookAgainSlots()" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                                Unlock Previous Slots
+                            </label>
+                        </div>
+                        <div>
                             <input type="date" id="bookAgainDate" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" onchange="loadBookAgainSlots()">
                         </div>
                         <div>
@@ -1656,6 +1669,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         if (d) { d.value = today; d.min = today; }
         var et = document.getElementById('expressTime');
         if (et) et.value = '';
+        var eu = document.getElementById('expressUnlock');
+        if (eu) eu.checked = false;
         document.querySelectorAll('.express-time-slot-btn').forEach(function(b) {
             b.classList.remove('border-blue-500', 'bg-blue-900/10', 'text-blue-600');
             b.classList.add('border-slate-200', 'bg-white', 'text-slate-600');
@@ -1699,8 +1714,9 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             refreshExpressBookButton();
             return;
         }
+        var unlock = document.getElementById('expressUnlock') && document.getElementById('expressUnlock').checked ? '1' : '0';
         var today = new Date().toISOString().slice(0, 10);
-        var url = 'get_in_office_specialists.php?department=' + encodeURIComponent(dept) + '&date=' + encodeURIComponent(today) + '&time=' + encodeURIComponent(time);
+        var url = 'get_in_office_specialists.php?department=' + encodeURIComponent(dept) + '&date=' + encodeURIComponent(today) + '&time=' + encodeURIComponent(time) + '&override_same_day_deadline=' + unlock;
         fetch(url, { credentials: 'same-origin', cache: 'no-store' })
             .then(function(r) { return r.json(); })
             .then(function(data) {
@@ -1735,6 +1751,18 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 refreshExpressBookButton();
             });
     }
+    
+    function toggleExpressUnlockSlots() {
+        var unlocked = document.getElementById('expressUnlock') && document.getElementById('expressUnlock').checked;
+        document.querySelectorAll('.is-past-slot').forEach(function(b) {
+            if (unlocked) {
+                b.classList.remove('hidden');
+            } else {
+                b.classList.add('hidden');
+            }
+        });
+        loadExpressSpecialists();
+    }
 
     function closeExpressBypassModal() {
         document.getElementById('expressBypassModal').classList.add('hidden');
@@ -1751,7 +1779,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             refreshExpressBookButton();
             return;
         }
-        var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(expressStaffId)) + '&date=' + encodeURIComponent(date);
+        var unlock = document.getElementById('expressUnlock') && document.getElementById('expressUnlock').checked ? '1' : '0';
+        var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(expressStaffId)) + '&date=' + encodeURIComponent(date) + '&override_same_day_deadline=' + unlock;
         fetch(url, { credentials: 'same-origin', cache: 'no-store' })
             .then(function(r) { return r.json(); })
             .then(function(data) {
@@ -1854,6 +1883,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         }
         if (slotsEl) slotsEl.innerHTML = '';
         if (noneEl) noneEl.classList.add('hidden');
+        var bu = document.getElementById('bookAgainUnlock');
+        if (bu) bu.checked = false;
         if (btn) btn.disabled = true;
         if (bookAgainRegId > 0) {
             fetch('get_athlete_info.php?registration_id=' + encodeURIComponent(String(bookAgainRegId)), { credentials: 'same-origin', cache: 'no-store' })
@@ -1898,7 +1929,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         bookAgainSelectedTime = '';
         document.getElementById('bookAgainBtn').disabled = true;
         if (!dept || !date || bookAgainStaffId <= 0) return;
-        var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(bookAgainStaffId)) + '&date=' + encodeURIComponent(date);
+        var unlock = document.getElementById('bookAgainUnlock') && document.getElementById('bookAgainUnlock').checked ? '1' : '0';
+        var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(bookAgainStaffId)) + '&date=' + encodeURIComponent(date) + '&override_same_day_deadline=' + unlock;
         fetch(url, { credentials: 'same-origin', cache: 'no-store' })
             .then(function(r) { return r.json(); })
             .then(function(data) {
