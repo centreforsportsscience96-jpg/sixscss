@@ -137,12 +137,21 @@ $page_title = 'Projects & Workflow';
 
             <!-- Role-Based Tabs -->
             <div class="flex flex-wrap gap-2" id="nav-tabs">
-                <?php if ($is_centre_head): ?>
+                <?php if ($is_centre_head || $is_it_support): ?>
                     <button onclick="switchTab('manage')" id="tab-btn-manage" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Manage Projects</button>
                     <button onclick="switchTab('importer')" id="tab-btn-importer" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">CSV Importer</button>
                 <?php endif; ?>
+                
+                <button onclick="switchTab('coordination')" id="tab-btn-coordination" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Coordination</button>
+                
+                <button onclick="switchTab('setup')" id="tab-btn-setup" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all hidden">Parameter Setup</button>
+                
                 <button onclick="switchTab('entry')" id="tab-btn-entry" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Data Entry</button>
                 <button onclick="switchTab('explorer')" id="tab-btn-explorer" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Data Explorer</button>
+                
+                <?php if ($is_it_support): ?>
+                    <button onclick="switchTab('it-view')" id="tab-btn-it-view" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">IT View</button>
+                <?php endif; ?>
             </div>
 
             <div id="tab-contents" class="mt-6">
@@ -233,12 +242,31 @@ $page_title = 'Projects & Workflow';
                             <div id="coord-status-badge" class="px-4 py-2 rounded-full text-[10px] font-black uppercase tracking-widest bg-slate-100 text-slate-500">No project selected</div>
                         </div>
 
-                        <div id="coord-empty" class="text-center py-20">
-                            <span class="text-5xl block mb-4">📂</span>
-                            <p class="text-slate-500 font-bold">Select a project to see coordination options</p>
+                        <div id="coord-listing" class="">
+                            <div class="overflow-x-auto rounded-2xl border border-slate-100">
+                                <table class="w-full text-left">
+                                    <thead class="bg-slate-50 text-[10px] font-black uppercase text-slate-400 tracking-widest">
+                                        <tr>
+                                            <th class="px-6 py-4">Project</th>
+                                            <th class="px-6 py-4">Workflow Phase</th>
+                                            <th class="px-6 py-4">Stakeholders</th>
+                                            <th class="px-6 py-4">Operational Status</th>
+                                            <th class="px-6 py-4 text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="coord-listing-body" class="divide-y divide-slate-50 text-sm">
+                                        <tr><td colspan="5" class="p-12 text-center text-slate-400 font-bold italic">Loading coordination registry...</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
 
                         <div id="coord-active" class="hidden space-y-12">
+                            <div class="flex items-center gap-4 mb-4">
+                                <button onclick="exitCoordinationConsole()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-black uppercase hover:bg-slate-200 transition-all flex items-center gap-2">← Back to Projects</button>
+                                <div class="h-4 w-px bg-slate-200"></div>
+                                <h3 id="active-coord-title" class="text-sm font-black text-slate-800 uppercase tracking-tight">Project Name Placeholder</h3>
+                            </div>
                             <!-- Coordination Actions -->
                             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                                 <div id="card-init-hod" class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow">
@@ -553,9 +581,10 @@ $page_title = 'Projects & Workflow';
             loadDepartments();
             loadSpecialists();
             
-            // Set initial tab
-            if (state.isCH) switchTab('manage');
-            else switchTab('coordination');
+            // Set initial tab based on role
+            if (state.isCH || state.isIT) switchTab('manage');
+            else if (state.isHOD || state.isSpecialist) switchTab('coordination');
+            else switchTab('entry');
 
             // Form listeners
             document.getElementById('importer-form').onsubmit = handleUpload;
@@ -587,6 +616,11 @@ $page_title = 'Projects & Workflow';
             if (tabId === 'explorer') loadExplorer();
             if (tabId === 'it-view') loadMasterITDataset();
             if (tabId === 'manage') loadProjects();
+            if (tabId === 'coordination') {
+                if (!state.activeProjectId) {
+                   renderCoordinationListing();
+                }
+            }
         }
 
         async function loadProjects() {
@@ -650,13 +684,95 @@ $page_title = 'Projects & Workflow';
                         <td class="px-6 py-4"><span class="px-2 py-1 rounded-full text-[9px] font-black uppercase tracking-wider ${statusCls}">${p.status}</span></td>
                         <td class="px-6 py-4">${coordStatusHtml}</td>
                         <td class="px-6 py-4 text-right">
-                            <div class="flex justify-end gap-2">
                                 <button onclick="selectProject(${p.ProjectID})" class="px-3 py-1.5 rounded-lg bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest opacity-0 group-hover:opacity-100 transition-all">Coordinate</button>
+                                <button onclick="selectProject(${p.ProjectID}, 'explorer')" class="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-600 text-[10px] font-black uppercase tracking-widest opacity-0 group-hover:opacity-100 transition-all">Explore</button>
+
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function renderCoordinationListing() {
+            const body = document.getElementById('coord-listing-body');
+            if (!body) return;
+
+            document.getElementById('coord-listing').classList.remove('hidden');
+            document.getElementById('coord-active').classList.add('hidden');
+            document.getElementById('coord-status-badge').textContent = 'Project Registry';
+
+            if (state.projects.length === 0) {
+                body.innerHTML = '<tr><td colspan="5" class="p-12 text-center text-slate-400 font-bold italic">No projects available for coordination.</td></tr>';
+                return;
+            }
+
+            // Filter projects based on role if needed (CH/IT see all, HOD/Leads see assigned)
+            const filtered = state.projects.filter(p => {
+                if (state.isCH || state.isIT) return true;
+                return p.assigned_hod_id == state.userId || p.lead_id == state.userId;
+            });
+
+            body.innerHTML = filtered.map(p => {
+                const isMyLead = p.lead_id == state.userId;
+                const isMyHOD = p.assigned_hod_id == state.userId;
+                const phase = p.coordination_status || 'Initialization';
+                
+                let phaseCls = 'bg-slate-100 text-slate-500';
+                if (phase === 'Live') phaseCls = 'bg-green-100 text-green-700';
+                else if (phase === 'Pending HOD') phaseCls = 'bg-orange-100 text-orange-700';
+                else if (phase === 'Pending PM') phaseCls = 'bg-blue-100 text-blue-700';
+
+                return `
+                    <tr class="group hover:bg-slate-50 border-b border-slate-50 transition-colors">
+                        <td class="px-6 py-4">
+                            <div class="flex flex-col">
+                                <span class="text-sm font-bold text-slate-800">${p.ProjectName}</span>
+                                <span class="text-[9px] text-slate-400 font-medium uppercase">${p.Category}</span>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4">
+                            <span class="px-2 py-1 rounded text-[10px] font-black uppercase tracking-wider ${phaseCls}">${phase}</span>
+                        </td>
+                        <td class="px-6 py-4">
+                            <div class="flex flex-col gap-1">
+                                <span class="text-[10px] font-semibold text-slate-600">HOD: ${p.hod_name || 'Unassigned'}</span>
+                                <span class="text-[10px] font-semibold text-slate-600">Lead: ${p.lead_name || 'Unassigned'}</span>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4">
+                            <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${p.status === 'Published' ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-50 text-slate-400'}">${p.status}</span>
+                        </td>
+                        <td class="px-6 py-4 text-right">
+                            <div class="flex justify-end gap-2">
+                                ${isMyHOD && phase === 'Pending HOD' ? 
+                                    `<button onclick="selectProject(${p.ProjectID}, 'setup')" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-[10px] font-black uppercase tracking-widest hover:bg-amber-600 transition-all">Choose Parameters</button>` : ''
+                                }
+                                <button onclick="selectProject(${p.ProjectID})" class="px-3 py-1.5 rounded-lg bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 transition-all">
+                                    ${(state.isCH || state.isIT || isMyLead) ? 'Manage Workflow' : 'View Status'}
+                                </button>
                             </div>
                         </td>
                     </tr>
                 `;
             }).join('');
+        }
+
+        function exitCoordinationConsole() {
+            state.activeProjectId = null;
+            state.activeProject = null;
+            renderCoordinationListing();
+            
+            // Hide secondary UI markers
+            document.getElementById('workflow-nav')?.classList.add('hidden');
+            document.getElementById('project-selector-container')?.classList.add('hidden');
+        }
+
+        function selectProjectDropdown(id) {
+            const gps = document.getElementById('global-project-select');
+            if (gps) {
+                gps.value = id;
+                gps.dispatchEvent(new Event('change'));
+            }
         }
 
         function updateProjectDropdowns() {
@@ -670,7 +786,7 @@ $page_title = 'Projects & Workflow';
             });
         }
 
-        async function selectProject(id) {
+        async function selectProject(id, targetTab = 'coordination') {
             state.activeProjectId = id;
             state.activeProject = state.projects.find(p => p.ProjectID == id);
             
@@ -687,11 +803,10 @@ $page_title = 'Projects & Workflow';
             
             updateWorkflowBar(state.activeProject.coordination_status || 'Draft');
             
-            // Coordination Panel
-            const ce = document.getElementById('coord-empty');
-            const ca = document.getElementById('coord-active');
-            if (ce) ce.classList.add('hidden');
-            if (ca) ca.classList.remove('hidden');
+            // Coordination Panel Switch
+            document.getElementById('coord-listing').classList.add('hidden');
+            document.getElementById('coord-active').classList.remove('hidden');
+            document.getElementById('active-coord-title').textContent = state.activeProject.ProjectName;
             
             const csb = document.getElementById('coord-status-badge');
             if (csb) csb.textContent = state.activeProject.coordination_status || 'Draft';
@@ -740,7 +855,7 @@ $page_title = 'Projects & Workflow';
                 }
             }
 
-            switchTab('coordination');
+            switchTab(targetTab);
             loadRegistrations(id);
         }
 
