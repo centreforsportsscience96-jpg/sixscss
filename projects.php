@@ -529,17 +529,7 @@ $page_title = 'Projects & Workflow';
             </footer>
         </div>
     </div>
-        <div class="bg-white rounded-3xl p-8 max-w-sm w-full shadow-2xl">
-            <h3 class="text-lg font-bold mb-2">Assign Project Lead</h3>
-            <p class="text-xs text-slate-500 mb-6">Grants coordination console access for this specific project.</p>
-            <div id="lead-spec-list" class="space-y-2 mb-6 max-h-60 overflow-y-auto pr-2">
-                <!-- Specialists loaded here -->
-            </div>
-            <div class="flex justify-end gap-3">
-                <button onclick="closeLeadModal()" class="px-4 py-2 text-xs font-bold text-slate-400">Cancel</button>
-            </div>
-        </div>
-    </div>
+
 
     <script>
         // State Management
@@ -654,7 +644,7 @@ $page_title = 'Projects & Workflow';
                         <td class="px-6 py-4">
                              ${p.lead_name 
                                 ? `<span class="text-xs font-semibold text-slate-700 flex items-center gap-1">👤 ${p.lead_name} ${isMyLead ? '<span class="text-[8px] bg-indigo-100 text-indigo-600 px-1 rounded">My Project</span>' : ''}</span>` 
-                                : (state.isCH || state.isIT ? `<button onclick="openLeadModal(${p.ProjectID})" class="text-[10px] font-bold text-blue-600 hover:underline">Assign Lead Now</button>` : '<span class="text-slate-300 text-[10px]">Unassigned</span>')
+                                : '<span class="text-slate-300 text-[10px]">Unassigned</span>'
                              }
                         </td>
                         <td class="px-6 py-4"><span class="px-2 py-1 rounded-full text-[9px] font-black uppercase tracking-wider ${statusCls}">${p.status}</span></td>
@@ -1184,57 +1174,7 @@ $page_title = 'Projects & Workflow';
             } catch (e) { console.error('Load specialists failed', e); }
         }
 
-        let modalProjectId = null;
-        async function openLeadModal(id) {
-            modalProjectId = id;
-            document.getElementById('leadModal').classList.remove('hidden');
-            
-            // Highlight existing leads
-            try {
-                const r = await fetch('api_dynamic_handler.php?action=get_project_leads&projectId=' + id);
-                const d = await r.json();
-                if (d.ok) {
-                    const btns = document.querySelectorAll('#lead-spec-list button');
-                    // Reset all
-                    btns.forEach(b => {
-                        b.textContent = 'Assign';
-                        b.classList.replace('text-blue-600', 'text-slate-400');
-                        b.classList.replace('border-blue-200', 'border-slate-200');
-                    });
-                    // Mark leads
-                    d.leads.forEach(uid => {
-                        const btn = Array.from(btns).find(b => b.onclick.toString().includes(uid));
-                        if (btn) {
-                            btn.textContent = 'Active Lead';
-                            btn.classList.replace('text-slate-400', 'text-blue-600');
-                            btn.classList.replace('border-slate-200', 'border-blue-200');
-                        }
-                    });
-                }
-            } catch (e) {}
-        }
 
-        function closeLeadModal() {
-            document.getElementById('leadModal').classList.add('hidden');
-        }
-
-        async function toggleLead(userId, btn) {
-            const isNowLead = btn.textContent === 'Assign';
-            const formData = new FormData();
-            formData.append('action', 'assign_project_lead');
-            formData.append('projectId', modalProjectId);
-            formData.append('userId', userId);
-            formData.append('isLead', isNowLead ? '1' : '0');
-            
-            const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: formData });
-            const d = await r.json();
-            if (d.ok) {
-                btn.textContent = isNowLead ? 'Active Lead' : 'Assign';
-                btn.classList.toggle('text-blue-600', isNowLead);
-                btn.classList.toggle('text-slate-400', !isNowLead);
-                loadProjects();
-            } else { alert(d.message); }
-        }
 
         async function openCreateProjectModal() {
             console.log('Opening Create Project Modal...');
