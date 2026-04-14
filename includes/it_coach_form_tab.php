@@ -9,18 +9,36 @@ if ($sq && $r = $sq->fetch_assoc()) {
     $qjson = (string)$r['setting_value'];
 }
 
+// Force update in builder if old schema is detected
+if ($qjson !== '[]' && $qjson !== '' && $qjson !== 'null' && strpos($qjson, 'middleName') === false) {
+    $qjson = '[]';
+}
+
 $default_fields = [
     ["id" => "firstName", "type" => "short", "title" => "First Name", "required" => true],
+    ["id" => "middleName", "type" => "short", "title" => "Middle Name", "required" => false],
     ["id" => "lastName", "type" => "short", "title" => "Last Name", "required" => true],
     ["id" => "dob", "type" => "date", "title" => "Date of Birth", "required" => true],
+    ["id" => "age", "type" => "number", "title" => "Age", "required" => false],
     ["id" => "gender", "type" => "multiple_choice", "title" => "Gender", "required" => true, "options" => ["Male", "Female", "Other", "Prefer not to say"]],
+    ["id" => "nationality", "type" => "short", "title" => "Nationality", "required" => true],
+    ["id" => "language", "type" => "short", "title" => "Primary Language", "required" => true],
     ["id" => "email", "type" => "email", "title" => "Primary Email Address", "required" => true],
     ["id" => "phone", "type" => "tel", "title" => "Mobile Number", "required" => true],
+    ["id" => "address1", "type" => "short", "title" => "Work Address Line 1", "required" => true],
+    ["id" => "address2", "type" => "short", "title" => "Address Line 2", "required" => false],
+    ["id" => "pin", "type" => "short", "title" => "PIN Code", "required" => true],
+    ["id" => "city", "type" => "short", "title" => "City", "required" => true],
+    ["id" => "state", "type" => "short", "title" => "State", "required" => true],
     ["id" => "sport", "type" => "short", "title" => "Primary Sport(s)", "required" => true],
+    ["id" => "experience", "type" => "number", "title" => "Years of Experience", "required" => true],
     ["id" => "role", "type" => "multiple_choice", "title" => "Coaching Specialization/Role", "required" => true, "options" => ["Head Coach", "Assistant Coach", "Strength & Conditioning Coach", "Technical/Skills Coach", "Rehab Specialist", "Other"]],
+    ["id" => "level", "type" => "multiple_choice", "title" => "Coaching Level", "required" => true, "options" => ["Elite/Professional", "National", "State", "Collegiate/University", "Youth/Academy", "Amateur"]],
+    ["id" => "certifications", "type" => "paragraph", "title" => "Certifications & Licenses", "required" => false],
     ["id" => "club", "type" => "multiple_choice", "title" => "Current Club / Team / Academy Name", "required" => true, "options" => ["ROOTS Academy", "Other"]],
-    ["id" => "assignedAthletes", "type" => "paragraph", "title" => "Assigned Athletes (SSE)", "required" => true],
-    ["id" => "consent", "type" => "checkbox", "title" => "I have permission to receive medical/performance reports", "required" => true]
+    ["id" => "instType", "type" => "multiple_choice", "title" => "Institution Type", "required" => true, "options" => ["DYES", "Government", "Private Academy", "School/University", "Independent/Freelance"]],
+    ["id" => "dyesLocation", "type" => "multiple_choice", "title" => "DYES Location (If applicable)", "required" => false, "options" => ["Bengaluru", "Mysuru", "Belagavi", "Dharwad", "Kalaburagi", "Mangaluru", "Other"]],
+    ["id" => "consent", "type" => "checkbox", "title" => "Consent Declaration: I confirm I have permission from the athlete/parent to receive sensitive medical and performance reports.", "required" => true]
 ];
 
 if ($qjson === '[]' || $qjson === '' || $qjson === 'null') {
