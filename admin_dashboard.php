@@ -606,7 +606,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             >
                         </div>
                     </div>
-                    <p class="text-xs text-slate-500 max-w-md">1) Use <strong class="text-indigo-400">Assign for counselling</strong> or <strong class="text-slate-700">Express Booking</strong>. 2) After counselling is complete, use <strong class="text-green-400">Proceed to pay</strong>. After payment completion, the person is auto-routed to the referred department queue.</p>
+
                 </div>
                 
                 <div class="overflow-x-auto">
