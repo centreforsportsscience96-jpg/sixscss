@@ -471,8 +471,11 @@ if ($action === 'upload_csv') {
             while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
                 $rowNumber++;
                 // Check if the entire row is empty
-                if (empty(array_filter($data, function ($val) {
-                    return trim($val) !== ''; }))) {
+                if (
+                    empty(array_filter($data, function ($val) {
+                        return trim($val) !== '';
+                    }))
+                ) {
                     $skippedCount++;
                     continue;
                 }
@@ -580,7 +583,8 @@ if ($action === 'upload_csv') {
             $message = "CSV imported successfully. $successCount rows added.";
             if ($skippedCount > 0) {
                 $foundHeadersLog = implode(', ', array_filter($rawHeadersFound, function ($h) {
-                    return $h !== ''; }));
+                    return $h !== '';
+                }));
                 $expectedHeadersLog = 'AthleteID, Athlete ID, athlete_id, id';
                 $message .= " Skipped $skippedCount rows due to missing IDs or empty data. Found headers: [" . $foundHeadersLog . "]. Expected one of: [" . $expectedHeadersLog . "].";
             }
@@ -757,10 +761,10 @@ if ($action === 'get_projects') {
             p.slug, 
             p.status, 
             p.Category, 
-            p.coordination_status, 
-            p.assigned_hod_id,
-            u_hod.name as hod_name,
-            u_lead.name as lead_name,
+            COALESCE(p.coordination_status, 'Draft') as coordination_status, 
+            COALESCE(p.assigned_hod_id, 0) as assigned_hod_id,
+            u_hod.username as hod_name,
+            u_lead.username as lead_name,
             pm.UserID as lead_id
         FROM Projects p
         LEFT JOIN users u_hod ON u_hod.id = p.assigned_hod_id
@@ -1408,7 +1412,7 @@ if ($action === 'get_manage_projects_registry') {
         if (!$stmt) {
             throw new Exception("Prepare failed: " . $conn->error);
         }
-        
+
         if (!empty($params)) {
             $stmt->bind_param($types, ...$params);
         }
@@ -1420,7 +1424,7 @@ if ($action === 'get_manage_projects_registry') {
 
         while ($r = $res->fetch_assoc())
             $rows[] = $r;
-            
+
         echo json_encode(['ok' => true, 'projects' => $rows, 'isIT' => $isIT, 'uid' => $userId]);
     } catch (Exception $e) {
         echo json_encode(['ok' => false, 'message' => 'Registry error: ' . $e->getMessage()]);
@@ -1878,7 +1882,8 @@ if ($action === 'save_project_form_fields_bulk') {
         $stmt = $conn->prepare("INSERT INTO project_form_fields (project_id, field_label, field_type, is_mandatory, is_demographic, sort_order) VALUES (?, ?, ?, ?, ?, ?)");
 
         foreach ($fields as $idx => $f) {
-            $label = (string) ($f['label'] ?? '');
+            $label = (string) ($f['field_label'] ?? $f['label'] ?? '');
+            if (empty($label) || $label === 'undefined') continue; 
             $type = (string) ($f['type'] ?? 'text');
             $mand = !empty($f['is_mandatory']) ? 1 : 0;
             $demo = !empty($f['is_demographic']) ? 1 : 0;
@@ -1901,7 +1906,7 @@ if ($action === 'get_project_form_fields') {
         echo json_encode(['ok' => false, 'message' => 'Invalid project ID']);
         exit;
     }
-    $stmt = $conn->prepare("SELECT field_label as label, field_type as type, is_mandatory, is_demographic FROM project_form_fields WHERE project_id = ? ORDER BY sort_order ASC");
+    $stmt = $conn->prepare("SELECT field_label, field_label as label, field_type as type, is_mandatory, is_demographic FROM project_form_fields WHERE project_id = ? ORDER BY sort_order ASC");
     $stmt->bind_param("i", $projectId);
     $stmt->execute();
     $res = $stmt->get_result();
