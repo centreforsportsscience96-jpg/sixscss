@@ -2,6 +2,7 @@
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/scheduling_hod_override.php';
 require_once __DIR__ . '/includes/appointment_mail_helper.php';
+require_once __DIR__ . '/includes/scheduling_buffer_rules.php';
 header('Content-Type: application/json; charset=utf-8');
 
 if (!isset($_SESSION['is_logged_in'])) {
@@ -67,10 +68,28 @@ if (!$scheduled_ts) {
     exit;
 }
 $booking_user_id = (int)($_SESSION['user_id'] ?? 0);
-$override_lead = !empty($_POST['override_booking_lead_time']) && (string) $_POST['override_booking_lead_time'] === '1';
+$override_same_day_deadline = (
+    (string)($_POST['override_same_day_deadline'] ?? '') === '1'
+    || (string)($_POST['override_booking_lead_time'] ?? '') === '1'
+);
+$override_lead = $override_same_day_deadline;
 $session_role = strtolower(trim((string)($_SESSION['role'] ?? '')));
 $is_privileged_role = in_array($session_role, ['frontdesk', 'front desk', 'admin', 'super admin', 'director', 'it support'], true);
 $hod_ok = scheduling_user_is_department_hod($conn, $booking_user_id) || $is_privileged_role;
+
+$slot_date = date('Y-m-d', $scheduled_ts);
+$today = date('Y-m-d');
+if ($slot_date === $today && !($override_same_day_deadline && $hod_ok)) {
+    $deadline_ts = $scheduled_ts - (BOOKING_SAME_DAY_DEADLINE_MINS_BEFORE_START * 60);
+    if (time() > $deadline_ts) {
+        $conn->close();
+        echo json_encode([
+            'ok' => false,
+            'message' => 'Same-day booking for this slot has closed. You must book on or before ' . date('g:i A', $deadline_ts) . ' for a session starting at ' . date('g:i A', $scheduled_ts) . '. Use “Unlock closed slots” if appropriate.'
+        ]);
+        exit;
+    }
+}
 
 if (($scheduled_ts - time()) < (20 * 60)) {
     if (!($override_lead && $hod_ok)) {
