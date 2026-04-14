@@ -654,17 +654,19 @@ $page_title = 'Projects & Workflow';
         }
 
         async function loadProjects() {
-            const registry = document.getElementById('registry-table-body');
-            if (!registry) return;
-            
             try {
-                const r = await fetch('api_dynamic_handler.php?action=get_manage_projects_registry');
+                const r = await fetch('api_dynamic_handler.php?action=get_projects');
                 const d = await r.json();
                 if (d.ok) {
                     state.projects = d.projects;
                     updateProjectDropdowns();
-                    renderProjectsTable(d.projects);
+                    renderProjectsTable(state.projects);
                     
+                    // Refresh active project if one is selected
+                    if (state.activeProjectId) {
+                        state.activeProject = state.projects.find(p => p.ProjectID == state.activeProjectId);
+                    }
+
                     // Automatically render the active tab view if it depends on project data
                     const activeTab = document.querySelector('.tab-content.active')?.id.replace('content-', '');
                     if (activeTab === 'coordination' && !state.activeProjectId) {
@@ -673,14 +675,11 @@ $page_title = 'Projects & Workflow';
                     if (activeTab === 'setup' && !state.activeProjectId) {
                         renderSetupListing();
                     }
-
-                } else {
-                    console.error('API Error:', d.message);
-                    alert('Registry Diagnostic: ' + (d.message || 'Unknown Server Error'));
                 }
+                return d;
             } catch (e) { 
                 console.error('Load projects failed', e);
-                alert('Connection Diagnostic: Failed to fetch registry rows. Please check console.');
+                return { ok: false };
             }
         }
 
@@ -894,13 +893,18 @@ $page_title = 'Projects & Workflow';
             });
         }
 
-        async function selectProject(id, targetTab = 'coordination') {
+        async function selectProject(id, targetTab) {
             state.activeProjectId = id;
             state.activeProject = state.projects.find(p => p.ProjectID == id);
             
-            if (!state.activeProject) {
-                console.warn('Project not found in registry:', id);
-                return;
+            if (!state.activeProject) return;
+
+            // Maintain current main tab if not explicitly overridden
+            const currentTabId = document.querySelector('.tab-content.active')?.id.replace('content-', '');
+            if (!targetTab && ['setup', 'coordination', 'entry', 'explorer'].includes(currentTabId)) {
+                targetTab = currentTabId;
+            } else if (!targetTab) {
+                targetTab = 'coordination';
             }
             
             // Show secondary UI
@@ -934,14 +938,15 @@ $page_title = 'Projects & Workflow';
                 else setupTabBtn.classList.remove('hidden');
             }
 
-            // --- RESTORED CARD VISIBILITY LOGIC ---
-            const status = state.activeProject.coordination_status || 'Draft';
+            // --- ROBUST CARD VISIBILITY LOGIC ---
+            const statusRaw = state.activeProject.coordination_status || 'Draft';
+            const status = statusRaw.trim().toUpperCase();
             const isCH_or_IT = state.isCH || state.isIT;
 
             // HOD Identity Preview
             const hab = document.getElementById('hod-assigned-box');
             const hsg = document.getElementById('hod-selector-group');
-            if (state.activeProject.assigned_hod_id) {
+            if (state.activeProject.assigned_hod_id && state.activeProject.assigned_hod_id != "0") {
                 if (hab) {
                     hab.classList.remove('hidden');
                     document.getElementById('hod-assigned-name').textContent = state.activeProject.hod_name || 'Assigned HOD';
@@ -952,37 +957,45 @@ $page_title = 'Projects & Workflow';
                 if (hsg) hsg.classList.remove('hidden');
             }
 
-            // Card Role Guards
+            // Card Toggle References
             const cInit = document.getElementById('card-init-hod');
             const cApprove = document.getElementById('card-approve');
             const cLive = document.getElementById('card-live-tools');
             const cLead = document.getElementById('card-assign-lead');
 
+            // Hide initialize card if we've moved past Draft phase
             if (cInit) {
-                // Only show Init Card if in Draft phase or if we still need to assign HOD
-                cInit.classList.toggle('hidden', status !== 'Draft' && state.activeProject.assigned_hod_id);
+                const shouldHideInit = (status !== 'DRAFT');
+                cInit.classList.toggle('hidden', shouldHideInit);
             }
+            
+            // Show approval card for CH/IT when project is Pending PM
             if (cApprove) {
-                // Show approval card only for CH/IT when pending verification
-                cApprove.classList.toggle('hidden', !isCH_or_IT || status !== 'Pending PM');
+                const isPendingPM = (status === 'PENDING PM');
+                cApprove.classList.toggle('hidden', !isCH_or_IT || !isPendingPM);
             }
+            
+            // Show live tools for everyone when project is Live
             if (cLive) {
-                // Show live tools only if project is go-live
-                cLive.classList.toggle('hidden', status !== 'Live');
+                cLive.classList.toggle('hidden', status !== 'LIVE');
             }
+            
+            // Allow Lead Assignment for CH/IT always
             if (cLead) {
-                // Only CH/IT can assign leads
                 cLead.classList.toggle('hidden', !isCH_or_IT);
             }
-            // --- END RESTORED LOGIC ---
+            // --- END ROBUST LOGIC ---
 
             switchTab(targetTab);
             loadRegistrations(id);
         }
 
-        function updateWorkflowBar(status) {
+        function updateWorkflowBar(statusRaw) {
             const steps = ['Draft', 'Pending HOD', 'Pending PM', 'Live'];
-            const curIdx = steps.indexOf(status);
+            const status = (statusRaw || 'Draft').trim();
+            const upperStatus = status.toUpperCase();
+            
+            const curIdx = steps.findIndex(s => s.toUpperCase() === upperStatus);
             const progress = (curIdx / (steps.length - 1)) * 100;
             
             const fill = document.getElementById('status-progress-fill');
@@ -1217,25 +1230,35 @@ $page_title = 'Projects & Workflow';
                 container.innerHTML = '<div class="p-8 text-center border-2 border-dashed border-slate-200 rounded-2xl text-slate-400 text-xs font-bold italic">No parameters mapped yet. Search dictionary to add.</div>';
                 return;
             }
+            const isReadOnly = (state.activeProject?.coordination_status?.toUpperCase() === 'PENDING PM' || state.activeProject?.coordination_status?.toUpperCase() === 'LIVE');
+
             container.innerHTML = hodMappedFields.map((f, i) => `
                 <div class="p-4 bg-white border border-slate-200 rounded-xl shadow-sm flex items-center justify-between gap-4">
                     <div class="flex-1">
                         <p class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-1">Parameter</p>
-                        <p class="text-xs font-bold text-slate-800">${f.label}</p>
+                        <p class="text-xs font-bold text-slate-800">${f.label || f.field_label || 'Untitled'}</p>
                     </div>
                     <div class="flex items-center gap-3">
-                        <select onchange="updateHODFieldType(${i}, this.value)" class="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[10px] font-bold outline-none">
+                        <select onchange="hodMappedFields[${i}].type = this.value" ${isReadOnly ? 'disabled' : ''} class="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[10px] font-bold outline-none ${isReadOnly ? 'opacity-50 cursor-not-allowed' : ''}">
                             <option value="text" ${f.type === 'text' ? 'selected' : ''}>Text</option>
                             <option value="number" ${f.type === 'number' ? 'selected' : ''}>Number</option>
                         </select>
                         <div class="flex items-center gap-2 px-3 py-1 bg-slate-50 rounded-lg border border-slate-200">
-                             <input type="checkbox" ${f.is_demographic ? 'checked' : ''} onchange="hodMappedFields[${i}].is_demographic = this.checked ? 1 : 0" class="w-3 h-3">
+                             <input type="checkbox" ${f.is_demographic ? 'checked' : ''} ${isReadOnly ? 'disabled' : ''} onchange="hodMappedFields[${i}].is_demographic = this.checked ? 1 : 0" class="w-3 h-3">
                              <span class="text-[9px] font-bold text-slate-500 uppercase">Public</span>
                         </div>
-                        <button onclick="hodMappedFields.splice(${i}, 1); renderHODFields();" class="text-red-400 hover:text-red-600 transition-all">🗑️</button>
+                        ${!isReadOnly ? `
+                            <button onclick="hodMappedFields.splice(${i}, 1); renderHODFields();" class="text-red-400 hover:text-red-600 transition-all">🗑️</button>
+                        ` : ''}
                     </div>
                 </div>
             `).join('');
+
+            const searchGroup = document.getElementById('dict-search-input')?.closest('.space-y-4');
+            if (searchGroup) {
+                searchGroup.classList.toggle('opacity-50', isReadOnly);
+                searchGroup.classList.toggle('pointer-events-none', isReadOnly);
+            }
         }
 
         function updateHODFieldType(idx, val) { hodMappedFields[idx].type = val; }
@@ -1262,22 +1285,26 @@ $page_title = 'Projects & Workflow';
                     });
                     const upd = await upr.json();
                     alert('Parameters saved and submitted for PM verification!');
-                    loadProjects().then(() => selectProject(state.activeProjectId));
+                    loadProjects().then(() => selectProject(state.activeProjectId, 'setup'));
                 } else { alert(d.message); }
             } catch (e) { alert('Save failed'); }
             finally { btn.disabled = false; btn.textContent = 'Submit for Verification'; }
         }
 
         async function loadHODMappedFields() {
-            // Load existing if any
-            const r = await fetch(`api_dynamic_handler.php?action=get_testee_bridge_data&projectId=${state.activeProjectId}&testeeId=DUMMY`);
-            const d = await r.json();
-            if (d.ok && d.testingFields) {
-               // This is a hack to get current fields from the bridge API
+            if (!state.activeProjectId) return;
+            try {
+                const r = await fetch(`api_dynamic_handler.php?action=get_project_form_fields&projectId=${state.activeProjectId}`);
+                const d = await r.json();
+                if (d.ok) {
+                    hodMappedFields = d.fields || [];
+                    renderHODFields();
+                }
+            } catch (e) { 
+                console.error('Failed to load fields', e); 
+                hodMappedFields = [];
+                renderHODFields();
             }
-            // For now, start fresh or logic to fetch existing project_form_fields
-            hodMappedFields = [];
-            renderHODFields();
         }
 
         // IT Master View Logic

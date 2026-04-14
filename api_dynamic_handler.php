@@ -750,7 +750,25 @@ if ($action === 'delete_parameters') {
 }
 
 if ($action === 'get_projects') {
-    $res = $conn->query("SELECT MIN(ProjectID) as ProjectID, ProjectName, COALESCE(MAX(slug), '') AS slug, COALESCE(MAX(status), 'Draft') AS status, COALESCE(MAX(Category), 'General') AS Category FROM Projects GROUP BY ProjectName ORDER BY MIN(ProjectID) DESC");
+    $res = $conn->query("
+        SELECT 
+            p.ProjectID, 
+            p.ProjectName, 
+            p.slug, 
+            p.status, 
+            p.Category, 
+            p.coordination_status, 
+            p.assigned_hod_id,
+            u_hod.name as hod_name,
+            u_lead.name as lead_name,
+            pm.UserID as lead_id
+        FROM Projects p
+        LEFT JOIN users u_hod ON u_hod.id = p.assigned_hod_id
+        LEFT JOIN project_members pm ON pm.ProjectID = p.ProjectID AND pm.is_lead = 1
+        LEFT JOIN users u_lead ON u_lead.id = pm.UserID
+        GROUP BY p.ProjectID
+        ORDER BY p.ProjectID DESC
+    ");
     $list = [];
     while ($row = $res->fetch_assoc())
         $list[] = $row;
@@ -1745,7 +1763,7 @@ if ($action === 'submit_hod_params') {
     exit;
 }
 
-if ($action === 'approve_project') {
+if ($action === 'approve_project_workflow') {
     if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access() && !rbac_user_is_specialist_equivalent()) {
         echo json_encode(['ok' => false, 'message' => 'Only authorized coordinators can approve projects.']);
         exit;
@@ -1874,6 +1892,27 @@ if ($action === 'save_project_form_fields_bulk') {
         $conn->rollback();
         echo json_encode(['ok' => false, 'message' => 'Save failed: ' . $e->getMessage()]);
     }
+    exit;
+}
+
+if ($action === 'get_project_form_fields') {
+    $projectId = (int) ($_GET['projectId'] ?? 0);
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid project ID']);
+        exit;
+    }
+    $stmt = $conn->prepare("SELECT field_label as label, field_type as type, is_mandatory, is_demographic FROM project_form_fields WHERE project_id = ? ORDER BY sort_order ASC");
+    $stmt->bind_param("i", $projectId);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $fields = [];
+    while ($f = $res->fetch_assoc()) {
+        $f['is_mandatory'] = (int) $f['is_mandatory'];
+        $f['is_demographic'] = (int) $f['is_demographic'];
+        $fields[] = $f;
+    }
+    $stmt->close();
+    echo json_encode(['ok' => true, 'fields' => $fields]);
     exit;
 }
 
