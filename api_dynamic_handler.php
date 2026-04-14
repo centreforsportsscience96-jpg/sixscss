@@ -471,8 +471,11 @@ if ($action === 'upload_csv') {
             while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
                 $rowNumber++;
                 // Check if the entire row is empty
-                if (empty(array_filter($data, function ($val) {
-                    return trim($val) !== ''; }))) {
+                if (
+                    empty(array_filter($data, function ($val) {
+                        return trim($val) !== '';
+                    }))
+                ) {
                     $skippedCount++;
                     continue;
                 }
@@ -580,7 +583,8 @@ if ($action === 'upload_csv') {
             $message = "CSV imported successfully. $successCount rows added.";
             if ($skippedCount > 0) {
                 $foundHeadersLog = implode(', ', array_filter($rawHeadersFound, function ($h) {
-                    return $h !== ''; }));
+                    return $h !== '';
+                }));
                 $expectedHeadersLog = 'AthleteID, Athlete ID, athlete_id, id';
                 $message .= " Skipped $skippedCount rows due to missing IDs or empty data. Found headers: [" . $foundHeadersLog . "]. Expected one of: [" . $expectedHeadersLog . "].";
             }
@@ -750,7 +754,25 @@ if ($action === 'delete_parameters') {
 }
 
 if ($action === 'get_projects') {
-    $res = $conn->query("SELECT MIN(ProjectID) as ProjectID, ProjectName, COALESCE(MAX(slug), '') AS slug, COALESCE(MAX(status), 'Draft') AS status, COALESCE(MAX(Category), 'General') AS Category FROM Projects GROUP BY ProjectName ORDER BY MIN(ProjectID) DESC");
+    $res = $conn->query("
+        SELECT 
+            p.ProjectID, 
+            p.ProjectName, 
+            p.slug, 
+            p.status, 
+            p.Category, 
+            COALESCE(p.coordination_status, 'Draft') as coordination_status, 
+            COALESCE(p.assigned_hod_id, 0) as assigned_hod_id,
+            u_hod.username as hod_name,
+            u_lead.username as lead_name,
+            pm.UserID as lead_id
+        FROM Projects p
+        LEFT JOIN users u_hod ON u_hod.id = p.assigned_hod_id
+        LEFT JOIN project_members pm ON pm.ProjectID = p.ProjectID AND pm.is_lead = 1
+        LEFT JOIN users u_lead ON u_lead.id = pm.UserID
+        GROUP BY p.ProjectID
+        ORDER BY p.ProjectID DESC
+    ");
     $list = [];
     while ($row = $res->fetch_assoc())
         $list[] = $row;
@@ -1390,7 +1412,7 @@ if ($action === 'get_manage_projects_registry') {
         if (!$stmt) {
             throw new Exception("Prepare failed: " . $conn->error);
         }
-        
+
         if (!empty($params)) {
             $stmt->bind_param($types, ...$params);
         }
@@ -1402,7 +1424,7 @@ if ($action === 'get_manage_projects_registry') {
 
         while ($r = $res->fetch_assoc())
             $rows[] = $r;
-            
+
         echo json_encode(['ok' => true, 'projects' => $rows, 'isIT' => $isIT, 'uid' => $userId]);
     } catch (Exception $e) {
         echo json_encode(['ok' => false, 'message' => 'Registry error: ' . $e->getMessage()]);
@@ -1745,12 +1767,24 @@ if ($action === 'submit_hod_params') {
     exit;
 }
 
-if ($action === 'approve_project') {
-    if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access() && !rbac_user_is_specialist_equivalent()) {
-        echo json_encode(['ok' => false, 'message' => 'Only authorized coordinators can approve projects.']);
+if ($action === 'approve_project_workflow') {
+    $projectId = (int) ($_POST['projectId'] ?? 0);
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
+
+    // Check if user is the Project Lead
+    $isLead = false;
+    if ($projectId > 0 && $userId > 0) {
+        $chk = $conn->prepare("SELECT UserID FROM project_members WHERE ProjectID = ? AND UserID = ? AND is_lead = 1");
+        $chk->bind_param("ii", $projectId, $userId);
+        $chk->execute();
+        $isLead = ($chk->get_result()->num_rows > 0);
+        $chk->close();
+    }
+
+    if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access() && !$isLead) {
+        echo json_encode(['ok' => false, 'message' => 'Unauthorized: Only Centre Head, IT, or the assigned Project Lead can approve this project.']);
         exit;
     }
-    $projectId = (int) ($_POST['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Invalid project']);
         exit;
@@ -1860,7 +1894,8 @@ if ($action === 'save_project_form_fields_bulk') {
         $stmt = $conn->prepare("INSERT INTO project_form_fields (project_id, field_label, field_type, is_mandatory, is_demographic, sort_order) VALUES (?, ?, ?, ?, ?, ?)");
 
         foreach ($fields as $idx => $f) {
-            $label = (string) ($f['label'] ?? '');
+            $label = (string) ($f['field_label'] ?? $f['label'] ?? '');
+            if (empty($label) || $label === 'undefined') continue; 
             $type = (string) ($f['type'] ?? 'text');
             $mand = !empty($f['is_mandatory']) ? 1 : 0;
             $demo = !empty($f['is_demographic']) ? 1 : 0;
@@ -1874,6 +1909,27 @@ if ($action === 'save_project_form_fields_bulk') {
         $conn->rollback();
         echo json_encode(['ok' => false, 'message' => 'Save failed: ' . $e->getMessage()]);
     }
+    exit;
+}
+
+if ($action === 'get_project_form_fields') {
+    $projectId = (int) ($_GET['projectId'] ?? 0);
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid project ID']);
+        exit;
+    }
+    $stmt = $conn->prepare("SELECT field_label, field_label as label, field_type as type, is_mandatory, is_demographic FROM project_form_fields WHERE project_id = ? ORDER BY sort_order ASC");
+    $stmt->bind_param("i", $projectId);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $fields = [];
+    while ($f = $res->fetch_assoc()) {
+        $f['is_mandatory'] = (int) $f['is_mandatory'];
+        $f['is_demographic'] = (int) $f['is_demographic'];
+        $fields[] = $f;
+    }
+    $stmt->close();
+    echo json_encode(['ok' => true, 'fields' => $fields]);
     exit;
 }
 
