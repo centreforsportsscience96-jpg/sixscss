@@ -750,7 +750,25 @@ if ($action === 'delete_parameters') {
 }
 
 if ($action === 'get_projects') {
-    $res = $conn->query("SELECT MIN(ProjectID) as ProjectID, ProjectName, COALESCE(MAX(slug), '') AS slug, COALESCE(MAX(status), 'Draft') AS status, COALESCE(MAX(Category), 'General') AS Category FROM Projects GROUP BY ProjectName ORDER BY MIN(ProjectID) DESC");
+    $res = $conn->query("
+        SELECT 
+            p.ProjectID, 
+            p.ProjectName, 
+            p.slug, 
+            p.status, 
+            p.Category, 
+            p.coordination_status, 
+            p.assigned_hod_id,
+            u_hod.name as hod_name,
+            u_lead.name as lead_name,
+            pm.UserID as lead_id
+        FROM Projects p
+        LEFT JOIN users u_hod ON u_hod.id = p.assigned_hod_id
+        LEFT JOIN project_members pm ON pm.ProjectID = p.ProjectID AND pm.is_lead = 1
+        LEFT JOIN users u_lead ON u_lead.id = pm.UserID
+        GROUP BY p.ProjectID
+        ORDER BY p.ProjectID DESC
+    ");
     $list = [];
     while ($row = $res->fetch_assoc())
         $list[] = $row;
@@ -1745,7 +1763,7 @@ if ($action === 'submit_hod_params') {
     exit;
 }
 
-if ($action === 'approve_project') {
+if ($action === 'approve_project_workflow') {
     if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access() && !rbac_user_is_specialist_equivalent()) {
         echo json_encode(['ok' => false, 'message' => 'Only authorized coordinators can approve projects.']);
         exit;
