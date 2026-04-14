@@ -270,6 +270,9 @@ $page_title = 'Projects & Workflow';
                     class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Data
                     Explorer</button>
 
+                <button onclick="switchTab('live-registry')" id="tab-btn-live-registry"
+                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Live Registry</button>
+
                 <?php if ($is_it_support): ?>
                     <button onclick="switchTab('it-view')" id="tab-btn-it-view"
                         class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">IT
@@ -473,8 +476,11 @@ $page_title = 'Projects & Workflow';
                                     class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
                                     <span class="text-2xl block mb-4">🔗</span>
                                     <h3 class="font-bold text-slate-800">Operational Tools</h3>
-                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">This project is LIVE.
+                                    <p class="text-xs text-slate-500 mt-2 mb-4 leading-relaxed">This project is LIVE.
                                         You can now distribute the public registration link to athletes.</p>
+                                    
+                                    <div id="live-tools-link-display" class="mb-4"></div>
+
                                     <button onclick="copyRegistrationLink()"
                                         class="w-full py-2.5 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-blue-700 transition-all">Copy
                                         Registration Link</button>
@@ -707,6 +713,34 @@ $page_title = 'Projects & Workflow';
                         </div>
                     </div>
                 </div>
+
+                <!-- Tab: Live Registry (Custom Lead View) -->
+                <div id="content-live-registry" class="tab-content hidden">
+                    <div class="glass-card p-6 shadow-sm border border-slate-200">
+                        <div class="mb-6">
+                            <h2 class="text-xl font-bold flex items-center gap-2">🌐 Live Project Links</h2>
+                            <p class="text-[10px] font-black uppercase text-slate-400 tracking-widest mt-1">Direct registration links for active studies</p>
+                        </div>
+                        
+                        <div class="overflow-x-auto rounded-xl border border-slate-100">
+                            <table class="w-full text-left">
+                                <thead class="bg-slate-50 text-[10px] font-black uppercase text-slate-400 tracking-widest">
+                                    <tr>
+                                        <th class="px-6 py-4">Project Name</th>
+                                        <th class="px-6 py-4">Status</th>
+                                        <th class="px-6 py-4">Registration Link</th>
+                                        <th class="px-6 py-4 text-right">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="live-registry-body" class="divide-y divide-slate-50 text-sm font-semibold text-slate-700">
+                                    <tr id="live-registry-empty">
+                                        <td colspan="4" class="px-6 py-12 text-center text-slate-400 italic font-bold">No live projects available for your role.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
     </main>
@@ -896,6 +930,7 @@ $page_title = 'Projects & Workflow';
             if (tabId === 'explorer') loadExplorer();
             if (tabId === 'it-view') loadMasterITDataset();
             if (tabId === 'manage') loadProjects();
+            if (tabId === 'live-registry') renderLiveRegistry();
             if (tabId === 'coordination') {
                 if (!state.activeProjectId) {
                     renderCoordinationListing();
@@ -1192,7 +1227,9 @@ $page_title = 'Projects & Workflow';
             // --- ROBUST CARD VISIBILITY LOGIC ---
             const statusRaw = state.activeProject.coordination_status || 'Draft';
             const status = statusRaw.trim().toUpperCase();
+            state.isLead = (state.activeProject.lead_id == state.userId);
             const isCH_or_IT = state.isCH || state.isIT;
+            const canApprove = isCH_or_IT || state.isLead;
 
             // HOD Identity Preview
             const hab = document.getElementById('hod-assigned-box');
@@ -1220,15 +1257,16 @@ $page_title = 'Projects & Workflow';
                 cInit.classList.toggle('hidden', shouldHideInit);
             }
 
-            // Show approval card for CH/IT when project is Pending PM
+            // Show approval card for CH/IT/Lead when project is Pending PM
             if (cApprove) {
                 const isPendingPM = (status === 'PENDING PM');
-                cApprove.classList.toggle('hidden', !isCH_or_IT || !isPendingPM);
+                cApprove.classList.toggle('hidden', !canApprove || !isPendingPM);
             }
 
             // Show live tools for everyone when project is Live
             if (cLive) {
                 cLive.classList.toggle('hidden', status !== 'LIVE');
+                if (status === 'LIVE') updateLiveProjectUI();
             }
 
             // Allow Lead Assignment for CH/IT always
@@ -1749,9 +1787,89 @@ $page_title = 'Projects & Workflow';
             const link = `https://ilitmysport.com/register.php?project=${encodeURIComponent(state.activeProject.slug)}`;
             navigator.clipboard.writeText(link).then(() => {
                 const s = document.getElementById('link-copy-success');
-                s.classList.remove('hidden');
-                setTimeout(() => s.classList.add('hidden'), 3000);
+                if (s) s.classList.remove('hidden');
+                showToast('Registration link copied!');
+                setTimeout(() => { if (s) s.classList.add('hidden'); }, 3000);
             });
+        }
+
+        function updateLiveProjectUI() {
+            const container = document.getElementById('live-tools-link-display');
+            if (!container || !state.activeProject) return;
+            const link = `https://ilitmysport.com/register.php?project=${encodeURIComponent(state.activeProject.slug || '')}`;
+            container.innerHTML = `
+                <div class="p-4 bg-blue-50 rounded-2xl border border-blue-100 flex items-center justify-between">
+                    <div class="flex-1 min-w-0 pr-4">
+                        <p class="text-[9px] font-black uppercase text-blue-400 tracking-widest mb-1">Direct Registration URL</p>
+                        <p class="text-xs font-bold text-blue-800 truncate">${link}</p>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderLiveRegistry() {
+            const body = document.getElementById('live-registry-body');
+            if (!body) return;
+
+            // Filter for projects currently LIVE
+            const liveProjects = state.projects.filter(p => (p.coordination_status || '').toLowerCase() === 'live');
+            
+            // Further filter for Leads (CH/IT see all)
+            const filtered = liveProjects.filter(p => {
+                if (state.isCH || state.isIT) return true;
+                return p.lead_id == state.userId;
+            });
+
+            if (filtered.length === 0) {
+                body.innerHTML = '<tr><td colspan="4" class="px-6 py-12 text-center text-slate-400 italic font-bold">No live projects currently assigned to you.</td></tr>';
+                return;
+            }
+
+            body.innerHTML = filtered.map(p => {
+                const link = `https://ilitmysport.com/register.php?project=${encodeURIComponent(p.slug || '')}`;
+                return `
+                    <tr class="hover:bg-slate-50 transition-colors">
+                        <td class="px-6 py-4">
+                            <div class="flex flex-col">
+                                <span class="text-sm font-bold text-slate-800">${p.ProjectName}</span>
+                                <span class="text-[9px] text-slate-400 font-medium uppercase tracking-tight">${p.Category}</span>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4">
+                            <span class="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-green-100 text-green-700">Live</span>
+                        </td>
+                        <td class="px-6 py-4">
+                            <span class="text-xs font-medium text-slate-500 truncate block max-w-xs cursor-pointer hover:text-blue-600" onclick="copyValueToClipboard('${link}')">${link}</span>
+                        </td>
+                        <td class="px-6 py-4 text-right">
+                            <button onclick="copyValueToClipboard('${link}')" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-[9px] font-black uppercase tracking-widest hover:bg-blue-700 transition-all shadow-sm">Copy URL</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function copyValueToClipboard(text) {
+            navigator.clipboard.writeText(text).then(() => {
+                showToast('Link copied to clipboard!');
+            });
+        }
+        
+        function showToast(msg) {
+            const old = document.getElementById('custom-toast');
+            if (old) old.remove();
+            
+            const t = document.createElement('div');
+            t.id = 'custom-toast';
+            t.className = 'fixed bottom-8 left-1/2 -translate-x-1/2 px-6 py-3 bg-slate-800 text-white text-xs font-bold rounded-full shadow-2xl z-[9999] transition-all transform';
+            t.style.animation = 'slideUp 0.3s ease-out';
+            t.textContent = msg;
+            document.body.appendChild(t);
+            setTimeout(() => {
+                t.style.opacity = '0';
+                t.style.transform = 'translate(-50%, 20px)';
+                setTimeout(() => t.remove(), 500);
+            }, 3000);
         }
     </script>
 </body>

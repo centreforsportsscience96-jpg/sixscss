@@ -1768,11 +1768,23 @@ if ($action === 'submit_hod_params') {
 }
 
 if ($action === 'approve_project_workflow') {
-    if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access() && !rbac_user_is_specialist_equivalent()) {
-        echo json_encode(['ok' => false, 'message' => 'Only authorized coordinators can approve projects.']);
+    $projectId = (int) ($_POST['projectId'] ?? 0);
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
+
+    // Check if user is the Project Lead
+    $isLead = false;
+    if ($projectId > 0 && $userId > 0) {
+        $chk = $conn->prepare("SELECT UserID FROM project_members WHERE ProjectID = ? AND UserID = ? AND is_lead = 1");
+        $chk->bind_param("ii", $projectId, $userId);
+        $chk->execute();
+        $isLead = ($chk->get_result()->num_rows > 0);
+        $chk->close();
+    }
+
+    if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access() && !$isLead) {
+        echo json_encode(['ok' => false, 'message' => 'Unauthorized: Only Centre Head, IT, or the assigned Project Lead can approve this project.']);
         exit;
     }
-    $projectId = (int) ($_POST['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Invalid project']);
         exit;
