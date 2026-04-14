@@ -1178,6 +1178,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                 <div id="expressSpecialists" class="space-y-2 max-h-40 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner"></div>
                                 <p id="expressSpecialistsNone" class="text-slate-500 text-sm mt-2 hidden">No available specialists for this department and time slot.</p>
                             </div>
+                            <label class="flex items-center gap-2 cursor-pointer mt-4 p-3 bg-red-50 border border-red-100 rounded-lg">
+                                <input type="checkbox" id="expressOverrideLeadTime" class="w-4 h-4 text-red-600 rounded border-red-300 focus:ring-red-500 shadow-sm">
+                                <span class="text-sm font-semibold text-red-800">Unlock closed slots <span class="font-normal text-red-600">(override 20-min lead time)</span></span>
+                            </label>
                         </div>
                     </div>
                     <div class="p-6 border-t border-white/50 flex justify-end gap-2">
@@ -1278,6 +1282,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             <div id="bookAgainSlots" class="flex flex-wrap gap-2 max-h-48 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner"></div>
                             <p id="bookAgainSlotsNone" class="text-slate-500 text-sm mt-2 hidden">No available slots for selected date.</p>
                         </div>
+                        <label class="flex items-center gap-2 cursor-pointer mt-4 p-3 bg-red-50 border border-red-100 rounded-lg">
+                            <input type="checkbox" id="bookAgainOverrideLeadTime" class="w-4 h-4 text-red-600 rounded border-red-300 focus:ring-red-500 shadow-sm">
+                            <span class="text-sm font-semibold text-red-800">Unlock closed slots <span class="font-normal text-red-600">(override 20-min lead time)</span></span>
+                        </label>
                     </div>
                     <div class="p-6 border-t border-white/50 flex justify-end gap-2">
                         <button type="button" onclick="closeBookAgainModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition">Cancel</button>
@@ -1807,6 +1815,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         fd.append('appointment_date', date);
         fd.append('appointment_time', apptTime);
         fd.append('express_booking', '1');
+        var overrideCheck = document.getElementById('expressOverrideLeadTime');
+        if (overrideCheck && overrideCheck.checked) {
+            fd.append('override_booking_lead_time', '1');
+        }
         fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
             .then(function(r) { return r.json(); })
             .then(function(data) {
@@ -1942,6 +1954,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         fd.append('staff_id', String(bookAgainStaffId));
         fd.append('appointment_date', date);
         fd.append('appointment_time', time);
+        var overrideCheck = document.getElementById('bookAgainOverrideLeadTime');
+        if (overrideCheck && overrideCheck.checked) {
+            fd.append('override_booking_lead_time', '1');
+        }
         fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
             .then(function(r) { return r.json(); })
             .then(function(data) {

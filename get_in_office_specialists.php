@@ -132,7 +132,8 @@ $sql = "SELECT
             COALESCE(u.department_id, 0) AS department_id,
             LOWER(TRIM(COALESCE(u.role, s.role, ''))) AS role_name
         FROM staff s
-        LEFT JOIN users u ON u.id = s.user_id
+        INNER JOIN users u ON u.id = s.user_id
+        INNER JOIN specialist_attendance a ON a.user_id = u.id AND a.attendance_date = CURDATE() AND a.start_type = 'in_office' AND a.end_ts IS NULL
         LEFT JOIN departments d ON d.id = u.department_id
         ORDER BY full_name";
 $res = $conn->query($sql);
