@@ -147,7 +147,7 @@ $page_title = 'Projects & Workflow';
                 
                 <button onclick="switchTab('coordination')" id="tab-btn-coordination" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Coordination</button>
                 
-                <button onclick="switchTab('setup')" id="tab-btn-setup" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all <?php echo ($is_hod || $is_it_support) ? '' : 'hidden'; ?>">Parameter Setup</button>
+                <button onclick="switchTab('setup')" id="tab-btn-setup" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all <?php echo ($is_hod || $is_it_support || $is_centre_head) ? '' : 'hidden'; ?>">Parameter Setup</button>
                 
                 <button onclick="switchTab('entry')" id="tab-btn-entry" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Data Entry</button>
                 <button onclick="switchTab('explorer')" id="tab-btn-explorer" class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Data Explorer</button>
@@ -295,6 +295,7 @@ $page_title = 'Projects & Workflow';
                                     <h3 class="font-bold text-slate-800">Verification & Approval</h3>
                                     <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">Review HOD parameters and grant final approval to move this project to LIVE status.</p>
                                     <div class="space-y-2">
+                                        <button onclick="selectProject(state.activeProjectId, 'setup')" class="w-full py-2.5 bg-slate-100 text-slate-600 text-[10px] font-black uppercase tracking-widest rounded-lg border border-slate-200 hover:bg-slate-200 transition-all">🔍 Review Parameters</button>
                                         <button onclick="actionApproveProject()" class="w-full py-2.5 bg-green-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-green-700 transition-all">Grant LIVE Approval</button>
                                         <?php if ($is_it_support || $is_centre_head): ?>
                                             <button onclick="actionITForceLive()" class="w-full py-2 bg-blue-50 text-blue-600 text-[10px] font-black uppercase tracking-widest rounded-lg border border-blue-100 hover:bg-blue-100 transition-all">⚡ Force Go-Live (Admin)</button>
@@ -827,9 +828,9 @@ $page_title = 'Projects & Workflow';
                 return;
             }
 
-            // Filter projects based on role: show only if user is assigned HOD, OR IT support
+            // Filter projects based on role: CH and IT see all, HOD sees assigned
             const filtered = state.projects.filter(p => {
-                if (state.isIT) return true;
+                if (state.isIT || state.isCH) return true;
                 return p.assigned_hod_id == state.userId;
             });
 
@@ -932,6 +933,48 @@ $page_title = 'Projects & Workflow';
                 if (!state.isIT && !isRelevantHOD) setupTabBtn.classList.add('hidden');
                 else setupTabBtn.classList.remove('hidden');
             }
+
+            // --- RESTORED CARD VISIBILITY LOGIC ---
+            const status = state.activeProject.coordination_status || 'Draft';
+            const isCH_or_IT = state.isCH || state.isIT;
+
+            // HOD Identity Preview
+            const hab = document.getElementById('hod-assigned-box');
+            const hsg = document.getElementById('hod-selector-group');
+            if (state.activeProject.assigned_hod_id) {
+                if (hab) {
+                    hab.classList.remove('hidden');
+                    document.getElementById('hod-assigned-name').textContent = state.activeProject.hod_name || 'Assigned HOD';
+                }
+                if (hsg) hsg.classList.add('hidden');
+            } else {
+                if (hab) hab.classList.add('hidden');
+                if (hsg) hsg.classList.remove('hidden');
+            }
+
+            // Card Role Guards
+            const cInit = document.getElementById('card-init-hod');
+            const cApprove = document.getElementById('card-approve');
+            const cLive = document.getElementById('card-live-tools');
+            const cLead = document.getElementById('card-assign-lead');
+
+            if (cInit) {
+                // Only show Init Card if in Draft phase or if we still need to assign HOD
+                cInit.classList.toggle('hidden', status !== 'Draft' && state.activeProject.assigned_hod_id);
+            }
+            if (cApprove) {
+                // Show approval card only for CH/IT when pending verification
+                cApprove.classList.toggle('hidden', !isCH_or_IT || status !== 'Pending PM');
+            }
+            if (cLive) {
+                // Show live tools only if project is go-live
+                cLive.classList.toggle('hidden', status !== 'Live');
+            }
+            if (cLead) {
+                // Only CH/IT can assign leads
+                cLead.classList.toggle('hidden', !isCH_or_IT);
+            }
+            // --- END RESTORED LOGIC ---
 
             switchTab(targetTab);
             loadRegistrations(id);
