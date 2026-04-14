@@ -1665,9 +1665,19 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         if (infoTab) infoTab.classList.toggle('hidden', !isInfo);
     }
     function openExpressBypassModal(regId, regName) {
-        document.getElementById('expressBypassModal').classList.remove('hidden');
-        var bam = document.getElementById('bookAgainModal');
-        if (bam) bam.classList.add('hidden');
+        var ebm = document.getElementById('expressBypassModal');
+        if (ebm) {
+            ebm.classList.remove('hidden');
+            ebm.style.display = 'block';
+        }
+        // Hide others
+        ['bookAgainModal', 'counsellorModal', 'notesModal', 'scheduleModal'].forEach(function(id) {
+            var m = document.getElementById(id);
+            if (m) {
+                m.classList.add('hidden');
+                m.style.display = 'none';
+            }
+        });
 
         expressRegId = parseInt(regId, 10) || 0;
         var unlockBox = document.getElementById('expressUnlockDeadline');
@@ -1769,7 +1779,11 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
     }
 
     function closeExpressBypassModal() {
-        document.getElementById('expressBypassModal').classList.add('hidden');
+        var ebm = document.getElementById('expressBypassModal');
+        if (ebm) {
+            ebm.classList.add('hidden');
+            ebm.style.display = 'none';
+        }
     }
     function loadExpressSlots() {
         var dateVal = document.getElementById('expressDate').value;
@@ -1797,15 +1811,29 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                     data.slots.forEach(function(s) {
                         var btn = document.createElement('button');
                         btn.type = 'button';
-                        btn.className = 'block w-full text-left px-3 py-2 rounded-lg border border-slate-300 hover:border-green-500 hover:bg-green-100 text-slate-600 transition';
-                        btn.textContent = s.label || s.time;
+                        
+                        var baseClass = 'block w-full text-left px-3 py-2 rounded-lg border transition ';
+                        if (s.is_past) {
+                            baseClass += 'border-amber-300 bg-amber-50/50 text-amber-700 hover:border-amber-500 hover:bg-amber-100';
+                        } else {
+                            baseClass += 'border-slate-300 text-slate-600 hover:border-green-500 hover:bg-green-100';
+                        }
+                        btn.className = baseClass;
+                        
+                        var labelText = s.label || s.time;
+                        if (s.is_past) labelText += ' (Past)';
+                        btn.textContent = labelText;
+                        
                         btn.dataset.time = s.time;
                         btn.onclick = function() {
                             list.querySelectorAll('button').forEach(function(b) {
-                                b.classList.remove('border-green-500', 'bg-green-100', 'text-green-800');
-                                b.classList.add('border-slate-300', 'text-slate-600');
+                                // Reset classes - this needs to be smarter if we have different base styles
+                                b.classList.remove('border-green-500', 'bg-green-100', 'text-green-800', 'border-amber-500', 'bg-amber-100', 'text-amber-900');
+                                b.classList.add('border-slate-300', 'text-slate-600'); 
+                                // Actually, it's easier to just re-apply original classes based on dataset? 
+                                // Or just clear and let the individual btn logic handle it.
                             });
-                            btn.classList.remove('border-slate-300', 'text-slate-600');
+                            btn.classList.remove('border-slate-300', 'text-slate-600', 'border-amber-300', 'bg-amber-50/50', 'text-amber-700');
                             btn.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
                             expressSelectedTime = String(btn.dataset.time || '');
                             refreshExpressBookButton();
@@ -1877,9 +1905,18 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
     function openBookAgainModal(regId, regName, defaultDepartment, assignedStaffId, assignedStaffName) {
         try {
             var modal = document.getElementById('bookAgainModal');
-            if (modal) modal.classList.remove('hidden');
-            var ebm = document.getElementById('expressBypassModal');
-            if (ebm) ebm.classList.add('hidden');
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.style.display = 'block';
+            }
+            // Ensure other potentially conflicting modals are hidden
+            ['expressBypassModal', 'counsellorModal', 'notesModal', 'scheduleModal'].forEach(function(id) {
+                var m = document.getElementById(id);
+                if (m) {
+                    m.classList.add('hidden');
+                    m.style.display = 'none';
+                }
+            });
 
             bookAgainRegId = parseInt(regId, 10) || 0;
             bookAgainStaffId = parseInt(assignedStaffId, 10) || 0;
@@ -1951,18 +1988,23 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         }
     }
     function closeBookAgainModal() {
-        document.getElementById('bookAgainModal').classList.add('hidden');
+        var modal = document.getElementById('bookAgainModal');
+        if (modal) {
+            modal.classList.add('hidden');
+            modal.style.display = 'none';
+        }
     }
     function loadBookAgainSlots() {
         var dept = document.getElementById('bookAgainDepartment').value;
         var date = document.getElementById('bookAgainDate').value;
         var list = document.getElementById('bookAgainSlots');
         var noneEl = document.getElementById('bookAgainSlotsNone');
+        var btn = document.getElementById('bookAgainBtn');
         if (!list || !noneEl) return;
         list.innerHTML = '';
         noneEl.classList.add('hidden');
         bookAgainSelectedTime = '';
-        document.getElementById('bookAgainBtn').disabled = true;
+        if (btn) btn.disabled = true;
         if (!dept || !date || bookAgainStaffId <= 0) return;
         var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(bookAgainStaffId)) + '&date=' + encodeURIComponent(date);
         
@@ -1978,18 +2020,31 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                     data.slots.forEach(function(s) {
                         var btn = document.createElement('button');
                         btn.type = 'button';
-                        btn.className = 'px-3 py-2 rounded-lg border border-slate-300 hover:border-green-500 hover:bg-green-100 text-slate-600 transition';
-                        btn.textContent = s.label || s.time;
+                        
+                        var baseClass = 'px-3 py-2 rounded-lg border transition ';
+                        if (s.is_past) {
+                            baseClass += 'border-amber-300 bg-amber-50/50 text-amber-700 hover:border-amber-500 hover:bg-amber-100';
+                        } else {
+                            baseClass += 'border-slate-300 text-slate-600 hover:border-green-500 hover:bg-green-100';
+                        }
+                        btn.className = baseClass;
+                        
+                        var labelText = s.label || s.time;
+                        if (s.is_past) labelText += ' (Past)';
+                        btn.textContent = labelText;
+                        
                         btn.dataset.time = String(s.time || '');
                         btn.onclick = function() {
                             list.querySelectorAll('button').forEach(function(b) {
-                                b.classList.remove('border-green-500', 'bg-green-100', 'text-green-800');
+                                b.classList.remove('border-green-500', 'bg-green-100', 'text-green-800', 'border-amber-500', 'bg-amber-100', 'text-amber-900');
                                 b.classList.add('border-slate-300', 'text-slate-600');
                             });
-                            btn.classList.remove('border-slate-300', 'text-slate-600');
+                            btn.classList.remove('border-slate-300', 'text-slate-600', 'border-amber-300', 'bg-amber-50/50', 'text-amber-700');
                             btn.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
                             bookAgainSelectedTime = String(btn.dataset.time || '');
-                            document.getElementById('bookAgainBtn').disabled = !(bookAgainStaffId > 0 && bookAgainSelectedTime !== '');
+                            if (document.getElementById('bookAgainBtn')) {
+                                document.getElementById('bookAgainBtn').disabled = !(bookAgainStaffId > 0 && bookAgainSelectedTime !== '');
+                            }
                         };
                         list.appendChild(btn);
                     });
@@ -2041,16 +2096,43 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
     function openCounsellorModal(regId, regName) {
         counsellorRegId = regId;
         counsellorSelectedTime = '';
-        document.getElementById('counsellorRegName').textContent = regName || ('Registration #' + regId);
-        document.getElementById('counsellorStaffId').value = '';
+        var modal = document.getElementById('counsellorModal');
+        if (modal) {
+            modal.classList.remove('hidden');
+            modal.style.display = 'block';
+        }
+        // Hide others
+        ['bookAgainModal', 'expressBypassModal', 'notesModal', 'scheduleModal'].forEach(function(id) {
+            var m = document.getElementById(id);
+            if (m) {
+                m.classList.add('hidden');
+                m.style.display = 'none';
+            }
+        });
+        
+        var nameEl = document.getElementById('counsellorRegName');
+        if (nameEl) nameEl.textContent = regName || ('Registration #' + regId);
+
+        var staffIdEl = document.getElementById('counsellorStaffId');
+        if (staffIdEl) staffIdEl.value = '';
+
         var today = new Date().toISOString().slice(0, 10);
-        document.getElementById('counsellorDate').value = today;
-        document.getElementById('counsellorListNone').classList.add('hidden');
-        document.getElementById('counsellorSlotSection').classList.add('hidden');
-        document.getElementById('counsellorSlotGrid').innerHTML = '';
-        document.getElementById('assignCounsellorBtn').disabled = true;
+        var dateEl = document.getElementById('counsellorDate');
+        if (dateEl) dateEl.value = today;
+
+        var noneEl = document.getElementById('counsellorListNone');
+        if (noneEl) noneEl.classList.add('hidden');
+
+        var sectionEl = document.getElementById('counsellorSlotSection');
+        if (sectionEl) sectionEl.classList.add('hidden');
+
+        var gridEl = document.getElementById('counsellorSlotGrid');
+        if (gridEl) gridEl.innerHTML = '';
+
+        var btnEl = document.getElementById('assignCounsellorBtn');
+        if (btnEl) btnEl.disabled = true;
+
         loadCounsellorList();
-        document.getElementById('counsellorModal').classList.remove('hidden');
     }
     function loadCounsellorList() {
         var date = document.getElementById('counsellorDate').value || new Date().toISOString().slice(0, 10);
@@ -2145,7 +2227,11 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
     });
 
     function closeCounsellorModal() {
-        document.getElementById('counsellorModal').classList.add('hidden');
+        var modal = document.getElementById('counsellorModal');
+        if (modal) {
+            modal.classList.add('hidden');
+            modal.style.display = 'none';
+        }
     }
 
     function assignCounsellor() {

@@ -119,10 +119,10 @@ if ($ext_tbl && $ext_tbl->num_rows > 0) {
 
 $booked_times = array_unique($booked_times);
 
-// When date is today, only show slots that start after current time
+// When date is today, only show slots that start after current time (with 15 min buffer)
 $today = date('Y-m-d');
 $is_today = ($date === $today);
-$now_hm = $is_today ? date('H:i') : null;
+$now_hm = $is_today ? date('H:i', strtotime('+15 minutes')) : null;
 
 if ($is_today) {
     // Strict In-Office check for same-day bookings
@@ -156,8 +156,8 @@ for ($mins = $start_mins; $mins + $session_mins <= $end_limit_mins; $mins += $in
     $m = $mins % 60;
     $timeStr = sprintf('%02d:%02d', $h, $m);
     
-    // Past check
-    if ($is_today && $now_hm !== null && $timeStr <= $now_hm) continue;
+    $is_past = ($is_today && $now_hm !== null && $timeStr <= $now_hm);
+    if ($is_past && !$allow_override) continue;
     
     // Availability check
     if (in_array($timeStr, $booked_times)) continue;
@@ -168,7 +168,11 @@ for ($mins = $start_mins; $mins + $session_mins <= $end_limit_mins; $mins += $in
     $end_time_str = sprintf('%02d:%02d', $eh, $em);
     $label = date('g:i A', strtotime($date . ' ' . $timeStr)) . ' - ' . date('g:i A', strtotime($date . ' ' . $end_time_str));
     
-    $slots[] = ['time' => $timeStr, 'label' => $label];
+    $slots[] = [
+        'time' => $timeStr, 
+        'label' => $label,
+        'is_past' => $is_past
+    ];
 }
 $conn->close();
 echo json_encode(['ok' => true, 'slots' => $slots]);
