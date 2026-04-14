@@ -934,14 +934,15 @@ $page_title = 'Projects & Workflow';
                 else setupTabBtn.classList.remove('hidden');
             }
 
-            // --- RESTORED CARD VISIBILITY LOGIC ---
-            const status = state.activeProject.coordination_status || 'Draft';
+            // --- ROBUST CARD VISIBILITY LOGIC ---
+            const statusRaw = state.activeProject.coordination_status || 'Draft';
+            const status = statusRaw.trim().toUpperCase();
             const isCH_or_IT = state.isCH || state.isIT;
 
             // HOD Identity Preview
             const hab = document.getElementById('hod-assigned-box');
             const hsg = document.getElementById('hod-selector-group');
-            if (state.activeProject.assigned_hod_id) {
+            if (state.activeProject.assigned_hod_id && state.activeProject.assigned_hod_id != "0") {
                 if (hab) {
                     hab.classList.remove('hidden');
                     document.getElementById('hod-assigned-name').textContent = state.activeProject.hod_name || 'Assigned HOD';
@@ -952,29 +953,34 @@ $page_title = 'Projects & Workflow';
                 if (hsg) hsg.classList.remove('hidden');
             }
 
-            // Card Role Guards
+            // Card Toggle References
             const cInit = document.getElementById('card-init-hod');
             const cApprove = document.getElementById('card-approve');
             const cLive = document.getElementById('card-live-tools');
             const cLead = document.getElementById('card-assign-lead');
 
+            // Hide initialize card if we've moved past Draft phase
             if (cInit) {
-                // Only show Init Card if in Draft phase or if we still need to assign HOD
-                cInit.classList.toggle('hidden', status !== 'Draft' && state.activeProject.assigned_hod_id);
+                const shouldHideInit = (status !== 'DRAFT');
+                cInit.classList.toggle('hidden', shouldHideInit);
             }
+            
+            // Show approval card for CH/IT when project is Pending PM
             if (cApprove) {
-                // Show approval card only for CH/IT when pending verification
-                cApprove.classList.toggle('hidden', !isCH_or_IT || status !== 'Pending PM');
+                const isPendingPM = (status === 'PENDING PM');
+                cApprove.classList.toggle('hidden', !isCH_or_IT || !isPendingPM);
             }
+            
+            // Show live tools for everyone when project is Live
             if (cLive) {
-                // Show live tools only if project is go-live
-                cLive.classList.toggle('hidden', status !== 'Live');
+                cLive.classList.toggle('hidden', status !== 'LIVE');
             }
+            
+            // Allow Lead Assignment for CH/IT always
             if (cLead) {
-                // Only CH/IT can assign leads
                 cLead.classList.toggle('hidden', !isCH_or_IT);
             }
-            // --- END RESTORED LOGIC ---
+            // --- END ROBUST LOGIC ---
 
             switchTab(targetTab);
             loadRegistrations(id);
