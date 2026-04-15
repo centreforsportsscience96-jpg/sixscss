@@ -55,6 +55,7 @@
             if (tabId === 'explorer') loadExplorer();
             if (tabId === 'it-view') loadMasterITDataset();
             if (tabId === 'manage') loadProjects();
+            if (tabId === 'project-library') renderProjectLibrary();
             if (tabId === 'live-registry') renderLiveRegistry();
             if (tabId === 'coordination') {
                 if (!state.activeProjectId) {
@@ -84,6 +85,9 @@
                     const activeTab = document.querySelector('.tab-content.active')?.id.replace('content-', '');
                     if (activeTab === 'coordination' && !state.activeProjectId) {
                         renderCoordinationListing();
+                    }
+                    if (activeTab === 'project-library') {
+                        renderProjectLibrary();
                     }
                     if (activeTab === 'setup' && !state.activeProjectId) {
                         renderSetupListing();
@@ -980,6 +984,122 @@
             });
         }
 
+        async function openProjectLibraryProject(projectId) {
+            const detail = document.getElementById('project-library-detail');
+            if (!detail) return;
+            detail.innerHTML = '<div class="text-center text-slate-400 py-12 text-sm font-bold">Loading project library detail...</div>';
+            try {
+                const r = await fetch(`api_dynamic_handler.php?action=get_project_library_detail&projectId=${projectId}`);
+                const d = await r.json();
+                if (!d.ok) throw new Error(d.message || 'Failed to load project library detail');
+
+                const filesHtml = (d.files || []).length
+                    ? d.files.map(file => `
+                        <div class="p-3 rounded-xl border border-slate-200 bg-white">
+                            <p class="text-xs font-bold text-slate-800">${file.FileName}</p>
+                            <p class="text-[10px] text-slate-500 mt-1">${file.Category} • ${file.UploadedAt}</p>
+                        </div>
+                    `).join('')
+                    : '<div class="p-4 text-center border border-dashed border-slate-200 rounded-xl text-slate-400 text-xs font-bold italic">No imported files yet.</div>';
+
+                const metricsHtml = (d.rows || []).length
+                    ? d.rows.slice(0, 8).map(row => {
+                        const metrics = Object.entries(row.Metrics || {});
+                        const metricsPreview = metrics.length
+                            ? metrics.slice(0, 4).map(([key, value]) => `
+                                <div class="flex items-start justify-between gap-3 text-[11px]">
+                                    <span class="font-semibold text-slate-500 break-all">${key}</span>
+                                    <span class="font-bold text-slate-700 text-right break-all">${String(value ?? '-')}</span>
+                                </div>
+                            `).join('')
+                            : '<div class="text-[11px] text-slate-400 italic">No captured values in this row.</div>';
+                        const athleteRef = row.system_athlete_ref
+                            ? `<p class="text-[10px] text-slate-400 mt-1">Testee: ${row.system_athlete_ref}</p>`
+                            : '';
+                        return `
+                            <div class="p-3 rounded-xl border border-slate-200 bg-white space-y-2">
+                                <div>
+                                    <p class="text-xs font-bold text-slate-800">Result #${row.ResultID}</p>
+                                    <p class="text-[10px] text-slate-500">${row.DateRecorded || 'No date available'}</p>
+                                    ${athleteRef}
+                                </div>
+                                <div class="space-y-1">${metricsPreview}</div>
+                            </div>
+                        `;
+                    }).join('')
+                    : '<div class="p-4 text-center border border-dashed border-slate-200 rounded-xl text-slate-400 text-xs font-bold italic">No project data captured yet.</div>';
+
+                const statsHtml = `
+                    <div class="grid grid-cols-3 gap-3">
+                        <div class="rounded-xl border border-slate-200 bg-white p-3 text-center">
+                            <p class="text-[9px] font-black uppercase tracking-widest text-slate-400">Files</p>
+                            <p class="mt-1 text-lg font-black text-slate-800">${Number(d.summary?.file_count || 0)}</p>
+                        </div>
+                        <div class="rounded-xl border border-slate-200 bg-white p-3 text-center">
+                            <p class="text-[9px] font-black uppercase tracking-widest text-slate-400">Data Rows</p>
+                            <p class="mt-1 text-lg font-black text-slate-800">${Number(d.summary?.legacy_result_count || 0)}</p>
+                        </div>
+                        <div class="rounded-xl border border-slate-200 bg-white p-3 text-center">
+                            <p class="text-[9px] font-black uppercase tracking-widest text-slate-400">Parameters</p>
+                            <p class="mt-1 text-lg font-black text-slate-800">${Number(d.summary?.mapped_field_count || 0)}</p>
+                        </div>
+                    </div>
+                `;
+
+                detail.innerHTML = `
+                    <div class="space-y-6">
+                        <div>
+                            <div class="flex items-center justify-between gap-3">
+                                <div>
+                                    <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">Library Project</p>
+                                    <h3 class="text-lg font-black text-slate-800 mt-1">${d.project.ProjectName}</h3>
+                                    <p class="text-[11px] text-slate-500 mt-1">${d.project.Category} • ${normalizedProjectStatus(d.project.coordination_status)}</p>
+                                </div>
+                                <button onclick="selectProject(${projectId}, 'setup')" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest hover:bg-blue-700 transition-all">${setupActionLabel({ ...d.project, mapped_field_count: d.summary?.mapped_field_count || 0 })}</button>
+                            </div>
+                        </div>
+                        ${statsHtml}
+                        <div>
+                            <p class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-3">Imported Files</p>
+                            <div class="space-y-2 max-h-48 overflow-y-auto">${filesHtml}</div>
+                        </div>
+                        <div>
+                            <p class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-3">Recent Data</p>
+                            <div class="space-y-2 max-h-[22rem] overflow-y-auto">${metricsHtml}</div>
+                        </div>
+                    </div>
+                `;
+            } catch (e) {
+                detail.innerHTML = `<div class="text-center text-red-500 py-12 text-sm font-bold">${e.message || 'Failed to load project library detail.'}</div>`;
+            }
+        }
+
+        function renderProjectLibrary() {
+            const body = document.getElementById('project-library-body');
+            if (!body) return;
+            const visibleProjects = state.projects.filter(p => (state.isCH || state.isIT) || p.assigned_hod_id == state.userId || p.lead_id == state.userId);
+            if (!visibleProjects.length) {
+                body.innerHTML = '<tr><td colspan="5" class="px-6 py-12 text-center text-slate-400 italic font-bold">No dynamic-ingested projects available in the library yet.</td></tr>';
+                return;
+            }
+            body.innerHTML = visibleProjects.map(p => `
+                <tr class="hover:bg-slate-50 transition-colors">
+                    <td class="px-6 py-4">
+                        <div class="flex flex-col">
+                            <button type="button" onclick="openProjectLibraryProject(${p.ProjectID})" class="text-left text-sm font-bold text-slate-800 hover:text-blue-600 transition-colors">${p.ProjectName}</button>
+                            <span class="text-[9px] text-slate-400 font-medium uppercase tracking-tight">${p.Category}</span>
+                        </div>
+                    </td>
+                    <td class="px-6 py-4"><span class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-[10px] font-black uppercase">${p.file_count || 0}</span></td>
+                    <td class="px-6 py-4"><span class="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 text-[10px] font-black uppercase">${p.legacy_result_count || 0}</span></td>
+                    <td class="px-6 py-4"><span class="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[10px] font-black uppercase">${p.mapped_field_count || 0}</span></td>
+                    <td class="px-6 py-4 text-right">
+                        <button onclick="openProjectLibraryProject(${p.ProjectID})" class="px-3 py-1.5 rounded-lg bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 transition-all">View Data</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
         // Legacy-to-Live workflow overrides
         function workflowPhases() {
             return ['Draft', 'Pending HOD', 'Awaiting Lead Refinement', 'Awaiting Centre Head Approval', 'Live'];
@@ -989,6 +1109,26 @@
             const raw = String(status || 'Draft').trim();
             if (raw === 'Pending PM') return 'Awaiting Centre Head Approval';
             return raw;
+        }
+
+        function setupActionLabel(project) {
+            const mappedCount = Number(project?.mapped_field_count || 0);
+            const phase = normalizedProjectStatus(project?.coordination_status || 'Draft');
+            if (mappedCount > 0) {
+                if (phase === 'Live') return 'View Parameters';
+                if (phase === 'Awaiting Centre Head Approval') return 'Review Parameters';
+                return 'Edit Parameters';
+            }
+            return 'Set Parameters';
+        }
+
+        function coordinationActionLabel(project) {
+            const phase = normalizedProjectStatus(project?.coordination_status || 'Draft');
+            const mappedCount = Number(project?.mapped_field_count || 0);
+            if (phase === 'Draft' || phase === 'Pending HOD') return mappedCount > 0 ? 'Review Workflow' : 'Set Parameters';
+            if (phase === 'Awaiting Lead Refinement' || phase === 'Awaiting Centre Head Approval') return 'Continue Workflow';
+            if (phase === 'Live') return 'Open Project';
+            return 'Manage Workflow';
         }
 
         function statusBadgeClass(phase) {
@@ -1112,10 +1252,7 @@
                             <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${p.status === 'Published' ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-50 text-slate-400'}">${p.status}</span>
                         </td>
                         <td class="px-6 py-4 text-right">
-                            <div class="flex justify-end gap-2">
-                                <button onclick="selectProject(${p.ProjectID}, 'setup')" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-[10px] font-black uppercase tracking-widest hover:bg-amber-600 transition-all">Open Schema</button>
-                                <button onclick="selectProject(${p.ProjectID})" class="px-3 py-1.5 rounded-lg bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 transition-all">Manage Workflow</button>
-                            </div>
+                            <button onclick="selectProject(${p.ProjectID}, '${coordinationActionLabel(p) === 'Set Parameters' ? 'setup' : 'coordination'}')" class="px-3 py-1.5 rounded-lg bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 transition-all">${coordinationActionLabel(p)}</button>
                         </td>
                     </tr>
                 `;
@@ -1150,7 +1287,7 @@
                             </div>
                         </td>
                         <td class="px-6 py-4 text-right">
-                            <button onclick="selectProject(${p.ProjectID}, 'setup')" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-[10px] font-black uppercase tracking-widest hover:bg-amber-600 transition-all">Projects Existing</button>
+                            <button onclick="selectProject(${p.ProjectID}, 'setup')" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-[10px] font-black uppercase tracking-widest hover:bg-amber-600 transition-all">${setupActionLabel(p)}</button>
                         </td>
                     </tr>
                 `;
@@ -1230,8 +1367,14 @@
         function updateDiscoverySummary(discoveries = []) {
             const summary = document.getElementById('legacy-discovery-summary');
             const pill = document.getElementById('legacy-discovery-pill');
+            const list = document.getElementById('legacy-discovery-list');
             if (summary) summary.textContent = discoveries.length ? `${discoveries.length} unique legacy keys discovered for this project.` : 'No legacy metrics detected yet for this project.';
             if (pill) pill.textContent = discoveries.length ? `${discoveries.length} Keys Found` : 'No Legacy Keys';
+            if (list) {
+                list.innerHTML = discoveries.length
+                    ? discoveries.slice(0, 24).map(item => `<button type="button" onclick="addParamToMap(${item.ParameterID || 0}, '${String(item.field_label).replace(/'/g, "\\'")}')" class="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 text-[10px] font-black uppercase tracking-widest hover:bg-blue-100 transition-all">${item.field_label}</button>`).join('')
+                    : '<span class="text-xs font-semibold text-slate-400">No discovered parameters yet.</span>';
+            }
         }
 
         function renderBucketFields(bucketId, categoryValue) {
