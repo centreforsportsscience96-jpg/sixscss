@@ -231,14 +231,18 @@ $page_title = 'Projects & Workflow';
                         </div>
                         <div class="workflow-step" data-status="Pending HOD">
                             <div class="workflow-step-icon">2</div>
-                            <div class="workflow-step-label">HOD Mapper</div>
+                            <div class="workflow-step-label">HOD Setup</div>
                         </div>
-                        <div class="workflow-step" data-status="Pending PM">
+                        <div class="workflow-step" data-status="Awaiting Lead Refinement">
                             <div class="workflow-step-icon">3</div>
-                            <div class="workflow-step-label">Verification</div>
+                            <div class="workflow-step-label">Lead Refinement</div>
+                        </div>
+                        <div class="workflow-step" data-status="Awaiting Centre Head Approval">
+                            <div class="workflow-step-icon">4</div>
+                            <div class="workflow-step-label">Centre Head</div>
                         </div>
                         <div class="workflow-step" data-status="Live">
-                            <div class="workflow-step-icon">4</div>
+                            <div class="workflow-step-icon">5</div>
                             <div class="workflow-step-label">Go-Live</div>
                         </div>
                     </div>
@@ -584,9 +588,31 @@ $page_title = 'Projects & Workflow';
 
                             <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
                                 <div class="space-y-4">
-                                    <h3 class="text-sm font-black text-slate-400 uppercase tracking-widest">Active
-                                        Parameter Map</h3>
-                                    <div id="hod-active-fields" class="space-y-3">
+                                    <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200">
+                                        <div class="flex items-center justify-between gap-3">
+                                            <div>
+                                                <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Projects Existing</p>
+                                                <p class="text-xs font-semibold text-slate-600 mt-1">Legacy keys are harvested from `Test_Results.Metrics` and matched against the dictionary.</p>
+                                            </div>
+                                            <div id="legacy-discovery-pill" class="px-3 py-1 rounded-full bg-blue-100 text-blue-700 text-[10px] font-black uppercase tracking-widest">Awaiting Project</div>
+                                        </div>
+                                        <div id="legacy-discovery-summary" class="mt-3 text-[11px] text-slate-500"></div>
+                                    </div>
+                                    <div class="rounded-2xl border border-emerald-100 bg-emerald-50/50 p-4">
+                                        <div class="flex items-center justify-between mb-3">
+                                            <h3 class="text-sm font-black text-emerald-700 uppercase tracking-widest">Category A: Demographics</h3>
+                                            <span class="text-[9px] font-black uppercase tracking-widest text-emerald-500">Public</span>
+                                        </div>
+                                        <div id="bucket-demo-fields" class="space-y-3"></div>
+                                    </div>
+                                    <div class="rounded-2xl border border-blue-100 bg-blue-50/50 p-4">
+                                        <div class="flex items-center justify-between mb-3">
+                                            <h3 class="text-sm font-black text-blue-700 uppercase tracking-widest">Category B: Laboratory / Testing</h3>
+                                            <span class="text-[9px] font-black uppercase tracking-widest text-blue-500">Specialist</span>
+                                        </div>
+                                        <div id="bucket-testing-fields" class="space-y-3"></div>
+                                    </div>
+                                    <div id="hod-active-fields" class="space-y-3 hidden">
                                         <!-- Fields will be shown here -->
                                         <div
                                             class="p-8 text-center border-2 border-dashed border-slate-200 rounded-2xl text-slate-400 text-xs font-bold italic">
@@ -597,12 +623,12 @@ $page_title = 'Projects & Workflow';
                                 <div class="space-y-4">
                                     <div class="flex items-center justify-between">
                                         <h3 class="text-sm font-black text-slate-400 uppercase tracking-widest">
-                                            Dictionary Search</h3>
+                                            Lead Action Console</h3>
                                         <span class="text-[9px] font-black text-blue-500 animate-pulse">LIVE DICT</span>
                                     </div>
                                     <div class="relative">
                                         <input type="text" id="dict-search-input" oninput="searchDict(this.value)"
-                                            placeholder="Search metrics (e.g. Heart Rate, Velocity)..."
+                                            placeholder="Add parameter from dictionary..."
                                             class="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all">
                                         <div id="dict-results"
                                             class="absolute left-0 right-0 mt-2 bg-white border border-slate-200 rounded-xl shadow-xl z-20 hidden overflow-hidden divide-y divide-slate-50">
@@ -611,7 +637,7 @@ $page_title = 'Projects & Workflow';
                                     </div>
                                     <div class="p-4 bg-slate-50 rounded-xl border border-slate-200">
                                         <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">
-                                            HOD Guidelines</p>
+                                            Workflow Rules</p>
                                         <ul class="text-[10px] text-slate-500 space-y-2">
                                             <li>• <b>Demographic (Public)</b>: Field shown on registration link.</li>
                                             <li>• <b>Laboratory (Testing)</b>: Specialist-only manual entry.</li>
@@ -622,9 +648,9 @@ $page_title = 'Projects & Workflow';
                             <div class="flex justify-end pt-8 border-t border-slate-100 gap-4">
                                 <div id="hod-setup-status" class="text-xs font-bold text-slate-400 flex items-center">
                                 </div>
-                                <button onclick="actionSaveHODParams()"
+                                <button id="setup-submit-btn" onclick="actionSaveHODParams()"
                                     class="px-8 py-3 btn-premium text-white font-black rounded-xl uppercase tracking-widest text-xs">Submit
-                                    for Verification</button>
+                                    Setup</button>
                             </div>
                         </div>
                     </div>
@@ -1853,6 +1879,436 @@ $page_title = 'Projects & Workflow';
             navigator.clipboard.writeText(text).then(() => {
                 showToast('Link copied to clipboard!');
             });
+        }
+
+        // Legacy-to-Live workflow overrides
+        function workflowPhases() {
+            return ['Draft', 'Pending HOD', 'Awaiting Lead Refinement', 'Awaiting Centre Head Approval', 'Live'];
+        }
+
+        function normalizedProjectStatus(status) {
+            const raw = String(status || 'Draft').trim();
+            if (raw === 'Pending PM') return 'Awaiting Centre Head Approval';
+            return raw;
+        }
+
+        function statusBadgeClass(phase) {
+            if (phase === 'Live') return 'bg-green-100 text-green-700';
+            if (phase === 'Pending HOD') return 'bg-amber-100 text-amber-700';
+            if (phase === 'Awaiting Lead Refinement') return 'bg-blue-100 text-blue-700';
+            if (phase === 'Awaiting Centre Head Approval') return 'bg-violet-100 text-violet-700';
+            return 'bg-slate-100 text-slate-500';
+        }
+
+        function updateWorkflowBar(status) {
+            const normalized = normalizedProjectStatus(status);
+            const steps = workflowPhases();
+            const curIdx = Math.max(0, steps.indexOf(normalized));
+            const progress = (curIdx / Math.max(1, (steps.length - 1))) * 100;
+
+            const fill = document.getElementById('status-progress-fill');
+            if (fill) fill.style.width = `${progress}%`;
+
+            const badge = document.getElementById('lifecycle-badge');
+            if (badge) {
+                badge.textContent = normalized;
+                badge.className = `px-2 py-0.5 rounded text-[9px] font-black uppercase ${normalized === 'Live' ? 'bg-green-100 text-green-600' : 'bg-blue-100 text-blue-600'}`;
+            }
+
+            document.querySelectorAll('.workflow-step').forEach((el, idx) => {
+                el.classList.remove('active', 'completed');
+                if (idx < curIdx) el.classList.add('completed');
+                if (idx === curIdx) el.classList.add('active');
+            });
+        }
+
+        async function selectProject(id, targetTab = 'coordination') {
+            state.activeProjectId = id;
+            state.activeProject = state.projects.find(p => p.ProjectID == id);
+            if (!state.activeProject) return;
+
+            state.activeProject.coordination_status = normalizedProjectStatus(state.activeProject.coordination_status);
+            document.getElementById('workflow-nav')?.classList.remove('hidden');
+            document.getElementById('project-selector-container')?.classList.remove('hidden');
+            const gps = document.getElementById('global-project-select');
+            if (gps) gps.value = id;
+            updateWorkflowBar(state.activeProject.coordination_status);
+
+            if (targetTab === 'coordination') {
+                document.getElementById('coord-listing')?.classList.add('hidden');
+                document.getElementById('coord-active')?.classList.remove('hidden');
+                document.getElementById('active-coord-title').textContent = state.activeProject.ProjectName;
+            } else if (targetTab === 'setup') {
+                document.getElementById('setup-listing')?.classList.add('hidden');
+                document.getElementById('hod-setup-active')?.classList.remove('hidden');
+                document.getElementById('active-setup-title').textContent = state.activeProject.ProjectName;
+                loadHODMappedFields();
+            }
+
+            const csb = document.getElementById('coord-status-badge');
+            if (csb) csb.textContent = state.activeProject.coordination_status || 'Draft';
+
+            const isAssignedHOD = state.activeProject.assigned_hod_id == state.userId;
+            const isLead = state.activeProject.lead_id == state.userId;
+            const status = normalizedProjectStatus(state.activeProject.coordination_status).toUpperCase();
+
+            const setupTabBtn = document.getElementById('tab-btn-setup');
+            if (setupTabBtn) {
+                const showSetup = state.isIT || state.isCH || isAssignedHOD || isLead;
+                setupTabBtn.classList.toggle('hidden', !showSetup);
+            }
+
+            const hab = document.getElementById('hod-assigned-box');
+            const hsg = document.getElementById('hod-selector-group');
+            if (state.activeProject.assigned_hod_id && state.activeProject.assigned_hod_id != "0") {
+                if (hab) {
+                    hab.classList.remove('hidden');
+                    document.getElementById('hod-assigned-name').textContent = state.activeProject.hod_name || 'Assigned HOD';
+                }
+                if (hsg) hsg.classList.add('hidden');
+            } else {
+                if (hab) hab.classList.add('hidden');
+                if (hsg) hsg.classList.remove('hidden');
+            }
+
+            document.getElementById('card-init-hod')?.classList.toggle('hidden', status !== 'DRAFT');
+            document.getElementById('card-approve')?.classList.toggle('hidden', !(state.isCH || state.isIT) || status !== 'AWAITING CENTRE HEAD APPROVAL');
+            document.getElementById('card-live-tools')?.classList.toggle('hidden', status !== 'LIVE');
+            document.getElementById('card-assign-lead')?.classList.toggle('hidden', !(state.isCH || state.isIT));
+            if (status === 'LIVE') updateLiveProjectUI();
+
+            switchTab(targetTab);
+            loadRegistrations(id);
+        }
+
+        function renderCoordinationListing() {
+            const body = document.getElementById('coord-listing-body');
+            if (!body) return;
+            document.getElementById('coord-listing').classList.remove('hidden');
+            document.getElementById('coord-active').classList.add('hidden');
+            document.getElementById('coord-status-badge').textContent = 'Project Registry';
+            const filtered = state.projects.filter(p => (state.isCH || state.isIT) || p.assigned_hod_id == state.userId || p.lead_id == state.userId);
+            if (!filtered.length) {
+                body.innerHTML = '<tr><td colspan="5" class="p-12 text-center text-slate-400 font-bold italic">No projects available for coordination.</td></tr>';
+                return;
+            }
+            body.innerHTML = filtered.map(p => {
+                const phase = normalizedProjectStatus(p.coordination_status || 'Draft');
+                return `
+                    <tr class="group hover:bg-slate-50 border-b border-slate-50 transition-colors">
+                        <td class="px-6 py-4">
+                            <div class="flex flex-col">
+                                <span class="text-sm font-bold text-slate-800">${p.ProjectName}</span>
+                                <span class="text-[9px] text-slate-400 font-medium uppercase">${p.Category}</span>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4"><span class="px-2 py-1 rounded text-[10px] font-black uppercase tracking-wider ${statusBadgeClass(phase)}">${phase}</span></td>
+                        <td class="px-6 py-4">
+                            <div class="flex flex-col gap-1">
+                                <span class="text-[10px] font-semibold text-slate-600">HOD: ${p.hod_name || 'Unassigned'}</span>
+                                <span class="text-[10px] font-semibold text-slate-600">Lead: ${p.lead_name || 'Unassigned'}</span>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4">
+                            <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${p.status === 'Published' ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-50 text-slate-400'}">${p.status}</span>
+                        </td>
+                        <td class="px-6 py-4 text-right">
+                            <div class="flex justify-end gap-2">
+                                <button onclick="selectProject(${p.ProjectID}, 'setup')" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-[10px] font-black uppercase tracking-widest hover:bg-amber-600 transition-all">Open Schema</button>
+                                <button onclick="selectProject(${p.ProjectID})" class="px-3 py-1.5 rounded-lg bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 transition-all">Manage Workflow</button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function renderSetupListing() {
+            const body = document.getElementById('setup-listing-body');
+            if (!body) return;
+            document.getElementById('setup-listing').classList.remove('hidden');
+            document.getElementById('hod-setup-active').classList.add('hidden');
+            const filtered = state.projects.filter(p => (state.isCH || state.isIT) || p.assigned_hod_id == state.userId || p.lead_id == state.userId);
+            if (!filtered.length) {
+                body.innerHTML = '<tr><td colspan="4" class="p-12 text-center text-slate-400 font-bold italic">No projects available for technical setup.</td></tr>';
+                return;
+            }
+            body.innerHTML = filtered.map(p => {
+                const phase = normalizedProjectStatus(p.coordination_status || 'Draft');
+                return `
+                    <tr class="group hover:bg-slate-50 border-b border-slate-50 transition-colors">
+                        <td class="px-6 py-4">
+                            <div class="flex flex-col">
+                                <span class="text-sm font-bold text-slate-800">${p.ProjectName}</span>
+                                <span class="text-[9px] text-slate-400 font-medium uppercase tracking-tight">${p.Category} • ${p.legacy_result_count || 0} legacy rows</span>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4"><span class="px-2 py-1 rounded text-[10px] font-black uppercase tracking-wider ${statusBadgeClass(phase)}">${phase}</span></td>
+                        <td class="px-6 py-4">
+                             <div class="flex flex-col gap-1">
+                                <span class="text-[10px] font-semibold text-slate-600">HOD: ${p.hod_name || 'Unassigned'}</span>
+                                <span class="text-[10px] font-semibold text-slate-600">Lead: ${p.lead_name || 'Unassigned'}</span>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4 text-right">
+                            <button onclick="selectProject(${p.ProjectID}, 'setup')" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-[10px] font-black uppercase tracking-widest hover:bg-amber-600 transition-all">Projects Existing</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        let hodMappedFields = [];
+
+        function currentWorkflowStatus() {
+            return normalizedProjectStatus(state.activeProject?.coordination_status || 'Draft');
+        }
+
+        function canEditProjectSchema() {
+            const status = currentWorkflowStatus();
+            const isAssignedHOD = state.activeProject?.assigned_hod_id == state.userId;
+            const isLead = state.activeProject?.lead_id == state.userId;
+            if (state.isCH || state.isIT) return true;
+            if (status === 'Pending HOD') return state.isHOD && isAssignedHOD;
+            if (status === 'Awaiting Lead Refinement') return isLead;
+            return false;
+        }
+
+        function setupSubmitLabel() {
+            const status = currentWorkflowStatus();
+            if (status === 'Awaiting Lead Refinement') return 'Submit Lead Refinement';
+            if (status === 'Awaiting Centre Head Approval') return 'Centre Head Preview';
+            if (status === 'Live') return 'Live Schema';
+            return 'Submit HOD Setup';
+        }
+
+        async function searchDict(q) {
+            const resBox = document.getElementById('dict-results');
+            if (q.length < 2) { resBox.classList.add('hidden'); return; }
+            const r = await fetch('api_dynamic_handler.php?action=search_parameters_dict&q=' + encodeURIComponent(q));
+            const d = await r.json();
+            if (d.ok && d.results.length > 0) {
+                resBox.classList.remove('hidden');
+                resBox.innerHTML = d.results.map(p => `
+                    <div onclick="addParamToMap(${p.id}, '${String(p.name).replace(/'/g, "\\'")}')" class="px-4 py-2 hover:bg-blue-50 cursor-pointer flex justify-between items-center group">
+                        <span class="text-xs font-bold text-slate-700">${p.name}</span>
+                        <span class="text-[9px] font-black uppercase text-slate-400 group-hover:text-blue-500">${p.Category}</span>
+                    </div>
+                `).join('');
+            } else {
+                resBox.classList.add('hidden');
+            }
+        }
+
+        async function persistEntireMapping() {
+            const fd = new FormData();
+            fd.append('action', 'save_project_form_fields_bulk');
+            fd.append('projectId', state.activeProjectId);
+            fd.append('fields_json', JSON.stringify(hodMappedFields.map((f, idx) => ({
+                mapping_id: f.mapping_id || 0,
+                ParameterID: f.ParameterID || 0,
+                field_label: f.field_label || f.label || '',
+                type: f.field_type || f.type || 'text',
+                is_mandatory: Number(f.is_mandatory) ? 1 : 0,
+                field_category: Number(f.field_category ?? (f.is_demographic ? 0 : 1)),
+                source_key: f.source_key || f.field_label || f.label || '',
+                source_origin: f.source_origin || 'workflow',
+                sort_order: idx
+            }))));
+            const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: fd });
+            return r.json();
+        }
+
+        async function addParamToMap(parameterId, name) {
+            document.getElementById('dict-results').classList.add('hidden');
+            document.getElementById('dict-search-input').value = '';
+            if (hodMappedFields.some(f => (f.field_label || f.label) === name)) return;
+            hodMappedFields.push({ ParameterID: parameterId || 0, field_label: name, field_type: 'text', is_mandatory: 0, field_category: 1, source_key: name, source_origin: 'manual' });
+            await persistEntireMapping();
+            await loadHODMappedFields();
+        }
+
+        function updateDiscoverySummary(discoveries = []) {
+            const summary = document.getElementById('legacy-discovery-summary');
+            const pill = document.getElementById('legacy-discovery-pill');
+            if (summary) summary.textContent = discoveries.length ? `${discoveries.length} unique legacy keys discovered for this project.` : 'No legacy metrics detected yet for this project.';
+            if (pill) pill.textContent = discoveries.length ? `${discoveries.length} Keys Found` : 'No Legacy Keys';
+        }
+
+        function renderBucketFields(bucketId, categoryValue) {
+            const container = document.getElementById(bucketId);
+            if (!container) return;
+            const editable = canEditProjectSchema();
+            const rows = hodMappedFields.filter(f => Number(f.field_category ?? (f.is_demographic ? 0 : 1)) === categoryValue);
+            if (!rows.length) {
+                container.innerHTML = '<div class="p-4 text-center border border-dashed border-slate-200 rounded-xl text-slate-400 text-xs font-bold italic">No parameters in this bucket.</div>';
+                return;
+            }
+            container.innerHTML = rows.map((f) => {
+                const absoluteIndex = hodMappedFields.indexOf(f);
+                const label = f.field_label || f.label || 'Untitled';
+                const fieldType = f.field_type || f.type || 'text';
+                const bucketValue = Number(f.field_category ?? (f.is_demographic ? 0 : 1));
+                return `
+                    <div class="p-4 bg-white border border-slate-200 rounded-xl shadow-sm space-y-3">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="flex-1">
+                                <p class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-1">Parameter</p>
+                                ${editable ? `<input type="text" value="${label}" onchange="updateMappedField(${absoluteIndex}, 'field_label', this.value)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500">` : `<p class="text-xs font-bold text-slate-800">${label}</p>`}
+                            </div>
+                            <div class="flex gap-2">
+                                <button type="button" onclick="viewMappedField(${absoluteIndex})" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-black uppercase">View</button>
+                                ${editable ? `<button type="button" onclick="moveMappedField(${absoluteIndex}, ${bucketValue === 0 ? 1 : 0})" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 text-[10px] font-black uppercase">Edit</button>` : ''}
+                                ${editable ? `<button type="button" onclick="removeMappedField(${absoluteIndex})" class="px-2 py-1 rounded-lg bg-red-50 text-red-600 text-[10px] font-black uppercase">Remove</button>` : ''}
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <label class="text-[10px] font-black uppercase text-slate-400">Type
+                                <select onchange="updateMappedField(${absoluteIndex}, 'field_type', this.value)" ${editable ? '' : 'disabled'} class="mt-1 w-full px-2 py-2 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-bold ${editable ? '' : 'opacity-60'}">
+                                    <option value="text" ${fieldType === 'text' ? 'selected' : ''}>Text</option>
+                                    <option value="number" ${fieldType === 'number' ? 'selected' : ''}>Number</option>
+                                    <option value="date" ${fieldType === 'date' ? 'selected' : ''}>Date</option>
+                                    <option value="email" ${fieldType === 'email' ? 'selected' : ''}>Email</option>
+                                </select>
+                            </label>
+                            <label class="text-[10px] font-black uppercase text-slate-400">Required
+                                <select onchange="updateMappedField(${absoluteIndex}, 'is_mandatory', Number(this.value))" ${editable ? '' : 'disabled'} class="mt-1 w-full px-2 py-2 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-bold ${editable ? '' : 'opacity-60'}">
+                                    <option value="0" ${Number(f.is_mandatory) ? '' : 'selected'}>Optional</option>
+                                    <option value="1" ${Number(f.is_mandatory) ? 'selected' : ''}>Required</option>
+                                </select>
+                            </label>
+                            <label class="text-[10px] font-black uppercase text-slate-400">Bucket
+                                <select onchange="moveMappedField(${absoluteIndex}, Number(this.value))" ${editable ? '' : 'disabled'} class="mt-1 w-full px-2 py-2 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-bold ${editable ? '' : 'opacity-60'}">
+                                    <option value="0" ${bucketValue === 0 ? 'selected' : ''}>Demographics</option>
+                                    <option value="1" ${bucketValue === 1 ? 'selected' : ''}>Testing</option>
+                                </select>
+                            </label>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderHODFields(discoveries = []) {
+            updateDiscoverySummary(discoveries);
+            renderBucketFields('bucket-demo-fields', 0);
+            renderBucketFields('bucket-testing-fields', 1);
+            const submitBtn = document.getElementById('setup-submit-btn');
+            if (submitBtn) {
+                submitBtn.textContent = setupSubmitLabel();
+                submitBtn.disabled = !canEditProjectSchema() || !hodMappedFields.length;
+                submitBtn.classList.toggle('opacity-60', submitBtn.disabled);
+            }
+        }
+
+        async function updateMappedField(index, key, value) {
+            hodMappedFields[index][key] = value;
+            if (key === 'field_type') hodMappedFields[index].type = value;
+            if (key === 'field_category') hodMappedFields[index].is_demographic = Number(value) === 0 ? 1 : 0;
+            await persistEntireMapping();
+            await loadHODMappedFields();
+        }
+
+        async function moveMappedField(index, categoryValue) {
+            hodMappedFields[index].field_category = Number(categoryValue);
+            hodMappedFields[index].is_demographic = Number(categoryValue) === 0 ? 1 : 0;
+            await persistEntireMapping();
+            await loadHODMappedFields();
+        }
+
+        function viewMappedField(index) {
+            const f = hodMappedFields[index];
+            alert(`Field: ${f.field_label || f.label}\nType: ${f.field_type || f.type || 'text'}\nBucket: ${Number(f.field_category ?? 1) === 0 ? 'Demographics' : 'Testing'}`);
+        }
+
+        async function removeMappedField(index) {
+            const f = hodMappedFields[index];
+            if (!confirm(`Remove "${f.field_label || f.label}" from this project?`)) return;
+            hodMappedFields.splice(index, 1);
+            await persistEntireMapping();
+            await loadHODMappedFields();
+        }
+
+        async function actionSaveHODParams() {
+            if (!hodMappedFields.length) return alert('Add at least one parameter');
+            const btn = document.getElementById('setup-submit-btn');
+            if (!btn || btn.disabled) return;
+            btn.disabled = true;
+            btn.textContent = 'Saving...';
+            try {
+                const saveResp = await persistEntireMapping();
+                if (!saveResp.ok) throw new Error(saveResp.message || 'Save failed');
+                const nextAction = currentWorkflowStatus() === 'Awaiting Lead Refinement' ? 'submit_lead_refinement' : 'submit_hod_params';
+                const r = await fetch('api_dynamic_handler.php', {
+                    method: 'POST',
+                    body: new URLSearchParams({ action: nextAction, projectId: state.activeProjectId })
+                });
+                const d = await r.json();
+                alert(d.message || 'Project schema submitted.');
+                await loadProjects();
+                await selectProject(state.activeProjectId, 'setup');
+            } catch (e) {
+                alert(e.message || 'Save failed');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = setupSubmitLabel();
+            }
+        }
+
+        async function loadHODMappedFields() {
+            if (!state.activeProjectId) return;
+            try {
+                const r = await fetch(`api_dynamic_handler.php?action=get_project_parameter_mapping&projectId=${state.activeProjectId}`);
+                const d = await r.json();
+                if (d.ok) {
+                    hodMappedFields = d.fields || [];
+                    renderHODFields(d.discoveries || []);
+                }
+            } catch (e) {
+                console.error('Failed to load fields', e);
+                hodMappedFields = [];
+                renderHODFields();
+            }
+        }
+
+        async function actionApproveProject() {
+            const formData = new FormData();
+            formData.append('action', 'approve_project_workflow');
+            formData.append('projectId', state.activeProjectId);
+            const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: formData });
+            const d = await r.json();
+            alert(d.message);
+            if (d.ok) {
+                await loadProjects();
+                await selectProject(state.activeProjectId);
+            }
+        }
+
+        function toggleDemographicEdit() {
+            showToast('Demographic data is read-only during testing.');
+        }
+
+        function renderBridgeUI() {
+            const demoContainer = document.getElementById('bridge-demographic-container');
+            const testForm = document.getElementById('bridge-testing-form');
+            const editBtn = document.getElementById('btn-edit-demo');
+            if (editBtn) editBtn.classList.add('hidden');
+            demoContainer.innerHTML = Object.keys(bridgeState.activeDemo || {}).map(key => `
+                <div>
+                    <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">${key}</label>
+                    <p class="text-sm font-bold text-slate-700 break-words">${bridgeState.activeDemo[key] || '—'}</p>
+                </div>
+            `).join('');
+            testForm.innerHTML = (bridgeState.testingFields || []).map(f => `
+                <div class="space-y-2">
+                    <label class="block text-xs font-bold text-slate-700">${f.field_label}${f.is_mandatory ? ' *' : ''}</label>
+                    <input type="${f.field_type === 'number' ? 'number' : 'text'}"
+                           name="field_${f.id}"
+                           data-label="${f.field_label}"
+                           class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all text-sm font-semibold"
+                           ${f.is_mandatory ? 'required' : ''}>
+                </div>
+            `).join('');
         }
         
         function showToast(msg) {

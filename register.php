@@ -41,6 +41,21 @@ $conn->query("CREATE TABLE IF NOT EXISTS project_form_fields (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_project (project_id)
 )");
+$conn->query("CREATE TABLE IF NOT EXISTS Project_Parameters_Mapping (
+    mapping_id INT AUTO_INCREMENT PRIMARY KEY,
+    ProjectID INT NOT NULL,
+    ParameterID INT NULL,
+    field_label VARCHAR(255) NOT NULL,
+    field_type VARCHAR(40) NOT NULL DEFAULT 'text',
+    is_mandatory TINYINT(1) NOT NULL DEFAULT 0,
+    field_category TINYINT(1) NOT NULL DEFAULT 1,
+    sort_order INT NOT NULL DEFAULT 0,
+    source_key VARCHAR(255) NULL,
+    source_origin VARCHAR(40) NOT NULL DEFAULT 'legacy',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_project_bucket (ProjectID, field_category, sort_order)
+)");
 foreach ([
     'slug' => "ALTER TABLE `$projectsTable` ADD COLUMN slug VARCHAR(160) NULL UNIQUE",
     'status' => "ALTER TABLE `$projectsTable` ADD COLUMN status VARCHAR(16) NOT NULL DEFAULT 'Draft'",
@@ -85,13 +100,23 @@ if (!$project || strtolower((string)$project['status']) !== 'published') {
 $projectId = (int)$project['ProjectID'];
 
 $fields = [];
-$fstmt = $conn->prepare("SELECT id, field_label, field_type, is_mandatory FROM project_form_fields WHERE project_id = ? AND is_demographic = 1 ORDER BY sort_order ASC, id ASC");
+$fstmt = $conn->prepare("SELECT mapping_id AS id, field_label, field_type, is_mandatory FROM Project_Parameters_Mapping WHERE ProjectID = ? AND field_category = 0 ORDER BY sort_order ASC, mapping_id ASC");
 if ($fstmt) {
     $fstmt->bind_param("i", $projectId);
     $fstmt->execute();
     $res = $fstmt->get_result();
     while ($r = $res->fetch_assoc()) $fields[] = $r;
     $fstmt->close();
+}
+if (!$fields) {
+    $fstmt = $conn->prepare("SELECT id, field_label, field_type, is_mandatory FROM project_form_fields WHERE project_id = ? AND is_demographic = 1 ORDER BY sort_order ASC, id ASC");
+    if ($fstmt) {
+        $fstmt->bind_param("i", $projectId);
+        $fstmt->execute();
+        $res = $fstmt->get_result();
+        while ($r = $res->fetch_assoc()) $fields[] = $r;
+        $fstmt->close();
+    }
 }
 if (!$fields) {
     $fields = [
