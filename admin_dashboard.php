@@ -1365,7 +1365,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                         Start Time</label>
                                     <input type="time" id="expressTime"
                                         class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none"
-                                        onchange="loadExpressSpecialists(); refreshExpressBookButton();">
+                                        onchange="onExpressTimeChange();">
                                 </div>
                             </div>
                             <div>
@@ -2033,6 +2033,15 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             var et = document.getElementById('expressTime');
             return et ? String(et.value || '').trim() : '';
         }
+        function setExpressSelectedSpecialistButton(list, button) {
+            if (!list || !button) return;
+            list.querySelectorAll('button').forEach(function (b) {
+                b.classList.remove('border-green-500', 'bg-green-100', 'text-green-800');
+                b.classList.add('border-slate-300', 'text-slate-600');
+            });
+            button.classList.remove('border-slate-300', 'text-slate-600');
+            button.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
+        }
         /** Book is allowed with Appointment-tab slot OR with Info-tab time (same-day walk-in) when slots grid has no exact match. */
         function refreshExpressBookButton() {
             var btn = document.getElementById('expressAssignBtn');
@@ -2056,14 +2065,11 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         }
 
         function onExpressTimeChange() {
-            var time = document.getElementById('expressTime').value;
-            var container = document.getElementById('expressSlots');
-            var date = document.getElementById('expressDate').value;
-            var dept = document.getElementById('expressDepartment').value;
-            var today = new Date().toISOString().slice(0, 10);
-            var unlock = document.getElementById('expressUnlock') && document.getElementById('expressUnlock').checked;
-            renderDynamicSlots(container, time, expressBookedTimes, date, date === today, unlock, getDepartmentSessionDurationMinutes(dept));
-            loadExpressSpecialists();
+            var timeInput = document.getElementById('expressTime');
+            if (!timeInput) return;
+            timeInput.value = String(timeInput.value || '').trim().slice(0, 5);
+            renderExpressInfoSlots();
+            loadExpressSpecialists({ preserveSelectedSpecialist: true });
             refreshExpressBookButton();
         }
         function setExpressActiveTab(tab) {
@@ -2122,17 +2128,23 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 .catch(function () { });
             document.getElementById('expressBypassModal').classList.remove('hidden');
         }
-        function loadExpressSpecialists() {
+        function loadExpressSpecialists(options) {
+            options = options || {};
             var dept = document.getElementById('expressDepartment').value;
             var timeInput = document.getElementById('expressTime');
-            var time = timeInput ? timeInput.value : '';
+            var time = timeInput ? String(timeInput.value || '').trim().slice(0, 5) : '';
             var list = document.getElementById('expressSpecialists');
             var noneEl = document.getElementById('expressSpecialistsNone');
+            var preserveSelectedSpecialist = options.preserveSelectedSpecialist !== false;
+            var previousStaffId = preserveSelectedSpecialist ? (parseInt(String(expressStaffId || '0'), 10) || 0) : 0;
+            var specialistNameEl = document.getElementById('expressSpecialistName');
             renderExpressInfoSlots();
             if (!list || !noneEl) return;
             list.innerHTML = '';
             noneEl.classList.add('hidden');
             if (!dept || !time) {
+                if (!time && specialistNameEl) specialistNameEl.value = '';
+                if (!time) expressStaffId = 0;
                 refreshExpressBookButton();
                 return;
             }
@@ -2142,33 +2154,46 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             fetch(url, { credentials: 'same-origin', cache: 'no-store' })
                 .then(function (r) { return r.json(); })
                 .then(function (data) {
+                    var matchedSelectedButton = null;
                     if (data && data.ok && Array.isArray(data.specialists) && data.specialists.length > 0) {
                         data.specialists.forEach(function (s) {
                             var btn = document.createElement('button');
+                            var staffId = parseInt(String(s.staff_id || '0'), 10) || 0;
                             btn.type = 'button';
                             btn.className = 'block w-full text-left px-3 py-2 rounded-lg border border-slate-300 hover:border-green-500 hover:bg-green-100 text-slate-600 transition';
                             btn.textContent = s.full_name;
-                            btn.dataset.staffId = String(s.staff_id || '');
+                            btn.dataset.staffId = String(staffId);
                             btn.onclick = function () {
-                                list.querySelectorAll('button').forEach(function (b) {
-                                    b.classList.remove('border-green-500', 'bg-green-100', 'text-green-800');
-                                    b.classList.add('border-slate-300', 'text-slate-600');
-                                });
-                                btn.classList.remove('border-slate-300', 'text-slate-600');
-                                btn.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
+                                setExpressSelectedSpecialistButton(list, btn);
                                 expressStaffId = parseInt(btn.dataset.staffId || '0', 10) || 0;
-                                document.getElementById('expressSpecialistName').value = btn.textContent || '';
+                                if (specialistNameEl) specialistNameEl.value = btn.textContent || '';
                                 loadExpressSlots();
                                 refreshExpressBookButton();
                             };
+                            if (preserveSelectedSpecialist && previousStaffId > 0 && staffId === previousStaffId) {
+                                matchedSelectedButton = btn;
+                            }
                             list.appendChild(btn);
                         });
+                        if (matchedSelectedButton) {
+                            setExpressSelectedSpecialistButton(list, matchedSelectedButton);
+                            expressStaffId = previousStaffId;
+                            if (specialistNameEl) specialistNameEl.value = matchedSelectedButton.textContent || '';
+                            loadExpressSlots();
+                        } else {
+                            expressStaffId = 0;
+                            if (specialistNameEl) specialistNameEl.value = '';
+                        }
                     } else {
+                        expressStaffId = 0;
+                        if (specialistNameEl) specialistNameEl.value = '';
                         noneEl.classList.remove('hidden');
                     }
                     refreshExpressBookButton();
                 })
                 .catch(function () {
+                    expressStaffId = 0;
+                    if (specialistNameEl) specialistNameEl.value = '';
                     noneEl.classList.remove('hidden');
                     refreshExpressBookButton();
                 });
@@ -2259,7 +2284,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             });
             btn.classList.remove('border-slate-200', 'bg-white', 'text-slate-600');
             btn.classList.add('border-blue-500', 'bg-blue-900/10', 'text-blue-600');
-            loadExpressSpecialists();
+            loadExpressSpecialists({ preserveSelectedSpecialist: true });
         }
         function submitExpressBypass() {
             var date = document.getElementById('expressDate').value;
