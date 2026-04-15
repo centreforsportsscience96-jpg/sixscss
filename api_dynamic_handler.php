@@ -284,25 +284,26 @@ if ($action === 'upload_csv') {
     $projectId = (int) ($_POST['project_id'] ?? 0);
     $projectName = trim($_POST['project_name'] ?? '');
     $userId = (int) ($_SESSION['user_id'] ?? 0);
-    $userRole = (string) ($_SESSION['role'] ?? '');
 
+    $isITConsole = rbac_session_has_it_console_access();
     $isCentreHead = rbac_has_centre_head_dashboard();
     $isLead = $projectId > 0 && rbac_is_project_lead($conn, $projectId, $userId);
+    $canManageProjectIngestion = $isCentreHead || $isITConsole;
 
-    // Guard: Only Centre Head can create new projects via CSV
-    if ($projectId === 0 && !$isCentreHead) {
-        echo json_encode(['ok' => false, 'message' => 'Only Centre Head can create new projects.']);
+    // Guard: IT Console and Centre Head can create new projects via CSV
+    if ($projectId === 0 && !$canManageProjectIngestion) {
+        echo json_encode(['ok' => false, 'message' => 'Only IT or Centre Head can create new projects.']);
         exit;
     }
 
-    // Guard: Only Centre Head or Project Lead can upload/append to existing projects
-    if ($projectId > 0 && !$isCentreHead && !$isLead) {
-        echo json_encode(['ok' => false, 'message' => 'Only Centre Head or Project Lead can upload data to this project.']);
+    // Guard: IT Console, Centre Head, or Project Lead can upload/append to existing projects
+    if ($projectId > 0 && !$canManageProjectIngestion && !$isLead) {
+        echo json_encode(['ok' => false, 'message' => 'Only IT, Centre Head, or Project Lead can upload data to this project.']);
         exit;
     }
 
-    // Guard: ONLY Centre Head can learn new metadata (Parameter Dictionary additions)
-    $allowNewMetadata = $isCentreHead;
+    // IT Console and Centre Head can learn new metadata from uploaded CSV headers.
+    $allowNewMetadata = $canManageProjectIngestion;
 
     if (!isset($_FILES['csv_file']) || ($projectId <= 0 && empty($projectName))) {
         echo json_encode(['ok' => false, 'message' => 'Missing file, project name or project ID']);
