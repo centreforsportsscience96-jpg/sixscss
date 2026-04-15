@@ -573,6 +573,7 @@ foreach ($specialist_list as $row) {
     $end_ts = (int) ($session_extension_end_by_session_key[$session_key] ?? $default_end_ts);
     $has_active_extension = !empty($session_extended_by_session_key[$session_key]);
 
+    $row_status = strtolower(trim((string) ($row['appointment_status'] ?? '')));
     $is_past = (time() > $ts);
     $is_session_ended = (time() > $end_ts);
 
@@ -588,6 +589,9 @@ foreach ($specialist_list as $row) {
 
     // An active extension must keep the session live until the extended end time.
     if ($has_active_extension && !$is_session_ended) {
+        $kpi_completed = false;
+    }
+    if ($row_status === 'extended' && !$is_session_ended) {
         $kpi_completed = false;
     }
 
@@ -911,6 +915,9 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
     if ($st === 'completed') {
         return true;
     }
+    if ($st === 'extended') {
+        return false;
+    }
 
     $rid = (int) ($row['id'] ?? 0);
     $d = trim((string) ($row['appointment_date'] ?? ''));
@@ -969,14 +976,42 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
     ) {
         $tbl = $conn->query("SHOW TABLES LIKE 'snc_session_reports'");
         if ($tbl && $tbl->num_rows > 0) {
-            $q = $conn->prepare('SELECT 1 FROM snc_session_reports WHERE athlete_id = ? AND specialist_id = ? AND DATE(created_at) = ? LIMIT 1');
-            if ($q) {
-                $q->bind_param('iis', $rid, $staffId, $d);
-                $q->execute();
-                $ok = $q->get_result()->num_rows > 0;
-                $q->close();
-                if ($ok) {
-                    return true;
+            $scheduled_start = $d . ' ' . $t2;
+            $appointment_id = 0;
+            $apt_tbl = $conn->query("SHOW TABLES LIKE 'appointments'");
+            if ($apt_tbl && $apt_tbl->num_rows > 0) {
+                $apt = $conn->prepare("SELECT id FROM appointments WHERE registration_id = ? AND staff_id = ? AND start_time = ? LIMIT 1");
+                if ($apt) {
+                    $apt->bind_param('iis', $rid, $staffId, $scheduled_start);
+                    $apt->execute();
+                    $apt_row = $apt->get_result()->fetch_assoc();
+                    $apt->close();
+                    if ($apt_row) {
+                        $appointment_id = (int) ($apt_row['id'] ?? 0);
+                    }
+                }
+            }
+            if ($appointment_id > 0) {
+                $q = $conn->prepare('SELECT 1 FROM snc_session_reports WHERE appointment_id = ? AND athlete_id = ? AND specialist_id = ? LIMIT 1');
+                if ($q) {
+                    $q->bind_param('iii', $appointment_id, $rid, $staffId);
+                    $q->execute();
+                    $ok = $q->get_result()->num_rows > 0;
+                    $q->close();
+                    if ($ok) {
+                        return true;
+                    }
+                }
+            } else {
+                $q = $conn->prepare('SELECT 1 FROM snc_session_reports WHERE athlete_id = ? AND specialist_id = ? AND created_at >= ? LIMIT 1');
+                if ($q) {
+                    $q->bind_param('iis', $rid, $staffId, $scheduled_start);
+                    $q->execute();
+                    $ok = $q->get_result()->num_rows > 0;
+                    $q->close();
+                    if ($ok) {
+                        return true;
+                    }
                 }
             }
         }
@@ -3224,7 +3259,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                     actionWrap.setAttribute('data-session-has-extended', '1');
                                     actionWrap.setAttribute('data-session-end-ts', String(Math.round(Number(data.extended_end_ts) / 1000)));
                                 }
-                                refreshSessionExtensionStatesFromServer();
+                                refreshTimerExtensionStatesFromServer();
                             } else {
                                 window.location.reload();
                             }
