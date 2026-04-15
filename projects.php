@@ -289,15 +289,15 @@ $page_title = 'Projects & Workflow';
             </div>
 
             <div id="tab-contents" class="mt-6">
-                <?php include __DIR__ . '/projects/manage_projects_tab.php'; ?>
-                <?php include __DIR__ . '/projects/csv_importer_tab.php'; ?>
-                <?php include __DIR__ . '/projects/coordination_tab.php'; ?>
-                <?php include __DIR__ . '/projects/project_library_tab.php'; ?>
-                <?php include __DIR__ . '/projects/parameter_setup_tab.php'; ?>
-                <?php include __DIR__ . '/projects/data_entry_tab.php'; ?>
-                <?php include __DIR__ . '/projects/data_explorer_tab.php'; ?>
-                <?php include __DIR__ . '/projects/it_view_tab.php'; ?>
-                <?php include __DIR__ . '/projects/live_registry_tab.php'; ?>
+                <?php include __DIR__ . '/projects/shared_projects_files/manage_projects_tab.php'; ?>
+                <?php include __DIR__ . '/projects/shared_projects_files/csv_importer_tab.php'; ?>
+                <?php include __DIR__ . '/projects/shared_projects_files/coordination_tab.php'; ?>
+                <?php include __DIR__ . '/projects/shared_projects_files/project_library_tab.php'; ?>
+                <?php include __DIR__ . '/projects/shared_projects_files/parameter_setup_tab.php'; ?>
+                <?php include __DIR__ . '/projects/shared_projects_files/data_entry_tab.php'; ?>
+                <?php include __DIR__ . '/projects/shared_projects_files/data_explorer_tab.php'; ?>
+                <?php include __DIR__ . '/projects/shared_projects_files/it_view_tab.php'; ?>
+                <?php include __DIR__ . '/projects/shared_projects_files/live_registry_tab.php'; ?>
             </div>
         </div>
     </main>
