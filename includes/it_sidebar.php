@@ -152,4 +152,7 @@ function it_nav_tab($label, $tab_id, $is_active, $icon = '') {
     });
 </script>
 
-<?php include __DIR__ . '/floating_faq_roles.php'; ?>
+<?php 
+$hide_floating_faq = true;
+include __DIR__ . '/floating_faq_roles.php'; 
+?>

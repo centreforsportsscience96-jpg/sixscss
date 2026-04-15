@@ -105,10 +105,43 @@ if ($user_id > 0) {
     }
 
     // 3. Resolve active HOD status
-    $hod_candidates = array_filter($user_departments, function($d) { return $d['is_hod']; });
+    $hod_candidates = array_filter($user_departments, function ($d) {
+        return $d['is_hod'];
+    });
+
+    // Fallback: Check if the user is an HOD in the legacy users table or has the HOD role
+    $legacy_hod_check = $conn->prepare("SELECT is_hod, role, department_id FROM users WHERE id = ? LIMIT 1");
+    if ($legacy_hod_check) {
+        $legacy_hod_check->bind_param("i", $user_id);
+        $legacy_hod_check->execute();
+        $legacy_res = $legacy_hod_check->get_result()->fetch_assoc();
+        $legacy_hod_check->close();
+        if ($legacy_res && ($legacy_res['is_hod'] == 1 || $legacy_res['role'] === 'Department Head')) {
+            $legacy_dept_id = (int) $legacy_res['department_id'];
+            // If they aren't already in the candidates (because they weren't mapped), add them as a virtual candidate
+            $already_in = false;
+            foreach ($hod_candidates as $hc) {
+                if ($hc['id'] === $legacy_dept_id) {
+                    $already_in = true;
+                    break;
+                }
+            }
+            if (!$already_in && $legacy_dept_id > 0) {
+                $dn_q = $conn->query("SELECT name FROM departments WHERE id = $legacy_dept_id LIMIT 1");
+                $dn_r = $dn_q ? $dn_q->fetch_assoc() : null;
+                $hod_candidates[] = [
+                    'id' => $legacy_dept_id,
+                    'name' => $dn_r ? trim($dn_r['name']) : 'Department #' . $legacy_dept_id,
+                    'is_hod' => true,
+                    'is_primary' => true
+                ];
+            }
+        }
+    }
+
     if (!empty($hod_candidates)) {
         $is_hod = true;
-        
+
         // Pick active HOD department
         $active_id = $_SESSION['active_hod_dept_id'] ?? 0;
         $active_found = null;
@@ -120,7 +153,7 @@ if ($user_id > 0) {
                 }
             }
         }
-        
+
         // Fallback to primary or first candidate
         if (!$active_found) {
             foreach ($hod_candidates as $hc) {
@@ -133,7 +166,7 @@ if ($user_id > 0) {
         if (!$active_found) {
             $active_found = reset($hod_candidates);
         }
-        
+
         if ($active_found) {
             $hod_department_id = $active_found['id'];
             $hod_department_name = $active_found['name'];
@@ -240,7 +273,20 @@ if ($is_super_user_specialist_view) {
     $can_appt_requests = true;
 }
 $user_department_id_for_tabs = 0;
-if ($user_id > 0) {
+if ($is_hod && $hod_department_id > 0) {
+    $user_department_id_for_tabs = $hod_department_id;
+} elseif (!empty($user_departments)) {
+    foreach ($user_departments as $ud) {
+        if ($ud['is_primary']) {
+            $user_department_id_for_tabs = $ud['id'];
+            break;
+        }
+    }
+    if ($user_department_id_for_tabs <= 0) {
+        $user_department_id_for_tabs = $user_departments[0]['id'];
+    }
+}
+if ($user_department_id_for_tabs <= 0 && $user_id > 0) {
     $udt = $conn->query('SELECT department_id FROM users WHERE id = ' . (int) $user_id . ' LIMIT 1');
     if ($udt && ($udrow = $udt->fetch_assoc())) {
         $user_department_id_for_tabs = (int) ($udrow['department_id'] ?? 0);
@@ -1602,7 +1648,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     </div>
                 <?php endif; ?>
                 <div id="patientListAllotted"
-                    class="patient-list-panel<?php echo (!$is_hod && $can_appt_requests) ? ' hidden' : ''; ?>">
+                    class="patient-list-panel">
                     <!-- Today's Queue Section -->
                     <div
                         class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden mb-8">
