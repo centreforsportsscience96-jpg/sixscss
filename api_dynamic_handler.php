@@ -1772,6 +1772,9 @@ if ($action === 'save_project_form_fields') {
             $sort = (int) ($f['sort_order'] ?? $idx);
             $sourceKey = trim((string) ($f['source_key'] ?? $label));
             $parameterId = (int) ($f['ParameterID'] ?? $f['parameter_id'] ?? 0);
+            if ($parameterId <= 0) {
+                $parameterId = null;
+            }
             $ins->bind_param("iissiiisii", $projectId, $parameterId, $label, $type, $mandatory, $fieldCategory, $sort, $sourceKey, $userId, $userId);
             $ins->execute();
         }
@@ -2712,6 +2715,9 @@ if ($action === 'save_project_form_fields_bulk') {
                 ? (int) $f['field_category']
                 : (!empty($f['is_demographic']) ? 0 : 1);
             $parameterId = (int) ($f['ParameterID'] ?? $f['parameter_id'] ?? 0);
+            if ($parameterId <= 0) {
+                $parameterId = null;
+            }
             $sourceKey = (string) ($f['source_key'] ?? $label);
             $stmt->bind_param("iissiiisii", $projectId, $parameterId, $label, $type, $mand, $fieldCategory, $idx, $sourceKey, $userId, $userId);
             $stmt->execute();
