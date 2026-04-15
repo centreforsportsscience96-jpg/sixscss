@@ -2037,7 +2037,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
     </div>
 
     <script>
-        document.addEventLi stene            r('DOMContentLoaded', function () {
+        document.addEventListener('DOMContentLoaded', function () {
             var activeRole = 'specialist';
             var tabSpecialist = document.getElementById('tabSpecialist');
             var tabMentor = document.getElementById('tabMentor');
@@ -3182,9 +3182,13 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
 
             function performExtension(regId, btn, duration) {
                 var row = btn.closest('.js-session-countdown-row');
+                var actionWrap = nearestSessionActionWrapFrom(btn);
                 btn.disabled = true;
                 if (row) {
                     row.setAttribute('data-extension-pending', '1');
+                }
+                if (actionWrap) {
+                    actionWrap.setAttribute('data-session-has-extended', '1');
                 }
                 var fd = new FormData();
                 fd.append('registration_id', regId);
@@ -3201,14 +3205,21 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                             // Automatically update the timer
                             if (data.extended_end_ts) {
                                 if (row) {
-                                    row.setAttribute('data-end-ts', data.extended_end_ts);
+                                    row.setAttribute('data-end-ts', String(data.extended_end_ts));
                                     row.setAttribute('data-kpi-completed', '0'); // Safety
                                     row.setAttribute('data-extension-active', '1');
                                     var completedEl = row.querySelector('.session-completed-label');
                                     if (completedEl) completedEl.classList.add('hidden');
+                                    var countdownEl = row.querySelector('.session-countdown');
+                                    if (countdownEl) countdownEl.classList.remove('hidden');
                                     // Force immediate timer refresh
                                     if (typeof updateTimers === 'function') updateTimers();
                                 }
+                                if (actionWrap) {
+                                    actionWrap.setAttribute('data-session-has-extended', '1');
+                                    actionWrap.setAttribute('data-session-end-ts', String(Math.round(Number(data.extended_end_ts) / 1000)));
+                                }
+                                refreshSessionExtensionStatesFromServer();
                             } else {
                                 window.location.reload();
                             }

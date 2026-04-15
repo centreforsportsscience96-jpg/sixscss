@@ -1427,13 +1427,13 @@ if ($profile_data) {
                                             · Extended window: <strong><?php echo htmlspecialchars($exts !== '' ? date('H:i', strtotime($exts)) : '—'); ?>–<?php echo htmlspecialchars($exte !== '' ? date('H:i', strtotime($exte)) : '—'); ?></strong>
                                         </p>
                                         <div class="mt-3 flex flex-wrap gap-2">
-                                            <button type="button" class="ext-response-btn px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold" data-extension-id="<?php echo $px_id; ?>" data-decision="approved">Yes, it was extended</button>
-                                            <button type="button" class="ext-response-btn px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold" data-extension-id="<?php echo $px_id; ?>" data-decision="rejected" data-reason="not_extended">No, not extended</button>
-                                            <button type="button" class="ext-response-other-btn px-3 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold" data-extension-id="<?php echo $px_id; ?>">No (Other reason)</button>
+                                            <button type="button" class="ext-response-btn px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold" data-extension-id="<?php echo $px_id; ?>" data-decision="approved" onclick="submitExtensionResponse(this);">Yes, it was extended</button>
+                                            <button type="button" class="ext-response-btn px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold" data-extension-id="<?php echo $px_id; ?>" data-decision="rejected" data-reason="not_extended" onclick="submitExtensionResponse(this);">No, not extended</button>
+                                            <button type="button" class="ext-response-other-btn px-3 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold" data-extension-id="<?php echo $px_id; ?>" onclick="toggleExtensionOtherReason(this);">No (Other reason)</button>
                                         </div>
                                         <div class="mt-2 hidden" data-extension-other-wrap="<?php echo $px_id; ?>">
                                             <input type="text" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm" placeholder="Enter reason" data-extension-other-input="<?php echo $px_id; ?>">
-                                            <button type="button" class="mt-2 ext-response-btn px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold" data-extension-id="<?php echo $px_id; ?>" data-decision="rejected" data-reason="other" data-use-other-input="1">Submit reason</button>
+                                            <button type="button" class="mt-2 ext-response-btn px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold" data-extension-id="<?php echo $px_id; ?>" data-decision="rejected" data-reason="other" data-use-other-input="1" onclick="submitExtensionResponse(this);">Submit reason</button>
                                         </div>
                                         <p class="mt-2 text-xs text-slate-500 hidden" data-extension-msg="<?php echo $px_id; ?>"></p>
                                     </div>
@@ -2021,7 +2021,13 @@ if ($profile_data) {
                 </div>
                 <script>
                     (function() {
+                        function setExtensionButtonsDisabled(extensionId, disabled) {
+                            document.querySelectorAll('[data-extension-id="' + extensionId + '"]').forEach(function(el) {
+                                el.disabled = !!disabled;
+                            });
+                        }
                         function postExtensionResponse(btn) {
+                            if (!btn) return;
                             var extensionId = btn.getAttribute('data-extension-id');
                             var decision = btn.getAttribute('data-decision');
                             var reason = btn.getAttribute('data-reason') || '';
@@ -2040,6 +2046,7 @@ if ($profile_data) {
                             fd.append('decision', decision);
                             if (reason) fd.append('reason', reason);
                             if (note) fd.append('note', note);
+                            setExtensionButtonsDisabled(extensionId, true);
                             fetch('respond_session_extension.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                                 .then(function(r) { return r.json(); })
                                 .then(function(data) {
@@ -2051,21 +2058,28 @@ if ($profile_data) {
                                     if (data && data.ok) {
                                         var card = document.querySelector('[data-extension-card="' + extensionId + '"]');
                                         if (card) card.remove();
+                                    } else {
+                                        setExtensionButtonsDisabled(extensionId, false);
                                     }
                                 })
-                                .catch(function() { alert('Request failed'); });
+                                .catch(function() {
+                                    setExtensionButtonsDisabled(extensionId, false);
+                                    alert('Request failed');
+                                });
                         }
+                        function toggleOtherReason(btn) {
+                            if (!btn) return;
+                            var extensionId = btn.getAttribute('data-extension-id');
+                            var wrap = document.querySelector('[data-extension-other-wrap="' + extensionId + '"]');
+                            if (wrap) wrap.classList.toggle('hidden');
+                        }
+                        window.submitExtensionResponse = postExtensionResponse;
+                        window.toggleExtensionOtherReason = toggleOtherReason;
                         document.addEventListener('click', function(e) {
                             var otherBtn = e.target.closest('.ext-response-other-btn');
                             if (otherBtn) {
-                                var extensionId = otherBtn.getAttribute('data-extension-id');
-                                var wrap = document.querySelector('[data-extension-other-wrap="' + extensionId + '"]');
-                                if (wrap) wrap.classList.toggle('hidden');
                                 return;
                             }
-                            var btn = e.target.closest('.ext-response-btn');
-                            if (!btn) return;
-                            postExtensionResponse(btn);
                         });
                         setInterval(function() {
                             if (document.querySelector('[data-extension-card]')) {
