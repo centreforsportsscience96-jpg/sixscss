@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Messages & Notifications | Admin - I Lit My Sport</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        @supports (padding-top: env(safe-area-inset-top)) {
+            body {
+                padding-top: env(safe-area-inset-top);
+                padding-bottom: env(safe-area-inset-bottom);
+                padding-left: env(safe-area-inset-left);
+                padding-right: env(safe-area-inset-right);
+            }
+        }
+
+        * {
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        @keyframes slide-up {
+            from {
+                transform: translateY(20px);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .animate-in {
+            animation: slide-up 0.4s ease-out forwards;
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+        }
+    </style>
+</head>
+
+<body
+    class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+
+    <!-- Decorative background blobs -->
+    <div
+        class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0">
+    </div>
+    <div
+        class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0">
+    </div>
+
+        <!-- Navigation Buttons (Fixed) -->
+    <div class="fixed bottom-6 right-6 flex gap-4 z-[9999]">
+        <a href="FRONT DESK.drawio.html"
+            class="flex items-center justify-center w-14 h-14 bg-white/80 backdrop-blur-md border border-slate-200 rounded-full shadow-xl hover:bg-white transition-all active:scale-95 group">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-slate-600 group-hover:text-blue-600" fill="none"
+                viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                    d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+        </a>
+        <a href="IT.drawio (1).html"
+            class="flex items-center justify-center w-14 h-14 bg-blue-600 border border-blue-500 rounded-full shadow-xl hover:bg-blue-700 transition-all active:scale-95 group">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24"
+                stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                    d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+            </svg>
+        </a>
+    </div>
+
+    <!-- Sidebar (Desktop) -->
+    <aside id="mobile-sidebar"
+        class="w-72 bg-white/80 backdrop-blur-2xl border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0 no-print">
+        <div class="p-8 border-b border-slate-50">
+            <div class="flex items-center justify-between mb-6">
+                <div class="flex items-center gap-3">
+                    <span class="text-[#005af5] text-3xl">⚡</span>
+                    <div class="font-black text-xl tracking-tighter text-[#1e293b] leading-tight uppercase">Sports
+                        Science<br>Engineer</div>
+                </div>
+                <button id="close-sidebar" class="md:hidden text-slate-400 hover:text-red-500 transition-colors">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12">
+                        </path>
+                    </svg>
+                </button>
+            </div>
+            <div class="flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-100">
+                <div
+                    class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold shadow-lg shadow-blue-200">
+                    A</div>
+                <div>
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Logged in</p>
+                    <p class="text-xs font-bold text-slate-800">Admin Portal</p>
+                </div>
+            </div>
+        </div>
+        <nav class="p-6 space-y-2 flex-1 overflow-y-auto custom-scrollbar">
+            <a href="admin_dashboard.html"
+                class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform"
+                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <rect x="3" y="3" width="7" height="9"></rect>
+                    <rect x="14" y="3" width="7" height="5"></rect>
+                    <rect x="14" y="12" width="7" height="9"></rect>
+                    <rect x="3" y="16" width="7" height="5"></rect>
+                </svg>
+                Dashboard Hub
+            </a>
+            <a href="admin_intern.html"
+                class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform"
+                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="9" cy="7" r="4"></circle>
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                </svg>
+                Intern Registry
+            </a>
+            <a href="admin_booked_appointments.html"
+                class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform"
+                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                    <polyline points="10 9 9 9 8 9"></polyline>
+                </svg>
+                Booked Appointments
+            </a>
+            <a href="admin_calender.html"
+                class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform"
+                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                </svg>
+                Scheduler
+            </a>
+            <a href="billing.html"
+                class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform"
+                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
+                    <line x1="1" y1="10" x2="23" y2="10"></line>
+                </svg>
+                Billing
+            </a>
+            <a href="admin_staff_attendances.html"
+                class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform"
+                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="9" cy="7" r="4"></circle>
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                    <line x1="12" y1="11" x2="12" y2="15"></line>
+                    <line x1="10" y1="13" x2="14" y2="13"></line>
+                </svg>
+                Staff Attendance
+            </a>
+            <a href="admin_messages.html"
+                class="flex items-center gap-4 px-4 py-4 bg-blue-600 text-white rounded-[2rem] shadow-xl shadow-blue-200 transition-all font-black uppercase tracking-widest text-[10px]">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 " viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+                    <polyline points="22,6 12,13 2,6"></polyline>
+                </svg>
+                Messages & Hub
+            </a>
+            <a href="admin_attendance.html"
+                class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform"
+                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                    <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                </svg>
+                My Attendance
+            </a>
+        </nav>
+    </aside>
+
+    <!-- Sidebar backdrop -->
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
+
+    <main class="flex-1 flex flex-col overflow-hidden">
+
+        <!-- Header -->
+        <header class="bg-transparent z-10 relative p-6 flex justify-between items-center flex-shrink-0">
+            <div class="flex items-center">
+                <button id="mobile-menu-btn"
+                    class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M4 6h16M4 12h16M4 18h16"></path>
+                    </svg>
+                </button>
+                <div>
+                    <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Messages Hub</h1>
+                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Inbox, Sent, and
+                        Compose</p>
+                </div>
+            </div>
+            <a href="admin_dashboard.html"
+                class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">←
+                Dashboard</a>
+        </header>
+
+        <!-- Tabs Container -->
+        <div class="px-8 pb-4 flex-shrink-0">
+            <div class="flex gap-2 bg-white/50 backdrop-blur-md p-1.5 rounded-2xl border border-slate-200 w-fit">
+                <button type="button" id="tabInbox"
+                    class="msg-tab px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest transition-all bg-blue-600 text-white shadow-lg shadow-blue-200">
+                    Inbox
+                </button>
+                <button type="button" id="tabSent"
+                    class="msg-tab px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest transition-all text-slate-400 hover:text-blue-600 hover:bg-white/80">
+                    Sent
+                </button>
+                <button type="button" id="tabCompose"
+                    class="msg-tab px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest transition-all text-slate-400 hover:text-blue-600 hover:bg-white/80">
+                    Compose
+                </button>
+            </div>
+        </div>
+
+        <!-- Content Area -->
+        <div class="flex-1 overflow-y-auto p-8 custom-scrollbar">
+            <div class="max-w-5xl mx-auto space-y-6">
+
+                <!-- Inbox View -->
+                <div id="viewInbox" class="animate-in space-y-4">
+                    <!-- Unread Message Mockup -->
+                    <div
+                        class="glass-card hover:bg-white transition-all cursor-pointer p-6 rounded-[2rem] flex items-center justify-between gap-4 border-l-4 border-l-blue-600 group relative">
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+                                <h3 class="font-black text-slate-800 text-sm tracking-tight truncate">Weekly Intern
+                                    Evaluation Reminder</h3>
+                            </div>
+                            <p class="text-[0.7rem] font-bold text-slate-400 uppercase tracking-wider">Coach Rahul ·
+                                Today, 10:45 AM</p>
+                        </div>
+                        <div class="flex-shrink-0">
+                            <svg xmlns="http://www.w3.org/2000/svg"
+                                class="w-5 h-5 text-slate-300 group-hover:text-blue-600 transition-colors" fill="none"
+                                viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                                    d="M9 5l7 7-7 7" />
+                            </svg>
+                        </div>
+                    </div>
+
+                    <!-- Read Message Mockup -->
+                    <div
+                        class="glass-card hover:bg-white transition-all cursor-pointer p-6 rounded-[2rem] flex items-center justify-between gap-4 opacity-75 group">
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-2 mb-1 pl-4">
+                                <h3 class="font-black text-slate-800 text-sm tracking-tight truncate">System Maintenance
+                                    Update</h3>
+                            </div>
+                            <p class="text-[0.7rem] font-bold text-slate-400 uppercase tracking-wider">IT Support ·
+                                Yesterday, 04:20 PM</p>
+                        </div>
+                        <div class="flex-shrink-0">
+                            <svg xmlns="http://www.w3.org/2000/svg"
+                                class="w-5 h-5 text-slate-300 group-hover:text-blue-600 transition-colors" fill="none"
+                                viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                                    d="M9 5l7 7-7 7" />
+                            </svg>
+                        </div>
+                    </div>
+
+                    <!-- Another Read Message -->
+                    <div
+                        class="glass-card hover:bg-white transition-all cursor-pointer p-6 rounded-[2rem] flex items-center justify-between gap-4 opacity-75 group">
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-2 mb-1 pl-4">
+                                <h3 class="font-black text-slate-800 text-sm tracking-tight truncate">New Specialist
+                                    Onboarded</h3>
+                            </div>
+                            <p class="text-[0.7rem] font-bold text-slate-400 uppercase tracking-wider">HR Dept · 12 Apr
+                                2024</p>
+                        </div>
+                        <div class="flex-shrink-0">
+                            <svg xmlns="http://www.w3.org/2000/svg"
+                                class="w-5 h-5 text-slate-300 group-hover:text-blue-600 transition-colors" fill="none"
+                                viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                                    d="M9 5l7 7-7 7" />
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sent View -->
+                <div id="viewSent" class="hidden animate-in space-y-4">
+                    <div
+                        class="glass-card hover:bg-white transition-all cursor-pointer p-6 rounded-[2rem] flex items-center justify-between gap-4 group">
+                        <div class="flex-1 min-w-0">
+                            <h3 class="font-black text-slate-800 text-sm tracking-tight truncate mb-1 pl-4">Re: Leave
+                                Application Approval</h3>
+                            <p class="text-[0.7rem] font-bold text-slate-400 uppercase tracking-wider">To: Intern Sarah
+                                · Today, 09:12 AM</p>
+                        </div>
+                        <div class="flex-shrink-0">
+                            <svg xmlns="http://www.w3.org/2000/svg"
+                                class="w-5 h-5 text-slate-300 group-hover:text-blue-600 transition-colors" fill="none"
+                                viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                                    d="M9 5l7 7-7 7" />
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Compose View -->
+                <div id="viewCompose" class="hidden animate-in">
+                    <div class="glass-card p-8 rounded-[2.5rem] shadow-sm max-w-2xl">
+                        <form id="composeForm" class="space-y-6">
+                            <div>
+                                <label
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Recipient
+                                    <span class="text-red-500">*</span></label>
+                                <select required
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 appearance-none cursor-pointer focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="All Staff">All Staff</option>
+                                    <option value="Interns">All Interns</option>
+                                    <optgroup label="Departments">
+                                        <option value="IT">IT Support</option>
+                                        <option value="Sports">Sports Science</option>
+                                    </optgroup>
+                                </select>
+                            </div>
+                            <div>
+                                <label
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Subject
+                                    <span class="text-red-500">*</span></label>
+                                <input type="text" required placeholder="Brief topic of your message"
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                            <div>
+                                <label
+                                    class="block text-[0.6rem] font-black uppercase tracking-widest text-slate-400 mb-2 ml-1">Message
+                                    <span class="text-red-500">*</span></label>
+                                <textarea rows="6" required placeholder="Write your message here..."
+                                    class="w-full px-5 py-3.5 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm text-slate-700 resize-none focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+                            </div>
+                            <div class="flex items-center gap-4 pt-4 border-t border-slate-50">
+                                <button type="submit"
+                                    class="bg-blue-600 hover:bg-blue-700 text-white px-10 py-4 rounded-[1.5rem] font-black text-xs uppercase tracking-widest shadow-lg shadow-blue-500/20 transition-all flex items-center gap-3 active:scale-95">
+                                    Send Message
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none"
+                                        viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3"
+                                            d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                                    </svg>
+                                </button>
+                                <span id="composeStatus"
+                                    class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest hidden">Sending...</span>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- Read Modal -->
+    <div id="readModal"
+        class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-[10000] flex items-center justify-center p-6 animate-in">
+        <div
+            class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-[3rem] shadow-2xl max-w-2xl w-full flex flex-col overflow-hidden">
+            <div class="px-10 py-8 border-b border-slate-100 flex justify-between items-start">
+                <div>
+                    <h3 id="readModalSubject" class="text-xl font-black text-slate-800 tracking-tight leading-tight">
+                        Weekly Intern Evaluation Reminder</h3>
+                    <p id="readModalMeta"
+                        class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-2">Coach Rahul ·
+                        Today, 10:45 AM</p>
+                </div>
+                <button type="button" id="readModalClose"
+                    class="p-2 text-slate-400 hover:text-slate-800 transition-colors uppercase font-black text-[10px] tracking-widest">✕
+                    Close</button>
+            </div>
+            <div
+                class="px-10 py-8 text-slate-600 text-sm leading-relaxed overflow-y-auto max-h-[60vh] custom-scrollbar">
+                <div id="readModalBody">
+                    Dear Team,<br><br>
+                    This is a reminder to complete the weekly performance evaluation for your assigned interns by EOD
+                    Friday.
+                    <br><br>
+                    Please ensure that all feedback is constructive and includes specific goals for the following week.
+                    <br><br>
+                    Best regards,<br>
+                    Rahul
+                </div>
+            </div>
+            <div class="px-10 py-6 bg-slate-50/50 border-t border-slate-100 flex justify-end">
+                <button type="button"
+                    class="bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-2xl font-black text-[0.6rem] uppercase tracking-widest transition-all">Reply</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Success Toast Mockup -->
+    <div id="successToast"
+        class="fixed top-6 left-1/2 -translate-x-1/2 bg-emerald-500 text-white px-8 py-3.5 rounded-2xl font-black text-[0.65rem] uppercase tracking-[0.15em] shadow-2xl shadow-emerald-200 z-[10001] hidden animate-in">
+        Message Sent Successfully
+    </div>
+
+    <script>
+        (function () {
+            // Sidebar toggle
+            const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+            const mobileSidebar = document.getElementById('mobile-sidebar');
+            const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+
+            mobileMenuBtn.onclick = () => {
+                mobileSidebar.classList.remove('-translate-x-full');
+                sidebarBackdrop.classList.remove('hidden');
+            };
+
+            sidebarBackdrop.onclick = () => {
+                mobileSidebar.classList.add('-translate-x-full');
+                sidebarBackdrop.classList.add('hidden');
+            };
+
+            // Tab logic
+            const tabs = {
+                tabInbox: document.getElementById('tabInbox'),
+                tabSent: document.getElementById('tabSent'),
+                tabCompose: document.getElementById('tabCompose')
+            };
+            const views = {
+                tabInbox: document.getElementById('viewInbox'),
+                tabSent: document.getElementById('viewSent'),
+                tabCompose: document.getElementById('viewCompose')
+            };
+
+            Object.entries(tabs).forEach(([id, el]) => {
+                el.onclick = () => {
+                    // Reset all tabs
+                    Object.values(tabs).forEach(t => {
+                        t.classList.remove('bg-blue-600', 'text-white', 'shadow-lg', 'shadow-blue-200');
+                        t.classList.add('text-slate-400', 'hover:text-blue-600', 'hover:bg-white/80');
+                    });
+                    // Set active tab
+                    el.classList.add('bg-blue-600', 'text-white', 'shadow-lg', 'shadow-blue-200');
+                    el.classList.remove('text-slate-400', 'hover:text-blue-600', 'hover:bg-white/80');
+
+                    // Show correct view
+                    Object.values(views).forEach(v => v.classList.add('hidden'));
+                    views[id].classList.remove('hidden');
+                };
+            });
+
+            // Modal logic
+            const modal = document.getElementById('readModal');
+            const modalClose = document.getElementById('readModalClose');
+            const messageItems = document.querySelectorAll('#viewInbox .glass-card, #viewSent .glass-card');
+
+            messageItems.forEach(item => {
+                item.onclick = () => {
+                    const subject = item.querySelector('h3').textContent;
+                    const meta = item.querySelector('p').textContent;
+                    document.getElementById('readModalSubject').textContent = subject;
+                    document.getElementById('readModalMeta').textContent = meta;
+                    modal.classList.remove('hidden');
+                };
+            });
+
+            modalClose.onclick = () => modal.classList.add('hidden');
+            modal.onclick = (e) => { if (e.target === modal) modal.classList.add('hidden'); };
+
+            // Form logic
+            const composeForm = document.getElementById('composeForm');
+            const status = document.getElementById('composeStatus');
+            const toast = document.getElementById('successToast');
+
+            composeForm.onsubmit = (e) => {
+                e.preventDefault();
+                status.classList.remove('hidden');
+                setTimeout(() => {
+                    status.classList.add('hidden');
+                    composeForm.reset();
+                    toast.classList.remove('hidden');
+                    setTimeout(() => toast.classList.add('hidden'), 3000);
+                    // Switch to inbox
+                    tabs.tabInbox.click();
+                }, 1000);
+            };
+        (function () {
+            // Sidebar mobile toggle behavior
+            var menuBtn = document.getElementById('mobile-menu-btn');
+            var closeBtn = document.getElementById('close-sidebar');
+            var sidebar = document.getElementById('mobile-sidebar');
+            var backdrop = document.getElementById('sidebar-backdrop');
+
+            if (menuBtn && sidebar && backdrop) {
+                menuBtn.addEventListener('click', function () {
+                    sidebar.classList.remove('-translate-x-full');
+                    backdrop.classList.remove('hidden');
+                });
+            }
+            if (closeBtn && sidebar && backdrop) {
+                closeBtn.addEventListener('click', function () {
+                    sidebar.classList.add('-translate-x-full');
+                    backdrop.classList.add('hidden');
+                });
+            }
+            if (backdrop && sidebar) {
+                backdrop.addEventListener('click', function () {
+                    sidebar.classList.add('-translate-x-full');
+                    backdrop.classList.add('hidden');
+                });
+            }
+        })();
+    })();
+</script>
+
+</body>
+
+</html>

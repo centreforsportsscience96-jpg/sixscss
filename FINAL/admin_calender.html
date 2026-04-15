@@ -178,7 +178,7 @@
         class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0">
     </div>
 
-    <!-- Navigation Buttons -->
+                <!-- Navigation Buttons (Fixed) -->
     <div class="fixed bottom-6 right-6 flex gap-4 z-[9999]">
         <a href="FRONT DESK.drawio.html"
             class="flex items-center justify-center w-14 h-14 bg-white/80 backdrop-blur-md border border-slate-200 rounded-full shadow-xl hover:bg-white transition-all active:scale-95 group">
@@ -198,14 +198,22 @@
         </a>
     </div>
 
-    <!-- Sidebar -->
+    <!-- Sidebar (Desktop) -->
     <aside id="mobile-sidebar"
-        class="w-72 bg-white/80 backdrop-blur-2xl border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0">
+        class="w-72 bg-white/80 backdrop-blur-2xl border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0 no-print">
         <div class="p-8 border-b border-slate-50">
-            <div class="flex items-center gap-3 mb-6">
-                <span class="text-[#005af5] text-3xl">⚡</span>
-                <div class="font-black text-xl tracking-tighter text-[#1e293b] leading-tight uppercase">Sports
-                    Science<br>Engineer</div>
+            <div class="flex items-center justify-between mb-6">
+                <div class="flex items-center gap-3">
+                    <span class="text-[#005af5] text-3xl">⚡</span>
+                    <div class="font-black text-xl tracking-tighter text-[#1e293b] leading-tight uppercase">Sports
+                        Science<br>Engineer</div>
+                </div>
+                <button id="close-sidebar" class="md:hidden text-slate-400 hover:text-red-500 transition-colors">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12">
+                        </path>
+                    </svg>
+                </button>
             </div>
             <div class="flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-100">
                 <div
@@ -217,8 +225,7 @@
                 </div>
             </div>
         </div>
-
-        <nav class="p-6 space-y-2 flex-1 overflow-y-auto">
+        <nav class="p-6 space-y-2 flex-1 overflow-y-auto custom-scrollbar">
             <a href="admin_dashboard.html"
                 class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
                 <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform"
@@ -243,10 +250,23 @@
                 </svg>
                 Intern Registry
             </a>
+            <a href="admin_booked_appointments.html"
+                class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform"
+                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                    <polyline points="10 9 9 9 8 9"></polyline>
+                </svg>
+                Booked Appointments
+            </a>
             <a href="admin_calender.html"
                 class="flex items-center gap-4 px-4 py-4 bg-blue-600 text-white rounded-[2rem] shadow-xl shadow-blue-200 transition-all font-black uppercase tracking-widest text-[10px]">
-                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 " viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
                     <line x1="16" y1="2" x2="16" y2="6"></line>
                     <line x1="8" y1="2" x2="8" y2="6"></line>
@@ -257,12 +277,35 @@
             <a href="billing.html"
                 class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
                 <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform"
-                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
                     stroke-linejoin="round">
                     <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
                     <line x1="1" y1="10" x2="23" y2="10"></line>
                 </svg>
                 Billing
+            </a>
+            <a href="admin_staff_attendances.html"
+                class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform"
+                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="9" cy="7" r="4"></circle>
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                    <line x1="12" y1="11" x2="12" y2="15"></line>
+                    <line x1="10" y1="13" x2="14" y2="13"></line>
+                </svg>
+                Staff Attendance
+            </a>
+            <a href="admin_messages.html"
+                class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform"
+                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+                    <polyline points="22,6 12,13 2,6"></polyline>
+                </svg>
+                Messages & Hub
             </a>
             <a href="admin_attendance.html"
                 class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
@@ -276,6 +319,9 @@
             </a>
         </nav>
     </aside>
+
+    <!-- Sidebar backdrop -->
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
 
     <main class="flex-1 flex flex-col overflow-hidden">
         <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
@@ -300,6 +346,9 @@
                 </svg>
                 New Booking
             </button>
+            <a href="admin_dashboard.html"
+                class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">←
+                Dashboard</a>
         </header>
 
         <!-- Filter Sub-Header -->
@@ -592,15 +641,36 @@
         }
 
         // Mobile Sidebar
-        document.getElementById('mobile-menu-btn').addEventListener('click', () => {
-            document.getElementById('mobile-sidebar').classList.remove('-translate-x-full');
-        });
-        window.addEventListener('click', (e) => {
-            if (e.target.id === 'mobile-sidebar') return;
-            if (e.target.closest('#mobile-sidebar') || e.target.id === 'mobile-menu-btn') return;
-            document.getElementById('mobile-sidebar').classList.add('-translate-x-full');
-        });
-    </script>
+        
+        
+    
+        (function () {
+            // Sidebar mobile toggle behavior
+            var menuBtn = document.getElementById('mobile-menu-btn');
+            var closeBtn = document.getElementById('close-sidebar');
+            var sidebar = document.getElementById('mobile-sidebar');
+            var backdrop = document.getElementById('sidebar-backdrop');
+
+            if (menuBtn && sidebar && backdrop) {
+                menuBtn.addEventListener('click', function () {
+                    sidebar.classList.remove('-translate-x-full');
+                    backdrop.classList.remove('hidden');
+                });
+            }
+            if (closeBtn && sidebar && backdrop) {
+                closeBtn.addEventListener('click', function () {
+                    sidebar.classList.add('-translate-x-full');
+                    backdrop.classList.add('hidden');
+                });
+            }
+            if (backdrop && sidebar) {
+                backdrop.addEventListener('click', function () {
+                    sidebar.classList.add('-translate-x-full');
+                    backdrop.classList.add('hidden');
+                });
+            }
+        })();
+</script>
 </body>
 
 </html>

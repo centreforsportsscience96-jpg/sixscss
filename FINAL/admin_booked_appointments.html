@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <title>Booked Appointments | I Lit My Sport</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"
+        rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        ::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 8px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 8px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+        }
+
+        @keyframes appt-row-alert {
+
+            0%,
+            100% {
+                box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.1), 0 0 15px rgba(239, 68, 68, 0.05);
+                background-color: rgba(254, 242, 242, 0.4);
+            }
+
+            50% {
+                box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.3), 0 0 25px rgba(239, 68, 68, 0.15);
+                background-color: rgba(254, 242, 242, 0.9);
+            }
+        }
+
+        .appt-row-needs-assignment {
+            animation: appt-row-alert 2s ease-in-out infinite;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 4px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #e2e8f0;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+
+<body
+    class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+
+    <!-- Decorative background blobs -->
+    <div
+        class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0">
+    </div>
+    <div
+        class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0">
+    </div>
+
+    <!-- Navigation Buttons (Fixed) -->
+    <div class="fixed bottom-6 right-6 flex gap-4 z-[9999]">
+        <a href="FRONT DESK.drawio.html"
+            class="flex items-center justify-center w-14 h-14 bg-white/80 backdrop-blur-md border border-slate-200 rounded-full shadow-xl hover:bg-white transition-all active:scale-95 group">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-slate-600 group-hover:text-blue-600" fill="none"
+                viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                    d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+        </a>
+        <a href="IT.drawio (1).html"
+            class="flex items-center justify-center w-14 h-14 bg-blue-600 border border-blue-500 rounded-full shadow-xl hover:bg-blue-700 transition-all active:scale-95 group">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24"
+                stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                    d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+            </svg>
+        </a>
+    </div>
+
+    <!-- Sidebar (Desktop) -->
+    <aside id="mobile-sidebar"
+        class="w-72 bg-white/80 backdrop-blur-2xl border-r border-slate-200 shadow-xl z-50 fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 transition duration-300 ease-in-out flex flex-col flex-shrink-0 no-print">
+        <div class="p-8 border-b border-slate-50">
+            <div class="flex items-center justify-between mb-6">
+                <div class="flex items-center gap-3">
+                    <span class="text-[#005af5] text-3xl">⚡</span>
+                    <div class="font-black text-xl tracking-tighter text-[#1e293b] leading-tight uppercase">Sports
+                        Science<br>Engineer</div>
+                </div>
+                <button id="close-sidebar" class="md:hidden text-slate-400 hover:text-red-500 transition-colors">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12">
+                        </path>
+                    </svg>
+                </button>
+            </div>
+            <div class="flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-100">
+                <div
+                    class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold shadow-lg shadow-blue-200">
+                    A</div>
+                <div>
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Logged in</p>
+                    <p class="text-xs font-bold text-slate-800">Admin Portal</p>
+                </div>
+            </div>
+        </div>
+
+        <nav class="p-6 space-y-2 flex-1 overflow-y-auto custom-scrollbar">
+            <a href="admin_dashboard.html"
+                class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform"
+                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <rect x="3" y="3" width="7" height="9"></rect>
+                    <rect x="14" y="3" width="7" height="5"></rect>
+                    <rect x="14" y="12" width="7" height="9"></rect>
+                    <rect x="3" y="16" width="7" height="5"></rect>
+                </svg>
+                Dashboard Hub
+            </a>
+            <a href="admin_intern.html"
+                class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform"
+                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="9" cy="7" r="4"></circle>
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                </svg>
+                Intern Registry
+            </a>
+            <a href="admin_booked_appointments.html"
+                class="flex items-center gap-4 px-4 py-4 bg-blue-600 text-white rounded-[2rem] shadow-xl shadow-blue-200 transition-all font-black uppercase tracking-widest text-[10px]">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 " viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                    <polyline points="10 9 9 9 8 9"></polyline>
+                </svg>
+                Booked Appointments
+            </a>
+            <a href="admin_calender.html"
+                class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform"
+                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                </svg>
+                Scheduler
+            </a>
+            <a href="billing.html"
+                class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform"
+                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
+                    <line x1="1" y1="10" x2="23" y2="10"></line>
+                </svg>
+                Billing
+            </a>
+            <a href="admin_staff_attendances.html"
+                class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform"
+                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="9" cy="7" r="4"></circle>
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                    <line x1="12" y1="11" x2="12" y2="15"></line>
+                    <line x1="10" y1="13" x2="14" y2="13"></line>
+                </svg>
+                Staff Attendance
+            </a>
+            <a href="admin_messages.html"
+                class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform"
+                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+                    <polyline points="22,6 12,13 2,6"></polyline>
+                </svg>
+                Messages & Hub
+            </a>
+            <a href="admin_attendance.html"
+                class="flex items-center gap-4 px-4 py-4 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-[2rem] transition-all font-black uppercase tracking-widest text-[10px] group">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:scale-110 transition-transform"
+                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                    <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                </svg>
+                My Attendance
+            </a>
+        </nav>
+    </aside>
+
+
+    <!-- Sidebar backdrop -->
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
+
+    <main class="flex-1 flex flex-col overflow-hidden relative z-10">
+        <!-- Header -->
+        <header class="p-6 md:p-8 flex flex-wrap items-center justify-between gap-6">
+            <div class="flex items-center gap-4">
+                <button id="mobile-menu-btn" class="md:hidden p-2 bg-white rounded-xl shadow-sm">☰</button>
+                <div>
+                    <h1 class="text-3xl md:text-4xl font-black text-[#0a192f] tracking-tighter">Booked Appointments</h1>
+                    <p class="text-slate-400 font-bold text-xs uppercase tracking-[0.2em] mt-1 flex items-center gap-2">
+                        <span>Athlete Booking Requests</span>
+                        <span class="w-1 h-1 bg-slate-300 rounded-full"></span>
+                        <span class="text-red-500 font-black animate-pulse">Needs Assignment Highlighting Active</span>
+                    </p>
+                </div>
+            </div>
+
+            <a href="admin_dashboard.html"
+                class="bg-white/80 hover:bg-white text-blue-600 border border-blue-100 px-6 py-2.5 rounded-xl font-black text-[0.65rem] uppercase tracking-widest shadow-sm transition-all flex items-center gap-2">←
+                Dashboard</a>
+        </header>
+
+        <!-- Filters & Search -->
+        <div class="px-6 md:px-8 pb-6 flex flex-wrap items-center justify-between gap-6">
+            <div class="flex items-center gap-2">
+                <button id="tabAll" onclick="switchTab('all')"
+                    class="px-6 py-2.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all shadow-sm border border-slate-200 bg-white text-slate-400 hover:text-blue-600 transition-all active:scale-95">All
+                    Requests</button>
+                <button id="tabPending" onclick="switchTab('pending')"
+                    class="px-6 py-2.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all shadow-sm border border-slate-200 bg-white text-slate-400 hover:text-red-600 transition-all active:scale-95">Pending
+                    Assignment</button>
+            </div>
+
+            <div class="relative group w-full md:w-80">
+                <div class="absolute inset-y-0 left-5 flex items-center pointer-events-none">
+                    <svg class="w-4 h-4 text-slate-400 group-focus-within:text-blue-600 transition-colors" fill="none"
+                        stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3"
+                            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                    </svg>
+                </div>
+                <input type="text" id="apptSearch" placeholder="SEARCH ATHLETE OR DEPARTMENT..."
+                    class="w-full pl-12 pr-6 py-4 bg-white/80 backdrop-blur-xl border border-white/50 rounded-[2rem] text-[10px] font-black uppercase tracking-widest shadow-lg shadow-blue-900/5 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all">
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="flex-1 overflow-y-auto px-6 md:px-8 pb-12 custom-scrollbar">
+            <div class="glass-card rounded-[2.5rem] shadow-2xl shadow-blue-900/10 overflow-hidden">
+                <div class="overflow-x-auto overflow-y-visible">
+                    <table class="w-full text-left border-collapse min-w-[1200px]">
+                        <thead
+                            class="sticky top-0 bg-white/95 backdrop-blur-sm z-10 text-slate-400 text-[9px] font-black border-b border-slate-100 uppercase tracking-[0.2em]">
+                            <tr>
+                                <th class="p-6">ID</th>
+                                <th class="p-6">Athlete</th>
+                                <th class="p-6">Contact</th>
+                                <th class="p-6">Session #</th>
+                                <th class="p-6">Department</th>
+                                <th class="p-6">Requested slot</th>
+                                <th class="p-6">Status</th>
+                                <th class="p-6">Specialist</th>
+                                <th class="p-6">Submitted</th>
+                            </tr>
+                        </thead>
+                        <tbody id="apptListContainer" class="divide-y divide-slate-50 text-xs">
+                            <!-- Rows loaded by JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const mockAppointments = [
+            {
+                id: 1024, athleteName: 'Rohan Sharma', contact: 'rohan.s@email.com',
+                sessionNum: 5, department: 'Physiotherapy', date: '2024-03-25',
+                timeSlot: '10:00 – 11:00', status: 'Assigned', specialist: 'Dr. Rahul Mehta',
+                submitted: '2024-03-20 14:30'
+            },
+            {
+                id: 1025, athleteName: 'Anjali Gupta', contact: '+91 98765 43210',
+                sessionNum: 1, department: 'Sports Nutrition', date: '2024-03-25',
+                timeSlot: '11:30 – 12:30', status: 'Pending', specialist: '',
+                submitted: '2024-03-21 09:15'
+            },
+            {
+                id: 1026, athleteName: 'Vikram Singh', contact: 'vikram.v@gmail.com',
+                sessionNum: 3, department: 'Strength & Conditioning', date: '2024-03-26',
+                timeSlot: '15:00 – 16:00', status: 'Assigned', specialist: 'Coach Karan',
+                submitted: '2024-03-21 11:45'
+            },
+            {
+                id: 1027, athleteName: 'Sanya Mirza', contact: '+91 91234 56789',
+                sessionNum: 12, department: 'Physiotherapy', date: '2024-03-26',
+                timeSlot: '09:00 – 10:00', status: 'Pending', specialist: '',
+                submitted: '2024-03-22 16:20'
+            },
+            {
+                id: 1028, athleteName: 'Arjun Das', contact: 'arjun.das@outlook.com',
+                sessionNum: 2, department: 'Sports Psychology', date: '2024-03-27',
+                timeSlot: '14:00 – 15:00', status: 'Assigned', specialist: 'Dr. Sneha',
+                submitted: '2024-03-23 10:00'
+            },
+            {
+                id: 1029, athleteName: 'Meera Rai', contact: '+91 76543 21098',
+                sessionNum: 1, department: 'Physiotherapy', date: '2024-03-27',
+                timeSlot: '12:00 – 13:00', status: 'Pending', specialist: '',
+                submitted: '2024-03-23 12:45'
+            }
+        ];
+
+        let currentTab = 'all';
+
+        function renderAppointments(data) {
+            const container = document.getElementById('apptListContainer');
+            container.innerHTML = '';
+
+            if (data.length === 0) {
+                container.innerHTML = `<tr><td colspan="9" class="p-20 text-center text-slate-400 font-bold uppercase text-[10px] tracking-widest">No matching requests found</td></tr>`;
+                return;
+            }
+
+            data.forEach(appt => {
+                const isPending = appt.status.toLowerCase() === 'pending';
+                const rowClass = isPending ? 'appt-row-needs-assignment' : 'hover:bg-slate-50/50';
+
+                const tr = document.createElement('tr');
+                tr.className = `${rowClass} transition-all group`;
+                tr.innerHTML = `
+                    <td class="p-6 font-mono text-slate-400 font-bold">#${appt.id}</td>
+                    <td class="p-6">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-400 font-black text-sm group-hover:bg-blue-600 group-hover:text-white transition-all text-center">${appt.athleteName[0]}</div>
+                            <span class="font-bold text-[#0a192f]">${appt.athleteName}</span>
+                        </div>
+                    </td>
+                    <td class="p-6 text-slate-500 font-medium">${appt.contact}</td>
+                    <td class="p-6">
+                        <span class="px-3 py-1 bg-blue-50 text-blue-600 text-[10px] font-black rounded-full border border-blue-100">#${appt.sessionNum}</span>
+                    </td>
+                    <td class="p-6 font-bold text-slate-700">${appt.department}</td>
+                    <td class="p-6">
+                        <p class="font-bold text-[#0a192f]">${appt.date}</p>
+                        <p class="text-[9px] text-slate-400 font-black uppercase tracking-widest mt-0.5">${appt.timeSlot}</p>
+                    </td>
+                    <td class="p-6">
+                        ${isPending
+                        ? '<span class="px-3 py-1 bg-amber-50 text-amber-600 text-[9px] font-black uppercase rounded-full border border-amber-100">Pending Assignment</span>'
+                        : `<span class="px-3 py-1 bg-emerald-50 text-emerald-600 text-[9px] font-black uppercase rounded-full border border-emerald-100">Assigned</span>`
+                    }
+                    </td>
+                    <td class="p-6 font-bold ${appt.specialist ? 'text-blue-600' : 'text-slate-300 italic'}">
+                        ${appt.specialist || 'Unassigned'}
+                    </td>
+                    <td class="p-6">
+                        <p class="text-[10px] text-slate-500 font-bold">${appt.submitted.split(' ')[0]}</p>
+                        <p class="text-[9px] text-slate-400 font-bold uppercase mt-0.5 tracking-tighter">${appt.submitted.split(' ')[1]}</p>
+                    </td>
+                `;
+                container.appendChild(tr);
+            });
+
+            // Update stats
+            document.getElementById('statTotal').innerText = mockAppointments.length;
+            document.getElementById('statPending').innerText = mockAppointments.filter(a => a.status.toLowerCase() === 'pending').length;
+        }
+
+        function switchTab(tab) {
+            currentTab = tab;
+            document.getElementById('tabAll').className = tab === 'all' ? 'px-6 py-2.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all shadow-sm border border-blue-100 bg-blue-600 text-white shadow-lg shadow-blue-500/20' : 'px-6 py-2.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all shadow-sm border border-slate-200 bg-white text-slate-400 hover:text-blue-600 active:scale-95';
+            document.getElementById('tabPending').className = tab === 'pending' ? 'px-6 py-2.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all shadow-sm border border-red-100 bg-red-500 text-white shadow-lg shadow-red-500/20' : 'px-6 py-2.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all shadow-sm border border-slate-200 bg-white text-slate-400 hover:text-red-600 active:scale-95';
+            applyFilters();
+        }
+
+        function applyFilters() {
+            let filtered = mockAppointments;
+            if (currentTab === 'pending') {
+                filtered = filtered.filter(a => a.status.toLowerCase() === 'pending');
+            }
+
+            const q = document.getElementById('apptSearch').value.toLowerCase();
+            if (q) {
+                filtered = filtered.filter(a =>
+                    a.athleteName.toLowerCase().includes(q) ||
+                    a.department.toLowerCase().includes(q) ||
+                    a.specialist.toLowerCase().includes(q)
+                );
+            }
+            renderAppointments(filtered);
+        }
+
+        document.getElementById('apptSearch').addEventListener('input', applyFilters);
+
+        (function () {
+            // Sidebar mobile toggle behavior
+            var menuBtn = document.getElementById('mobile-menu-btn');
+            var closeBtn = document.getElementById('close-sidebar');
+            var sidebar = document.getElementById('mobile-sidebar');
+            var backdrop = document.getElementById('sidebar-backdrop');
+
+            if (menuBtn && sidebar && backdrop) {
+                menuBtn.addEventListener('click', function () {
+                    sidebar.classList.remove('-translate-x-full');
+                    backdrop.classList.remove('hidden');
+                });
+            }
+            if (closeBtn && sidebar && backdrop) {
+                closeBtn.addEventListener('click', function () {
+                    sidebar.classList.add('-translate-x-full');
+                    backdrop.classList.add('hidden');
+                });
+            }
+            if (backdrop && sidebar) {
+                backdrop.addEventListener('click', function () {
+                    sidebar.classList.add('-translate-x-full');
+                    backdrop.classList.add('hidden');
+                });
+            }
+        })();
+
+        window.onload = () => switchTab('all');
+    </script>
+</body>
+
+</html>
