@@ -1048,19 +1048,21 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                             <div class="space-y-2">
                                 <label class="block text-sm font-medium text-slate-500">Athletes</label>
+                                <input id="groupAthleteSearch" type="text" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" placeholder="Search athlete by name..." />
                                 <div id="groupAthletesList" class="max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white/60 p-3">
                                     <?php if ($group_athlete_candidates && $group_athlete_candidates->num_rows > 0): ?>
                                         <?php while ($a = $group_athlete_candidates->fetch_assoc()): ?>
                                             <?php $aid = (int)($a['id'] ?? 0); ?>
-                                            <label class="flex items-center gap-2 text-sm text-slate-700 py-1">
+                                            <label class="group-athlete-option flex items-center gap-2 text-sm text-slate-700 py-1" data-athlete-name="<?php echo htmlspecialchars(strtolower(trim((string)($a['full_name'] ?? ''))), ENT_QUOTES); ?>">
                                                 <input type="checkbox" name="athlete_ids[]" value="<?php echo (int)$aid; ?>" class="h-4 w-4 rounded border-slate-200" />
-                                                <span class="font-medium"><?php echo htmlspecialchars($a['full_name'] ?? ''); ?></span>
+                                                <span class="font-medium group-athlete-name"><?php echo htmlspecialchars($a['full_name'] ?? ''); ?></span>
                                             </label>
                                         <?php endwhile; ?>
                                     <?php else: ?>
                                         <p class="text-slate-500 text-sm">No athlete candidates found.</p>
                                     <?php endif; ?>
                                 </div>
+                                <p id="groupAthleteSearchEmpty" class="text-slate-500 text-xs hidden">No athletes match this search.</p>
                                 <p id="groupAthletesNoneHint" class="text-amber-400 text-xs hidden">Please select at least one athlete.</p>
                             </div>
                         </div>
@@ -1181,7 +1183,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     $end = strtotime('19:00');
                                     while($start <= $end) {
                                         $t = date('H:i', $start);
-                                        $label = date('h:i A', $start);
+                                        $slot_end = strtotime('+30 minutes', $start);
+                                        $label = date('h:i A', $start) . ' - ' . date('h:i A', $slot_end);
                                         $is_past = ($t <= $now_hm);
                                         $btn_class = 'express-time-slot-btn px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 hover:border-blue-500 hover:bg-blue-50 transition';
                                         if ($is_past) $btn_class .= ' is-past-slot hidden opacity-60';
@@ -1337,6 +1340,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         var nameEl = document.getElementById('groupSessionName');
         var dateEl = document.getElementById('groupSessionDate');
         var hintEl = document.getElementById('groupAthletesNoneHint');
+        var searchEl = document.getElementById('groupAthleteSearch');
         if (nameEl) nameEl.value = '';
         if (dateEl) {
             var d = new Date();
@@ -1346,14 +1350,29 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             dateEl.value = yyyy + '-' + mm + '-' + dd;
         }
         if (hintEl) hintEl.classList.add('hidden');
+        if (searchEl) searchEl.value = '';
         var checks = document.querySelectorAll('#groupAthletesList input[type="checkbox"]');
         checks.forEach(function(c) { c.checked = false; });
+        filterGroupAthleteOptions('');
         modal.classList.remove('hidden');
     }
 
     function closeGroupSessionsModal() {
         var modal = document.getElementById('groupSessionsModal');
         if (modal) modal.classList.add('hidden');
+    }
+
+    function filterGroupAthleteOptions(query) {
+        var normalized = String(query || '').toLowerCase().trim();
+        var hasVisible = false;
+        document.querySelectorAll('#groupAthletesList .group-athlete-option').forEach(function(row) {
+            var name = String(row.getAttribute('data-athlete-name') || '').toLowerCase();
+            var visible = normalized === '' || name.indexOf(normalized) !== -1;
+            row.classList.toggle('hidden', !visible);
+            if (visible) hasVisible = true;
+        });
+        var emptyEl = document.getElementById('groupAthleteSearchEmpty');
+        if (emptyEl) emptyEl.classList.toggle('hidden', hasVisible || normalized === '');
     }
 
     function createGroupSession() {
@@ -1393,6 +1412,13 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             .catch(function() {
                 alert('Request failed while creating group.');
             });
+    }
+
+    var groupAthleteSearch = document.getElementById('groupAthleteSearch');
+    if (groupAthleteSearch) {
+        groupAthleteSearch.addEventListener('input', function() {
+            filterGroupAthleteOptions(this.value || '');
+        });
     }
 
     function assignGroupSession(groupSessionId) {

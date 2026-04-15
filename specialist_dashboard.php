@@ -1738,44 +1738,38 @@ else {
         var tabMentor = document.getElementById('tabMentor');
         var tabCounsellor = document.getElementById('tabCounsellor');
         var contentSpecialist = document.getElementById('content-specialist');
-        var contentMentor = document.getElementById('content-mentor');
         var contentCounsellor = document.getElementById('content-counsellor');
-        var navSpecialist = document.getElementById('nav-specialist');
-        var navMentor = document.getElementById('nav-mentor');
-        var navCounsellor = document.getElementById('nav-counsellor');
 
         var activeTabClass = 'bg-blue-50 text-blue-600 border border-b-0 border-blue-100 font-black shadow-sm';
         var inactiveTabClass = 'text-slate-400 hover:text-blue-600 hover:bg-blue-50 font-bold';
 
         function setActiveRole(role) {
             activeRole = role;
-            [contentSpecialist, contentMentor, contentCounsellor].forEach(function(el) { if (el) el.classList.add('hidden'); });
-            [navSpecialist, navMentor, navCounsellor].forEach(function(el) { if (el) el.classList.add('hidden'); });
+            [contentSpecialist, contentCounsellor].forEach(function(el) { if (el) el.classList.add('hidden'); });
             if (tabSpecialist) tabSpecialist.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + inactiveTabClass;
             if (tabMentor) tabMentor.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + inactiveTabClass;
             if (tabCounsellor) tabCounsellor.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + inactiveTabClass;
 
             if (role === 'specialist') {
                 if (contentSpecialist) contentSpecialist.classList.remove('hidden');
-                if (navSpecialist) navSpecialist.classList.remove('hidden');
                 if (tabSpecialist) tabSpecialist.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + activeTabClass;
             } else if (role === 'mentor') {
-                // Mentor role is now handled by specialist_interns.php
                 if (tabMentor) tabMentor.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + activeTabClass;
+                window.location.assign('specialist_interns.php?filter=interns-list#interns-list');
+                return;
             } else {
                 if (contentCounsellor) contentCounsellor.classList.remove('hidden');
-                if (navCounsellor) navCounsellor.classList.remove('hidden');
                 if (tabCounsellor) tabCounsellor.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + activeTabClass;
             }
             window.location.hash = role;
         }
 
         if (tabSpecialist) tabSpecialist.addEventListener('click', function() { setActiveRole('specialist'); });
-        if (tabMentor) tabMentor.addEventListener('click', function() { window.location.href = 'specialist_interns.php?filter=interns-list#interns-list'; return; });
+        if (tabMentor) tabMentor.addEventListener('click', function() { setActiveRole('mentor'); });
         if (tabCounsellor) tabCounsellor.addEventListener('click', function() { setActiveRole('counsellor'); });
 
         var hash = (window.location.hash || '').replace('#', '');
-        if (hash === 'mentor' && tabMentor) { window.location.href = 'specialist_interns.php?filter=interns-list#interns-list'; return; }
+        if (hash === 'mentor' && tabMentor) { setActiveRole('mentor'); return; }
         if (hash === 'counsellor' && tabCounsellor) setActiveRole('counsellor');
         else setActiveRole('specialist');
 
