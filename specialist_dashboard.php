@@ -252,10 +252,12 @@ if ($my_patients && $my_patients->num_rows > 0) {
         $specialist_list[] = $row;
 }
 $session_extended_by_session_key = [];
+$session_extension_end_by_session_key = [];
 $dept_allocated_list = [];
 $appointment_requests_list = [];
 $counsellor_list = [];
 $session_extended_by_session_key = [];
+$session_extension_end_by_session_key = [];
 $dept_allocated_list = [];
 $appointment_requests_list = [];
 $counsellor_list = [];
@@ -273,28 +275,24 @@ if (!empty($specialist_list)) {
         if (!empty($reg_ids)) {
             $in_ids = implode(',', $reg_ids);
             $ext_res = $conn->query("
-                SELECT registration_id, original_start
+                SELECT registration_id, original_start, extended_end
                 FROM session_extensions
                 WHERE registration_id IN ($in_ids)
                   AND COALESCE(extension_status,'pending') IN ('pending','approved')
-            ");
-            $ext_res = $conn->query("
-                SELECT registration_id, original_start
-                FROM session_extensions
-                WHERE registration_id IN ($in_ids)
-                  AND COALESCE(extension_status,'pending') IN ('pending','approved')
+                  AND active_block = 1
             ");
             if ($ext_res) {
                 while ($er = $ext_res->fetch_assoc()) {
                     $rid = (int)($er['registration_id'] ?? 0);
                     $orig_start = trim((string)($er['original_start'] ?? ''));
                     if ($rid > 0 && $orig_start !== '') {
-                        $session_extended_by_session_key[$rid . '|' . $orig_start] = true;
-                    }
-                    $rid = (int)($er['registration_id'] ?? 0);
-                    $orig_start = trim((string)($er['original_start'] ?? ''));
-                    if ($rid > 0 && $orig_start !== '') {
-                        $session_extended_by_session_key[$rid . '|' . $orig_start] = true;
+                        $session_key = $rid . '|' . $orig_start;
+                        $session_extended_by_session_key[$session_key] = true;
+                        $extended_end = trim((string)($er['extended_end'] ?? ''));
+                        $extended_end_ts = $extended_end !== '' ? strtotime($extended_end) : false;
+                        if ($extended_end_ts) {
+                            $session_extension_end_by_session_key[$session_key] = (int)$extended_end_ts;
+                        }
                     }
                 }
             }
@@ -561,7 +559,9 @@ foreach ($specialist_list as $row) {
     // Calculate session end time to auto-reduce count when time passes
     $combined_dept_scan = ((string)($row['department'] ?? '')) . ' ' . ((string)($row['visit_purpose'] ?? ''));
     $session_duration_min = specialist_dashboard_session_duration_min($combined_dept_scan);
-    $end_ts = $ts + ($session_duration_min * 60);
+    $session_key = ((int)($row['id'] ?? 0)) . '|' . date('Y-m-d H:i:s', $ts);
+    $default_end_ts = $ts + ($session_duration_min * 60);
+    $end_ts = (int)($session_extension_end_by_session_key[$session_key] ?? $default_end_ts);
     
     $is_past = (time() > $ts);
     $is_session_ended = (time() > $end_ts);
@@ -579,6 +579,7 @@ foreach ($specialist_list as $row) {
     $appointments_kpi_list[] = [
         'row' => $row,
         'start_ts' => $ts,
+        'effective_end_ts' => $end_ts,
         'is_past' => $is_past,
         'kpi_completed' => $kpi_completed,
     ];
@@ -615,7 +616,9 @@ if ($kpi_staff_id > 0) {
                 // Calculate end time for direct appointments too
                 $apd_dept = $specialist_dept_name_raw . ' ' . (string)($row_apd['visit_purpose'] ?? ''); 
                 $session_duration_min_apd = specialist_dashboard_session_duration_min($apd_dept);
-                $end_ts_apd = $ts_apd + ($session_duration_min_apd * 60);
+                $session_key_apd = ((int)($row_apd['reg_id'] ?? 0)) . '|' . date('Y-m-d H:i:s', $ts_apd);
+                $default_end_ts_apd = $ts_apd + ($session_duration_min_apd * 60);
+                $end_ts_apd = (int)($session_extension_end_by_session_key[$session_key_apd] ?? $default_end_ts_apd);
                 $is_session_ended_apd = (time() > $end_ts_apd);
 
                 $appointments_kpi_list[] = [
@@ -630,6 +633,7 @@ if ($kpi_staff_id > 0) {
                         'visit_purpose' => $row_apd['visit_purpose']
                     ],
                     'start_ts' => $ts_apd,
+                    'effective_end_ts' => $end_ts_apd,
                     'is_past' => (time() > $ts_apd),
                     'kpi_completed' => $is_session_ended_apd,
                 ];
@@ -699,7 +703,7 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
     $purpose_str = (string)($row['visit_purpose'] ?? '');
     $combined_dept_scan = $dept_name . ' ' . $purpose_str;
     $duration_min = specialist_dashboard_session_duration_min($combined_dept_scan);
-    $end_ts = $start_ts + ($duration_min * 60);
+    $end_ts = (int)($item['effective_end_ts'] ?? ($start_ts + ($duration_min * 60)));
     $now = time();
     
     // Badges logic

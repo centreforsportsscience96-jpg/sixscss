@@ -5,9 +5,6 @@ require_once __DIR__ . '/includes/scheduling_buffer_rules.php';
 header('Content-Type: application/json; charset=utf-8');
 
 if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
-    $r = function_exists('rbac_session_effective_role') ? rbac_session_effective_role() : 'NOFUNC';
-    $li = isset($_SESSION['is_logged_in']) ? 'Y' : 'N';
-    file_put_contents(__DIR__ . '/debug_extend_unauth.txt', "LI:$li R:$r SESS:" . print_r($_SESSION, true));
     echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
     exit;
 }
@@ -28,22 +25,23 @@ if ($conn->connect_error) {
     echo json_encode(['ok' => false, 'message' => 'Database error']);
     exit;
 }
+$conn->set_charset('utf8mb4');
 
 $staff_id = null;
 $cr_staff_col = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
 if ($cr_staff_col && $cr_staff_col->num_rows > 0) {
-    $st = $conn->prepare("SELECT staff_id FROM users WHERE id = ? AND role = 'Specialist' LIMIT 1");
+    $st = $conn->prepare("SELECT staff_id FROM users WHERE id = ? AND role IN ('Specialist','Centre Head') LIMIT 1");
     if ($st) {
         $st->bind_param("i", $user_id);
         $st->execute();
         $sr = $st->get_result();
-        if ($sr && ($u = $sr->fetch_assoc()) && !empty($u['staff_id'])) {
+        if ($sr && ($u = $sr->fetch_assoc()) && isset($u['staff_id']) && $u['staff_id'] !== null && $u['staff_id'] !== '') {
             $staff_id = (int)$u['staff_id'];
         }
         $st->close();
     }
 }
-if ($staff_id === null) {
+if ($staff_id === null || $staff_id <= 0) {
     $st = $conn->prepare("SELECT staff_id FROM staff WHERE user_id = ? LIMIT 1");
     if ($st) {
         $st->bind_param("i", $user_id);
@@ -97,6 +95,15 @@ if (!$start_ts) {
     echo json_encode(['ok' => false, 'message' => 'Invalid appointment time.']);
     exit;
 }
+$base_duration_minutes = 30;
+if ((strpos($dept_name, 'strength') !== false && strpos($dept_name, 'conditioning') !== false) || strpos($dept_name, 's&c') !== false || $dept_name === 's and c') {
+    $base_duration_minutes = 60;
+} elseif (strpos($dept_name, 'psych') !== false) {
+    $base_duration_minutes = 45;
+} elseif (strpos($dept_name, 'biomech') !== false) {
+    $base_duration_minutes = 60;
+}
+$session_end_ts = $start_ts + ($base_duration_minutes * 60);
 
 $now_ts = time();
 $requested_duration = (int)($_POST['duration'] ?? 0);
@@ -106,17 +113,7 @@ if (strpos($dept_name, 'physio') !== false) {
     $extended_start_ts = $now_ts; 
     $extended_end_ts = $now_ts + (30 * 60);
 } else {
-    // Default durations if not provided
-    $base_duration = 30;
-    if ((strpos($dept_name, 'strength') !== false && strpos($dept_name, 'conditioning') !== false) || strpos($dept_name, 's&c') !== false || $dept_name === 's and c') {
-        $base_duration = 60;
-    } elseif (strpos($dept_name, 'psych') !== false) {
-        $base_duration = 45;
-    } elseif (strpos($dept_name, 'biomech') !== false) {
-        $base_duration = 60;
-    }
-
-    $extension_increment = ($requested_duration > 0) ? $requested_duration : $base_duration;
+    $extension_increment = ($requested_duration > 0) ? $requested_duration : $base_duration_minutes;
     
     $current_end_ts = $session_end_ts;
     // Check if there's already an extension to get the latest end time
