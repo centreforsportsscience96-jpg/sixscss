@@ -1978,6 +1978,57 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             }
         }
 
+        function renderExpressInfoSlots() {
+            var container = document.getElementById('expressTimeSlots');
+            if (!container) return;
+            var deptEl = document.getElementById('expressDepartment');
+            var selectedTimeEl = document.getElementById('expressTime');
+            var unlockEl = document.getElementById('expressUnlock');
+            var sessionMins = getDepartmentSessionDurationMinutes(deptEl ? deptEl.value : '');
+            var selectedTime = selectedTimeEl ? String(selectedTimeEl.value || '').trim().slice(0, 5) : '';
+            var unlock = !!(unlockEl && unlockEl.checked);
+            var now = new Date();
+            var nowHm = now.getHours() * 60 + now.getMinutes();
+            var startMins = 9 * 60;
+            var endLimitMins = 19 * 60 + 5;
+            var breakMins = 5;
+            var intervalMins = sessionMins + breakMins;
+            var hasSelectedButton = false;
+
+            container.innerHTML = '';
+            for (var mins = startMins; mins + sessionMins <= endLimitMins; mins += intervalMins) {
+                var h = Math.floor(mins / 60);
+                var m = mins % 60;
+                var timeStr = (h < 10 ? '0' + h : h) + ':' + (m < 10 ? '0' + m : m);
+                var endMins = mins + sessionMins;
+                var eh = Math.floor(endMins / 60);
+                var em = endMins % 60;
+                var isPast = mins <= nowHm;
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'express-time-slot-btn px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 hover:border-blue-500 hover:bg-blue-50 transition';
+                if (isPast) btn.classList.add('is-past-slot', 'opacity-60');
+                if (isPast && !unlock) btn.classList.add('hidden');
+                btn.textContent = formatTimeLabel(h, m) + ' - ' + formatTimeLabel(eh, em);
+                btn.dataset.time = timeStr;
+                btn.onclick = (function(ts, button) {
+                    return function() {
+                        selectExpressTimeSlot(ts, button);
+                    };
+                })(timeStr, btn);
+                if (selectedTime === timeStr) {
+                    btn.classList.remove('border-slate-200', 'bg-white', 'text-slate-600');
+                    btn.classList.add('border-blue-500', 'bg-blue-900/10', 'text-blue-600');
+                    hasSelectedButton = true;
+                }
+                container.appendChild(btn);
+            }
+
+            if (selectedTimeEl && selectedTime && !hasSelectedButton) {
+                selectedTimeEl.value = '';
+            }
+        }
+
         function expressWalkInTimeFromInfo() {
             var et = document.getElementById('expressTime');
             return et ? String(et.value || '').trim() : '';
@@ -2008,9 +2059,10 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             var time = document.getElementById('expressTime').value;
             var container = document.getElementById('expressSlots');
             var date = document.getElementById('expressDate').value;
+            var dept = document.getElementById('expressDepartment').value;
             var today = new Date().toISOString().slice(0, 10);
             var unlock = document.getElementById('expressUnlock') && document.getElementById('expressUnlock').checked;
-            renderDynamicSlots(container, time, expressBookedTimes, date, date === today, unlock);
+            renderDynamicSlots(container, time, expressBookedTimes, date, date === today, unlock, getDepartmentSessionDurationMinutes(dept));
             loadExpressSpecialists();
             refreshExpressBookButton();
         }
@@ -2055,6 +2107,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             var esn = document.getElementById('expressSlotsNone');
             if (esn) esn.classList.add('hidden');
             document.getElementById('expressAssignBtn').disabled = true;
+            renderExpressInfoSlots();
             setExpressActiveTab('info');
             fetch('get_athlete_info.php?registration_id=' + encodeURIComponent(String(expressRegId)), { credentials: 'same-origin' })
                 .then(function (r) { return r.json(); })
@@ -2075,6 +2128,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             var time = timeInput ? timeInput.value : '';
             var list = document.getElementById('expressSpecialists');
             var noneEl = document.getElementById('expressSpecialistsNone');
+            renderExpressInfoSlots();
             if (!list || !noneEl) return;
             list.innerHTML = '';
             noneEl.classList.add('hidden');
@@ -2138,6 +2192,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         function loadExpressSlots() {
             var dateEl = document.getElementById('expressDate');
             var date = dateEl ? dateEl.value : '';
+            var deptEl = document.getElementById('expressDepartment');
+            var dept = deptEl ? String(deptEl.value || '').trim() : '';
             var list = document.getElementById('expressSlots');
             var noneEl = document.getElementById('expressSlotsNone');
             if (list) list.innerHTML = '';
@@ -2148,7 +2204,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 return;
             }
             var unlock = document.getElementById('expressUnlock') && document.getElementById('expressUnlock').checked ? '1' : '0';
-            var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(expressStaffId)) + '&date=' + encodeURIComponent(date) + '&override_same_day_deadline=' + unlock;
+            var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(expressStaffId)) + '&date=' + encodeURIComponent(date) + '&department=' + encodeURIComponent(dept) + '&override_same_day_deadline=' + unlock;
             fetch(url, { credentials: 'same-origin', cache: 'no-store' })
                 .then(function (r) { return r.json(); })
                 .then(function (data) {
@@ -2173,7 +2229,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                 // Shift upcoming slots!
                                 var today = new Date().toISOString().slice(0, 10);
                                 var unlock = document.getElementById('expressUnlock') && document.getElementById('expressUnlock').checked;
-                                renderDynamicSlots(list, timeInput.value, expressBookedTimes, date, date === today, unlock);
+                                renderDynamicSlots(list, timeInput.value, expressBookedTimes, date, date === today, unlock, getDepartmentSessionDurationMinutes(dept));
                                 // Remark as active
                                 list.querySelectorAll('button').forEach(function (x) {
                                     if (x.dataset.time === timeInput.value) {
