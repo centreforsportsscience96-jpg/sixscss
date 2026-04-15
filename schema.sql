@@ -29,6 +29,27 @@ CREATE TABLE IF NOT EXISTS Project_Parameters (
     FOREIGN KEY (ParameterID) REFERENCES Parameters_Dictionary(ParameterID) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS Project_Parameters_Mapping (
+    mapping_id INT AUTO_INCREMENT PRIMARY KEY,
+    ProjectID INT NOT NULL,
+    ParameterID INT NULL,
+    field_label VARCHAR(255) NOT NULL,
+    field_type VARCHAR(40) NOT NULL DEFAULT 'text',
+    is_mandatory TINYINT(1) NOT NULL DEFAULT 0,
+    field_category TINYINT(1) NOT NULL DEFAULT 1, -- 0 demographic, 1 testing
+    sort_order INT NOT NULL DEFAULT 0,
+    source_key VARCHAR(255) NULL,
+    source_origin VARCHAR(40) NOT NULL DEFAULT 'legacy',
+    created_by INT NULL,
+    updated_by INT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_project_field (ProjectID, field_label),
+    INDEX idx_project_bucket (ProjectID, field_category, sort_order),
+    FOREIGN KEY (ProjectID) REFERENCES Projects(ProjectID) ON DELETE CASCADE,
+    FOREIGN KEY (ParameterID) REFERENCES Parameters_Dictionary(ParameterID) ON DELETE SET NULL
+);
+
 CREATE TABLE IF NOT EXISTS Project_Files (
     FileID INT AUTO_INCREMENT PRIMARY KEY,
     ProjectID INT NOT NULL,
@@ -46,11 +67,13 @@ CREATE TABLE IF NOT EXISTS Test_Results (
     FileID INT NULL,                               -- Added via self-migration
     SysAthleteUID INT NULL,                        -- Added via self-migration; system source-of-truth for athlete identity
     system_athlete_ref VARCHAR(36) NULL,           -- Added via self-migration; grouping ref generated during ingestion
+    session_id VARCHAR(64) NULL,
     FOREIGN KEY (ProjectID) REFERENCES Projects(ProjectID) ON DELETE CASCADE,
     FOREIGN KEY (AthleteID) REFERENCES Athletes(AthleteID) ON DELETE CASCADE,
     FOREIGN KEY (FileID) REFERENCES Project_Files(FileID) ON DELETE CASCADE,
     INDEX idx_sys_athlete_uid (SysAthleteUID),
-    INDEX idx_sys_athlete_ref (system_athlete_ref)
+    INDEX idx_sys_athlete_ref (system_athlete_ref),
+    INDEX idx_session_id (session_id)
 );
 
 -- Public project registration form workflow

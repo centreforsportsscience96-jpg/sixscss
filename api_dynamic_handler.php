@@ -140,6 +140,26 @@ try {
         INDEX idx_ptr_project (project_id),
         INDEX idx_ptr_reg (registration_id)
     )");
+    $conn->query("CREATE TABLE IF NOT EXISTS Project_Parameters_Mapping (
+        mapping_id INT AUTO_INCREMENT PRIMARY KEY,
+        ProjectID INT NOT NULL,
+        ParameterID INT NULL,
+        field_label VARCHAR(255) NOT NULL,
+        field_type VARCHAR(40) NOT NULL DEFAULT 'text',
+        is_mandatory TINYINT(1) NOT NULL DEFAULT 0,
+        field_category TINYINT(1) NOT NULL DEFAULT 1,
+        sort_order INT NOT NULL DEFAULT 0,
+        source_key VARCHAR(255) NULL,
+        source_origin VARCHAR(40) NOT NULL DEFAULT 'legacy',
+        created_by INT NULL,
+        updated_by INT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uk_project_field (ProjectID, field_label),
+        INDEX idx_project_bucket (ProjectID, field_category, sort_order),
+        CONSTRAINT fk_ppm_project FOREIGN KEY (ProjectID) REFERENCES Projects(ProjectID) ON DELETE CASCADE,
+        CONSTRAINT fk_ppm_parameter FOREIGN KEY (ParameterID) REFERENCES Parameters_Dictionary(ParameterID) ON DELETE SET NULL
+    )");
 
     $regCols = [
         'project_id' => "INT NULL",
@@ -161,6 +181,36 @@ try {
     $uidx = $conn->query("SHOW INDEX FROM `registrations` WHERE Key_name = 'uk_unique_testee_id'");
     if ($uidx && $uidx->num_rows == 0) {
         $conn->query("ALTER TABLE `registrations` ADD UNIQUE INDEX uk_unique_testee_id (`unique_testee_id`)");
+    }
+
+    $mappingCols = [
+        'ParameterID' => "INT NULL",
+        'field_label' => "VARCHAR(255) NOT NULL",
+        'field_type' => "VARCHAR(40) NOT NULL DEFAULT 'text'",
+        'is_mandatory' => "TINYINT(1) NOT NULL DEFAULT 0",
+        'field_category' => "TINYINT(1) NOT NULL DEFAULT 1",
+        'sort_order' => "INT NOT NULL DEFAULT 0",
+        'source_key' => "VARCHAR(255) NULL",
+        'source_origin' => "VARCHAR(40) NOT NULL DEFAULT 'legacy'",
+        'created_by' => "INT NULL",
+        'updated_by' => "INT NULL",
+        'created_at' => "TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
+        'updated_at' => "TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP",
+    ];
+    foreach ($mappingCols as $c => $def) {
+        $check = $conn->query("SHOW COLUMNS FROM `Project_Parameters_Mapping` LIKE '$c'");
+        if ($check && $check->num_rows == 0) {
+            $conn->query("ALTER TABLE `Project_Parameters_Mapping` ADD COLUMN `$c` $def");
+        }
+    }
+
+    $sessionCheck = $conn->query("SHOW COLUMNS FROM `Test_Results` LIKE 'session_id'");
+    if ($sessionCheck && $sessionCheck->num_rows == 0) {
+        $conn->query("ALTER TABLE `Test_Results` ADD COLUMN `session_id` VARCHAR(64) NULL");
+    }
+    $sessionIdx = $conn->query("SHOW INDEX FROM `Test_Results` WHERE Key_name = 'idx_session_id'");
+    if ($sessionIdx && $sessionIdx->num_rows == 0) {
+        $conn->query("ALTER TABLE `Test_Results` ADD INDEX `idx_session_id` (`session_id`)");
     }
 } catch (Exception $e) {
     // If migration fails, we'll log it but try to proceed as the columns might already exist
@@ -269,6 +319,225 @@ if (!function_exists('rbac_is_project_lead')) {
         $row = $res->fetch_assoc();
         $stmt->close();
         return (isset($row['is_lead']) && (int) $row['is_lead'] === 1);
+    }
+}
+if (!function_exists('rbac_is_assigned_project_hod')) {
+    function rbac_is_assigned_project_hod(mysqli $conn, int $projectId, int $userId): bool
+    {
+        if ($projectId <= 0 || $userId <= 0) {
+            return false;
+        }
+        $stmt = $conn->prepare("SELECT assigned_hod_id FROM Projects WHERE ProjectID = ? LIMIT 1");
+        $stmt->bind_param("i", $projectId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return ((int) ($row['assigned_hod_id'] ?? 0)) === $userId;
+    }
+}
+if (!function_exists('project_user_can_manage_mapping')) {
+    function project_user_can_manage_mapping(mysqli $conn, int $projectId, int $userId, string $status = ''): bool
+    {
+        if (rbac_session_has_it_console_access() || rbac_has_centre_head_dashboard()) {
+            return true;
+        }
+        $normStatus = strtolower(trim($status));
+        if ($normStatus === 'pending hod' || $normStatus === 'awaiting hod setup') {
+            return rbac_is_assigned_project_hod($conn, $projectId, $userId);
+        }
+        if ($normStatus === 'awaiting lead refinement') {
+            return rbac_is_project_lead($conn, $projectId, $userId);
+        }
+        return rbac_is_assigned_project_hod($conn, $projectId, $userId) || rbac_is_project_lead($conn, $projectId, $userId);
+    }
+}
+if (!function_exists('normalize_project_field_type')) {
+    function normalize_project_field_type($value): string
+    {
+        $type = strtolower(trim((string) $value));
+        return in_array($type, ['number', 'date', 'email', 'tel', 'textarea', 'select'], true) ? $type : 'text';
+    }
+}
+if (!function_exists('default_field_category_from_label')) {
+    function default_field_category_from_label(string $label, string $visibility = ''): int
+    {
+        if (strcasecmp(trim($visibility), 'Public') === 0) {
+            return 0;
+        }
+        $key = normalize_header_key($label);
+        $demoKeys = [
+            'fullname', 'name', 'firstname', 'lastname', 'athletename', 'testeename', 'email', 'phone',
+            'mobilenumber', 'dob', 'dateofbirth', 'gender', 'age', 'city', 'state', 'address', 'sport',
+            'sporttype', 'team', 'height', 'weight', 'dominanthand', 'dominantleg', 'bloodgroup',
+            'school', 'college', 'grade', 'playerid', 'athleteid'
+        ];
+        return in_array($key, $demoKeys, true) ? 0 : 1;
+    }
+}
+if (!function_exists('sync_project_compatibility_tables')) {
+    function sync_project_compatibility_tables(mysqli $conn, int $projectId): void
+    {
+        $rows = [];
+        $stmt = $conn->prepare("
+            SELECT mapping_id, ParameterID, field_label, field_type, is_mandatory, field_category, sort_order
+            FROM Project_Parameters_Mapping
+            WHERE ProjectID = ?
+            ORDER BY field_category ASC, sort_order ASC, mapping_id ASC
+        ");
+        $stmt->bind_param("i", $projectId);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $rows[] = $row;
+        }
+        $stmt->close();
+
+        $conn->query("DELETE FROM project_form_fields WHERE project_id = " . (int) $projectId);
+        $conn->query("DELETE FROM Project_Parameters WHERE ProjectID = " . (int) $projectId);
+
+        if (!$rows) {
+            return;
+        }
+
+        $formStmt = $conn->prepare("INSERT INTO project_form_fields (project_id, field_label, field_type, is_mandatory, is_demographic, sort_order) VALUES (?, ?, ?, ?, ?, ?)");
+        $paramStmt = $conn->prepare("INSERT IGNORE INTO Project_Parameters (ProjectID, ParameterID) VALUES (?, ?)");
+
+        foreach ($rows as $idx => $row) {
+            $fieldLabel = (string) ($row['field_label'] ?? '');
+            $fieldType = normalize_project_field_type($row['field_type'] ?? 'text');
+            $isMandatory = (int) ($row['is_mandatory'] ?? 0);
+            $isDemographic = ((int) ($row['field_category'] ?? 1) === 0) ? 1 : 0;
+            $sortOrder = (int) ($row['sort_order'] ?? $idx);
+            if ($fieldLabel === '') {
+                continue;
+            }
+            $formStmt->bind_param("issiii", $projectId, $fieldLabel, $fieldType, $isMandatory, $isDemographic, $sortOrder);
+            $formStmt->execute();
+
+            $parameterId = (int) ($row['ParameterID'] ?? 0);
+            if ($parameterId > 0) {
+                $paramStmt->bind_param("ii", $projectId, $parameterId);
+                $paramStmt->execute();
+            }
+        }
+        $formStmt->close();
+        $paramStmt->close();
+    }
+}
+if (!function_exists('get_project_mapping_rows')) {
+    function get_project_mapping_rows(mysqli $conn, int $projectId): array
+    {
+        $rows = [];
+        $stmt = $conn->prepare("
+            SELECT ppm.mapping_id, ppm.ProjectID, ppm.ParameterID, ppm.field_label, ppm.field_type, ppm.is_mandatory,
+                   ppm.field_category, ppm.sort_order, ppm.source_key, ppm.source_origin,
+                   pd.ParameterName, pd.Category AS dictionary_category, pd.visibility_level
+            FROM Project_Parameters_Mapping ppm
+            LEFT JOIN Parameters_Dictionary pd ON pd.ParameterID = ppm.ParameterID
+            WHERE ppm.ProjectID = ?
+            ORDER BY ppm.field_category ASC, ppm.sort_order ASC, ppm.mapping_id ASC
+        ");
+        $stmt->bind_param("i", $projectId);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $row['mapping_id'] = (int) $row['mapping_id'];
+            $row['ParameterID'] = (int) ($row['ParameterID'] ?? 0);
+            $row['field_category'] = (int) ($row['field_category'] ?? 1);
+            $row['is_mandatory'] = (int) ($row['is_mandatory'] ?? 0);
+            $row['sort_order'] = (int) ($row['sort_order'] ?? 0);
+            $rows[] = $row;
+        }
+        $stmt->close();
+        return $rows;
+    }
+}
+if (!function_exists('discover_legacy_project_parameters')) {
+    function discover_legacy_project_parameters(mysqli $conn, int $projectId): array
+    {
+        $discoveries = [];
+        $dictLookup = [];
+        $dict = $conn->query("SELECT ParameterID, ParameterName, Category, COALESCE(visibility_level, 'Specialist') AS visibility_level FROM Parameters_Dictionary");
+        while ($dict && ($row = $dict->fetch_assoc())) {
+            $norm = normalize_header_key((string) ($row['ParameterName'] ?? ''));
+            if ($norm === '') {
+                continue;
+            }
+            $dictLookup[$norm] = $row;
+        }
+
+        $stmt = $conn->prepare("SELECT Metrics FROM Test_Results WHERE ProjectID = ?");
+        $stmt->bind_param("i", $projectId);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $metrics = json_decode((string) ($row['Metrics'] ?? '{}'), true);
+            if (!is_array($metrics)) {
+                continue;
+            }
+            foreach ($metrics as $rawKey => $rawValue) {
+                $norm = normalize_header_key((string) $rawKey);
+                if ($norm === '' || in_array($norm, ['systemid', 'sessionid'], true)) {
+                    continue;
+                }
+                if (!isset($discoveries[$norm])) {
+                    $dictRow = $dictLookup[$norm] ?? null;
+                    $label = $dictRow['ParameterName'] ?? (string) $rawKey;
+                    $fieldType = is_numeric($rawValue) ? 'number' : 'text';
+                    $discoveries[$norm] = [
+                        'source_key' => (string) $rawKey,
+                        'field_label' => $label,
+                        'field_type' => $fieldType,
+                        'ParameterID' => (int) ($dictRow['ParameterID'] ?? 0),
+                        'dictionary_category' => (string) ($dictRow['Category'] ?? ''),
+                        'visibility_level' => (string) ($dictRow['visibility_level'] ?? 'Specialist'),
+                        'field_category' => default_field_category_from_label($label, (string) ($dictRow['visibility_level'] ?? '')),
+                        'discovery_count' => 0,
+                    ];
+                }
+                $discoveries[$norm]['discovery_count']++;
+            }
+        }
+        $stmt->close();
+        uasort($discoveries, static function ($a, $b) {
+            return strcasecmp((string) $a['field_label'], (string) $b['field_label']);
+        });
+        return array_values($discoveries);
+    }
+}
+if (!function_exists('seed_project_mapping_from_legacy')) {
+    function seed_project_mapping_from_legacy(mysqli $conn, int $projectId, int $userId = 0): array
+    {
+        $existing = get_project_mapping_rows($conn, $projectId);
+        if ($existing) {
+            return $existing;
+        }
+
+        $discoveries = discover_legacy_project_parameters($conn, $projectId);
+        if (!$discoveries) {
+            return [];
+        }
+
+        $insert = $conn->prepare("
+            INSERT INTO Project_Parameters_Mapping
+            (ProjectID, ParameterID, field_label, field_type, is_mandatory, field_category, sort_order, source_key, source_origin, created_by, updated_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'legacy', ?, ?)
+        ");
+        foreach ($discoveries as $idx => $item) {
+            $parameterId = (int) ($item['ParameterID'] ?? 0);
+            $fieldLabel = (string) ($item['field_label'] ?? '');
+            $fieldType = normalize_project_field_type($item['field_type'] ?? 'text');
+            $isMandatory = 0;
+            $fieldCategory = (int) ($item['field_category'] ?? 1);
+            $sortOrder = $idx;
+            $sourceKey = (string) ($item['source_key'] ?? $fieldLabel);
+            $insert->bind_param("iissiiisii", $projectId, $parameterId, $fieldLabel, $fieldType, $isMandatory, $fieldCategory, $sortOrder, $sourceKey, $userId, $userId);
+            $insert->execute();
+        }
+        $insert->close();
+
+        sync_project_compatibility_tables($conn, $projectId);
+        return get_project_mapping_rows($conn, $projectId);
     }
 }
 // -----------------------------------------------------------------
@@ -1276,15 +1545,34 @@ if ($action === 'get_project_form_fields') {
         echo json_encode(['ok' => false, 'message' => 'Valid project required']);
         exit;
     }
-    $stmt = $conn->prepare("SELECT id, field_label, field_type, is_mandatory, is_demographic, sort_order FROM project_form_fields WHERE project_id = ? ORDER BY sort_order ASC, id ASC");
-    $stmt->bind_param("i", $projectId);
-    $stmt->execute();
-    $res = $stmt->get_result();
-    $rows = [];
-    while ($r = $res->fetch_assoc())
-        $rows[] = $r;
-    $stmt->close();
-    echo json_encode(['ok' => true, 'fields' => $rows]);
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
+    $rows = seed_project_mapping_from_legacy($conn, $projectId, $userId);
+    if (!$rows) {
+        $stmt = $conn->prepare("SELECT id, field_label, field_type, is_mandatory, is_demographic, sort_order FROM project_form_fields WHERE project_id = ? ORDER BY sort_order ASC, id ASC");
+        $stmt->bind_param("i", $projectId);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        while ($r = $res->fetch_assoc()) {
+            $rows[] = [
+                'mapping_id' => (int) ($r['id'] ?? 0),
+                'field_label' => (string) ($r['field_label'] ?? ''),
+                'field_type' => (string) ($r['field_type'] ?? 'text'),
+                'type' => (string) ($r['field_type'] ?? 'text'),
+                'is_mandatory' => (int) ($r['is_mandatory'] ?? 0),
+                'field_category' => !empty($r['is_demographic']) ? 0 : 1,
+                'is_demographic' => !empty($r['is_demographic']) ? 1 : 0,
+                'sort_order' => (int) ($r['sort_order'] ?? 0),
+            ];
+        }
+        $stmt->close();
+    }
+    $fields = array_map(static function ($row) {
+        $row['label'] = $row['field_label'] ?? ($row['label'] ?? '');
+        $row['type'] = $row['field_type'] ?? ($row['type'] ?? 'text');
+        $row['is_demographic'] = ((int) ($row['field_category'] ?? 1) === 0) ? 1 : 0;
+        return $row;
+    }, $rows);
+    echo json_encode(['ok' => true, 'fields' => $fields]);
     exit;
 }
 
@@ -1296,24 +1584,189 @@ if ($action === 'save_project_form_fields') {
         echo json_encode(['ok' => false, 'message' => 'Invalid payload']);
         exit;
     }
-    $conn->query("DELETE FROM project_form_fields WHERE project_id = " . (int) $projectId);
-    $ins = $conn->prepare("INSERT INTO project_form_fields (project_id, field_label, field_type, is_mandatory, is_demographic, sort_order) VALUES (?, ?, ?, ?, ?, ?)");
-    $sort = 1;
-    foreach ($fields as $f) {
-        $label = trim((string) ($f['field_label'] ?? ''));
-        $type = trim((string) ($f['field_type'] ?? 'text'));
-        $mandatory = !empty($f['is_mandatory']) ? 1 : 0;
-        $isDemo = !empty($f['is_demographic']) ? 1 : 0;
-        if ($label === '')
-            continue;
-        if (!in_array($type, ['text', 'email', 'date', 'number', 'tel'], true))
-            $type = 'text';
-        $ins->bind_param("issiii", $projectId, $label, $type, $mandatory, $isDemo, $sort);
-        $ins->execute();
-        $sort++;
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
+    $pstmt = $conn->prepare("SELECT COALESCE(coordination_status, 'Draft') AS coordination_status FROM Projects WHERE ProjectID = ? LIMIT 1");
+    $pstmt->bind_param("i", $projectId);
+    $pstmt->execute();
+    $project = $pstmt->get_result()->fetch_assoc();
+    $pstmt->close();
+    if (!project_user_can_manage_mapping($conn, $projectId, $userId, (string) ($project['coordination_status'] ?? 'Draft'))) {
+        echo json_encode(['ok' => false, 'message' => 'You cannot edit this project schema at the current workflow stage.']);
+        exit;
     }
-    $ins->close();
-    echo json_encode(['ok' => true, 'message' => 'Form fields saved.']);
+
+    $conn->begin_transaction();
+    try {
+        $conn->query("DELETE FROM Project_Parameters_Mapping WHERE ProjectID = " . (int) $projectId);
+        $ins = $conn->prepare("INSERT INTO Project_Parameters_Mapping (ProjectID, ParameterID, field_label, field_type, is_mandatory, field_category, sort_order, source_key, source_origin, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?)");
+        foreach ($fields as $idx => $f) {
+            $label = trim((string) ($f['field_label'] ?? $f['label'] ?? ''));
+            if ($label === '') {
+                continue;
+            }
+            $type = normalize_project_field_type($f['field_type'] ?? ($f['type'] ?? 'text'));
+            $mandatory = !empty($f['is_mandatory']) ? 1 : 0;
+            $fieldCategory = array_key_exists('field_category', $f)
+                ? (int) $f['field_category']
+                : (!empty($f['is_demographic']) ? 0 : 1);
+            $sort = (int) ($f['sort_order'] ?? $idx);
+            $sourceKey = trim((string) ($f['source_key'] ?? $label));
+            $parameterId = (int) ($f['ParameterID'] ?? $f['parameter_id'] ?? 0);
+            $ins->bind_param("iissiiisii", $projectId, $parameterId, $label, $type, $mandatory, $fieldCategory, $sort, $sourceKey, $userId, $userId);
+            $ins->execute();
+        }
+        $ins->close();
+        sync_project_compatibility_tables($conn, $projectId);
+        $conn->commit();
+        echo json_encode(['ok' => true, 'message' => 'Form fields saved.']);
+    } catch (Exception $e) {
+        $conn->rollback();
+        echo json_encode(['ok' => false, 'message' => 'Save failed: ' . $e->getMessage()]);
+    }
+    exit;
+}
+
+if ($action === 'get_project_parameter_mapping') {
+    $projectId = (int) ($_GET['projectId'] ?? 0);
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Valid project required']);
+        exit;
+    }
+
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
+    $pstmt = $conn->prepare("
+        SELECT ProjectID, ProjectName, COALESCE(coordination_status, 'Draft') AS coordination_status,
+               COALESCE(assigned_hod_id, 0) AS assigned_hod_id
+        FROM Projects WHERE ProjectID = ? LIMIT 1
+    ");
+    $pstmt->bind_param("i", $projectId);
+    $pstmt->execute();
+    $project = $pstmt->get_result()->fetch_assoc();
+    $pstmt->close();
+    if (!$project) {
+        echo json_encode(['ok' => false, 'message' => 'Project not found.']);
+        exit;
+    }
+
+    $fields = seed_project_mapping_from_legacy($conn, $projectId, $userId);
+    $discoveries = discover_legacy_project_parameters($conn, $projectId);
+    $buckets = ['demographics' => [], 'testing' => []];
+    foreach ($fields as $field) {
+        if ((int) ($field['field_category'] ?? 1) === 0) {
+            $buckets['demographics'][] = $field;
+        } else {
+            $buckets['testing'][] = $field;
+        }
+    }
+
+    $status = (string) ($project['coordination_status'] ?? 'Draft');
+    $canManage = project_user_can_manage_mapping($conn, $projectId, $userId, $status);
+    $canApprove = rbac_has_centre_head_dashboard() || rbac_session_has_it_console_access();
+    echo json_encode([
+        'ok' => true,
+        'project' => $project,
+        'fields' => $fields,
+        'buckets' => $buckets,
+        'discoveries' => $discoveries,
+        'permissions' => [
+            'can_manage' => $canManage,
+            'can_edit_live' => false,
+            'is_lead' => rbac_is_project_lead($conn, $projectId, $userId),
+            'is_hod' => rbac_is_assigned_project_hod($conn, $projectId, $userId),
+            'can_approve' => $canApprove,
+        ],
+    ]);
+    exit;
+}
+
+if ($action === 'upsert_project_mapping_field') {
+    $projectId = (int) ($_POST['projectId'] ?? 0);
+    $mappingId = (int) ($_POST['mappingId'] ?? 0);
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid project']);
+        exit;
+    }
+    $pstmt = $conn->prepare("SELECT COALESCE(coordination_status, 'Draft') AS coordination_status FROM Projects WHERE ProjectID = ? LIMIT 1");
+    $pstmt->bind_param("i", $projectId);
+    $pstmt->execute();
+    $project = $pstmt->get_result()->fetch_assoc();
+    $pstmt->close();
+    $status = (string) ($project['coordination_status'] ?? 'Draft');
+    if (!project_user_can_manage_mapping($conn, $projectId, $userId, $status)) {
+        echo json_encode(['ok' => false, 'message' => 'You cannot edit this project schema right now.']);
+        exit;
+    }
+
+    $fieldLabel = trim((string) ($_POST['field_label'] ?? ''));
+    if ($fieldLabel === '') {
+        echo json_encode(['ok' => false, 'message' => 'Field label is required.']);
+        exit;
+    }
+    $fieldType = normalize_project_field_type($_POST['field_type'] ?? 'text');
+    $isMandatory = !empty($_POST['is_mandatory']) ? 1 : 0;
+    $fieldCategory = (int) ($_POST['field_category'] ?? 1);
+    $sortOrder = (int) ($_POST['sort_order'] ?? 0);
+    $sourceKey = trim((string) ($_POST['source_key'] ?? $fieldLabel));
+    $sourceOrigin = trim((string) ($_POST['source_origin'] ?? 'manual'));
+    $parameterId = (int) ($_POST['parameter_id'] ?? $_POST['ParameterID'] ?? 0);
+
+    $conn->begin_transaction();
+    try {
+        if ($mappingId > 0) {
+            $stmt = $conn->prepare("
+                UPDATE Project_Parameters_Mapping
+                SET ParameterID = ?, field_label = ?, field_type = ?, is_mandatory = ?, field_category = ?,
+                    sort_order = ?, source_key = ?, source_origin = ?, updated_by = ?
+                WHERE mapping_id = ? AND ProjectID = ?
+            ");
+            $stmt->bind_param("issiiissiii", $parameterId, $fieldLabel, $fieldType, $isMandatory, $fieldCategory, $sortOrder, $sourceKey, $sourceOrigin, $userId, $mappingId, $projectId);
+            $stmt->execute();
+            $stmt->close();
+        } else {
+            $stmt = $conn->prepare("
+                INSERT INTO Project_Parameters_Mapping
+                (ProjectID, ParameterID, field_label, field_type, is_mandatory, field_category, sort_order, source_key, source_origin, created_by, updated_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+            $stmt->bind_param("iissiiissii", $projectId, $parameterId, $fieldLabel, $fieldType, $isMandatory, $fieldCategory, $sortOrder, $sourceKey, $sourceOrigin, $userId, $userId);
+            $stmt->execute();
+            $mappingId = (int) $conn->insert_id;
+            $stmt->close();
+        }
+        sync_project_compatibility_tables($conn, $projectId);
+        $conn->commit();
+        echo json_encode(['ok' => true, 'message' => 'Project parameter updated.', 'mappingId' => $mappingId]);
+    } catch (Exception $e) {
+        $conn->rollback();
+        echo json_encode(['ok' => false, 'message' => 'Update failed: ' . $e->getMessage()]);
+    }
+    exit;
+}
+
+if ($action === 'delete_project_mapping_field') {
+    $projectId = (int) ($_POST['projectId'] ?? 0);
+    $mappingId = (int) ($_POST['mappingId'] ?? 0);
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
+    if ($projectId <= 0 || $mappingId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid request']);
+        exit;
+    }
+    $pstmt = $conn->prepare("SELECT COALESCE(coordination_status, 'Draft') AS coordination_status FROM Projects WHERE ProjectID = ? LIMIT 1");
+    $pstmt->bind_param("i", $projectId);
+    $pstmt->execute();
+    $project = $pstmt->get_result()->fetch_assoc();
+    $pstmt->close();
+    if (!project_user_can_manage_mapping($conn, $projectId, $userId, (string) ($project['coordination_status'] ?? 'Draft'))) {
+        echo json_encode(['ok' => false, 'message' => 'You cannot remove fields from this project right now.']);
+        exit;
+    }
+    $stmt = $conn->prepare("DELETE FROM Project_Parameters_Mapping WHERE mapping_id = ? AND ProjectID = ?");
+    $stmt->bind_param("ii", $mappingId, $projectId);
+    $stmt->execute();
+    $stmt->close();
+    sync_project_compatibility_tables($conn, $projectId);
+    echo json_encode(['ok' => true, 'message' => 'Field removed.']);
     exit;
 }
 
@@ -1360,7 +1813,7 @@ if ($action === 'publish_project_form') {
 }
 if ($action === 'get_manage_projects_registry') {
     $categoryFilter = trim($_GET['category'] ?? '');
-    $isIT = rbac_session_has_it_console_access() || rbac_has_centre_head_dashboard() || rbac_user_is_specialist_equivalent();
+    $isIT = rbac_session_has_it_console_access() || rbac_has_centre_head_dashboard();
     $userId = (int) ($_SESSION['user_id'] ?? 0);
 
     $rows = [];
@@ -1375,7 +1828,9 @@ if ($action === 'get_manage_projects_registry') {
                p.created_by,
                COALESCE(u_creator.username, 'Admin') as creator_name,
                p.created_at,
-               (SELECT COUNT(*) FROM registrations r WHERE r.project_id = p.ProjectID) AS testee_count
+               (SELECT COUNT(*) FROM registrations r WHERE r.project_id = p.ProjectID) AS testee_count,
+               (SELECT COUNT(*) FROM Test_Results tr WHERE tr.ProjectID = p.ProjectID) AS legacy_result_count,
+               (SELECT COUNT(DISTINCT ppm.mapping_id) FROM Project_Parameters_Mapping ppm WHERE ppm.ProjectID = p.ProjectID) AS mapped_field_count
         FROM Projects p
         LEFT JOIN users u_hod ON u_hod.id = p.assigned_hod_id
         LEFT JOIN project_members pm_lead ON pm_lead.ProjectID = p.ProjectID AND pm_lead.is_lead = 1
@@ -1462,7 +1917,7 @@ if ($action === 'get_project_registrations') {
         $rows[] = $r;
     }
     $stmt->close();
-    echo json_encode(['ok' => true, 'rows' => $rows]);
+    echo json_encode(['ok' => true, 'rows' => $rows, 'registrations' => $rows]);
     exit;
 }
 
@@ -1505,18 +1960,18 @@ if ($action === 'get_project_testing_fields') {
         exit;
     }
     $rows = [];
-    $stmt = $conn->prepare("
-        SELECT id, field_label, field_type, is_mandatory
-        FROM project_form_fields
-        WHERE project_id = ? AND is_demographic = 0
-        ORDER BY sort_order ASC, id ASC
-    ");
-    $stmt->bind_param("i", $projectId);
-    $stmt->execute();
-    $res = $stmt->get_result();
-    while ($r = $res->fetch_assoc())
-        $rows[] = $r;
-    $stmt->close();
+    $mapped = seed_project_mapping_from_legacy($conn, $projectId, (int) ($_SESSION['user_id'] ?? 0));
+    foreach ($mapped as $r) {
+        if ((int) ($r['field_category'] ?? 1) !== 1) {
+            continue;
+        }
+        $rows[] = [
+            'id' => (int) ($r['mapping_id'] ?? 0),
+            'field_label' => (string) ($r['field_label'] ?? ''),
+            'field_type' => (string) ($r['field_type'] ?? 'text'),
+            'is_mandatory' => (int) ($r['is_mandatory'] ?? 0),
+        ];
+    }
     echo json_encode(['ok' => true, 'fields' => $rows]);
     exit;
 }
@@ -1566,7 +2021,7 @@ if ($action === 'save_project_testee_result') {
         echo json_encode(['ok' => false, 'message' => 'Invalid payload']);
         exit;
     }
-    $chk = $conn->prepare("SELECT unique_testee_id FROM registrations WHERE id = ? AND project_id = ? LIMIT 1");
+    $chk = $conn->prepare("SELECT unique_testee_id, COALESCE(project_demographics_json, '{}') AS project_demographics_json FROM registrations WHERE id = ? AND project_id = ? LIMIT 1");
     $chk->bind_param("ii", $registrationId, $projectId);
     $chk->execute();
     $reg = $chk->get_result()->fetch_assoc();
@@ -1576,15 +2031,51 @@ if ($action === 'save_project_testee_result') {
         exit;
     }
     $uid = (string) ($reg['unique_testee_id'] ?? '');
-    $metricsJsonNorm = json_encode($metrics, JSON_UNESCAPED_UNICODE);
-    $ins = $conn->prepare("INSERT INTO project_testee_results (project_id, registration_id, testee_unique_id, metrics_json, entered_by) VALUES (?, ?, ?, ?, ?)");
-    $ins->bind_param("iissi", $projectId, $registrationId, $uid, $metricsJsonNorm, $enteredBy);
-    if ($ins->execute()) {
-        echo json_encode(['ok' => true, 'message' => 'Tester data saved.']);
-    } else {
-        echo json_encode(['ok' => false, 'message' => 'Save failed.']);
+    $demographics = json_decode((string) ($reg['project_demographics_json'] ?? '{}'), true);
+    if (!is_array($demographics)) {
+        $demographics = [];
     }
-    $ins->close();
+    $finalMetrics = array_merge($demographics, $metrics);
+    $metricsJsonNorm = json_encode($metrics, JSON_UNESCAPED_UNICODE);
+    $finalMetricsJson = json_encode($finalMetrics, JSON_UNESCAPED_UNICODE);
+
+    $conn->begin_transaction();
+    try {
+        $ins = $conn->prepare("INSERT INTO project_testee_results (project_id, registration_id, testee_unique_id, metrics_json, entered_by) VALUES (?, ?, ?, ?, ?)");
+        $ins->bind_param("iissi", $projectId, $registrationId, $uid, $metricsJsonNorm, $enteredBy);
+        $ins->execute();
+        $ins->close();
+
+        $existing = $conn->prepare("SELECT ResultID FROM Test_Results WHERE ProjectID = ? AND session_id = ? ORDER BY ResultID DESC LIMIT 1");
+        $existing->bind_param("is", $projectId, $uid);
+        $existing->execute();
+        $row = $existing->get_result()->fetch_assoc();
+        $existing->close();
+
+        if ($row) {
+            $upd = $conn->prepare("UPDATE Test_Results SET Metrics = ?, system_athlete_ref = ?, session_id = ? WHERE ResultID = ?");
+            $resultId = (int) $row['ResultID'];
+            $upd->bind_param("sssi", $finalMetricsJson, $uid, $uid, $resultId);
+            $upd->execute();
+            $upd->close();
+        } else {
+            $insResult = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, SysAthleteUID, system_athlete_ref, session_id) VALUES (?, 0, ?, 0, ?, ?)");
+            $insResult->bind_param("isss", $projectId, $finalMetricsJson, $uid, $uid);
+            $insResult->execute();
+            $insResult->close();
+        }
+
+        $up = $conn->prepare("UPDATE registrations SET is_completed_test = 1 WHERE id = ? AND project_id = ?");
+        $up->bind_param("ii", $registrationId, $projectId);
+        $up->execute();
+        $up->close();
+
+        $conn->commit();
+        echo json_encode(['ok' => true, 'message' => 'Tester data saved.']);
+    } catch (Exception $e) {
+        $conn->rollback();
+        echo json_encode(['ok' => false, 'message' => 'Save failed: ' . $e->getMessage()]);
+    }
     exit;
 }
 
@@ -1736,31 +2227,46 @@ if ($action === 'initiate_hod_review') {
 }
 
 if ($action === 'submit_hod_params') {
-    // HOD is a specialist with is_hod = 1
-    // We should check if the user is HOD of the project's department? 
-    // For now, any HOD can submit if they have access.
     $projectId = (int) ($_POST['projectId'] ?? 0);
     if ($projectId <= 0) {
         echo json_encode(['ok' => false, 'message' => 'Invalid project']);
         exit;
     }
 
-    // Check HOD status
     $userId = (int) ($_SESSION['user_id'] ?? 0);
-    $chk = $conn->prepare("SELECT is_hod FROM users WHERE id = ? LIMIT 1");
-    $chk->bind_param("i", $userId);
-    $chk->execute();
-    $u = $chk->get_result()->fetch_assoc();
-    $chk->close();
-    if (!($u['is_hod'] ?? 0)) {
-        echo json_encode(['ok' => false, 'message' => 'Only HOD can submit parameter setup.']);
+    if (!rbac_is_assigned_project_hod($conn, $projectId, $userId) && !rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access()) {
+        echo json_encode(['ok' => false, 'message' => 'Only the assigned HOD can submit parameter setup.']);
         exit;
     }
 
-    $stmt = $conn->prepare("UPDATE Projects SET coordination_status = 'Pending PM' WHERE ProjectID = ?");
+    sync_project_compatibility_tables($conn, $projectId);
+    $stmt = $conn->prepare("UPDATE Projects SET coordination_status = 'Awaiting Lead Refinement' WHERE ProjectID = ?");
     $stmt->bind_param("i", $projectId);
     if ($stmt->execute()) {
-        echo json_encode(['ok' => true, 'message' => 'Parameter setup submitted for approval.']);
+        echo json_encode(['ok' => true, 'message' => 'HOD segregation submitted.']);
+    } else {
+        echo json_encode(['ok' => false, 'message' => 'Failed to update status.']);
+    }
+    $stmt->close();
+    exit;
+}
+
+if ($action === 'submit_lead_refinement') {
+    $projectId = (int) ($_POST['projectId'] ?? 0);
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid project']);
+        exit;
+    }
+    if (!rbac_is_project_lead($conn, $projectId, $userId) && !rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access()) {
+        echo json_encode(['ok' => false, 'message' => 'Only the assigned Project Lead can submit refinement.']);
+        exit;
+    }
+    sync_project_compatibility_tables($conn, $projectId);
+    $stmt = $conn->prepare("UPDATE Projects SET coordination_status = 'Awaiting Centre Head Approval' WHERE ProjectID = ?");
+    $stmt->bind_param("i", $projectId);
+    if ($stmt->execute()) {
+        echo json_encode(['ok' => true, 'message' => 'Lead refinement submitted for Centre Head approval.']);
     } else {
         echo json_encode(['ok' => false, 'message' => 'Failed to update status.']);
     }
@@ -1770,20 +2276,8 @@ if ($action === 'submit_hod_params') {
 
 if ($action === 'approve_project_workflow') {
     $projectId = (int) ($_POST['projectId'] ?? 0);
-    $userId = (int) ($_SESSION['user_id'] ?? 0);
-
-    // Check if user is the Project Lead
-    $isLead = false;
-    if ($projectId > 0 && $userId > 0) {
-        $chk = $conn->prepare("SELECT UserID FROM project_members WHERE ProjectID = ? AND UserID = ? AND is_lead = 1");
-        $chk->bind_param("ii", $projectId, $userId);
-        $chk->execute();
-        $isLead = ($chk->get_result()->num_rows > 0);
-        $chk->close();
-    }
-
-    if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access() && !$isLead) {
-        echo json_encode(['ok' => false, 'message' => 'Unauthorized: Only Centre Head, IT, or the assigned Project Lead can approve this project.']);
+    if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access()) {
+        echo json_encode(['ok' => false, 'message' => 'Unauthorized: Only Centre Head or IT can approve this project.']);
         exit;
     }
     if ($projectId <= 0) {
@@ -1791,10 +2285,35 @@ if ($action === 'approve_project_workflow') {
         exit;
     }
 
-    $stmt = $conn->prepare("UPDATE Projects SET coordination_status = 'Live' WHERE ProjectID = ?");
-    $stmt->bind_param("i", $projectId);
+    $slugStmt = $conn->prepare("SELECT ProjectName, COALESCE(slug, '') AS slug FROM Projects WHERE ProjectID = ? LIMIT 1");
+    $slugStmt->bind_param("i", $projectId);
+    $slugStmt->execute();
+    $project = $slugStmt->get_result()->fetch_assoc();
+    $slugStmt->close();
+    $slug = trim((string) ($project['slug'] ?? ''));
+    if ($slug === '') {
+        $base = slugify_project_name((string) ($project['ProjectName'] ?? ('project-' . $projectId)));
+        $slug = $base;
+        $n = 2;
+        while (true) {
+            $chk = $conn->prepare("SELECT ProjectID FROM Projects WHERE slug = ? AND ProjectID <> ? LIMIT 1");
+            $chk->bind_param("si", $slug, $projectId);
+            $chk->execute();
+            $exists = $chk->get_result()->fetch_assoc();
+            $chk->close();
+            if (!$exists) {
+                break;
+            }
+            $slug = $base . '-' . $n;
+            $n++;
+        }
+    }
+
+    sync_project_compatibility_tables($conn, $projectId);
+    $stmt = $conn->prepare("UPDATE Projects SET coordination_status = 'Live', status = 'Published', slug = ? WHERE ProjectID = ?");
+    $stmt->bind_param("si", $slug, $projectId);
     if ($stmt->execute()) {
-        echo json_encode(['ok' => true, 'message' => 'Project is now LIVE.']);
+        echo json_encode(['ok' => true, 'message' => 'Project is now LIVE.', 'slug' => $slug]);
     } else {
         echo json_encode(['ok' => false, 'message' => 'Failed to update status.']);
     }
@@ -1890,20 +2409,33 @@ if ($action === 'save_project_form_fields_bulk') {
 
     $conn->begin_transaction();
     try {
-        // Clear existing and replace
-        $conn->query("DELETE FROM project_form_fields WHERE project_id = $projectId");
-        $stmt = $conn->prepare("INSERT INTO project_form_fields (project_id, field_label, field_type, is_mandatory, is_demographic, sort_order) VALUES (?, ?, ?, ?, ?, ?)");
+        $userId = (int) ($_SESSION['user_id'] ?? 0);
+        $pstmt = $conn->prepare("SELECT COALESCE(coordination_status, 'Draft') AS coordination_status FROM Projects WHERE ProjectID = ? LIMIT 1");
+        $pstmt->bind_param("i", $projectId);
+        $pstmt->execute();
+        $project = $pstmt->get_result()->fetch_assoc();
+        $pstmt->close();
+        if (!project_user_can_manage_mapping($conn, $projectId, $userId, (string) ($project['coordination_status'] ?? 'Draft'))) {
+            throw new Exception('You cannot update this project schema at the current workflow stage.');
+        }
+        $conn->query("DELETE FROM Project_Parameters_Mapping WHERE ProjectID = $projectId");
+        $stmt = $conn->prepare("INSERT INTO Project_Parameters_Mapping (ProjectID, ParameterID, field_label, field_type, is_mandatory, field_category, sort_order, source_key, source_origin, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'workflow', ?, ?)");
 
         foreach ($fields as $idx => $f) {
             $label = (string) ($f['field_label'] ?? $f['label'] ?? '');
             if (empty($label) || $label === 'undefined') continue; 
-            $type = (string) ($f['type'] ?? 'text');
+            $type = normalize_project_field_type($f['field_type'] ?? ($f['type'] ?? 'text'));
             $mand = !empty($f['is_mandatory']) ? 1 : 0;
-            $demo = !empty($f['is_demographic']) ? 1 : 0;
-            $stmt->bind_param("issiii", $projectId, $label, $type, $mand, $demo, $idx);
+            $fieldCategory = array_key_exists('field_category', $f)
+                ? (int) $f['field_category']
+                : (!empty($f['is_demographic']) ? 0 : 1);
+            $parameterId = (int) ($f['ParameterID'] ?? $f['parameter_id'] ?? 0);
+            $sourceKey = (string) ($f['source_key'] ?? $label);
+            $stmt->bind_param("iissiiisii", $projectId, $parameterId, $label, $type, $mand, $fieldCategory, $idx, $sourceKey, $userId, $userId);
             $stmt->execute();
         }
         $stmt->close();
+        sync_project_compatibility_tables($conn, $projectId);
         $conn->commit();
         echo json_encode(['ok' => true, 'message' => 'Project parameters mapped successfully.']);
     } catch (Exception $e) {
@@ -1940,10 +2472,19 @@ if ($action === 'force_live_project') {
         exit;
     }
     $projectId = (int) ($_POST['projectId'] ?? 0);
-    $stmt = $conn->prepare("UPDATE Projects SET coordination_status = 'Live' WHERE ProjectID = ?");
-    $stmt->bind_param("i", $projectId);
+    $slugStmt = $conn->prepare("SELECT ProjectName, COALESCE(slug, '') AS slug FROM Projects WHERE ProjectID = ? LIMIT 1");
+    $slugStmt->bind_param("i", $projectId);
+    $slugStmt->execute();
+    $project = $slugStmt->get_result()->fetch_assoc();
+    $slugStmt->close();
+    $slug = trim((string) ($project['slug'] ?? ''));
+    if ($slug === '') {
+        $slug = slugify_project_name((string) ($project['ProjectName'] ?? ('project-' . $projectId)));
+    }
+    $stmt = $conn->prepare("UPDATE Projects SET coordination_status = 'Live', status = 'Published', slug = ? WHERE ProjectID = ?");
+    $stmt->bind_param("si", $slug, $projectId);
     $stmt->execute();
-    echo json_encode(['ok' => true, 'message' => 'Project status FORCED to LIVE.']);
+    echo json_encode(['ok' => true, 'message' => 'Project status FORCED to LIVE.', 'slug' => $slug]);
     exit;
 }
 
@@ -2007,7 +2548,6 @@ if ($action === 'get_testee_bridge_data') {
         exit;
     }
 
-    // 1. Fetch Registration Demographics
     $stmt = $conn->prepare("SELECT id, full_name, project_demographics_json FROM registrations WHERE unique_testee_id = ? AND project_id = ? LIMIT 1");
     $stmt->bind_param("si", $testeeId, $projectId);
     $stmt->execute();
@@ -2020,16 +2560,23 @@ if ($action === 'get_testee_bridge_data') {
     }
 
     $demographics = json_decode($reg['project_demographics_json'] ?? '{}', true);
+    if (!is_array($demographics)) {
+        $demographics = [];
+    }
 
-    // 2. Fetch Testing Fields (is_demographic = 0)
-    $stmt = $conn->prepare("SELECT id, field_label, field_type, is_mandatory FROM project_form_fields WHERE project_id = ? AND is_demographic = 0 ORDER BY sort_order ASC");
-    $stmt->bind_param("i", $projectId);
-    $stmt->execute();
-    $res = $stmt->get_result();
     $fields = [];
-    while ($f = $res->fetch_assoc())
-        $fields[] = $f;
-    $stmt->close();
+    $mapped = seed_project_mapping_from_legacy($conn, $projectId, (int) ($_SESSION['user_id'] ?? 0));
+    foreach ($mapped as $f) {
+        if ((int) ($f['field_category'] ?? 1) !== 1) {
+            continue;
+        }
+        $fields[] = [
+            'id' => (int) ($f['mapping_id'] ?? 0),
+            'field_label' => (string) ($f['field_label'] ?? ''),
+            'field_type' => (string) ($f['field_type'] ?? 'text'),
+            'is_mandatory' => (int) ($f['is_mandatory'] ?? 0),
+        ];
+    }
 
     echo json_encode([
         'ok' => true,
@@ -2059,14 +2606,11 @@ if ($action === 'submit_bridge_test') {
         exit;
     }
 
-    // Merge Lab test results into demographic metrics
     $finalMetrics = array_merge($demo, $testing);
     $metricsJsonStr = json_encode($finalMetrics, JSON_UNESCAPED_UNICODE);
 
-    // Start Transaction
     $conn->begin_transaction();
     try {
-        // 1. Get unique_testee_id
         $stmt = $conn->prepare("SELECT unique_testee_id FROM registrations WHERE id = ?");
         $stmt->bind_param("i", $registrationId);
         $stmt->execute();
@@ -2074,13 +2618,30 @@ if ($action === 'submit_bridge_test') {
         $stmt->close();
         $testeeUid = $regRow['unique_testee_id'] ?? '';
 
-        // 2. Insert into Test_Results (Standard format)
-        $ins = $conn->prepare("INSERT INTO test_results (ProjectID, AthleteID, SysAthleteUID, Metrics, system_athlete_ref) VALUES (?, 0, 0, ?, ?)");
-        $ins->bind_param("iss", $projectId, $metricsJsonStr, $testeeUid);
-        $ins->execute();
-        $ins->close();
+        $existing = $conn->prepare("SELECT ResultID FROM test_results WHERE ProjectID = ? AND session_id = ? ORDER BY ResultID DESC LIMIT 1");
+        $existing->bind_param("is", $projectId, $testeeUid);
+        $existing->execute();
+        $existingRow = $existing->get_result()->fetch_assoc();
+        $existing->close();
+        if ($existingRow) {
+            $updResult = $conn->prepare("UPDATE test_results SET Metrics = ?, system_athlete_ref = ?, session_id = ? WHERE ResultID = ?");
+            $resultId = (int) $existingRow['ResultID'];
+            $updResult->bind_param("sssi", $metricsJsonStr, $testeeUid, $testeeUid, $resultId);
+            $updResult->execute();
+            $updResult->close();
+        } else {
+            $ins = $conn->prepare("INSERT INTO test_results (ProjectID, AthleteID, SysAthleteUID, Metrics, system_athlete_ref, session_id) VALUES (?, 0, 0, ?, ?, ?)");
+            $ins->bind_param("isss", $projectId, $metricsJsonStr, $testeeUid, $testeeUid);
+            $ins->execute();
+            $ins->close();
+        }
 
-        // 3. Update registrations table flags and potentially demographics (Manual Overwrite)
+        $testingJsonStr = json_encode($testing, JSON_UNESCAPED_UNICODE);
+        $ptr = $conn->prepare("INSERT INTO project_testee_results (project_id, registration_id, testee_unique_id, metrics_json, entered_by) VALUES (?, ?, ?, ?, ?)");
+        $ptr->bind_param("iissi", $projectId, $registrationId, $testeeUid, $testingJsonStr, $userId);
+        $ptr->execute();
+        $ptr->close();
+
         $up = $conn->prepare("UPDATE registrations SET is_public_registration = 0, is_completed_test = 1, project_demographics_json = ? WHERE id = ?");
         $newDemoJson = json_encode($demo, JSON_UNESCAPED_UNICODE);
         $up->bind_param("si", $newDemoJson, $registrationId);
