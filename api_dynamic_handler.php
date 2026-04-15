@@ -1679,6 +1679,106 @@ if ($action === 'get_project_parameter_mapping') {
     exit;
 }
 
+if ($action === 'get_project_library_detail') {
+    $projectId = (int) ($_GET['projectId'] ?? 0);
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Valid project required']);
+        exit;
+    }
+
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
+    $isPrivileged = rbac_session_has_it_console_access() || rbac_has_centre_head_dashboard();
+    if (!$isPrivileged && !rbac_is_project_lead($conn, $projectId, $userId) && !rbac_is_assigned_project_hod($conn, $projectId, $userId)) {
+        echo json_encode(['ok' => false, 'message' => 'You do not have access to this project library entry.']);
+        exit;
+    }
+
+    $stmt = $conn->prepare("
+        SELECT p.ProjectID, p.ProjectName, COALESCE(p.Category, 'General') AS Category,
+               COALESCE(p.coordination_status, 'Draft') AS coordination_status,
+               COALESCE(p.status, 'Draft') AS status, COALESCE(p.slug, '') AS slug,
+               p.assigned_hod_id, COALESCE(u_hod.username, 'Unassigned') AS hod_name,
+               pm_lead.UserID AS lead_id, COALESCE(u_lead.username, 'Unassigned') AS lead_name
+        FROM Projects p
+        LEFT JOIN users u_hod ON u_hod.id = p.assigned_hod_id
+        LEFT JOIN project_members pm_lead ON pm_lead.ProjectID = p.ProjectID AND pm_lead.is_lead = 1
+        LEFT JOIN users u_lead ON u_lead.id = pm_lead.UserID
+        WHERE p.ProjectID = ?
+        LIMIT 1
+    ");
+    $stmt->bind_param("i", $projectId);
+    $stmt->execute();
+    $project = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    if (!$project) {
+        echo json_encode(['ok' => false, 'message' => 'Project not found.']);
+        exit;
+    }
+
+    $files = [];
+    $fstmt = $conn->prepare("
+        SELECT FileID, FileName, UploadedAt, COALESCE(Category, 'General') AS Category
+        FROM Project_Files
+        WHERE ProjectID = ?
+        ORDER BY UploadedAt DESC, FileID DESC
+    ");
+    $fstmt->bind_param("i", $projectId);
+    $fstmt->execute();
+    $fres = $fstmt->get_result();
+    while ($row = $fres->fetch_assoc()) {
+        $files[] = $row;
+    }
+    $fstmt->close();
+
+    $rows = [];
+    $rstmt = $conn->prepare("
+        SELECT ResultID, Metrics, DateRecorded, COALESCE(system_athlete_ref, '') AS system_athlete_ref
+        FROM Test_Results
+        WHERE ProjectID = ?
+        ORDER BY DateRecorded DESC, ResultID DESC
+        LIMIT 20
+    ");
+    $rstmt->bind_param("i", $projectId);
+    $rstmt->execute();
+    $rres = $rstmt->get_result();
+    while ($row = $rres->fetch_assoc()) {
+        $decoded = json_decode((string) ($row['Metrics'] ?? '{}'), true);
+        $row['Metrics'] = is_array($decoded) ? $decoded : [];
+        $rows[] = $row;
+    }
+    $rstmt->close();
+
+    echo json_encode([
+        'ok' => true,
+        'project' => $project,
+        'files' => $files,
+        'rows' => $rows,
+    ]);
+    exit;
+}
+
+if ($action === 'get_project_library_registry') {
+    $rows = [];
+    $sql = "
+        SELECT p.ProjectID, p.ProjectName, COALESCE(p.Category, 'General') AS Category,
+               COALESCE(p.coordination_status, 'Draft') AS coordination_status,
+               COALESCE(p.status, 'Draft') AS status,
+               (SELECT COUNT(*) FROM Project_Files pf WHERE pf.ProjectID = p.ProjectID) AS file_count,
+               (SELECT COUNT(*) FROM Test_Results tr WHERE tr.ProjectID = p.ProjectID) AS data_row_count,
+               (SELECT COUNT(DISTINCT ppm.mapping_id) FROM Project_Parameters_Mapping ppm WHERE ppm.ProjectID = p.ProjectID) AS mapped_field_count
+        FROM Projects p
+        WHERE EXISTS (SELECT 1 FROM Project_Files pf WHERE pf.ProjectID = p.ProjectID)
+           OR EXISTS (SELECT 1 FROM Test_Results tr WHERE tr.ProjectID = p.ProjectID)
+        ORDER BY p.ProjectID DESC
+    ";
+    $res = $conn->query($sql);
+    while ($res && ($row = $res->fetch_assoc())) {
+        $rows[] = $row;
+    }
+    echo json_encode(['ok' => true, 'projects' => $rows]);
+    exit;
+}
+
 if ($action === 'upsert_project_mapping_field') {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     $mappingId = (int) ($_POST['mappingId'] ?? 0);
@@ -1829,6 +1929,7 @@ if ($action === 'get_manage_projects_registry') {
                COALESCE(u_creator.username, 'Admin') as creator_name,
                p.created_at,
                (SELECT COUNT(*) FROM registrations r WHERE r.project_id = p.ProjectID) AS testee_count,
+               (SELECT COUNT(*) FROM Project_Files pf WHERE pf.ProjectID = p.ProjectID) AS file_count,
                (SELECT COUNT(*) FROM Test_Results tr WHERE tr.ProjectID = p.ProjectID) AS legacy_result_count,
                (SELECT COUNT(DISTINCT ppm.mapping_id) FROM Project_Parameters_Mapping ppm WHERE ppm.ProjectID = p.ProjectID) AS mapped_field_count
         FROM Projects p
