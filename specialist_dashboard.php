@@ -3181,8 +3181,8 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             }
 
             function performExtension(regId, btn, duration) {
-                var row = btn.closest('.js-session-countdown-row');
-                var actionWrap = nearestSessionActionWrapFrom(btn);
+                var row = btn ? btn.closest('.js-session-countdown-row') : null;
+                var actionWrap = btn ? btn.closest('.specialist-session-actions') : null;
                 btn.disabled = true;
                 if (row) {
                     row.setAttribute('data-extension-pending', '1');
@@ -3195,7 +3195,12 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 if (duration > 0) fd.append('duration', duration);
 
                 fetch('extend_specialist_session.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                    .then(function (res) { return res.json(); })
+                    .then(function (res) { 
+                        return res.text().then(function(text) {
+                            try { return JSON.parse(text); } 
+                            catch(e) { throw new Error("JSON Parse Error: " + text.substring(0, 300)); }
+                        });
+                    })
                     .then(function (data) {
                         if (row) {
                             row.setAttribute('data-extension-pending', '0');
@@ -3227,11 +3232,11 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                             alert(data.message || 'Error extending session.');
                             btn.disabled = false;
                         }
-                    }).catch(function () {
+                    }).catch(function (error) {
                         if (row) {
                             row.setAttribute('data-extension-pending', '0');
                         }
-                        alert("Error connecting to server.");
+                        alert("Server error details: " + error.message);
                         btn.disabled = false;
                     });
             }

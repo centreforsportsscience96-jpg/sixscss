@@ -122,6 +122,39 @@ if (strpos($dept_name, 'physio') !== false) {
 } else {
     $extension_increment = ($requested_duration > 0) ? $requested_duration : $base_duration_minutes;
 
+    $ext_tbl = $conn->query("SHOW TABLES LIKE 'session_extensions'");
+    if (!$ext_tbl || $ext_tbl->num_rows === 0) {
+        $conn->query("CREATE TABLE IF NOT EXISTS session_extensions (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            registration_id INT NOT NULL,
+            staff_id INT NOT NULL,
+            original_start DATETIME NOT NULL,
+            original_end DATETIME NOT NULL,
+            extended_start DATETIME NOT NULL,
+            extended_end DATETIME NOT NULL,
+            department_name VARCHAR(120) NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_ext_staff (staff_id, extended_start),
+            INDEX idx_ext_reg (registration_id)
+        )");
+    }
+    // New approval workflow columns (safe if they already exist).
+    $ext_cols = [
+        "extension_status VARCHAR(20) NOT NULL DEFAULT 'pending'",
+        "athlete_response_reason VARCHAR(40) NULL DEFAULT NULL",
+        "athlete_response_note TEXT NULL",
+        "athlete_notified_at DATETIME NULL",
+        "athlete_responded_at DATETIME NULL",
+        "active_block TINYINT(1) NOT NULL DEFAULT 1",
+    ];
+    foreach ($ext_cols as $colDef) {
+        $colName = explode(' ', trim($colDef))[0];
+        $chk = $conn->query("SHOW COLUMNS FROM session_extensions LIKE '" . $conn->real_escape_string($colName) . "'");
+        if (!$chk || $chk->num_rows === 0) {
+            $conn->query("ALTER TABLE session_extensions ADD COLUMN " . $colDef);
+        }
+    }
+
     // Check if there's already an extension to get the latest end time
     $ext_check = $conn->prepare("SELECT extended_end FROM session_extensions WHERE registration_id = ? AND staff_id = ? AND extension_status IN ('pending','approved') ORDER BY extended_end DESC LIMIT 1");
     if ($ext_check) {
@@ -144,39 +177,6 @@ if (strpos($dept_name, 'physio') !== false) {
 // Ensure window is valid
 if ($now_ts < $start_ts - (60 * 60) || $now_ts > $session_end_ts + (120 * 60)) {
      // Be more lenient with window for manual extensions
-}
-
-$ext_tbl = $conn->query("SHOW TABLES LIKE 'session_extensions'");
-if (!$ext_tbl || $ext_tbl->num_rows === 0) {
-    $conn->query("CREATE TABLE IF NOT EXISTS session_extensions (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        registration_id INT NOT NULL,
-        staff_id INT NOT NULL,
-        original_start DATETIME NOT NULL,
-        original_end DATETIME NOT NULL,
-        extended_start DATETIME NOT NULL,
-        extended_end DATETIME NOT NULL,
-        department_name VARCHAR(120) NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        INDEX idx_ext_staff (staff_id, extended_start),
-        INDEX idx_ext_reg (registration_id)
-    )");
-}
-// New approval workflow columns (safe if they already exist).
-$ext_cols = [
-    "extension_status VARCHAR(20) NOT NULL DEFAULT 'pending'",
-    "athlete_response_reason VARCHAR(40) NULL DEFAULT NULL",
-    "athlete_response_note TEXT NULL",
-    "athlete_notified_at DATETIME NULL",
-    "athlete_responded_at DATETIME NULL",
-    "active_block TINYINT(1) NOT NULL DEFAULT 1",
-];
-foreach ($ext_cols as $colDef) {
-    $colName = explode(' ', trim($colDef))[0];
-    $chk = $conn->query("SHOW COLUMNS FROM session_extensions LIKE '" . $conn->real_escape_string($colName) . "'");
-    if (!$chk || $chk->num_rows === 0) {
-        $conn->query("ALTER TABLE session_extensions ADD COLUMN " . $colDef);
-    }
 }
 
 $dup = $conn->prepare("SELECT id FROM session_extensions WHERE registration_id = ? AND staff_id = ? AND original_start = ? AND extension_status IN ('pending','approved') LIMIT 1");
