@@ -2024,9 +2024,6 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 container.appendChild(btn);
             }
 
-            if (selectedTimeEl && selectedTime && !hasSelectedButton) {
-                selectedTimeEl.value = '';
-            }
         }
 
         function expressWalkInTimeFromInfo() {
