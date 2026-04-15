@@ -43,6 +43,35 @@ if ($conn->connect_error) {
     exit;
 }
 
+$registration_billing_category = 'Regular';
+$has_billing_category_col = $conn->query("SHOW COLUMNS FROM registrations LIKE 'billing_category'");
+$select_billing_expr = ($has_billing_category_col && $has_billing_category_col->num_rows > 0)
+    ? "COALESCE(billing_category, '') AS billing_category"
+    : "'' AS billing_category";
+$billing_stmt = $conn->prepare("SELECT {$select_billing_expr}, COALESCE(referred_by, '') AS referred_by FROM registrations WHERE id = ? LIMIT 1");
+if ($billing_stmt) {
+    $billing_stmt->bind_param('i', $registration_id);
+    $billing_stmt->execute();
+    $billing_row = $billing_stmt->get_result()->fetch_assoc();
+    $billing_stmt->close();
+    if ($billing_row) {
+        $explicit_category = strtoupper(trim((string)($billing_row['billing_category'] ?? '')));
+        $referred_by = strtoupper(trim((string)($billing_row['referred_by'] ?? '')));
+        if (in_array($explicit_category, ['DYES', 'GETHNA', 'VIP'], true)) {
+            $registration_billing_category = $explicit_category;
+        } elseif ($referred_by !== '') {
+            if (strpos($referred_by, 'DYES') !== false) {
+                $registration_billing_category = 'DYES';
+            } elseif (strpos($referred_by, 'GETHNA') !== false) {
+                $registration_billing_category = 'GETHNA';
+            } elseif (strpos($referred_by, 'VIP') !== false) {
+                $registration_billing_category = 'VIP';
+            }
+        }
+    }
+}
+$can_skip_package_requirement = $can_express_bypass_package || in_array($registration_billing_category, ['DYES', 'GETHNA', 'VIP'], true);
+
 // Ensure registrations has appointment columns (session allotment only — used after counselling is done)
 foreach (['appointment_status', 'allotted_staff_id', 'appointment_date', 'appointment_time'] as $c) {
     $r = $conn->query("SHOW COLUMNS FROM registrations LIKE '$c'");
@@ -220,7 +249,7 @@ if (strpos($dept_lower, 'physio') !== false) {
 
 // Session Credit (Wallet): require active package with available credits for this department
 $tbl_pp = $conn->query("SHOW TABLES LIKE 'patient_packages'");
-if (!$can_express_bypass_package && $tbl_pp && $tbl_pp->num_rows > 0 && $credit_type !== null) {
+if (!$can_skip_package_requirement && $tbl_pp && $tbl_pp->num_rows > 0 && $credit_type !== null) {
     require_once __DIR__ . '/includes/patient_package_helpers.php';
     $credits = patient_package_get_available_credits($conn, $registration_id, $credit_type);
     
@@ -257,7 +286,7 @@ try {
     }
 
     // Deduct session credit on the first active package row with capacity (FIFO); aligns with patient_package_get_available_credits aggregation
-    if (!$can_express_bypass_package && $tbl_pp && $tbl_pp->num_rows > 0 && $credit_type !== null) {
+    if (!$can_skip_package_requirement && $tbl_pp && $tbl_pp->num_rows > 0 && $credit_type !== null) {
         if (!patient_package_increment_dept_used($conn, $registration_id, $credit_type)) {
             $conn->rollback();
             $conn->close();
