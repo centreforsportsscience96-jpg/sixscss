@@ -1,265 +1,430 @@
-<?php
-require_once __DIR__ . '/includes/session_init.php';
-
-$servername = "localhost";
-$username = "ilitmysport_admin";
-$password = "CSSsixs@123";
-$dbname = "ilitmysport_sportdb";
-$conn = new mysqli($servername, $username, $password, $dbname);
-
-$qjson = '[]';
-$sq = $conn->query("SELECT setting_value FROM coach_form_settings WHERE setting_key = 'questions_json'");
-if ($sq && $r = $sq->fetch_assoc()) {
-    $qjson = (string)$r['setting_value'];
-}
-
-// Force update if old schema is detected (e.g., missing middleName)
-if ($qjson !== '[]' && $qjson !== '' && $qjson !== 'null' && strpos($qjson, 'middleName') === false) {
-    $qjson = '[]';
-}
-
-if ($qjson === '[]' || $qjson === '' || $qjson === 'null') {
-    // Fallback default
-    $qjson = '[{"id":"firstName","type":"short","title":"First Name","required":true},{"id":"middleName","type":"short","title":"Middle Name","required":false},{"id":"lastName","type":"short","title":"Last Name","required":true},{"id":"dob","type":"date","title":"Date of Birth","required":true},{"id":"age","type":"number","title":"Age","required":false},{"id":"gender","type":"multiple_choice","title":"Gender","required":true,"options":["Male","Female","Other","Prefer not to say"]},{"id":"nationality","type":"short","title":"Nationality","required":true},{"id":"language","type":"short","title":"Primary Language","required":true},{"id":"email","type":"email","title":"Primary Email Address","required":true},{"id":"phone","type":"tel","title":"Mobile Number","required":true},{"id":"address1","type":"short","title":"Work Address Line 1","required":true},{"id":"address2","type":"short","title":"Address Line 2","required":false},{"id":"pin","type":"short","title":"PIN Code","required":true},{"id":"city","type":"short","title":"City","required":true},{"id":"state","type":"short","title":"State","required":true},{"id":"sport","type":"short","title":"Primary Sport(s)","required":true},{"id":"experience","type":"number","title":"Years of Experience","required":true},{"id":"role","type":"multiple_choice","title":"Coaching Specialization/Role","required":true,"options":["Head Coach","Assistant Coach","Strength & Conditioning Coach","Technical/Skills Coach","Rehab Specialist","Other"]},{"id":"level","type":"multiple_choice","title":"Coaching Level","required":true,"options":["Elite/Professional","National","State","Collegiate/University","Youth/Academy","Amateur"]},{"id":"certifications","type":"paragraph","title":"Certifications & Licenses","required":false},{"id":"club","type":"multiple_choice","title":"Current Club / Team / Academy Name","required":true,"options":["ROOTS Academy","Other"]},{"id":"instType","type":"multiple_choice","title":"Institution Type","required":true,"options":["DYES","Government","Private Academy","School/University","Independent/Freelance"]},{"id":"dyesLocation","type":"multiple_choice","title":"DYES Location (If applicable)","required":false,"options":["Bengaluru","Mysuru","Belagavi","Dharwad","Kalaburagi","Mangaluru","Other"]},{"id":"consent","type":"checkbox","title":"Consent Declaration: I confirm I have permission from the athlete/parent to receive sensitive medical and performance reports.","required":true}]';
-}
-$fields = json_decode($qjson, true);
-?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Coach Registration - Sports Science Engine</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <style>
-        body { font-family: 'Inter', sans-serif; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coach & Professional Profile Registration</title>
+<style>
+    body {
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        background-color: #f4f7f6;
+        padding: 20px;
+        color: #333;
+    }
+    .form-container {
+        max-width: 800px;
+        margin: 0 auto;
+        background: #ffffff;
+        padding: 30px;
+        border-radius: 8px;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    }
+    h2 {
+        color: #2c3e50;
+        text-align: center;
+        border-bottom: 2px solid #3498db;
+        padding-bottom: 10px;
+        margin-bottom: 25px;
+    }
+    fieldset {
+        border: 1px solid #e0e0e0;
+        border-radius: 6px;
+        padding: 20px;
+        margin-bottom: 25px;
+        background-color: #fafafa;
+    }
+    legend {
+        font-weight: bold;
+        color: #3498db;
+        background: #fff;
+        padding: 0 10px;
+        border: 1px solid #e0e0e0;
+        border-radius: 4px;
+    }
+    .form-row {
+        display: flex;
+        gap: 15px;
+        margin-bottom: 15px;
+        flex-wrap: wrap;
+    }
+    .form-group {
+        flex: 1;
+        min-width: 200px;
+    }
+    .form-group.full-width {
+        flex: 100%;
+    }
+    label {
+        display: block;
+        margin-bottom: 6px;
+        font-weight: bold;
+        color: #555;
+        font-size: 0.9em;
+    }
+    input[type="text"],
+    input[type="email"],
+    input[type="tel"],
+    input[type="number"],
+    input[type="date"],
+    select,
+    textarea {
+        width: 100%;
+        padding: 10px;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        box-sizing: border-box;
+        font-family: inherit;
+    }
+    textarea {
+        resize: vertical;
+    }
+    .radio-group, .checkbox-group {
+        display: flex;
+        gap: 15px;
+        padding: 10px 0;
+        flex-wrap: wrap;
+    }
+    .radio-group label, .checkbox-group label {
+        font-weight: normal;
+        display: flex;
+        align-items: center;
+        margin-bottom: 0;
+        cursor: pointer;
+    }
+    .radio-group input, .checkbox-group input {
+        margin-right: 8px;
+    }
+    .help-text {
+        font-size: 0.8em;
+        color: #7f8c8d;
+        margin-top: 4px;
+        display: block;
+    }
+    .submit-btn {
+        background-color: #3498db;
+        color: white;
+        padding: 12px 25px;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 16px;
+        font-weight: bold;
+        width: 100%;
+        transition: background-color 0.3s;
+    }
+    .submit-btn:hover {
+        background-color: #2980b9;
+    }
+</style>
 </head>
-<body class="bg-[#f0f4f8] min-h-screen py-12 px-4">
-    <div class="max-w-2xl mx-auto">
-        <div class="bg-white rounded-3xl shadow-xl overflow-hidden border border-slate-100">
-            <div class="bg-[#005af5] p-10 text-white relative overflow-hidden">
-                <div class="absolute top-0 right-0 p-4 opacity-10">
-                    <svg class="w-32 h-32" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2L1 21h22L12 2zm0 3.45L19.15 19H4.85L12 5.45zM11 16h2v2h-2v-2zm0-7h2v5h-2V9z"/></svg>
+<body>
+<div class="form-container">
+    <h2>Coach & Professional Profile Registration</h2>
+    <form action="api_submit_coach_registration.php" method="POST">
+
+        <fieldset>
+            <legend>1. Basic Personal Identifiers</legend>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="firstName">First Name *</label>
+                    <input type="text" id="firstName" name="firstName" required>
                 </div>
-                <h1 class="text-3xl font-black tracking-tight mb-2">Coach Registration</h1>
-                <p class="text-blue-100 text-sm font-medium">Join the Sports Science Engine professional network.</p>
+                <div class="form-group">
+                    <label for="middleName">Middle Name</label>
+                    <input type="text" id="middleName" name="middleName">
+                </div>
+                <div class="form-group">
+                    <label for="lastName">Last Name *</label>
+                    <input type="text" id="lastName" name="lastName" required>
+                </div>
             </div>
 
-            <form action="api_submit_coach_registration.php" method="POST" class="p-8 md:p-12 space-y-8">
-                <?php foreach ($fields as $f): ?>
-                    <div class="space-y-2">
-                        <label class="block text-sm font-bold text-slate-700">
-                            <?php echo htmlspecialchars($f['title']); ?>
-                            <?php if (!empty($f['required'])): ?><span class="text-red-500 ml-1">*</span><?php endif; ?>
-                        </label>
-
-                        <?php if ($f['type'] === 'short' || $f['type'] === 'email' || $f['type'] === 'tel' || $f['type'] === 'number'): ?>
-                            <input type="<?php echo $f['type'] === 'short' ? 'text' : ($f['type'] === 'number' ? 'number' : $f['type']); ?>" 
-                                   name="field_<?php echo htmlspecialchars($f['id']); ?>" 
-                                   id="field_<?php echo htmlspecialchars($f['id']); ?>"
-                                   <?php echo !empty($f['required']) ? 'required' : ''; ?>
-                                   placeholder="Your answer"
-                                   <?php if($f['id'] === 'age') echo 'readonly'; ?>
-                                   class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all">
-                        
-                        <?php elseif ($f['type'] === 'date'): ?>
-                            <input type="date" 
-                                   name="field_<?php echo htmlspecialchars($f['id']); ?>" 
-                                   id="field_<?php echo htmlspecialchars($f['id']); ?>"
-                                   <?php echo !empty($f['required']) ? 'required' : ''; ?>
-                                   class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all">
-
-                        <?php elseif ($f['type'] === 'select'): ?>
-                            <select name="field_<?php echo htmlspecialchars($f['id']); ?>" 
-                                    id="field_<?php echo htmlspecialchars($f['id']); ?>"
-                                    <?php echo !empty($f['required']) ? 'required' : ''; ?>
-                                    onchange="toggleOther(this, 'field_<?php echo htmlspecialchars($f['id']); ?>_other')"
-                                    class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all bg-white">
-                                <option value="" disabled selected>Select an option...</option>
-                                <?php foreach (($f['options'] ?? []) as $opt): ?>
-                                    <option value="<?php echo htmlspecialchars($opt); ?>"><?php echo htmlspecialchars($opt); ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                            <input type="text" 
-                                   name="field_<?php echo htmlspecialchars($f['id']); ?>_other" 
-                                   id="field_<?php echo htmlspecialchars($f['id']); ?>_other"
-                                   placeholder="Please specify"
-                                   class="hidden w-full px-4 py-3 mt-2 rounded-xl border border-slate-200 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all">
-
-                        <?php elseif ($f['type'] === 'paragraph'): ?>
-                            <textarea name="field_<?php echo htmlspecialchars($f['id']); ?>" 
-                                      id="field_<?php echo htmlspecialchars($f['id']); ?>"
-                                      rows="4"
-                                      <?php echo !empty($f['required']) ? 'required' : ''; ?>
-                                      placeholder="Your answer"
-                                      class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all resize-y"></textarea>
-
-                        <?php elseif ($f['type'] === 'multiple_choice'): ?>
-                            <div class="space-y-3 pt-1">
-                                <?php foreach (($f['options'] ?? []) as $opt): ?>
-                                    <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-100 hover:bg-slate-50 cursor-pointer transition-all">
-                                        <input type="radio" 
-                                               name="field_<?php echo htmlspecialchars($f['id']); ?>" 
-                                               value="<?php echo htmlspecialchars($opt); ?>" 
-                                               <?php echo !empty($f['required']) ? 'required' : ''; ?> 
-                                               class="w-4 h-4 text-blue-600"
-                                               onchange="toggleOther(this, 'field_<?php echo htmlspecialchars($f['id']); ?>_other')">
-                                        <span class="text-sm text-slate-600 font-medium"><?php echo htmlspecialchars($opt); ?></span>
-                                    </label>
-                                <?php endforeach; ?>
-                                <input type="text" 
-                                       name="field_<?php echo htmlspecialchars($f['id']); ?>_other" 
-                                       id="field_<?php echo htmlspecialchars($f['id']); ?>_other"
-                                       placeholder="Please specify"
-                                       class="hidden w-full px-4 py-3 mt-2 rounded-xl border border-slate-200 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all">
-                            </div>
-
-                        <?php elseif ($f['type'] === 'checkboxes'): ?>
-                            <div class="space-y-3 pt-1">
-                                <?php foreach (($f['options'] ?? []) as $opt): ?>
-                                    <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-100 hover:bg-slate-50 cursor-pointer transition-all">
-                                        <input type="checkbox" 
-                                               name="field_<?php echo htmlspecialchars($f['id']); ?>[]" 
-                                               value="<?php echo htmlspecialchars($opt); ?>" 
-                                               class="w-4 h-4 text-blue-600 rounded"
-                                               onchange="toggleOtherCheckbox(this, 'field_<?php echo htmlspecialchars($f['id']); ?>_other')">
-                                        <span class="text-sm text-slate-600 font-medium"><?php echo htmlspecialchars($opt); ?></span>
-                                    </label>
-                                <?php endforeach; ?>
-                                <input type="text" 
-                                       name="field_<?php echo htmlspecialchars($f['id']); ?>_other" 
-                                       id="field_<?php echo htmlspecialchars($f['id']); ?>_other"
-                                       placeholder="Please specify"
-                                       class="hidden w-full px-4 py-3 mt-2 rounded-xl border border-slate-200 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all">
-                            </div>
-
-                        <?php elseif ($f['type'] === 'checkbox'): ?>
-                            <label class="flex items-center gap-3 p-4 bg-blue-50 rounded-2xl cursor-pointer hover:bg-blue-100/50 transition-all">
-                                <input type="checkbox" name="field_<?php echo htmlspecialchars($f['id']); ?>" id="field_<?php echo htmlspecialchars($f['id']); ?>" value="1" <?php echo !empty($f['required']) ? 'required' : ''; ?> class="w-5 h-5 text-blue-600 rounded">
-                                <span class="text-xs text-blue-800 font-bold leading-relaxed"><?php echo htmlspecialchars($f['title']); ?></span>
-                            </label>
-                        <?php endif; ?>
-                    </div>
-                <?php endforeach; ?>
-
-                <div class="pt-6">
-                    <button type="submit" class="w-full py-4 bg-[#005af5] hover:bg-blue-700 text-white rounded-2xl font-black uppercase tracking-widest shadow-xl shadow-blue-200 transition-all active:scale-[0.98]">
-                        Submit Registration
-                    </button>
-                    <p class="text-center text-[10px] text-slate-400 font-bold mt-4 uppercase tracking-widest">Powered by Sports Science Engine</p>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="dob">Date of Birth *</label>
+                    <input type="date" id="dob" name="dob" required>
                 </div>
-            </form>
-        </div>
-    </div>
-    <script>
-        function toggleOther(radio, otherId) {
-            const otherInput = document.getElementById(otherId);
-            if (!otherInput) return;
-            if (radio.value.toLowerCase() === 'other') {
-                otherInput.classList.remove('hidden');
-                otherInput.required = true;
-                otherInput.focus();
-            } else {
-                otherInput.classList.add('hidden');
-                otherInput.required = false;
-                otherInput.value = '';
-            }
-        }
+                <div class="form-group">
+                    <label for="age">Age</label>
+                    <input type="number" id="age" name="age" min="16" max="100" readonly>
+                </div>
+            </div>
 
-        function toggleOtherCheckbox(checkbox, otherId) {
-            const otherInput = document.getElementById(otherId);
-            if (!otherInput) return;
-            if (checkbox.value.toLowerCase() === 'other') {
-                if (checkbox.checked) {
-                    otherInput.classList.remove('hidden');
-                    otherInput.required = true;
-                    otherInput.focus();
-                } else {
-                    otherInput.classList.add('hidden');
-                    otherInput.required = false;
-                    otherInput.value = '';
+            <div class="form-group">
+                <label>Gender *</label>
+                <div class="radio-group">
+                    <label><input type="radio" name="gender" value="Male" required> Male</label>
+                    <label><input type="radio" name="gender" value="Female"> Female</label>
+                    <label><input type="radio" name="gender" value="Other"> Other</label>
+                    <label><input type="radio" name="gender" value="Prefer not to say"> Prefer not to say</label>
+                </div>
+                <input type="text" id="otherGenderText" name="otherGenderText" placeholder="Please specify gender" style="display: none; margin-top: 10px;">
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="nationality">Nationality *</label>
+                    <input type="text" id="nationality" name="nationality" required>
+                </div>
+                <div class="form-group">
+                    <label for="language">Primary Language *</label>
+                    <input type="text" id="language" name="language" required>
+                </div>
+            </div>
+        </fieldset>
+
+        <fieldset>
+            <legend>2. Contact Information</legend>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="email">Primary Email Address *</label>
+                    <input type="email" id="email" name="email" required>
+                    <span class="help-text">Used for automated Biomechanics and SnC reports.</span>
+                </div>
+                <div class="form-group">
+                    <label for="phone">Mobile Number *</label>
+                    <input type="tel" id="phone" name="phone" required>
+                </div>
+            </div>
+
+            <div class="form-group full-width">
+                <label for="addressLine1">Work Address *</label>
+                <input type="text" id="addressLine1" name="addressLine1" placeholder="Address Line 1" style="margin-bottom: 10px;" required>
+                <input type="text" id="addressLine2" name="addressLine2" placeholder="Address Line 2" style="margin-bottom: 10px;">
+                <input type="text" id="pin" name="pin" placeholder="PIN Code (Enter 6 digits to auto-fill)" style="margin-bottom: 10px;" maxlength="6" required>
+                <div class="form-row">
+                    <div class="form-group">
+                        <input type="text" id="city" name="city" placeholder="City" required>
+                    </div>
+                    <div class="form-group">
+                        <input type="text" id="state" name="state" placeholder="State" required>
+                    </div>
+                </div>
+            </div>
+        </fieldset>
+
+        <fieldset>
+            <legend>3. Professional & Coaching Profile</legend>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="sport">Primary Sport(s) *</label>
+                    <input type="text" id="sport" name="sport" placeholder="e.g., Track & Field, Swimming" required>
+                </div>
+                <div class="form-group">
+                    <label for="experience">Years of Experience *</label>
+                    <input type="number" id="experience" name="experience" min="0" required>
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="role">Coaching Specialization/Role *</label>
+                    <select id="role" name="role" required>
+                        <option value="" disabled selected>Select Role...</option>
+                        <option value="Head Coach">Head Coach</option>
+                        <option value="Assistant Coach">Assistant Coach</option>
+                        <option value="Strength & Conditioning">Strength & Conditioning Coach</option>
+                        <option value="Technical/Skills">Technical/Skills Coach</option>
+                        <option value="Rehab Specialist">Rehab Specialist</option>
+                        <option value="Other">Other</option>
+                    </select>
+                    <input type="text" id="otherRoleText" name="otherRoleText" placeholder="Please specify role" style="display: none; margin-top: 10px;">
+                </div>
+                <div class="form-group">
+                    <label for="level">Coaching Level *</label>
+                    <select id="level" name="level" required>
+                        <option value="" disabled selected>Select Level...</option>
+                        <option value="Elite/Professional">Elite/Professional</option>
+                        <option value="National">National</option>
+                        <option value="State">State</option>
+                        <option value="Collegiate/University">Collegiate/University</option>
+                        <option value="Youth/Academy">Youth/Academy</option>
+                        <option value="Amateur">Amateur</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group full-width">
+                <label for="certifications">Certifications & Licenses</label>
+                <textarea id="certifications" name="certifications" rows="3" placeholder="e.g., UEFA A License, CSCS, ASCA Level 2, NIS Diploma"></textarea>
+            </div>
+        </fieldset>
+
+        <fieldset>
+            <legend>4. Institutional Affiliation</legend>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="club">Current Club / Team / Academy Name *</label>
+                    <select id="club" name="club" required>
+                        <option value="" disabled selected>Select Club/Academy...</option>
+                        <option value="ROOTS Academy">ROOTS Academy</option>
+                        <option value="Other">Other</option>
+                    </select>
+                    <input type="text" id="otherClubText" name="otherClubText" placeholder="Please specify club/team/academy" style="display: none; margin-top: 10px;">
+                </div>
+                <div class="form-group">
+                    <label for="instType">Institution Type *</label>
+                    <select id="instType" name="instType" required>
+                        <option value="" disabled selected>Select Institution Type...</option>
+                        <option value="DYES">DYES</option>
+                        <option value="Government">Government </option>
+                        <option value="Private Academy">Private Academy</option>
+                        <option value="School/University">School/University</option>
+                        <option value="Independent/Freelance">Independent/Freelance</option>
+                    </select>
+                </div>
+                <div class="form-group" id="dyesLocationGroup" style="display: none;">
+                    <label for="dyesLocation">DYES Location *</label>
+                    <select id="dyesLocation" name="dyesLocation">
+                        <option value="" disabled selected>Select Location...</option>
+                        <option value="Bengaluru">Bengaluru</option>
+                        <option value="Mysuru">Mysuru</option>
+                        <option value="Belagavi">Belagavi</option>
+                        <option value="Dharwad">Dharwad</option>
+                        <option value="Kalaburagi">Kalaburagi</option>
+                        <option value="Mangaluru">Mangaluru</option>
+                        <option value="Other">Other</option>
+                    </select>
+                    <input type="text" id="otherDyesLocationText" name="otherDyesLocationText" placeholder="Please specify location" style="display: none; margin-top: 10px;">
+                </div>
+            </div>
+        </fieldset>
+
+        <fieldset>
+            <legend>5. System Relationship Data</legend>
+
+            <div class="checkbox-group">
+                <label>
+                    <input type="checkbox" name="consent" required>
+                    <strong>Consent Declaration:</strong> I confirm I have permission from the athlete/parent to receive sensitive medical and performance reports.
+                </label>
+            </div>
+        </fieldset>
+
+        <button type="submit" class="submit-btn">Submit Registration</button>
+    </form>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        var dobInput = document.getElementById('dob');
+        var ageInput = document.getElementById('age');
+
+        dobInput.addEventListener('change', function() {
+            if (this.value) {
+                var dobDate = new Date(this.value);
+                var today = new Date();
+                var age = today.getFullYear() - dobDate.getFullYear();
+                var monthDiff = today.getMonth() - dobDate.getMonth();
+                if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < dobDate.getDate())) {
+                    age--;
                 }
+                ageInput.value = age;
+            } else {
+                ageInput.value = '';
             }
-        }
+        });
 
-        // Initialize on page load in case "Other" is pre-selected
-        window.addEventListener('load', () => {
-            document.querySelectorAll('input[type="radio"]:checked, input[type="checkbox"]:checked').forEach(el => {
-                if (el.value.toLowerCase() === 'other') {
-                    const fieldId = el.name.replace('[]', '');
-                    const otherInput = document.getElementById(fieldId + '_other');
-                    if (otherInput) {
-                        otherInput.classList.remove('hidden');
-                        otherInput.required = true;
-                    }
+        var pinInput = document.getElementById('pin');
+        var cityInput = document.getElementById('city');
+        var stateInput = document.getElementById('state');
+
+        pinInput.addEventListener('input', function() {
+            var pin = this.value.trim();
+            if (pin.length === 6 && /^\d+$/.test(pin)) {
+                fetch('https://api.postalpincode.in/pincode/' + pin)
+                    .then(function(response) { return response.json(); })
+                    .then(function(data) {
+                        if (data && data[0] && data[0].Status === 'Success') {
+                            var postOffice = data[0].PostOffice[0];
+                            cityInput.value = postOffice.District;
+                            stateInput.value = postOffice.State;
+                        } else {
+                            cityInput.value = '';
+                            stateInput.value = '';
+                        }
+                    })
+                    .catch(function(error) {
+                        console.error('Error fetching PIN data:', error);
+                    });
+            }
+        });
+
+        var instTypeSelect = document.getElementById('instType');
+        var dyesLocationGroup = document.getElementById('dyesLocationGroup');
+        var dyesLocationSelect = document.getElementById('dyesLocation');
+        var otherDyesLocationText = document.getElementById('otherDyesLocationText');
+
+        instTypeSelect.addEventListener('change', function() {
+            if (this.value === 'DYES') {
+                dyesLocationGroup.style.display = 'block';
+                dyesLocationSelect.setAttribute('required', 'required');
+            } else {
+                dyesLocationGroup.style.display = 'none';
+                dyesLocationSelect.removeAttribute('required');
+                dyesLocationSelect.value = '';
+                otherDyesLocationText.style.display = 'none';
+                otherDyesLocationText.removeAttribute('required');
+                otherDyesLocationText.value = '';
+            }
+        });
+
+        var genderRadios = document.querySelectorAll('input[name="gender"]');
+        var otherGenderText = document.getElementById('otherGenderText');
+
+        genderRadios.forEach(function(radio) {
+            radio.addEventListener('change', function() {
+                if (this.value === 'Other') {
+                    otherGenderText.style.display = 'block';
+                    otherGenderText.setAttribute('required', 'required');
+                } else {
+                    otherGenderText.style.display = 'none';
+                    otherGenderText.removeAttribute('required');
+                    otherGenderText.value = '';
                 }
             });
         });
 
-        // Specialized Form Logic
-        document.addEventListener('DOMContentLoaded', function() {
-            // Age Calculation
-            const dobInput = document.getElementById('field_dob');
-            const ageInput = document.getElementById('field_age');
-            if (dobInput && ageInput) {
-                dobInput.addEventListener('change', function() {
-                    if (this.value) {
-                        const dobDate = new Date(this.value);
-                        const today = new Date();
-                        let age = today.getFullYear() - dobDate.getFullYear();
-                        const monthDiff = today.getMonth() - dobDate.getMonth();
-                        if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < dobDate.getDate())) {
-                            age--;
-                        }
-                        ageInput.value = age;
-                    } else {
-                        ageInput.value = '';
-                    }
-                });
-            }
+        var roleSelect = document.getElementById('role');
+        var otherRoleText = document.getElementById('otherRoleText');
 
-            // PIN Auto-fill
-            const pinInput = document.getElementById('field_pin');
-            const cityInput = document.getElementById('field_city');
-            const stateInput = document.getElementById('field_state');
-            if (pinInput && cityInput && stateInput) {
-                pinInput.addEventListener('input', function() {
-                    const pin = this.value.trim();
-                    if (pin.length === 6 && /^\d+$/.test(pin)) {
-                        fetch(`https://api.postalpincode.in/pincode/${pin}`)
-                            .then(response => response.json())
-                            .then(data => {
-                                if (data && data[0] && data[0].Status === 'Success') {
-                                    const postOffice = data[0].PostOffice[0];
-                                    cityInput.value = postOffice.District; 
-                                    stateInput.value = postOffice.State;
-                                }
-                            })
-                            .catch(error => console.error('Error fetching PIN data:', error));
-                    }
-                });
+        roleSelect.addEventListener('change', function() {
+            if (this.value === 'Other') {
+                otherRoleText.style.display = 'block';
+                otherRoleText.setAttribute('required', 'required');
+            } else {
+                otherRoleText.style.display = 'none';
+                otherRoleText.removeAttribute('required');
+                otherRoleText.value = '';
             }
-
-            // DYES Location visibility logic
-            const instTypeFields = document.querySelectorAll('input[name="field_instType"]');
-            const dyesLocGroup = document.getElementById('field_dyesLocation')?.closest('.space-y-2');
-            
-            function updateDyesVisibility() {
-                if (!dyesLocGroup) return;
-                const selected = document.querySelector('input[name="field_instType"]:checked')?.value;
-                if (selected === 'DYES') {
-                    dyesLocGroup.classList.remove('hidden');
-                } else {
-                    dyesLocGroup.classList.add('hidden');
-                }
-            }
-
-            instTypeFields.forEach(f => f.addEventListener('change', updateDyesVisibility));
-            updateDyesVisibility(); // Initial run
         });
-    </script>
+
+        dyesLocationSelect.addEventListener('change', function() {
+            if (this.value === 'Other') {
+                otherDyesLocationText.style.display = 'block';
+                otherDyesLocationText.setAttribute('required', 'required');
+            } else {
+                otherDyesLocationText.style.display = 'none';
+                otherDyesLocationText.removeAttribute('required');
+                otherDyesLocationText.value = '';
+            }
+        });
+
+        var clubSelect = document.getElementById('club');
+        var otherClubText = document.getElementById('otherClubText');
+
+        clubSelect.addEventListener('change', function() {
+            if (this.value === 'Other') {
+                otherClubText.style.display = 'block';
+                otherClubText.setAttribute('required', 'required');
+            } else {
+                otherClubText.style.display = 'none';
+                otherClubText.removeAttribute('required');
+                otherClubText.value = '';
+            }
+        });
+    });
+</script>
+
 </body>
 </html>
-<?php $conn->close(); ?>
