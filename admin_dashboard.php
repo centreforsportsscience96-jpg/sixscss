@@ -457,6 +457,18 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         tr.urgent-glow td {
             background-color: transparent !important;
         }
+        .frontdesk-walkins-scroll {
+            max-height: min(60vh, 720px);
+            overflow-y: auto;
+            overflow-x: auto;
+        }
+        .frontdesk-walkins-scroll thead th {
+            position: sticky;
+            top: 0;
+            z-index: 5;
+            background: rgba(248, 250, 252, 0.96);
+            backdrop-filter: blur(8px);
+        }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -609,7 +621,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                 </div>
                 
-                <div class="overflow-x-auto">
+                <div class="frontdesk-walkins-scroll custom-scrollbar">
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="bg-slate-50/50 text-slate-500 text-xs backdrop-blur-sm border-b border-white/50 uppercase tracking-wider">
@@ -1159,10 +1171,6 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     <option value="Psychology">Psychology</option>
                                     <option value="Nutrition">Nutrition</option>
                                 </select>
-                            </div>
-                            <div class="mt-2">
-                                <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Confirm/Edit Start Time</label>
-                                <input type="time" id="expressTime" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" onchange="onExpressTimeChange()">
                             </div>
                             <div>
                                 <label class="block text-sm font-medium text-slate-500 mb-1">Select time slot</label>
