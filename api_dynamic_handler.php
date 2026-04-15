@@ -263,6 +263,52 @@ if (!function_exists('normalize_header_key')) {
     }
 }
 
+if (!function_exists('get_project_family_name')) {
+    function get_project_family_name(mysqli $conn, int $projectId): string
+    {
+        if ($projectId <= 0) {
+            return '';
+        }
+        $stmt = $conn->prepare("SELECT COALESCE(ProjectName, '') AS ProjectName FROM Projects WHERE ProjectID = ? LIMIT 1");
+        $stmt->bind_param("i", $projectId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return trim((string) ($row['ProjectName'] ?? ''));
+    }
+}
+
+if (!function_exists('normalize_project_family_key')) {
+    function normalize_project_family_key(string $value): string
+    {
+        $value = strtolower(trim($value));
+        return preg_replace('/[^a-z0-9]+/', '', $value);
+    }
+}
+
+if (!function_exists('get_project_family_ids')) {
+    function get_project_family_ids(mysqli $conn, int $projectId): array
+    {
+        $projectName = get_project_family_name($conn, $projectId);
+        if ($projectName === '') {
+            return [];
+        }
+        $normalizedTarget = normalize_project_family_key($projectName);
+        $ids = [];
+        $res = $conn->query("SELECT ProjectID, COALESCE(ProjectName, '') AS ProjectName FROM Projects ORDER BY ProjectID ASC");
+        while ($row = $res->fetch_assoc()) {
+            $candidateName = trim((string) ($row['ProjectName'] ?? ''));
+            if (
+                strcasecmp($candidateName, $projectName) === 0
+                || normalize_project_family_key($candidateName) === $normalizedTarget
+            ) {
+                $ids[] = (int) ($row['ProjectID'] ?? 0);
+            }
+        }
+        return array_values(array_filter(array_unique($ids)));
+    }
+}
+
 if (!function_exists('normalize_category_name')) {
     function normalize_category_name($value)
     {
@@ -449,6 +495,37 @@ if (!function_exists('get_project_mapping_rows')) {
             $rows[] = $row;
         }
         $stmt->close();
+        if ($rows) {
+            return $rows;
+        }
+
+        $legacyStmt = $conn->prepare("
+            SELECT id, field_label, field_type, is_mandatory, is_demographic, sort_order
+            FROM project_form_fields
+            WHERE project_id = ?
+            ORDER BY sort_order ASC, id ASC
+        ");
+        $legacyStmt->bind_param("i", $projectId);
+        $legacyStmt->execute();
+        $legacyRes = $legacyStmt->get_result();
+        while ($row = $legacyRes->fetch_assoc()) {
+            $rows[] = [
+                'mapping_id' => (int) ($row['id'] ?? 0),
+                'ProjectID' => $projectId,
+                'ParameterID' => 0,
+                'field_label' => (string) ($row['field_label'] ?? ''),
+                'field_type' => normalize_project_field_type($row['field_type'] ?? 'text'),
+                'is_mandatory' => (int) ($row['is_mandatory'] ?? 0),
+                'field_category' => !empty($row['is_demographic']) ? 0 : 1,
+                'sort_order' => (int) ($row['sort_order'] ?? 0),
+                'source_key' => (string) ($row['field_label'] ?? ''),
+                'source_origin' => 'legacy_form_fields',
+                'ParameterName' => (string) ($row['field_label'] ?? ''),
+                'dictionary_category' => '',
+                'visibility_level' => !empty($row['is_demographic']) ? 'Public' : 'Specialist',
+            ];
+        }
+        $legacyStmt->close();
         return $rows;
     }
 }
@@ -456,6 +533,10 @@ if (!function_exists('discover_legacy_project_parameters')) {
     function discover_legacy_project_parameters(mysqli $conn, int $projectId): array
     {
         $discoveries = [];
+        $projectFamilyIds = get_project_family_ids($conn, $projectId);
+        if (!$projectFamilyIds) {
+            return [];
+        }
         $dictLookup = [];
         $dict = $conn->query("SELECT ParameterID, ParameterName, Category, COALESCE(visibility_level, 'Specialist') AS visibility_level FROM Parameters_Dictionary");
         while ($dict && ($row = $dict->fetch_assoc())) {
@@ -466,8 +547,10 @@ if (!function_exists('discover_legacy_project_parameters')) {
             $dictLookup[$norm] = $row;
         }
 
-        $stmt = $conn->prepare("SELECT Metrics FROM Test_Results WHERE ProjectID = ?");
-        $stmt->bind_param("i", $projectId);
+        $placeholders = implode(',', array_fill(0, count($projectFamilyIds), '?'));
+        $types = str_repeat('i', count($projectFamilyIds));
+        $stmt = $conn->prepare("SELECT Metrics FROM Test_Results WHERE ProjectID IN ($placeholders)");
+        $stmt->bind_param($types, ...$projectFamilyIds);
         $stmt->execute();
         $res = $stmt->get_result();
         while ($row = $res->fetch_assoc()) {
@@ -505,17 +588,82 @@ if (!function_exists('discover_legacy_project_parameters')) {
         return array_values($discoveries);
     }
 }
+if (!function_exists('discover_uploaded_library_parameters')) {
+    function discover_uploaded_library_parameters(mysqli $conn): array
+    {
+        $discoveries = [];
+        $dictLookup = [];
+        $dict = $conn->query("SELECT ParameterID, ParameterName, Category, COALESCE(visibility_level, 'Specialist') AS visibility_level FROM Parameters_Dictionary");
+        while ($dict && ($row = $dict->fetch_assoc())) {
+            $norm = normalize_header_key((string) ($row['ParameterName'] ?? ''));
+            if ($norm === '') {
+                continue;
+            }
+            $dictLookup[$norm] = $row;
+        }
+
+        $res = $conn->query("
+            SELECT tr.Metrics
+            FROM Test_Results tr
+            WHERE EXISTS (
+                SELECT 1
+                FROM Project_Files pf
+                WHERE pf.ProjectID = tr.ProjectID
+            )
+        ");
+        while ($res && ($row = $res->fetch_assoc())) {
+            $metrics = json_decode((string) ($row['Metrics'] ?? '{}'), true);
+            if (!is_array($metrics)) {
+                continue;
+            }
+            foreach ($metrics as $rawKey => $rawValue) {
+                $norm = normalize_header_key((string) $rawKey);
+                if ($norm === '' || in_array($norm, ['systemid', 'sessionid'], true)) {
+                    continue;
+                }
+                if (!isset($discoveries[$norm])) {
+                    $dictRow = $dictLookup[$norm] ?? null;
+                    $label = $dictRow['ParameterName'] ?? (string) $rawKey;
+                    $discoveries[$norm] = [
+                        'source_key' => (string) $rawKey,
+                        'field_label' => $label,
+                        'field_type' => is_numeric($rawValue) ? 'number' : 'text',
+                        'ParameterID' => (int) ($dictRow['ParameterID'] ?? 0),
+                        'dictionary_category' => (string) ($dictRow['Category'] ?? ''),
+                        'visibility_level' => (string) ($dictRow['visibility_level'] ?? 'Specialist'),
+                        'field_category' => default_field_category_from_label($label, (string) ($dictRow['visibility_level'] ?? '')),
+                        'discovery_count' => 0,
+                        'source_origin' => 'library',
+                    ];
+                }
+                $discoveries[$norm]['discovery_count']++;
+            }
+        }
+        uasort($discoveries, static function ($a, $b) {
+            return strcasecmp((string) $a['field_label'], (string) $b['field_label']);
+        });
+        return array_values($discoveries);
+    }
+}
 if (!function_exists('seed_project_mapping_from_legacy')) {
     function seed_project_mapping_from_legacy(mysqli $conn, int $projectId, int $userId = 0): array
     {
         $existing = get_project_mapping_rows($conn, $projectId);
-        if ($existing) {
+        $discoveries = discover_legacy_project_parameters($conn, $projectId);
+        if (!$discoveries) {
             return $existing;
         }
 
-        $discoveries = discover_legacy_project_parameters($conn, $projectId);
-        if (!$discoveries) {
-            return [];
+        $existingLookup = [];
+        foreach ($existing as $row) {
+            $normLabel = normalize_header_key((string) ($row['field_label'] ?? ''));
+            $normSource = normalize_header_key((string) ($row['source_key'] ?? ''));
+            if ($normLabel !== '') {
+                $existingLookup[$normLabel] = true;
+            }
+            if ($normSource !== '') {
+                $existingLookup[$normSource] = true;
+            }
         }
 
         $insert = $conn->prepare("
@@ -523,16 +671,28 @@ if (!function_exists('seed_project_mapping_from_legacy')) {
             (ProjectID, ParameterID, field_label, field_type, is_mandatory, field_category, sort_order, source_key, source_origin, created_by, updated_by)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'legacy', ?, ?)
         ");
+        $sortOrder = count($existing);
         foreach ($discoveries as $idx => $item) {
+            $normSource = normalize_header_key((string) ($item['source_key'] ?? ''));
+            $normLabel = normalize_header_key((string) ($item['field_label'] ?? ''));
+            if (($normSource !== '' && isset($existingLookup[$normSource])) || ($normLabel !== '' && isset($existingLookup[$normLabel]))) {
+                continue;
+            }
             $parameterId = (int) ($item['ParameterID'] ?? 0);
             $fieldLabel = (string) ($item['field_label'] ?? '');
             $fieldType = normalize_project_field_type($item['field_type'] ?? 'text');
             $isMandatory = 0;
             $fieldCategory = (int) ($item['field_category'] ?? 1);
-            $sortOrder = $idx;
+            $currentSortOrder = $sortOrder++;
             $sourceKey = (string) ($item['source_key'] ?? $fieldLabel);
-            $insert->bind_param("iissiiisii", $projectId, $parameterId, $fieldLabel, $fieldType, $isMandatory, $fieldCategory, $sortOrder, $sourceKey, $userId, $userId);
+            $insert->bind_param("iissiiisii", $projectId, $parameterId, $fieldLabel, $fieldType, $isMandatory, $fieldCategory, $currentSortOrder, $sourceKey, $userId, $userId);
             $insert->execute();
+            if ($normSource !== '') {
+                $existingLookup[$normSource] = true;
+            }
+            if ($normLabel !== '') {
+                $existingLookup[$normLabel] = true;
+            }
         }
         $insert->close();
 
@@ -1650,6 +1810,11 @@ if ($action === 'get_project_parameter_mapping') {
 
     $fields = seed_project_mapping_from_legacy($conn, $projectId, $userId);
     $discoveries = discover_legacy_project_parameters($conn, $projectId);
+    $discoveryScope = 'project';
+    if (!$discoveries) {
+        $discoveries = discover_uploaded_library_parameters($conn);
+        $discoveryScope = 'library';
+    }
     $buckets = ['demographics' => [], 'testing' => []];
     foreach ($fields as $field) {
         if ((int) ($field['field_category'] ?? 1) === 0) {
@@ -1668,6 +1833,7 @@ if ($action === 'get_project_parameter_mapping') {
         'fields' => $fields,
         'buckets' => $buckets,
         'discoveries' => $discoveries,
+        'discovery_scope' => $discoveryScope,
         'permissions' => [
             'can_manage' => $canManage,
             'can_edit_live' => false,
@@ -1687,22 +1853,20 @@ if ($action === 'get_project_library_detail') {
     }
 
     $userId = (int) ($_SESSION['user_id'] ?? 0);
-    $isPrivileged = rbac_session_has_it_console_access() || rbac_has_centre_head_dashboard();
-    if (!$isPrivileged && !rbac_is_project_lead($conn, $projectId, $userId) && !rbac_is_assigned_project_hod($conn, $projectId, $userId)) {
-        echo json_encode(['ok' => false, 'message' => 'You do not have access to this project library entry.']);
-        exit;
-    }
 
     $stmt = $conn->prepare("
         SELECT p.ProjectID, p.ProjectName, COALESCE(p.Category, 'General') AS Category,
                COALESCE(p.coordination_status, 'Draft') AS coordination_status,
                COALESCE(p.status, 'Draft') AS status, COALESCE(p.slug, '') AS slug,
                p.assigned_hod_id, COALESCE(u_hod.username, 'Unassigned') AS hod_name,
-               pm_lead.UserID AS lead_id, COALESCE(u_lead.username, 'Unassigned') AS lead_name
+               pm_lead.UserID AS lead_id, COALESCE(u_lead.username, 'Unassigned') AS lead_name,
+               COALESCE(u_creator.role, '') AS creator_role,
+               CASE WHEN LOWER(COALESCE(u_creator.role, '')) LIKE '%centre head%' THEN 1 ELSE 0 END AS is_centre_head_created
         FROM Projects p
         LEFT JOIN users u_hod ON u_hod.id = p.assigned_hod_id
         LEFT JOIN project_members pm_lead ON pm_lead.ProjectID = p.ProjectID AND pm_lead.is_lead = 1
         LEFT JOIN users u_lead ON u_lead.id = pm_lead.UserID
+        LEFT JOIN users u_creator ON u_creator.id = p.created_by
         WHERE p.ProjectID = ?
         LIMIT 1
     ");
@@ -1715,14 +1879,21 @@ if ($action === 'get_project_library_detail') {
         exit;
     }
 
+    $projectFamilyIds = get_project_family_ids($conn, $projectId);
+    if (!$projectFamilyIds) {
+        $projectFamilyIds = [$projectId];
+    }
+    $placeholders = implode(',', array_fill(0, count($projectFamilyIds), '?'));
+    $types = str_repeat('i', count($projectFamilyIds));
+
     $files = [];
     $fstmt = $conn->prepare("
         SELECT FileID, FileName, UploadedAt, COALESCE(Category, 'General') AS Category
         FROM Project_Files
-        WHERE ProjectID = ?
+        WHERE ProjectID IN ($placeholders)
         ORDER BY UploadedAt DESC, FileID DESC
     ");
-    $fstmt->bind_param("i", $projectId);
+    $fstmt->bind_param($types, ...$projectFamilyIds);
     $fstmt->execute();
     $fres = $fstmt->get_result();
     while ($row = $fres->fetch_assoc()) {
@@ -1734,11 +1905,11 @@ if ($action === 'get_project_library_detail') {
     $rstmt = $conn->prepare("
         SELECT ResultID, Metrics, DateRecorded, COALESCE(system_athlete_ref, '') AS system_athlete_ref
         FROM Test_Results
-        WHERE ProjectID = ?
+        WHERE ProjectID IN ($placeholders)
         ORDER BY DateRecorded DESC, ResultID DESC
         LIMIT 20
     ");
-    $rstmt->bind_param("i", $projectId);
+    $rstmt->bind_param($types, ...$projectFamilyIds);
     $rstmt->execute();
     $rres = $rstmt->get_result();
     while ($row = $rres->fetch_assoc()) {
@@ -1748,11 +1919,29 @@ if ($action === 'get_project_library_detail') {
     }
     $rstmt->close();
 
+    $countStmt = $conn->prepare("SELECT COUNT(*) AS total_rows FROM Test_Results WHERE ProjectID IN ($placeholders)");
+    $countStmt->bind_param($types, ...$projectFamilyIds);
+    $countStmt->execute();
+    $countRow = $countStmt->get_result()->fetch_assoc();
+    $countStmt->close();
+    $totalRows = (int) ($countRow['total_rows'] ?? 0);
+
+    $fields = seed_project_mapping_from_legacy($conn, $projectId, $userId);
+    $discoveries = discover_legacy_project_parameters($conn, $projectId);
+
     echo json_encode([
         'ok' => true,
         'project' => $project,
         'files' => $files,
         'rows' => $rows,
+        'fields' => $fields,
+        'discoveries' => $discoveries,
+        'summary' => [
+            'file_count' => count($files),
+            'legacy_result_count' => $totalRows,
+            'mapped_field_count' => count($fields),
+            'discovery_count' => count($discoveries),
+        ],
     ]);
     exit;
 }
@@ -1913,7 +2102,6 @@ if ($action === 'publish_project_form') {
 }
 if ($action === 'get_manage_projects_registry') {
     $categoryFilter = trim($_GET['category'] ?? '');
-    $isIT = rbac_session_has_it_console_access() || rbac_has_centre_head_dashboard();
     $userId = (int) ($_SESSION['user_id'] ?? 0);
 
     $rows = [];
@@ -1927,10 +2115,12 @@ if ($action === 'get_manage_projects_registry') {
                COALESCE(u_lead.username, 'Unassigned') as lead_name,
                p.created_by,
                COALESCE(u_creator.username, 'Admin') as creator_name,
+               COALESCE(u_creator.role, '') as creator_role,
+               CASE WHEN LOWER(COALESCE(u_creator.role, '')) LIKE '%centre head%' THEN 1 ELSE 0 END AS is_centre_head_created,
                p.created_at,
                (SELECT COUNT(*) FROM registrations r WHERE r.project_id = p.ProjectID) AS testee_count,
-               (SELECT COUNT(*) FROM Project_Files pf WHERE pf.ProjectID = p.ProjectID) AS file_count,
-               (SELECT COUNT(*) FROM Test_Results tr WHERE tr.ProjectID = p.ProjectID) AS legacy_result_count,
+               (SELECT COUNT(*) FROM Project_Files pf INNER JOIN Projects p2 ON p2.ProjectID = pf.ProjectID WHERE p2.ProjectName = p.ProjectName) AS file_count,
+               (SELECT COUNT(*) FROM Test_Results tr INNER JOIN Projects p3 ON p3.ProjectID = tr.ProjectID WHERE p3.ProjectName = p.ProjectName) AS legacy_result_count,
                (SELECT COUNT(DISTINCT ppm.mapping_id) FROM Project_Parameters_Mapping ppm WHERE ppm.ProjectID = p.ProjectID) AS mapped_field_count
         FROM Projects p
         LEFT JOIN users u_hod ON u_hod.id = p.assigned_hod_id
@@ -1942,15 +2132,6 @@ if ($action === 'get_manage_projects_registry') {
     $where = [];
     $params = [];
     $types = "";
-
-    if (!$isIT) {
-        $sql .= " LEFT JOIN project_members pm ON pm.ProjectID = p.ProjectID ";
-        $where[] = "(p.created_by = ? OR pm.UserID = ? OR p.assigned_hod_id = ?)";
-        $params[] = $userId;
-        $params[] = $userId;
-        $params[] = $userId;
-        $types .= "iii";
-    }
 
     if ($categoryFilter !== '') {
         $where[] = "p.Category = ?";
@@ -1982,7 +2163,7 @@ if ($action === 'get_manage_projects_registry') {
         while ($r = $res->fetch_assoc())
             $rows[] = $r;
 
-        echo json_encode(['ok' => true, 'projects' => $rows, 'isIT' => $isIT, 'uid' => $userId]);
+        echo json_encode(['ok' => true, 'projects' => $rows, 'uid' => $userId]);
     } catch (Exception $e) {
         echo json_encode(['ok' => false, 'message' => 'Registry error: ' . $e->getMessage()]);
     }
