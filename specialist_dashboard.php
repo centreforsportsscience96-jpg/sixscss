@@ -582,16 +582,13 @@ foreach ($specialist_list as $row) {
         $kpi_completed = specialist_dashboard_is_booked_session_completed($conn, $row, $kpi_staff_id, $specialist_dept_name_raw);
     }
 
-    // If the session time has passed, consider it completed for the KPI count
-    if ($is_session_ended) {
+    // If the session time has passed, consider it completed for the KPI count UNLESS it is extended
+    if ($is_session_ended && $row_status !== 'extended') {
         $kpi_completed = true;
     }
 
-    // An active extension must keep the session live until the extended end time.
-    if ($has_active_extension && !$is_session_ended) {
-        $kpi_completed = false;
-    }
-    if ($row_status === 'extended' && !$is_session_ended) {
+    // An active extension or 'Extended' status must keep the session live regardless of the time.
+    if ($has_active_extension || $row_status === 'extended') {
         $kpi_completed = false;
     }
 
@@ -915,6 +912,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
     if ($st === 'completed') {
         return true;
     }
+    // If the status is 'Extended', it should always return false regardless of the time.
     if ($st === 'extended') {
         return false;
     }
@@ -3242,12 +3240,13 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                         }
                         if (data.ok) {
                             alert(data.message || 'Session extended.');
+                            console.log("New End Time Received:", data.extended_end_ts);
                             // Automatically update the timer
                             if (data.extended_end_ts) {
                                 if (row) {
                                     row.setAttribute('data-end-ts', String(data.extended_end_ts));
-                                    row.setAttribute('data-kpi-completed', '0'); // Safety
                                     row.setAttribute('data-extension-active', '1');
+                                    row.setAttribute('data-kpi-completed', '0'); // Safety to prevent updateTimers from hiding row
                                     var completedEl = row.querySelector('.session-completed-label');
                                     if (completedEl) completedEl.classList.add('hidden');
                                     var countdownEl = row.querySelector('.session-countdown');
