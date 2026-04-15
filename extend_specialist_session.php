@@ -96,7 +96,13 @@ if (!$start_ts) {
     exit;
 }
 $base_duration_minutes = 30;
-if ((strpos($dept_name, 'strength') !== false && strpos($dept_name, 'conditioning') !== false) || strpos($dept_name, 's&c') !== false || $dept_name === 's and c') {
+if (
+    (strpos($dept_name, 'strength') !== false && strpos($dept_name, 'conditioning') !== false)
+    || strpos($dept_name, 's&c') !== false
+    || strpos($dept_name, 's & c') !== false
+    || strpos($dept_name, 'snc') !== false
+    || $dept_name === 's and c'
+) {
     $base_duration_minutes = 60;
 } elseif (strpos($dept_name, 'psych') !== false) {
     $base_duration_minutes = 45;
@@ -104,6 +110,7 @@ if ((strpos($dept_name, 'strength') !== false && strpos($dept_name, 'conditionin
     $base_duration_minutes = 60;
 }
 $session_end_ts = $start_ts + ($base_duration_minutes * 60);
+$current_end_ts = $session_end_ts;
 
 $now_ts = time();
 $requested_duration = (int)($_POST['duration'] ?? 0);
@@ -114,17 +121,21 @@ if (strpos($dept_name, 'physio') !== false) {
     $extended_end_ts = $now_ts + (30 * 60);
 } else {
     $extension_increment = ($requested_duration > 0) ? $requested_duration : $base_duration_minutes;
-    
-    $current_end_ts = $session_end_ts;
+
     // Check if there's already an extension to get the latest end time
     $ext_check = $conn->prepare("SELECT extended_end FROM session_extensions WHERE registration_id = ? AND staff_id = ? AND extension_status IN ('pending','approved') ORDER BY extended_end DESC LIMIT 1");
-    $ext_check->bind_param("ii", $registration_id, $staff_id);
-    $ext_check->execute();
-    $ext_res = $ext_check->get_result();
-    if ($ext_res && $er = $ext_res->fetch_assoc()) {
-        $current_end_ts = strtotime($er['extended_end']);
+    if ($ext_check) {
+        $ext_check->bind_param("ii", $registration_id, $staff_id);
+        $ext_check->execute();
+        $ext_res = $ext_check->get_result();
+        if ($ext_res && $er = $ext_res->fetch_assoc()) {
+            $latest_end_ts = strtotime((string)($er['extended_end'] ?? ''));
+            if ($latest_end_ts) {
+                $current_end_ts = $latest_end_ts;
+            }
+        }
+        $ext_check->close();
     }
-    $ext_check->close();
 
     $extended_start_ts = $current_end_ts;
     $extended_end_ts = $current_end_ts + ($extension_increment * 60);
@@ -176,53 +187,61 @@ $dup_res = $dup->get_result();
 $dup_row = $dup_res ? $dup_res->fetch_assoc() : null;
 $dup->close();
 if ($dup_row) {
-    $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'This session is already extended.']);
-    exit;
+    // Allow additional increments for the same session; latest extended_end is used in UI/state sync.
 }
 
-// If there is any appointment after the current session for this specialist, extension is blocked.
+// Block extension only if it overlaps with the next booked item.
 $next_reg = $conn->prepare("
-    SELECT id
+    SELECT UNIX_TIMESTAMP(STR_TO_DATE(CONCAT(appointment_date, ' ', appointment_time), '%Y-%m-%d %H:%i:%s')) AS start_ts
     FROM registrations
     WHERE allotted_staff_id = ?
       AND id != ?
       AND appointment_date IS NOT NULL
       AND appointment_time IS NOT NULL
-      AND LOWER(TRIM(COALESCE(appointment_status,''))) != 'cancelled'
+      AND LOWER(TRIM(COALESCE(appointment_status,''))) NOT IN ('cancelled','completed')
       AND STR_TO_DATE(CONCAT(appointment_date, ' ', appointment_time), '%Y-%m-%d %H:%i:%s') > ?
     ORDER BY appointment_date ASC, appointment_time ASC
     LIMIT 1
 ");
 $curr_start_sql = date('Y-m-d H:i:s', $start_ts);
-$next_reg->bind_param("iis", $staff_id, $registration_id, $curr_start_sql);
-$next_reg->execute();
-$nrr = $next_reg->get_result();
-$next_reg_row = $nrr ? $nrr->fetch_assoc() : null;
-$next_reg->close();
-if ($next_reg_row) {
-    $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'You already have another appointment.']);
-    exit;
+$next_busy_start_ts = 0;
+if ($next_reg) {
+    $next_reg->bind_param("iis", $staff_id, $registration_id, $curr_start_sql);
+    $next_reg->execute();
+    $nrr = $next_reg->get_result();
+    $next_reg_row = $nrr ? $nrr->fetch_assoc() : null;
+    $next_reg->close();
+    if ($next_reg_row) {
+        $next_busy_start_ts = (int)($next_reg_row['start_ts'] ?? 0);
+    }
 }
 
 $next_appt = $conn->prepare("
-    SELECT id
+    SELECT UNIX_TIMESTAMP(start_time) AS start_ts
     FROM appointments
     WHERE staff_id = ?
-      AND status != 'Cancelled'
+      AND LOWER(TRIM(COALESCE(status,''))) NOT IN ('cancelled','completed')
       AND start_time > ?
     ORDER BY start_time ASC
     LIMIT 1
 ");
-$next_appt->bind_param("is", $staff_id, $curr_start_sql);
-$next_appt->execute();
-$nar = $next_appt->get_result();
-$next_appt_row = $nar ? $nar->fetch_assoc() : null;
-$next_appt->close();
-if ($next_appt_row) {
+if ($next_appt) {
+    $next_appt->bind_param("is", $staff_id, $curr_start_sql);
+    $next_appt->execute();
+    $nar = $next_appt->get_result();
+    $next_appt_row = $nar ? $nar->fetch_assoc() : null;
+    $next_appt->close();
+    if ($next_appt_row) {
+        $appt_start_ts = (int)($next_appt_row['start_ts'] ?? 0);
+        if ($appt_start_ts > 0 && ($next_busy_start_ts <= 0 || $appt_start_ts < $next_busy_start_ts)) {
+            $next_busy_start_ts = $appt_start_ts;
+        }
+    }
+}
+
+if ($next_busy_start_ts > 0 && $next_busy_start_ts < $extended_end_ts) {
     $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'You already have another appointment.']);
+    echo json_encode(['ok' => false, 'message' => 'Cannot extend: next appointment overlaps this extension.']);
     exit;
 }
 

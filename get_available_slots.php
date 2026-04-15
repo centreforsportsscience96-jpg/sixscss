@@ -11,6 +11,7 @@ if (!isset($_SESSION['is_logged_in'])) {
 
 $staff_id = (int) ($_GET['staff_id'] ?? $_POST['staff_id'] ?? 0);
 $date = trim($_GET['date'] ?? $_POST['date'] ?? '');
+$department = trim((string) ($_GET['department'] ?? $_POST['department'] ?? ''));
 if ($staff_id <= 0 || $date === '') {
     echo json_encode(['ok' => true, 'slots' => []]);
     exit;
@@ -33,6 +34,7 @@ if ($conn->connect_error) {
 }
 
 require_once __DIR__ . '/includes/scheduling_calendar_availability.php';
+require_once __DIR__ . '/includes/scheduling_buffer_rules.php';
 if (scheduling_calendar_date_blocks_booking($conn, $date) !== null) {
     $conn->close();
     echo json_encode(['ok' => true, 'slots' => []]);
@@ -55,79 +57,96 @@ $has_reg_date = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_
 $has_reg_time = $conn->query("SHOW COLUMNS FROM registrations LIKE 'appointment_time'")->num_rows > 0;
 if ($has_reg_date && $has_reg_time) {
     $r = $conn->query("SELECT appointment_time FROM registrations WHERE allotted_staff_id = $staff_id AND appointment_date = '$esc_date' AND COALESCE(appointment_status,'') IN ('Allotted','Extended') AND appointment_time IS NOT NULL");
-    if ($r) while ($row = $r->fetch_assoc()) {
-        $bt = (string)$row['appointment_time'];
-        if ($bt !== '') $booked_times[] = substr($bt, 0, 5);
-    }
+    if ($r)
+        while ($row = $r->fetch_assoc()) {
+            $bt = (string) $row['appointment_time'];
+            if ($bt !== '')
+                $booked_times[] = substr($bt, 0, 5);
+        }
 }
 
 // 2. Check appointments table (Direct Scheduler Bookings)
 $apt_tbl = $conn->query("SHOW TABLES LIKE 'appointments'");
 if ($apt_tbl && $apt_tbl->num_rows > 0) {
     $r = $conn->query("SELECT start_time, end_time FROM appointments WHERE staff_id = $staff_id AND status != 'Cancelled' AND (DATE(start_time) = '$esc_date' OR DATE(end_time) = '$esc_date')");
-    if ($r) while ($row = $r->fetch_assoc()) {
-        $sTs = strtotime($row['start_time']);
-        $eTs = strtotime($row['end_time']);
-        // Mark every minute in the range as booked to block any overlapping slot
-        for ($t = $sTs; $t < $eTs; $t += 60) {
-            if (date('Y-m-d', $t) === $date) $booked_times[] = date('H:i', $t);
+    if ($r)
+        while ($row = $r->fetch_assoc()) {
+            $sTs = strtotime($row['start_time']);
+            $eTs = strtotime($row['end_time']);
+            // Mark every minute in the range as booked to block any overlapping slot
+            for ($t = $sTs; $t < $eTs; $t += 60) {
+                if (date('Y-m-d', $t) === $date)
+                    $booked_times[] = date('H:i', $t);
+            }
         }
-    }
 }
 
 // 3. Check session_allocations table (HOD Allotted Sessions)
 $sa_tbl = $conn->query("SHOW TABLES LIKE 'session_allocations'");
 if ($sa_tbl && $sa_tbl->num_rows > 0) {
     $r = $conn->query("SELECT scheduled_time FROM session_allocations WHERE staff_id = $staff_id AND scheduled_date = '$esc_date' AND status != 'Cancelled'");
-    if ($r) while ($row = $r->fetch_assoc()) {
-        $st = (string)$row['scheduled_time'];
-        if ($st !== '') {
-            $h = substr($st, 0, 2);
-            $m = substr($st, 3, 2);
-            $booked_times[] = "$h:$m";
+    if ($r)
+        while ($row = $r->fetch_assoc()) {
+            $st = (string) $row['scheduled_time'];
+            if ($st !== '') {
+                $h = substr($st, 0, 2);
+                $m = substr($st, 3, 2);
+                $booked_times[] = "$h:$m";
+            }
         }
-    }
 }
 
 // 4. Check scheduler_activities (Meetings, Tasks)
 $act_tbl = $conn->query("SHOW TABLES LIKE 'scheduler_activities'");
 if ($act_tbl && $act_tbl->num_rows > 0) {
     $r = $conn->query("SELECT start_at, end_at FROM scheduler_activities WHERE (staff_id = $staff_id OR (department_id IS NOT NULL AND department_id IN (SELECT department_id FROM users WHERE staff_id=$staff_id))) AND (DATE(start_at) = '$esc_date' OR DATE(end_at) = '$esc_date')");
-    if ($r) while ($row = $r->fetch_assoc()) {
-        $sTs = strtotime($row['start_at']);
-        $eTs = strtotime($row['end_at']);
-        for ($t = $sTs; $t < $eTs; $t += 60) {
-            if (date('Y-m-d', $t) === $date) $booked_times[] = date('H:i', $t);
+    if ($r)
+        while ($row = $r->fetch_assoc()) {
+            $sTs = strtotime($row['start_at']);
+            $eTs = strtotime($row['end_at']);
+            for ($t = $sTs; $t < $eTs; $t += 60) {
+                if (date('Y-m-d', $t) === $date)
+                    $booked_times[] = date('H:i', $t);
+            }
         }
-    }
 }
 
 // 5. Block slots if a pending/approved extension occupies an extra window
 $ext_tbl = $conn->query("SHOW TABLES LIKE 'session_extensions'");
 if ($ext_tbl && $ext_tbl->num_rows > 0) {
     $ext_q = $conn->query("SELECT extended_start, extended_end FROM session_extensions WHERE staff_id = $staff_id AND active_block = 1 AND COALESCE(extension_status,'pending') IN ('pending','approved') AND DATE(extended_start) = '$esc_date'");
-    if ($ext_q) while ($er = $ext_q->fetch_assoc()) {
-        $sTs = strtotime((string)$er['extended_start']);
-        $eTs = strtotime((string)$er['extended_end']);
-        if ($sTs && $eTs && $eTs > $sTs) {
-            for ($t = $sTs; $t < $eTs; $t += 60) {
-                if (date('Y-m-d', $t) === $date) $booked_times[] = date('H:i', $t);
+    if ($ext_q)
+        while ($er = $ext_q->fetch_assoc()) {
+            $sTs = strtotime((string) $er['extended_start']);
+            $eTs = strtotime((string) $er['extended_end']);
+            if ($sTs && $eTs && $eTs > $sTs) {
+                for ($t = $sTs; $t < $eTs; $t += 60) {
+                    if (date('Y-m-d', $t) === $date)
+                        $booked_times[] = date('H:i', $t);
+                }
             }
         }
-    }
 }
 
 $booked_times = array_unique($booked_times);
 
 $allow_override = (
-    (string)($_GET['override_same_day_deadline'] ?? $_POST['override_same_day_deadline'] ?? '') === '1'
-    || (string)($_GET['override_booking_lead_time'] ?? $_POST['override_booking_lead_time'] ?? '') === '1'
+    (string) ($_GET['override_same_day_deadline'] ?? $_POST['override_same_day_deadline'] ?? '') === '1'
+    || (string) ($_GET['override_booking_lead_time'] ?? $_POST['override_booking_lead_time'] ?? '') === '1'
 );
 
 // When date is today, only show slots that start after current time (with 15 min buffer)
 $today = date('Y-m-d');
 $is_today = ($date === $today);
 $now_hm = $is_today ? date('H:i', strtotime('+15 minutes')) : null;
+
+$session_mins = 30;
+if ($department !== '') {
+    $derived_duration = scheduling_default_duration_for_service($department);
+    if ($derived_duration !== null && $derived_duration > 0) {
+        $session_mins = (int) $derived_duration;
+    }
+}
 
 if ($is_today) {
     // Strict In-Office check for same-day bookings
@@ -148,9 +167,8 @@ if ($is_today) {
     }
 }
 
-// Apply same slot logic for every specialist: 30-min session + 5-min break, 9:00 AM to 7:05 PM
+// Default slot logic: department duration + 5-min break, 9:00 AM to 7:05 PM
 $slots = [];
-$session_mins = 30;
 $break_mins = 5;
 $interval_mins = $session_mins + $break_mins; // 35
 $start_mins = 9 * 60 + 0;   // 9:00 AM
@@ -159,21 +177,23 @@ for ($mins = $start_mins; $mins + $session_mins <= $end_limit_mins; $mins += $in
     $h = (int) floor($mins / 60);
     $m = $mins % 60;
     $timeStr = sprintf('%02d:%02d', $h, $m);
-    
+
     $is_past = ($is_today && $now_hm !== null && $timeStr <= $now_hm);
-    if ($is_past && !$allow_override) continue;
-    
+    if ($is_past && !$allow_override)
+        continue;
+
     // Availability check
-    if (in_array($timeStr, $booked_times)) continue;
-    
+    if (in_array($timeStr, $booked_times))
+        continue;
+
     $end_mins = $mins + $session_mins;
     $eh = (int) floor($end_mins / 60);
     $em = $end_mins % 60;
     $end_time_str = sprintf('%02d:%02d', $eh, $em);
     $label = date('g:i A', strtotime($date . ' ' . $timeStr)) . ' - ' . date('g:i A', strtotime($date . ' ' . $end_time_str));
-    
+
     $slots[] = [
-        'time' => $timeStr, 
+        'time' => $timeStr,
         'label' => $label,
         'is_past' => $is_past
     ];

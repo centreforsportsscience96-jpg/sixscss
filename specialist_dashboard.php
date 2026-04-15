@@ -10,12 +10,12 @@ if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) 
 }
 
 $active_role = rbac_session_effective_role();
-$user_id = (int)($_SESSION['user_id'] ?? 0);
+$user_id = (int) ($_SESSION['user_id'] ?? 0);
 $is_hod = false;
 $hod_department_id = 0;
 $hod_department_name = '';
 $is_super_user_specialist_view = function_exists('rbac_is_super_user_specialist_view') && rbac_is_super_user_specialist_view();
-$forced_hod_department_id = $is_super_user_specialist_view ? (int)($_GET['hod_department_id'] ?? 0) : 0;
+$forced_hod_department_id = $is_super_user_specialist_view ? (int) ($_GET['hod_department_id'] ?? 0) : 0;
 $super_user_hod_departments = [];
 
 // Specialists can always access the dashboard; attendance is not required for access.
@@ -45,7 +45,7 @@ if ($user_id > 0) {
         $stmt->execute();
         $r = $stmt->get_result();
         if ($r && ($row = $r->fetch_assoc()) && isset($row['staff_id']) && $row['staff_id'] !== null && $row['staff_id'] !== '') {
-            $staff_id = (int)$row['staff_id'];
+            $staff_id = (int) $row['staff_id'];
         }
         $stmt->close();
     }
@@ -57,7 +57,7 @@ if ($user_id > 0) {
             $stmt->execute();
             $r = $stmt->get_result();
             if ($r && $row = $r->fetch_assoc()) {
-                $staff_id = (int)$row['staff_id'];
+                $staff_id = (int) $row['staff_id'];
             }
             $stmt->close();
         }
@@ -103,7 +103,7 @@ if ($user_id > 0) {
             $r = $stmt->get_result();
             if ($r && $row = $r->fetch_assoc()) {
                 $user_is_hod = (isset($row['is_hod']) && ($row['is_hod'] == 1 || $row['is_hod'] === '1' || $row['is_hod'] === true));
-                $user_dept_id = isset($row['department_id']) ? (int)$row['department_id'] : 0;
+                $user_dept_id = isset($row['department_id']) ? (int) $row['department_id'] : 0;
                 if ($user_is_hod && $user_dept_id > 0) {
                     $is_hod = true;
                     $hod_department_id = $user_dept_id;
@@ -129,7 +129,7 @@ if ($is_super_user_specialist_view) {
     if ($forced_hod_department_id <= 0) {
         $fd = $conn->query("SELECT id FROM departments ORDER BY name ASC LIMIT 1");
         if ($fd && ($fdrow = $fd->fetch_assoc())) {
-            $forced_hod_department_id = (int)($fdrow['id'] ?? 0);
+            $forced_hod_department_id = (int) ($fdrow['id'] ?? 0);
         }
     }
     if ($forced_hod_department_id > 0) {
@@ -137,7 +137,7 @@ if ($is_super_user_specialist_view) {
         $hod_department_id = $forced_hod_department_id;
         $dn = $conn->query("SELECT name FROM departments WHERE id = " . $hod_department_id . " LIMIT 1");
         if ($dn && ($dnrow = $dn->fetch_assoc())) {
-            $hod_department_name = trim((string)($dnrow['name'] ?? ''));
+            $hod_department_name = trim((string) ($dnrow['name'] ?? ''));
         }
     }
     if ($hod_department_id > 0) {
@@ -191,11 +191,11 @@ $can_counsellor = false;
 $can_people_dept = false;
 $can_appt_requests = false;
 if ($user_id > 0) {
-    $perm_coord = $conn->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . (int)$user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
+    $perm_coord = $conn->query("SELECT 1 FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . (int) $user_id . " AND p.name = 'internship_coordinator' LIMIT 1");
     if ($perm_coord && $perm_coord->num_rows > 0)
         $has_internship_coordinator_permission = true;
     $perm_names = [];
-    $pr = $conn->query("SELECT p.name FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . (int)$user_id);
+    $pr = $conn->query("SELECT p.name FROM user_permissions up INNER JOIN permissions p ON p.id = up.permission_id WHERE up.user_id = " . (int) $user_id);
     if ($pr && $pr->num_rows > 0) {
         while ($row = $pr->fetch_assoc())
             $perm_names[$row['name']] = true;
@@ -266,7 +266,7 @@ if (!empty($specialist_list)) {
     if ($ext_tbl && $ext_tbl->num_rows > 0) {
         $reg_ids = [];
         foreach ($specialist_list as $sr) {
-            $rid = (int)($sr['id'] ?? 0);
+            $rid = (int) ($sr['id'] ?? 0);
             if ($rid > 0) {
                 $reg_ids[] = $rid;
             }
@@ -283,15 +283,15 @@ if (!empty($specialist_list)) {
             ");
             if ($ext_res) {
                 while ($er = $ext_res->fetch_assoc()) {
-                    $rid = (int)($er['registration_id'] ?? 0);
-                    $orig_start = trim((string)($er['original_start'] ?? ''));
+                    $rid = (int) ($er['registration_id'] ?? 0);
+                    $orig_start = trim((string) ($er['original_start'] ?? ''));
                     if ($rid > 0 && $orig_start !== '') {
                         $session_key = $rid . '|' . $orig_start;
                         $session_extended_by_session_key[$session_key] = true;
-                        $extended_end = trim((string)($er['extended_end'] ?? ''));
+                        $extended_end = trim((string) ($er['extended_end'] ?? ''));
                         $extended_end_ts = $extended_end !== '' ? strtotime($extended_end) : false;
                         if ($extended_end_ts) {
-                            $session_extension_end_by_session_key[$session_key] = (int)$extended_end_ts;
+                            $session_extension_end_by_session_key[$session_key] = (int) $extended_end_ts;
                         }
                     }
                 }
@@ -305,7 +305,7 @@ $counsellor_list = $counsellor_list ?? [];
 $allotted_count = count($specialist_list);
 $completed_where = "appointment_status='Completed' AND LOWER(TRIM(COALESCE(category,''))) != 'intern'";
 if ($staff_id !== null) {
-    $completed_where .= " AND allotted_staff_id = " . (int)$staff_id;
+    $completed_where .= " AND allotted_staff_id = " . (int) $staff_id;
 }
 $completed_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE " . $completed_where)->fetch_row()[0] ?? 0;
 
@@ -331,9 +331,8 @@ if ($has_counsellor_col && $staff_id !== null) {
         while ($row = $counsellor_res->fetch_assoc())
             $counsellor_list[] = $row;
     }
-}
-else {
-// No column or no staff_id: show empty list (Super Admin can assign later)
+} else {
+    // No column or no staff_id: show empty list (Super Admin can assign later)
 }
 
 // --- HOD only: "Allocated to the Department" — only when Front desk has sent the athlete here (after payment)
@@ -369,8 +368,7 @@ if ($is_hod && $hod_department_id > 0) {
             WHERE (u.role IN ('Specialist','Centre Head') OR u.role = 'Department Head') AND u.department_id = " . $hod_department_id . "
             ORDER BY u.is_hod ASC, u.full_name ASC, u.username ASC
         ");
-    }
-    else {
+    } else {
         $hod_users = $conn->query("
             SELECT u.id AS user_id, u.username, u.full_name, COALESCE(d.name, '') AS dept_name
             FROM users u
@@ -381,7 +379,7 @@ if ($is_hod && $hod_department_id > 0) {
     }
     if ($hod_users && $hod_users->num_rows > 0) {
         while ($urow = $hod_users->fetch_assoc()) {
-            $uid = (int)$urow['user_id'];
+            $uid = (int) $urow['user_id'];
             $name = trim($urow['full_name'] ?? '');
             if ($name === '' || strpos($name, '@') !== false) {
                 $un = $urow['username'] ?? '';
@@ -395,18 +393,17 @@ if ($is_hod && $hod_department_id > 0) {
             if ($staff_row && $staff_row->num_rows > 0) {
                 $s = $staff_row->fetch_assoc();
                 $hod_department_specialists[] = [
-                    'staff_id' => (int)$s['staff_id'],
+                    'staff_id' => (int) $s['staff_id'],
                     'full_name' => trim($s['full_name'] ?? '') !== '' && strpos($s['full_name'], '@') === false ? $s['full_name'] : $name,
                     'department' => $s['department'] ?? $dept_name,
                 ];
-            }
-            else {
+            } else {
                 $ins = $conn->prepare("INSERT INTO staff (full_name, role, department, user_id) VALUES (?, 'Specialist', ?, ?)");
                 if ($ins) {
                     $ins->bind_param("ssi", $name, $dept_name, $uid);
                     if ($ins->execute()) {
                         $hod_department_specialists[] = [
-                            'staff_id' => (int)$conn->insert_id,
+                            'staff_id' => (int) $conn->insert_id,
                             'full_name' => $name,
                             'department' => $dept_name,
                         ];
@@ -420,17 +417,17 @@ if ($is_hod && $hod_department_id > 0) {
     $appointment_requests_list = [];
     $ar_table = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
     $ap_table = $conn->query("SHOW TABLES LIKE 'appointments'");
-    
+
     if ($ar_table && $ar_table->num_rows > 0) {
         $union_sql = "
             SELECT ar.id AS request_id, ar.registration_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time, ar.status, ar.assigned_staff_id,
                    r.full_name, r.phone, r.email, 'request' AS _source
             FROM appointment_requests ar
             INNER JOIN registrations r ON r.id = ar.registration_id
-            WHERE ar.department_id = " . (int)$hod_department_id . "
+            WHERE ar.department_id = " . (int) $hod_department_id . "
             AND (LOWER(TRIM(COALESCE(ar.status,''))) = 'pending' OR (LOWER(TRIM(COALESCE(ar.status,''))) IN ('assigned', 'auto_assigned', 'booked') AND ar.requested_date >= CURDATE()))
         ";
-        
+
         if ($ap_table && $ap_table->num_rows > 0) {
             $union_sql .= "
                 UNION ALL
@@ -438,7 +435,7 @@ if ($is_hod && $hod_department_id > 0) {
                        r.full_name, r.phone, r.email, 'appointment' AS _source
                 FROM appointments a
                 INNER JOIN registrations r ON r.id = a.registration_id
-                WHERE a.department_id = " . (int)$hod_department_id . "
+                WHERE a.department_id = " . (int) $hod_department_id . "
                 AND a.status = 'Scheduled'
                 AND a.start_time >= CURDATE()
                 AND NOT EXISTS (
@@ -449,9 +446,9 @@ if ($is_hod && $hod_department_id > 0) {
                 )
             ";
         }
-        
+
         $union_sql .= " ORDER BY requested_date ASC, slot_start_time ASC";
-        
+
         $ar_res = $conn->query($union_sql);
         if ($ar_res && $ar_res->num_rows > 0) {
             while ($row = $ar_res->fetch_assoc()) {
@@ -459,8 +456,7 @@ if ($is_hod && $hod_department_id > 0) {
             }
         }
     }
-}
-else {
+} else {
     $appointment_requests_list = [];
 }
 
@@ -481,17 +477,17 @@ if ($ar_department_id <= 0 && $can_appt_requests && $user_id > 0) {
 if ($ar_department_id > 0 && empty($appointment_requests_list)) {
     $ar_table2 = $conn->query("SHOW TABLES LIKE 'appointment_requests'");
     $ap_table2 = $conn->query("SHOW TABLES LIKE 'appointments'");
-    
+
     if ($ar_table2 && $ar_table2->num_rows > 0) {
         $union_sql2 = "
             SELECT ar.id AS request_id, ar.registration_id, ar.requested_date, ar.slot_start_time, ar.slot_end_time, ar.status, ar.assigned_staff_id,
                    r.full_name, r.phone, r.email, 'request' AS _source
             FROM appointment_requests ar
             INNER JOIN registrations r ON r.id = ar.registration_id
-            WHERE ar.department_id = " . (int)$ar_department_id . "
+            WHERE ar.department_id = " . (int) $ar_department_id . "
             AND (LOWER(TRIM(COALESCE(ar.status,''))) = 'pending' OR (LOWER(TRIM(COALESCE(ar.status,''))) IN ('assigned', 'auto_assigned', 'booked') AND ar.requested_date >= CURDATE()))
         ";
-        
+
         if ($ap_table2 && $ap_table2->num_rows > 0) {
             $union_sql2 .= "
                 UNION ALL
@@ -499,7 +495,7 @@ if ($ar_department_id > 0 && empty($appointment_requests_list)) {
                        r.full_name, r.phone, r.email, 'appointment' AS _source
                 FROM appointments a
                 INNER JOIN registrations r ON r.id = a.registration_id
-                WHERE a.department_id = " . (int)$ar_department_id . "
+                WHERE a.department_id = " . (int) $ar_department_id . "
                 AND a.status = 'Scheduled'
                 AND a.start_time >= CURDATE()
                 AND NOT EXISTS (
@@ -510,9 +506,9 @@ if ($ar_department_id > 0 && empty($appointment_requests_list)) {
                 )
             ";
         }
-        
+
         $union_sql2 .= " ORDER BY requested_date ASC, slot_start_time ASC";
-        
+
         $ar_res2 = $conn->query($union_sql2);
         if ($ar_res2 && $ar_res2->num_rows > 0) {
             while ($row = $ar_res2->fetch_assoc()) {
@@ -536,7 +532,7 @@ if ($ar_department_name === '' && $ar_department_id > 0) {
 
 // Recompute counts after all specialist/HOD lists are fully built.
 $allotted_count_raw = count($specialist_list);
-$allotted_count = $allotted_count_raw; 
+$allotted_count = $allotted_count_raw;
 $dept_allocated_count = count($dept_allocated_list);
 $appointment_requests_count = count($appointment_requests_list);
 $counsellor_count = count($counsellor_list);
@@ -546,34 +542,53 @@ $specialist_role_badge_count = 0; // Will be properly calculated after queue fil
 $appointments_kpi_list = [];
 $kpi_staff_id = ($staff_id !== null && $staff_id > 0) ? (int) $staff_id : 0;
 foreach ($specialist_list as $row) {
-    $d = trim((string)($row['appointment_date'] ?? ''));
-    $t = trim((string)($row['appointment_time'] ?? ''));
-    if ($d === '' || $t === '') continue;
+    $d = trim((string) ($row['appointment_date'] ?? ''));
+    $t = trim((string) ($row['appointment_time'] ?? ''));
+    if ($d === '' || $t === '')
+        continue;
     $t2 = $t;
-    if (strlen($t2) === 5) $t2 .= ':00';
+    if (strlen($t2) === 5)
+        $t2 .= ':00';
     $ts = strtotime($d . ' ' . $t2);
     if (!$ts) {
         continue;
     }
-    
+
     // Calculate session end time to auto-reduce count when time passes
-    $combined_dept_scan = ((string)($row['department'] ?? '')) . ' ' . ((string)($row['visit_purpose'] ?? ''));
-    $session_duration_min = specialist_dashboard_session_duration_min($combined_dept_scan);
-    $session_key = ((int)($row['id'] ?? 0)) . '|' . date('Y-m-d H:i:s', $ts);
+    $row_dept = trim((string) ($row['department'] ?? ''));
+    $row_purpose = trim((string) ($row['visit_purpose'] ?? ''));
+    $dept_seed = $row_dept !== '' ? $row_dept : $specialist_dept_name_raw;
+    $combined_dept_scan = trim($dept_seed . ' ' . $row_purpose);
+    if ($is_snc_specialist) {
+        $session_duration_min = 60;
+    } elseif ($is_psych_specialist) {
+        $session_duration_min = 45;
+    } elseif ($is_biomech_specialist) {
+        $session_duration_min = 60;
+    } else {
+        $session_duration_min = specialist_dashboard_session_duration_min($combined_dept_scan);
+    }
+    $session_key = ((int) ($row['id'] ?? 0)) . '|' . date('Y-m-d H:i:s', $ts);
     $default_end_ts = $ts + ($session_duration_min * 60);
-    $end_ts = (int)($session_extension_end_by_session_key[$session_key] ?? $default_end_ts);
-    
+    $end_ts = (int) ($session_extension_end_by_session_key[$session_key] ?? $default_end_ts);
+    $has_active_extension = !empty($session_extended_by_session_key[$session_key]);
+
     $is_past = (time() > $ts);
     $is_session_ended = (time() > $end_ts);
-    
+
     $kpi_completed = false;
     if ($kpi_staff_id > 0) {
         $kpi_completed = specialist_dashboard_is_booked_session_completed($conn, $row, $kpi_staff_id, $specialist_dept_name_raw);
     }
-    
+
     // If the session time has passed, consider it completed for the KPI count
     if ($is_session_ended) {
         $kpi_completed = true;
+    }
+
+    // An active extension must keep the session live until the extended end time.
+    if ($has_active_extension && !$is_session_ended) {
+        $kpi_completed = false;
     }
 
     $appointments_kpi_list[] = [
@@ -582,6 +597,7 @@ foreach ($specialist_list as $row) {
         'effective_end_ts' => $end_ts,
         'is_past' => $is_past,
         'kpi_completed' => $kpi_completed,
+        'has_active_extension' => $has_active_extension,
     ];
 }
 
@@ -601,25 +617,40 @@ if ($kpi_staff_id > 0) {
             $res_ap_direct = $st_ap_direct->get_result();
             while ($row_apd = $res_ap_direct->fetch_assoc()) {
                 $ts_apd = strtotime($row_apd['start_time']);
-                if (!$ts_apd) continue;
+                if (!$ts_apd)
+                    continue;
 
                 // Deduplicate against specialist_list-based entries
                 $is_dup = false;
                 foreach ($appointments_kpi_list as $existing) {
-                    if ((int)$existing['row']['id'] === (int)$row_apd['reg_id'] && $existing['start_ts'] === $ts_apd) {
+                    if ((int) $existing['row']['id'] === (int) $row_apd['reg_id'] && $existing['start_ts'] === $ts_apd) {
                         $is_dup = true;
                         break;
                     }
                 }
-                if ($is_dup) continue;
+                if ($is_dup)
+                    continue;
 
                 // Calculate end time for direct appointments too
-                $apd_dept = $specialist_dept_name_raw . ' ' . (string)($row_apd['visit_purpose'] ?? ''); 
-                $session_duration_min_apd = specialist_dashboard_session_duration_min($apd_dept);
-                $session_key_apd = ((int)($row_apd['reg_id'] ?? 0)) . '|' . date('Y-m-d H:i:s', $ts_apd);
+                $apd_dept = trim($specialist_dept_name_raw . ' ' . (string) ($row_apd['visit_purpose'] ?? ''));
+                if ($is_snc_specialist) {
+                    $session_duration_min_apd = 60;
+                } elseif ($is_psych_specialist) {
+                    $session_duration_min_apd = 45;
+                } elseif ($is_biomech_specialist) {
+                    $session_duration_min_apd = 60;
+                } else {
+                    $session_duration_min_apd = specialist_dashboard_session_duration_min($apd_dept);
+                }
+                $session_key_apd = ((int) ($row_apd['reg_id'] ?? 0)) . '|' . date('Y-m-d H:i:s', $ts_apd);
                 $default_end_ts_apd = $ts_apd + ($session_duration_min_apd * 60);
-                $end_ts_apd = (int)($session_extension_end_by_session_key[$session_key_apd] ?? $default_end_ts_apd);
+                $end_ts_apd = (int) ($session_extension_end_by_session_key[$session_key_apd] ?? $default_end_ts_apd);
+                $has_active_extension_apd = !empty($session_extended_by_session_key[$session_key_apd]);
                 $is_session_ended_apd = (time() > $end_ts_apd);
+                $kpi_completed_apd = $is_session_ended_apd;
+                if ($has_active_extension_apd && !$is_session_ended_apd) {
+                    $kpi_completed_apd = false;
+                }
 
                 $appointments_kpi_list[] = [
                     'row' => [
@@ -635,7 +666,8 @@ if ($kpi_staff_id > 0) {
                     'start_ts' => $ts_apd,
                     'effective_end_ts' => $end_ts_apd,
                     'is_past' => (time() > $ts_apd),
-                    'kpi_completed' => $is_session_ended_apd,
+                    'kpi_completed' => $kpi_completed_apd,
+                    'has_active_extension' => $has_active_extension_apd,
                 ];
             }
             $st_ap_direct->close();
@@ -656,7 +688,7 @@ $now_ts = time();
 foreach ($appointments_kpi_list as $item) {
     $item_date = date('Y-m-d', $item['start_ts']);
     $is_done = !empty($item['kpi_completed']);
-    
+
     if ($item_date === $today_date && !$is_done) {
         $today_queue_list[] = $item;
     } else {
@@ -668,82 +700,103 @@ foreach ($appointments_kpi_list as $item) {
 }
 
 // Synchronize KPI cards
-$allotted_count = count($today_queue_list); 
-$appointments_kpi_count = $upcoming_future_count; 
+$allotted_count = count($today_queue_list);
+$appointments_kpi_count = $upcoming_future_count;
 
 // Recalculate badge counts to reflect only Today's Queue for regular specialists
 if (!$is_hod) {
     // For non-HODs, the badge is just the count of Today's Queue
-    $specialist_role_badge_count = $allotted_count; 
+    $specialist_role_badge_count = $allotted_count;
 } else {
     // For HODs, include the full raw count plus HOD tasks
     $specialist_role_badge_count = $allotted_count_raw + $dept_allocated_count + $appointment_requests_count;
 }
 
 // Re-sort Today's Queue by time ASC (primary focus)
-usort($today_queue_list, function($a, $b) {
+usort($today_queue_list, function ($a, $b) {
     return ($a['start_ts'] ?? 0) <=> ($b['start_ts'] ?? 0);
 });
 // Re-sort Other Sessions by time DESC (past on top or future on top? the user said ORDER BY session_time DESC for past)
-usort($other_sessions_list, function($a, $b) {
+usort($other_sessions_list, function ($a, $b) {
     return ($b['start_ts'] ?? 0) <=> ($a['start_ts'] ?? 0);
 });
 
 /**
  * Helper to render a patient row with dynamic badges
  */
-function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept_name_raw, $is_physio_specialist, $is_snc_specialist, $is_biomech_specialist, $is_psych_specialist, $highlight = false) {
+function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept_name_raw, $is_physio_specialist, $is_snc_specialist, $is_biomech_specialist, $is_psych_specialist, $highlight = false)
+{
     $row = $item['row'];
     $start_ts = $item['start_ts'];
     $kpi_completed = !empty($item['kpi_completed']);
-    $reg_id = (int)($row['id'] ?? 0);
-    
+    $reg_id = (int) ($row['id'] ?? 0);
+
     // Duration
-    $dept_name = (string)($row['department'] ?? $specialist_dept_name_raw);
-    $purpose_str = (string)($row['visit_purpose'] ?? '');
-    $combined_dept_scan = $dept_name . ' ' . $purpose_str;
-    $duration_min = specialist_dashboard_session_duration_min($combined_dept_scan);
-    $end_ts = (int)($item['effective_end_ts'] ?? ($start_ts + ($duration_min * 60)));
+    if ($is_snc_specialist) {
+        $duration_min = 60;
+    } elseif ($is_psych_specialist) {
+        $duration_min = 45;
+    } elseif ($is_biomech_specialist) {
+        $duration_min = 60;
+    } else {
+        $dept_name = trim((string) ($row['department'] ?? ''));
+        if ($dept_name === '') {
+            $dept_name = trim((string) $specialist_dept_name_raw);
+        }
+        $purpose_str = (string) ($row['visit_purpose'] ?? '');
+        $combined_dept_scan = trim($dept_name . ' ' . $purpose_str);
+        $duration_min = specialist_dashboard_session_duration_min($combined_dept_scan);
+    }
+    $end_ts = (int) ($item['effective_end_ts'] ?? ($start_ts + ($duration_min * 60)));
+    $has_active_extension = !empty($item['has_active_extension']);
     $now = time();
-    
+
     // Badges logic
     $badge_html = '';
     $is_today = (date('Y-m-d', $start_ts) === date('Y-m-d'));
-    
+
     if ($is_today && !$kpi_completed) {
         if ($now >= $start_ts && $now < $end_ts) {
             $badge_html = '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 animate-pulse border border-green-200">● In Progress</span>';
-        } 
-        elseif ($now >= $end_ts) {
+        } elseif ($now >= $end_ts) {
             $badge_html = '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 border border-amber-200">Pending Note</span>';
         }
     }
 
     $purpose = $row['visit_purpose'] ?? '';
-    if (!empty($row['sport_type'])) $purpose = $row['sport_type'] . ' – ' . $purpose;
-    
-    if ($is_physio_specialist) $fill_report_url = "specialist_clinical_workspace.php?registration_id=$reg_id&source=dashboard";
-    elseif ($is_snc_specialist) $fill_report_url = "snc_session_report.php?registration_id=$reg_id&source=dashboard";
-    elseif ($is_biomech_specialist) $fill_report_url = "biomech_testing.php?registration_id=$reg_id";
-    elseif ($is_psych_specialist) $fill_report_url = "psychology_session_report.php?registration_id=$reg_id&source=dashboard";
-    else $fill_report_url = "view_profile.php?id=$reg_id";
+    if (!empty($row['sport_type']))
+        $purpose = $row['sport_type'] . ' – ' . $purpose;
+
+    if ($is_physio_specialist)
+        $fill_report_url = "specialist_clinical_workspace.php?registration_id=$reg_id&source=dashboard";
+    elseif ($is_snc_specialist)
+        $fill_report_url = "snc_session_report.php?registration_id=$reg_id&source=dashboard";
+    elseif ($is_biomech_specialist)
+        $fill_report_url = "biomech_testing.php?registration_id=$reg_id";
+    elseif ($is_psych_specialist)
+        $fill_report_url = "psychology_session_report.php?registration_id=$reg_id&source=dashboard";
+    else
+        $fill_report_url = "view_profile.php?id=$reg_id";
 
     $is_future_date = (date('Y-m-d', $start_ts) > date('Y-m-d'));
     $row_class = 'hover:bg-white/80';
-    if ($highlight) $row_class = 'mystic-glow-row';
-    elseif ($is_future_date && !$kpi_completed) $row_class = 'golden-gradient-row';
+    if ($highlight)
+        $row_class = 'mystic-glow-row';
+    elseif ($is_future_date && !$kpi_completed)
+        $row_class = 'golden-gradient-row';
 
     // Get completed count for badge
     $c_email = $conn->real_escape_string($row['email'] ?? '');
     $comp_count = 0;
     if ($c_email !== '') {
         $c_res = $conn->query("SELECT COUNT(*) as c FROM registrations WHERE email = '$c_email' AND (COALESCE(appointment_status,'') = 'Completed')");
-        if ($c_res && ($cr = $c_res->fetch_assoc())) $comp_count = (int)$cr['c'];
+        if ($c_res && ($cr = $c_res->fetch_assoc()))
+            $comp_count = (int) $cr['c'];
     }
 
     $start_ms = $start_ts * 1000;
     $end_ms = $end_ts * 1000;
-    echo "<tr class='$row_class transition js-session-countdown-row cursor-pointer' data-reg-id='$reg_id' data-start-ts='$start_ms' data-end-ts='$end_ms' data-kpi-completed='" . ($kpi_completed ? '1' : '0') . "' onclick='showAthleteHistory($reg_id)'>";
+    echo "<tr class='$row_class transition js-session-countdown-row cursor-pointer' data-reg-id='$reg_id' data-start-ts='$start_ms' data-end-ts='$end_ms' data-kpi-completed='" . ($kpi_completed ? '1' : '0') . "' data-extension-active='" . ($has_active_extension ? '1' : '0') . "' onclick='showAthleteHistory($reg_id)'>";
     echo "<td class='p-4' data-label='Patient'>
             <div class='flex flex-col'>
                 <div class='flex items-center gap-2'>
@@ -760,8 +813,8 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
     echo "<div class='flex flex-col sm:flex-row items-end sm:items-center justify-end gap-3'>";
     if (!$kpi_completed && $is_today) {
         echo "<span class='session-countdown hidden text-xs font-mono font-bold bg-slate-50 text-slate-600 px-2.5 py-1 rounded border border-slate-200'></span>";
-        echo "<button class='btn-stop-session hidden px-3 py-1.5 bg-red-50 text-red-600 rounded border border-red-200 text-xs font-bold hover:bg-red-100 transition shadow-sm' onclick='event.stopPropagation(); stopSession($reg_id, this)'>Stop</button>";
-        echo "<button class='btn-extend-session hidden px-3 py-1.5 bg-purple-50 text-purple-600 rounded border border-purple-200 text-xs font-bold hover:bg-purple-100 transition shadow-sm' 
+        echo "<button type='button' class='btn-stop-session hidden px-3 py-1.5 bg-red-50 text-red-600 rounded border border-red-200 text-xs font-bold hover:bg-red-100 transition shadow-sm' onclick='event.stopPropagation(); stopSession($reg_id, this)'>Stop</button>";
+        echo "<button type='button' class='btn-extend-session hidden px-3 py-1.5 bg-purple-50 text-purple-600 rounded border border-purple-200 text-xs font-bold hover:bg-purple-100 transition shadow-sm' 
                 data-registration-id='$reg_id' 
                 data-is-snc='" . ($is_snc_specialist ? '1' : '0') . "' 
                 data-is-physio='" . ($is_physio_specialist ? '1' : '0') . "' 
@@ -780,7 +833,8 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
 /**
  * @param array<string,mixed> $row Registration row with appointment_date, appointment_time
  */
-function specialist_dashboard_session_time_label(array $row) {
+function specialist_dashboard_session_time_label(array $row)
+{
     $d = trim((string) ($row['appointment_date'] ?? ''));
     $t = trim((string) ($row['appointment_time'] ?? ''));
     if ($d === '' || $t === '') {
@@ -804,9 +858,16 @@ function specialist_dashboard_session_time_label(array $row) {
 /**
  * Infer session duration from department name.
  */
-function specialist_dashboard_session_duration_min(string $department_name): int {
+function specialist_dashboard_session_duration_min(string $department_name): int
+{
     $dept = strtolower(trim($department_name));
-    if ((strpos($dept, 'strength') !== false && strpos($dept, 'conditioning') !== false) || strpos($dept, 's&c') !== false || $dept === 's and c') {
+    if (
+        (strpos($dept, 'strength') !== false && strpos($dept, 'conditioning') !== false)
+        || strpos($dept, 's&c') !== false
+        || strpos($dept, 's & c') !== false
+        || strpos($dept, 'snc') !== false
+        || $dept === 's and c'
+    ) {
         return 60;
     }
     if (strpos($dept, 'psych') !== false) {
@@ -943,6 +1004,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
 ?>
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
@@ -952,42 +1014,70 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
     <title>Multi-Role Workspace | Specialist</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { font-family: 'Inter', sans-serif; }
-        ::-webkit-scrollbar { height: 6px; width: 6px; }
-        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
-        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
-        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        ::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 8px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 8px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
 
         .mystic-glow-row {
-            background: linear-gradient(90deg, rgba(255,255,255,0.9) 0%, rgba(249, 250, 255, 1) 50%, rgba(255,255,255,0.9) 100%);
+            background: linear-gradient(90deg, rgba(255, 255, 255, 0.9) 0%, rgba(249, 250, 255, 1) 50%, rgba(255, 255, 255, 0.9) 100%);
             position: relative;
             box-shadow: inset 0 0 20px rgba(99, 102, 241, 0.03);
         }
+
         .mystic-glow-row::after {
             content: '';
             position: absolute;
-            left: 0; top: 0; width: 4px; height: 100%;
+            left: 0;
+            top: 0;
+            width: 4px;
+            height: 100%;
             background: linear-gradient(to bottom, #6366f1, #a855f7, #ec4899);
             border-radius: 4px 0 0 4px;
         }
+
         .mystic-glow-row:hover {
             box-shadow: 0 0 20px rgba(168, 85, 247, 0.15);
-            background: linear-gradient(90deg, rgba(255,255,255,1) 0%, rgba(245, 243, 255, 1) 50%, rgba(255,255,255,1) 100%);
+            background: linear-gradient(90deg, rgba(255, 255, 255, 1) 0%, rgba(245, 243, 255, 1) 50%, rgba(255, 255, 255, 1) 100%);
         }
+
         .golden-gradient-row {
-            background: linear-gradient(90deg, rgba(255,255,255,0.9) 0%, rgba(255, 248, 230, 1) 50%, rgba(255,255,255,0.9) 100%);
+            background: linear-gradient(90deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 248, 230, 1) 50%, rgba(255, 255, 255, 0.9) 100%);
             position: relative;
             box-shadow: inset 0 0 15px rgba(245, 158, 11, 0.05);
         }
+
         .golden-gradient-row::after {
             content: '';
             position: absolute;
-            left: 0; top: 0; width: 4px; height: 100%;
+            left: 0;
+            top: 0;
+            width: 4px;
+            height: 100%;
             background: linear-gradient(to bottom, #f59e0b, #d97706, #b45309);
             border-radius: 4px 0 0 4px;
         }
+
         .golden-gradient-row:hover {
-            background: linear-gradient(90deg, rgba(255,255,255,1) 0%, rgba(255, 251, 235, 1) 50%, rgba(255,255,255,1) 100%);
+            background: linear-gradient(90deg, rgba(255, 255, 255, 1) 0%, rgba(255, 251, 235, 1) 50%, rgba(255, 255, 255, 1) 100%);
         }
 
         @supports (padding-top: env(safe-area-inset-top)) {
@@ -998,7 +1088,11 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 padding-right: env(safe-area-inset-right);
             }
         }
-        * { -webkit-tap-highlight-color: transparent; }
+
+        * {
+            -webkit-tap-highlight-color: transparent;
+        }
+
         /* Glassmorphism allocation badge */
         .glass-badge {
             display: inline-flex;
@@ -1023,15 +1117,40 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
             transition: opacity 0.2s ease, transform 0.2s ease;
         }
-        .glass-badge.hidden { display: none; }
-        @keyframes notification-bell-swing {
-            0%, 100% { transform-origin: top center; transform: rotate(0deg); }
-            15% { transform: rotate(14deg); }
-            30% { transform: rotate(-11deg); }
-            45% { transform: rotate(8deg); }
-            60% { transform: rotate(-5deg); }
-            75% { transform: rotate(3deg); }
+
+        .glass-badge.hidden {
+            display: none;
         }
+
+        @keyframes notification-bell-swing {
+
+            0%,
+            100% {
+                transform-origin: top center;
+                transform: rotate(0deg);
+            }
+
+            15% {
+                transform: rotate(14deg);
+            }
+
+            30% {
+                transform: rotate(-11deg);
+            }
+
+            45% {
+                transform: rotate(8deg);
+            }
+
+            60% {
+                transform: rotate(-5deg);
+            }
+
+            75% {
+                transform: rotate(3deg);
+            }
+        }
+
         #notificationBell.notification-bell-unread {
             animation: notification-bell-swing 2.2s ease-in-out infinite;
             color: #005af5;
@@ -1043,29 +1162,47 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 grid-template-columns: repeat(2, 1fr) !important;
                 gap: 0.75rem !important;
             }
+
             .kpi-card {
                 padding: 1rem !important;
                 flex-direction: column !important;
                 align-items: center !important;
                 text-align: center !important;
             }
-            .kpi-card > div:first-child { order: 2; }
-            .kpi-card > div:last-child { order: 1; margin-bottom: 0.5rem; }
-            .kpi-card p:first-child { font-size: 0.65rem !important; }
-            .kpi-card p:last-child { font-size: 1.5rem !important; }
+
+            .kpi-card>div:first-child {
+                order: 2;
+            }
+
+            .kpi-card>div:last-child {
+                order: 1;
+                margin-bottom: 0.5rem;
+            }
+
+            .kpi-card p:first-child {
+                font-size: 0.65rem !important;
+            }
+
+            .kpi-card p:last-child {
+                font-size: 1.5rem !important;
+            }
 
             /* Table to card transformation */
-            .responsive-table thead { display: none !important; }
-            .responsive-table tr { 
-                display: flex !important; 
+            .responsive-table thead {
+                display: none !important;
+            }
+
+            .responsive-table tr {
+                display: flex !important;
                 flex-direction: column !important;
                 margin-bottom: 1rem !important;
                 background: white !important;
-                border: 1px solid rgba(0,0,0,0.05) !important;
+                border: 1px solid rgba(0, 0, 0, 0.05) !important;
                 border-radius: 1.25rem !important;
                 padding: 1rem !important;
                 box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05) !important;
             }
+
             .responsive-table td {
                 display: flex !important;
                 justify-content: space-between !important;
@@ -1075,6 +1212,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 text-align: left !important;
                 width: 100% !important;
             }
+
             .responsive-table td[data-label]::before {
                 content: attr(data-label) !important;
                 font-size: 0.7rem !important;
@@ -1083,27 +1221,47 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 color: #94a3b8 !important;
                 letter-spacing: 0.05em !important;
             }
+
             .responsive-table td:last-child {
                 border-top: 1px solid #f1f5f9 !important;
                 margin-top: 0.5rem !important;
                 padding-top: 1rem !important;
                 justify-content: center !important;
             }
+
             .responsive-table .mystic-glow-row::after {
-                height: 4px; width: 100%; border-radius: 4px 4px 0 0;
+                height: 4px;
+                width: 100%;
+                border-radius: 4px 4px 0 0;
             }
-            
+
             /* General padding adjustments */
-            main header { padding: 1.25rem !important; }
-            .role-content { padding: 1.25rem !important; }
-            .patient-list-tab { padding-left: 0.75rem !important; padding-right: 0.75rem !important; font-size: 0.75rem !important; }
+            main header {
+                padding: 1.25rem !important;
+            }
+
+            .role-content {
+                padding: 1.25rem !important;
+            }
+
+            .patient-list-tab {
+                padding-left: 0.75rem !important;
+                padding-right: 0.75rem !important;
+                font-size: 0.75rem !important;
+            }
         }
     </style>
 </head>
-<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+
+<body
+    class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
     <!-- Decorative background blobs -->
-    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
-    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+    <div
+        class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0">
+    </div>
+    <div
+        class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0">
+    </div>
     <?php
     $nav_active = 'dashboard';
     // Pass allocation counts so the sidebar Workspace badge is correct
@@ -1114,148 +1272,223 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
         <!-- Header -->
         <header class="bg-transparent z-10 relative p-6 flex justify-between items-center">
             <div class="flex items-center">
-                <button id="mobile-menu-btn" class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                <button id="mobile-menu-btn"
+                    class="md:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors focus:outline-none">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M4 6h16M4 12h16M4 18h16"></path>
+                    </svg>
                 </button>
                 <div>
                     <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Clinical Workspace</h1>
-                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">Specialist<?php if ($is_hod): ?> <span class="text-blue-600 font-black">(HOD)</span><?php
-endif; ?></p>
+                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">
+                        Specialist<?php if ($is_hod): ?> <span class="text-blue-600 font-black">(HOD)</span><?php
+                        endif; ?></p>
                     <?php if ($is_super_user_specialist_view): ?>
-                    <form method="get" action="specialist_dashboard.php" class="mt-2 flex items-center gap-2">
-                        <input type="hidden" name="super_user_hod" value="1">
-                        <label for="hod_department_id" class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Department</label>
-                        <select id="hod_department_id" name="hod_department_id" class="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-semibold text-slate-700" onchange="this.form.submit()">
-                            <?php foreach ($super_user_hod_departments as $sud): ?>
-                            <option value="<?php echo (int)$sud['id']; ?>"<?php echo ((int)$sud['id'] === (int)$hod_department_id) ? ' selected' : ''; ?>><?php echo htmlspecialchars((string)$sud['name']); ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                        <a href="super_user_hod_dashboards.php" class="text-[11px] font-bold uppercase tracking-wider text-amber-700 hover:text-amber-800">All HOD views</a>
-                    </form>
+                        <form method="get" action="specialist_dashboard.php" class="mt-2 flex items-center gap-2">
+                            <input type="hidden" name="super_user_hod" value="1">
+                            <label for="hod_department_id"
+                                class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Department</label>
+                            <select id="hod_department_id" name="hod_department_id"
+                                class="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-semibold text-slate-700"
+                                onchange="this.form.submit()">
+                                <?php foreach ($super_user_hod_departments as $sud): ?>
+                                    <option value="<?php echo (int) $sud['id']; ?>" <?php echo ((int) $sud['id'] === (int) $hod_department_id) ? ' selected' : ''; ?>>
+                                        <?php echo htmlspecialchars((string) $sud['name']); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                            <a href="super_user_hod_dashboards.php"
+                                class="text-[11px] font-bold uppercase tracking-wider text-amber-700 hover:text-amber-800">All
+                                HOD views</a>
+                        </form>
                     <?php endif; ?>
                 </div>
             </div>
-           
+
             <div class="flex items-center gap-3">
                 <div class="relative">
-                    <button type="button" id="notificationBell" class="p-2 rounded-lg text-slate-500 hover:text-[#005af5] hover:bg-white transition relative" aria-label="Notifications">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
-                        <span id="notificationBadge" class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center text-[10px] font-bold text-white bg-red-500 rounded-full hidden">0</span>
+                    <button type="button" id="notificationBell"
+                        class="p-2 rounded-lg text-slate-500 hover:text-[#005af5] hover:bg-white transition relative"
+                        aria-label="Notifications">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                        </svg>
+                        <span id="notificationBadge"
+                            class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center text-[10px] font-bold text-white bg-red-500 rounded-full hidden">0</span>
                     </button>
-                    <div id="notificationPanel" class="hidden absolute right-0 top-full mt-2 w-[360px] max-h-[420px] bg-white/95 backdrop-blur-2xl border border-slate-200 rounded-xl shadow-xl z-50 flex flex-col overflow-hidden">
+                    <div id="notificationPanel"
+                        class="hidden absolute right-0 top-full mt-2 w-[360px] max-h-[420px] bg-white/95 backdrop-blur-2xl border border-slate-200 rounded-xl shadow-xl z-50 flex flex-col overflow-hidden">
                         <div class="p-3 border-b border-slate-100 flex justify-between items-center">
                             <span class="font-semibold text-[#0a192f]">Notifications</span>
-                            <button type="button" id="notificationPanelClose" class="p-1 text-slate-500 hover:text-[#0a192f]">✕</button>
+                            <button type="button" id="notificationPanelClose"
+                                class="p-1 text-slate-500 hover:text-[#0a192f]">✕</button>
                         </div>
                         <div id="notificationList" class="flex-1 overflow-y-auto p-2 space-y-2 min-h-[120px]">
                             <p id="notificationLoading" class="text-slate-500 text-sm py-4 text-center">Loading…</p>
-                            <p id="notificationEmpty" class="text-slate-500 text-sm py-4 text-center hidden">No notifications</p>
+                            <p id="notificationEmpty" class="text-slate-500 text-sm py-4 text-center hidden">No
+                                notifications</p>
                         </div>
                     </div>
                 </div>
                 <div class="text-right hidden sm:block">
-                    <p class="text-xs font-black text-slate-800 tracking-tight leading-tight"><?php echo htmlspecialchars($current_user_name); ?></p>
+                    <p class="text-xs font-black text-slate-800 tracking-tight leading-tight">
+                        <?php echo htmlspecialchars($current_user_name); ?>
+                    </p>
                     <?php if ($hod_department_name !== ''): ?>
-                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1"><?php echo htmlspecialchars($hod_department_name); ?></p>
-                    <?php
-endif; ?>
+                        <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">
+                            <?php echo htmlspecialchars($hod_department_name); ?>
+                        </p>
+                        <?php
+                    endif; ?>
                 </div>
                 <?php if ($current_user_photo !== ''): ?>
-                <div class="w-10 h-10 rounded-full bg-white border-2 border-white shadow-sm overflow-hidden flex-shrink-0">
-                    <img src="<?php echo htmlspecialchars($current_user_photo, ENT_QUOTES, 'UTF-8'); ?>" alt="" class="w-full h-full object-cover">
-                </div>
-                <?php
-else: ?>
-                <div class="w-10 h-10 rounded-full bg-blue-600 border-2 border-white shadow-sm flex items-center justify-center text-sm font-black text-white flex-shrink-0">
-                    <?php echo htmlspecialchars(strtoupper(substr($current_user_name, 0, 1))); ?>
-                </div>
-                <?php
-endif; ?>
+                    <div
+                        class="w-10 h-10 rounded-full bg-white border-2 border-white shadow-sm overflow-hidden flex-shrink-0">
+                        <img src="<?php echo htmlspecialchars($current_user_photo, ENT_QUOTES, 'UTF-8'); ?>" alt=""
+                            class="w-full h-full object-cover">
+                    </div>
+                    <?php
+                else: ?>
+                    <div
+                        class="w-10 h-10 rounded-full bg-blue-600 border-2 border-white shadow-sm flex items-center justify-center text-sm font-black text-white flex-shrink-0">
+                        <?php echo htmlspecialchars(strtoupper(substr($current_user_name, 0, 1))); ?>
+                    </div>
+                    <?php
+                endif; ?>
             </div>
         </header>
 
         <!-- Tab bar -->
         <div class="flex flex-wrap items-center gap-1.5 px-6 pt-4 pb-0">
-            <button type="button" id="tabSpecialist" class="role-tab relative px-5 py-3 rounded-t-lg font-medium transition bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold" data-role="specialist">
+            <button type="button" id="tabSpecialist"
+                class="role-tab relative px-5 py-3 rounded-t-lg font-medium transition bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold"
+                data-role="specialist">
                 Specialist
                 <?php if ($specialist_role_badge_count > 0): ?>
-                <span id="badge-tab-specialist" class="glass-badge ml-1.5">🔴 <?php echo min($specialist_role_badge_count, 99); ?></span>
+                    <span id="badge-tab-specialist" class="glass-badge ml-1.5">🔴
+                        <?php echo min($specialist_role_badge_count, 99); ?></span>
                 <?php else: ?>
-                <span id="badge-tab-specialist" class="glass-badge ml-1.5 hidden">🔴 0</span>
+                    <span id="badge-tab-specialist" class="glass-badge ml-1.5 hidden">🔴 0</span>
                 <?php endif; ?>
             </button>
-            <?php if ($can_mentor): ?><button type="button" id="tabMentor" class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-role="mentor">Mentor</button><?php
-endif; ?>
-            <?php if ($can_counsellor): ?><button type="button" id="tabCounsellor" class="role-tab relative px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white" data-role="counsellor">
-                Counsellor
-                <?php if ($counsellor_count > 0): ?>
-                <span id="badge-tab-counsellor" class="glass-badge ml-1.5">🔴 <?php echo min($counsellor_count, 99); ?></span>
-                <?php else: ?>
-                <span id="badge-tab-counsellor" class="glass-badge ml-1.5 hidden">🔴 0</span>
-                <?php endif; ?>
-            </button><?php
-endif; ?>
+            <?php if ($can_mentor): ?><button type="button" id="tabMentor"
+                    class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white"
+                    data-role="mentor">Mentor</button><?php
+            endif; ?>
+            <?php if ($can_counsellor): ?><button type="button" id="tabCounsellor"
+                    class="role-tab relative px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white"
+                    data-role="counsellor">
+                    Counsellor
+                    <?php if ($counsellor_count > 0): ?>
+                        <span id="badge-tab-counsellor" class="glass-badge ml-1.5">🔴
+                            <?php echo min($counsellor_count, 99); ?></span>
+                    <?php else: ?>
+                        <span id="badge-tab-counsellor" class="glass-badge ml-1.5 hidden">🔴 0</span>
+                    <?php endif; ?>
+                </button><?php
+            endif; ?>
         </div>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
             <!-- Tab 1: Specialist (default) -->
             <div id="content-specialist" class="role-content">
-                <a href="specialist_attendance.php" class="block mb-6 p-4 bg-[#005af5]/10 border border-[#005af5]/50 rounded-xl text-[#005af5] hover:bg-green-900/30 transition">
-                    <span class="font-medium">📋 My Attendance</span> — Mark start of day (In Office / Out of Office) and end of day. Athlete booking uses the schedule except on Sundays, declared holidays, or days you are on approved leave.
+                <a href="specialist_attendance.php"
+                    class="block mb-6 p-4 bg-[#005af5]/10 border border-[#005af5]/50 rounded-xl text-[#005af5] hover:bg-green-900/30 transition">
+                    <span class="font-medium">📋 My Attendance</span> — Mark start of day (In Office / Out of Office)
+                    and end of day. Athlete booking uses the schedule except on Sundays, declared holidays, or days you
+                    are on approved leave.
                 </a>
                 <div class="kpi-grid grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-                    <div class="kpi-card bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
+                    <div
+                        class="kpi-card bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
                         <div>
                             <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Today's Queue</p>
                             <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo $allotted_count; ?></p>
                         </div>
-                        <div class="w-12 h-12 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-400 text-2xl">⏳</div>
+                        <div
+                            class="w-12 h-12 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-400 text-2xl">
+                            ⏳</div>
                     </div>
-                    <div class="kpi-card bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
+                    <div
+                        class="kpi-card bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between">
                         <div>
-                            <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Completed Sessions</p>
+                            <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider">Completed Sessions
+                            </p>
                             <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo $completed_count; ?></p>
                         </div>
-                        <div class="w-12 h-12 rounded-full bg-green-500/20 flex items-center justify-center text-[#005af5] text-2xl">✅</div>
+                        <div
+                            class="w-12 h-12 rounded-full bg-green-500/20 flex items-center justify-center text-[#005af5] text-2xl">
+                            ✅</div>
                     </div>
-                    <button type="button" id="appointmentsKpiCard" class="kpi-card bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between w-full cursor-pointer text-left hover:shadow-md transition">
+                    <button type="button" id="appointmentsKpiCard"
+                        class="kpi-card bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 p-6 rounded-2xl flex items-center justify-between w-full cursor-pointer text-left hover:shadow-md transition">
                         <div>
-                            <p class="text-slate-500 text-sm font-semibold uppercase tracking-wider flex items-center gap-2">
+                            <p
+                                class="text-slate-500 text-sm font-semibold uppercase tracking-wider flex items-center gap-2">
                                 Upcoming Appointments
                                 <?php if ($appointments_kpi_count > 0): ?>
-                                <span class="glass-badge scale-90 origin-left">🔴 <?php echo min($appointments_kpi_count, 99); ?></span>
+                                    <span class="glass-badge scale-90 origin-left">🔴
+                                        <?php echo min($appointments_kpi_count, 99); ?></span>
                                 <?php endif; ?>
                             </p>
-                            <p class="text-3xl font-extrabold text-[#0a192f] mt-1"><?php echo $appointments_kpi_count; ?></p>
+                            <p class="text-3xl font-extrabold text-[#0a192f] mt-1">
+                                <?php echo $appointments_kpi_count; ?>
+                            </p>
                         </div>
-                        <div class="w-12 h-12 rounded-full bg-sky-500/20 flex items-center justify-center text-sky-500 text-2xl">📅</div>
+                        <div
+                            class="w-12 h-12 rounded-full bg-sky-500/20 flex items-center justify-center text-sky-500 text-2xl">
+                            📅</div>
                     </button>
                 </div>
                 <?php if ($show_patient_subtabs): ?>
-                <div class="flex flex-wrap gap-1 mb-4 border-b border-white/50">
-                    <?php if ($is_hod): ?>
-                    <button type="button" id="patientTabAllotted" class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 bg-[#005af5]/10 border border-[#005af5]/20 text-[#005af5] shadow-sm" data-list="allotted">My Patients <span id="badge-subtab-allotted" class="glass-badge<?php echo $allotted_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($allotted_count, 99); ?></span></button>
-                    <button type="button" id="patientTabDept" class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 text-slate-500 hover:text-[#005af5] hover:bg-white" data-list="dept">Dept Queue <span id="badge-subtab-dept" class="glass-badge<?php echo $dept_allocated_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($dept_allocated_count, 99); ?></span></button>
-                    <button type="button" id="patientTabApptRequests" class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 text-slate-500 hover:text-[#005af5] hover:bg-white" data-list="appt_requests">Appointments <span id="badge-subtab-appt" class="glass-badge<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($appointment_requests_count, 99); ?></span></button>
-                    <?php else: ?>
-                    <button type="button" id="patientTabApptRequests" class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 bg-[#005af5]/10 border border-[#005af5]/20 text-[#005af5] shadow-sm" data-list="appt_requests">Appointments <span id="badge-subtab-appt" class="glass-badge<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴 <?php echo min($appointment_requests_count, 99); ?></span></button>
-                    <?php endif; ?>
-                </div>
+                    <div class="flex flex-wrap gap-1 mb-4 border-b border-white/50">
+                        <?php if ($is_hod): ?>
+                            <button type="button" id="patientTabAllotted"
+                                class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 bg-[#005af5]/10 border border-[#005af5]/20 text-[#005af5] shadow-sm"
+                                data-list="allotted">My Patients <span id="badge-subtab-allotted"
+                                    class="glass-badge<?php echo $allotted_count > 0 ? '' : ' hidden'; ?>">🔴
+                                    <?php echo min($allotted_count, 99); ?></span></button>
+                            <button type="button" id="patientTabDept"
+                                class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 text-slate-500 hover:text-[#005af5] hover:bg-white"
+                                data-list="dept">Dept Queue <span id="badge-subtab-dept"
+                                    class="glass-badge<?php echo $dept_allocated_count > 0 ? '' : ' hidden'; ?>">🔴
+                                    <?php echo min($dept_allocated_count, 99); ?></span></button>
+                            <button type="button" id="patientTabApptRequests"
+                                class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 text-slate-500 hover:text-[#005af5] hover:bg-white"
+                                data-list="appt_requests">Appointments <span id="badge-subtab-appt"
+                                    class="glass-badge<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴
+                                    <?php echo min($appointment_requests_count, 99); ?></span></button>
+                        <?php else: ?>
+                            <button type="button" id="patientTabApptRequests"
+                                class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 bg-[#005af5]/10 border border-[#005af5]/20 text-[#005af5] shadow-sm"
+                                data-list="appt_requests">Appointments <span id="badge-subtab-appt"
+                                    class="glass-badge<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴
+                                    <?php echo min($appointment_requests_count, 99); ?></span></button>
+                        <?php endif; ?>
+                    </div>
                 <?php endif; ?>
-                <div id="patientListAllotted" class="patient-list-panel<?php echo (!$is_hod && $can_appt_requests) ? ' hidden' : ''; ?>">
+                <div id="patientListAllotted"
+                    class="patient-list-panel<?php echo (!$is_hod && $can_appt_requests) ? ' hidden' : ''; ?>">
                     <!-- Today's Queue Section -->
-                    <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden mb-8">
+                    <div
+                        class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden mb-8">
                         <div class="p-6 border-b border-white/50 bg-gradient-to-r from-blue-50/50 to-transparent">
                             <h2 class="text-lg font-bold text-[#0a192f] flex items-center gap-2">
                                 📅 Today's Queue
-                                <span class="bg-blue-100 text-blue-700 text-[10px] px-2 py-0.5 rounded-full"><?php echo count($today_queue_list); ?> sessions</span>
+                                <span
+                                    class="bg-blue-100 text-blue-700 text-[10px] px-2 py-0.5 rounded-full"><?php echo count($today_queue_list); ?>
+                                    sessions</span>
                             </h2>
-                            <p class="text-slate-500 text-sm mt-1">Your primary focus for today. High-priority patients scheduled within current hours.</p>
+                            <p class="text-slate-500 text-sm mt-1">Your primary focus for today. High-priority patients
+                                scheduled within current hours.</p>
                         </div>
                         <div class="overflow-x-auto custom-scrollbar">
                             <table class="w-full text-left border-collapse responsive-table">
                                 <thead>
-                                    <tr class="bg-slate-50/50 backdrop-blur-sm shadow-inner text-slate-500 text-xs uppercase tracking-wider">
+                                    <tr
+                                        class="bg-slate-50/50 backdrop-blur-sm shadow-inner text-slate-500 text-xs uppercase tracking-wider">
                                         <th class="p-4 font-medium">Name</th>
                                         <th class="p-4 font-medium">Sport / Purpose</th>
                                         <th class="p-4 font-medium">Assigned To</th>
@@ -1279,11 +1512,14 @@ endif; ?>
                     </div>
 
                     <!-- Upcoming & Past Sessions Section (Secondary) -->
-                    <div class="bg-white/60 backdrop-blur-xl shadow-sm border border-white/40 rounded-2xl overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+                    <div
+                        class="bg-white/60 backdrop-blur-xl shadow-sm border border-white/40 rounded-2xl overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
                         <div class="p-6 flex justify-between items-center bg-slate-50/30 border-b border-white/40">
                             <h2 class="text-lg font-bold text-slate-700 flex items-center gap-2">
                                 ⏳ Upcoming & Past Sessions
-                                <span class="bg-slate-200 text-slate-600 text-[10px] px-2 py-0.5 rounded-full"><?php echo count($other_sessions_list); ?> total</span>
+                                <span
+                                    class="bg-slate-200 text-slate-600 text-[10px] px-2 py-0.5 rounded-full"><?php echo count($other_sessions_list); ?>
+                                    total</span>
                             </h2>
                         </div>
                         <div class="overflow-x-auto custom-scrollbar">
@@ -1313,193 +1549,229 @@ endif; ?>
                     </div>
                 </div>
                 <?php if ($is_hod): ?>
-                <div id="patientListDept" class="patient-list-panel hidden">
-                <?php if ($can_people_dept): ?>
-                <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
-                    <div class="p-6 border-b border-white/50">
-                        <h2 class="text-lg font-bold text-[#0a192f]">People Allocated to the Department</h2>
-                        <p class="text-slate-500 text-sm mt-1">Patients sent to <?php echo $hod_department_name !== '' ? htmlspecialchars($hod_department_name) : 'your department'; ?> by Front desk (after payment). Specialist dropdown is based on this row's <strong>Session time</strong>: all specialists in this department are shown by default, except those already booked in that slot or on leave. Click Assign to confirm specialist assignment.</p>
+                    <div id="patientListDept" class="patient-list-panel hidden">
+                        <?php if ($can_people_dept): ?>
+                            <div
+                                class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                                <div class="p-6 border-b border-white/50">
+                                    <h2 class="text-lg font-bold text-[#0a192f]">People Allocated to the Department</h2>
+                                    <p class="text-slate-500 text-sm mt-1">Patients sent to
+                                        <?php echo $hod_department_name !== '' ? htmlspecialchars($hod_department_name) : 'your department'; ?>
+                                        by Front desk (after payment). Specialist dropdown is based on this row's
+                                        <strong>Session time</strong>: all specialists in this department are shown by default,
+                                        except those already booked in that slot or on leave. Click Assign to confirm specialist
+                                        assignment.
+                                    </p>
+                                </div>
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-left border-collapse responsive-table">
+                                        <thead>
+                                            <tr
+                                                class="bg-slate-50/50 backdrop-blur-sm shadow-inner text-slate-500 text-xs uppercase tracking-wider">
+                                                <th class="p-4 font-medium">Name</th>
+                                                <th class="p-4 font-medium">Sport / Purpose</th>
+                                                <th class="p-4 font-medium">Session time</th>
+                                                <th class="p-4 font-medium">Contact</th>
+                                                <th class="p-4 font-medium text-right">Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-white/50 text-sm">
+                                            <?php
+                                            if (!empty($dept_allocated_list)) {
+                                                foreach ($dept_allocated_list as $row) {
+                                                    $purpose = $row['visit_purpose'] ?? '';
+                                                    if (!empty($row['sport_type']))
+                                                        $purpose = $row['sport_type'] . ' – ' . $purpose;
+                                                    $rid = (int) $row['id'];
+                                                    $row_date = trim((string) ($row['appointment_date'] ?? ''));
+                                                    $row_time_raw = trim((string) ($row['appointment_time'] ?? ''));
+                                                    $row_time = $row_time_raw;
+                                                    if (preg_match('/^(\d{1,2}):(\d{2})/', $row_time_raw, $tm)) {
+                                                        $row_time = sprintf('%02d:%02d:00', (int) $tm[1], (int) $tm[2]);
+                                                    }
+                                                    echo "<tr class='hover:bg-white/80 transition' data-reg-id='" . $rid . "' data-session-date='" . htmlspecialchars($row_date, ENT_QUOTES) . "' data-session-time='" . htmlspecialchars($row_time, ENT_QUOTES) . "'>";
+                                                    echo "<td class='p-4 font-bold text-[#0a192f]' data-label='Patient'>" . htmlspecialchars($row['full_name']) . "</td>";
+                                                    echo "<td class='p-4 text-slate-600' data-label='Purpose'>" . htmlspecialchars($purpose) . "</td>";
+                                                    echo "<td class='p-4 text-slate-600' data-label='Time'><span class='bg-slate-50 px-2 py-1 rounded text-xs font-medium dept-session-time'>" . specialist_dashboard_session_time_label($row) . "</span></td>";
+                                                    echo "<td class='p-4 text-slate-500' data-label='Contact'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
+                                                    $row_dept_name = trim((string) ($row['department'] ?? ''));
+                                                    if ($row_dept_name === '') {
+                                                        $row_dept_name = trim((string) $hod_department_name);
+                                                    }
+                                                    echo "<td class='p-4 text-right'><button type='button' class='assign-patient-btn w-full sm:w-auto bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-reg-id='" . $rid . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "' data-department='" . htmlspecialchars($row_dept_name, ENT_QUOTES) . "' data-department-id='" . (int) $hod_department_id . "'>Assign</button></td>";
+                                                    echo "</tr>";
+                                                }
+                                            } else {
+                                                echo "<tr><td colspan='5' class='p-8 text-center text-slate-500'>No patients allocated to the department. Front desk sends athletes here after payment using &quot;Send to Department&quot; on the dashboard.</td></tr>";
+                                            }
+                                            ?>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <?php
+                        else: ?>
+                            <div
+                                class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                                <div class="p-8 text-center text-slate-500">You do not have permission to view this section.
+                                    Contact your administrator for access.</div>
+                            </div>
+                            <?php
+                        endif; ?>
                     </div>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left border-collapse responsive-table">
-                            <thead>
-                                <tr class="bg-slate-50/50 backdrop-blur-sm shadow-inner text-slate-500 text-xs uppercase tracking-wider">
-                                    <th class="p-4 font-medium">Name</th>
-                                    <th class="p-4 font-medium">Sport / Purpose</th>
-                                    <th class="p-4 font-medium">Session time</th>
-                                    <th class="p-4 font-medium">Contact</th>
-                                    <th class="p-4 font-medium text-right">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-white/50 text-sm">
-                                <?php
-        if (!empty($dept_allocated_list)) {
-            foreach ($dept_allocated_list as $row) {
-                $purpose = $row['visit_purpose'] ?? '';
-                if (!empty($row['sport_type']))
-                    $purpose = $row['sport_type'] . ' – ' . $purpose;
-                $rid = (int)$row['id'];
-                $row_date = trim((string)($row['appointment_date'] ?? ''));
-                $row_time_raw = trim((string)($row['appointment_time'] ?? ''));
-                $row_time = $row_time_raw;
-                if (preg_match('/^(\d{1,2}):(\d{2})/', $row_time_raw, $tm)) {
-                    $row_time = sprintf('%02d:%02d:00', (int)$tm[1], (int)$tm[2]);
-                }
-                echo "<tr class='hover:bg-white/80 transition' data-reg-id='" . $rid . "' data-session-date='" . htmlspecialchars($row_date, ENT_QUOTES) . "' data-session-time='" . htmlspecialchars($row_time, ENT_QUOTES) . "'>";
-                echo "<td class='p-4 font-bold text-[#0a192f]' data-label='Patient'>" . htmlspecialchars($row['full_name']) . "</td>";
-                echo "<td class='p-4 text-slate-600' data-label='Purpose'>" . htmlspecialchars($purpose) . "</td>";
-                echo "<td class='p-4 text-slate-600' data-label='Time'><span class='bg-slate-50 px-2 py-1 rounded text-xs font-medium dept-session-time'>" . specialist_dashboard_session_time_label($row) . "</span></td>";
-                echo "<td class='p-4 text-slate-500' data-label='Contact'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
-                $row_dept_name = trim((string)($row['department'] ?? ''));
-                if ($row_dept_name === '') {
-                    $row_dept_name = trim((string)$hod_department_name);
-                }
-                echo "<td class='p-4 text-right'><button type='button' class='assign-patient-btn w-full sm:w-auto bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-reg-id='" . $rid . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "' data-department='" . htmlspecialchars($row_dept_name, ENT_QUOTES) . "' data-department-id='" . (int)$hod_department_id . "'>Assign</button></td>";
-                echo "</tr>";
-            }
-        }
-        else {
-            echo "<tr><td colspan='5' class='p-8 text-center text-slate-500'>No patients allocated to the department. Front desk sends athletes here after payment using &quot;Send to Department&quot; on the dashboard.</td></tr>";
-        }
-?>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-                <?php
-    else: ?>
-                <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden"><div class="p-8 text-center text-slate-500">You do not have permission to view this section. Contact your administrator for access.</div></div>
-                <?php
-    endif; ?>
-                </div>
                 <?php endif; ?>
                 <?php if ($is_hod || $can_appt_requests): ?>
-                <div id="patientListApptRequests" class="patient-list-panel<?php echo $is_hod ? ' hidden' : ''; ?>">
-                <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
-                    <div class="p-6 border-b border-white/50">
-                        <h2 class="text-lg font-bold text-[#0a192f]">Booked Appointments</h2>
-                        <p class="text-slate-500 text-sm mt-1">Athletes have requested appointments. <?php if ($is_hod): ?>Assign each request below.<?php else: ?>Only your HOD can assign these requests.<?php endif; ?></p>
+                    <div id="patientListApptRequests" class="patient-list-panel<?php echo $is_hod ? ' hidden' : ''; ?>">
+                        <div
+                            class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
+                            <div class="p-6 border-b border-white/50">
+                                <h2 class="text-lg font-bold text-[#0a192f]">Booked Appointments</h2>
+                                <p class="text-slate-500 text-sm mt-1">Athletes have requested appointments.
+                                    <?php if ($is_hod): ?>Assign each request below.<?php else: ?>Only your HOD can assign
+                                        these requests.<?php endif; ?>
+                                </p>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse responsive-table">
+                                    <thead>
+                                        <tr
+                                            class="bg-slate-50/50 backdrop-blur-sm shadow-inner text-slate-500 text-xs uppercase tracking-wider">
+                                            <th class="p-4 font-medium">Athlete</th>
+                                            <th class="p-4 font-medium">Contact</th>
+                                            <th class="p-4 font-medium">Requested date</th>
+                                            <th class="p-4 font-medium">Time slot</th>
+                                            <?php if ($is_hod): ?>
+                                                <th class="p-4 font-medium">Assign to Specialist</th>
+                                                <th class="p-4 font-medium text-right">Action</th>
+                                            <?php endif; ?>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-white/50 text-sm">
+                                        <?php
+                                        if (!empty($appointment_requests_list)) {
+                                            foreach ($appointment_requests_list as $ar) {
+                                                $req_id = (int) $ar['request_id'];
+                                                $slot_start = $ar['slot_start_time'];
+                                                $slot_end = $ar['slot_end_time'];
+                                                if (is_string($slot_start) && strlen($slot_start) > 5)
+                                                    $slot_start = substr($slot_start, 0, 5);
+                                                if (is_string($slot_end) && strlen($slot_end) > 5)
+                                                    $slot_end = substr($slot_end, 0, 5);
+                                                $slot_label = $slot_start . ' – ' . $slot_end;
+                                                echo "<tr class='hover:bg-white/80 transition' data-request-id='" . $req_id . "'>";
+                                                echo "<td class='p-4 font-bold text-[#0a192f]' data-label='Athlete'>" . htmlspecialchars($ar['full_name']) . "</td>";
+                                                echo "<td class='p-4 text-slate-500' data-label='Contact'>" . htmlspecialchars($ar['phone'] ?? $ar['email'] ?? '—') . "</td>";
+                                                echo "<td class='p-4 text-slate-600' data-label='Requested Date'>" . htmlspecialchars($ar['requested_date']) . "</td>";
+                                                echo "<td class='p-4 text-slate-600' data-label='Time Slot'>" . htmlspecialchars($slot_label) . "</td>";
+                                                if ($is_hod) {
+                                                    $is_pending = (strtolower(trim((string) $ar['status'])) === 'pending');
+                                                    echo "<td class='p-4' data-label='Specialist'>";
+                                                    if ($is_pending) {
+                                                        echo "<select class='assign-request-specialist-select w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm' data-request-id='" . $req_id . "'>";
+                                                        echo "<option value=''>— Select specialist —</option>";
+                                                        foreach ($hod_department_specialists as $spec) {
+                                                            echo "<option value='" . (int) $spec['staff_id'] . "'>" . htmlspecialchars($spec['full_name']) . "</option>";
+                                                        }
+                                                        echo "</select>";
+                                                    } else {
+                                                        $assigned_name = 'Specialist';
+                                                        foreach ($hod_department_specialists as $spec) {
+                                                            if ((int) $spec['staff_id'] === (int) ($ar['assigned_staff_id'] ?? 0)) {
+                                                                $assigned_name = $spec['full_name'];
+                                                                break;
+                                                            }
+                                                        }
+                                                        if ($assigned_name === 'Specialist' && !empty($ar['assigned_staff_id'])) {
+                                                            $ssq = $conn->prepare('SELECT full_name FROM staff WHERE staff_id=? LIMIT 1');
+                                                            if ($ssq) {
+                                                                $ssq->bind_param('i', $ar['assigned_staff_id']);
+                                                                $ssq->execute();
+                                                                $ssr = $ssq->get_result()->fetch_assoc();
+                                                                $ssq->close();
+                                                                if ($ssr) {
+                                                                    $assigned_name = $ssr['full_name'];
+                                                                }
+                                                            }
+                                                        }
+                                                        echo "<span class='text-emerald-700 font-semibold bg-emerald-50 px-3 py-1 rounded border border-emerald-100 text-xs'>" . ($ar['status'] === 'assigned' ? "Assigned to " : "Booked directly to ") . htmlspecialchars($assigned_name) . "</span>";
+                                                    }
+                                                    echo "</td>";
+
+                                                    echo "<td class='p-4 text-right'>";
+                                                    if ($is_pending) {
+                                                        echo "<button type='button' class='assign-request-btn w-full sm:w-auto bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-request-id='" . $req_id . "' data-name='" . htmlspecialchars($ar['full_name'], ENT_QUOTES) . "'>Assign</button>";
+                                                    } else {
+                                                        echo "<span class='text-slate-400 text-[10px] font-bold uppercase tracking-wider'>" . ($ar['status'] === 'assigned' ? 'Assigned' : 'Auto-assigned') . "</span>";
+                                                    }
+                                                    echo "</td>";
+                                                }
+                                                echo "</tr>";
+                                            }
+                                        } else {
+                                            echo "<tr><td colspan='" . ($is_hod ? '6' : '4') . "' class='p-8 text-center text-slate-500'>No pending Booked Appointments. Athletes will appear here when they book from their dashboard.</td></tr>";
+                                        }
+                                        ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
                     </div>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left border-collapse responsive-table">
-                            <thead>
-                                <tr class="bg-slate-50/50 backdrop-blur-sm shadow-inner text-slate-500 text-xs uppercase tracking-wider">
-                                    <th class="p-4 font-medium">Athlete</th>
-                                    <th class="p-4 font-medium">Contact</th>
-                                    <th class="p-4 font-medium">Requested date</th>
-                                    <th class="p-4 font-medium">Time slot</th>
-                                    <?php if ($is_hod): ?>
-                                    <th class="p-4 font-medium">Assign to Specialist</th>
-                                    <th class="p-4 font-medium text-right">Action</th>
-                                    <?php endif; ?>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-white/50 text-sm">
-                                <?php
-        if (!empty($appointment_requests_list)) {
-            foreach ($appointment_requests_list as $ar) {
-                $req_id = (int)$ar['request_id'];
-                $slot_start = $ar['slot_start_time'];
-                $slot_end = $ar['slot_end_time'];
-                if (is_string($slot_start) && strlen($slot_start) > 5)
-                    $slot_start = substr($slot_start, 0, 5);
-                if (is_string($slot_end) && strlen($slot_end) > 5)
-                    $slot_end = substr($slot_end, 0, 5);
-                $slot_label = $slot_start . ' – ' . $slot_end;
-                echo "<tr class='hover:bg-white/80 transition' data-request-id='" . $req_id . "'>";
-                echo "<td class='p-4 font-bold text-[#0a192f]' data-label='Athlete'>" . htmlspecialchars($ar['full_name']) . "</td>";
-                echo "<td class='p-4 text-slate-500' data-label='Contact'>" . htmlspecialchars($ar['phone'] ?? $ar['email'] ?? '—') . "</td>";
-                echo "<td class='p-4 text-slate-600' data-label='Requested Date'>" . htmlspecialchars($ar['requested_date']) . "</td>";
-                echo "<td class='p-4 text-slate-600' data-label='Time Slot'>" . htmlspecialchars($slot_label) . "</td>";
-                if ($is_hod) {
-                    $is_pending = (strtolower(trim((string)$ar['status'])) === 'pending');
-                    echo "<td class='p-4' data-label='Specialist'>";
-                    if ($is_pending) {
-                        echo "<select class='assign-request-specialist-select w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm' data-request-id='" . $req_id . "'>";
-                        echo "<option value=''>— Select specialist —</option>";
-                        foreach ($hod_department_specialists as $spec) {
-                            echo "<option value='" . (int)$spec['staff_id'] . "'>" . htmlspecialchars($spec['full_name']) . "</option>";
-                        }
-                        echo "</select>";
-                    } else {
-                        $assigned_name = 'Specialist';
-                        foreach ($hod_department_specialists as $spec) {
-                            if ((int)$spec['staff_id'] === (int)($ar['assigned_staff_id'] ?? 0)) {
-                                $assigned_name = $spec['full_name']; break;
-                            }
-                        }
-                        if ($assigned_name === 'Specialist' && !empty($ar['assigned_staff_id'])) {
-                            $ssq = $conn->prepare('SELECT full_name FROM staff WHERE staff_id=? LIMIT 1');
-                            if($ssq) {
-                                $ssq->bind_param('i', $ar['assigned_staff_id']); $ssq->execute();
-                                $ssr = $ssq->get_result()->fetch_assoc(); $ssq->close();
-                                if ($ssr) { $assigned_name = $ssr['full_name']; }
-                            }
-                        }
-                        echo "<span class='text-emerald-700 font-semibold bg-emerald-50 px-3 py-1 rounded border border-emerald-100 text-xs'>" . ($ar['status'] === 'assigned' ? "Assigned to " : "Booked directly to ") . htmlspecialchars($assigned_name) . "</span>";
-                    }
-                    echo "</td>";
-                    
-                    echo "<td class='p-4 text-right'>";
-                    if ($is_pending) {
-                        echo "<button type='button' class='assign-request-btn w-full sm:w-auto bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-request-id='" . $req_id . "' data-name='" . htmlspecialchars($ar['full_name'], ENT_QUOTES) . "'>Assign</button>";
-                    } else {
-                        echo "<span class='text-slate-400 text-[10px] font-bold uppercase tracking-wider'>" . ($ar['status'] === 'assigned' ? 'Assigned' : 'Auto-assigned') . "</span>";
-                    }
-                    echo "</td>";
-                }
-                echo "</tr>";
-            }
-        }
-        else {
-            echo "<tr><td colspan='" . ($is_hod ? '6' : '4') . "' class='p-8 text-center text-slate-500'>No pending Booked Appointments. Athletes will appear here when they book from their dashboard.</td></tr>";
-        }
-?>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-                </div>
                 <?php endif; ?>
             </div>
 
             <!-- HOD: Assign patient modal (date + time slot) -->
             <div id="assignPatientModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-hidden="true">
                 <div class="flex min-h-full items-center justify-center p-4">
-                    <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity" id="assignModalBackdrop"></div>
-                    <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl max-w-md w-full p-6">
+                    <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity"
+                        id="assignModalBackdrop"></div>
+                    <div
+                        class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl max-w-md w-full p-6">
                         <h3 class="text-lg font-bold text-[#0a192f] mb-4">Assign patient to specialist</h3>
                         <p id="assignModalPatientName" class="text-slate-500 text-sm mb-4"></p>
                         <p id="assignModalSpecialistName" class="text-[#005af5] font-medium mb-4"></p>
                         <input type="hidden" id="assignModalRegId" value="">
                         <input type="hidden" id="assignModalStaffId" value="">
-                        <input type="hidden" id="assignModalDeptId" value="<?php echo (int)$hod_department_id; ?>">
-                        <input type="hidden" id="assignModalDeptName" value="<?php echo htmlspecialchars($hod_department_name ?? '', ENT_QUOTES); ?>">
+                        <input type="hidden" id="assignModalDeptId" value="<?php echo (int) $hod_department_id; ?>">
+                        <input type="hidden" id="assignModalDeptName"
+                            value="<?php echo htmlspecialchars($hod_department_name ?? '', ENT_QUOTES); ?>">
                         <div class="space-y-4">
                             <div>
                                 <label class="block text-slate-500 text-sm mb-1">Date</label>
-                                <input type="date" id="assignModalDate" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-3 py-2 rounded-lg" min="<?php echo date('Y-m-d'); ?>">
+                                <input type="date" id="assignModalDate"
+                                    class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-3 py-2 rounded-lg"
+                                    min="<?php echo date('Y-m-d'); ?>">
                             </div>
                             <div id="assignModalSlotWrap" class="hidden">
                                 <label class="block text-slate-500 text-sm mb-1">Time slot</label>
-                                <div id="assignModalSlotGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto rounded-lg border border-slate-300 p-3 bg-slate-50/50 backdrop-blur-sm shadow-inner"></div>
+                                <div id="assignModalSlotGrid"
+                                    class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto rounded-lg border border-slate-300 p-3 bg-slate-50/50 backdrop-blur-sm shadow-inner">
+                                </div>
                                 <input type="hidden" id="assignModalSlotValue" value="">
                                 <p id="assignModalSlotHint" class="text-slate-500 text-xs mt-1"></p>
                                 <label class="mt-2 flex items-start gap-2 text-xs text-slate-600 cursor-pointer">
-                                    <input type="checkbox" id="assignModalOverrideDeadline" class="mt-0.5 rounded border-slate-300">
-                                    <span><strong>Unlock same-day cutoff</strong> — show slots after 8:19 AM for a 9:00 AM session (41 min rule; matches Central Scheduler). Physiotherapy uses <strong>5 min</strong> between offered slots; other departments <strong>10 min</strong>. Use only when necessary.</span>
+                                    <input type="checkbox" id="assignModalOverrideDeadline"
+                                        class="mt-0.5 rounded border-slate-300">
+                                    <span><strong>Unlock same-day cutoff</strong> — show slots after 8:19 AM for a 9:00
+                                        AM session (41 min rule; matches Central Scheduler). Physiotherapy uses
+                                        <strong>5 min</strong> between offered slots; other departments <strong>10
+                                            min</strong>. Use only when necessary.</span>
                                 </label>
                             </div>
                             <div id="assignModalSpecialistWrap" class="hidden">
-                                <label class="block text-slate-500 text-sm mb-1">Specialist (in office &amp; free for this slot)</label>
-                                <select id="assignModalSpecialistSelect" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-3 py-2 rounded-lg">
+                                <label class="block text-slate-500 text-sm mb-1">Specialist (in office &amp; free for
+                                    this slot)</label>
+                                <select id="assignModalSpecialistSelect"
+                                    class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-3 py-2 rounded-lg">
                                     <option value="">Select slot first</option>
                                 </select>
                             </div>
                         </div>
                         <div class="mt-6 flex justify-end gap-3">
-                            <button type="button" id="assignModalCancel" class="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded-lg transition">Cancel</button>
-                            <button type="button" id="assignModalConfirm" class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg font-medium transition disabled:opacity-50" disabled>Confirm Assign</button>
+                            <button type="button" id="assignModalCancel"
+                                class="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded-lg transition">Cancel</button>
+                            <button type="button" id="assignModalConfirm"
+                                class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg font-medium transition disabled:opacity-50"
+                                disabled>Confirm Assign</button>
                         </div>
                     </div>
                 </div>
@@ -1507,23 +1779,30 @@ endif; ?>
 
             <div id="confirmDeptAssignModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-hidden="true">
                 <div class="flex min-h-full items-center justify-center p-4">
-                    <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity" id="confirmDeptAssignBackdrop"></div>
-                    <div class="relative bg-white/90 backdrop-blur-2xl border border-white rounded-2xl shadow-xl max-w-md w-full p-6">
+                    <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity"
+                        id="confirmDeptAssignBackdrop"></div>
+                    <div
+                        class="relative bg-white/90 backdrop-blur-2xl border border-white rounded-2xl shadow-xl max-w-md w-full p-6">
                         <h3 class="text-lg font-bold text-[#0a192f] mb-4">Confirm Assignment</h3>
                         <input type="hidden" id="confirmDeptAssignRegId" value="">
                         <input type="hidden" id="confirmDeptAssignStaffId" value="">
                         <div class="space-y-2 text-sm text-slate-700">
-                            <p><span class="font-semibold text-slate-500">Patient:</span> <span id="confirmDeptAssignPatient">—</span></p>
+                            <p><span class="font-semibold text-slate-500">Patient:</span> <span
+                                    id="confirmDeptAssignPatient">—</span></p>
                             <div>
                                 <label class="block text-slate-500 text-sm mb-1 font-semibold">Specialist</label>
-                                <select id="confirmDeptAssignSpecialistSelect" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm">
+                                <select id="confirmDeptAssignSpecialistSelect"
+                                    class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-[#0a192f] text-sm">
                                     <option value="">— Select specialist —</option>
                                 </select>
                             </div>
                         </div>
                         <div class="mt-6 flex justify-end gap-3">
-                            <button type="button" id="confirmDeptAssignCancel" class="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded-lg transition">Cancel</button>
-                            <button type="button" id="confirmDeptAssignBtn" class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg font-medium transition">Confirm Assigning this person to the Specialist</button>
+                            <button type="button" id="confirmDeptAssignCancel"
+                                class="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded-lg transition">Cancel</button>
+                            <button type="button" id="confirmDeptAssignBtn"
+                                class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg font-medium transition">Confirm
+                                Assigning this person to the Specialist</button>
                         </div>
                     </div>
                 </div>
@@ -1534,16 +1813,18 @@ endif; ?>
             <!-- Tab 3: Counsellor -->
             <div id="content-counsellor" class="role-content hidden">
                 <div class="mb-6 p-4 bg-[#005af5]/10 border border-[#005af5]/50 rounded-xl text-indigo-900 shadow-sm">
-                    <span class="font-bold text-[#005af5]">💬 Counsellor view</span> — When Front Desk assigns a case to you via &quot;Assign to Counsellor&quot;, it appears here. Review the case and use <strong>View Profile &amp; Counsel</strong> to open the profile and counselling form, add notes, and mark the session as Completed when done.
+                    <span class="font-bold text-[#005af5]">💬 Counsellor view</span> — When Front Desk assigns a case to
+                    you via &quot;Assign to Counsellor&quot;, it appears here. Review the case and use <strong>View
+                        Profile &amp; Counsel</strong> to open the profile and counselling form, add notes, and mark the
+                    session as Completed when done.
                 </div>
                 <div class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                     <div class="p-6 border-b border-white/50">
                         <h2 class="text-lg font-bold text-[#0a192f]">Assigned for Counselling</h2>
-                        <p class="text-slate-500 text-sm mt-1">Cases assigned to you from the Front Desk (counsellor_staff_id). This list includes both pending and completed sessions.</p>
+                        <p class="text-slate-500 text-sm mt-1">Cases assigned to you from the Front Desk
+                            (counsellor_staff_id). This list includes both pending and completed sessions.</p>
                         <div class="mt-4">
-                            <input
-                                type="text"
-                                id="counsellor-search"
+                            <input type="text" id="counsellor-search"
                                 placeholder="Search by name, category, contact, or status..."
                                 class="w-full md:w-96 bg-slate-50 border border-slate-300 text-[#0a192f] placeholder:text-slate-400 px-3 py-2 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5]">
                         </div>
@@ -1551,7 +1832,8 @@ endif; ?>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
                             <thead>
-                                <tr class="bg-slate-50/50 backdrop-blur-sm shadow-inner text-slate-500 text-xs uppercase tracking-wider">
+                                <tr
+                                    class="bg-slate-50/50 backdrop-blur-sm shadow-inner text-slate-500 text-xs uppercase tracking-wider">
                                     <th class="p-4 font-medium">Name</th>
                                     <th class="p-4 font-medium">Category</th>
                                     <th class="p-4 font-medium">Contact</th>
@@ -1561,45 +1843,41 @@ endif; ?>
                             </thead>
                             <tbody class="divide-y divide-white/50 text-sm">
                                 <?php
-if (!empty($counsellor_list)) {
-    foreach ($counsellor_list as $row) {
-        $cat = ucwords(str_replace('_', ' ', trim($row['category'] ?? '')));
-        $c_status = strtolower(trim((string)($row['counselling_status'] ?? '')));
-        $cc_flag = !empty($row['counselling_completed']);
-        $is_done = ($c_status === 'completed') || $cc_flag;
-        echo "<tr class='hover:bg-white/80 transition counsellor-row'>";
-        echo "<td class='p-4 font-medium text-[#0a192f] counsellor-name'>" . htmlspecialchars($row['full_name']) . "</td>";
-        echo "<td class='p-4 text-slate-500 counsellor-category'>" . htmlspecialchars($cat) . "</td>";
-        echo "<td class='p-4 text-slate-500 counsellor-contact'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
-        echo "<td class='p-4'>";
-        if ($is_done) {
-            echo "<span class='text-green-600 font-semibold counsellor-status'>Completed</span>";
-        }
-        else {
-            echo "<span class='text-[#005af5] counsellor-status'>Pending</span>";
-        }
-        echo "</td>";
-        echo "<td class='p-4 text-right'>";
-        if ($is_done) {
-            echo "<a href='view_profile.php?id=" . (int)$row['id'] . "&show_counselling_notes=1' class='inline-block bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded border border-emerald-600 text-xs font-semibold transition'>View Counselling Notes</a>";
-        }
-        else {
-            echo "<a href='view_profile.php?id=" . (int)$row['id'] . "' class='inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition'>View Profile &amp; Counsel</a>";
-        }
-        echo "</td></tr>";
-    }
-}
-else {
-    $msg = 'No athletes assigned to you for counselling.';
-    if (!$has_counsellor_col) {
-        $msg .= ' (Add counsellor_staff_id to registrations and assign athletes to your staff_id.)';
-    }
-    elseif ($staff_id === null) {
-        $msg .= ' Your login is not linked to a staff profile. Ask an admin to link your account in <strong>Manage Staff</strong> (Link to login) so assigned athletes appear here.';
-    }
-    echo "<tr><td colspan='5' class='p-8 text-center text-slate-500'>" . $msg . "</td></tr>";
-}
-?>
+                                if (!empty($counsellor_list)) {
+                                    foreach ($counsellor_list as $row) {
+                                        $cat = ucwords(str_replace('_', ' ', trim($row['category'] ?? '')));
+                                        $c_status = strtolower(trim((string) ($row['counselling_status'] ?? '')));
+                                        $cc_flag = !empty($row['counselling_completed']);
+                                        $is_done = ($c_status === 'completed') || $cc_flag;
+                                        echo "<tr class='hover:bg-white/80 transition counsellor-row'>";
+                                        echo "<td class='p-4 font-medium text-[#0a192f] counsellor-name'>" . htmlspecialchars($row['full_name']) . "</td>";
+                                        echo "<td class='p-4 text-slate-500 counsellor-category'>" . htmlspecialchars($cat) . "</td>";
+                                        echo "<td class='p-4 text-slate-500 counsellor-contact'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
+                                        echo "<td class='p-4'>";
+                                        if ($is_done) {
+                                            echo "<span class='text-green-600 font-semibold counsellor-status'>Completed</span>";
+                                        } else {
+                                            echo "<span class='text-[#005af5] counsellor-status'>Pending</span>";
+                                        }
+                                        echo "</td>";
+                                        echo "<td class='p-4 text-right'>";
+                                        if ($is_done) {
+                                            echo "<a href='view_profile.php?id=" . (int) $row['id'] . "&show_counselling_notes=1' class='inline-block bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded border border-emerald-600 text-xs font-semibold transition'>View Counselling Notes</a>";
+                                        } else {
+                                            echo "<a href='view_profile.php?id=" . (int) $row['id'] . "' class='inline-block bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition'>View Profile &amp; Counsel</a>";
+                                        }
+                                        echo "</td></tr>";
+                                    }
+                                } else {
+                                    $msg = 'No athletes assigned to you for counselling.';
+                                    if (!$has_counsellor_col) {
+                                        $msg .= ' (Add counsellor_staff_id to registrations and assign athletes to your staff_id.)';
+                                    } elseif ($staff_id === null) {
+                                        $msg .= ' Your login is not linked to a staff profile. Ask an admin to link your account in <strong>Manage Staff</strong> (Link to login) so assigned athletes appear here.';
+                                    }
+                                    echo "<tr><td colspan='5' class='p-8 text-center text-slate-500'>" . $msg . "</td></tr>";
+                                }
+                                ?>
                             </tbody>
                         </table>
                     </div>
@@ -1611,22 +1889,28 @@ else {
     <!-- Counselling Form Modal (placeholder – form coming soon) -->
     <div id="counselModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-hidden="true">
         <div class="flex min-h-full items-center justify-center p-4">
-            <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity" id="counselModalBackdrop"></div>
-            <div class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-hidden">
+            <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity" id="counselModalBackdrop">
+            </div>
+            <div
+                class="relative bg-white/80 backdrop-blur-2xl border border-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-hidden">
                 <div class="p-6 border-b border-white/50 flex justify-between items-center">
                     <h3 class="text-lg font-bold">Counselling Form — <span id="counselModalName"></span></h3>
-                    <button type="button" id="counselModalClose" class="text-slate-500 hover:text-white p-1 rounded">✕</button>
+                    <button type="button" id="counselModalClose"
+                        class="text-slate-500 hover:text-white p-1 rounded">✕</button>
                 </div>
                 <form id="counsellingForm" class="p-6 overflow-y-auto max-h-[60vh]">
                     <input type="hidden" name="registration_id" id="counselRegId" value="">
                     <div class="space-y-4">
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Date of session</label>
-                            <input type="date" name="note_date" id="counselNoteDate" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-3 py-2 rounded-lg" required>
+                            <input type="date" name="note_date" id="counselNoteDate"
+                                class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-3 py-2 rounded-lg"
+                                required>
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Refer to department</label>
-                            <select name="refer_to_department" id="counselReferToDept" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-3 py-2 rounded-lg">
+                            <select name="refer_to_department" id="counselReferToDept"
+                                class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-3 py-2 rounded-lg">
                                 <option value="">— None —</option>
                                 <option value="Strength and conditioning">Strength and conditioning</option>
                                 <option value="Physiotherapy">Physiotherapy</option>
@@ -1636,14 +1920,21 @@ else {
                         </div>
                         <div>
                             <label class="block text-slate-500 text-sm mb-1">Notes</label>
-                            <textarea name="note_text" id="counselNoteText" rows="6" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-3 py-2 rounded-lg" placeholder="Type your counselling notes here. These will be saved and visible to the front desk."></textarea>
+                            <textarea name="note_text" id="counselNoteText" rows="6"
+                                class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-3 py-2 rounded-lg"
+                                placeholder="Type your counselling notes here. These will be saved and visible to the front desk."></textarea>
                         </div>
                     </div>
                     <div class="mt-6 flex justify-between items-center gap-3 flex-wrap">
-                        <button type="button" id="counselMarkCompletedBtn" class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg font-bold transition">Mark session as Completed</button>
+                        <button type="button" id="counselMarkCompletedBtn"
+                            class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg font-bold transition">Mark
+                            session as Completed</button>
                         <div class="flex gap-3">
-                            <button type="button" id="counselModalCancel" class="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded-lg transition">Cancel</button>
-                            <button type="submit" class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg font-medium transition">Save notes</button>
+                            <button type="button" id="counselModalCancel"
+                                class="px-4 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded-lg transition">Cancel</button>
+                            <button type="submit"
+                                class="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-lg font-medium transition">Save
+                                notes</button>
                         </div>
                     </div>
                 </form>
@@ -1658,7 +1949,8 @@ else {
             <div class="relative bg-white rounded-2xl shadow-xl w-full max-w-3xl border border-slate-200">
                 <div class="p-4 border-b border-slate-100 bg-slate-50 rounded-t-2xl flex justify-between items-center">
                     <h3 class="text-lg font-bold text-slate-800">Appointments</h3>
-                    <button type="button" id="appointmentsKpiModalClose" class="text-slate-500 hover:text-slate-700 p-1">✕</button>
+                    <button type="button" id="appointmentsKpiModalClose"
+                        class="text-slate-500 hover:text-slate-700 p-1">✕</button>
                 </div>
                 <div class="p-4 overflow-x-auto">
                     <?php if (empty($appointments_kpi_list)): ?>
@@ -1684,18 +1976,24 @@ else {
                                     $status_class = $kpi_completed ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-700 border border-slate-200';
                                     ?>
                                     <tr>
-                                        <td class="p-3 font-medium text-slate-800"><?php echo htmlspecialchars((string)($row['full_name'] ?? $row['patient_name'] ?? '—')); ?></td>
-                                        <td class="p-3 text-slate-600"><?php echo specialist_dashboard_session_time_label($row); ?></td>
-                                        <td class="p-3"><span class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium <?php echo $status_class; ?>"><?php echo htmlspecialchars($status_label); ?></span></td>
+                                        <td class="p-3 font-medium text-slate-800">
+                                            <?php echo htmlspecialchars((string) ($row['full_name'] ?? $row['patient_name'] ?? '—')); ?>
+                                        </td>
+                                        <td class="p-3 text-slate-600">
+                                            <?php echo specialist_dashboard_session_time_label($row); ?>
+                                        </td>
+                                        <td class="p-3"><span
+                                                class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium <?php echo $status_class; ?>"><?php echo htmlspecialchars($status_label); ?></span>
+                                        </td>
                                         <td class="p-3 text-right">
                                             <?php if ($show_cancel): ?>
-                                            <button type="button"
-                                                class="appointments-kpi-cancel-btn inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold disabled:opacity-50"
-                                                data-registration-id="<?php echo $rid; ?>">
-                                                Cancel
-                                            </button>
+                                                <button type="button"
+                                                    class="appointments-kpi-cancel-btn inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold disabled:opacity-50"
+                                                    data-registration-id="<?php echo $rid; ?>">
+                                                    Cancel
+                                                </button>
                                             <?php else: ?>
-                                            <span class="text-slate-400 text-xs">—</span>
+                                                <span class="text-slate-400 text-xs">—</span>
                                             <?php endif; ?>
                                         </td>
                                     </tr>
@@ -1709,22 +2007,29 @@ else {
     </div>
 
     <!-- Appointment Cancel Reason Modal -->
-    <div id="appointmentCancelReasonModal" class="fixed inset-0 z-[99] hidden overflow-y-auto" aria-modal="true" role="dialog">
+    <div id="appointmentCancelReasonModal" class="fixed inset-0 z-[99] hidden overflow-y-auto" aria-modal="true"
+        role="dialog">
         <div class="flex min-h-full items-center justify-center p-4">
             <div class="fixed inset-0 bg-black/60 js-close-appointment-cancel-reason"></div>
             <div class="relative bg-white rounded-2xl shadow-xl w-full max-w-md border border-slate-200">
                 <div class="p-4 border-b border-slate-100 bg-slate-50 rounded-t-2xl flex justify-between items-center">
                     <h3 class="text-lg font-bold text-slate-800">Cancel appointment</h3>
-                    <button type="button" id="appointmentCancelReasonModalClose" class="text-slate-500 hover:text-slate-700 p-1">✕</button>
+                    <button type="button" id="appointmentCancelReasonModalClose"
+                        class="text-slate-500 hover:text-slate-700 p-1">✕</button>
                 </div>
                 <div class="p-4 space-y-3">
                     <input type="hidden" id="appointmentCancelReasonRegId" value="">
                     <p class="text-sm text-slate-600">Enter a cancellation reason (required).</p>
-                    <textarea id="appointmentCancelReasonInput" class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-3 py-2 rounded-lg min-h-[92px]" placeholder="Reason for cancellation" required></textarea>
+                    <textarea id="appointmentCancelReasonInput"
+                        class="w-full bg-slate-50 border border-slate-300 text-[#0a192f] px-3 py-2 rounded-lg min-h-[92px]"
+                        placeholder="Reason for cancellation" required></textarea>
                     <p id="appointmentCancelReasonMsg" class="hidden text-sm"></p>
                     <div class="flex justify-end gap-2 pt-2">
-                        <button type="button" id="appointmentCancelReasonBtnClose" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 font-semibold text-sm hover:bg-slate-50">Close</button>
-                        <button type="button" id="appointmentCancelReasonConfirmBtn" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-semibold text-sm disabled:opacity-50 disabled:cursor-not-allowed" disabled>Confirm Cancel</button>
+                        <button type="button" id="appointmentCancelReasonBtnClose"
+                            class="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 font-semibold text-sm hover:bg-slate-50">Close</button>
+                        <button type="button" id="appointmentCancelReasonConfirmBtn"
+                            class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-semibold text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                            disabled>Confirm Cancel</button>
                     </div>
                 </div>
             </div>
@@ -1732,1282 +2037,1379 @@ else {
     </div>
 
     <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        var activeRole = 'specialist';
-        var tabSpecialist = document.getElementById('tabSpecialist');
-        var tabMentor = document.getElementById('tabMentor');
-        var tabCounsellor = document.getElementById('tabCounsellor');
-        var contentSpecialist = document.getElementById('content-specialist');
-        var contentMentor = document.getElementById('content-mentor');
-        var contentCounsellor = document.getElementById('content-counsellor');
-        var navSpecialist = document.getElementById('nav-specialist');
-        var navMentor = document.getElementById('nav-mentor');
-        var navCounsellor = document.getElementById('nav-counsellor');
+        document.addEventLi stene            r('DOMContentLoaded', function () {
+            var activeRole = 'specialist';
+            var tabSpecialist = document.getElementById('tabSpecialist');
+            var tabMentor = document.getElementById('tabMentor');
+            var tabCounsellor = document.getElementById('tabCounsellor');
+            var contentSpecialist = document.getElementById('content-specialist');
+            var contentMentor = document.getElementById('content-mentor');
+            var contentCounsellor = document.getElementById('content-counsellor');
+            var navSpecialist = document.getElementById('nav-specialist');
+            var navMentor = document.getElementById('nav-mentor');
+            var navCounsellor = document.getElementById('nav-counsellor');
 
-        var activeTabClass = 'bg-blue-50 text-blue-600 border border-b-0 border-blue-100 font-black shadow-sm';
-        var inactiveTabClass = 'text-slate-400 hover:text-blue-600 hover:bg-blue-50 font-bold';
+            var activeTabClass = 'bg-blue-50 text-blue-600 border border-b-0 border-blue-100 font-black shadow-sm';
+            var inactiveTabClass = 'text-slate-400 hover:text-blue-600 hover:bg-blue-50 font-bold';
 
-        function setActiveRole(role) {
-            activeRole = role;
-            [contentSpecialist, contentMentor, contentCounsellor].forEach(function(el) { if (el) el.classList.add('hidden'); });
-            [navSpecialist, navMentor, navCounsellor].forEach(function(el) { if (el) el.classList.add('hidden'); });
-            if (tabSpecialist) tabSpecialist.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + inactiveTabClass;
-            if (tabMentor) tabMentor.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + inactiveTabClass;
-            if (tabCounsellor) tabCounsellor.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + inactiveTabClass;
+            function setActiveRole(role) {
+                activeRole = role;
+                [contentSpecialist, contentMentor, contentCounsellor].forEach(function (el) { if (el) el.classList.add('hidden'); });
+                [navSpecialist, navMentor, navCounsellor].forEach(function (el) { if (el) el.classList.add('hidden'); });
+                if (tabSpecialist) tabSpecialist.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + inactiveTabClass;
+                if (tabMentor) tabMentor.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + inactiveTabClass;
+                if (tabCounsellor) tabCounsellor.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + inactiveTabClass;
 
-            if (role === 'specialist') {
-                if (contentSpecialist) contentSpecialist.classList.remove('hidden');
-                if (navSpecialist) navSpecialist.classList.remove('hidden');
-                if (tabSpecialist) tabSpecialist.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + activeTabClass;
-            } else if (role === 'mentor') {
-                // Mentor role is now handled by specialist_interns.php
-                if (tabMentor) tabMentor.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + activeTabClass;
-            } else {
-                if (contentCounsellor) contentCounsellor.classList.remove('hidden');
-                if (navCounsellor) navCounsellor.classList.remove('hidden');
-                if (tabCounsellor) tabCounsellor.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + activeTabClass;
+                if (role === 'specialist') {
+                    if (contentSpecialist) contentSpecialist.classList.remove('hidden');
+                    if (navSpecialist) navSpecialist.classList.remove('hidden');
+                    if (tabSpecialist) tabSpecialist.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + activeTabClass;
+                } else if (role === 'mentor') {
+                    // Mentor role is now handled by specialist_interns.php
+                    if (tabMentor) tabMentor.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + activeTabClass;
+                } else {
+                    if (contentCounsellor) contentCounsellor.classList.remove('hidden');
+                    if (navCounsellor) navCounsellor.classList.remove('hidden');
+                    if (tabCounsellor) tabCounsellor.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + activeTabClass;
+                }
+                window.location.hash = role;
             }
-            window.location.hash = role;
-        }
 
-        if (tabSpecialist) tabSpecialist.addEventListener('click', function() { setActiveRole('specialist'); });
-        if (tabMentor) tabMentor.addEventListener('click', function() { window.location.href = 'specialist_interns.php?filter=interns-list#interns-list'; return; });
-        if (tabCounsellor) tabCounsellor.addEventListener('click', function() { setActiveRole('counsellor'); });
+            if (tabSpecialist) tabSpecialist.addEventListener('click', function () { setActiveRole('specialist'); });
+            if (tabMentor) tabMentor.addEventListener('click', function () { window.location.href = 'specialist_interns.php?filter=interns-list#interns-list'; return; });
+            if (tabCounsellor) tabCounsellor.addEventListener('click', function () { setActiveRole('counsellor'); });
 
-        var hash = (window.location.hash || '').replace('#', '');
-        if (hash === 'mentor' && tabMentor) { window.location.href = 'specialist_interns.php?filter=interns-list#interns-list'; return; }
-        if (hash === 'counsellor' && tabCounsellor) setActiveRole('counsellor');
-        else setActiveRole('specialist');
+            var hash = (window.location.hash || '').replace('#', '');
+            if (hash === 'mentor' && tabMentor) { window.location.href = 'specialist_interns.php?filter=interns-list#interns-list'; return; }
+            if (hash === 'counsellor' && tabCounsellor) setActiveRole('counsellor');
+            else setActiveRole('specialist');
 
-        // HOD: Patient list sub-tabs (Allotted / Allocated to Dept / Booked Appointments)
-        var patientTabAllotted = document.getElementById('patientTabAllotted');
-        var patientTabDept = document.getElementById('patientTabDept');
-        var patientTabApptRequests = document.getElementById('patientTabApptRequests');
-        var patientListAllotted = document.getElementById('patientListAllotted');
-        var patientListDept = document.getElementById('patientListDept');
-        var patientListApptRequests = document.getElementById('patientListApptRequests');
-        if (patientTabAllotted && patientListAllotted) {
-            var activePatientTab = 'bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold';
-            var inactivePatientTab = 'text-slate-500 hover:text-[#005af5] hover:bg-white';
-            patientTabAllotted.addEventListener('click', function() {
-                patientTabAllotted.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + activePatientTab;
-                if (patientTabDept) patientTabDept.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
-                if (patientTabApptRequests) patientTabApptRequests.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
-                patientListAllotted.classList.remove('hidden');
-                if (patientListDept) patientListDept.classList.add('hidden');
-                if (patientListApptRequests) patientListApptRequests.classList.add('hidden');
-            });
-            if (patientTabDept && patientListDept) {
-                patientTabDept.addEventListener('click', function() {
-                    patientTabDept.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + activePatientTab;
-                    patientTabAllotted.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
+            // HOD: Patient list sub-tabs (Allotted / Allocated to Dept / Booked Appointments)
+            var patientTabAllotted = document.getElementById('patientTabAllotted');
+            var patientTabDept = document.getElementById('patientTabDept');
+            var patientTabApptRequests = document.getElementById('patientTabApptRequests');
+            var patientListAllotted = document.getElementById('patientListAllotted');
+            var patientListDept = document.getElementById('patientListDept');
+            var patientListApptRequests = document.getElementById('patientListApptRequests');
+            if (patientTabAllotted && patientListAllotted) {
+                var activePatientTab = 'bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold';
+                var inactivePatientTab = 'text-slate-500 hover:text-[#005af5] hover:bg-white';
+                patientTabAllotted.addEventListener('click', function () {
+                    patientTabAllotted.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + activePatientTab;
+                    if (patientTabDept) patientTabDept.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
                     if (patientTabApptRequests) patientTabApptRequests.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
-                    patientListDept.classList.remove('hidden');
-                    patientListAllotted.classList.add('hidden');
+                    patientListAllotted.classList.remove('hidden');
+                    if (patientListDept) patientListDept.classList.add('hidden');
                     if (patientListApptRequests) patientListApptRequests.classList.add('hidden');
                 });
-            }
-            if (patientTabApptRequests && patientListApptRequests) {
-                patientTabApptRequests.addEventListener('click', function() {
-                    patientTabApptRequests.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + activePatientTab;
-                    patientTabAllotted.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
-                    if (patientTabDept) patientTabDept.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
-                    patientListApptRequests.classList.remove('hidden');
-                    patientListAllotted.classList.add('hidden');
-                    if (patientListDept) patientListDept.classList.add('hidden');
-                });
-            }
-        }
-
-        // HOD: Assign patient to specialist — open modal, then pick date + slot
-        var assignModal = document.getElementById('assignPatientModal');
-        var assignModalRegId = document.getElementById('assignModalRegId');
-        var assignModalStaffId = document.getElementById('assignModalStaffId');
-        var assignModalDeptId = document.getElementById('assignModalDeptId');
-        var assignModalPatientName = document.getElementById('assignModalPatientName');
-        var assignModalSpecialistName = document.getElementById('assignModalSpecialistName');
-        var assignModalDate = document.getElementById('assignModalDate');
-        var assignModalSlotWrap = document.getElementById('assignModalSlotWrap');
-        var assignModalSlotHint = document.getElementById('assignModalSlotHint');
-        var assignModalConfirm = document.getElementById('assignModalConfirm');
-
-        function openAssignModal(regId, patientName, staffId, specialistName) {
-            if (!assignModalRegId) return;
-            assignModalRegId.value = regId;
-            assignModalStaffId.value = staffId;
-            if (assignModalPatientName) assignModalPatientName.textContent = 'Patient: ' + patientName;
-            if (assignModalSpecialistName) assignModalSpecialistName.textContent = 'Specialist: ' + specialistName;
-            assignModalDate.value = '';
-            var slotGrid = document.getElementById('assignModalSlotGrid');
-            if (slotGrid) slotGrid.innerHTML = '';
-            var slotValueEl = document.getElementById('assignModalSlotValue');
-            if (slotValueEl) slotValueEl.value = '';
-            assignModalSlotWrap.classList.add('hidden');
-            var specialistWrap = document.getElementById('assignModalSpecialistWrap');
-            var specialistSelect = document.getElementById('assignModalSpecialistSelect');
-            if (specialistWrap) specialistWrap.classList.add('hidden');
-            if (specialistSelect) specialistSelect.innerHTML = '<option value="">Select slot first</option>';
-            var assignOverride = document.getElementById('assignModalOverrideDeadline');
-            if (assignOverride) assignOverride.checked = false;
-            assignModalConfirm.disabled = true;
-            if (assignModal) assignModal.classList.remove('hidden');
-        }
-
-        function closeAssignModal() {
-            if (assignModal) assignModal.classList.add('hidden');
-        }
-
-        function saveDeptProposedSlotFromModal() {
-            var regId = assignModalRegId ? assignModalRegId.value : '';
-            var date = assignModalDate ? assignModalDate.value : '';
-            var slotValueEl = document.getElementById('assignModalSlotValue');
-            var slotVal = slotValueEl ? slotValueEl.value : '';
-            if (!regId || !date || !slotVal || slotVal.indexOf('|') === -1) return;
-            var parts = slotVal.split('|');
-            var fd = new FormData();
-            fd.append('registration_id', regId);
-            fd.append('appointment_date', date);
-            fd.append('appointment_time', parts[0]);
-            fetch('save_dept_proposed_slot.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                .then(function(r) { return r.json(); })
-                .then(function(data) {
-                    if (!data.ok) return;
-                    var row = document.querySelector('#patientListDept tr[data-reg-id="' + regId + '"]');
-                    var span = row ? row.querySelector('.dept-session-time') : null;
-                    if (span && parts[0]) {
-                        var tRaw = parts[0];
-                        var t = tRaw.length >= 5 ? tRaw.substring(0, 5) : tRaw;
-                        var ds = date + 'T' + (t.length === 5 ? t + ':00' : tRaw);
-                        var dd = new Date(ds);
-                        if (!isNaN(dd.getTime())) {
-                            span.textContent = dd.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + ' · ' + dd.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-                        } else {
-                            span.textContent = date + ' · ' + t;
-                        }
-                    }
-                })
-                .catch(function() {});
-        }
-
-        function doAssignModalSlotSelected(slotVal) {
-            var specialistWrap = document.getElementById('assignModalSpecialistWrap');
-            var specialistSelect = document.getElementById('assignModalSpecialistSelect');
-            var deptNameEl = document.getElementById('assignModalDeptName');
-            var dateEl = document.getElementById('assignModalDate');
-            if (!slotVal || slotVal.indexOf('|') === -1) {
-                if (specialistWrap) specialistWrap.classList.add('hidden');
-                assignModalConfirm.disabled = true;
-                return;
-            }
-            var parts = slotVal.split('|');
-            var time = parts[0];
-            var date = dateEl ? dateEl.value : '';
-            var deptName = deptNameEl ? deptNameEl.value : '';
-            if (!date || !deptName) { assignModalConfirm.disabled = true; return; }
-            specialistSelect.innerHTML = '<option value="">Loading…</option>';
-            specialistWrap.classList.remove('hidden');
-            var preStaffId = assignModalStaffId ? assignModalStaffId.value : '';
-            var deptId = assignModalDeptId ? (assignModalDeptId.value || '') : '';
-            fetch('get_in_office_specialists.php?department=' + encodeURIComponent(deptName) + '&department_id=' + encodeURIComponent(deptId) + '&date=' + encodeURIComponent(date) + '&time=' + encodeURIComponent(time))
-                .then(function(r) { return r.json(); })
-                .then(function(data) {
-                    specialistSelect.innerHTML = '<option value="">— Choose specialist —</option>';
-                    var foundPreSelected = false;
-                    if (data.ok && data.specialists && data.specialists.length > 0) {
-                        data.specialists.forEach(function(s) {
-                            var opt = document.createElement('option');
-                            opt.value = s.staff_id;
-                            opt.textContent = s.full_name;
-                            if (String(s.staff_id) === String(preStaffId)) {
-                                foundPreSelected = true;
-                                opt.selected = true;
-                            }
-                            specialistSelect.appendChild(opt);
-                        });
-                    }
-                    if (preStaffId && !foundPreSelected && assignModalSpecialistName) {
-                        var label = (assignModalSpecialistName.textContent || '').replace(/^Specialist:\s*/i, '').trim() || 'Selected specialist';
-                        var opt = document.createElement('option');
-                        opt.value = preStaffId;
-                        opt.textContent = label;
-                        opt.selected = true;
-                        specialistSelect.insertBefore(opt, specialistSelect.firstChild.nextSibling);
-                    }
-                    assignModalConfirm.disabled = !specialistSelect.value;
-                })
-                .catch(function() {
-                    specialistSelect.innerHTML = '<option value="">Error loading specialists</option>';
-                    assignModalConfirm.disabled = true;
-                });
-        }
-
-        if (assignModalDate) {
-            assignModalDate.addEventListener('change', function() {
-                var date = this.value;
-                var staffId = assignModalStaffId ? assignModalStaffId.value : '';
-                var deptId = assignModalDeptId ? assignModalDeptId.value : '';
-                if (!date || !staffId || !deptId) {
-                    assignModalSlotWrap.classList.add('hidden');
-                    var sw = document.getElementById('assignModalSpecialistWrap');
-                    if (sw) sw.classList.add('hidden');
-                    return;
+                if (patientTabDept && patientListDept) {
+                    patientTabDept.addEventListener('click', function () {
+                        patientTabDept.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + activePatientTab;
+                        patientTabAllotted.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
+                        if (patientTabApptRequests) patientTabApptRequests.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
+                        patientListDept.classList.remove('hidden');
+                        patientListAllotted.classList.add('hidden');
+                        if (patientListApptRequests) patientListApptRequests.classList.add('hidden');
+                    });
                 }
-                var sw = document.getElementById('assignModalSpecialistWrap');
-                if (sw) sw.classList.add('hidden');
+                if (patientTabApptRequests && patientListApptRequests) {
+                    patientTabApptRequests.addEventListener('click', function () {
+                        patientTabApptRequests.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + activePatientTab;
+                        patientTabAllotted.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
+                        if (patientTabDept) patientTabDept.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
+                        patientListApptRequests.classList.remove('hidden');
+                        patientListAllotted.classList.add('hidden');
+                        if (patientListDept) patientListDept.classList.add('hidden');
+                    });
+                }
+            }
+
+            // HOD: Assign patient to specialist — open modal, then pick date + slot
+            var assignModal = document.getElementById('assignPatientModal');
+            var assignModalRegId = document.getElementById('assignModalRegId');
+            var assignModalStaffId = document.getElementById('assignModalStaffId');
+            var assignModalDeptId = document.getElementById('assignModalDeptId');
+            var assignModalPatientName = document.getElementById('assignModalPatientName');
+            var assignModalSpecialistName = document.getElementById('assignModalSpecialistName');
+            var assignModalDate = document.getElementById('assignModalDate');
+            var assignModalSlotWrap = document.getElementById('assignModalSlotWrap');
+            var assignModalSlotHint = document.getElementById('assignModalSlotHint');
+            var assignModalConfirm = document.getElementById('assignModalConfirm');
+
+            function openAssignModal(regId, patientName, staffId, specialistName) {
+                if (!assignModalRegId) return;
+                assignModalRegId.value = regId;
+                assignModalStaffId.value = staffId;
+                if (assignModalPatientName) assignModalPatientName.textContent = 'Patient: ' + patientName;
+                if (assignModalSpecialistName) assignModalSpecialistName.textContent = 'Specialist: ' + specialistName;
+                assignModalDate.value = '';
+                var slotGrid = document.getElementById('assignModalSlotGrid');
+                if (slotGrid) slotGrid.innerHTML = '';
                 var slotValueEl = document.getElementById('assignModalSlotValue');
                 if (slotValueEl) slotValueEl.value = '';
-                var slotGrid = document.getElementById('assignModalSlotGrid');
-                if (slotGrid) slotGrid.innerHTML = '<p class="text-slate-500 col-span-full py-3">Loading slots…</p>';
-                assignModalSlotWrap.classList.remove('hidden');
-                var now = new Date();
-                var todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
-                var overrideEl = document.getElementById('assignModalOverrideDeadline');
-                var slotsUrl;
-                try {
-                    slotsUrl = new URL('get_hod_assign_slots.php', window.location.href);
-                } catch (e0) {
-                    slotsUrl = new URL((typeof window.__SSE_API_BASE__ === 'string' ? window.__SSE_API_BASE__ : '') + 'get_hod_assign_slots.php', window.location.origin);
-                }
-                slotsUrl.searchParams.set('date', date);
-                slotsUrl.searchParams.set('staff_id', String(staffId));
-                slotsUrl.searchParams.set('department_id', String(deptId));
-                if (date === todayStr) {
-                    slotsUrl.searchParams.set('now', String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0'));
-                }
-                if (overrideEl && overrideEl.checked) {
-                    slotsUrl.searchParams.set('override_same_day', '1');
-                }
-                fetch(slotsUrl.toString(), { credentials: 'same-origin', cache: 'no-store' })
-                    .then(function(r) { return r.text().then(function(t) { try { return JSON.parse(t); } catch (e) { return { ok: false, message: 'Invalid JSON', _raw: t }; } }); })
-                    .then(function(data) {
-                        if (slotGrid) slotGrid.innerHTML = '';
-                        if (data.ok && data.slots && data.slots.length > 0) {
-                            data.slots.forEach(function(s) {
-                                var card = document.createElement('button');
-                                card.type = 'button';
-                                card.className = 'assign-slot-card text-left px-3 py-2.5 rounded-lg border border-slate-300 bg-slate-50/80 hover:border-[#005af5] hover:bg-amber-900/20 text-slate-600 hover:text-white transition text-sm';
-                                card.dataset.start = s.start;
-                                card.dataset.end = s.end;
-                                card.innerHTML = '<span class="font-medium">' + (s.label || s.start + ' – ' + s.end) + '</span>';
-                                card.onclick = function() {
-                                    document.querySelectorAll('.assign-slot-card').forEach(function(c) {
-                                        c.classList.remove('border-[#005af5]', 'bg-amber-900/30', 'text-white', 'ring-2', 'ring-amber-500');
-                                        c.classList.add('border-slate-300', 'text-slate-600');
-                                    });
-                                    this.classList.remove('border-slate-300', 'text-slate-600');
-                                    this.classList.add('border-[#005af5]', 'bg-amber-900/30', 'text-white', 'ring-2', 'ring-amber-500');
-                                    var val = this.dataset.start + '|' + this.dataset.end;
-                                    if (slotValueEl) slotValueEl.value = val;
-                                    doAssignModalSlotSelected(val);
-                                    saveDeptProposedSlotFromModal();
-                                };
-                                slotGrid.appendChild(card);
-                            });
-                            var deptLower = (data.department || '').toLowerCase();
-                            var gapMin = (typeof data.booking_buffer_minutes === 'number' && !isNaN(data.booking_buffer_minutes)) ? data.booking_buffer_minutes : (deptLower.indexOf('physio') !== -1 ? 5 : 10);
-                            var base = 'Sessions 9:00–21:00. X−1−' + gapMin + ': ' + gapMin + ' min gap between offered slots. Same day: e.g. 9:00 AM slot only if assigned on or before 8:19 AM (otherwise blocked) unless unlocked below. ';
-                            if (deptLower.indexOf('strength') !== -1 && deptLower.indexOf('conditioning') !== -1) {
-                                assignModalSlotHint.textContent = base + 'S&C: 60 min blocks.';
-                            } else if (deptLower.indexOf('psych') !== -1) {
-                                assignModalSlotHint.textContent = base + 'Psychology: 45 min blocks.';
-                            } else {
-                                assignModalSlotHint.textContent = base + 'Default: 30 min blocks.';
-                            }
-                        } else {
-                            var emptyMsg = data.hint || data.message || 'No slots for this date.';
-                            if (!data.ok && data.debug) {
-                                emptyMsg = (data.message || '') + (data.debug.exception ? (' — ' + data.debug.exception) : '');
-                            }
-                            assignModalSlotHint.textContent = emptyMsg;
-                            if (slotGrid && (!data.ok || !data.slots || data.slots.length === 0)) {
-                                var info = document.createElement('p');
-                                info.className = 'text-amber-700 col-span-full py-2 text-xs';
-                                info.textContent = emptyMsg;
-                                slotGrid.appendChild(info);
-                            }
-                        }
-                        assignModalConfirm.disabled = true;
-                    })
-                    .catch(function() {
-                        if (slotGrid) slotGrid.innerHTML = '<p class="text-slate-500 col-span-full py-3">Network error loading slots.</p>';
-                        assignModalConfirm.disabled = true;
-                    });
-            });
-        }
-        var assignOverrideDeadlineEl = document.getElementById('assignModalOverrideDeadline');
-        if (assignOverrideDeadlineEl) assignOverrideDeadlineEl.addEventListener('change', function() {
-            if (assignModalDate && assignModalDate.value) assignModalDate.dispatchEvent(new Event('change'));
-        });
-        if (document.getElementById('assignModalSpecialistSelect')) document.getElementById('assignModalSpecialistSelect').addEventListener('change', function() { assignModalConfirm.disabled = !this.value; });
-        if (document.getElementById('assignModalCancel')) document.getElementById('assignModalCancel').addEventListener('click', closeAssignModal);
-        if (document.getElementById('assignModalBackdrop')) document.getElementById('assignModalBackdrop').addEventListener('click', closeAssignModal);
-        if (assignModalConfirm) {
-            assignModalConfirm.addEventListener('click', function() {
-                var regId = assignModalRegId ? assignModalRegId.value : '';
+                assignModalSlotWrap.classList.add('hidden');
+                var specialistWrap = document.getElementById('assignModalSpecialistWrap');
                 var specialistSelect = document.getElementById('assignModalSpecialistSelect');
-                var staffId = specialistSelect ? specialistSelect.value : (assignModalStaffId ? assignModalStaffId.value : '');
+                if (specialistWrap) specialistWrap.classList.add('hidden');
+                if (specialistSelect) specialistSelect.innerHTML = '<option value="">Select slot first</option>';
+                var assignOverride = document.getElementById('assignModalOverrideDeadline');
+                if (assignOverride) assignOverride.checked = false;
+                assignModalConfirm.disabled = true;
+                if (assignModal) assignModal.classList.remove('hidden');
+            }
+
+            function closeAssignModal() {
+                if (assignModal) assignModal.classList.add('hidden');
+            }
+
+            function saveDeptProposedSlotFromModal() {
+                var regId = assignModalRegId ? assignModalRegId.value : '';
                 var date = assignModalDate ? assignModalDate.value : '';
                 var slotValueEl = document.getElementById('assignModalSlotValue');
                 var slotVal = slotValueEl ? slotValueEl.value : '';
-                if (!regId || !staffId || !date || !slotVal || slotVal.indexOf('|') === -1) return;
+                if (!regId || !date || !slotVal || slotVal.indexOf('|') === -1) return;
                 var parts = slotVal.split('|');
                 var fd = new FormData();
                 fd.append('registration_id', regId);
-                fd.append('staff_id', staffId);
                 fd.append('appointment_date', date);
                 fd.append('appointment_time', parts[0]);
-                var ovr = document.getElementById('assignModalOverrideDeadline');
-                if (ovr && ovr.checked) fd.append('override_same_day_deadline', '1');
-                assignModalConfirm.disabled = true;
-                fetch('assign_patient_to_specialist.php', { method: 'POST', body: fd })
-                    .then(function(r) { return r.json(); })
-                    .then(function(data) {
-                        if (data.ok) {
-                            alert(data.message || 'Assigned.');
-                            closeAssignModal();
-                            window.location.reload();
-                        } else {
-                            alert(data.message || 'Failed.');
-                            assignModalConfirm.disabled = false;
+                fetch('save_dept_proposed_slot.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        if (!data.ok) return;
+                        var row = document.querySelector('#patientListDept tr[data-reg-id="' + regId + '"]');
+                        var span = row ? row.querySelector('.dept-session-time') : null;
+                        if (span && parts[0]) {
+                            var tRaw = parts[0];
+                            var t = tRaw.length >= 5 ? tRaw.substring(0, 5) : tRaw;
+                            var ds = date + 'T' + (t.length === 5 ? t + ':00' : tRaw);
+                            var dd = new Date(ds);
+                            if (!isNaN(dd.getTime())) {
+                                span.textContent = dd.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + ' · ' + dd.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+                            } else {
+                                span.textContent = date + ' · ' + t;
+                            }
                         }
                     })
-                    .catch(function() { alert('Request failed.'); assignModalConfirm.disabled = false; });
-            });
-        }
+                    .catch(function () { });
+            }
 
-        function formatDisplayDate(isoDate) {
-            if (!isoDate) return '—';
-            var d = new Date(isoDate + 'T00:00:00');
-            return isNaN(d.getTime()) ? isoDate : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-        }
-        function formatDisplayTime(hms) {
-            if (!hms) return '—';
-            var t = String(hms).substring(0, 5);
-            var d = new Date('2000-01-01T' + t + ':00');
-            return isNaN(d.getTime()) ? t : d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-        }
-        var HOD_DEPARTMENT_NAME = <?php echo json_encode((string)($hod_department_name ?? ''), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
-        function parseSessionLabelToIsoParts(label) {
-            var out = { date: '', time: '' };
-            if (!label) return out;
-            var normalized = String(label).replace(/\u00b7/g, ' ').replace(/\s+/g, ' ').trim();
-            var m = normalized.match(/([A-Za-z]{3,9}\s+\d{1,2},\s+\d{4}).*?(\d{1,2}):(\d{2})\s*([AP]M)/i);
-            if (!m) return out;
-            var monthMap = { jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4, may: 5, jun: 6, june: 6, jul: 7, july: 7, aug: 8, august: 8, sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12 };
-            var dm = m[1].match(/^([A-Za-z]{3,9})\s+(\d{1,2}),\s*(\d{4})$/);
-            if (!dm) return out;
-            var mon = monthMap[(dm[1] || '').toLowerCase()];
-            var day = parseInt(dm[2], 10);
-            var year = parseInt(dm[3], 10);
-            if (!mon || !day || !year) return out;
-            var hh = parseInt(m[2], 10);
-            var mm = parseInt(m[3], 10);
-            var ap = (m[4] || '').toUpperCase();
-            if (ap === 'PM' && hh < 12) hh += 12;
-            if (ap === 'AM' && hh === 12) hh = 0;
-            out.date = String(year) + '-' + String(mon).padStart(2, '0') + '-' + String(day).padStart(2, '0');
-            out.time = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ':00';
-            return out;
-        }
-        var confirmDeptAssignModal = document.getElementById('confirmDeptAssignModal');
-        var confirmDeptAssignBackdrop = document.getElementById('confirmDeptAssignBackdrop');
-        var confirmDeptAssignCancel = document.getElementById('confirmDeptAssignCancel');
-        var confirmDeptAssignBtn = document.getElementById('confirmDeptAssignBtn');
-        var confirmDeptAssignSpecialistSelect = document.getElementById('confirmDeptAssignSpecialistSelect');
-        function updateConfirmDeptAssignAvailability() {
-            if (!confirmDeptAssignSpecialistSelect || !confirmDeptAssignBtn) return;
-            var selectedOption = confirmDeptAssignSpecialistSelect.options[confirmDeptAssignSpecialistSelect.selectedIndex];
-            confirmDeptAssignBtn.disabled = !selectedOption || !selectedOption.value;
-        }
-        function closeConfirmDeptAssignModal() {
-            if (confirmDeptAssignModal) confirmDeptAssignModal.classList.add('hidden');
-        }
-        if (confirmDeptAssignBackdrop) confirmDeptAssignBackdrop.addEventListener('click', closeConfirmDeptAssignModal);
-        if (confirmDeptAssignCancel) confirmDeptAssignCancel.addEventListener('click', closeConfirmDeptAssignModal);
-        if (confirmDeptAssignSpecialistSelect) {
-            confirmDeptAssignSpecialistSelect.addEventListener('change', function() {
-                document.getElementById('confirmDeptAssignStaffId').value = this.value || '';
-                updateConfirmDeptAssignAvailability();
-            });
-        }
-
-        document.querySelectorAll('.assign-patient-btn').forEach(function(btn) {
-            btn.addEventListener('click', function() {
-                var regId = this.getAttribute('data-reg-id');
-                var name = this.getAttribute('data-name') || 'Patient';
-                var row = this.closest('tr');
-                var date = row ? (row.getAttribute('data-session-date') || '') : '';
-                var time = row ? (row.getAttribute('data-session-time') || '') : '';
-                var deptName = this.getAttribute('data-department') || HOD_DEPARTMENT_NAME || '';
-                var deptId = this.getAttribute('data-department-id') || '';
-                if (!deptName) {
-                    alert('Department is missing for this patient row.');
+            function doAssignModalSlotSelected(slotVal) {
+                var specialistWrap = document.getElementById('assignModalSpecialistWrap');
+                var specialistSelect = document.getElementById('assignModalSpecialistSelect');
+                var deptNameEl = document.getElementById('assignModalDeptName');
+                var dateEl = document.getElementById('assignModalDate');
+                if (!slotVal || slotVal.indexOf('|') === -1) {
+                    if (specialistWrap) specialistWrap.classList.add('hidden');
+                    assignModalConfirm.disabled = true;
                     return;
                 }
-                document.getElementById('confirmDeptAssignRegId').value = regId || '';
-                document.getElementById('confirmDeptAssignStaffId').value = '';
-                document.getElementById('confirmDeptAssignPatient').textContent = name;
-                if (confirmDeptAssignSpecialistSelect) {
-                    confirmDeptAssignSpecialistSelect.innerHTML = '<option value="">Loading specialists…</option>';
-                    confirmDeptAssignSpecialistSelect.disabled = true;
-                }
-                if (confirmDeptAssignModal) confirmDeptAssignModal.classList.remove('hidden');
-                if (confirmDeptAssignBtn) confirmDeptAssignBtn.disabled = true;
-                var specialistsUrl = 'get_in_office_specialists.php?department=' + encodeURIComponent(deptName) + '&department_id=' + encodeURIComponent(deptId) + '&include_all=1';
-                fetch(specialistsUrl, { credentials: 'same-origin', cache: 'no-store' })
-                    .then(function(r) { return r.json(); })
-                    .then(function(data) {
-                        if (!confirmDeptAssignSpecialistSelect) return;
-                        confirmDeptAssignSpecialistSelect.innerHTML = '<option value="">— Select specialist —</option>';
-                        if (data && data.ok && Array.isArray(data.specialists) && data.specialists.length) {
-                            data.specialists.forEach(function(s) {
+                var parts = slotVal.split('|');
+                var time = parts[0];
+                var date = dateEl ? dateEl.value : '';
+                var deptName = deptNameEl ? deptNameEl.value : '';
+                if (!date || !deptName) { assignModalConfirm.disabled = true; return; }
+                specialistSelect.innerHTML = '<option value="">Loading…</option>';
+                specialistWrap.classList.remove('hidden');
+                var preStaffId = assignModalStaffId ? assignModalStaffId.value : '';
+                var deptId = assignModalDeptId ? (assignModalDeptId.value || '') : '';
+                fetch('get_in_office_specialists.php?department=' + encodeURIComponent(deptName) + '&department_id=' + encodeURIComponent(deptId) + '&date=' + encodeURIComponent(date) + '&time=' + encodeURIComponent(time))
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        specialistSelect.innerHTML = '<option value="">— Choose specialist —</option>';
+                        var foundPreSelected = false;
+                        if (data.ok && data.specialists && data.specialists.length > 0) {
+                            data.specialists.forEach(function (s) {
                                 var opt = document.createElement('option');
                                 opt.value = s.staff_id;
                                 opt.textContent = s.full_name;
-                                confirmDeptAssignSpecialistSelect.appendChild(opt);
+                                if (String(s.staff_id) === String(preStaffId)) {
+                                    foundPreSelected = true;
+                                    opt.selected = true;
+                                }
+                                specialistSelect.appendChild(opt);
                             });
-                            confirmDeptAssignSpecialistSelect.disabled = false;
-                        } else {
-                            confirmDeptAssignSpecialistSelect.innerHTML = '<option value="">— No specialists found —</option>';
-                            confirmDeptAssignSpecialistSelect.disabled = false;
                         }
-                        updateConfirmDeptAssignAvailability();
+                        if (preStaffId && !foundPreSelected && assignModalSpecialistName) {
+                            var label = (assignModalSpecialistName.textContent || '').replace(/^Specialist:\s*/i, '').trim() || 'Selected specialist';
+                            var opt = document.createElement('option');
+                            opt.value = preStaffId;
+                            opt.textContent = label;
+                            opt.selected = true;
+                            specialistSelect.insertBefore(opt, specialistSelect.firstChild.nextSibling);
+                        }
+                        assignModalConfirm.disabled = !specialistSelect.value;
                     })
-                    .catch(function() {
-                        if (!confirmDeptAssignSpecialistSelect) return;
-                        confirmDeptAssignSpecialistSelect.innerHTML = '<option value="">— Could not load specialists —</option>';
-                        confirmDeptAssignSpecialistSelect.disabled = false;
-                        if (confirmDeptAssignBtn) confirmDeptAssignBtn.disabled = true;
+                    .catch(function () {
+                        specialistSelect.innerHTML = '<option value="">Error loading specialists</option>';
+                        assignModalConfirm.disabled = true;
                     });
-            });
-        });
-        if (confirmDeptAssignBtn) {
-            confirmDeptAssignBtn.addEventListener('click', function() {
-                var regId = document.getElementById('confirmDeptAssignRegId').value || '';
-                var staffId = document.getElementById('confirmDeptAssignStaffId').value || '';
-                if (!regId || !staffId) return;
-                var fd = new FormData();
-                fd.append('registration_id', regId);
-                fd.append('staff_id', staffId);
-                confirmDeptAssignBtn.disabled = true;
-                fetch('assign_patient_to_specialist.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                    .then(function(r) { return r.json(); })
-                    .then(function(data) {
-                        if (data && data.ok) {
-                            alert(data.message || 'Assigned.');
-                            closeConfirmDeptAssignModal();
-                            window.location.reload();
-                        } else {
-                            alert((data && data.message) ? data.message : 'Failed.');
-                            confirmDeptAssignBtn.disabled = false;
-                        }
-                    })
-                    .catch(function() {
-                        alert('Request failed.');
-                        confirmDeptAssignBtn.disabled = false;
-                    });
-            });
-        }
+            }
 
-        // HOD: Remove from department allocation list
-        document.querySelectorAll('.remove-dept-allocation-btn').forEach(function(btn) {
-            btn.addEventListener('click', function() {
-                var regId = this.getAttribute('data-reg-id');
-                var name = this.getAttribute('data-name') || 'this patient';
-                if (!regId) return;
-                if (!confirm('Remove ' + name + ' from People Allocated to the Department?')) return;
-                var fd = new FormData();
-                fd.append('registration_id', regId);
-                fetch('remove_department_allocation.php', { method: 'POST', body: fd })
-                    .then(function(r) { return r.json(); })
-                    .then(function(data) {
-                        if (data.ok) {
-                            var row = btn.closest('tr');
-                            if (row) row.remove();
-                            alert(data.message || 'Removed from department allocation.');
-                        } else {
-                            alert(data.message || 'Could not remove allocation.');
-                        }
-                    })
-                    .catch(function() { alert('Request failed.'); });
+            if (assignModalDate) {
+                assignModalDate.addEventListener('change', function () {
+                    var date = this.value;
+                    var staffId = assignModalStaffId ? assignModalStaffId.value : '';
+                    var deptId = assignModalDeptId ? assignModalDeptId.value : '';
+                    if (!date || !staffId || !deptId) {
+                        assignModalSlotWrap.classList.add('hidden');
+                        var sw = document.getElementById('assignModalSpecialistWrap');
+                        if (sw) sw.classList.add('hidden');
+                        return;
+                    }
+                    var sw = document.getElementById('assignModalSpecialistWrap');
+                    if (sw) sw.classList.add('hidden');
+                    var slotValueEl = document.getElementById('assignModalSlotValue');
+                    if (slotValueEl) slotValueEl.value = '';
+                    var slotGrid = document.getElementById('assignModalSlotGrid');
+                    if (slotGrid) slotGrid.innerHTML = '<p class="text-slate-500 col-span-full py-3">Loading slots…</p>';
+                    assignModalSlotWrap.classList.remove('hidden');
+                    var now = new Date();
+                    var todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+                    var overrideEl = document.getElementById('assignModalOverrideDeadline');
+                    var slotsUrl;
+                    try {
+                        slotsUrl = new URL('get_hod_assign_slots.php', window.location.href);
+                    } catch (e0) {
+                        slotsUrl = new URL((typeof window.__SSE_API_BASE__ === 'string' ? window.__SSE_API_BASE__ : '') + 'get_hod_assign_slots.php', window.location.origin);
+                    }
+                    slotsUrl.searchParams.set('date', date);
+                    slotsUrl.searchParams.set('staff_id', String(staffId));
+                    slotsUrl.searchParams.set('department_id', String(deptId));
+                    if (date === todayStr) {
+                        slotsUrl.searchParams.set('now', String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0'));
+                    }
+                    if (overrideEl && overrideEl.checked) {
+                        slotsUrl.searchParams.set('override_same_day', '1');
+                    }
+                    fetch(slotsUrl.toString(), { credentials: 'same-origin', cache: 'no-store' })
+                        .then(function (r) { return r.text().then(function (t) { try { return JSON.parse(t); } catch (e) { return { ok: false, message: 'Invalid JSON', _raw: t }; } }); })
+                        .then(function (data) {
+                            if (slotGrid) slotGrid.innerHTML = '';
+                            if (data.ok && data.slots && data.slots.length > 0) {
+                                data.slots.forEach(function (s) {
+                                    var card = document.createElement('button');
+                                    card.type = 'button';
+                                    card.className = 'assign-slot-card text-left px-3 py-2.5 rounded-lg border border-slate-300 bg-slate-50/80 hover:border-[#005af5] hover:bg-amber-900/20 text-slate-600 hover:text-white transition text-sm';
+                                    card.dataset.start = s.start;
+                                    card.dataset.end = s.end;
+                                    card.innerHTML = '<span class="font-medium">' + (s.label || s.start + ' – ' + s.end) + '</span>';
+                                    card.onclick = function () {
+                                        document.querySelectorAll('.assign-slot-card').forEach(function (c) {
+                                            c.classList.remove('border-[#005af5]', 'bg-amber-900/30', 'text-white', 'ring-2', 'ring-amber-500');
+                                            c.classList.add('border-slate-300', 'text-slate-600');
+                                        });
+                                        this.classList.remove('border-slate-300', 'text-slate-600');
+                                        this.classList.add('border-[#005af5]', 'bg-amber-900/30', 'text-white', 'ring-2', 'ring-amber-500');
+                                        var val = this.dataset.start + '|' + this.dataset.end;
+                                        if (slotValueEl) slotValueEl.value = val;
+                                        doAssignModalSlotSelected(val);
+                                        saveDeptProposedSlotFromModal();
+                                    };
+                                    slotGrid.appendChild(card);
+                                });
+                                var deptLower = (data.department || '').toLowerCase();
+                                var gapMin = (typeof data.booking_buffer_minutes === 'number' && !isNaN(data.booking_buffer_minutes)) ? data.booking_buffer_minutes : (deptLower.indexOf('physio') !== -1 ? 5 : 10);
+                                var base = 'Sessions 9:00–21:00. X−1−' + gapMin + ': ' + gapMin + ' min gap between offered slots. Same day: e.g. 9:00 AM slot only if assigned on or before 8:19 AM (otherwise blocked) unless unlocked below. ';
+                                if (deptLower.indexOf('strength') !== -1 && deptLower.indexOf('conditioning') !== -1) {
+                                    assignModalSlotHint.textContent = base + 'S&C: 60 min blocks.';
+                                } else if (deptLower.indexOf('psych') !== -1) {
+                                    assignModalSlotHint.textContent = base + 'Psychology: 45 min blocks.';
+                                } else {
+                                    assignModalSlotHint.textContent = base + 'Default: 30 min blocks.';
+                                }
+                            } else {
+                                var emptyMsg = data.hint || data.message || 'No slots for this date.';
+                                if (!data.ok && data.debug) {
+                                    emptyMsg = (data.message || '') + (data.debug.exception ? (' — ' + data.debug.exception) : '');
+                                }
+                                assignModalSlotHint.textContent = emptyMsg;
+                                if (slotGrid && (!data.ok || !data.slots || data.slots.length === 0)) {
+                                    var info = document.createElement('p');
+                                    info.className = 'text-amber-700 col-span-full py-2 text-xs';
+                                    info.textContent = emptyMsg;
+                                    slotGrid.appendChild(info);
+                                }
+                            }
+                            assignModalConfirm.disabled = true;
+                        })
+                        .catch(function () {
+                            if (slotGrid) slotGrid.innerHTML = '<p class="text-slate-500 col-span-full py-3">Network error loading slots.</p>';
+                            assignModalConfirm.disabled = true;
+                        });
+                });
+            }
+            var assignOverrideDeadlineEl = document.getElementById('assignModalOverrideDeadline');
+            if (assignOverrideDeadlineEl) assignOverrideDeadlineEl.addEventListener('change', function () {
+                if (assignModalDate && assignModalDate.value) assignModalDate.dispatchEvent(new Event('change'));
             });
-        });
+            if (document.getElementById('assignModalSpecialistSelect')) document.getElementById('assignModalSpecialistSelect').addEventListener('change', function () { assignModalConfirm.disabled = !this.value; });
+            if (document.getElementById('assignModalCancel')) document.getElementById('assignModalCancel').addEventListener('click', closeAssignModal);
+            if (document.getElementById('assignModalBackdrop')) document.getElementById('assignModalBackdrop').addEventListener('click', closeAssignModal);
+            if (assignModalConfirm) {
+                assignModalConfirm.addEventListener('click', function () {
+                    var regId = assignModalRegId ? assignModalRegId.value : '';
+                    var specialistSelect = document.getElementById('assignModalSpecialistSelect');
+                    var staffId = specialistSelect ? specialistSelect.value : (assignModalStaffId ? assignModalStaffId.value : '');
+                    var date = assignModalDate ? assignModalDate.value : '';
+                    var slotValueEl = document.getElementById('assignModalSlotValue');
+                    var slotVal = slotValueEl ? slotValueEl.value : '';
+                    if (!regId || !staffId || !date || !slotVal || slotVal.indexOf('|') === -1) return;
+                    var parts = slotVal.split('|');
+                    var fd = new FormData();
+                    fd.append('registration_id', regId);
+                    fd.append('staff_id', staffId);
+                    fd.append('appointment_date', date);
+                    fd.append('appointment_time', parts[0]);
+                    var ovr = document.getElementById('assignModalOverrideDeadline');
+                    if (ovr && ovr.checked) fd.append('override_same_day_deadline', '1');
+                    assignModalConfirm.disabled = true;
+                    fetch('assign_patient_to_specialist.php', { method: 'POST', body: fd })
+                        .then(function (r) { return r.json(); })
+                        .then(function (data) {
+                            if (data.ok) {
+                                alert(data.message || 'Assigned.');
+                                closeAssignModal();
+                                window.location.reload();
+                            } else {
+                                alert(data.message || 'Failed.');
+                                assignModalConfirm.disabled = false;
+                            }
+                        })
+                        .catch(function () { alert('Request failed.'); assignModalConfirm.disabled = false; });
+                });
+            }
 
-        // HOD: Assign appointment request to specialist
-        document.querySelectorAll('.assign-request-btn').forEach(function(btn) {
-            btn.addEventListener('click', function() {
-                var requestId = this.getAttribute('data-request-id');
-                var row = this.closest('tr');
-                var select = row ? row.querySelector('.assign-request-specialist-select') : null;
-                var staffId = select ? select.value : '';
-                if (!staffId) {
-                    alert('Please select a specialist first.');
-                    return;
-                }
-                var fd = new FormData();
-                fd.append('request_id', requestId);
-                fd.append('staff_id', staffId);
-                fetch('assign_appointment_request.php', { method: 'POST', body: fd })
-                    .then(function(r) { return r.json(); })
-                    .then(function(data) {
-                        if (data.ok) {
-                            alert(data.message || 'Assigned.');
-                            window.location.reload();
-                        } else {
-                            alert(data.message || 'Failed.');
-                        }
-                    })
-                    .catch(function() { alert('Request failed.'); });
-            });
-        });
+            function formatDisplayDate(isoDate) {
+                if (!isoDate) return '—';
+                var d = new Date(isoDate + 'T00:00:00');
+                return isNaN(d.getTime()) ? isoDate : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+            }
+            function formatDisplayTime(hms) {
+                if (!hms) return '—';
+                var t = String(hms).substring(0, 5);
+                var d = new Date('2000-01-01T' + t + ':00');
+                return isNaN(d.getTime()) ? t : d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+            }
+            var HOD_DEPARTMENT_NAME = <?php echo json_encode((string) ($hod_department_name ?? ''), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
+            function parseSessionLabelToIsoParts(label) {
+                var out = { date: '', time: '' };
+                if (!label) return out;
+                var normalized = String(label).replace(/\u00b7/g, ' ').replace(/\s+/g, ' ').trim();
+                var m = normalized.match(/([A-Za-z]{3,9}\s+\d{1,2},\s+\d{4}).*?(\d{1,2}):(\d{2})\s*([AP]M)/i);
+                if (!m) return out;
+                var monthMap = { jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4, may: 5, jun: 6, june: 6, jul: 7, july: 7, aug: 8, august: 8, sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12 };
+                var dm = m[1].match(/^([A-Za-z]{3,9})\s+(\d{1,2}),\s*(\d{4})$/);
+                if (!dm) return out;
+                var mon = monthMap[(dm[1] || '').toLowerCase()];
+                var day = parseInt(dm[2], 10);
+                var year = parseInt(dm[3], 10);
+                if (!mon || !day || !year) return out;
+                var hh = parseInt(m[2], 10);
+                var mm = parseInt(m[3], 10);
+                var ap = (m[4] || '').toUpperCase();
+                if (ap === 'PM' && hh < 12) hh += 12;
+                if (ap === 'AM' && hh === 12) hh = 0;
+                out.date = String(year) + '-' + String(mon).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+                out.time = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ':00';
+                return out;
+            }
+            var confirmDeptAssignModal = document.getElementById('confirmDeptAssignModal');
+            var confirmDeptAssignBackdrop = document.getElementById('confirmDeptAssignBackdrop');
+            var confirmDeptAssignCancel = document.getElementById('confirmDeptAssignCancel');
+            var confirmDeptAssignBtn = document.getElementById('confirmDeptAssignBtn');
+            var confirmDeptAssignSpecialistSelect = document.getElementById('confirmDeptAssignSpecialistSelect');
+            function updateConfirmDeptAssignAvailability() {
+                if (!confirmDeptAssignSpecialistSelect || !confirmDeptAssignBtn) return;
+                var selectedOption = confirmDeptAssignSpecialistSelect.options[confirmDeptAssignSpecialistSelect.selectedIndex];
+                confirmDeptAssignBtn.disabled = !selectedOption || !selectedOption.value;
+            }
+            function closeConfirmDeptAssignModal() {
+                if (confirmDeptAssignModal) confirmDeptAssignModal.classList.add('hidden');
+            }
+            if (confirmDeptAssignBackdrop) confirmDeptAssignBackdrop.addEventListener('click', closeConfirmDeptAssignModal);
+            if (confirmDeptAssignCancel) confirmDeptAssignCancel.addEventListener('click', closeConfirmDeptAssignModal);
+            if (confirmDeptAssignSpecialistSelect) {
+                confirmDeptAssignSpecialistSelect.addEventListener('change', function () {
+                    document.getElementById('confirmDeptAssignStaffId').value = this.value || '';
+                    updateConfirmDeptAssignAvailability();
+                });
+            }
 
-        // Counselling modal
-        var counselModal = document.getElementById('counselModal');
-        var counselModalName = document.getElementById('counselModalName');
-        var counselRegId = document.getElementById('counselRegId');
-        var counselNoteDate = document.getElementById('counselNoteDate');
-        var counselNoteText = document.getElementById('counselNoteText');
-        var counselForm = document.getElementById('counsellingForm');
-        if (!counselNoteDate.value) counselNoteDate.value = new Date().toISOString().slice(0, 10);
-
-        document.querySelectorAll('.open-counsel-modal').forEach(function(btn) {
-            btn.addEventListener('click', function() {
-                var id = this.getAttribute('data-reg-id');
-                var name = this.getAttribute('data-name') || 'Patient';
-                if (counselRegId) counselRegId.value = id;
-                if (counselModalName) counselModalName.textContent = name;
-                if (counselNoteDate) counselNoteDate.value = new Date().toISOString().slice(0, 10);
-                if (counselNoteText) counselNoteText.value = '';
-                var counselReferToDept = document.getElementById('counselReferToDept');
-                if (counselReferToDept) counselReferToDept.value = '';
-                if (counselModal) counselModal.classList.remove('hidden');
-                // Load saved notes for this registration so they see what they entered before
-                fetch('get_counselling_notes.php?registration_id=' + encodeURIComponent(id))
-                    .then(function(r) { return r.json(); })
-                    .then(function(data) {
-                        if (data.ok && data.note_date) {
-                            if (counselNoteDate) counselNoteDate.value = data.note_date;
-                            if (counselNoteText) counselNoteText.value = data.note_text || '';
-                            if (counselReferToDept && data.refer_to_department) counselReferToDept.value = data.refer_to_department;
-                        }
-                    })
-                    .catch(function() {});
-            });
-        });
-        function closeCounselModal() {
-            if (counselModal) counselModal.classList.add('hidden');
-        }
-        if (document.getElementById('counselModalClose')) document.getElementById('counselModalClose').addEventListener('click', closeCounselModal);
-        if (document.getElementById('counselModalCancel')) document.getElementById('counselModalCancel').addEventListener('click', closeCounselModal);
-        if (document.getElementById('counselModalBackdrop')) document.getElementById('counselModalBackdrop').addEventListener('click', closeCounselModal);
-
-        if (counselForm) {
-            counselForm.addEventListener('submit', function(e) {
-                e.preventDefault();
-                var fd = new FormData(counselForm);
-                fetch('save_counselling_notes.php', { method: 'POST', body: fd })
-                    .then(function(r) { return r.json(); })
-                    .then(function(data) {
-                        if (data.ok) {
-                            alert('Counselling note saved. It will appear on the front desk dashboard.');
-                            closeCounselModal();
-                        } else {
-                            alert(data.message || 'Could not save.');
-                        }
-                    })
-                    .catch(function() { alert('Request failed.'); });
-            });
-        }
-
-        var counsellorSearch = document.getElementById('counsellor-search');
-        if (counsellorSearch) {
-            counsellorSearch.addEventListener('input', function() {
-                var q = (this.value || '').toLowerCase().trim();
-                document.querySelectorAll('.counsellor-row').forEach(function(row) {
-                    var name = (row.querySelector('.counsellor-name') || {}).textContent || '';
-                    var cat = (row.querySelector('.counsellor-category') || {}).textContent || '';
-                    var contact = (row.querySelector('.counsellor-contact') || {}).textContent || '';
-                    var status = (row.querySelector('.counsellor-status') || {}).textContent || '';
-                    var hay = (name + ' ' + cat + ' ' + contact + ' ' + status).toLowerCase();
-                    row.style.display = hay.indexOf(q) !== -1 ? '' : 'none';
+            document.querySelectorAll('.assign-patient-btn').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var regId = this.getAttribute('data-reg-id');
+                    var name = this.getAttribute('data-name') || 'Patient';
+                    var row = this.closest('tr');
+                    var date = row ? (row.getAttribute('data-session-date') || '') : '';
+                    var time = row ? (row.getAttribute('data-session-time') || '') : '';
+                    var deptName = this.getAttribute('data-department') || HOD_DEPARTMENT_NAME || '';
+                    var deptId = this.getAttribute('data-department-id') || '';
+                    if (!deptName) {
+                        alert('Department is missing for this patient row.');
+                        return;
+                    }
+                    document.getElementById('confirmDeptAssignRegId').value = regId || '';
+                    document.getElementById('confirmDeptAssignStaffId').value = '';
+                    document.getElementById('confirmDeptAssignPatient').textContent = name;
+                    if (confirmDeptAssignSpecialistSelect) {
+                        confirmDeptAssignSpecialistSelect.innerHTML = '<option value="">Loading specialists…</option>';
+                        confirmDeptAssignSpecialistSelect.disabled = true;
+                    }
+                    if (confirmDeptAssignModal) confirmDeptAssignModal.classList.remove('hidden');
+                    if (confirmDeptAssignBtn) confirmDeptAssignBtn.disabled = true;
+                    var specialistsUrl = 'get_in_office_specialists.php?department=' + encodeURIComponent(deptName) + '&department_id=' + encodeURIComponent(deptId) + '&include_all=1';
+                    fetch(specialistsUrl, { credentials: 'same-origin', cache: 'no-store' })
+                        .then(function (r) { return r.json(); })
+                        .then(function (data) {
+                            if (!confirmDeptAssignSpecialistSelect) return;
+                            confirmDeptAssignSpecialistSelect.innerHTML = '<option value="">— Select specialist —</option>';
+                            if (data && data.ok && Array.isArray(data.specialists) && data.specialists.length) {
+                                data.specialists.forEach(function (s) {
+                                    var opt = document.createElement('option');
+                                    opt.value = s.staff_id;
+                                    opt.textContent = s.full_name;
+                                    confirmDeptAssignSpecialistSelect.appendChild(opt);
+                                });
+                                confirmDeptAssignSpecialistSelect.disabled = false;
+                            } else {
+                                confirmDeptAssignSpecialistSelect.innerHTML = '<option value="">— No specialists found —</option>';
+                                confirmDeptAssignSpecialistSelect.disabled = false;
+                            }
+                            updateConfirmDeptAssignAvailability();
+                        })
+                        .catch(function () {
+                            if (!confirmDeptAssignSpecialistSelect) return;
+                            confirmDeptAssignSpecialistSelect.innerHTML = '<option value="">— Could not load specialists —</option>';
+                            confirmDeptAssignSpecialistSelect.disabled = false;
+                            if (confirmDeptAssignBtn) confirmDeptAssignBtn.disabled = true;
+                        });
                 });
             });
-        }
+            if (confirmDeptAssignBtn) {
+                confirmDeptAssignBtn.addEventListener('click', function () {
+                    var regId = document.getElementById('confirmDeptAssignRegId').value || '';
+                    var staffId = document.getElementById('confirmDeptAssignStaffId').value || '';
+                    if (!regId || !staffId) return;
+                    var fd = new FormData();
+                    fd.append('registration_id', regId);
+                    fd.append('staff_id', staffId);
+                    confirmDeptAssignBtn.disabled = true;
+                    fetch('assign_patient_to_specialist.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                        .then(function (r) { return r.json(); })
+                        .then(function (data) {
+                            if (data && data.ok) {
+                                alert(data.message || 'Assigned.');
+                                closeConfirmDeptAssignModal();
+                                window.location.reload();
+                            } else {
+                                alert((data && data.message) ? data.message : 'Failed.');
+                                confirmDeptAssignBtn.disabled = false;
+                            }
+                        })
+                        .catch(function () {
+                            alert('Request failed.');
+                            confirmDeptAssignBtn.disabled = false;
+                        });
+                });
+            }
 
-        var counselMarkCompletedBtn = document.getElementById('counselMarkCompletedBtn');
-        if (counselMarkCompletedBtn) {
-            counselMarkCompletedBtn.addEventListener('click', function() {
-                var regId = counselRegId ? counselRegId.value : '';
-                if (!regId) return;
-                if (!confirm('Mark this counselling session as Completed? The Front Desk will see the status and can process payment.')) return;
-                var fd = new FormData();
-                fd.append('registration_id', regId);
-                fetch('complete_counselling_session.php', { method: 'POST', body: fd })
-                    .then(function(r) { return r.json(); })
-                    .then(function(data) {
-                        if (data.ok) {
-                            alert(data.message || 'Session marked as Completed.');
-                            closeCounselModal();
-                            window.location.href = 'specialist_dashboard.php#counsellor';
-                        } else {
-                            alert(data.message || 'Could not mark as completed.');
-                        }
-                    })
-                    .catch(function() { alert('Request failed.'); });
+            // HOD: Remove from department allocation list
+            document.querySelectorAll('.remove-dept-allocation-btn').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var regId = this.getAttribute('data-reg-id');
+                    var name = this.getAttribute('data-name') || 'this patient';
+                    if (!regId) return;
+                    if (!confirm('Remove ' + name + ' from People Allocated to the Department?')) return;
+                    var fd = new FormData();
+                    fd.append('registration_id', regId);
+                    fetch('remove_department_allocation.php', { method: 'POST', body: fd })
+                        .then(function (r) { return r.json(); })
+                        .then(function (data) {
+                            if (data.ok) {
+                                var row = btn.closest('tr');
+                                if (row) row.remove();
+                                alert(data.message || 'Removed from department allocation.');
+                            } else {
+                                alert(data.message || 'Could not remove allocation.');
+                            }
+                        })
+                        .catch(function () { alert('Request failed.'); });
+                });
             });
-        }
 
-        function nearestSessionActionWrapFrom(el) {
-            return el ? el.closest('.specialist-session-actions') : null;
-        }
+            // HOD: Assign appointment request to specialist
+            document.querySelectorAll('.assign-request-btn').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var requestId = this.getAttribute('data-request-id');
+                    var row = this.closest('tr');
+                    var select = row ? row.querySelector('.assign-request-specialist-select') : null;
+                    var staffId = select ? select.value : '';
+                    if (!staffId) {
+                        alert('Please select a specialist first.');
+                        return;
+                    }
+                    var fd = new FormData();
+                    fd.append('request_id', requestId);
+                    fd.append('staff_id', staffId);
+                    fetch('assign_appointment_request.php', { method: 'POST', body: fd })
+                        .then(function (r) { return r.json(); })
+                        .then(function (data) {
+                            if (data.ok) {
+                                alert(data.message || 'Assigned.');
+                                window.location.reload();
+                            } else {
+                                alert(data.message || 'Failed.');
+                            }
+                        })
+                        .catch(function () { alert('Request failed.'); });
+                });
+            });
 
-        function removeSessionRowByRegId(regId) {
-            var wrap = document.querySelector('.specialist-session-actions[data-registration-id="' + String(regId) + '"]');
-            if (!wrap) return;
-            var tr = wrap.closest('tr');
-            if (tr) tr.remove();
-        }
+            // Counselling modal
+            var counselModal = document.getElementById('counselModal');
+            var counselModalName = document.getElementById('counselModalName');
+            var counselRegId = document.getElementById('counselRegId');
+            var counselNoteDate = document.getElementById('counselNoteDate');
+            var counselNoteText = document.getElementById('counselNoteText');
+            var counselForm = document.getElementById('counsellingForm');
+            if (!counselNoteDate.value) counselNoteDate.value = new Date().toISOString().slice(0, 10);
 
-        function parseSessionStartFromLocalAttrs(wrap) {
-            var ds = wrap.getAttribute('data-session-date') || '';
-            var ts = wrap.getAttribute('data-session-time') || '';
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(ds)) return 0;
-            var m = String(ts).match(/^(\d{1,2}):(\d{2})/);
-            if (!m) return 0;
-            var hh = parseInt(m[1], 10), mm = parseInt(m[2], 10);
-            if (isNaN(hh) || isNaN(mm)) return 0;
-            var d = new Date(ds + 'T' + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ':00');
-            if (isNaN(d.getTime())) return 0;
-            return Math.floor(d.getTime() / 1000);
-        }
+            document.querySelectorAll('.open-counsel-modal').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var id = this.getAttribute('data-reg-id');
+                    var name = this.getAttribute('data-name') || 'Patient';
+                    if (counselRegId) counselRegId.value = id;
+                    if (counselModalName) counselModalName.textContent = name;
+                    if (counselNoteDate) counselNoteDate.value = new Date().toISOString().slice(0, 10);
+                    if (counselNoteText) counselNoteText.value = '';
+                    var counselReferToDept = document.getElementById('counselReferToDept');
+                    if (counselReferToDept) counselReferToDept.value = '';
+                    if (counselModal) counselModal.classList.remove('hidden');
+                    // Load saved notes for this registration so they see what they entered before
+                    fetch('get_counselling_notes.php?registration_id=' + encodeURIComponent(id))
+                        .then(function (r) { return r.json(); })
+                        .then(function (data) {
+                            if (data.ok && data.note_date) {
+                                if (counselNoteDate) counselNoteDate.value = data.note_date;
+                                if (counselNoteText) counselNoteText.value = data.note_text || '';
+                                if (counselReferToDept && data.refer_to_department) counselReferToDept.value = data.refer_to_department;
+                            }
+                        })
+                        .catch(function () { });
+                });
+            });
+            function closeCounselModal() {
+                if (counselModal) counselModal.classList.add('hidden');
+            }
+            if (document.getElementById('counselModalClose')) document.getElementById('counselModalClose').addEventListener('click', closeCounselModal);
+            if (document.getElementById('counselModalCancel')) document.getElementById('counselModalCancel').addEventListener('click', closeCounselModal);
+            if (document.getElementById('counselModalBackdrop')) document.getElementById('counselModalBackdrop').addEventListener('click', closeCounselModal);
 
-        function refreshSessionControlButtonsByTime() {
-            var nowSec = Math.floor(Date.now() / 1000);
-            document.querySelectorAll('.specialist-session-actions').forEach(function(wrap) {
-                var startTs = parseSessionStartFromLocalAttrs(wrap);
-                if (startTs <= 0) {
-                    startTs = parseInt(wrap.getAttribute('data-session-start-ts') || '0', 10);
+            if (counselForm) {
+                counselForm.addEventListener('submit', function (e) {
+                    e.preventDefault();
+                    var fd = new FormData(counselForm);
+                    fetch('save_counselling_notes.php', { method: 'POST', body: fd })
+                        .then(function (r) { return r.json(); })
+                        .then(function (data) {
+                            if (data.ok) {
+                                alert('Counselling note saved. It will appear on the front desk dashboard.');
+                                closeCounselModal();
+                            } else {
+                                alert(data.message || 'Could not save.');
+                            }
+                        })
+                        .catch(function () { alert('Request failed.'); });
+                });
+            }
+
+            var counsellorSearch = document.getElementById('counsellor-search');
+            if (counsellorSearch) {
+                counsellorSearch.addEventListener('input', function () {
+                    var q = (this.value || '').toLowerCase().trim();
+                    document.querySelectorAll('.counsellor-row').forEach(function (row) {
+                        var name = (row.querySelector('.counsellor-name') || {}).textContent || '';
+                        var cat = (row.querySelector('.counsellor-category') || {}).textContent || '';
+                        var contact = (row.querySelector('.counsellor-contact') || {}).textContent || '';
+                        var status = (row.querySelector('.counsellor-status') || {}).textContent || '';
+                        var hay = (name + ' ' + cat + ' ' + contact + ' ' + status).toLowerCase();
+                        row.style.display = hay.indexOf(q) !== -1 ? '' : 'none';
+                    });
+                });
+            }
+
+            var counselMarkCompletedBtn = document.getElementById('counselMarkCompletedBtn');
+            if (counselMarkCompletedBtn) {
+                counselMarkCompletedBtn.addEventListener('click', function () {
+                    var regId = counselRegId ? counselRegId.value : '';
+                    if (!regId) return;
+                    if (!confirm('Mark this counselling session as Completed? The Front Desk will see the status and can process payment.')) return;
+                    var fd = new FormData();
+                    fd.append('registration_id', regId);
+                    fetch('complete_counselling_session.php', { method: 'POST', body: fd })
+                        .then(function (r) { return r.json(); })
+                        .then(function (data) {
+                            if (data.ok) {
+                                alert(data.message || 'Session marked as Completed.');
+                                closeCounselModal();
+                                window.location.href = 'specialist_dashboard.php#counsellor';
+                            } else {
+                                alert(data.message || 'Could not mark as completed.');
+                            }
+                        })
+                        .catch(function () { alert('Request failed.'); });
+                });
+            }
+
+            function nearestSessionActionWrapFrom(el) {
+                return el ? el.closest('.specialist-session-actions') : null;
+            }
+
+            function removeSessionRowByRegId(regId) {
+                var wrap = document.querySelector('.specialist-session-actions[data-registration-id="' + String(regId) + '"]');
+                if (!wrap) return;
+                var tr = wrap.closest('tr');
+                if (tr) tr.remove();
+            }
+
+            function parseSessionStartFromLocalAttrs(wrap) {
+                var ds = wrap.getAttribute('data-session-date') || '';
+                var ts = wrap.getAttribute('data-session-time') || '';
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(ds)) return 0;
+                var m = String(ts).match(/^(\d{1,2}):(\d{2})/);
+                if (!m) return 0;
+                var hh = parseInt(m[1], 10), mm = parseInt(m[2], 10);
+                if (isNaN(hh) || isNaN(mm)) return 0;
+                var d = new Date(ds + 'T' + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0') + ':00');
+                if (isNaN(d.getTime())) return 0;
+                return Math.floor(d.getTime() / 1000);
+            }
+
+            function refreshSessionControlButtonsByTime() {
+                var nowSec = Math.floor(Date.now() / 1000);
+                document.querySelectorAll('.specialist-session-actions').forEach(function (wrap) {
+                    var startTs = parseSessionStartFromLocalAttrs(wrap);
+                    if (startTs <= 0) {
+                        startTs = parseInt(wrap.getAttribute('data-session-start-ts') || '0', 10);
+                    }
+                    var durationMin = parseInt(wrap.getAttribute('data-session-duration-min') || '0', 10);
+                    if (!durationMin || durationMin <= 0) durationMin = 30;
+                    var endTs = startTs > 0 ? (startTs + durationMin * 60) : parseInt(wrap.getAttribute('data-session-end-ts') || '0', 10);
+                    var hasExtended = wrap.getAttribute('data-session-has-extended') === '1';
+                    var hasNextBooked = wrap.getAttribute('data-has-next-booked') === '1';
+                    var stopBtn = wrap.querySelector('.session-stop-btn');
+                    var extendBtn = wrap.querySelector('.extend-session-btn');
+                    if (!stopBtn || !extendBtn || startTs <= 0 || endTs <= 0 || endTs <= startTs) {
+                        if (stopBtn) stopBtn.classList.add('hidden');
+                        if (extendBtn) extendBtn.classList.add('hidden');
+                        return;
+                    }
+                    var stopWindowEnd = startTs + (15 * 60);
+                    var extendWindowStart = endTs - (15 * 60);
+                    var showStop = (nowSec >= startTs && nowSec <= stopWindowEnd);
+                    var showExtend = (!hasExtended && !hasNextBooked && nowSec >= extendWindowStart && nowSec <= endTs);
+                    stopBtn.classList.toggle('hidden', !showStop);
+                    extendBtn.classList.toggle('hidden', !showExtend);
+                });
+            }
+
+            function refreshSessionExtensionStatesFromServer() {
+                var wraps = Array.prototype.slice.call(document.querySelectorAll('.specialist-session-actions'));
+                if (!wraps.length) return;
+                var ids = [];
+                var sessionKeys = [];
+                wraps.forEach(function (w) {
+                    var rid = parseInt(w.getAttribute('data-registration-id') || '0', 10);
+                    if (!rid || rid <= 0) return;
+                    ids.push(rid);
+                    var startTs = parseInt(w.getAttribute('data-session-start-ts') || '0', 10);
+                    if (!startTs || startTs <= 0) {
+                        startTs = parseSessionStartFromLocalAttrs(w);
+                    }
+                    if (startTs && startTs > 0) {
+                        var dt = new Date(startTs * 1000);
+                        var yyyy = dt.getFullYear();
+                        var mm = String(dt.getMonth() + 1).padStart(2, '0');
+                        var dd = String(dt.getDate()).padStart(2, '0');
+                        var hh = String(dt.getHours()).padStart(2, '0');
+                        var mi = String(dt.getMinutes()).padStart(2, '0');
+                        var ss = String(dt.getSeconds()).padStart(2, '0');
+                        sessionKeys.push(String(rid) + '|' + (yyyy + '-' + mm + '-' + dd + ' ' + hh + ':' + mi + ':' + ss));
+                    }
+                });
+                ids = ids.filter(function (v, i, a) { return a.indexOf(v) === i; });
+                var ids = [];
+                var sessionKeys = [];
+                wraps.forEach(function (w) {
+                    var rid = parseInt(w.getAttribute('data-registration-id') || '0', 10);
+                    if (!rid || rid <= 0) return;
+                    ids.push(rid);
+                    var startTs = parseInt(w.getAttribute('data-session-start-ts') || '0', 10);
+                    if (!startTs || startTs <= 0) {
+                        startTs = parseSessionStartFromLocalAttrs(w);
+                    }
+                    if (startTs && startTs > 0) {
+                        var dt = new Date(startTs * 1000);
+                        var yyyy = dt.getFullYear();
+                        var mm = String(dt.getMonth() + 1).padStart(2, '0');
+                        var dd = String(dt.getDate()).padStart(2, '0');
+                        var hh = String(dt.getHours()).padStart(2, '0');
+                        var mi = String(dt.getMinutes()).padStart(2, '0');
+                        var ss = String(dt.getSeconds()).padStart(2, '0');
+                        sessionKeys.push(String(rid) + '|' + (yyyy + '-' + mm + '-' + dd + ' ' + hh + ':' + mi + ':' + ss));
+                    }
+                });
+                ids = ids.filter(function (v, i, a) { return a.indexOf(v) === i; });
+                if (!ids.length) return;
+                var url = 'get_session_extension_states.php?registration_ids=' + encodeURIComponent(ids.join(','));
+                if (sessionKeys.length) {
+                    url += '&session_keys=' + encodeURIComponent(sessionKeys.join(','));
                 }
-                var durationMin = parseInt(wrap.getAttribute('data-session-duration-min') || '0', 10);
-                if (!durationMin || durationMin <= 0) durationMin = 30;
-                var endTs = startTs > 0 ? (startTs + durationMin * 60) : parseInt(wrap.getAttribute('data-session-end-ts') || '0', 10);
-                var hasExtended = wrap.getAttribute('data-session-has-extended') === '1';
-                var hasNextBooked = wrap.getAttribute('data-has-next-booked') === '1';
-                var stopBtn = wrap.querySelector('.session-stop-btn');
-                var extendBtn = wrap.querySelector('.extend-session-btn');
-                if (!stopBtn || !extendBtn || startTs <= 0 || endTs <= 0 || endTs <= startTs) {
-                    if (stopBtn) stopBtn.classList.add('hidden');
-                    if (extendBtn) extendBtn.classList.add('hidden');
+                fetch(url, { credentials: 'same-origin', cache: 'no-store' })
+                var url = 'get_session_extension_states.php?registration_ids=' + encodeURIComponent(ids.join(','));
+                if (sessionKeys.length) {
+                    url += '&session_keys=' + encodeURIComponent(sessionKeys.join(','));
+                }
+                fetch(url, { credentials: 'same-origin', cache: 'no-store' })
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        if (!data || !data.ok || !data.states) return;
+                        wraps.forEach(function (w) {
+                            var rid = String(parseInt(w.getAttribute('data-registration-id') || '0', 10));
+                            if (!rid || rid === '0') return;
+                            var hasActive = !!data.states[rid];
+                            w.setAttribute('data-session-has-extended', hasActive ? '1' : '0');
+                        });
+                        refreshSessionControlButtonsByTime();
+                    })
+                    .catch(function () { });
+            }
+
+            document.addEventListener('click', function (e) {
+                var stopBtn = e.target.closest('.session-stop-btn');
+                if (stopBtn) {
+                    var regId = stopBtn.getAttribute('data-registration-id');
+                    if (!regId) return;
+                    if (!confirm('Stop this session now? This will mark it as interrupted and send it to Front Desk reschedule queue.')) return;
+                    var fdStop = new FormData();
+                    fdStop.append('registration_id', regId);
+                    fetch('stop_specialist_session.php', { method: 'POST', body: fdStop, credentials: 'same-origin' })
+                        .then(function (r) { return r.json(); })
+                        .then(function (data) {
+                            if (data && data.ok) {
+                                removeSessionRowByRegId(regId);
+                                refreshSessionControlButtonsByTime();
+                                alert(data.message || 'Session stopped and sent to reschedule queue.');
+                            } else {
+                                alert((data && data.message) ? data.message : 'Could not stop session.');
+                            }
+                        })
+                        .catch(function () { alert('Request failed.'); });
                     return;
                 }
-                var stopWindowEnd = startTs + (15 * 60);
-                var extendWindowStart = endTs - (15 * 60);
-                var showStop = (nowSec >= startTs && nowSec <= stopWindowEnd);
-                var showExtend = (!hasExtended && !hasNextBooked && nowSec >= extendWindowStart && nowSec <= endTs);
-                stopBtn.classList.toggle('hidden', !showStop);
-                extendBtn.classList.toggle('hidden', !showExtend);
-            });
-        }
 
-        function refreshSessionExtensionStatesFromServer() {
-            var wraps = Array.prototype.slice.call(document.querySelectorAll('.specialist-session-actions'));
-            if (!wraps.length) return;
-            var ids = [];
-            var sessionKeys = [];
-            wraps.forEach(function(w) {
-                var rid = parseInt(w.getAttribute('data-registration-id') || '0', 10);
-                if (!rid || rid <= 0) return;
-                ids.push(rid);
-                var startTs = parseInt(w.getAttribute('data-session-start-ts') || '0', 10);
-                if (!startTs || startTs <= 0) {
-                    startTs = parseSessionStartFromLocalAttrs(w);
-                }
-                if (startTs && startTs > 0) {
-                    var dt = new Date(startTs * 1000);
-                    var yyyy = dt.getFullYear();
-                    var mm = String(dt.getMonth() + 1).padStart(2, '0');
-                    var dd = String(dt.getDate()).padStart(2, '0');
-                    var hh = String(dt.getHours()).padStart(2, '0');
-                    var mi = String(dt.getMinutes()).padStart(2, '0');
-                    var ss = String(dt.getSeconds()).padStart(2, '0');
-                    sessionKeys.push(String(rid) + '|' + (yyyy + '-' + mm + '-' + dd + ' ' + hh + ':' + mi + ':' + ss));
-                }
-            });
-            ids = ids.filter(function(v, i, a) { return a.indexOf(v) === i; });
-            var ids = [];
-            var sessionKeys = [];
-            wraps.forEach(function(w) {
-                var rid = parseInt(w.getAttribute('data-registration-id') || '0', 10);
-                if (!rid || rid <= 0) return;
-                ids.push(rid);
-                var startTs = parseInt(w.getAttribute('data-session-start-ts') || '0', 10);
-                if (!startTs || startTs <= 0) {
-                    startTs = parseSessionStartFromLocalAttrs(w);
-                }
-                if (startTs && startTs > 0) {
-                    var dt = new Date(startTs * 1000);
-                    var yyyy = dt.getFullYear();
-                    var mm = String(dt.getMonth() + 1).padStart(2, '0');
-                    var dd = String(dt.getDate()).padStart(2, '0');
-                    var hh = String(dt.getHours()).padStart(2, '0');
-                    var mi = String(dt.getMinutes()).padStart(2, '0');
-                    var ss = String(dt.getSeconds()).padStart(2, '0');
-                    sessionKeys.push(String(rid) + '|' + (yyyy + '-' + mm + '-' + dd + ' ' + hh + ':' + mi + ':' + ss));
-                }
-            });
-            ids = ids.filter(function(v, i, a) { return a.indexOf(v) === i; });
-            if (!ids.length) return;
-            var url = 'get_session_extension_states.php?registration_ids=' + encodeURIComponent(ids.join(','));
-            if (sessionKeys.length) {
-                url += '&session_keys=' + encodeURIComponent(sessionKeys.join(','));
-            }
-            fetch(url, { credentials: 'same-origin', cache: 'no-store' })
-            var url = 'get_session_extension_states.php?registration_ids=' + encodeURIComponent(ids.join(','));
-            if (sessionKeys.length) {
-                url += '&session_keys=' + encodeURIComponent(sessionKeys.join(','));
-            }
-            fetch(url, { credentials: 'same-origin', cache: 'no-store' })
-                .then(function(r) { return r.json(); })
-                .then(function(data) {
-                    if (!data || !data.ok || !data.states) return;
-                    wraps.forEach(function(w) {
-                        var rid = String(parseInt(w.getAttribute('data-registration-id') || '0', 10));
-                        if (!rid || rid === '0') return;
-                        var hasActive = !!data.states[rid];
-                        w.setAttribute('data-session-has-extended', hasActive ? '1' : '0');
-                    });
-                    refreshSessionControlButtonsByTime();
-                })
-                .catch(function() {});
-        }
-
-        document.addEventListener('click', function(e) {
-            var stopBtn = e.target.closest('.session-stop-btn');
-            if (stopBtn) {
-                var regId = stopBtn.getAttribute('data-registration-id');
-                if (!regId) return;
-                if (!confirm('Stop this session now? This will mark it as interrupted and send it to Front Desk reschedule queue.')) return;
-                var fdStop = new FormData();
-                fdStop.append('registration_id', regId);
-                fetch('stop_specialist_session.php', { method: 'POST', body: fdStop, credentials: 'same-origin' })
-                    .then(function(r) { return r.json(); })
-                    .then(function(data) {
-                        if (data && data.ok) {
-                            removeSessionRowByRegId(regId);
-                            refreshSessionControlButtonsByTime();
-                            alert(data.message || 'Session stopped and sent to reschedule queue.');
-                        } else {
-                            alert((data && data.message) ? data.message : 'Could not stop session.');
-                        }
-                    })
-                    .catch(function() { alert('Request failed.'); });
-                return;
-            }
-
-            var extendBtn = e.target.closest('.extend-session-btn');
-            if (extendBtn) {
-                var regIdEx = extendBtn.getAttribute('data-registration-id');
-                if (!regIdEx) return;
-                if (!confirm('Extend this session to the next department slot?')) return;
-                var fdEx = new FormData();
-                fdEx.append('registration_id', regIdEx);
-                fetch('extend_specialist_session.php', { method: 'POST', body: fdEx, credentials: 'same-origin' })
-                    .then(function(r) { return r.json(); })
-                    .then(function(data) {
-                        if (data && data.ok) {
-                            var wrap = nearestSessionActionWrapFrom(extendBtn);
-                            if (wrap) {
-                                wrap.setAttribute('data-session-has-extended', '1');
+                var extendBtn = e.target.closest('.extend-session-btn');
+                if (extendBtn) {
+                    var regIdEx = extendBtn.getAttribute('data-registration-id');
+                    if (!regIdEx) return;
+                    if (!confirm('Extend this session to the next department slot?')) return;
+                    var fdEx = new FormData();
+                    fdEx.append('registration_id', regIdEx);
+                    fetch('extend_specialist_session.php', { method: 'POST', body: fdEx, credentials: 'same-origin' })
+                        .then(function (r) { return r.json(); })
+                        .then(function (data) {
+                            if (data && data.ok) {
+                                var wrap = nearestSessionActionWrapFrom(extendBtn);
+                                if (wrap) {
+                                    wrap.setAttribute('data-session-has-extended', '1');
+                                }
+                                refreshSessionControlButtonsByTime();
+                                alert(data.message || 'Session extended.');
+                            } else {
+                                alert((data && data.message) ? data.message : 'Could not extend session.');
                             }
-                            refreshSessionControlButtonsByTime();
-                            alert(data.message || 'Session extended.');
-                        } else {
-                            alert((data && data.message) ? data.message : 'Could not extend session.');
-                        }
-                    })
-                    .catch(function() { alert('Request failed.'); });
-            }
-        });
+                        })
+                        .catch(function () { alert('Request failed.'); });
+                }
+            });
 
-        refreshSessionControlButtonsByTime();
-        setInterval(refreshSessionControlButtonsByTime, 15000);
-        refreshSessionExtensionStatesFromServer();
-        setInterval(refreshSessionExtensionStatesFromServer, 30000);
-    });
+            refreshSessionControlButtonsByTime();
+            setInterval(refreshSessionControlButtonsByTime, 15000);
+            refreshSessionExtensionStatesFromServer();
+            setInterval(refreshSessionExtensionStatesFromServer, 30000);
+        });
     </script>
 
-<script>
-(function() {
-    var bell = document.getElementById('notificationBell');
-    var badge = document.getElementById('notificationBadge');
-    var panel = document.getElementById('notificationPanel');
-    var listEl = document.getElementById('notificationList');
-    var loadingEl = document.getElementById('notificationLoading');
-    var emptyEl = document.getElementById('notificationEmpty');
-    var closeBtn = document.getElementById('notificationPanelClose');
-    if (!bell || !badge || !panel || !listEl) return;
+    <script>
+        (function () {
+            var bell = document.getElementById('notificationBell');
+            var badge = document.getElementById('notificationBadge');
+            var panel = document.getElementById('notificationPanel');
+            var listEl = document.getElementById('notificationList');
+            var loadingEl = document.getElementById('notificationLoading');
+            var emptyEl = document.getElementById('notificationEmpty');
+            var closeBtn = document.getElementById('notificationPanelClose');
+            if (!bell || !badge || !panel || !listEl) return;
 
-    var cachedMessages = [];
-    function fetchNotifications() {
-        var xhr = new XMLHttpRequest();
-        xhr.open('GET', 'api_get_notifications.php');
-        xhr.onload = function() {
-            if (xhr.status !== 200) return;
-            try {
-                var data = JSON.parse(xhr.responseText);
-                if (!data.ok) return;
-                cachedMessages = data.messages || [];
-                var unread = data.unread_count || 0;
-                if (unread > 0) {
-                    badge.textContent = unread > 99 ? '99+' : String(unread);
-                    badge.classList.remove('hidden');
-                    bell.classList.add('notification-bell-unread');
-                } else {
-                    badge.classList.add('hidden');
-                    bell.classList.remove('notification-bell-unread');
+            var cachedMessages = [];
+            function fetchNotifications() {
+                var xhr = new XMLHttpRequest();
+                xhr.open('GET', 'api_get_notifications.php');
+                xhr.onload = function () {
+                    if (xhr.status !== 200) return;
+                    try {
+                        var data = JSON.parse(xhr.responseText);
+                        if (!data.ok) return;
+                        cachedMessages = data.messages || [];
+                        var unread = data.unread_count || 0;
+                        if (unread > 0) {
+                            badge.textContent = unread > 99 ? '99+' : String(unread);
+                            badge.classList.remove('hidden');
+                            bell.classList.add('notification-bell-unread');
+                        } else {
+                            badge.classList.add('hidden');
+                            bell.classList.remove('notification-bell-unread');
+                        }
+                        renderList();
+                    } catch (e) { }
+                };
+                xhr.send();
+            }
+            function renderList() {
+                if (loadingEl) loadingEl.classList.add('hidden');
+                if (cachedMessages.length === 0) {
+                    if (emptyEl) emptyEl.classList.remove('hidden');
+                    listEl.querySelectorAll('.notif-item').forEach(function (n) { n.remove(); });
+                    return;
                 }
-                renderList();
-            } catch (e) {}
-        };
-        xhr.send();
-    }
-    function renderList() {
-        if (loadingEl) loadingEl.classList.add('hidden');
-        if (cachedMessages.length === 0) {
-            if (emptyEl) emptyEl.classList.remove('hidden');
-            listEl.querySelectorAll('.notif-item').forEach(function(n) { n.remove(); });
-            return;
-        }
-        if (emptyEl) emptyEl.classList.add('hidden');
-        listEl.querySelectorAll('.notif-item').forEach(function(n) { n.remove(); });
-        cachedMessages.forEach(function(msg) {
-            var isUnread = !msg.read_at;
-            var src = msg.source || 'system';
-            var div = document.createElement('div');
-            div.className = 'notif-item p-3 rounded-lg border ' + (isUnread ? 'bg-blue-50 border-blue-200' : 'bg-white border-slate-200');
-            div.setAttribute('data-id', msg.id);
-            div.setAttribute('data-source', src);
-            var bodyShort = (msg.body || '').replace(/</g, '&lt;').substring(0, 120) + (msg.body && msg.body.length > 120 ? '…' : '');
-            var bodyFull = (msg.body || '').replace(/</g, '&lt;').replace(/\n/g, '<br>');
-            var readBtnHtml = isUnread
-                ? '<button type="button" class="notif-read-btn mt-2 px-3 py-1 rounded-lg bg-[#005af5] text-white text-xs font-bold hover:bg-blue-700">Read</button>'
-                : '';
-            div.innerHTML = '<p class="font-medium text-[#0a192f] text-sm">' + (msg.subject || 'No subject').replace(/</g, '&lt;') + '</p>' +
-                '<p class="notif-body-short text-slate-500 text-xs mt-1">' + bodyShort + '</p>' +
-                '<p class="notif-body-full text-slate-500 text-xs mt-1 hidden whitespace-pre-wrap">' + bodyFull + '</p>' +
-                '<p class="text-slate-500 text-xs mt-1">' + (msg.sender_name || '').replace(/</g, '&lt;') + ' · ' + (msg.created_at || '').replace(/</g, '&lt;') + '</p>' +
-                readBtnHtml;
-            div.style.cursor = 'default';
-            div.addEventListener('click', function(ev) {
-                if (ev.target && ev.target.classList && ev.target.classList.contains('notif-read-btn')) return;
-                var shortP = div.querySelector('.notif-body-short');
-                var fullP = div.querySelector('.notif-body-full');
-                if (shortP && fullP) {
-                    var showingFull = !fullP.classList.contains('hidden');
-                    if (showingFull) { shortP.classList.remove('hidden'); fullP.classList.add('hidden'); }
-                    else { shortP.classList.add('hidden'); fullP.classList.remove('hidden'); }
-                }
-            });
-            var readBtn = div.querySelector('.notif-read-btn');
-            if (readBtn) {
-                readBtn.addEventListener('click', function(ev) {
-                    ev.stopPropagation();
-                    markRead(msg.id, src, function() {
-                        msg.read_at = '1';
-                        div.classList.remove('bg-blue-50', 'border-blue-200');
-                        div.classList.add('bg-white', 'border-slate-200');
-                        readBtn.remove();
-                        fetchNotifications();
+                if (emptyEl) emptyEl.classList.add('hidden');
+                listEl.querySelectorAll('.notif-item').forEach(function (n) { n.remove(); });
+                cachedMessages.forEach(function (msg) {
+                    var isUnread = !msg.read_at;
+                    var src = msg.source || 'system';
+                    var div = document.createElement('div');
+                    div.className = 'notif-item p-3 rounded-lg border ' + (isUnread ? 'bg-blue-50 border-blue-200' : 'bg-white border-slate-200');
+                    div.setAttribute('data-id', msg.id);
+                    div.setAttribute('data-source', src);
+                    var bodyShort = (msg.body || '').replace(/</g, '&lt;').substring(0, 120) + (msg.body && msg.body.length > 120 ? '…' : '');
+                    var bodyFull = (msg.body || '').replace(/</g, '&lt;').replace(/\n/g, '<br>');
+                    var readBtnHtml = isUnread
+                        ? '<button type="button" class="notif-read-btn mt-2 px-3 py-1 rounded-lg bg-[#005af5] text-white text-xs font-bold hover:bg-blue-700">Read</button>'
+                        : '';
+                    div.innerHTML = '<p class="font-medium text-[#0a192f] text-sm">' + (msg.subject || 'No subject').replace(/</g, '&lt;') + '</p>' +
+                        '<p class="notif-body-short text-slate-500 text-xs mt-1">' + bodyShort + '</p>' +
+                        '<p class="notif-body-full text-slate-500 text-xs mt-1 hidden whitespace-pre-wrap">' + bodyFull + '</p>' +
+                        '<p class="text-slate-500 text-xs mt-1">' + (msg.sender_name || '').replace(/</g, '&lt;') + ' · ' + (msg.created_at || '').replace(/</g, '&lt;') + '</p>' +
+                        readBtnHtml;
+                    div.style.cursor = 'default';
+                    div.addEventListener('click', function (ev) {
+                        if (ev.target && ev.target.classList && ev.target.classList.contains('notif-read-btn')) return;
+                        var shortP = div.querySelector('.notif-body-short');
+                        var fullP = div.querySelector('.notif-body-full');
+                        if (shortP && fullP) {
+                            var showingFull = !fullP.classList.contains('hidden');
+                            if (showingFull) { shortP.classList.remove('hidden'); fullP.classList.add('hidden'); }
+                            else { shortP.classList.add('hidden'); fullP.classList.remove('hidden'); }
+                        }
                     });
+                    var readBtn = div.querySelector('.notif-read-btn');
+                    if (readBtn) {
+                        readBtn.addEventListener('click', function (ev) {
+                            ev.stopPropagation();
+                            markRead(msg.id, src, function () {
+                                msg.read_at = '1';
+                                div.classList.remove('bg-blue-50', 'border-blue-200');
+                                div.classList.add('bg-white', 'border-slate-200');
+                                readBtn.remove();
+                                fetchNotifications();
+                            });
+                        });
+                    }
+                    listEl.appendChild(div);
                 });
             }
-            listEl.appendChild(div);
-        });
-    }
-    function markRead(messageId, source, onDone) {
-        var form = new FormData();
-        form.append('message_id', messageId);
-        form.append('source', source || 'system');
-        var xhr = new XMLHttpRequest();
-        xhr.open('POST', 'api_mark_message_read.php');
-        xhr.onload = function() {
-            if (onDone) onDone();
-        };
-        xhr.onerror = function() {
-            if (onDone) onDone();
-        };
-        xhr.send(form);
-    }
-    function markAllNotificationsRead(done) {
-        var x = new XMLHttpRequest();
-        x.open('POST', 'api_mark_all_notifications_read.php');
-        x.onload = function() { if (done) done(); };
-        x.onerror = function() { if (done) done(); };
-        x.send();
-    }
-    bell.addEventListener('click', function(e) {
-        e.stopPropagation();
-        if (panel.classList.contains('hidden')) {
-            if (loadingEl) loadingEl.classList.remove('hidden');
-            if (emptyEl) emptyEl.classList.add('hidden');
-            listEl.querySelectorAll('.notif-item').forEach(function(n) { n.remove(); });
-            markAllNotificationsRead(function() {
-                fetchNotifications();
-                panel.classList.remove('hidden');
-            });
-        } else {
-            panel.classList.add('hidden');
-        }
-    });
-    if (closeBtn) closeBtn.addEventListener('click', function() { panel.classList.add('hidden'); });
-    document.addEventListener('click', function(e) {
-        if (panel && !panel.classList.contains('hidden') && !panel.contains(e.target) && !bell.contains(e.target)) panel.classList.add('hidden');
-    });
-    setInterval(fetchNotifications, 30000);
-    fetchNotifications();
-})();
-</script>
-
-<script>
-(function () {
-    var kpiCard = document.getElementById('appointmentsKpiCard');
-    var kpiModal = document.getElementById('appointmentsKpiModal');
-    var kpiModalClose = document.getElementById('appointmentsKpiModalClose');
-
-    var cancelModal = document.getElementById('appointmentCancelReasonModal');
-    var cancelModalClose = document.getElementById('appointmentCancelReasonModalClose');
-    var cancelBtnClose = document.getElementById('appointmentCancelReasonBtnClose');
-    var cancelConfirmBtn = document.getElementById('appointmentCancelReasonConfirmBtn');
-    var cancelReasonInput = document.getElementById('appointmentCancelReasonInput');
-    var cancelReasonMsg = document.getElementById('appointmentCancelReasonMsg');
-    var cancelHiddenRegId = document.getElementById('appointmentCancelReasonRegId');
-
-    function openEl(el) { if (el) el.classList.remove('hidden'); }
-    function closeEl(el) { if (el) el.classList.add('hidden'); }
-
-    if (kpiCard && kpiModal) {
-        kpiCard.addEventListener('click', function () { openEl(kpiModal); });
-    }
-    if (kpiModalClose) {
-        kpiModalClose.addEventListener('click', function () { closeEl(kpiModal); });
-    }
-    document.querySelectorAll('.js-close-appointments-kpi').forEach(function (el) {
-        el.addEventListener('click', function () { closeEl(kpiModal); });
-    });
-
-    function openCancelModal(regId) {
-        if (!cancelModal) return;
-        if (cancelHiddenRegId) cancelHiddenRegId.value = String(regId || '');
-        if (cancelReasonInput) cancelReasonInput.value = '';
-        if (cancelReasonMsg) { cancelReasonMsg.classList.add('hidden'); cancelReasonMsg.textContent = ''; }
-        if (cancelConfirmBtn) cancelConfirmBtn.disabled = true;
-        openEl(cancelModal);
-    }
-
-    document.querySelectorAll('.appointments-kpi-cancel-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            var rid = btn.getAttribute('data-registration-id') || '';
-            if (rid) openCancelModal(rid);
-        });
-    });
-
-    if (cancelModalClose) cancelModalClose.addEventListener('click', function () { closeEl(cancelModal); });
-    if (cancelBtnClose) cancelBtnClose.addEventListener('click', function () { closeEl(cancelModal); });
-    document.querySelectorAll('.js-close-appointment-cancel-reason').forEach(function (el) {
-        el.addEventListener('click', function () { closeEl(cancelModal); });
-    });
-
-    if (cancelReasonInput && cancelConfirmBtn) {
-        cancelReasonInput.addEventListener('input', function () {
-            cancelConfirmBtn.disabled = !String(cancelReasonInput.value || '').trim();
-        });
-    }
-
-    if (cancelConfirmBtn) {
-        cancelConfirmBtn.addEventListener('click', function () {
-            var regId = cancelHiddenRegId ? cancelHiddenRegId.value : '';
-            var reason = cancelReasonInput ? cancelReasonInput.value : '';
-            reason = String(reason || '').trim();
-            if (!regId) return;
-            if (!reason) {
-                if (cancelReasonMsg) {
-                    cancelReasonMsg.textContent = 'Reason is required.';
-                    cancelReasonMsg.classList.remove('hidden');
+            function markRead(messageId, source, onDone) {
+                var form = new FormData();
+                form.append('message_id', messageId);
+                form.append('source', source || 'system');
+                var xhr = new XMLHttpRequest();
+                xhr.open('POST', 'api_mark_message_read.php');
+                xhr.onload = function () {
+                    if (onDone) onDone();
+                };
+                xhr.onerror = function () {
+                    if (onDone) onDone();
+                };
+                xhr.send(form);
+            }
+            function markAllNotificationsRead(done) {
+                var x = new XMLHttpRequest();
+                x.open('POST', 'api_mark_all_notifications_read.php');
+                x.onload = function () { if (done) done(); };
+                x.onerror = function () { if (done) done(); };
+                x.send();
+            }
+            bell.addEventListener('click', function (e) {
+                e.stopPropagation();
+                if (panel.classList.contains('hidden')) {
+                    if (loadingEl) loadingEl.classList.remove('hidden');
+                    if (emptyEl) emptyEl.classList.add('hidden');
+                    listEl.querySelectorAll('.notif-item').forEach(function (n) { n.remove(); });
+                    markAllNotificationsRead(function () {
+                        fetchNotifications();
+                        panel.classList.remove('hidden');
+                    });
+                } else {
+                    panel.classList.add('hidden');
                 }
-                return;
+            });
+            if (closeBtn) closeBtn.addEventListener('click', function () { panel.classList.add('hidden'); });
+            document.addEventListener('click', function (e) {
+                if (panel && !panel.classList.contains('hidden') && !panel.contains(e.target) && !bell.contains(e.target)) panel.classList.add('hidden');
+            });
+            setInterval(fetchNotifications, 30000);
+            fetchNotifications();
+        })();
+    </script>
+
+    <script>
+        (function () {
+            var kpiCard = document.getElementById('appointmentsKpiCard');
+            var kpiModal = document.getElementById('appointmentsKpiModal');
+            var kpiModalClose = document.getElementById('appointmentsKpiModalClose');
+
+            var cancelModal = document.getElementById('appointmentCancelReasonModal');
+            var cancelModalClose = document.getElementById('appointmentCancelReasonModalClose');
+            var cancelBtnClose = document.getElementById('appointmentCancelReasonBtnClose');
+            var cancelConfirmBtn = document.getElementById('appointmentCancelReasonConfirmBtn');
+            var cancelReasonInput = document.getElementById('appointmentCancelReasonInput');
+            var cancelReasonMsg = document.getElementById('appointmentCancelReasonMsg');
+            var cancelHiddenRegId = document.getElementById('appointmentCancelReasonRegId');
+
+            function openEl(el) { if (el) el.classList.remove('hidden'); }
+            function closeEl(el) { if (el) el.classList.add('hidden'); }
+
+            if (kpiCard && kpiModal) {
+                kpiCard.addEventListener('click', function () { openEl(kpiModal); });
+            }
+            if (kpiModalClose) {
+                kpiModalClose.addEventListener('click', function () { closeEl(kpiModal); });
+            }
+            document.querySelectorAll('.js-close-appointments-kpi').forEach(function (el) {
+                el.addEventListener('click', function () { closeEl(kpiModal); });
+            });
+
+            function openCancelModal(regId) {
+                if (!cancelModal) return;
+                if (cancelHiddenRegId) cancelHiddenRegId.value = String(regId || '');
+                if (cancelReasonInput) cancelReasonInput.value = '';
+                if (cancelReasonMsg) { cancelReasonMsg.classList.add('hidden'); cancelReasonMsg.textContent = ''; }
+                if (cancelConfirmBtn) cancelConfirmBtn.disabled = true;
+                openEl(cancelModal);
             }
 
-            cancelConfirmBtn.disabled = true;
-            var fd = new FormData();
-            fd.append('registration_id', regId);
-            fd.append('require_reason', '1');
-            fd.append('reason', reason);
+            document.querySelectorAll('.appointments-kpi-cancel-btn').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var rid = btn.getAttribute('data-registration-id') || '';
+                    if (rid) openCancelModal(rid);
+                });
+            });
 
-            fetch('cancel_session_allocation.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (data.ok) {
-                        closeEl(cancelModal);
-                        if (kpiModal) closeEl(kpiModal);
-                        window.location.reload();
-                    } else {
+            if (cancelModalClose) cancelModalClose.addEventListener('click', function () { closeEl(cancelModal); });
+            if (cancelBtnClose) cancelBtnClose.addEventListener('click', function () { closeEl(cancelModal); });
+            document.querySelectorAll('.js-close-appointment-cancel-reason').forEach(function (el) {
+                el.addEventListener('click', function () { closeEl(cancelModal); });
+            });
+
+            if (cancelReasonInput && cancelConfirmBtn) {
+                cancelReasonInput.addEventListener('input', function () {
+                    cancelConfirmBtn.disabled = !String(cancelReasonInput.value || '').trim();
+                });
+            }
+
+            if (cancelConfirmBtn) {
+                cancelConfirmBtn.addEventListener('click', function () {
+                    var regId = cancelHiddenRegId ? cancelHiddenRegId.value : '';
+                    var reason = cancelReasonInput ? cancelReasonInput.value : '';
+                    reason = String(reason || '').trim();
+                    if (!regId) return;
+                    if (!reason) {
                         if (cancelReasonMsg) {
-                            cancelReasonMsg.textContent = data.message || 'Could not cancel appointment.';
+                            cancelReasonMsg.textContent = 'Reason is required.';
                             cancelReasonMsg.classList.remove('hidden');
                         }
-                        cancelConfirmBtn.disabled = false;
+                        return;
                     }
-                })
-                .catch(function () {
-                    if (cancelReasonMsg) {
-                        cancelReasonMsg.textContent = 'Request failed.';
-                        cancelReasonMsg.classList.remove('hidden');
-                    }
-                    cancelConfirmBtn.disabled = false;
+
+                    cancelConfirmBtn.disabled = true;
+                    var fd = new FormData();
+                    fd.append('registration_id', regId);
+                    fd.append('require_reason', '1');
+                    fd.append('reason', reason);
+
+                    fetch('cancel_session_allocation.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                        .then(function (r) { return r.json(); })
+                        .then(function (data) {
+                            if (data.ok) {
+                                closeEl(cancelModal);
+                                if (kpiModal) closeEl(kpiModal);
+                                window.location.reload();
+                            } else {
+                                if (cancelReasonMsg) {
+                                    cancelReasonMsg.textContent = data.message || 'Could not cancel appointment.';
+                                    cancelReasonMsg.classList.remove('hidden');
+                                }
+                                cancelConfirmBtn.disabled = false;
+                            }
+                        })
+                        .catch(function () {
+                            if (cancelReasonMsg) {
+                                cancelReasonMsg.textContent = 'Request failed.';
+                                cancelReasonMsg.classList.remove('hidden');
+                            }
+                            cancelConfirmBtn.disabled = false;
+                        });
                 });
-        });
-    }
-})();
-</script>
+            }
+        })();
+    </script>
 
-<script>
-// ---- Session Countdown Timer ----
-(function() {
-    window.stopSession = function(regId, btn) {
-        if (!confirm("Are you sure you want to stop this session early? This will resolve it immediately.")) return;
-        btn.disabled = true;
-        var fd = new FormData();
-        fd.append('registration_id', regId);
-        fetch('stop_specialist_session.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-          .then(function(res) { return res.json(); })
-          .then(function(data) {
-              alert(data.message || 'Session Stopped');
-              window.location.reload();
-          }).catch(function() { alert("Error connecting to server."); btn.disabled = false; });
-    };
+    <script>
+        // ---- Session Countdown Timer ----
+        (function () {
+            window.stopSession = function (regId, btn) {
+                if (!confirm("Are you sure you want to stop this session early? This will resolve it immediately.")) return;
+                btn.disabled = true;
+                var fd = new FormData();
+                fd.append('registration_id', regId);
+                fetch('stop_specialist_session.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function (res) { return res.json(); })
+                    .then(function (data) {
+                        alert(data.message || 'Session Stopped');
+                        window.location.reload();
+                    }).catch(function () { alert("Error connecting to server."); btn.disabled = false; });
+            };
 
-    window.extendSession = function(regId, btn) {
-        var isSnc = btn.getAttribute('data-is-snc') === '1';
-        var isPhysio = btn.getAttribute('data-is-physio') === '1';
+            window.extendSession = function (regId, btn) {
+                var isSnc = btn.getAttribute('data-is-snc') === '1';
+                var isPhysio = btn.getAttribute('data-is-physio') === '1';
 
-        if (isSnc) {
-            // Show S&C Modal
-            var modal = document.getElementById('sncExtendModal');
-            modal.classList.remove('hidden');
-            
-            var backdrop = document.getElementById('sncExtendBackdrop');
-            var cancelBtn = document.getElementById('sncExtendCancel');
-            
-            var closeModal = function() { modal.classList.add('hidden'); };
-            backdrop.onclick = closeModal;
-            cancelBtn.onclick = closeModal;
+                if (isSnc) {
+                    // Show S&C Modal
+                    var modal = document.getElementById('sncExtendModal');
+                    modal.classList.remove('hidden');
 
-            document.querySelectorAll('.snc-dur-btn').forEach(function(dbtn) {
-                dbtn.onclick = function() {
-                    var mins = dbtn.getAttribute('data-mins');
-                    performExtension(regId, btn, mins);
-                    closeModal();
-                };
-            });
-        } else {
-            // Default/Physio behavior
-            var msg = isPhysio ? "Extend this session by 30 minutes?" : "Are you sure you want to extend this session?";
-            if (!confirm(msg)) return;
-            performExtension(regId, btn, 0);
-        }
-    };
+                    var backdrop = document.getElementById('sncExtendBackdrop');
+                    var cancelBtn = document.getElementById('sncExtendCancel');
 
-        window.showAthleteHistory = function(regId) {
-        var modal = document.getElementById('historyModal');
-        var container = document.getElementById('historyList');
-        var title = document.getElementById('historyModalTitle');
-        
-        modal.classList.remove('hidden');
-        container.innerHTML = '<div class="flex justify-center p-8"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div></div>';
-        
-        fetch('ajax_get_athlete_session_history.php?registration_id=' + regId)
-            .then(function(r) { 
-                if (!r.ok) {
-                    throw new Error('HTTP ' + r.status);
+                    var closeModal = function () { modal.classList.add('hidden'); };
+                    backdrop.onclick = closeModal;
+                    cancelBtn.onclick = closeModal;
+
+                    document.querySelectorAll('.snc-dur-btn').forEach(function (dbtn) {
+                        dbtn.onclick = function () {
+                            var mins = dbtn.getAttribute('data-mins');
+                            performExtension(regId, btn, mins);
+                            closeModal();
+                        };
+                    });
+                } else {
+                    // Default/Physio behavior
+                    var msg = isPhysio ? "Extend this session by 30 minutes?" : "Are you sure you want to extend this session?";
+                    if (!confirm(msg)) return;
+                    performExtension(regId, btn, 0);
                 }
-                return r.json(); 
-            })
-            .then(function(data) {
-                if (!data.ok) {
-                    container.innerHTML = '<p class="text-center text-slate-500 p-8">' + (data.message || 'Error loading history.') + '</p>';
-                    return;
-                }
-                title.textContent = 'Session History: ' + data.full_name;
-                if (!data.history || data.history.length === 0) {
-                    container.innerHTML = '<p class="text-center text-slate-500 p-8">No previous sessions found.</p>';
-                    return;
-                }
-                
-                var html = '<div class="space-y-3">';
-                data.history.forEach(function(h) {
-                    var statusColor = h.status === 'Completed' ? 'text-emerald-600 bg-emerald-50' : 'text-slate-600 bg-slate-50';
-                    html += '<div class="p-4 rounded-xl border border-slate-100 hover:bg-slate-50 transition">' +
-                            '<div class="flex justify-between items-start mb-2">' +
+            };
+
+            window.showAthleteHistory = function (regId) {
+                var modal = document.getElementById('historyModal');
+                var container = document.getElementById('historyList');
+                var title = document.getElementById('historyModalTitle');
+
+                modal.classList.remove('hidden');
+                container.innerHTML = '<div class="flex justify-center p-8"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div></div>';
+
+                fetch('ajax_get_athlete_session_history.php?registration_id=' + regId)
+                    .then(function (r) {
+                        if (!r.ok) {
+                            throw new Error('HTTP ' + r.status);
+                        }
+                        return r.json();
+                    })
+                    .then(function (data) {
+                        if (!data.ok) {
+                            container.innerHTML = '<p class="text-center text-slate-500 p-8">' + (data.message || 'Error loading history.') + '</p>';
+                            return;
+                        }
+                        title.textContent = 'Session History: ' + data.full_name;
+                        if (!data.history || data.history.length === 0) {
+                            container.innerHTML = '<p class="text-center text-slate-500 p-8">No previous sessions found.</p>';
+                            return;
+                        }
+
+                        var html = '<div class="space-y-3">';
+                        data.history.forEach(function (h) {
+                            var statusColor = h.status === 'Completed' ? 'text-emerald-600 bg-emerald-50' : 'text-slate-600 bg-slate-50';
+                            html += '<div class="p-4 rounded-xl border border-slate-100 hover:bg-slate-50 transition">' +
+                                '<div class="flex justify-between items-start mb-2">' +
                                 '<span class="text-xs font-black uppercase tracking-widest text-slate-400">' + h.date + '</span>' +
                                 '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full ' + statusColor + '">' + h.status + '</span>' +
-                            '</div>' +
-                            '<div class="flex justify-between items-center">' +
+                                '</div>' +
+                                '<div class="flex justify-between items-center">' +
                                 '<div>' +
-                                    '<p class="text-sm font-bold text-slate-800">' + (h.dept || h.purpose || 'Session') + '</p>' +
-                                    '<p class="text-xs text-slate-500">' + (h.purpose || 'Duration') + '</p>' +
+                                '<p class="text-sm font-bold text-slate-800">' + (h.dept || h.purpose || 'Session') + '</p>' +
+                                '<p class="text-xs text-slate-500">' + (h.purpose || 'Duration') + '</p>' +
                                 '</div>' +
                                 '<div class="text-right">' +
-                                    '<p class="text-xs font-bold text-blue-600">' + h.time + '</p>' +
-                                    '<p class="text-[10px] text-slate-400">' + h.duration + '</p>' +
+                                '<p class="text-xs font-bold text-blue-600">' + h.time + '</p>' +
+                                '<p class="text-[10px] text-slate-400">' + h.duration + '</p>' +
                                 '</div>' +
-                            '</div>' +
-                        '</div>';
-                });
-                html += '</div>';
-                container.innerHTML = html;
-            })
-            .catch(function(err) {
-                container.innerHTML = '<div class="text-center p-8"><p class="text-red-500 mb-2">Failed to connect to server.</p><p class="text-[10px] text-slate-400">' + err.message + '</p></div>';
-            });
-    }
-
-    window.closeHistoryModal = function() {
-        document.getElementById('historyModal').classList.add('hidden');
-    }
-
-    function performExtension(regId, btn, duration) {
-        btn.disabled = true;
-        var fd = new FormData();
-        fd.append('registration_id', regId);
-        if (duration > 0) fd.append('duration', duration);
-
-        fetch('extend_specialist_session.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-          .then(function(res) { return res.json(); })
-          .then(function(data) {
-              if (data.ok) {
-                  alert(data.message || 'Session extended.');
-                  // Automatically update the timer
-                  if (data.extended_end_ts) {
-                      var row = btn.closest('.js-session-countdown-row');
-                      if (row) {
-                          row.setAttribute('data-end-ts', data.extended_end_ts);
-                          row.setAttribute('data-kpi-completed', '0'); // Safety
-                          // Force immediate timer refresh
-                          if (typeof updateTimers === 'function') updateTimers();
-                      }
-                  } else {
-                      window.location.reload();
-                  }
-              } else {
-                  alert(data.message || 'Error extending session.');
-                  btn.disabled = false;
-              }
-          }).catch(function() { 
-              alert("Error connecting to server."); 
-              btn.disabled = false; 
-          });
-    }
-
-    function updateTimers() {
-        var now = Date.now();
-        var rows = document.querySelectorAll('.js-session-countdown-row');
-        rows.forEach(function(row) {
-            var kpiCompleted = row.getAttribute('data-kpi-completed') === '1';
-            var startTs = parseInt(row.getAttribute('data-start-ts') || '0', 10);
-            var endTs = parseInt(row.getAttribute('data-end-ts') || '0', 10);
-            if (kpiCompleted || startTs === 0 || endTs === 0) return;
-
-            var countdownEl = row.querySelector('.session-countdown');
-            var completedEl = row.querySelector('.session-completed-label');
-            var stopBtn = row.querySelector('.btn-stop-session');
-            var extendBtn = row.querySelector('.btn-extend-session');
-            
-            if(!countdownEl || !completedEl) return;
-
-            if (now >= startTs && now < endTs) {
-                var diff = endTs - now;
-                var totalSeconds = Math.floor(diff / 1000);
-                var m = Math.floor(totalSeconds / 60);
-                var s = totalSeconds % 60;
-                countdownEl.textContent = '⏳ ' + m.toString().padStart(2, '0') + ':' + s.toString().padStart(2, '0');
-                countdownEl.classList.remove('hidden');
-                
-                // Show Stop Session during first 15 mins
-                if (stopBtn) {
-                   if (now <= startTs + (15 * 60 * 1000)) stopBtn.classList.remove('hidden');
-                   else stopBtn.classList.add('hidden');
-                }
-                
-                // Show Extend Session during last 15 mins
-                if (extendBtn) {
-                   if (now >= endTs - (15 * 60 * 1000)) extendBtn.classList.remove('hidden');
-                   else extendBtn.classList.add('hidden');
-                }
-            } else if (now >= endTs) {
-                countdownEl.classList.add('hidden');
-                completedEl.classList.remove('hidden');
-                if (stopBtn) stopBtn.classList.add('hidden');
-                if (extendBtn) extendBtn.classList.add('hidden');
+                                '</div>' +
+                                '</div>';
+                        });
+                        html += '</div>';
+                        container.innerHTML = html;
+                    })
+                    .catch(function (err) {
+                        container.innerHTML = '<div class="text-center p-8"><p class="text-red-500 mb-2">Failed to connect to server.</p><p class="text-[10px] text-slate-400">' + err.message + '</p></div>';
+                    });
             }
-        });
-    }
 
-    updateTimers();
-    setInterval(updateTimers, 1000);
-})();
-</script>
+            window.closeHistoryModal = function () {
+                document.getElementById('historyModal').classList.add('hidden');
+            }
 
-<script>
-// ---- Allocation Badge Real-time Polling ----
-(function() {
-    function setBadge(el, count) {
-        if (!el) return;
-        if (count > 0) {
-            el.textContent = '🔴 ' + (count > 99 ? '99+' : count);
-            el.classList.remove('hidden');
-        } else {
-            el.classList.add('hidden');
-        }
-    }
+            function performExtension(regId, btn, duration) {
+                var row = btn.closest('.js-session-countdown-row');
+                btn.disabled = true;
+                if (row) {
+                    row.setAttribute('data-extension-pending', '1');
+                }
+                var fd = new FormData();
+                fd.append('registration_id', regId);
+                if (duration > 0) fd.append('duration', duration);
 
-    function updateAllocationBadges() {
-        fetch('ajax_get_allocation_counts.php', { credentials: 'same-origin' })
-            .then(function(r) { return r.json(); })
-            .then(function(d) {
-                setBadge(document.getElementById('badge-tab-specialist'),   d.specialist_total || 0);
-                setBadge(document.getElementById('badge-tab-counsellor'),   d.counsellor || 0);
-                setBadge(document.getElementById('badge-sidebar-workspace'), d.workspace_total || 0);
-                setBadge(document.getElementById('badge-subtab-allotted'),  d.specialist_allotted || 0);
-                setBadge(document.getElementById('badge-subtab-dept'),      d.specialist_department || 0);
-                setBadge(document.getElementById('badge-subtab-appt'),      d.specialist_requests || 0);
-            })
-            .catch(function() { /* silently fail — don't break the UI */ });
-    }
+                fetch('extend_specialist_session.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function (res) { return res.json(); })
+                    .then(function (data) {
+                        if (row) {
+                            row.setAttribute('data-extension-pending', '0');
+                        }
+                        if (data.ok) {
+                            alert(data.message || 'Session extended.');
+                            // Automatically update the timer
+                            if (data.extended_end_ts) {
+                                if (row) {
+                                    row.setAttribute('data-end-ts', data.extended_end_ts);
+                                    row.setAttribute('data-kpi-completed', '0'); // Safety
+                                    row.setAttribute('data-extension-active', '1');
+                                    var completedEl = row.querySelector('.session-completed-label');
+                                    if (completedEl) completedEl.classList.add('hidden');
+                                    // Force immediate timer refresh
+                                    if (typeof updateTimers === 'function') updateTimers();
+                                }
+                            } else {
+                                window.location.reload();
+                            }
+                        } else {
+                            alert(data.message || 'Error extending session.');
+                            btn.disabled = false;
+                        }
+                    }).catch(function () {
+                        if (row) {
+                            row.setAttribute('data-extension-pending', '0');
+                        }
+                        alert("Error connecting to server.");
+                        btn.disabled = false;
+                    });
+            }
 
-    // Run on load, then every 30 seconds
-    updateAllocationBadges();
-    setInterval(updateAllocationBadges, 30000);
-})();
-</script>
+            function refreshTimerExtensionStatesFromServer() {
+                function toTsMs(value) {
+                    var n = Number(value);
+                    if (!isFinite(n) || n <= 0) return 0;
+                    if (n < 100000000000) n = n * 1000;
+                    return Math.round(n);
+                }
+
+                var rows = Array.prototype.slice.call(document.querySelectorAll('.js-session-countdown-row'));
+                if (!rows.length) return;
+
+                var ids = [];
+                var sessionKeys = [];
+
+                rows.forEach(function (row) {
+                    var regId = parseInt(row.getAttribute('data-reg-id') || '0', 10);
+                    var startMs = toTsMs(row.getAttribute('data-start-ts') || '0');
+                    if (!regId || !startMs) return;
+
+                    ids.push(regId);
+
+                    var dt = new Date(startMs);
+                    if (isNaN(dt.getTime())) return;
+                    var yyyy = dt.getFullYear();
+                    var mm = String(dt.getMonth() + 1).padStart(2, '0');
+                    var dd = String(dt.getDate()).padStart(2, '0');
+                    var hh = String(dt.getHours()).padStart(2, '0');
+                    var mi = String(dt.getMinutes()).padStart(2, '0');
+                    var ss = String(dt.getSeconds()).padStart(2, '0');
+                    sessionKeys.push(String(regId) + '|' + (yyyy + '-' + mm + '-' + dd + ' ' + hh + ':' + mi + ':' + ss));
+                });
+
+                ids = ids.filter(function (v, i, a) { return a.indexOf(v) === i; });
+                if (!ids.length) return;
+
+                var url = 'get_session_extension_states.php?registration_ids=' + encodeURIComponent(ids.join(','));
+                if (sessionKeys.length) {
+                    url += '&session_keys=' + encodeURIComponent(sessionKeys.join(','));
+                }
+
+                fetch(url, { credentials: 'same-origin', cache: 'no-store' })
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        if (!data || !data.ok) return;
+
+                        rows.forEach(function (row) {
+                            var regId = String(parseInt(row.getAttribute('data-reg-id') || '0', 10));
+                            if (!regId || regId === '0') return;
+
+                            var hasActiveExtension = !!(data.states && data.states[regId]);
+                            row.setAttribute('data-extension-active', hasActiveExtension ? '1' : '0');
+
+                            var endTs = data.end_times && data.end_times[regId] ? toTsMs(data.end_times[regId]) : 0;
+                            if (endTs > 0) {
+                                row.setAttribute('data-end-ts', String(endTs));
+                                row.setAttribute('data-kpi-completed', '0');
+                                var completedEl = row.querySelector('.session-completed-label');
+                                if (completedEl) completedEl.classList.add('hidden');
+                            }
+                        });
+
+                        updateTimers();
+                    })
+                    .catch(function () { });
+            }
+
+            function updateTimers() {
+                function toTsMs(value) {
+                    var n = Number(value);
+                    if (!isFinite(n) || n <= 0) return 0;
+                    if (n < 100000000000) n = n * 1000;
+                    return Math.round(n);
+                }
+
+                var now = Date.now();
+                var rows = document.querySelectorAll('.js-session-countdown-row');
+                rows.forEach(function (row) {
+                    var kpiCompleted = row.getAttribute('data-kpi-completed') === '1';
+                    var extensionPending = row.getAttribute('data-extension-pending') === '1';
+                    var startTs = toTsMs(row.getAttribute('data-start-ts') || '0');
+                    var endTs = toTsMs(row.getAttribute('data-end-ts') || '0');
+                    if (kpiCompleted || startTs === 0 || endTs === 0) return;
+
+                    var countdownEl = row.querySelector('.session-countdown');
+                    var completedEl = row.querySelector('.session-completed-label');
+                    var stopBtn = row.querySelector('.btn-stop-session');
+                    var extendBtn = row.querySelector('.btn-extend-session');
+
+                    if (!countdownEl || !completedEl) return;
+
+                    if (extensionPending) {
+                        countdownEl.textContent = 'Updating...';
+                        countdownEl.classList.remove('hidden');
+                        completedEl.classList.add('hidden');
+                        if (stopBtn) stopBtn.classList.add('hidden');
+                        if (extendBtn) extendBtn.classList.add('hidden');
+                    } else if (now >= startTs && now < endTs) {
+                        var diff = endTs - now;
+                        var totalSeconds = Math.floor(diff / 1000);
+                        var m = Math.floor(totalSeconds / 60);
+                        var s = totalSeconds % 60;
+                        countdownEl.textContent = '⏳ ' + m.toString().padStart(2, '0') + ':' + s.toString().padStart(2, '0');
+                        countdownEl.classList.remove('hidden');
+
+                        // Show Stop Session during first 15 mins
+                        if (stopBtn) {
+                            if (now <= startTs + (15 * 60 * 1000)) stopBtn.classList.remove('hidden');
+                            else stopBtn.classList.add('hidden');
+                        }
+
+                        // Show Extend Session during last 15 mins
+                        if (extendBtn) {
+                            if (now >= endTs - (15 * 60 * 1000)) extendBtn.classList.remove('hidden');
+                            else extendBtn.classList.add('hidden');
+                        }
+                    } else if (now >= endTs) {
+                        countdownEl.classList.add('hidden');
+                        completedEl.classList.remove('hidden');
+                        if (stopBtn) stopBtn.classList.add('hidden');
+                        if (extendBtn) extendBtn.classList.add('hidden');
+                    }
+                });
+            }
+
+            refreshTimerExtensionStatesFromServer();
+            updateTimers();
+            setInterval(refreshTimerExtensionStatesFromServer, 30000);
+            setInterval(updateTimers, 1000);
+        })();
+    </script>
+
+    <script>
+        // ---- Allocation Badge Real-time Polling ----
+        (function () {
+            function setBadge(el, count) {
+                if (!el) return;
+                if (count > 0) {
+                    el.textContent = '🔴 ' + (count > 99 ? '99+' : count);
+                    el.classList.remove('hidden');
+                } else {
+                    el.classList.add('hidden');
+                }
+            }
+
+            function updateAllocationBadges() {
+                fetch('ajax_get_allocation_counts.php', { credentials: 'same-origin' })
+                    .then(function (r) { return r.json(); })
+                    .then(function (d) {
+                        setBadge(document.getElementById('badge-tab-specialist'), d.specialist_total || 0);
+                        setBadge(document.getElementById('badge-tab-counsellor'), d.counsellor || 0);
+                        setBadge(document.getElementById('badge-sidebar-workspace'), d.workspace_total || 0);
+                        setBadge(document.getElementById('badge-subtab-allotted'), d.specialist_allotted || 0);
+                        setBadge(document.getElementById('badge-subtab-dept'), d.specialist_department || 0);
+                        setBadge(document.getElementById('badge-subtab-appt'), d.specialist_requests || 0);
+                    })
+                    .catch(function () { /* silently fail — don't break the UI */ });
+            }
+
+            // Run on load, then every 30 seconds
+            updateAllocationBadges();
+            setInterval(updateAllocationBadges, 30000);
+        })();
+    </script>
 
     <!-- Patient Session History Modal -->
     <div id="historyModal" class="hidden fixed inset-0 z-[100] flex items-center justify-center p-4">
         <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm" onclick="closeHistoryModal()"></div>
-        <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden transform transition-all flex flex-col max-h-[85vh]">
+        <div
+            class="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden transform transition-all flex flex-col max-h-[85vh]">
             <div class="p-6 border-b border-slate-100 flex justify-between items-center">
                 <h3 id="historyModalTitle" class="text-xl font-bold text-slate-800">Session History</h3>
-                <button type="button" onclick="closeHistoryModal()" class="text-slate-400 hover:text-slate-600">✕</button>
+                <button type="button" onclick="closeHistoryModal()"
+                    class="text-slate-400 hover:text-slate-600">✕</button>
             </div>
             <div id="historyList" class="p-6 overflow-y-auto custom-scrollbar flex-1 bg-slate-50/30">
                 <!-- Loaded via AJAX -->
             </div>
             <div class="p-4 bg-slate-50 border-t border-slate-100 flex justify-end">
-                <button type="button" onclick="closeHistoryModal()" class="px-6 py-2 bg-slate-800 text-white rounded-xl text-sm font-bold hover:bg-slate-900 transition shadow-sm">Close</button>
+                <button type="button" onclick="closeHistoryModal()"
+                    class="px-6 py-2 bg-slate-800 text-white rounded-xl text-sm font-bold hover:bg-slate-900 transition shadow-sm">Close</button>
             </div>
         </div>
     </div>
 
-<?php // ---- Session Extension Modal for S&C ---- ?>
+    <?php // ---- Session Extension Modal for S&C ---- ?>
     <div id="sncExtendModal" class="hidden fixed inset-0 z-[100] flex items-center justify-center p-4">
         <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm" id="sncExtendBackdrop"></div>
         <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden transform transition-all">
@@ -3015,17 +3417,25 @@ else {
                 <h3 class="text-xl font-bold text-slate-800 mb-2">Extend S&C Session</h3>
                 <p class="text-sm text-slate-500 mb-6">Select the additional duration for this session.</p>
                 <div class="grid grid-cols-3 gap-3">
-                    <button type="button" class="snc-dur-btn p-3 rounded-xl border-2 border-slate-100 hover:border-blue-500 hover:bg-blue-50 transition font-bold text-slate-700" data-mins="30">30 min</button>
-                    <button type="button" class="snc-dur-btn p-3 rounded-xl border-2 border-slate-100 hover:border-blue-500 hover:bg-blue-50 transition font-bold text-slate-700" data-mins="45">45 min</button>
-                    <button type="button" class="snc-dur-btn p-3 rounded-xl border-2 border-slate-100 hover:border-blue-500 hover:bg-blue-50 transition font-bold text-slate-700" data-mins="60">60 min</button>
+                    <button type="button"
+                        class="snc-dur-btn p-3 rounded-xl border-2 border-slate-100 hover:border-blue-500 hover:bg-blue-50 transition font-bold text-slate-700"
+                        data-mins="30">30 min</button>
+                    <button type="button"
+                        class="snc-dur-btn p-3 rounded-xl border-2 border-slate-100 hover:border-blue-500 hover:bg-blue-50 transition font-bold text-slate-700"
+                        data-mins="45">45 min</button>
+                    <button type="button"
+                        class="snc-dur-btn p-3 rounded-xl border-2 border-slate-100 hover:border-blue-500 hover:bg-blue-50 transition font-bold text-slate-700"
+                        data-mins="60">60 min</button>
                 </div>
             </div>
             <div class="p-4 bg-slate-50 border-t border-slate-100 flex justify-end">
-                <button type="button" id="sncExtendCancel" class="px-4 py-2 text-sm font-bold text-slate-500 hover:text-slate-800 transition">Cancel</button>
+                <button type="button" id="sncExtendCancel"
+                    class="px-4 py-2 text-sm font-bold text-slate-500 hover:text-slate-800 transition">Cancel</button>
             </div>
         </div>
     </div>
     <?php
     $conn->close(); ?>
 </body>
+
 </html>

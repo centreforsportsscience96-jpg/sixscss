@@ -9,7 +9,7 @@ if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) 
 }
 
 // 3. Inputs
-$registration_id = (int)($_GET['registration_id'] ?? 0);
+$registration_id = (int) ($_GET['registration_id'] ?? 0);
 if ($registration_id <= 0) {
     echo json_encode(['ok' => false, 'message' => 'No patient ID provided.']);
     exit;
@@ -36,29 +36,74 @@ if (!$athlete) {
     exit;
 }
 
-$name = (string)$athlete['full_name'];
-$email = (string)$athlete['email'];
-$dept_main = (string)($athlete['department'] ?? '');
+$name = (string) $athlete['full_name'];
+$email = (string) $athlete['email'];
+$dept_main = (string) ($athlete['department'] ?? '');
+$viewer_dept = '';
+
+$user_id = (int) ($_SESSION['user_id'] ?? 0);
+if ($user_id > 0) {
+    $st_viewer = $conn->prepare("\n        SELECT COALESCE(d.name, s.department, '') AS dept_name\n        FROM staff s\n        LEFT JOIN users u ON u.id = s.user_id\n        LEFT JOIN departments d ON d.id = u.department_id\n        WHERE s.user_id = ?\n        LIMIT 1\n    ");
+    if ($st_viewer) {
+        $st_viewer->bind_param('i', $user_id);
+        $st_viewer->execute();
+        $viewer_row = $st_viewer->get_result()->fetch_assoc();
+        $st_viewer->close();
+        $viewer_dept = trim((string) ($viewer_row['dept_name'] ?? ''));
+    }
+}
 
 $history = [];
+
+function session_history_duration_label(string $departmentName, string $purpose = ''): string
+{
+    $scan = strtolower(trim($departmentName . ' ' . $purpose));
+    if (
+        (strpos($scan, 'strength') !== false && strpos($scan, 'conditioning') !== false)
+        || strpos($scan, 's&c') !== false
+        || strpos($scan, 's & c') !== false
+        || strpos($scan, 'snc') !== false
+        || $scan === 's and c'
+    ) {
+        return '1 hour';
+    }
+    if (strpos($scan, 'psych') !== false) {
+        return '45 min';
+    }
+    if (strpos($scan, 'biomech') !== false) {
+        return '1 hour';
+    }
+
+    return '30 min';
+}
 
 // 6. Priority: session_allocations
 $tbl_sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
 if ($tbl_sa && $tbl_sa->num_rows > 0) {
-    $q_sa = "SELECT scheduled_date, scheduled_time, status, session_type 
-             FROM session_allocations 
-             WHERE registration_id = $registration_id 
-             ORDER BY scheduled_date DESC, scheduled_time DESC";
+    $q_sa = "SELECT sa.scheduled_date, sa.scheduled_time, sa.status, sa.session_type,
+                    COALESCE(st.department, '') AS department_name
+             FROM session_allocations sa
+             LEFT JOIN staff st ON st.staff_id = sa.staff_id
+             WHERE sa.registration_id = $registration_id 
+             ORDER BY sa.scheduled_date DESC, sa.scheduled_time DESC";
     $res_sa = $conn->query($q_sa);
     if ($res_sa) {
         while ($r = $res_sa->fetch_assoc()) {
+            $row_dept = trim((string) ($r['department_name'] ?? ''));
+            if ($row_dept === '') {
+                $row_dept = $dept_main;
+            }
+            if ($row_dept === '') {
+                $row_dept = $viewer_dept;
+            }
+            $purpose = ($r['session_type'] === 'regular') ? $row_dept : (string) $r['session_type'];
             $history[] = [
                 'date' => $r['scheduled_date'],
                 'time' => $r['scheduled_time'],
-                'status' => ucfirst((string)$r['status']),
-                'purpose' => ($r['session_type'] === 'regular') ? $dept_main : $r['session_type'],
-                'dept' => $dept_main,
-                'duration' => '30 min'
+                'status' => ucfirst((string) $r['status']),
+                'purpose' => $purpose,
+                'dept' => $row_dept,
+                'duration' => session_history_duration_label($row_dept, $purpose)
             ];
         }
     }
@@ -75,13 +120,18 @@ if ($email !== '') {
     $res_reg = $conn->query($q_reg);
     if ($res_reg) {
         while ($r = $res_reg->fetch_assoc()) {
+            $dept = (string) ($r['department'] ?? '');
+            if (trim($dept) === '') {
+                $dept = $dept_main !== '' ? $dept_main : $viewer_dept;
+            }
+            $purpose = (string) ($r['visit_purpose'] ?? '');
             $history[] = [
                 'date' => $r['appointment_date'],
                 'time' => $r['appointment_time'],
                 'status' => $r['appointment_status'],
-                'purpose' => $r['visit_purpose'],
-                'dept' => (string)($r['department'] ?? ''),
-                'duration' => '30 min'
+                'purpose' => $purpose,
+                'dept' => $dept,
+                'duration' => session_history_duration_label($dept, $purpose)
             ];
         }
     }
