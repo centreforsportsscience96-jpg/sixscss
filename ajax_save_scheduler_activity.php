@@ -95,11 +95,13 @@ if (!$ins) {
 $ins->bind_param('iiissss', $user_id, $staff_id, $department_id, $title, $notes, $start_sql, $end_sql);
 $ok = $ins->execute();
 $ins->close();
-$conn->close();
 
 if (!$ok) {
+    $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Could not save activity']);
     exit;
 }
-echo json_encode(['ok' => true, 'message' => 'Activity saved.']);
+$activity_id = (int)$conn->insert_id;
+$conn->close();
+echo json_encode(['ok' => true, 'message' => 'Activity saved.', 'activity_id' => $activity_id]);
 

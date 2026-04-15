@@ -425,7 +425,8 @@ if ($user_id > 0) {
                     <p id="schedulerEventInfoWhen" class="text-sm text-slate-700"></p>
                     <div id="schedulerEventInfoMeta" class="space-y-1 text-sm text-slate-600"></div>
                 </div>
-                <div class="p-4 border-t border-slate-200 flex justify-end">
+                <div class="p-4 border-t border-slate-200 flex justify-end gap-2">
+                    <button type="button" id="schedulerEventInfoDelete" class="hidden px-4 py-2 rounded-lg bg-rose-600 text-white hover:bg-rose-500">Remove activity</button>
                     <button type="button" id="schedulerEventInfoDone" class="px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50">Close</button>
                 </div>
             </div>
@@ -512,8 +513,10 @@ if ($user_id > 0) {
             var allocationSlotDate = document.getElementById('allocationSlotDate');
             var allocationSlotTime = document.getElementById('allocationSlotTime');
             var schedulerEventInfoModal = document.getElementById('schedulerEventInfoModal');
+            var schedulerEventInfoDelete = document.getElementById('schedulerEventInfoDelete');
             var specialistActivityModal = document.getElementById('specialistActivityModal');
             var pendingAllocation = null;
+            var pendingSchedulerActivityId = 0;
 
             function closeAllocationModal() {
                 if (allocationModal) allocationModal.classList.add('hidden');
@@ -522,6 +525,43 @@ if ($user_id > 0) {
 
             function closeSchedulerEventInfoModal() {
                 if (schedulerEventInfoModal) schedulerEventInfoModal.classList.add('hidden');
+                pendingSchedulerActivityId = 0;
+                if (schedulerEventInfoDelete) {
+                    schedulerEventInfoDelete.classList.add('hidden');
+                    schedulerEventInfoDelete.disabled = false;
+                }
+            }
+
+            function invalidateSchedulerEventCache() {
+                allEventsCache = null;
+                allEventsCacheKey = '';
+            }
+
+            function resetSpecialistActivityForm(startSql) {
+                var form = document.getElementById('specialistActivityForm');
+                var msg = document.getElementById('specialistActivityMsg');
+                if (!form) return;
+                form.reset();
+                if (msg) {
+                    msg.className = 'hidden text-sm';
+                    msg.textContent = '';
+                }
+                var startInput = form.querySelector('input[name="start_at"]');
+                var endInput = form.querySelector('input[name="end_at"]');
+                var st = startSql ? String(startSql).replace(' ', 'T').slice(0, 16) : '';
+                if (!st) {
+                    var now = new Date();
+                    now.setSeconds(0, 0);
+                    st = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0') + 'T' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+                }
+                if (startInput) startInput.value = st;
+                if (endInput) {
+                    var ed = new Date(st);
+                    if (!isNaN(ed.getTime())) {
+                        ed = new Date(ed.getTime() + 60 * 60000);
+                        endInput.value = ed.getFullYear() + '-' + String(ed.getMonth() + 1).padStart(2, '0') + '-' + String(ed.getDate()).padStart(2, '0') + 'T' + String(ed.getHours()).padStart(2, '0') + ':' + String(ed.getMinutes()).padStart(2, '0');
+                    }
+                }
             }
 
             function openSchedulerEventInfoModal(ev) {
@@ -553,7 +593,11 @@ if ($user_id > 0) {
                 } else if (type === 'scheduler_activity') {
                     if (ep.createdByName) metaRows.push('<p><span class="font-semibold text-slate-700">By:</span> ' + escHtml(ep.createdByName) + '</p>');
                     if (ep.notes) metaRows.push('<p><span class="font-semibold text-slate-700">Notes:</span> ' + escHtml(ep.notes) + '</p>');
+                    pendingSchedulerActivityId = parseInt(ep.activityId || '0', 10) || 0;
+                    if (schedulerEventInfoDelete && pendingSchedulerActivityId > 0) schedulerEventInfoDelete.classList.remove('hidden');
                 } else {
+                    pendingSchedulerActivityId = 0;
+                    if (schedulerEventInfoDelete) schedulerEventInfoDelete.classList.add('hidden');
                     metaRows.push('<p class="text-slate-600">No additional details available.</p>');
                 }
                 metaEl.innerHTML = metaRows.join('');
@@ -570,27 +614,40 @@ if ($user_id > 0) {
             if (schedulerEventInfoBackdrop) schedulerEventInfoBackdrop.addEventListener('click', closeSchedulerEventInfoModal);
             if (schedulerEventInfoClose) schedulerEventInfoClose.addEventListener('click', closeSchedulerEventInfoModal);
             if (schedulerEventInfoDone) schedulerEventInfoDone.addEventListener('click', closeSchedulerEventInfoModal);
+            if (schedulerEventInfoDelete) {
+                schedulerEventInfoDelete.addEventListener('click', function() {
+                    if (!pendingSchedulerActivityId) return;
+                    if (!confirm('Remove this activity from the scheduler?')) return;
+                    schedulerEventInfoDelete.disabled = true;
+                    var fdDelete = new FormData();
+                    fdDelete.append('activity_id', String(pendingSchedulerActivityId));
+                    fetch('ajax_delete_scheduler_activity.php', { method: 'POST', body: fdDelete, credentials: 'same-origin' })
+                        .then(function(r) { return r.json(); })
+                        .then(function(data) {
+                            schedulerEventInfoDelete.disabled = false;
+                            if (data && data.ok) {
+                                closeSchedulerEventInfoModal();
+                                invalidateSchedulerEventCache();
+                                if (window.calendarRef) window.calendarRef.refetchEvents();
+                            } else {
+                                alert((data && data.message) ? data.message : 'Could not remove activity.');
+                            }
+                        })
+                        .catch(function() {
+                            schedulerEventInfoDelete.disabled = false;
+                            alert('Request failed.');
+                        });
+                });
+            }
 
             function openSpecialistActivityModal(startSql) {
                 if (!specialistActivityModal) return;
-                var form = document.getElementById('specialistActivityForm');
-                if (form && startSql) {
-                    var startInput = form.querySelector('input[name="start_at"]');
-                    var endInput = form.querySelector('input[name="end_at"]');
-                    var st = String(startSql).replace(' ', 'T').slice(0, 16);
-                    if (startInput) startInput.value = st;
-                    if (endInput) {
-                        var ed = new Date(st);
-                        if (!isNaN(ed.getTime())) {
-                            ed = new Date(ed.getTime() + 60 * 60000);
-                            endInput.value = ed.getFullYear() + '-' + String(ed.getMonth() + 1).padStart(2, '0') + '-' + String(ed.getDate()).padStart(2, '0') + 'T' + String(ed.getHours()).padStart(2, '0') + ':' + String(ed.getMinutes()).padStart(2, '0');
-                        }
-                    }
-                }
+                resetSpecialistActivityForm(startSql);
                 specialistActivityModal.classList.remove('hidden');
             }
             function closeSpecialistActivityModal() {
                 if (specialistActivityModal) specialistActivityModal.classList.add('hidden');
+                resetSpecialistActivityForm('');
             }
             document.querySelectorAll('.js-close-specialist-activity').forEach(function(el) {
                 el.addEventListener('click', function(e) { e.preventDefault(); closeSpecialistActivityModal(); });
@@ -908,6 +965,7 @@ if ($user_id > 0) {
                                   msg.className = 'text-sm text-emerald-700';
                                   msg.textContent = data.message || 'Activity saved.';
                                   closeHodSlotModal();
+                                  invalidateSchedulerEventCache();
                                   if (window.calendarRef) window.calendarRef.refetchEvents();
                               } else {
                                   msg.className = 'text-sm text-red-600';
@@ -966,6 +1024,7 @@ if ($user_id > 0) {
                               msg.className = 'text-sm text-emerald-700';
                               msg.textContent = data.message || 'Activity saved.';
                               closeSpecialistActivityModal();
+                              invalidateSchedulerEventCache();
                               if (window.calendarRef) window.calendarRef.refetchEvents();
                           } else {
                               msg.className = 'text-sm text-red-600';

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
+    <title>Athlete Scheduler - SPORTS SCIENCE ENGINE</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js"></script>
+    <style>
+        body{font-family:'Inter',sans-serif}::-webkit-scrollbar{height:6px;width:6px}::-webkit-scrollbar-track{background:#f1f5f9;border-radius:8px}::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:8px}::-webkit-scrollbar-thumb:hover{background:#94a3b8}*{-webkit-tap-highlight-color:transparent}.custom-scrollbar::-webkit-scrollbar{width:5px}.custom-scrollbar::-webkit-scrollbar-track{background:transparent}.custom-scrollbar::-webkit-scrollbar-thumb{background:rgba(0,90,245,.1);border-radius:20px}.custom-scrollbar::-webkit-scrollbar-thumb:hover{background:rgba(0,90,245,.2)}#desktop-sidebar{transition:transform .3s cubic-bezier(.4,0,.2,1)}.floating-nav{position:fixed;right:24px;bottom:24px;display:flex;gap:16px;z-index:60}.floating-btn{width:48px;height:48px;border-radius:9999px;display:flex;align-items:center;justify-content:center;border:1px solid rgba(15,23,42,.08);box-shadow:0 10px 30px rgba(15,23,42,.12);text-decoration:none;transition:all .2s ease}.floating-btn:hover{transform:translateY(-1px)}.btn-back{background:rgba(255,255,255,.92);color:#475569;backdrop-filter:blur(10px)}.btn-home{background:#2563eb;color:#fff}@media (max-width:767px){#desktop-sidebar.closed{transform:translateX(-100%)}#desktop-sidebar.open{transform:translateX(0)}#athleteSchedulerCalendar .fc-header-toolbar{flex-direction:column;gap:.5rem;margin-bottom:.75rem!important}#athleteSchedulerCalendar .fc-toolbar-title{font-size:1.25rem!important}#athleteSchedulerCalendar .fc-button{padding:.35rem .6rem!important;font-size:.85rem!important;height:auto!important}#athleteSchedulerCalendar .fc-timegrid-slot-label{font-size:.75rem!important}#athleteSchedulerCalendar .fc-col-header-cell-cushion{font-size:.7rem!important;padding:2px!important}#athleteSchedulerCalendar .fc-event-title,#athleteSchedulerCalendar .fc-event-time{font-size:.65rem!important;line-height:1.1!important}}
+    </style>
+</head>
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden opacity-0 transition-opacity duration-300 md:hidden"></div>
+    <aside id="desktop-sidebar" class="hidden md:flex w-72 bg-white/40 backdrop-blur-3xl border-r border-white/40 shadow-sm transition-all duration-300 flex-col flex-shrink-0 min-h-0 overflow-hidden z-10 relative md:translate-x-0">
+        <div class="p-6 border-b border-white/50"><div class="text-xl font-black tracking-wider text-[#0a192f]">SPORTS SCIENCE ENGINE</div><p class="text-[10px] text-slate-500 mt-2">Logged in as: <span class="text-[#005af5] font-bold">Athlete</span></p></div>
+        <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">
+            <a href="athlete_profile.html" class="flex items-center gap-3 px-4 py-3 rounded-lg font-medium text-slate-500 hover:text-[#005af5] hover:bg-white transition-all"><svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>My Profile</a>
+            <a href="athlete_apppointment.html" class="flex items-center gap-3 px-4 py-3 rounded-lg font-medium text-slate-500 hover:text-[#005af5] hover:bg-white transition-all"><svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>Appointments</a>
+            <a href="athlete_livescheduler.html" class="flex items-center gap-3 px-4 py-3 rounded-lg font-medium bg-blue-100 text-[#005af5] shadow-sm"><svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>Scheduler</a>
+            <a href="athlete_reports.html" class="flex items-center gap-3 px-4 py-3 rounded-lg font-medium text-slate-500 hover:text-[#005af5] hover:bg-white transition-all"><svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>Reports</a>
+        </nav>
+        <div class="p-4 border-t border-white/50"><a href="../login.html" class="flex items-center justify-center gap-2 w-full px-4 py-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/50 rounded-lg transition-all font-medium">Logout</a></div>
+    </aside>
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0">
+        <header class="bg-transparent z-40 relative p-4 md:p-6 flex justify-between items-center shrink-0">
+            <div class="flex items-center justify-between flex-1 gap-3">
+                <div class="flex items-center gap-3">
+                    <button id="mobile-menu-btn" type="button" class="md:hidden relative w-10 h-10 flex items-center justify-center rounded-xl border border-slate-200 bg-white/80 backdrop-blur hover:bg-white shadow-sm"><svg class="w-5 h-5 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+                    <div><h1 class="text-2xl font-bold text-[#0a192f]">Scheduler</h1><p class="text-slate-500 text-sm mt-1">Rahul Sharma</p></div>
+                </div>
+                <a href="athlete_apppointment.html" class="hidden md:inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#005af5]/20 bg-white text-[#005af5] hover:bg-[#005af5] hover:text-white text-sm font-semibold transition">Appointments</a>
+            </div>
+        </header>
+        <nav class="md:hidden bg-white/40 backdrop-blur-3xl border-b border-white/30 px-4 py-2.5 sticky top-0 z-20 overflow-x-auto shadow-sm shrink-0"><div class="flex items-center gap-3 min-w-max"><a href="athlete_profile.html" class="px-5 py-2.5 rounded-2xl text-[11px] font-black uppercase tracking-wider text-slate-600 bg-white/60 border border-white/40">Profile</a><a href="athlete_apppointment.html" class="px-5 py-2.5 rounded-2xl text-[11px] font-black uppercase tracking-wider text-slate-600 bg-white/60 border border-white/40">Appointments</a><a href="athlete_livescheduler.html" class="px-5 py-2.5 rounded-2xl text-[11px] font-black uppercase tracking-wider bg-[#005af5] text-white shadow-xl shadow-[#005af5]/30">Scheduler</a><a href="athlete_reports.html" class="px-5 py-2.5 rounded-2xl text-[11px] font-black uppercase tracking-wider text-slate-600 bg-white/60 border border-white/40">Reports</a></div></nav>
+        <div class="flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-8 pb-20 custom-scrollbar">
+            <div class="max-w-full px-2 md:px-6">
+                <div class="bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl shadow-lg overflow-hidden flex flex-col h-full">
+                    <div class="hidden md:block p-6 border-b border-white/50">
+                        <h2 class="text-xl font-bold text-[#0a192f]">My Scheduler</h2>
+                        <p class="text-slate-500 text-sm mt-1">View your counselling sessions and specialist appointments. You can book appointments by clicking an available slot in the scheduler.</p>
+                        <div class="mt-4 flex flex-wrap gap-3 text-xs text-slate-600">
+                            <span class="inline-flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-blue-600"></span> Appointment</span>
+                            <span class="inline-flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-emerald-600"></span> Allotted session</span>
+                            <span class="inline-flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-amber-500"></span> Counselling</span>
+                        </div>
+                    </div>
+                    <div class="p-2 md:p-6">
+                        <div id="athleteSchedulerCalendar" class="bg-white rounded-xl border border-slate-100 shadow-inner min-h-[680px] p-2 md:p-4"></div>
+                        <p id="athleteSchedulerError" class="hidden mt-3 text-sm text-red-500"></p>
+                    </div>
+                </div>
+                <div id="bookingModal" class="fixed inset-0 z-[60] hidden overflow-y-auto" aria-modal="true">
+                    <div class="flex min-h-full items-center justify-center p-4">
+                        <div class="fixed inset-0 bg-black/60" onclick="closeBookingModal()"></div>
+                        <div class="relative bg-white rounded-2xl shadow-xl w-full max-w-md border border-slate-200 p-6 z-10">
+                            <div class="flex justify-between items-center mb-4"><h2 class="text-xl font-bold text-[#0a192f]">Book Appointment</h2><button type="button" onclick="closeBookingModal()" class="text-slate-500 hover:text-slate-700 p-1">✕</button></div>
+                            <div class="mb-4"><label class="block text-slate-500 text-sm font-semibold mb-1">Department</label><p class="text-[#0a192f] font-medium">Physiotherapy</p></div>
+                            <form id="schedulerBookingForm">
+                                <input type="hidden" name="requested_date">
+                                <div class="space-y-4">
+                                    <div><label class="block text-slate-500 text-sm font-semibold mb-1">Date</label><input type="date" id="sBookingDate" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] px-4 py-2.5 rounded-lg outline-none" readonly></div>
+                                    <div id="sSlotSection">
+                                        <label class="block text-slate-500 text-sm font-semibold mb-1">Select time slot</label>
+                                        <select id="sBookingSlot" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] px-4 py-2.5 rounded-lg outline-none"><option value="">- Choose time -</option></select>
+                                        <p id="sSlotHint" class="text-slate-500 text-xs mt-1"></p>
+                                        <p id="sAvailabilityMsg" class="text-xs mt-2 font-bold hidden"></p>
+                                    </div>
+                                    <div class="pt-2"><button type="submit" id="sBookingSubmitBtn" class="w-full bg-[#005af5] hover:bg-blue-600 text-white font-semibold py-3 px-4 rounded-lg shadow-md transition-all disabled:opacity-50" disabled>Submit request</button></div>
+                                    <p id="sBookingMessage" class="text-sm hidden"></p>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+    <div class="floating-nav">
+        <a href="ATHLETE_1.drawio.html" class="floating-btn btn-back" title="Back"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg></a>
+        <a href="IT.drawio (1).html" class="floating-btn btn-home" title="Home"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg></a>
+    </div>
+    <script>
+        var mockSlots=['09:00 - 09:30','09:35 - 10:05','10:10 - 10:40','14:00 - 14:30'];
+        function closeBookingModal(){var m=document.getElementById('bookingModal');if(m)m.classList.add('hidden')}
+        function openBookingModal(dateStr,timeStr){var m=document.getElementById('bookingModal');if(!m)return;document.getElementById('sBookingDate').value=dateStr;var select=document.getElementById('sBookingSlot');select.innerHTML='<option value="">- Choose time -</option>';mockSlots.forEach(function(s){var o=document.createElement('option');o.value=s;o.textContent=s;if(timeStr&&s.indexOf(timeStr)===0)o.selected=true;select.appendChild(o)});document.getElementById('sSlotHint').textContent='30-minute slots with 5-minute break.';document.getElementById('sBookingSubmitBtn').disabled=!select.value;m.classList.remove('hidden')}
+        document.addEventListener('DOMContentLoaded',function(){
+            var calendarEl=document.getElementById('athleteSchedulerCalendar');
+            var calendar=new FullCalendar.Calendar(calendarEl,{initialView:window.innerWidth<768?'timeGridDay':'timeGridWeek',headerToolbar:{left:'prev,next today',center:'title',right:'timeGridDay,timeGridWeek,dayGridMonth'},allDaySlot:false,slotMinTime:'06:00:00',slotMaxTime:'20:00:00',height:'auto',nowIndicator:true,editable:false,selectable:false,eventTimeFormat:{hour:'2-digit',minute:'2-digit',hour12:false},events:[{title:'Physio Appointment',start:'2026-04-16T10:30:00',end:'2026-04-16T11:00:00',backgroundColor:'#2563eb',borderColor:'#2563eb'},{title:'Allotted Session',start:'2026-04-18T14:00:00',end:'2026-04-18T14:30:00',backgroundColor:'#059669',borderColor:'#059669'},{title:'Counselling',start:'2026-04-17T09:00:00',end:'2026-04-17T09:30:00',backgroundColor:'#f59e0b',borderColor:'#f59e0b'}],dateClick:function(info){openBookingModal(info.dateStr,info.date.toTimeString().slice(0,5))}});
+            calendar.render();
+            var form=document.getElementById('schedulerBookingForm'),slot=document.getElementById('sBookingSlot'),msg=document.getElementById('sBookingMessage'),submit=document.getElementById('sBookingSubmitBtn');slot.addEventListener('change',function(){submit.disabled=!slot.value});form.addEventListener('submit',function(e){e.preventDefault();msg.textContent='Booking request created with mock data.';msg.className='text-sm text-green-600';msg.classList.remove('hidden');setTimeout(closeBookingModal,700)});
+            var mobileBtn=document.getElementById('mobile-menu-btn'),sidebar=document.getElementById('desktop-sidebar'),backdrop=document.getElementById('sidebar-backdrop');
+            function openSidebar(){sidebar.classList.remove('hidden');sidebar.classList.add('flex','fixed','z-50','open');sidebar.classList.remove('closed');backdrop.classList.remove('hidden');setTimeout(function(){backdrop.classList.add('opacity-100')},10)}
+            function closeSidebar(){sidebar.classList.add('closed');sidebar.classList.remove('open');backdrop.classList.remove('opacity-100');setTimeout(function(){backdrop.classList.add('hidden');if(window.innerWidth<768){sidebar.classList.add('hidden');sidebar.classList.remove('flex','fixed','z-50')}},300)}
+            if(mobileBtn&&sidebar&&backdrop){mobileBtn.addEventListener('click',openSidebar);backdrop.addEventListener('click',closeSidebar)}
+        });
+    </script>
+</body>
+</html>

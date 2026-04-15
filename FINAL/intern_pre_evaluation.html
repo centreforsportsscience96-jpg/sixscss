@@ -1,611 +1,108 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Internship Program | Sports Science Engine</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CSS Platform">
+    <title>Internship Program | Intern</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
-        rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
     <style>
-        body {
-            font-family: 'Inter', sans-serif;
-        }
-
-        .custom-scrollbar::-webkit-scrollbar {
-            width: 5px;
-            height: 5px;
-        }
-
-        .custom-scrollbar::-webkit-scrollbar-track {
-            background: transparent;
-        }
-
-        .custom-scrollbar::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 10px;
-        }
-
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-            background: #94a3b8;
-        }
-
-        .animate-in {
-            animation: fade-in 0.4s ease-out forwards;
-        }
-
-        @keyframes fade-in {
-            from {
-                opacity: 0;
-                transform: translateY(10px);
-            }
-
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        .sidebar-item-active {
-            background-color: #e0eafc;
-            color: #005af5;
-            border-radius: 0.75rem;
-        }
-
-        .glass-header {
-            background: rgba(255, 255, 255, 0.8);
-            backdrop-filter: blur(12px);
-            border-bottom: 1px solid rgba(226, 232, 240, 0.8);
-        }
-
-        .card-container {
-            background: white;
-            border-radius: 1.5rem;
-            border: 1px solid #e2e8f0;
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-            overflow: hidden;
-            margin-bottom: 2rem;
-        }
+        body{font-family:'Inter',sans-serif}::-webkit-scrollbar{height:6px;width:6px}::-webkit-scrollbar-track{background:#f1f5f9;border-radius:8px}::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:8px}::-webkit-scrollbar-thumb:hover{background:#94a3b8}*{-webkit-tap-highlight-color:transparent}.animate-in{animation:fade-in .3s ease-out forwards}@keyframes fade-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}details#intern-program-feedback-section summary .hint-open{display:none}details#intern-program-feedback-section[open] summary .hint-open{display:inline}details#intern-program-feedback-section[open] summary .hint-closed{display:none}#sidebar{transition:transform .3s cubic-bezier(.4,0,.2,1)}@media (max-width:767px){#sidebar.closed{transform:translateX(-100%)}#sidebar.open{transform:translateX(0)}}@supports (padding-top: env(safe-area-inset-top)){body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}}
     </style>
-
-
-
-
-
-
-
-
-
-
-
-
     <link rel="stylesheet" href="mobile-opt.css">
     <script src="mobile-opt.js" defer></script>
 </head>
-
-<body class="bg-[#f4f8fb] text-[#0a192f] overflow-hidden antialiased">
-
-    <div class="flex h-screen relative z-10">
-        <!-- Sidebar -->
-        <aside id="sidebar"
-            class="fixed md:relative z-50 w-64 h-full bg-[#f4f7fb] border-r border-slate-200 flex flex-col flex-shrink-0 closed md:transform-none">
-            <div class="p-6 border-b border-white/50">
-                <div class="text-xl font-bold tracking-tight flex items-center gap-2">
-                    <span class="text-blue-500 text-3xl">⚡</span>
-                    <div class="leading-tight">
-                        <span class="block text-blue-900 font-black tracking-tighter uppercase">Sports
-                            Science<br>Engineer</span>
-                    </div>
-                </div>
-                <p class="text-[0.65rem] text-slate-400 mt-4 uppercase font-black tracking-widest">
-                    Logged in as: <span class="text-amber-500 font-bold">Intern</span>
-                </p>
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative font-sans">
+    <div class="fixed top-[-5%] left-[-5%] w-[50vw] h-[50vw] rounded-full bg-[#005af5] opacity-[0.06] blur-[100px] pointer-events-none z-0"></div>
+    <div class="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-purple-600 opacity-[0.05] blur-[120px] pointer-events-none z-0"></div>
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden opacity-0 transition-opacity duration-300"></div>
+    <aside id="sidebar" class="fixed md:relative z-50 w-64 h-full bg-[#f4f7fb] border-r border-slate-200 flex flex-col flex-shrink-0 closed md:transform-none">
+        <div class="p-6 border-b border-white/50">
+            <div class="text-xl font-bold tracking-tight flex items-center gap-2"><span class="text-blue-500 text-3xl">⚡</span><div class="leading-tight"><span class="block text-blue-900 font-black tracking-tighter uppercase">Sports Science<br>Engineer</span></div></div>
+            <p class="text-[0.65rem] text-slate-400 mt-4 uppercase font-black tracking-widest">Logged in as: <span class="text-amber-500 font-bold">Intern</span></p>
+        </div>
+        <nav class="p-4 space-y-1 flex-1 overflow-y-auto">
+            <a href="intern_dashboard.html" class="flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all font-bold text-xs text-slate-500 hover:text-blue-600 hover:bg-white group"><i data-lucide="home" class="w-[18px] h-[18px] text-slate-400 group-hover:text-blue-500"></i><span class="flex-1 text-left">Dashboard</span></a>
+            <a href="intern_attendance.html" class="flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all font-bold text-xs text-slate-500 hover:text-blue-500 hover:bg-white group"><i data-lucide="user-check" class="w-[18px] h-[18px] text-slate-400 group-hover:text-blue-500"></i><span class="flex-1 text-left">My Attendance</span></a>
+            <a href="intern_pre_evaluation.html" class="flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all font-bold text-xs text-blue-600 bg-blue-100 shadow-sm group"><i data-lucide="calendar" class="w-[18px] h-[18px]"></i><span class="flex-1 text-left">Internship Program</span><div class="w-1.5 h-1.5 bg-blue-500 rounded-full shadow-[0_0_8px_rgba(59,130,246,0.5)]"></div></a>
+        </nav>
+        <div class="p-4 border-t border-white/50"><a href="login.html" class="w-full flex items-center justify-center gap-2 py-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 rounded-xl font-bold transition-all text-sm"><i data-lucide="log-out" class="w-4 h-4"></i> LOGOUT</a></div>
+    </aside>
+    <main class="flex-1 flex flex-col overflow-hidden min-w-0 bg-white/40 relative">
+        <header class="bg-white/40 backdrop-blur-md z-30 relative p-6 flex justify-between items-center border-b border-white/20">
+            <div class="flex items-center gap-3">
+                <button id="mobile-menu-btn" class="md:hidden p-2 text-slate-500 hover:text-blue-600 transition-colors hover:bg-white rounded-lg"><i data-lucide="menu" class="w-6 h-6"></i></button>
+                <div class="flex items-center gap-2"><span class="text-blue-500 text-2xl">⚡</span><span class="font-bold text-slate-800">Sports Science Engine</span></div>
             </div>
-
-            <nav class="p-4 space-y-1 flex-1 overflow-y-auto custom-scrollbar">
-                <a href="intern_dashboard.html"
-                    class="flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all font-bold text-xs text-slate-500 hover:text-blue-600 hover:bg-white group">
-                    <i data-lucide="home" class="w-[18px] h-[18px] text-slate-400 group-hover:text-blue-500"></i>
-                    <span class="flex-1 text-left">Dashboard</span>
-                </a>
-                <a href="intern_attendance.html"
-                    class="flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all font-bold text-xs text-slate-500 hover:text-blue-500 hover:bg-white group">
-                    <i data-lucide="user-check" class="w-[18px] h-[18px] text-slate-400 group-hover:text-blue-500"></i>
-                    <span class="flex-1 text-left">My Attendance</span>
-                </a>
-                <a href="intern_pre_evaluation.html"
-                    class="flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all font-bold text-xs text-blue-600 bg-blue-100 shadow-sm group">
-                    <i data-lucide="calendar" class="w-[18px] h-[18px]"></i>
-                    <span class="flex-1 text-left">Internship Program</span>
-                    <div class="w-1.5 h-1.5 bg-blue-500 rounded-full shadow-[0_0_8px_rgba(59,130,246,0.5)]"></div>
-                </a>
-            </nav>
-
-            <div class="p-4 border-t border-white/50">
-                <a href="login.html"
-                    class="w-full flex items-center justify-center gap-2 py-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white border border-red-500/20 rounded-xl font-bold transition-all text-sm">
-                    <i data-lucide="log-out" class="w-4 h-4"></i> LOGOUT
-                </a>
+            <div class="flex items-center gap-4">
+                <div id="timer-container" class="hidden items-center gap-3 px-5 py-2 bg-slate-900 rounded-full font-mono text-sm sm:text-lg font-bold text-yellow-400 shadow-xl border border-slate-700 animate-in"><span>⏱️</span><span id="timer-text">15:00</span></div>
+                <a href="IT.drawio (1).html" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-4 sm:px-6 py-2.5 rounded-xl font-bold transition-all text-sm flex items-center gap-2 shadow-sm">← Back to Dashboard</a>
             </div>
-        </aside>
-
-        <!-- Main Content -->
-        <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-            <!-- Header -->
-            <header class="glass-header z-30 relative p-4 flex justify-between items-center px-8">
-                <div class="flex items-center gap-3">
-                    <button class="md:hidden p-2 text-slate-500 hover:text-blue-600 transition-colors">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M4 6h16M4 12h16M4 18h16" />
-                        </svg>
-                    </button>
-                    <span class="text-blue-500 text-2xl">⚡</span>
-                    <span class="font-black text-slate-800 tracking-tighter text-sm uppercase">Sports Science
-                        Engineer</span>
+        </header>
+        <div id="content-area" class="flex-1 overflow-y-auto p-6 md:p-10 relative z-10">
+            <div class="max-w-4xl mx-auto">
+                <div id="program-header" class="mb-6 animate-in">
+                    <h1 class="text-2xl font-bold text-[#0a192f]">Internship Program</h1>
+                    <p class="text-slate-500 text-sm mt-1">4-week schedule: Foundations, Assessments, Management, Integration</p>
                 </div>
-                <div class="flex items-center gap-4">
-                    <div id="timer-container"
-                        class="hidden items-center gap-3 px-6 py-2 bg-slate-900 rounded-full font-mono text-lg font-bold text-yellow-400 shadow-xl border border-slate-700 animate-in">
-                        <span class="animate-pulse">⏱️</span>
-                        <span id="timer-text">15:00</span>
+                <div id="pre-eval-card" class="mb-8 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden shadow-sm animate-in">
+                    <h2 class="text-lg font-bold text-[#005af5] bg-blue-50/50 border-b border-white/50 px-6 py-4">Pre-Evaluation</h2>
+                    <div class="p-6">
+                        <p class="text-[#0a192f] text-sm mb-4">Complete your pre-internship evaluation before or during the program. You can submit only once.</p>
+                        <div id="eval-start-btn-container"><button onclick="startEvaluation()" class="inline-block px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white font-medium rounded-lg transition">Go to Pre-Evaluation</button></div>
+                        <div id="eval-submitted-status" class="hidden"><p class="text-green-600 font-medium mb-2">✓ Submitted</p><a href="#" class="inline-block text-[#005af5] hover:text-blue-600 text-sm font-medium">View / Review pre-evaluation →</a></div>
                     </div>
-                    <a href="IT.drawio (1).html"
-                        class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-6 py-2.5 rounded-xl font-bold transition-all text-sm flex items-center gap-2 shadow-sm">
-                        ← Back to Dashboard
-                    </a>
                 </div>
-            </header>
-
-            <!-- Scrollable Content -->
-            <div id="content-area"
-                class="flex-1 overflow-y-auto p-6 md:p-10 custom-scrollbar relative z-10 bg-slate-50">
-                <div class="max-w-5xl mx-auto">
-
-                    <!-- Program Overview Header -->
-                    <div id="program-header" class="mb-10 animate-in">
-                        <h1 class="text-3xl font-black text-slate-800 tracking-tight">Internship Program</h1>
-                        <p class="text-slate-500 font-bold text-xs uppercase tracking-widest mt-1">4-week schedule:
-                            Foundations, Assessments, Management, Integration</p>
+                <div id="schedule-area" class="space-y-8 animate-in">
+                    <section class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden shadow-sm">
+                        <h2 class="text-lg font-bold text-[#005af5] bg-blue-50/50 border-b border-white/50 px-6 py-4">Week 1 - Foundations</h2>
+                        <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="bg-slate-50 text-slate-500 uppercase tracking-wider text-xs"><th class="p-3 font-medium w-24">Day</th><th class="p-3 font-medium">Activity</th></tr></thead><tbody class="divide-y divide-white/50"><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 1</td><td class="p-3 text-[#0a192f]">Orientation to Staff, Physio, Sports Science, Rules and regulations</td></tr><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 2</td><td class="p-3 text-[#0a192f]">Intro to Sports PT, Sports Psychology, SnC</td></tr><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 3</td><td class="p-3 text-[#0a192f]">Intro to Sports Biomechanics, Physiotherapy Assessment</td></tr><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 4</td><td class="p-3 text-[#0a192f]">Physiotherapy Assessments with technology - Balance, flexibility, kinetisense</td></tr><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 5</td><td class="p-3 text-[#0a192f]">Psychology evaluation + physiotherapy cont</td></tr><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 6</td><td class="p-3 text-[#0a192f]">On field Assessment + Mentor Evaluation + Case demo/Presentation</td></tr></tbody></table></div>
+                    </section>
+                    <section class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden shadow-sm">
+                        <h2 class="text-lg font-bold text-[#005af5] bg-blue-50/50 border-b border-white/50 px-6 py-4">Week 2 - Assessments</h2>
+                        <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="bg-slate-50 text-slate-500 uppercase tracking-wider text-xs"><th class="p-3 font-medium w-24">Day</th><th class="p-3 font-medium">Activity</th></tr></thead><tbody class="divide-y divide-white/50"><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 1</td><td class="p-3 text-[#0a192f]">Motion Capture, On field Assessmnet</td></tr><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 2</td><td class="p-3 text-[#0a192f]">FMS, Isometric Dynamometry, Fundamental SnC Movements</td></tr><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 3</td><td class="p-3 text-[#0a192f]">Special Tests, Anthropometry, Rep Max tetsing</td></tr><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 4</td><td class="p-3 text-[#0a192f]">Special tests 2, Isokinetic Dynamometry, on field injury management</td></tr><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 5</td><td class="p-3 text-[#0a192f]">Manual therapy, exercise programming</td></tr><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 6</td><td class="p-3 text-[#0a192f]">Playing a throwing sport, Discussion on the sport, mentor evaluation</td></tr></tbody></table></div>
+                    </section>
+                    <section class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden shadow-sm">
+                        <h2 class="text-lg font-bold text-[#005af5] bg-blue-50/50 border-b border-white/50 px-6 py-4">Week 3 - Management</h2>
+                        <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="bg-slate-50 text-slate-500 uppercase tracking-wider text-xs"><th class="p-3 font-medium w-24">Day</th><th class="p-3 font-medium">Activity</th></tr></thead><tbody class="divide-y divide-white/50"><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 1</td><td class="p-3 text-[#0a192f]">Adjunct Management strategies, Management framework, Strength training</td></tr><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 2</td><td class="p-3 text-[#0a192f]">Adjunct Management strategies, Load monitoring</td></tr><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 3</td><td class="p-3 text-[#0a192f]">Testing and Reporting, Improving Mobility, Improving speed and agility</td></tr><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 4</td><td class="p-3 text-[#0a192f]">Improving power, Return to Sport, Psychology devices</td></tr><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 5</td><td class="p-3 text-[#0a192f]">Research, Bioenergetics, Manual Therapy</td></tr><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 6</td><td class="p-3 text-[#0a192f]">Playing a track sport, Discussion on the sport, mentor evaluation</td></tr></tbody></table></div>
+                    </section>
+                    <section class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden shadow-sm">
+                        <h2 class="text-lg font-bold text-[#005af5] bg-blue-50/50 border-b border-white/50 px-6 py-4">Week 4 - Integration</h2>
+                        <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="bg-slate-50 text-slate-500 uppercase tracking-wider text-xs"><th class="p-3 font-medium w-24">Day</th><th class="p-3 font-medium">Activity</th></tr></thead><tbody class="divide-y divide-white/50"><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 1</td><td class="p-3 text-[#0a192f]">Coach and parent perspective of athlete, soft skills</td></tr><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 2</td><td class="p-3 text-[#0a192f]">Data Science, Psychology in physio</td></tr><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 3</td><td class="p-3 text-[#0a192f]">Case studies - Biomechanics, psychology, physio, SnC</td></tr><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 4</td><td class="p-3 text-[#0a192f]">Sports Nutrition, Sports Medicine</td></tr><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 5</td><td class="p-3 text-[#0a192f]">Testing fitness</td></tr><tr class="hover:bg-blue-50/30"><td class="p-3 font-medium text-[#0a192f] whitespace-nowrap">Day 6</td><td class="p-3 text-[#0a192f]">Mentor evaluation, post internship evaluation, certificate distribution, feedback collection</td></tr></tbody></table></div>
+                    </section>
+                    <section class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden shadow-sm">
+                        <h2 class="text-lg font-bold text-[#005af5] bg-blue-50/50 border-b border-white/50 px-6 py-4">Final Assessment</h2>
+                        <div class="p-6"><p class="text-[#0a192f] text-sm mb-4">This assessment unlocks only on/after your 24th working day (Sundays excluded) and must be completed within 15 minutes.</p><p class="text-amber-600 font-medium">Locked until your 24th working day.</p></div>
+                    </section>
+                    <div id="feedback" class="scroll-mt-6">
+                        <details id="intern-program-feedback-section" class="rounded-2xl overflow-hidden shadow-sm border border-violet-200 bg-[#f3edf7]">
+                            <summary class="bg-[#673ab7] text-white px-6 py-4 cursor-pointer list-none flex flex-wrap items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+                                <div class="min-w-0"><h2 class="text-lg font-bold">Program feedback</h2><p class="text-sm text-violet-100 mt-1">Share your internship experience and suggestions.</p></div>
+                                <span class="hint-closed shrink-0 text-sm font-semibold text-violet-100">Tap to open</span><span class="hint-open shrink-0 text-sm font-semibold text-violet-100">Tap to collapse</span>
+                            </summary>
+                            <div class="bg-white p-6 border-t border-violet-100">
+                                <form class="space-y-6">
+                                    <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/50"><label class="block text-sm font-bold text-[#0a192f] mb-2">What did you find most useful?<span class="text-red-500">*</span></label><textarea rows="4" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"></textarea></div>
+                                    <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/50"><label class="block text-sm font-bold text-[#0a192f] mb-2">Rate the overall program<span class="text-red-500">*</span></label><div class="flex flex-wrap gap-3 items-center"><label class="inline-flex flex-col items-center gap-1 text-xs font-bold text-slate-600 cursor-pointer"><input type="radio" name="feedback-rating" class="text-[#673ab7]">1</label><label class="inline-flex flex-col items-center gap-1 text-xs font-bold text-slate-600 cursor-pointer"><input type="radio" name="feedback-rating" class="text-[#673ab7]">2</label><label class="inline-flex flex-col items-center gap-1 text-xs font-bold text-slate-600 cursor-pointer"><input type="radio" name="feedback-rating" class="text-[#673ab7]">3</label><label class="inline-flex flex-col items-center gap-1 text-xs font-bold text-slate-600 cursor-pointer"><input type="radio" name="feedback-rating" class="text-[#673ab7]">4</label><label class="inline-flex flex-col items-center gap-1 text-xs font-bold text-slate-600 cursor-pointer"><input type="radio" name="feedback-rating" class="text-[#673ab7]">5</label></div><p class="text-xs text-slate-400 mt-1">1 = lowest, 5 = highest</p></div>
+                                    <button type="button" class="px-6 py-3 bg-[#673ab7] hover:bg-[#5e35b1] text-white rounded-lg font-bold text-sm shadow">Submit feedback</button>
+                                </form>
+                            </div>
+                        </details>
                     </div>
-
-                    <!-- Pre-Evaluation Section (Initial View) -->
-                    <div id="pre-eval-card" class="card-container animate-in">
-                        <div class="px-8 py-6 border-b border-slate-100 bg-white">
-                            <h2 class="text-xl font-black text-blue-600">Pre-Evaluation</h2>
-                        </div>
-                        <div class="p-8 bg-white">
-                            <p class="text-slate-600 text-sm mb-6 leading-relaxed">
-                                Complete your pre-internship evaluation before or during the program. You can submit
-                                only once.
-                            </p>
-
-                            <!-- If not started -->
-                            <div id="eval-start-btn-container">
-                                <button onclick="startEvaluation()"
-                                    class="bg-blue-600 text-white px-8 py-3 rounded-xl font-black text-xs uppercase tracking-widest shadow-xl shadow-blue-500/20 hover:bg-blue-700 transition-all flex items-center gap-2">
-                                    Start Evaluation <i data-lucide="arrow-right" class="w-4 h-4"></i>
-                                </button>
-                            </div>
-
-                            <!-- If submitted (matches image) -->
-                            <div id="eval-submitted-status" class="hidden">
-                                <div class="flex items-center gap-2 text-green-500 font-bold mb-3">
-                                    <i data-lucide="check" class="w-5 h-5"></i>
-                                    <span>Submitted</span>
-                                </div>
-                                <a href="#" class="text-blue-500 font-bold text-sm hover:underline">View / Review
-                                    pre-evaluation →</a>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Schedule Area -->
-                    <div id="schedule-area" class="space-y-8 animate-in" style="animation-delay: 0.1s;">
-
-                        <!-- Week 1 -->
-                        <div class="card-container">
-                            <div class="px-8 py-6 bg-white border-b border-slate-100">
-                                <h2 class="text-xl font-black text-blue-600">Week 1 - Foundations</h2>
-                            </div>
-                            <div class="overflow-x-auto">
-                                <table class="w-full text-left">
-                                    <thead>
-                                        <tr
-                                            class="bg-slate-50 text-[0.65rem] text-slate-400 uppercase tracking-widest font-black">
-                                            <th class="px-8 py-4 w-24">Day</th>
-                                            <th class="px-8 py-4">Activity</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="divide-y divide-slate-100 text-sm font-medium text-slate-700">
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5">Day 1</td>
-                                            <td class="px-8 py-5">Orientation to Staff, Physio, Sports Science, Rules
-                                                and regulations</td>
-                                        </tr>
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5">Day 2</td>
-                                            <td class="px-8 py-5">Intro to Sports PT, Sports Psychology, SnC</td>
-                                        </tr>
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5">Day 3</td>
-                                            <td class="px-8 py-5">Intro to Sports Biomechanics, Physiotherapy Assessment
-                                            </td>
-                                        </tr>
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5">Day 4</td>
-                                            <td class="px-8 py-5">Physiotherapy Assessments with technology - Balance,
-                                                flexibility, kinetisense</td>
-                                        </tr>
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5">Day 5</td>
-                                            <td class="px-8 py-5">Psychology evaluation + physiotherapy cont</td>
-                                        </tr>
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5">Day 6</td>
-                                            <td class="px-8 py-5">On field Assessment + Mentor Evaluation + Case
-                                                demo/Presentation</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-
-                        <!-- Week 2 -->
-                        <div class="card-container">
-                            <div class="px-8 py-6 bg-white border-b border-slate-100">
-                                <h2 class="text-xl font-black text-blue-600">Week 2 - Assessments</h2>
-                            </div>
-                            <div class="overflow-x-auto">
-                                <table class="w-full text-left">
-                                    <tbody class="divide-y divide-slate-100 text-sm font-medium text-slate-700">
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5 w-24">Day 1</td>
-                                            <td class="px-8 py-5">Motion Capture, On field Assessmnet</td>
-                                        </tr>
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5">Day 2</td>
-                                            <td class="px-8 py-5">FMS, Isometric Dynamometry, Fundamental SnC Movements
-                                            </td>
-                                        </tr>
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5">Day 3</td>
-                                            <td class="px-8 py-5">Special Tests, Anthropometry, Rep Max tetsing</td>
-                                        </tr>
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5">Day 4</td>
-                                            <td class="px-8 py-5">Special tests 2, Isokinetic Dynamometry, on field
-                                                injury management</td>
-                                        </tr>
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5">Day 5</td>
-                                            <td class="px-8 py-5">Manual therapy, exercise programming</td>
-                                        </tr>
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5">Day 6</td>
-                                            <td class="px-8 py-5">Playing a throwing sport, Discussion on the sport,
-                                                mentor evaluation</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-
-                        <!-- Week 3 -->
-                        <div class="card-container">
-                            <div class="px-8 py-6 bg-white border-b border-slate-100">
-                                <h2 class="text-xl font-black text-blue-600">Week 3 - Management</h2>
-                            </div>
-                            <div class="overflow-x-auto">
-                                <table class="w-full text-left">
-                                    <tbody class="divide-y divide-slate-100 text-sm font-medium text-slate-700">
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5 w-24">Day 1</td>
-                                            <td class="px-8 py-5">Adjunct Management strategies, Management framework,
-                                                Strength training</td>
-                                        </tr>
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5">Day 2</td>
-                                            <td class="px-8 py-5">Adjunct Management strategies, Load monitoring</td>
-                                        </tr>
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5">Day 3</td>
-                                            <td class="px-8 py-5">Testing and Reporting, Improving Mobility, Improving
-                                                speed and agility</td>
-                                        </tr>
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5">Day 4</td>
-                                            <td class="px-8 py-5">Improving power, Return to Sport, Psychology devices
-                                            </td>
-                                        </tr>
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5">Day 5</td>
-                                            <td class="px-8 py-5">Research, Bioenergetics, Manual Therapy</td>
-                                        </tr>
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5">Day 6</td>
-                                            <td class="px-8 py-5">Playing a track sport, Discussion on the sport, mentor
-                                                evaluation</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-
-                        <!-- Week 4 -->
-                        <div class="card-container">
-                            <div class="px-8 py-6 bg-white border-b border-slate-100">
-                                <h2 class="text-xl font-black text-blue-600">Week 4 - Integration</h2>
-                            </div>
-                            <div class="overflow-x-auto">
-                                <table class="w-full text-left">
-                                    <tbody class="divide-y divide-slate-100 text-sm font-medium text-slate-700">
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5 w-24">Day 1</td>
-                                            <td class="px-8 py-5">Coach and parent perspective of athlete, soft skills
-                                            </td>
-                                        </tr>
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5">Day 2</td>
-                                            <td class="px-8 py-5">Data Science, Psychology in physio</td>
-                                        </tr>
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5">Day 3</td>
-                                            <td class="px-8 py-5">Case studies - Biomechanics, psychology, physio, SnC
-                                            </td>
-                                        </tr>
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5">Day 4</td>
-                                            <td class="px-8 py-5">Sports Nutrition, Sports Medicine</td>
-                                        </tr>
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5">Day 5</td>
-                                            <td class="px-8 py-5">Testing fitness</td>
-                                        </tr>
-                                        <tr class="hover:bg-blue-50/50">
-                                            <td class="px-8 py-5">Day 6</td>
-                                            <td class="px-8 py-5">Mentor evaluation, post internship evaluation,
-                                                certificate distribution, feedback collection</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Evaluation Mode -->
-                    <div id="evaluation-mode" class="hidden animate-in">
-                        <div class="card-container">
-                            <div class="p-10">
-                                <div class="text-center mb-10">
-                                    <div
-                                        class="w-20 h-20 bg-blue-50 rounded-full flex items-center justify-center mx-auto mb-6">
-                                        <i data-lucide="file-question" class="w-10 h-10 text-blue-600"></i>
-                                    </div>
-                                    <h2 class="text-2xl font-black text-slate-800 mb-4 tracking-tight">Pre-Evaluation
-                                        Assessment</h2>
-                                    <p class="text-slate-500 font-medium max-w-md mx-auto">Please answer all questions
-                                        carefully. The timer is running. Do not refresh this page.</p>
-                                </div>
-
-                                <div class="space-y-8 text-left max-w-2xl mx-auto">
-                                    <!-- Question 1 -->
-                                    <div class="p-8 bg-slate-50 rounded-2xl border border-slate-100">
-                                        <p class="font-bold text-slate-800 mb-6">1. Which of the following is a primary
-                                            objective of Sports Physiotherapy?</p>
-                                        <div class="space-y-3">
-                                            <label
-                                                class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all">
-                                                <input type="radio" name="q1" class="w-4 h-4 text-blue-600">
-                                                <span class="font-bold text-sm text-slate-700">Injury prevention and
-                                                    rehabilitation</span>
-                                            </label>
-                                            <label
-                                                class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all">
-                                                <input type="radio" name="q1" class="w-4 h-4 text-blue-600">
-                                                <span class="font-bold text-sm text-slate-700">General fitness training
-                                                    for sedentary adults</span>
-                                            </label>
-                                            <label
-                                                class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all">
-                                                <input type="radio" name="q1" class="w-4 h-4 text-blue-600">
-                                                <span class="font-bold text-sm text-slate-700">Surgical intervention for
-                                                    bone fractures</span>
-                                            </label>
-                                            <label
-                                                class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all">
-                                                <input type="radio" name="q1" class="w-4 h-4 text-blue-600">
-                                                <span class="font-bold text-sm text-slate-700">Nutrition planning and
-                                                    calorie counting</span>
-                                            </label>
-                                        </div>
-                                    </div>
-
-                                    <!-- Question 2 -->
-                                    <div class="p-8 bg-slate-50 rounded-2xl border border-slate-100">
-                                        <p class="font-bold text-slate-800 mb-6">2. What does FMS stand for in the
-                                            context of sports assessments?</p>
-                                        <div class="space-y-3">
-                                            <label
-                                                class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all">
-                                                <input type="radio" name="q2" class="w-4 h-4 text-blue-600">
-                                                <span class="font-bold text-sm text-slate-700">Fast Muscle
-                                                    Stimulation</span>
-                                            </label>
-                                            <label
-                                                class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all">
-                                                <input type="radio" name="q2" class="w-4 h-4 text-blue-600">
-                                                <span class="font-bold text-sm text-slate-700">Functional Movement
-                                                    Screen</span>
-                                            </label>
-                                            <label
-                                                class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all">
-                                                <input type="radio" name="q2" class="w-4 h-4 text-blue-600">
-                                                <span class="font-bold text-sm text-slate-700">Flexibility Measurement
-                                                    System</span>
-                                            </label>
-                                            <label
-                                                class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all">
-                                                <input type="radio" name="q2" class="w-4 h-4 text-blue-600">
-                                                <span class="font-bold text-sm text-slate-700">Force Multiplier
-                                                    Study</span>
-                                            </label>
-                                        </div>
-                                    </div>
-
-                                    <!-- Question 3 -->
-                                    <div class="p-8 bg-slate-50 rounded-2xl border border-slate-100">
-                                        <p class="font-bold text-slate-800 mb-6">3. Which technology is primarily used
-                                            for balance and flexibility assessments in this program?</p>
-                                        <div class="space-y-3">
-                                            <label
-                                                class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all">
-                                                <input type="radio" name="q3" class="w-4 h-4 text-blue-600">
-                                                <span class="font-bold text-sm text-slate-700">Kinetisense</span>
-                                            </label>
-                                            <label
-                                                class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all">
-                                                <input type="radio" name="q3" class="w-4 h-4 text-blue-600">
-                                                <span class="font-bold text-sm text-slate-700">MRI Scanning</span>
-                                            </label>
-                                            <label
-                                                class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all">
-                                                <input type="radio" name="q3" class="w-4 h-4 text-blue-600">
-                                                <span class="font-bold text-sm text-slate-700">Pulse Oximeter</span>
-                                            </label>
-                                            <label
-                                                class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all">
-                                                <input type="radio" name="q3" class="w-4 h-4 text-blue-600">
-                                                <span class="font-bold text-sm text-slate-700">Standard Goniometer
-                                                    only</span>
-                                            </label>
-                                        </div>
-                                    </div>
-
-                                    <!-- Question 4 -->
-                                    <div class="p-8 bg-slate-50 rounded-2xl border border-slate-100">
-                                        <p class="font-bold text-slate-800 mb-6">4. On which day of the internship
-                                            program is the Final Assessment unlocked?</p>
-                                        <div class="space-y-3">
-                                            <label
-                                                class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all">
-                                                <input type="radio" name="q4" class="w-4 h-4 text-blue-600">
-                                                <span class="font-bold text-sm text-slate-700">Day 1</span>
-                                            </label>
-                                            <label
-                                                class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all">
-                                                <input type="radio" name="q4" class="w-4 h-4 text-blue-600">
-                                                <span class="font-bold text-sm text-slate-700">Day 7</span>
-                                            </label>
-                                            <label
-                                                class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all">
-                                                <input type="radio" name="q4" class="w-4 h-4 text-blue-600">
-                                                <span class="font-bold text-sm text-slate-700">Day 24</span>
-                                            </label>
-                                            <label
-                                                class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all">
-                                                <input type="radio" name="q4" class="w-4 h-4 text-blue-600">
-                                                <span class="font-bold text-sm text-slate-700">Day 30</span>
-                                            </label>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div class="text-center">
-                                    <button onclick="finishEvaluation()"
-                                        class="mt-10 bg-slate-900 text-white px-10 py-4 rounded-xl font-black text-xs uppercase tracking-widest hover:bg-black transition-all">
-                                        Submit Assessment
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
+                </div>
+                <div id="evaluation-mode" class="hidden animate-in mt-8">
+                    <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl overflow-hidden shadow-sm"><div class="p-10"><div class="text-center mb-10"><div class="w-20 h-20 bg-blue-50 rounded-full flex items-center justify-center mx-auto mb-6"><i data-lucide="file-question" class="w-10 h-10 text-blue-600"></i></div><h2 class="text-2xl font-black text-slate-800 mb-4 tracking-tight">Pre-Evaluation Assessment</h2><p class="text-slate-500 font-medium max-w-md mx-auto">Please answer all questions carefully. The timer is running. Do not refresh this page.</p></div><div class="space-y-8 text-left max-w-2xl mx-auto"><div class="p-8 bg-slate-50 rounded-2xl border border-slate-100"><p class="font-bold text-slate-800 mb-6">1. Which of the following is a primary objective of Sports Physiotherapy?</p><div class="space-y-3"><label class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all"><input type="radio" name="q1" class="w-4 h-4 text-blue-600"><span class="font-bold text-sm text-slate-700">Injury prevention and rehabilitation</span></label><label class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all"><input type="radio" name="q1" class="w-4 h-4 text-blue-600"><span class="font-bold text-sm text-slate-700">General fitness training for sedentary adults</span></label><label class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all"><input type="radio" name="q1" class="w-4 h-4 text-blue-600"><span class="font-bold text-sm text-slate-700">Surgical intervention for bone fractures</span></label><label class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all"><input type="radio" name="q1" class="w-4 h-4 text-blue-600"><span class="font-bold text-sm text-slate-700">Nutrition planning and calorie counting</span></label></div></div><div class="p-8 bg-slate-50 rounded-2xl border border-slate-100"><p class="font-bold text-slate-800 mb-6">2. What does FMS stand for in the context of sports assessments?</p><div class="space-y-3"><label class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all"><input type="radio" name="q2" class="w-4 h-4 text-blue-600"><span class="font-bold text-sm text-slate-700">Fast Muscle Stimulation</span></label><label class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all"><input type="radio" name="q2" class="w-4 h-4 text-blue-600"><span class="font-bold text-sm text-slate-700">Functional Movement Screen</span></label><label class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all"><input type="radio" name="q2" class="w-4 h-4 text-blue-600"><span class="font-bold text-sm text-slate-700">Flexibility Measurement System</span></label><label class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all"><input type="radio" name="q2" class="w-4 h-4 text-blue-600"><span class="font-bold text-sm text-slate-700">Force Multiplier Study</span></label></div></div><div class="p-8 bg-slate-50 rounded-2xl border border-slate-100"><p class="font-bold text-slate-800 mb-6">3. Which technology is primarily used for balance and flexibility assessments in this program?</p><div class="space-y-3"><label class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all"><input type="radio" name="q3" class="w-4 h-4 text-blue-600"><span class="font-bold text-sm text-slate-700">Kinetisense</span></label><label class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all"><input type="radio" name="q3" class="w-4 h-4 text-blue-600"><span class="font-bold text-sm text-slate-700">MRI Scanning</span></label><label class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all"><input type="radio" name="q3" class="w-4 h-4 text-blue-600"><span class="font-bold text-sm text-slate-700">Pulse Oximeter</span></label><label class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all"><input type="radio" name="q3" class="w-4 h-4 text-blue-600"><span class="font-bold text-sm text-slate-700">Standard Goniometer only</span></label></div></div><div class="p-8 bg-slate-50 rounded-2xl border border-slate-100"><p class="font-bold text-slate-800 mb-6">4. On which day of the internship program is the Final Assessment unlocked?</p><div class="space-y-3"><label class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all"><input type="radio" name="q4" class="w-4 h-4 text-blue-600"><span class="font-bold text-sm text-slate-700">Day 1</span></label><label class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all"><input type="radio" name="q4" class="w-4 h-4 text-blue-600"><span class="font-bold text-sm text-slate-700">Day 7</span></label><label class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all"><input type="radio" name="q4" class="w-4 h-4 text-blue-600"><span class="font-bold text-sm text-slate-700">Day 24</span></label><label class="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-500 transition-all"><input type="radio" name="q4" class="w-4 h-4 text-blue-600"><span class="font-bold text-sm text-slate-700">Day 30</span></label></div></div></div><div class="text-center"><button onclick="finishEvaluation()" class="mt-10 bg-slate-900 text-white px-10 py-4 rounded-xl font-black text-xs uppercase tracking-widest hover:bg-black transition-all">Submit Assessment</button></div></div></div>
                 </div>
             </div>
-        </main>
-    </div>
-
+        </div>
+    </main>
+    <div class="fixed bottom-6 right-6 flex gap-4 z-[9999]"><a href="INTERN_1.drawio.html" class="w-12 h-12 rounded-full bg-white/80 backdrop-blur-md border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-white hover:text-blue-600 transition-all shadow-lg active:scale-95 group" title="Go Back"><i data-lucide="arrow-left" class="w-5 h-5"></i></a><a href="IT.drawio (1).html" class="w-12 h-12 rounded-full bg-blue-600 flex items-center justify-center text-white hover:bg-blue-700 transition-all shadow-lg shadow-blue-200 active:scale-95 group" title="Go Home"><i data-lucide="home" class="w-5 h-5 group-hover:scale-110 transition-transform"></i></a></div>
     <script>
-        lucide.createIcons();
-
-        let timer;
-        let timeLeft = 15 * 60; // 15 minutes in seconds
-
-        function startEvaluation() {
-            // Hide overview components
-            document.getElementById('program-header').classList.add('hidden');
-            document.getElementById('pre-eval-card').classList.add('hidden');
-            document.getElementById('schedule-area').classList.add('hidden');
-
-            // Show evaluation view
-            document.getElementById('evaluation-mode').classList.remove('hidden');
-            document.getElementById('timer-container').classList.remove('hidden');
-            document.getElementById('timer-container').classList.add('flex');
-
-            startTimer();
-        }
-
-        function startTimer() {
-            timer = setInterval(() => {
-                const minutes = Math.floor(timeLeft / 60);
-                const seconds = timeLeft % 60;
-                document.getElementById('timer-text').textContent =
-                    `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-
-                if (timeLeft <= 0) {
-                    clearInterval(timer);
-                    finishEvaluation();
-                }
-                timeLeft--;
-            }, 1000);
-        }
-
-        function finishEvaluation() {
-            clearInterval(timer);
-            // Switch back to overview and show submitted status
-            document.getElementById('evaluation-mode').classList.add('hidden');
-            document.getElementById('timer-container').classList.add('hidden');
-
-            document.getElementById('program-header').classList.remove('hidden');
-            document.getElementById('pre-eval-card').classList.remove('hidden');
-            document.getElementById('schedule-area').classList.remove('hidden');
-
-            document.getElementById('eval-start-btn-container').classList.add('hidden');
-            document.getElementById('eval-submitted-status').classList.remove('hidden');
-        }
-
-        // Handle Sidebar responsiveness (Mobile)
-        const mobileBtn = document.querySelector('.md\\:hidden');
-        const sidebar = document.getElementById('sidebar');
-        if (mobileBtn && sidebar) {
-            mobileBtn.addEventListener('click', () => {
-                sidebar.classList.toggle('hidden');
-                sidebar.classList.toggle('flex');
-                sidebar.classList.toggle('fixed');
-                sidebar.classList.toggle('inset-y-0');
-                sidebar.classList.toggle('left-0');
-                sidebar.classList.toggle('shadow-2xl');
-            });
-        }
+        lucide.createIcons();let timer;let timeLeft=15*60;function startEvaluation(){document.getElementById('program-header').classList.add('hidden');document.getElementById('pre-eval-card').classList.add('hidden');document.getElementById('schedule-area').classList.add('hidden');document.getElementById('evaluation-mode').classList.remove('hidden');document.getElementById('timer-container').classList.remove('hidden');document.getElementById('timer-container').classList.add('flex');startTimer()}function startTimer(){timer=setInterval(()=>{const minutes=Math.floor(timeLeft/60);const seconds=timeLeft%60;document.getElementById('timer-text').textContent=`${minutes.toString().padStart(2,'0')}:${seconds.toString().padStart(2,'0')}`;if(timeLeft<=0){clearInterval(timer);finishEvaluation()}timeLeft--},1000)}function finishEvaluation(){clearInterval(timer);document.getElementById('evaluation-mode').classList.add('hidden');document.getElementById('timer-container').classList.add('hidden');document.getElementById('program-header').classList.remove('hidden');document.getElementById('pre-eval-card').classList.remove('hidden');document.getElementById('schedule-area').classList.remove('hidden');document.getElementById('eval-start-btn-container').classList.add('hidden');document.getElementById('eval-submitted-status').classList.remove('hidden')}const mobileBtn=document.getElementById('mobile-menu-btn');const sidebar=document.getElementById('sidebar');const backdrop=document.getElementById('sidebar-backdrop');function openSidebar(){sidebar.classList.remove('closed');sidebar.classList.add('open');backdrop.classList.remove('hidden');setTimeout(()=>backdrop.classList.add('opacity-100'),10)}function closeSidebar(){sidebar.classList.add('closed');sidebar.classList.remove('open');backdrop.classList.remove('opacity-100');setTimeout(()=>backdrop.classList.add('hidden'),300)}if(mobileBtn&&sidebar&&backdrop){mobileBtn.addEventListener('click',openSidebar);backdrop.addEventListener('click',closeSidebar)}(()=>{const details=document.getElementById('intern-program-feedback-section');if(!details)return;if(location.hash==='#feedback'){details.open=true;requestAnimationFrame(()=>{details.scrollIntoView({behavior:'smooth',block:'start'})})}})();
     </script>
-    <!-- Floating Navigation -->
-    <div class="fixed bottom-6 right-6 flex gap-4 z-[9999]">
-        <a href="INTERN_1.drawio.html"
-            class="w-12 h-12 rounded-full bg-white/80 backdrop-blur-md border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-white hover:text-blue-600 transition-all shadow-lg active-scale-95 group"
-            title="Go Back">
-            <i data-lucide="arrow-left" class="w-5 h-5"></i>
-        </a>
-        <a href="IT.drawio (1).html"
-            class="w-12 h-12 rounded-full bg-blue-600 flex items-center justify-center text-white hover:bg-blue-700 transition-all shadow-lg shadow-blue-200 active-scale-95 group"
-            title="Go Home">
-            <i data-lucide="home" class="w-5 h-5 group-hover:scale-110 transition-transform"></i>
-        </a>
-    </div>
-    </div>
-
 </body>
-
 </html>
