@@ -572,12 +572,11 @@ $page_title = 'Projects & Workflow';
                                                     <th class="px-6 py-4">Project</th>
                                                     <th class="px-6 py-4">Files</th>
                                                     <th class="px-6 py-4">Data Rows</th>
-                                                    <th class="px-6 py-4 text-right">Action</th>
                                                 </tr>
                                             </thead>
                                             <tbody id="project-library-uploaded-body" class="divide-y divide-slate-50 text-sm">
                                                 <tr>
-                                                    <td colspan="4" class="px-6 py-12 text-center text-slate-400 italic font-bold">Loading uploaded projects...</td>
+                                                    <td colspan="3" class="px-6 py-12 text-center text-slate-400 italic font-bold">Loading uploaded projects...</td>
                                                 </tr>
                                             </tbody>
                                         </table>
@@ -609,10 +608,10 @@ $page_title = 'Projects & Workflow';
                                 </div>
                             </div>
 
-                            <div id="project-library-detail" class="rounded-2xl border border-slate-200 bg-slate-50/80 p-6 min-h-[420px]">
-                                <div class="text-center text-slate-400 py-12">
-                                    <p class="text-sm font-bold">Select a project from either side</p>
-                                    <p class="text-xs mt-2">Imported files, recent data, and linked testing context will appear here.</p>
+                            <div class="rounded-2xl border border-slate-200 bg-slate-50/80 p-6">
+                                <div class="flex flex-col gap-2 text-slate-500">
+                                    <p class="text-sm font-bold text-slate-700">Uploaded project names are listed here without a separate view action.</p>
+                                    <p class="text-xs">Open the <b>Data Explorer</b> tab to inspect project files, ingested rows, and IT submissions properly.</p>
                                 </div>
                             </div>
                         </div>
@@ -678,11 +677,9 @@ $page_title = 'Projects & Workflow';
                                         <div class="flex items-center justify-between gap-3">
                                             <div>
                                                 <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Selected Parameters</p>
-                                                <p class="text-xs font-semibold text-slate-600 mt-1">Selected metrics for this project.</p>
                                             </div>
                                             <div id="setup-selected-pill" class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-black uppercase tracking-widest">0 Selected</div>
                                         </div>
-                                        <div id="setup-selected-summary" class="mt-3 text-[11px] text-slate-500">Pick metrics on the right, then edit them here.</div>
                                     </div>
                                     <div class="rounded-2xl border border-emerald-100 bg-emerald-50/50 p-4">
                                         <div class="flex items-center justify-between mb-3">
@@ -722,8 +719,9 @@ $page_title = 'Projects & Workflow';
                                             <p class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Filter by Category</p>
                                             <select id="setup-discovery-category-filter" onchange="setDiscoveryCategoryFilter(this.value)" class="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all">
                                                 <option value="all">All Categories</option>
-                                                <option value="Demographics">Demographics</option>
-                                                <option value="Testing">Testing</option>
+                                                <option value="Physical">Physical</option>
+                                                <option value="Cognitive">Cognitive</option>
+                                                <option value="Nutrition">Nutrition</option>
                                             </select>
                                         </div>
                                         <div>
@@ -733,15 +731,16 @@ $page_title = 'Projects & Workflow';
                                     </div>
                                     <div class="flex flex-wrap items-center gap-3">
                                         <button type="button" onclick="toggleAllDisplayedDiscoveries()" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-600 text-[10px] font-black uppercase tracking-widest hover:bg-slate-200 transition-all">Select All</button>
-                                        <button type="button" onclick="addSelectedDiscoveries()" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest hover:bg-blue-700 transition-all">Add Selected</button>
                                         <span id="legacy-discovery-pill" class="px-3 py-1 rounded-full bg-blue-100 text-blue-700 text-[10px] font-black uppercase tracking-widest">Awaiting Project</span>
                                     </div>
-                                    <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200">
-                                        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Discovered Parameters</p>
-                                        <p class="text-xs font-semibold text-slate-600 mt-1">Detected from uploaded project data.</p>
-                                        <div id="legacy-discovery-summary" class="mt-3 text-[11px] text-slate-500"></div>
-                                    </div>
                                     <div id="legacy-discovery-list" class="space-y-3 max-h-[30rem] overflow-y-auto pr-1"></div>
+                                    <div id="discovery-target-controls" class="hidden grid grid-cols-1 md:grid-cols-[1fr_auto] gap-3">
+                                        <select id="discovery-target-bucket" onchange="selectedDiscoveryTargetBucket = Number(this.value)" class="w-full px-4 py-3 bg-white border border-slate-300 rounded-xl text-sm font-bold text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                                            <option value="0">Add selected to Demographics</option>
+                                            <option value="1" selected>Add selected to Testing</option>
+                                        </select>
+                                        <button type="button" onclick="addSelectedDiscoveries()" class="px-4 py-3 rounded-xl bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest hover:bg-blue-700 transition-all">Add Selected</button>
+                                    </div>
                                     <div class="relative">
                                         <input type="text" id="dict-search-input" oninput="searchDict(this.value)"
                                             placeholder="Add parameter from dictionary..."
@@ -750,6 +749,13 @@ $page_title = 'Projects & Workflow';
                                             class="absolute left-0 right-0 mt-2 bg-white border border-slate-200 rounded-xl shadow-xl z-20 hidden overflow-hidden divide-y divide-slate-50">
                                             <!-- Results via JS -->
                                         </div>
+                                    </div>
+                                    <div class="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-3">
+                                        <select id="dict-target-bucket" class="w-full px-4 py-3 bg-white border border-slate-300 rounded-xl text-sm font-bold text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                                            <option value="0">Add to Demographics</option>
+                                            <option value="1">Add to Testing</option>
+                                        </select>
+                                        <button type="button" onclick="addSelectedDictionaryParam()" class="px-4 py-3 rounded-xl bg-slate-800 text-white text-[10px] font-black uppercase tracking-widest hover:bg-slate-900 transition-all">Add Parameter</button>
                                     </div>
                                     <div class="p-4 bg-slate-50 rounded-xl border border-slate-200">
                                         <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">
@@ -784,6 +790,119 @@ $page_title = 'Projects & Workflow';
                         <div id="entry-active" class="hidden">
                             <!-- Reuse existing dynamic form logic -->
                             <div id="dynamic-form-container"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="content-explorer" class="tab-content">
+                    <div class="glass-card p-8 shadow-sm border border-slate-200">
+                        <div class="flex items-center justify-between mb-8">
+                            <div>
+                                <h2 class="text-xl font-bold">Project Data Explorer</h2>
+                                <p class="text-sm text-slate-500 mt-1">Embedded IT-style explorer for project files, ingested rows, and registrations.</p>
+                            </div>
+                            <span class="px-4 py-2 rounded-full text-[10px] font-black uppercase tracking-widest bg-blue-100 text-blue-700">In Projects Module</span>
+                        </div>
+
+                        <div class="mb-8 grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Select Project</label>
+                                <select id="explorer-project-select" onchange="loadExplorerFiles(); loadExplorerKPIs();" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="">-- Choose a Project --</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Select Category</label>
+                                <select id="explorer-category-select" onchange="loadExplorerFiles(); loadProjectData(); loadExplorerKPIs();" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="">-- All Categories --</option>
+                                    <option value="Physical">Physical</option>
+                                    <option value="Cognitive">Cognitive</option>
+                                    <option value="Nutritional">Nutrition</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Select File</label>
+                                <select id="explorer-file-select" onchange="loadProjectData(); loadExplorerKPIs();" disabled class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50">
+                                    <option value="">-- Choose Project First --</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Search Athlete (Name or ID)</label>
+                                <input type="text" id="explorer-search" oninput="filterExplorerTable()" placeholder="e.g. John Doe / 123" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+                            <div class="bg-blue-50/50 border border-blue-100 rounded-xl p-5">
+                                <p class="text-xs font-bold text-blue-600 uppercase tracking-wider mb-1">Total Athletes</p>
+                                <p id="kpi-athletes" class="text-3xl font-black text-slate-800">0</p>
+                            </div>
+                            <div class="bg-purple-50/50 border border-purple-100 rounded-xl p-5">
+                                <p class="text-xs font-bold text-purple-600 uppercase tracking-wider mb-1">Total Sessions</p>
+                                <p id="kpi-files" class="text-3xl font-black text-slate-800">0</p>
+                            </div>
+                            <div class="bg-emerald-50/50 border border-emerald-100 rounded-xl p-5">
+                                <p class="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-1">Total Data Points</p>
+                                <p id="kpi-rows" class="text-3xl font-black text-slate-800">0</p>
+                            </div>
+                        </div>
+
+                        <div class="mb-4 flex justify-end">
+                            <button onclick="clearExplorer()" class="text-xs font-bold text-red-500 bg-red-50 px-3 py-1.5 rounded-lg hover:bg-red-100 transition-colors border border-red-200 shadow-sm">Close / Reset Viewer</button>
+                        </div>
+
+                        <div id="explorer-toolbar" class="mb-4 hidden flex items-center justify-between gap-3 flex-wrap">
+                            <p id="explorer-summary" class="text-xs font-semibold text-slate-500"></p>
+                            <div class="flex items-center gap-2">
+                                <button type="button" id="explorer-prev-btn" onclick="changeExplorerPage(-1)" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50" disabled>Previous</button>
+                                <span id="explorer-page-indicator" class="text-xs font-bold text-slate-500">Page 1</span>
+                                <button type="button" id="explorer-next-btn" onclick="changeExplorerPage(1)" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50" disabled>Next</button>
+                            </div>
+                        </div>
+
+                        <div id="explorer-table-container" class="overflow-x-auto border border-slate-100 rounded-xl hidden">
+                            <table class="w-full text-left border-collapse text-sm">
+                                <thead id="explorer-thead" class="bg-slate-50 text-slate-600 uppercase tracking-wider text-[10px] font-black"></thead>
+                                <tbody id="explorer-tbody" class="divide-y divide-slate-100"></tbody>
+                            </table>
+                        </div>
+                        <div id="explorer-empty" class="text-center py-20 text-slate-400 hidden">
+                            <p>No results found for this project.</p>
+                        </div>
+
+                        <div class="mt-8 border-t border-slate-100 pt-8">
+                            <h3 class="text-base font-bold text-[#0a192f] mb-3">Testee Submissions (IT View)</h3>
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Project</label>
+                                    <select id="it-testee-project-select" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg">
+                                        <option value="">-- Select Project --</option>
+                                    </select>
+                                </div>
+                                <div class="flex items-end gap-2">
+                                    <button type="button" onclick="loadTesteeSubmissions()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-800 text-white font-bold text-xs">View Submissions</button>
+                                    <button type="button" onclick="exportTesteeSubmissions()" id="it-export-testees-btn" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs disabled:opacity-50" disabled>Export CSV</button>
+                                </div>
+                                <div class="flex items-end">
+                                    <span id="it-testee-summary" class="text-xs text-slate-500"></span>
+                                </div>
+                            </div>
+                            <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white">
+                                <table class="w-full text-sm">
+                                    <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] tracking-wider">
+                                        <tr>
+                                            <th class="p-3 text-left">Unique ID</th>
+                                            <th class="p-3 text-left">Name</th>
+                                            <th class="p-3 text-left">Phone</th>
+                                            <th class="p-3 text-left">Email</th>
+                                            <th class="p-3 text-left">Submitted</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="it-testee-submissions-body">
+                                        <tr><td colspan="5" class="p-4 text-slate-400">Select a project to view submissions.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1080,7 +1199,9 @@ $page_title = 'Projects & Workflow';
                 }
             }
             if (tabId === 'setup') {
-                if (!state.activeProjectId) {
+                if (state.activeProjectId) {
+                    selectProject(state.activeProjectId, 'setup');
+                } else {
                     renderSetupListing();
                 }
             }
@@ -1096,6 +1217,8 @@ $page_title = 'Projects & Workflow';
                 if (d.ok) {
                     state.projects = d.projects;
                     updateProjectDropdowns();
+                    syncExplorerProjectOptions();
+                    syncTesteeProjectOptions();
                     renderProjectsTable(d.projects);
 
                     // Automatically render the active tab view if it depends on project data
@@ -1108,6 +1231,9 @@ $page_title = 'Projects & Workflow';
                     }
                     if (activeTab === 'setup' && !state.activeProjectId) {
                         renderSetupListing();
+                    }
+                    if (activeTab === 'explorer') {
+                        loadExplorer();
                     }
 
                 } else {
@@ -1313,12 +1439,13 @@ $page_title = 'Projects & Workflow';
 
         function updateProjectDropdowns() {
             const selects = ['importer-project-select', 'global-project-select'];
+            const visibleProjects = visibleProjectsForCurrentView();
             selects.forEach(id => {
                 const s = document.getElementById(id);
                 if (!s) return;
                 const val = s.value;
                 s.innerHTML = '<option value="">-- Choose Project --</option>' +
-                    state.projects.map(p => `<option value="${p.ProjectID}" ${p.ProjectID == val ? 'selected' : ''}>${p.ProjectName}</option>`).join('');
+                    visibleProjects.map(p => `<option value="${p.ProjectID}" ${p.ProjectID == val ? 'selected' : ''}>${p.ProjectName}</option>`).join('');
             });
         }
 
@@ -1956,7 +2083,7 @@ $page_title = 'Projects & Workflow';
             const body = document.getElementById('live-registry-body');
             if (!body) return;
 
-            const filtered = state.projects.filter(p => (p.coordination_status || '').toLowerCase() === 'live');
+            const filtered = visibleProjectsForCurrentView().filter(p => (p.coordination_status || '').toLowerCase() === 'live');
 
             if (filtered.length === 0) {
                 body.innerHTML = '<tr><td colspan="4" class="px-6 py-12 text-center text-slate-400 italic font-bold">No live projects currently assigned to you.</td></tr>';
@@ -2092,25 +2219,26 @@ $page_title = 'Projects & Workflow';
             const workflowBody = document.getElementById('project-library-workflow-body');
             if (!uploadedBody || !workflowBody) return;
 
-            const uploadedProjects = state.projects.filter(isUploadedDataProject);
-            const workflowProjects = state.projects.filter(isCentreHeadCreatedProject);
+            const visibleProjects = visibleProjectsForCurrentView();
+            const uploadedProjects = visibleProjects.filter(isUploadedDataProject);
+            const workflowProjects = visibleProjects.filter(p => {
+                if (isUploadedDataProject(p)) return false;
+                return true;
+            });
 
             if (!uploadedProjects.length) {
-                uploadedBody.innerHTML = '<tr><td colspan="4" class="px-6 py-12 text-center text-slate-400 italic font-bold">No uploaded-data projects available yet.</td></tr>';
+                uploadedBody.innerHTML = '<tr><td colspan="3" class="px-6 py-12 text-center text-slate-400 italic font-bold">No uploaded-data projects available yet.</td></tr>';
             } else {
                 uploadedBody.innerHTML = uploadedProjects.map(p => `
                     <tr class="hover:bg-slate-50 transition-colors">
                         <td class="px-6 py-4">
                             <div class="flex flex-col">
-                                <button type="button" onclick="openProjectLibraryProject(${p.ProjectID})" class="text-left text-sm font-bold text-slate-800 hover:text-blue-600 transition-colors">${p.ProjectName}</button>
+                                <span class="text-left text-sm font-bold text-slate-800">${p.ProjectName}</span>
                                 <span class="text-[9px] text-slate-400 font-medium uppercase tracking-tight">${p.Category}</span>
                             </div>
                         </td>
                         <td class="px-6 py-4"><span class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-[10px] font-black uppercase">${p.file_count || 0}</span></td>
                         <td class="px-6 py-4"><span class="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 text-[10px] font-black uppercase">${p.legacy_result_count || 0}</span></td>
-                        <td class="px-6 py-4 text-right">
-                            <button onclick="openProjectLibraryProject(${p.ProjectID})" class="px-3 py-1.5 rounded-lg bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 transition-all">View Data</button>
-                        </td>
                     </tr>
                 `).join('');
             }
@@ -2124,7 +2252,7 @@ $page_title = 'Projects & Workflow';
                 <tr class="hover:bg-slate-50 transition-colors">
                     <td class="px-6 py-4">
                         <div class="flex flex-col">
-                            <button type="button" onclick="openProjectLibraryProject(${p.ProjectID})" class="text-left text-sm font-bold text-slate-800 hover:text-blue-600 transition-colors">${p.ProjectName}</button>
+                            <span class="text-left text-sm font-bold text-slate-800">${p.ProjectName}</span>
                             <span class="text-[9px] text-slate-400 font-medium uppercase tracking-tight">${normalizedProjectStatus(p.coordination_status || 'Draft')}</span>
                         </div>
                     </td>
@@ -2152,11 +2280,25 @@ $page_title = 'Projects & Workflow';
         }
 
         function isCentreHeadCreatedProject(project) {
+            const normalizedCreatorRole = String(project?.creator_role || '')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '');
+            const normalizedCreatorName = String(project?.creator_name || '')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '');
+            const roleLooksLikeCentreHead = normalizedCreatorRole.includes('centrehead')
+                || normalizedCreatorRole.includes('centerhead');
+            const nameLooksLikeCentreHead = normalizedCreatorName.includes('centrehead')
+                || normalizedCreatorName.includes('centerhead');
+
             return Number(project?.is_centre_head_created || 0) === 1
-                || Number(project?.created_by || 0) > 0
-                || Number(project?.assigned_hod_id || 0) > 0
-                || Number(project?.lead_id || 0) > 0
-                || normalizedProjectStatus(project?.coordination_status || 'Draft') !== 'Draft';
+                || roleLooksLikeCentreHead
+                || nameLooksLikeCentreHead
+                || (state.isCH && Number(project?.created_by || 0) === Number(state.userId || 0));
+        }
+
+        function visibleProjectsForCurrentView() {
+            return state.projects || [];
         }
 
         function isUploadedDataProject(project) {
@@ -2239,9 +2381,19 @@ $page_title = 'Projects & Workflow';
                 document.getElementById('coord-active')?.classList.remove('hidden');
                 document.getElementById('active-coord-title').textContent = state.activeProject.ProjectName;
             } else if (targetTab === 'setup') {
+                selectedDiscoveryKeys = new Set();
+                setupDiscoveryFilter = 'all';
+                setupDiscoverySearch = '';
+                selectedDiscoveryTargetBucket = 1;
                 document.getElementById('setup-listing')?.classList.add('hidden');
                 document.getElementById('hod-setup-active')?.classList.remove('hidden');
                 document.getElementById('active-setup-title').textContent = state.activeProject.ProjectName;
+                const filterSelect = document.getElementById('setup-discovery-category-filter');
+                const searchInput = document.getElementById('setup-discovery-search');
+                const discoveryTargetBucket = document.getElementById('discovery-target-bucket');
+                if (filterSelect) filterSelect.value = 'all';
+                if (searchInput) searchInput.value = '';
+                if (discoveryTargetBucket) discoveryTargetBucket.value = '1';
                 loadHODMappedFields();
             }
 
@@ -2287,7 +2439,7 @@ $page_title = 'Projects & Workflow';
             document.getElementById('coord-listing').classList.remove('hidden');
             document.getElementById('coord-active').classList.add('hidden');
             document.getElementById('coord-status-badge').textContent = 'Project Registry';
-            const filtered = state.projects.filter(isCentreHeadCreatedProject);
+            const filtered = visibleProjectsForCurrentView();
             if (!filtered.length) {
                 body.innerHTML = '<tr><td colspan="5" class="p-12 text-center text-slate-400 font-bold italic">No projects available for coordination.</td></tr>';
                 return;
@@ -2325,7 +2477,7 @@ $page_title = 'Projects & Workflow';
             if (!body) return;
             document.getElementById('setup-listing').classList.remove('hidden');
             document.getElementById('hod-setup-active').classList.add('hidden');
-            const filtered = state.projects.filter(p => {
+            const filtered = visibleProjectsForCurrentView().filter(p => {
                 if (!isCentreHeadCreatedProject(p) || Number(p.assigned_hod_id || 0) <= 0) return false;
                 if (state.isCH || state.isIT) return true;
                 return p.assigned_hod_id == state.userId || p.lead_id == state.userId;
@@ -2365,6 +2517,8 @@ $page_title = 'Projects & Workflow';
         let setupDiscoveryFilter = 'all';
         let setupDiscoverySearch = '';
         let selectedDiscoveryKeys = new Set();
+        let selectedDiscoveryTargetBucket = 1;
+        let selectedDictionaryParam = null;
 
         function currentWorkflowStatus() {
             return normalizedProjectStatus(state.activeProject?.coordination_status || 'Draft');
@@ -2389,20 +2543,33 @@ $page_title = 'Projects & Workflow';
 
         async function searchDict(q) {
             const resBox = document.getElementById('dict-results');
-            if (q.length < 2) { resBox.classList.add('hidden'); return; }
+            if (q.length < 2) {
+                resBox.classList.add('hidden');
+                selectedDictionaryParam = null;
+                return;
+            }
             const r = await fetch('api_dynamic_handler.php?action=search_parameters_dict&q=' + encodeURIComponent(q));
             const d = await r.json();
             if (d.ok && d.results.length > 0) {
                 resBox.classList.remove('hidden');
                 resBox.innerHTML = d.results.map(p => `
-                    <div onclick="addParamToMap(${p.id}, '${String(p.name).replace(/'/g, "\\'")}')" class="px-4 py-2 hover:bg-blue-50 cursor-pointer flex justify-between items-center group">
+                    <div onclick="selectDictionaryParam(${p.id}, '${String(p.name).replace(/'/g, "\\'")}', '${String(p.Category || '').replace(/'/g, "\\'")}')" class="px-4 py-2 hover:bg-blue-50 cursor-pointer flex justify-between items-center group">
                         <span class="text-xs font-bold text-slate-700">${p.name}</span>
                         <span class="text-[9px] font-black uppercase text-slate-400 group-hover:text-blue-500">${p.Category}</span>
                     </div>
                 `).join('');
             } else {
                 resBox.classList.add('hidden');
+                selectedDictionaryParam = null;
             }
+        }
+
+        function selectDictionaryParam(parameterId, name, category = '') {
+            selectedDictionaryParam = { parameterId: Number(parameterId || 0), name: String(name || ''), category: String(category || '') };
+            const input = document.getElementById('dict-search-input');
+            const resBox = document.getElementById('dict-results');
+            if (input) input.value = selectedDictionaryParam.name;
+            if (resBox) resBox.classList.add('hidden');
         }
 
         async function persistEntireMapping() {
@@ -2425,12 +2592,49 @@ $page_title = 'Projects & Workflow';
         }
 
         async function addParamToMap(parameterId, name) {
-            document.getElementById('dict-results').classList.add('hidden');
-            document.getElementById('dict-search-input').value = '';
-            if (hodMappedFields.some(f => (f.field_label || f.label) === name)) return;
-            hodMappedFields.push({ ParameterID: parameterId || 0, field_label: name, field_type: 'text', is_mandatory: 0, field_category: 1, source_key: name, source_origin: 'manual' });
-            await persistEntireMapping();
+            return addParamToMapWithBucket(parameterId, name, 1);
+        }
+
+        async function addParamToMapWithBucket(parameterId, name, categoryValue = 1) {
+            const resBox = document.getElementById('dict-results');
+            const input = document.getElementById('dict-search-input');
+            if (resBox) resBox.classList.add('hidden');
+            if (input) input.value = '';
+            selectedDictionaryParam = null;
+            if (!name || hodMappedFields.some(f => (f.field_label || f.label) === name)) {
+                showToast('This parameter is already added.');
+                return;
+            }
+            hodMappedFields.push({
+                ParameterID: parameterId || 0,
+                field_label: name,
+                field_type: 'text',
+                is_mandatory: 0,
+                field_category: Number(categoryValue),
+                source_key: name,
+                source_origin: 'manual'
+            });
+            const saveResp = await persistEntireMapping();
+            if (!saveResp.ok) {
+                hodMappedFields.pop();
+                throw new Error(saveResp.message || 'Failed to add parameter');
+            }
             await loadHODMappedFields();
+            showToast('Parameter added.');
+        }
+
+        async function addSelectedDictionaryParam() {
+            if (!selectedDictionaryParam || !selectedDictionaryParam.name) {
+                showToast('Select a dictionary parameter first.');
+                return;
+            }
+            const bucketSelect = document.getElementById('dict-target-bucket');
+            const categoryValue = Number(bucketSelect?.value ?? 1);
+            try {
+                await addParamToMapWithBucket(selectedDictionaryParam.parameterId, selectedDictionaryParam.name, categoryValue);
+            } catch (e) {
+                alert(e.message || 'Failed to add parameter');
+            }
         }
 
         async function addCustomFieldToBucket(categoryValue) {
@@ -2452,7 +2656,12 @@ $page_title = 'Projects & Workflow';
                 source_key: `${bucketName.toLowerCase()}_${Date.now()}_${bucketCount}`,
                 source_origin: 'manual'
             });
-            await persistEntireMapping();
+            const saveResp = await persistEntireMapping();
+            if (!saveResp.ok) {
+                hodMappedFields.pop();
+                alert(saveResp.message || 'Failed to add field');
+                return;
+            }
             await loadHODMappedFields();
             showToast(`${bucketName} field added. You can rename and edit it now.`);
         }
@@ -2461,11 +2670,19 @@ $page_title = 'Projects & Workflow';
             return Number(item?.field_category ?? 1) === 0 ? 'Demographics' : 'Testing';
         }
 
+        function discoveryCategoryLabel(item) {
+            const raw = String(item?.dictionary_category || item?.Category || '').trim().toLowerCase();
+            if (raw.includes('cog')) return 'Cognitive';
+            if (raw.includes('nutri')) return 'Nutrition';
+            if (raw.includes('physical') || raw.includes('phys')) return 'Physical';
+            return 'Physical';
+        }
+
         function filteredDiscoveries() {
             return latestDiscoveries.filter(item => {
-                const bucket = discoveredBucketLabel(item);
-                const matchesCategory = setupDiscoveryFilter === 'all' || bucket === setupDiscoveryFilter;
-                const haystack = `${item.field_label || ''} ${item.source_key || ''} ${item.dictionary_category || ''}`.toLowerCase();
+                const category = discoveryCategoryLabel(item);
+                const matchesCategory = setupDiscoveryFilter === 'all' || category === setupDiscoveryFilter;
+                const haystack = `${item.field_label || ''} ${item.source_key || ''} ${item.dictionary_category || ''} ${category}`.toLowerCase();
                 const matchesSearch = !setupDiscoverySearch || haystack.includes(setupDiscoverySearch.toLowerCase());
                 return matchesCategory && matchesSearch;
             });
@@ -2507,6 +2724,8 @@ $page_title = 'Projects & Workflow';
                 showToast('Select at least one discovered parameter first.');
                 return;
             }
+            const targetBucketSelect = document.getElementById('discovery-target-bucket');
+            const targetBucket = Number(targetBucketSelect?.value ?? selectedDiscoveryTargetBucket ?? 1);
             let changed = false;
             selectedItems.forEach(item => {
                 const sourceKey = String(item.source_key || item.field_label || '');
@@ -2521,7 +2740,7 @@ $page_title = 'Projects & Workflow';
                     field_label: item.field_label || sourceKey,
                     field_type: item.field_type || 'text',
                     is_mandatory: 0,
-                    field_category: Number(item.field_category ?? 1),
+                    field_category: targetBucket,
                     source_key: sourceKey,
                     source_origin: item.source_origin || 'legacy'
                 });
@@ -2532,61 +2751,53 @@ $page_title = 'Projects & Workflow';
                 return;
             }
             await persistEntireMapping();
+            selectedDiscoveryKeys = new Set();
             await loadHODMappedFields();
         }
 
         function updateDiscoverySummary(discoveries = []) {
-            const summary = document.getElementById('legacy-discovery-summary');
             const pill = document.getElementById('legacy-discovery-pill');
             const list = document.getElementById('legacy-discovery-list');
+            const discoveryTargetControls = document.getElementById('discovery-target-controls');
+            const discoveryTargetBucket = document.getElementById('discovery-target-bucket');
             const selectedPill = document.getElementById('setup-selected-pill');
-            const selectedSummary = document.getElementById('setup-selected-summary');
             const setupProjectName = document.getElementById('setup-project-name-display');
             const setupProjectCategory = document.getElementById('setup-project-category-display');
             latestDiscoveries = discoveries;
             if (setupProjectName) setupProjectName.textContent = state.activeProject?.ProjectName || 'Awaiting project';
             if (setupProjectCategory) setupProjectCategory.textContent = state.activeProject?.Category || 'General';
-            if (summary) summary.textContent = discoveries.length ? `${discoveries.length} unique legacy keys discovered for this project.` : 'No legacy metrics detected yet for this project.';
             if (pill) pill.textContent = discoveries.length ? `${discoveries.length} Keys Found` : 'No Legacy Keys';
             if (selectedPill) selectedPill.textContent = `${hodMappedFields.length} Selected`;
-            if (selectedSummary) selectedSummary.textContent = hodMappedFields.length
-                ? `${hodMappedFields.length} parameters currently mapped. You can edit labels, types, and move them between categories.`
-                : 'Select parameters from the available metrics panel.';
+            if (discoveryTargetBucket) discoveryTargetBucket.value = String(selectedDiscoveryTargetBucket);
+            if (discoveryTargetControls) {
+                const selectedCount = latestDiscoveries.filter(item => selectedDiscoveryKeys.has(String(item.source_key || ''))).length;
+                discoveryTargetControls.classList.toggle('hidden', selectedCount === 0);
+            }
             if (list) {
                 const visible = filteredDiscoveries();
                 if (!visible.length) {
                     list.innerHTML = '<span class="text-xs font-semibold text-slate-400">No discovered parameters yet.</span>';
                     return;
                 }
-                const grouped = visible.reduce((acc, item) => {
-                    const bucket = Number(item.field_category ?? 1) === 0 ? 'Demographics' : 'Testing';
-                    if (!acc[bucket]) acc[bucket] = [];
-                    acc[bucket].push(item);
-                    return acc;
-                }, {});
-                list.innerHTML = Object.entries(grouped).map(([bucket, items]) => `
-                    <div class="w-full rounded-xl border border-slate-200 bg-white p-3">
-                        <p class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">${bucket}</p>
-                        <div class="space-y-2">
-                            ${items.map(item => {
-                                const sourceKey = String(item.source_key || '');
-                                const checked = selectedDiscoveryKeys.has(sourceKey);
-                                return `
-                                    <label class="flex items-start gap-3 p-3 rounded-xl border ${checked ? 'border-blue-300 bg-blue-50/70' : 'border-slate-200 bg-slate-50/50'} cursor-pointer">
-                                        <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleDiscoverySelection('${sourceKey.replace(/'/g, "\\'")}')" class="mt-1 w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
-                                        <div class="min-w-0 flex-1">
-                                            <div class="flex items-center justify-between gap-3">
-                                                <p class="text-sm font-bold text-slate-800">${item.field_label}</p>
-                                                <span class="text-[9px] font-black uppercase tracking-widest text-slate-400">${item.dictionary_category || bucket}</span>
-                                            </div>
-                                            <p class="text-[10px] text-slate-500 mt-1">Source key: ${item.source_key || item.field_label}</p>
-                                        </div>
-                                    </label>
-                                `;
-                            }).join('')}
-                        </div>
-                    </div>
-                `).join('');
+                list.innerHTML = visible.map(item => {
+                    const sourceKey = String(item.source_key || '');
+                    const checked = selectedDiscoveryKeys.has(sourceKey);
+                    const category = discoveryCategoryLabel(item);
+                    return `
+                        <label class="flex items-start gap-3 p-3 rounded-xl border ${checked ? 'border-blue-300 bg-blue-50/70' : 'border-slate-200 bg-white'} cursor-pointer shadow-sm">
+                            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleDiscoverySelection('${sourceKey.replace(/'/g, "\\'")}')" class="mt-1 w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                            <div class="min-w-0 flex-1">
+                                <div class="flex flex-wrap items-center justify-between gap-3">
+                                    <p class="text-sm font-bold text-slate-800">${item.field_label}</p>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="px-2 py-1 rounded-full bg-slate-100 text-[9px] font-black uppercase tracking-widest text-slate-500">${category}</span>
+                                    </div>
+                                </div>
+                                <p class="text-[10px] text-slate-500 mt-1">Source key: ${item.source_key || item.field_label}</p>
+                            </div>
+                        </label>
+                    `;
+                }).join('');
             }
         }
 
@@ -2737,8 +2948,9 @@ $page_title = 'Projects & Workflow';
             const summary = document.getElementById('legacy-discovery-summary');
             const pill = document.getElementById('legacy-discovery-pill');
             const list = document.getElementById('legacy-discovery-list');
+            const discoveryTargetControls = document.getElementById('discovery-target-controls');
+            const discoveryTargetBucket = document.getElementById('discovery-target-bucket');
             const selectedPill = document.getElementById('setup-selected-pill');
-            const selectedSummary = document.getElementById('setup-selected-summary');
             const setupProjectName = document.getElementById('setup-project-name-display');
             const setupProjectCategory = document.getElementById('setup-project-category-display');
             latestDiscoveries = discoveries;
@@ -2752,10 +2964,10 @@ $page_title = 'Projects & Workflow';
                 ? `${discoveries.length} ${latestDiscoveryScope === 'library' ? 'Library Metrics' : 'Found'}`
                 : 'No Data Yet';
             if (selectedPill) selectedPill.textContent = `${hodMappedFields.length} Selected`;
-            if (selectedSummary) {
-                selectedSummary.textContent = hodMappedFields.length
-                    ? `${hodMappedFields.length} parameter${hodMappedFields.length === 1 ? '' : 's'} ready to edit.`
-                    : 'Pick metrics on the right, then edit them here.';
+            if (discoveryTargetBucket) discoveryTargetBucket.value = String(selectedDiscoveryTargetBucket);
+            if (discoveryTargetControls) {
+                const selectedCount = latestDiscoveries.filter(item => selectedDiscoveryKeys.has(String(item.source_key || item.field_label || ''))).length;
+                discoveryTargetControls.classList.toggle('hidden', selectedCount === 0);
             }
 
             const rulesCardTitle = Array.from(document.querySelectorAll('p')).find(el => el.textContent.trim() === 'Workflow Rules');
@@ -2771,36 +2983,19 @@ $page_title = 'Projects & Workflow';
                 return;
             }
 
-            const grouped = visible.reduce((acc, item) => {
-                const bucket = Number(item.field_category ?? 1) === 0 ? 'Demographics' : 'Testing';
-                if (!acc[bucket]) acc[bucket] = [];
-                acc[bucket].push(item);
-                return acc;
-            }, {});
-
-            list.innerHTML = Object.entries(grouped).map(([bucket, items]) => `
-                <div class="rounded-xl border border-slate-200 bg-white p-3">
-                    <div class="flex items-center justify-between gap-3 mb-3">
-                        <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">${bucket}</p>
-                        <span class="px-2 py-1 rounded-full bg-slate-100 text-slate-600 text-[10px] font-black uppercase">${items.length}</span>
-                    </div>
-                    <div class="space-y-2">
-                        ${items.map(item => {
-                            const sourceKey = String(item.source_key || item.field_label || '');
-                            const checked = selectedDiscoveryKeys.has(sourceKey);
-                            return `
-                                <label class="flex items-center gap-3 p-3 rounded-xl border ${checked ? 'border-blue-300 bg-blue-50' : 'border-slate-200 bg-slate-50/50'} cursor-pointer">
-                                    <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleDiscoverySelection('${sourceKey.replace(/'/g, "\\'")}')" class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
-                                    <div class="min-w-0 flex-1">
-                                        <p class="text-sm font-bold text-slate-800">${item.field_label || sourceKey}</p>
-                                        <p class="text-[10px] text-slate-500 mt-1">${item.dictionary_category || bucket}</p>
-                                    </div>
-                                </label>
-                            `;
-                        }).join('')}
-                    </div>
-                </div>
-            `).join('');
+            list.innerHTML = visible.map(item => {
+                const sourceKey = String(item.source_key || item.field_label || '');
+                const checked = selectedDiscoveryKeys.has(sourceKey);
+                return `
+                    <label class="flex items-center gap-3 p-3 rounded-xl border ${checked ? 'border-blue-300 bg-blue-50' : 'border-slate-200 bg-slate-50/50'} cursor-pointer">
+                        <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleDiscoverySelection('${sourceKey.replace(/'/g, "\\'")}')" class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        <div class="min-w-0 flex-1">
+                            <p class="text-sm font-bold text-slate-800">${item.field_label || sourceKey}</p>
+                            <p class="text-[10px] text-slate-500 mt-1">${item.dictionary_category || 'Metric'}</p>
+                        </div>
+                    </label>
+                `;
+            }).join('');
         }
 
         function renderBucketFields(bucketId, categoryValue) {
@@ -2818,7 +3013,7 @@ $page_title = 'Projects & Workflow';
                 const fieldType = f.field_type || f.type || 'text';
                 const bucketValue = Number(f.field_category ?? (f.is_demographic ? 0 : 1));
                 return `
-                    <div class="p-4 bg-white border border-slate-200 rounded-xl shadow-sm space-y-3">
+                    <div class="p-4 bg-white border border-slate-200 rounded-xl shadow-sm space-y-3 overflow-visible">
                         <div class="flex items-start justify-between gap-3">
                             <div class="flex-1">
                                 <p class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-1">Parameter</p>
@@ -2831,22 +3026,22 @@ $page_title = 'Projects & Workflow';
                             </div>
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                            <label class="text-[10px] font-black uppercase text-slate-400">Type
-                                <select onchange="updateMappedField(${absoluteIndex}, 'field_type', this.value)" ${editable ? '' : 'disabled'} class="mt-1 w-full px-2 py-2 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-bold ${editable ? '' : 'opacity-60'}">
+                            <label class="block text-[10px] font-black uppercase text-slate-500 tracking-widest">Type
+                                <select onchange="updateMappedField(${absoluteIndex}, 'field_type', this.value)" ${editable ? '' : 'disabled'} class="mt-1 w-full min-h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-lg text-[12px] font-bold text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-500 ${editable ? '' : 'opacity-60'}">
                                     <option value="text" ${fieldType === 'text' ? 'selected' : ''}>Text</option>
                                     <option value="number" ${fieldType === 'number' ? 'selected' : ''}>Number</option>
                                     <option value="date" ${fieldType === 'date' ? 'selected' : ''}>Date</option>
                                     <option value="email" ${fieldType === 'email' ? 'selected' : ''}>Email</option>
                                 </select>
                             </label>
-                            <label class="text-[10px] font-black uppercase text-slate-400">Required
-                                <select onchange="updateMappedField(${absoluteIndex}, 'is_mandatory', Number(this.value))" ${editable ? '' : 'disabled'} class="mt-1 w-full px-2 py-2 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-bold ${editable ? '' : 'opacity-60'}">
+                            <label class="block text-[10px] font-black uppercase text-slate-500 tracking-widest">Required
+                                <select onchange="updateMappedField(${absoluteIndex}, 'is_mandatory', Number(this.value))" ${editable ? '' : 'disabled'} class="mt-1 w-full min-h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-lg text-[12px] font-bold text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-500 ${editable ? '' : 'opacity-60'}">
                                     <option value="0" ${Number(f.is_mandatory) ? '' : 'selected'}>Optional</option>
                                     <option value="1" ${Number(f.is_mandatory) ? 'selected' : ''}>Required</option>
                                 </select>
                             </label>
-                            <label class="text-[10px] font-black uppercase text-slate-400">Bucket
-                                <select onchange="moveMappedField(${absoluteIndex}, Number(this.value))" ${editable ? '' : 'disabled'} class="mt-1 w-full px-2 py-2 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-bold ${editable ? '' : 'opacity-60'}">
+                            <label class="block text-[10px] font-black uppercase text-slate-500 tracking-widest">Bucket
+                                <select onchange="moveMappedField(${absoluteIndex}, Number(this.value))" ${editable ? '' : 'disabled'} class="mt-1 w-full min-h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-lg text-[12px] font-bold text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-500 ${editable ? '' : 'opacity-60'}">
                                     <option value="0" ${bucketValue === 0 ? 'selected' : ''}>Demographics</option>
                                     <option value="1" ${bucketValue === 1 ? 'selected' : ''}>Testing</option>
                                 </select>
@@ -3002,6 +3197,500 @@ $page_title = 'Projects & Workflow';
                            ${f.is_mandatory ? 'required' : ''}>
                 </div>
             `).join('');
+        }
+
+        let explorerInitialized = false;
+        let currentProjectResults = null;
+        let currentProjectParams = null;
+        let currentExplorerFilteredResults = [];
+        let explorerCurrentPage = 1;
+        const EXPLORER_PAGE_SIZE = 100;
+        const EXPLORER_COLUMN_SCAN_LIMIT = 250;
+
+        async function openProjectLibraryProject(projectId) {
+            switchTab('explorer');
+            await loadExplorer();
+            const projectSelect = document.getElementById('explorer-project-select');
+            if (projectSelect) {
+                projectSelect.value = String(projectId || '');
+                loadExplorerFiles();
+                loadExplorerKPIs();
+            }
+        }
+
+        async function loadExplorer() {
+            if (!explorerInitialized) {
+                explorerInitialized = true;
+            }
+            syncExplorerProjectOptions();
+            syncTesteeProjectOptions();
+            const projectSelect = document.getElementById('explorer-project-select');
+            if (projectSelect && !projectSelect.value) {
+                const preferred = preferredExplorerProjectId();
+                if (preferred) projectSelect.value = preferred;
+            }
+            if (projectSelect && projectSelect.value) {
+                loadExplorerFiles();
+            } else {
+                loadExplorerKPIs();
+            }
+        }
+
+        function projectHasExplorerData(project) {
+            return Number(project?.file_count || 0) > 0 || Number(project?.legacy_result_count || 0) > 0;
+        }
+
+        function explorerEligibleProjects() {
+            const seen = new Set();
+            return visibleProjectsForCurrentView().filter(project => {
+                if (!projectHasExplorerData(project)) return false;
+                const projectId = String(project?.ProjectID || '');
+                if (!projectId || seen.has(projectId)) return false;
+                seen.add(projectId);
+                return true;
+            });
+        }
+
+        function preferredExplorerProjectId() {
+            const projects = explorerEligibleProjects();
+            if (!projects.length) return '';
+
+            const activeProjectId = String(state.activeProjectId || '');
+            if (activeProjectId && projects.some(project => String(project.ProjectID || '') === activeProjectId)) {
+                return activeProjectId;
+            }
+
+            const christProject = projects.find(project => String(project.ProjectName || '').toLowerCase().includes('christ'));
+            if (christProject) return String(christProject.ProjectID || '');
+
+            return String(projects[0].ProjectID || '');
+        }
+
+        function registrationLinkProjects() {
+            const seen = new Set();
+            return visibleProjectsForCurrentView().filter(project => {
+                const projectId = String(project?.ProjectID || '');
+                if (!projectId || seen.has(projectId)) return false;
+                const hasRegistrationLink = String(project?.slug || '').trim() !== '';
+                const isPublished = String(project?.status || '').trim().toLowerCase() === 'published';
+                const hasRegistrations = Number(project?.testee_count || 0) > 0;
+                if (!hasRegistrationLink && !isPublished && !hasRegistrations) return false;
+                seen.add(projectId);
+                return true;
+            });
+        }
+
+        function registrationProjectOptionLabel(project) {
+            const name = project?.ProjectName || 'Project';
+            const registrations = Number(project?.testee_count || 0);
+            return registrations > 0 ? `${name} (${registrations} submissions)` : name;
+        }
+
+        function preferredTesteeProjectId() {
+            const projects = registrationLinkProjects();
+            if (!projects.length) return '';
+
+            const activeProjectId = String(state.activeProjectId || '');
+            if (activeProjectId && projects.some(project => String(project.ProjectID || '') === activeProjectId)) {
+                return activeProjectId;
+            }
+
+            const withRegistrations = projects.find(project => Number(project?.testee_count || 0) > 0);
+            if (withRegistrations) return String(withRegistrations.ProjectID || '');
+
+            return String(projects[0].ProjectID || '');
+        }
+
+        function explorerProjectOptionLabel(project) {
+            const name = project?.ProjectName || 'Project';
+            const files = Number(project?.file_count || 0);
+            const rows = Number(project?.legacy_result_count || 0);
+            const parts = [];
+            if (files > 0) parts.push(`${files} file${files === 1 ? '' : 's'}`);
+            if (rows > 0) parts.push(`${rows} row${rows === 1 ? '' : 's'}`);
+            return parts.length ? `${name} • ${parts.join(' • ')}` : name;
+        }
+
+        function syncExplorerProjectOptions() {
+            const select = document.getElementById('explorer-project-select');
+            if (!select) return;
+            const current = select.value;
+            select.innerHTML = '<option value="">-- Choose a Project --</option>';
+            explorerEligibleProjects().forEach(p => {
+                const option = document.createElement('option');
+                option.value = String(p.ProjectID || '');
+                option.textContent = explorerProjectOptionLabel(p);
+                select.appendChild(option);
+            });
+            if (current && Array.from(select.options).some(opt => opt.value === current)) {
+                select.value = current;
+            } else {
+                const preferred = preferredExplorerProjectId();
+                if (preferred && Array.from(select.options).some(opt => opt.value === preferred)) {
+                    select.value = preferred;
+                }
+            }
+        }
+
+        function syncTesteeProjectOptions() {
+            const select = document.getElementById('it-testee-project-select');
+            if (!select) return;
+            const current = select.value;
+            select.innerHTML = '<option value="">-- Select Project --</option>';
+            registrationLinkProjects().forEach(p => {
+                const option = document.createElement('option');
+                option.value = String(p.ProjectID || '');
+                option.textContent = registrationProjectOptionLabel(p);
+                select.appendChild(option);
+            });
+            if (current && Array.from(select.options).some(opt => opt.value === current)) {
+                select.value = current;
+            } else {
+                const preferred = preferredTesteeProjectId();
+                if (preferred && Array.from(select.options).some(opt => opt.value === preferred)) {
+                    select.value = preferred;
+                }
+            }
+        }
+
+        function loadExplorerFiles() {
+            const projectId = (document.getElementById('explorer-project-select') || {}).value || '';
+            const category = (document.getElementById('explorer-category-select') || {}).value || '';
+            const select = document.getElementById('explorer-file-select');
+            const container = document.getElementById('explorer-table-container');
+            const empty = document.getElementById('explorer-empty');
+            if (!select) return;
+
+            const current = select.value;
+            select.innerHTML = '<option value="">-- Select File to View Data --</option><option value="all">All Files</option>';
+            if (container) container.classList.add('hidden');
+            if (empty) empty.classList.add('hidden');
+
+            if (!projectId) {
+                select.disabled = true;
+                select.innerHTML = '<option value="">-- Choose Project First --</option>';
+                return;
+            }
+
+            select.disabled = false;
+            fetch(`api_dynamic_handler.php?action=get_project_files&projectId=${encodeURIComponent(projectId)}&category=${encodeURIComponent(category)}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.ok || !Array.isArray(data.files)) return;
+                    data.files.forEach(file => {
+                        const option = document.createElement('option');
+                        option.value = String(file.FileID || '');
+                        option.textContent = file.FileName || `File ${file.FileID}`;
+                        select.appendChild(option);
+                    });
+                    if (current && Array.from(select.options).some(opt => opt.value === current)) {
+                        select.value = current;
+                    } else if (data.files.length) {
+                        select.value = String(data.files[0].FileID || '');
+                    }
+                    if (select.value) {
+                        loadProjectData();
+                        loadExplorerKPIs();
+                    }
+                })
+                .catch(err => console.error('Explorer files load failed', err));
+        }
+
+        function clearExplorer() {
+            const projectSelect = document.getElementById('explorer-project-select');
+            const categorySelect = document.getElementById('explorer-category-select');
+            const fileSelect = document.getElementById('explorer-file-select');
+            const searchInput = document.getElementById('explorer-search');
+            const container = document.getElementById('explorer-table-container');
+            const empty = document.getElementById('explorer-empty');
+            if (projectSelect) projectSelect.value = '';
+            if (categorySelect) categorySelect.value = '';
+            if (fileSelect) {
+                fileSelect.innerHTML = '<option value="">-- Choose Project First --</option>';
+                fileSelect.disabled = true;
+            }
+            if (searchInput) searchInput.value = '';
+            if (container) container.classList.add('hidden');
+            if (empty) empty.classList.add('hidden');
+            currentProjectResults = null;
+            currentProjectParams = null;
+            currentExplorerFilteredResults = [];
+            explorerCurrentPage = 1;
+            updateExplorerToolbar();
+            loadExplorerKPIs();
+        }
+
+        function loadExplorerKPIs() {
+            const projectId = (document.getElementById('explorer-project-select') || {}).value || '';
+            const categoryId = (document.getElementById('explorer-category-select') || {}).value || '';
+            const fileId = (document.getElementById('explorer-file-select') || {}).value || '';
+            let url = 'api_dynamic_handler.php?action=get_explorer_kpis';
+            if (projectId) url += `&projectId=${encodeURIComponent(projectId)}`;
+            if (categoryId) url += `&categoryId=${encodeURIComponent(categoryId)}`;
+            if (fileId && fileId !== 'all') url += `&fileId=${encodeURIComponent(fileId)}`;
+            fetch(url)
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.ok) return;
+                    const athletes = document.getElementById('kpi-athletes');
+                    const files = document.getElementById('kpi-files');
+                    const rows = document.getElementById('kpi-rows');
+                    if (athletes) athletes.textContent = data.athletes || 0;
+                    if (files) files.textContent = data.files || 0;
+                    if (rows) rows.textContent = data.rows || 0;
+                })
+                .catch(err => console.error('Explorer KPI load failed', err));
+        }
+
+        function loadProjectData() {
+            const projectId = (document.getElementById('explorer-project-select') || {}).value || '';
+            const fileId = (document.getElementById('explorer-file-select') || {}).value || '';
+            const categoryId = (document.getElementById('explorer-category-select') || {}).value || '';
+            const container = document.getElementById('explorer-table-container');
+            const empty = document.getElementById('explorer-empty');
+            const thead = document.getElementById('explorer-thead');
+            const tbody = document.getElementById('explorer-tbody');
+
+            if (!projectId || fileId === '') {
+                if (container) container.classList.add('hidden');
+                if (empty) empty.classList.add('hidden');
+                return;
+            }
+
+            currentProjectResults = null;
+            currentProjectParams = null;
+            currentExplorerFilteredResults = [];
+            explorerCurrentPage = 1;
+            if (thead) thead.innerHTML = '';
+            if (tbody) tbody.innerHTML = '';
+            updateExplorerToolbar();
+
+            let paramsUrl = `api_dynamic_handler.php?action=get_project_params&projectId=${encodeURIComponent(projectId)}`;
+            if (categoryId) paramsUrl += `&category=${encodeURIComponent(categoryId)}`;
+            fetch(paramsUrl)
+                .then(r => r.json())
+                .then(paramData => {
+                    if (!paramData.ok) throw new Error(paramData.message || 'Failed to load params');
+                    currentProjectParams = Array.isArray(paramData.parameters) ? paramData.parameters : [];
+                    return fetch(`api_dynamic_handler.php?action=get_project_results&projectId=${encodeURIComponent(projectId)}&fileId=${encodeURIComponent(fileId)}`);
+                })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.ok && Array.isArray(data.results) && data.results.length > 0) {
+                        currentProjectResults = data.results;
+                        currentExplorerFilteredResults = data.results.slice();
+                        explorerCurrentPage = 1;
+                        renderExplorerTable(currentExplorerFilteredResults, currentProjectParams);
+                        if (container) container.classList.remove('hidden');
+                        if (empty) empty.classList.add('hidden');
+                    } else {
+                        currentProjectResults = [];
+                        currentExplorerFilteredResults = [];
+                        explorerCurrentPage = 1;
+                        updateExplorerToolbar();
+                        if (container) container.classList.add('hidden');
+                        if (empty) empty.classList.remove('hidden');
+                    }
+                })
+                .catch(err => {
+                    console.error('Explorer data load failed', err);
+                    currentProjectResults = [];
+                    currentExplorerFilteredResults = [];
+                    explorerCurrentPage = 1;
+                    updateExplorerToolbar();
+                    if (container) container.classList.add('hidden');
+                    if (empty) empty.classList.remove('hidden');
+                });
+        }
+
+        function formatIntegerishDisplay(val) {
+            if (val === null || val === undefined || val === '') return val;
+            if (typeof val === 'number' && Number.isFinite(val) && Math.round(val) === val) return String(Math.round(val));
+            return val;
+        }
+
+        function explorerRowSystemKey(r) {
+            const ref = r.system_athlete_ref;
+            if (ref !== null && ref !== undefined && String(ref).trim() !== '') return String(ref).trim();
+            if (r.ResultID != null && r.ResultID !== undefined) return 'legacy_row_' + r.ResultID;
+            return '';
+        }
+
+        function normalizedMetricLookupMap(metrics) {
+            const cleanMetricsMap = {};
+            Object.keys(metrics || {}).forEach(key => {
+                cleanMetricsMap[String(key).trim().toLowerCase().replace(/[^a-z0-9]/g, '')] = key;
+            });
+            return cleanMetricsMap;
+        }
+
+        function updateExplorerToolbar(totalRows = 0, visibleRows = 0) {
+            const toolbar = document.getElementById('explorer-toolbar');
+            const summary = document.getElementById('explorer-summary');
+            const indicator = document.getElementById('explorer-page-indicator');
+            const prevBtn = document.getElementById('explorer-prev-btn');
+            const nextBtn = document.getElementById('explorer-next-btn');
+            const totalPages = Math.max(1, Math.ceil((totalRows || 0) / EXPLORER_PAGE_SIZE));
+
+            if (toolbar) toolbar.classList.toggle('hidden', totalRows <= 0);
+            if (summary) {
+                if (totalRows > 0) {
+                    const startRow = ((explorerCurrentPage - 1) * EXPLORER_PAGE_SIZE) + 1;
+                    const endRow = Math.min(totalRows, ((explorerCurrentPage - 1) * EXPLORER_PAGE_SIZE) + visibleRows);
+                    summary.textContent = `Showing ${startRow}-${endRow} of ${totalRows} rows`;
+                } else {
+                    summary.textContent = '';
+                }
+            }
+            if (indicator) indicator.textContent = `Page ${totalRows > 0 ? explorerCurrentPage : 1} of ${totalRows > 0 ? totalPages : 1}`;
+            if (prevBtn) prevBtn.disabled = totalRows <= 0 || explorerCurrentPage <= 1;
+            if (nextBtn) nextBtn.disabled = totalRows <= 0 || explorerCurrentPage >= totalPages;
+        }
+
+        function changeExplorerPage(direction) {
+            const totalRows = Array.isArray(currentExplorerFilteredResults) ? currentExplorerFilteredResults.length : 0;
+            if (!totalRows) return;
+            const totalPages = Math.max(1, Math.ceil(totalRows / EXPLORER_PAGE_SIZE));
+            const nextPage = Math.min(totalPages, Math.max(1, explorerCurrentPage + Number(direction || 0)));
+            if (nextPage === explorerCurrentPage) return;
+            explorerCurrentPage = nextPage;
+            renderExplorerTable(currentExplorerFilteredResults, currentProjectParams);
+        }
+
+        function renderExplorerTable(results, params) {
+            const thead = document.getElementById('explorer-thead');
+            const tbody = document.getElementById('explorer-tbody');
+            if (!thead || !tbody) return;
+
+            const uniqueAthletes = new Set(results.map(explorerRowSystemKey).filter(Boolean)).size;
+            const kpiAthletes = document.getElementById('kpi-athletes');
+            if (kpiAthletes) kpiAthletes.textContent = uniqueAthletes;
+
+            const totalRows = Array.isArray(results) ? results.length : 0;
+            const totalPages = Math.max(1, Math.ceil(Math.max(0, totalRows) / EXPLORER_PAGE_SIZE));
+            if (explorerCurrentPage > totalPages) explorerCurrentPage = totalPages;
+            if (explorerCurrentPage < 1) explorerCurrentPage = 1;
+            const startIndex = (explorerCurrentPage - 1) * EXPLORER_PAGE_SIZE;
+            const pageResults = results.slice(startIndex, startIndex + EXPLORER_PAGE_SIZE);
+            const columnScanRows = results.slice(0, Math.min(results.length, EXPLORER_COLUMN_SCAN_LIMIT));
+
+            const activeParams = (Array.isArray(params) ? params : []).filter(p => {
+                const paramName = String(p.ParameterName || '').trim();
+                if (!paramName) return false;
+                const cleanParam = paramName.toLowerCase().replace(/[^a-z0-9]/g, '');
+                return columnScanRows.some(res => {
+                    if (!res || !res.Metrics || typeof res.Metrics !== 'object') return false;
+                    if (res.Metrics[paramName] !== undefined && String(res.Metrics[paramName]).trim() !== '') return true;
+                    return Object.keys(res.Metrics).some(key => {
+                        const cleanKey = String(key).trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+                        if (cleanKey !== cleanParam) return false;
+                        const value = res.Metrics[key];
+                        return value !== undefined && value !== null && String(value).trim() !== '';
+                    });
+                });
+            });
+
+            let headHtml = '<tr><th class="p-4">Athlete ID</th><th class="p-4">Athlete Name</th><th class="p-4">System ID</th>';
+            activeParams.forEach(p => { headHtml += `<th class="p-4">${p.ParameterName}</th>`; });
+            headHtml += '</tr>';
+            thead.innerHTML = headHtml;
+
+            tbody.innerHTML = pageResults.map(res => {
+                const cleanMetricsMap = normalizedMetricLookupMap(res.Metrics || {});
+                const rawAthleteId = cleanMetricsMap['athleteid'] ? res.Metrics[cleanMetricsMap['athleteid']] : '';
+                const rawAthleteName = cleanMetricsMap['athletename'] ? res.Metrics[cleanMetricsMap['athletename']] : '';
+                const athleteIdDisplay = (rawAthleteId !== undefined && rawAthleteId !== null && String(rawAthleteId).trim() !== '')
+                    ? formatIntegerishDisplay(rawAthleteId)
+                    : (res.AthleteID != null && res.AthleteID !== '' ? formatIntegerishDisplay(res.AthleteID) : '—');
+                const athleteNameDisplay = (rawAthleteName !== undefined && rawAthleteName !== null && String(rawAthleteName).trim() !== '')
+                    ? rawAthleteName
+                    : (res.AthleteName || '—');
+                const sysId = (res.system_athlete_ref && String(res.system_athlete_ref).trim() !== '')
+                    ? res.system_athlete_ref
+                    : (res.Metrics && res.Metrics.system_id != null && String(res.Metrics.system_id).trim() !== '')
+                        ? res.Metrics.system_id
+                        : (explorerRowSystemKey(res) || '—');
+                const metricCells = activeParams.map(p => {
+                    const paramKeyClean = String(p.ParameterName || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+                    let metricsKey = null;
+                    if (res.Metrics && res.Metrics[p.ParameterName] !== undefined) metricsKey = p.ParameterName;
+                    else if (cleanMetricsMap[paramKeyClean]) metricsKey = cleanMetricsMap[paramKeyClean];
+                    const val = (metricsKey && res.Metrics[metricsKey] !== undefined && res.Metrics[metricsKey] !== '') ? res.Metrics[metricsKey] : '—';
+                    return `<td class="p-4 font-medium text-slate-600">${val}</td>`;
+                }).join('');
+                return `<tr class="hover:bg-slate-50 transition-colors"><td class="p-4 font-semibold text-slate-700">${athleteIdDisplay}</td><td class="p-4 font-semibold text-slate-700">${athleteNameDisplay}</td><td class="p-4 font-mono text-xs text-slate-600">${sysId}</td>${metricCells}</tr>`;
+            }).join('');
+            updateExplorerToolbar(totalRows, pageResults.length);
+        }
+
+        function filterExplorerTable() {
+            const query = String((document.getElementById('explorer-search') || {}).value || '').toLowerCase().trim();
+            if (!Array.isArray(currentProjectResults)) return;
+            const filtered = currentProjectResults.filter(r => {
+                const metricsMap = normalizedMetricLookupMap(r.Metrics || {});
+                const nameStr = String(r.AthleteName || '').toLowerCase();
+                const metricAthId = metricsMap['athleteid'] && r.Metrics && r.Metrics[metricsMap['athleteid']] !== undefined && r.Metrics[metricsMap['athleteid']] !== null
+                    ? String(r.Metrics[metricsMap['athleteid']]).toLowerCase()
+                    : '';
+                const metricAthleteName = metricsMap['athletename'] && r.Metrics && r.Metrics[metricsMap['athletename']] !== undefined && r.Metrics[metricsMap['athletename']] !== null
+                    ? String(r.Metrics[metricsMap['athletename']]).toLowerCase()
+                    : '';
+                const athId = metricAthId || String(r.AthleteID || '').toLowerCase();
+                return !query || nameStr.includes(query) || metricAthleteName.includes(query) || athId.includes(query);
+            });
+            currentExplorerFilteredResults = filtered;
+            explorerCurrentPage = 1;
+            renderExplorerTable(currentExplorerFilteredResults, currentProjectParams);
+            const container = document.getElementById('explorer-table-container');
+            const empty = document.getElementById('explorer-empty');
+            if (filtered.length > 0) {
+                if (container) container.classList.remove('hidden');
+                if (empty) empty.classList.add('hidden');
+            } else {
+                if (container) container.classList.add('hidden');
+                if (empty) empty.classList.remove('hidden');
+                updateExplorerToolbar();
+            }
+        }
+
+        function loadTesteeSubmissions() {
+            const projectId = (document.getElementById('it-testee-project-select') || {}).value || '';
+            const body = document.getElementById('it-testee-submissions-body');
+            const summary = document.getElementById('it-testee-summary');
+            const exportBtn = document.getElementById('it-export-testees-btn');
+            if (!body) return;
+            if (!projectId) {
+                body.innerHTML = '<tr><td colspan="5" class="p-4 text-slate-400">Select a project first.</td></tr>';
+                if (summary) summary.textContent = '';
+                if (exportBtn) exportBtn.disabled = true;
+                return;
+            }
+            body.innerHTML = '<tr><td colspan="5" class="p-4 text-slate-400">Loading...</td></tr>';
+            fetch(`api_dynamic_handler.php?action=get_project_registrations&projectId=${encodeURIComponent(projectId)}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.ok) throw new Error(data.message || 'Failed');
+                    const rows = Array.isArray(data.rows) ? data.rows : [];
+                    if (summary) summary.textContent = `Total submissions: ${rows.length}`;
+                    if (exportBtn) exportBtn.disabled = !rows.length;
+                    body.innerHTML = rows.length
+                        ? rows.map(r => `<tr><td class="p-3 font-mono text-xs text-slate-700">${r.unique_testee_id || '—'}</td><td class="p-3 text-slate-700">${r.full_name || '—'}</td><td class="p-3 text-slate-600">${r.phone || '—'}</td><td class="p-3 text-slate-600">${r.email || '—'}</td><td class="p-3 text-slate-500">${r.reg_date || '—'}</td></tr>`).join('')
+                        : '<tr><td colspan="5" class="p-4 text-slate-400">No submissions yet.</td></tr>';
+                })
+                .catch(() => {
+                    body.innerHTML = '<tr><td colspan="5" class="p-4 text-red-500">Could not load submissions.</td></tr>';
+                    if (summary) summary.textContent = '';
+                    if (exportBtn) exportBtn.disabled = true;
+                });
+        }
+
+        function exportTesteeSubmissions() {
+            const projectId = (document.getElementById('it-testee-project-select') || {}).value || '';
+            if (!projectId) {
+                alert('Select a project first.');
+                return;
+            }
+            window.location.href = `export_project_testees.php?projectId=${encodeURIComponent(projectId)}`;
         }
         
         function showToast(msg) {
