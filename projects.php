@@ -263,6 +263,10 @@ $page_title = 'Projects & Workflow';
                 <button onclick="switchTab('coordination')" id="tab-btn-coordination"
                     class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Coordination</button>
 
+                <button onclick="switchTab('project-library')" id="tab-btn-project-library"
+                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Project
+                    Library</button>
+
                 <button onclick="switchTab('setup')" id="tab-btn-setup"
                     class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all <?php echo ($is_hod || $is_it_support || $is_centre_head) ? '' : 'hidden'; ?>">Parameter
                     Setup</button>
@@ -543,6 +547,50 @@ $page_title = 'Projects & Workflow';
                 </div>
 
 
+                <!-- Tab: Project Library -->
+                <div id="content-project-library" class="tab-content">
+                    <div class="glass-card p-8 shadow-sm border border-slate-200">
+                        <div class="flex items-center justify-between mb-8">
+                            <div>
+                                <h2 class="text-xl font-bold">Project Library</h2>
+                                <p class="text-sm text-slate-500 mt-1">Dynamic-ingested projects, imported files, and auto-discovered parameters from legacy data.</p>
+                            </div>
+                            <span class="px-4 py-2 rounded-full text-[10px] font-black uppercase tracking-widest bg-blue-100 text-blue-700">Ingestion Linked</span>
+                        </div>
+
+                        <div class="grid grid-cols-1 xl:grid-cols-5 gap-8">
+                            <div class="xl:col-span-3">
+                                <div class="overflow-x-auto rounded-2xl border border-slate-100">
+                                    <table class="w-full text-left">
+                                        <thead class="bg-slate-50 text-[10px] font-black uppercase text-slate-400 tracking-widest">
+                                            <tr>
+                                                <th class="px-6 py-4">Project</th>
+                                                <th class="px-6 py-4">Files</th>
+                                                <th class="px-6 py-4">Discovered</th>
+                                                <th class="px-6 py-4">Mapped</th>
+                                                <th class="px-6 py-4 text-right">Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="project-library-body" class="divide-y divide-slate-50 text-sm">
+                                            <tr>
+                                                <td colspan="5" class="px-6 py-12 text-center text-slate-400 italic font-bold">Loading project library...</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div class="xl:col-span-2">
+                                <div id="project-library-detail" class="rounded-2xl border border-slate-200 bg-slate-50/80 p-6 min-h-[420px]">
+                                    <div class="text-center text-slate-400 py-12">
+                                        <p class="text-sm font-bold">Select a project from the library</p>
+                                        <p class="text-xs mt-2">Imported files and auto-discovered parameters will appear here.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Tab: Parameter Setup (HOD Only) -->
                 <div id="content-setup" class="tab-content">
                     <div class="glass-card p-8 shadow-sm border border-slate-200">
@@ -597,6 +645,7 @@ $page_title = 'Projects & Workflow';
                                             <div id="legacy-discovery-pill" class="px-3 py-1 rounded-full bg-blue-100 text-blue-700 text-[10px] font-black uppercase tracking-widest">Awaiting Project</div>
                                         </div>
                                         <div id="legacy-discovery-summary" class="mt-3 text-[11px] text-slate-500"></div>
+                                        <div id="legacy-discovery-list" class="mt-4 flex flex-wrap gap-2"></div>
                                     </div>
                                     <div class="rounded-2xl border border-emerald-100 bg-emerald-50/50 p-4">
                                         <div class="flex items-center justify-between mb-3">
@@ -956,6 +1005,7 @@ $page_title = 'Projects & Workflow';
             if (tabId === 'explorer') loadExplorer();
             if (tabId === 'it-view') loadMasterITDataset();
             if (tabId === 'manage') loadProjects();
+            if (tabId === 'project-library') renderProjectLibrary();
             if (tabId === 'live-registry') renderLiveRegistry();
             if (tabId === 'coordination') {
                 if (!state.activeProjectId) {
@@ -985,6 +1035,9 @@ $page_title = 'Projects & Workflow';
                     const activeTab = document.querySelector('.tab-content.active')?.id.replace('content-', '');
                     if (activeTab === 'coordination' && !state.activeProjectId) {
                         renderCoordinationListing();
+                    }
+                    if (activeTab === 'project-library') {
+                        renderProjectLibrary();
                     }
                     if (activeTab === 'setup' && !state.activeProjectId) {
                         renderSetupListing();
@@ -1508,7 +1561,7 @@ $page_title = 'Projects & Workflow';
         }
 
         // HOD Parameter Mapper Logic
-        let hodMappedFields = [];
+        let hodMappedFieldsLegacy = [];
 
         async function searchDict(q) {
             const resBox = document.getElementById('dict-results');
@@ -1881,6 +1934,89 @@ $page_title = 'Projects & Workflow';
             });
         }
 
+        async function openProjectLibraryProject(projectId) {
+            const detail = document.getElementById('project-library-detail');
+            if (!detail) return;
+            detail.innerHTML = '<div class="text-center text-slate-400 py-12 text-sm font-bold">Loading project library detail...</div>';
+            try {
+                const r = await fetch(`api_dynamic_handler.php?action=get_project_library_detail&projectId=${projectId}`);
+                const d = await r.json();
+                if (!d.ok) throw new Error(d.message || 'Failed to load project library detail');
+
+                const filesHtml = (d.files || []).length
+                    ? d.files.map(file => `
+                        <div class="p-3 rounded-xl border border-slate-200 bg-white">
+                            <p class="text-xs font-bold text-slate-800">${file.FileName}</p>
+                            <p class="text-[10px] text-slate-500 mt-1">${file.Category} • ${file.UploadedAt}</p>
+                        </div>
+                    `).join('')
+                    : '<div class="p-4 text-center border border-dashed border-slate-200 rounded-xl text-slate-400 text-xs font-bold italic">No imported files yet.</div>';
+
+                const discoveredHtml = (d.discoveries || []).length
+                    ? d.discoveries.slice(0, 18).map(param => `<span class="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 text-[10px] font-black uppercase tracking-widest">${param.field_label}</span>`).join('')
+                    : '<span class="text-xs font-semibold text-slate-400">No parameters discovered from data yet.</span>';
+
+                const mappedHtml = (d.fields || []).length
+                    ? d.fields.slice(0, 12).map(field => `<div class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700">${field.field_label}<span class="ml-2 text-[9px] uppercase text-slate-400">${Number(field.field_category) === 0 ? 'Demographic' : 'Testing'}</span></div>`).join('')
+                    : '<div class="text-xs font-semibold text-slate-400">No schema mapped yet.</div>';
+
+                detail.innerHTML = `
+                    <div class="space-y-6">
+                        <div>
+                            <div class="flex items-center justify-between gap-3">
+                                <div>
+                                    <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">Library Project</p>
+                                    <h3 class="text-lg font-black text-slate-800 mt-1">${d.project.ProjectName}</h3>
+                                    <p class="text-[11px] text-slate-500 mt-1">${d.project.Category} • ${normalizedProjectStatus(d.project.coordination_status)}</p>
+                                </div>
+                                <button onclick="selectProject(${projectId}, 'setup')" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest hover:bg-blue-700 transition-all">Open Parameter Setup</button>
+                            </div>
+                        </div>
+                        <div>
+                            <p class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-3">Imported Files</p>
+                            <div class="space-y-2 max-h-48 overflow-y-auto">${filesHtml}</div>
+                        </div>
+                        <div>
+                            <p class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-3">Discovered Parameters</p>
+                            <div class="flex flex-wrap gap-2">${discoveredHtml}</div>
+                        </div>
+                        <div>
+                            <p class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-3">Current Schema</p>
+                            <div class="grid grid-cols-1 gap-2">${mappedHtml}</div>
+                        </div>
+                    </div>
+                `;
+            } catch (e) {
+                detail.innerHTML = `<div class="text-center text-red-500 py-12 text-sm font-bold">${e.message || 'Failed to load project library detail.'}</div>`;
+            }
+        }
+
+        function renderProjectLibrary() {
+            const body = document.getElementById('project-library-body');
+            if (!body) return;
+            const visibleProjects = state.projects.filter(p => Number(p.file_count || 0) > 0 || Number(p.legacy_result_count || 0) > 0);
+            if (!visibleProjects.length) {
+                body.innerHTML = '<tr><td colspan="5" class="px-6 py-12 text-center text-slate-400 italic font-bold">No dynamic-ingested projects available in the library yet.</td></tr>';
+                return;
+            }
+            body.innerHTML = visibleProjects.map(p => `
+                <tr class="hover:bg-slate-50 transition-colors">
+                    <td class="px-6 py-4">
+                        <div class="flex flex-col">
+                            <span class="text-sm font-bold text-slate-800">${p.ProjectName}</span>
+                            <span class="text-[9px] text-slate-400 font-medium uppercase tracking-tight">${p.Category}</span>
+                        </div>
+                    </td>
+                    <td class="px-6 py-4"><span class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-[10px] font-black uppercase">${p.file_count || 0}</span></td>
+                    <td class="px-6 py-4"><span class="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 text-[10px] font-black uppercase">${p.legacy_result_count || 0}</span></td>
+                    <td class="px-6 py-4"><span class="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[10px] font-black uppercase">${p.mapped_field_count || 0}</span></td>
+                    <td class="px-6 py-4 text-right">
+                        <button onclick="openProjectLibraryProject(${p.ProjectID})" class="px-3 py-1.5 rounded-lg bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 transition-all">Inspect</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
         // Legacy-to-Live workflow overrides
         function workflowPhases() {
             return ['Draft', 'Pending HOD', 'Awaiting Lead Refinement', 'Awaiting Centre Head Approval', 'Live'];
@@ -2131,8 +2267,14 @@ $page_title = 'Projects & Workflow';
         function updateDiscoverySummary(discoveries = []) {
             const summary = document.getElementById('legacy-discovery-summary');
             const pill = document.getElementById('legacy-discovery-pill');
+            const list = document.getElementById('legacy-discovery-list');
             if (summary) summary.textContent = discoveries.length ? `${discoveries.length} unique legacy keys discovered for this project.` : 'No legacy metrics detected yet for this project.';
             if (pill) pill.textContent = discoveries.length ? `${discoveries.length} Keys Found` : 'No Legacy Keys';
+            if (list) {
+                list.innerHTML = discoveries.length
+                    ? discoveries.slice(0, 24).map(item => `<button type="button" onclick="addParamToMap(${item.ParameterID || 0}, '${String(item.field_label).replace(/'/g, "\\'")}')" class="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 text-[10px] font-black uppercase tracking-widest hover:bg-blue-100 transition-all">${item.field_label}</button>`).join('')
+                    : '<span class="text-xs font-semibold text-slate-400">No discovered parameters yet.</span>';
+            }
         }
 
         function renderBucketFields(bucketId, categoryValue) {
