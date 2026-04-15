@@ -1,0 +1,370 @@
+<?php
+require_once __DIR__ . '/includes/session_init.php';
+rbac_require_it_console_access();
+
+$conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
+if ($conn->connect_error) {
+    die("Database connection failed.");
+}
+
+// Fetch all available departments
+$departments = [];
+$dept_res = $conn->query("SELECT id, name FROM departments ORDER BY name ASC");
+if ($dept_res) {
+    while ($row = $dept_res->fetch_assoc()) {
+        $departments[] = $row;
+    }
+}
+
+// Fetch specialists and their current mappings
+// Roles included: Specialist, Centre Head, Department Head
+$specialists = [];
+$spec_query = "
+    SELECT u.id, u.full_name, u.role
+    FROM users u
+    WHERE u.role IN ('Specialist', 'Centre Head', 'Department Head')
+      AND u.active = 1
+    ORDER BY u.full_name ASC
+";
+$spec_res = $conn->query($spec_query);
+if ($spec_res) {
+    while ($u = $spec_res->fetch_assoc()) {
+        $uid = (int)$u['id'];
+        
+        // Get mappings for this user
+        $mappings = [];
+        $map_stmt = $conn->prepare("
+            SELECT udm.department_id, d.name AS dept_name, udm.is_hod, udm.is_primary
+            FROM user_department_mapping udm
+            INNER JOIN departments d ON d.id = udm.department_id
+            WHERE udm.user_id = ?
+        ");
+        if ($map_stmt) {
+            $map_stmt->bind_param("i", $uid);
+            $map_stmt->execute();
+            $map_res = $map_stmt->get_result();
+            while ($m = $map_res->fetch_assoc()) {
+                $mappings[] = [
+                    'dept_id' => (int)$m['department_id'],
+                    'dept_name' => $m['dept_name'],
+                    'is_hod' => (bool)$m['is_hod'],
+                    'is_primary' => (bool)$m['is_primary']
+                ];
+            }
+            $map_stmt->close();
+        }
+        
+        $u['mappings'] = $mappings;
+        $specialists[] = $u;
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Departments Management — IT Control</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @keyframes slide-up { from { transform: translateY(10px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .animate-in { animation: slide-up 0.3s ease-out forwards; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 10px; }
+        
+        /* Toggle Switch Style */
+        .toggle-checkbox:checked { transform: translateX(100%); background-color: #3b82f6; }
+        .toggle-checkbox:checked + .toggle-label { background-color: #bfdbfe; }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
+    
+    <?php $it_nav_active = 'departments'; include __DIR__ . '/includes/it_sidebar.php'; ?>
+
+    <main class="flex-1 flex flex-col overflow-hidden">
+        <?php
+        $it_header_title = 'Departments Management';
+        $it_header_subtitle = 'Map specialists to multiple departments and assign HOD roles.';
+        require __DIR__ . '/includes/it_header.php';
+        ?>
+
+        <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
+            <div class="max-w-6xl mx-auto">
+                
+                <!-- Info Section -->
+                <div class="mb-8 p-6 bg-blue-600 rounded-3xl text-white shadow-xl shadow-blue-500/20 animate-in">
+                    <div class="flex items-center gap-4">
+                        <div class="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center text-2xl">🏢</div>
+                        <div>
+                            <h2 class="text-xl font-black">Multi-Department Matrix</h2>
+                            <p class="text-blue-100 text-sm font-medium mt-1">Designate Primary departments (for login defaults) and HOD status (for queue management) across all clinical verticals.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Specialist Overview Table -->
+                <div class="bg-white/80 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
+                    <div class="p-6 border-b border-white/50 flex justify-between items-center bg-slate-50/30">
+                        <h3 class="font-black text-[#0a192f] uppercase tracking-widest text-xs">Specialist Directory</h3>
+                        <div class="text-[10px] font-bold text-slate-400 uppercase bg-slate-100 px-3 py-1 rounded-full">
+                            <?php echo count($specialists); ?> Active Specialists
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead>
+                                <tr class="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                    <th class="p-5">Name & Role</th>
+                                    <th class="p-5">Assigned Departments</th>
+                                    <th class="p-5">Roles</th>
+                                    <th class="p-5 text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 italic-last-row-fix">
+                                <?php foreach ($specialists as $s): ?>
+                                    <tr class="hover:bg-slate-50/50 transition-colors">
+                                        <td class="p-5">
+                                            <div class="flex flex-col">
+                                                <span class="text-sm font-black text-[#0a192f]"><?php echo htmlspecialchars($s['full_name']); ?></span>
+                                                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest"><?php echo htmlspecialchars($s['role']); ?> (ID: <?php echo $s['id']; ?>)</span>
+                                            </div>
+                                        </td>
+                                        <td class="p-5">
+                                            <div class="flex flex-wrap gap-1.5">
+                                                <?php if (empty($s['mappings'])): ?>
+                                                    <span class="text-[10px] font-bold text-slate-400 italic">No departments assigned</span>
+                                                <?php else: ?>
+                                                    <?php foreach ($s['mappings'] as $m): ?>
+                                                        <span class="px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest <?php echo $m['is_primary'] ? 'bg-blue-600 text-white shadow-sm shadow-blue-500/20' : 'bg-slate-100 text-slate-600 border border-slate-200'; ?>">
+                                                            <?php echo htmlspecialchars($m['dept_name']); ?>
+                                                            <?php if ($m['is_primary']): ?> (P)<?php endif; ?>
+                                                        </span>
+                                                    <?php endforeach; ?>
+                                                <?php endif; ?>
+                                            </div>
+                                        </td>
+                                        <td class="p-5">
+                                            <div class="flex flex-wrap gap-1.5">
+                                                <?php 
+                                                $hod_depts = array_filter($s['mappings'], function($m) { return $m['is_hod']; });
+                                                if (empty($hod_depts)): ?>
+                                                    <span class="text-[10px] font-bold text-slate-400 opacity-50">–</span>
+                                                <?php else: ?>
+                                                    <span class="px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded-lg text-[9px] font-black uppercase tracking-widest">
+                                                        HOD (<?php echo count($hod_depts); ?>)
+                                                    </span>
+                                                <?php endif; ?>
+                                            </div>
+                                        </td>
+                                        <td class="p-5 text-right">
+                                            <button type="button" 
+                                                class="edit-mapping-btn px-4 py-2 bg-[#0a192f] hover:bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-slate-200 active:scale-95"
+                                                data-user-id="<?php echo $s['id']; ?>"
+                                                data-name="<?php echo htmlspecialchars($s['full_name']); ?>"
+                                                data-mappings='<?php echo json_encode($s['mappings']); ?>'>
+                                                Edit Mapping
+                                            </button>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- Mapping Modal -->
+    <div id="mappingModal" class="fixed inset-0 bg-[#0a192f]/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden animate-in">
+            <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                <div>
+                    <h2 class="text-lg font-black text-[#0a192f]">Edit Department Mapping</h2>
+                    <p id="modalUserName" class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5"></p>
+                </div>
+                <button type="button" class="close-modal w-8 h-8 flex items-center justify-center text-slate-400 hover:text-red-500 transition-colors">✕</button>
+            </div>
+            
+            <div class="p-6 max-h-[60vh] overflow-y-auto custom-scrollbar">
+                <input type="hidden" id="modalUserId">
+                
+                <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-4">Department Access & Permissions</p>
+                
+                <div class="space-y-3">
+                    <?php foreach ($departments as $d): ?>
+                        <div class="dept-row flex items-center justify-between p-4 bg-slate-50 border border-slate-200 rounded-2xl hover:border-blue-200 transition-colors group" data-dept-id="<?php echo $d['id']; ?>">
+                            <div class="flex items-center gap-4">
+                                <label class="flex items-center gap-3 cursor-pointer">
+                                    <input type="checkbox" class="dept-checkbox w-5 h-5 rounded-lg border-slate-300 text-blue-600 focus:ring-blue-500/20 focus:ring-offset-0">
+                                    <span class="text-sm font-black text-[#0a192f] group-hover:text-blue-600 transition-colors uppercase tracking-tight"><?php echo htmlspecialchars($d['name']); ?></span>
+                                </label>
+                            </div>
+                            
+                            <div class="flex items-center gap-6">
+                                <!-- Primary Toggle -->
+                                <div class="flex flex-col items-center gap-1">
+                                    <span class="text-[8px] font-black text-slate-400 uppercase">Primary</span>
+                                    <label class="relative inline-flex items-center cursor-pointer">
+                                        <input type="radio" name="primary_dept" value="<?php echo $d['id']; ?>" class="primary-radio hidden">
+                                        <div class="radio-ui w-5 h-5 rounded-full border-2 border-slate-300 flex items-center justify-center transition-all">
+                                            <div class="w-2.5 h-2.5 rounded-full bg-blue-600 scale-0 transition-transform"></div>
+                                        </div>
+                                    </label>
+                                </div>
+                                
+                                <!-- HOD Toggle -->
+                                <div class="flex flex-col items-center gap-1">
+                                    <span class="text-[8px] font-black text-slate-400 uppercase font-bold">HOD</span>
+                                    <label class="relative inline-flex items-center cursor-pointer">
+                                        <input type="checkbox" class="hod-checkbox w-5 h-5 rounded border-slate-300 text-amber-500 focus:ring-amber-500/20">
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+            
+            <div class="p-6 bg-slate-50 border-t border-slate-100 flex gap-3 justify-end">
+                <button type="button" class="close-modal px-6 py-2.5 text-slate-500 text-xs font-black uppercase tracking-widest hover:text-slate-800 transition-colors">Cancel</button>
+                <button type="button" id="saveMappingBtn" class="px-8 py-2.5 bg-[#005af5] hover:bg-blue-700 text-white rounded-xl text-xs font-black uppercase tracking-widest transition-all shadow-lg shadow-blue-500/20 active:scale-95">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const modal = document.getElementById('mappingModal');
+            const closeBtns = document.querySelectorAll('.close-modal');
+            const editBtns = document.querySelectorAll('.edit-mapping-btn');
+            const saveBtn = document.getElementById('saveMappingBtn');
+            
+            const modalUserId = document.getElementById('modalUserId');
+            const modalUserName = document.getElementById('modalUserName');
+            
+            // Handle Edit button click
+            editBtns.forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const userId = this.getAttribute('data-user-id');
+                    const userName = this.getAttribute('data-name');
+                    const mappings = JSON.parse(this.getAttribute('data-mappings') || '[]');
+                    
+                    modalUserId.value = userId;
+                    modalUserName.textContent = userName;
+                    
+                    // Reset modal states
+                    document.querySelectorAll('.dept-checkbox').forEach(cb => cb.checked = false);
+                    document.querySelectorAll('.primary-radio').forEach(r => r.checked = false);
+                    document.querySelectorAll('.hod-checkbox').forEach(cb => cb.checked = false);
+                    document.querySelectorAll('.radio-ui').forEach(ui => ui.classList.remove('border-blue-600'));
+                    document.querySelectorAll('.radio-ui div').forEach(dot => dot.classList.replace('scale-100', 'scale-0'));
+                    
+                    // Populate mappings
+                    mappings.forEach(m => {
+                        const row = document.querySelector(`.dept-row[data-dept-id="${m.dept_id}"]`);
+                        if (row) {
+                            row.querySelector('.dept-checkbox').checked = true;
+                            if (m.is_primary) {
+                                const radio = row.querySelector('.primary-radio');
+                                radio.checked = true;
+                                syncRadioUI(radio);
+                            }
+                            if (m.is_hod) {
+                                row.querySelector('.hod-checkbox').checked = true;
+                            }
+                        }
+                    });
+                    
+                    modal.classList.remove('hidden');
+                });
+            });
+            
+            // Radio UI sync
+            function syncRadioUI(radio) {
+                document.querySelectorAll('.radio-ui').forEach(ui => ui.classList.remove('border-blue-600'));
+                document.querySelectorAll('.radio-ui div').forEach(dot => dot.classList.replace('scale-100', 'scale-0'));
+                
+                if (radio.checked) {
+                    const ui = radio.nextElementSibling;
+                    ui.classList.add('border-blue-600');
+                    ui.querySelector('div').classList.replace('scale-0', 'scale-100');
+                    
+                    // If primary is selected, ensure the department checkbox is also selected
+                    const row = radio.closest('.dept-row');
+                    const cb = row.querySelector('.dept-checkbox');
+                    cb.checked = true;
+                }
+            }
+            
+            document.querySelectorAll('.primary-radio').forEach(radio => {
+                radio.addEventListener('change', () => syncRadioUI(radio));
+            });
+            
+            // Close modal
+            closeBtns.forEach(btn => {
+                btn.addEventListener('click', () => modal.classList.add('hidden'));
+            });
+            
+            // Handle Save
+            saveBtn.addEventListener('click', function() {
+                const userId = modalUserId.value;
+                const mappings = [];
+                let hasPrimary = false;
+                
+                document.querySelectorAll('.dept-row').forEach(row => {
+                    const deptId = row.getAttribute('data-dept-id');
+                    const isChecked = row.querySelector('.dept-checkbox').checked;
+                    const isPrimary = row.querySelector('.primary-radio').checked;
+                    const isHod = row.querySelector('.hod-checkbox').checked;
+                    
+                    if (isChecked || isPrimary || isHod) {
+                        mappings.push({
+                            dept_id: parseInt(deptId),
+                            is_primary: isPrimary ? 1 : 0,
+                            is_hod: isHod ? 1 : 0
+                        });
+                        if (isPrimary) hasPrimary = true;
+                    }
+                });
+                
+                if (mappings.length > 0 && !hasPrimary) {
+                    alert('Please designate one department as Primary.');
+                    return;
+                }
+                
+                saveBtn.disabled = true;
+                saveBtn.textContent = 'Saving...';
+                
+                fetch('ajax_update_user_departments.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        user_id: parseInt(userId),
+                        mappings: mappings
+                    })
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.ok) {
+                        window.location.reload();
+                    } else {
+                        alert('Error: ' + (data.error || 'Server processing failed'));
+                        saveBtn.disabled = false;
+                        saveBtn.textContent = 'Save Changes';
+                    }
+                })
+                .catch(err => {
+                    console.error(err);
+                    alert('Network error - check IT console logs');
+                    saveBtn.disabled = false;
+                    saveBtn.textContent = 'Save Changes';
+                });
+            });
+        });
+    </script>
+
+</body>
+</html>

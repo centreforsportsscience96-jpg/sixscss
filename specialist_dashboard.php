@@ -4,6 +4,11 @@ error_reporting(E_ALL);
 date_default_timezone_set('Asia/Kolkata');
 require_once __DIR__ . '/includes/session_init.php';
 
+// Handle active HOD department switching
+if (isset($_GET['active_hod_dept_id'])) {
+    $_SESSION['active_hod_dept_id'] = (int)$_GET['active_hod_dept_id'];
+}
+
 if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     header("Location: login.html");
     exit;
@@ -32,15 +37,17 @@ if ($conn->connect_error) {
 
 // Resolve staff_id and HOD status for this Specialist
 $staff_id = null;
-$specialist_dept_name_raw = '';
+$user_departments = [];
 $is_physio_specialist = false;
 $is_snc_specialist = false;
 $is_biomech_specialist = false;
 $is_psych_specialist = false;
+
 if ($user_id > 0) {
+    // 1. Resolve staff_id
     $cr = $conn->query("SHOW COLUMNS FROM users LIKE 'staff_id'");
     if ($cr && $cr->num_rows > 0) {
-        $stmt = $conn->prepare("SELECT staff_id FROM users WHERE id = ? AND role IN ('Specialist','Centre Head')");
+        $stmt = $conn->prepare("SELECT staff_id FROM users WHERE id = ? AND role IN ('Specialist','Centre Head','Department Head')");
         $stmt->bind_param("i", $user_id);
         $stmt->execute();
         $r = $stmt->get_result();
@@ -49,7 +56,6 @@ if ($user_id > 0) {
         }
         $stmt->close();
     }
-    // If no users.staff_id, get staff_id from staff table (staff.user_id = this user)
     if ($staff_id === null) {
         $stmt = $conn->prepare("SELECT staff_id FROM staff WHERE user_id = ? LIMIT 1");
         if ($stmt) {
@@ -62,69 +68,93 @@ if ($user_id > 0) {
             $stmt->close();
         }
     }
-    if ($staff_id !== null && $staff_id > 0) {
-        $st_dept = $conn->prepare("
-            SELECT COALESCE(d.name, s.department, '') AS dept_name
-            FROM staff s
-            LEFT JOIN users u ON u.id = s.user_id
-            LEFT JOIN departments d ON d.id = u.department_id
-            WHERE s.staff_id = ?
-            LIMIT 1
-        ");
-        if ($st_dept) {
-            $st_dept->bind_param("i", $staff_id);
-            $st_dept->execute();
-            $dr = $st_dept->get_result();
-            if ($dr && ($drow = $dr->fetch_assoc())) {
-                $specialist_dept_name_raw = trim((string) ($drow['dept_name'] ?? ''));
-                $dept_name = strtolower($specialist_dept_name_raw);
-                $is_physio_specialist = (strpos($dept_name, 'physio') !== false);
-                $is_snc_specialist = (
-                    strpos($dept_name, 'strength') !== false
-                    || strpos($dept_name, 'conditioning') !== false
-                    || strpos($dept_name, 's&c') !== false
-                    || strpos($dept_name, 'snc') !== false
-                    || $dept_name === 's and c'
-                );
-                $is_biomech_specialist = (strpos($dept_name, 'biomech') !== false);
-                $is_psych_specialist = (strpos($dept_name, 'psych') !== false);
-            }
-            $st_dept->close();
+
+    // 2. Fetch all departments for this user
+    $map_stmt = $conn->prepare("
+        SELECT udm.department_id, d.name AS dept_name, udm.is_hod, udm.is_primary
+        FROM user_department_mapping udm
+        INNER JOIN departments d ON d.id = udm.department_id
+        WHERE udm.user_id = ?
+    ");
+    if ($map_stmt) {
+        $map_stmt->bind_param("i", $user_id);
+        $map_stmt->execute();
+        $map_res = $map_stmt->get_result();
+        while ($m_row = $map_res->fetch_assoc()) {
+            $user_departments[] = [
+                'id' => (int)$m_row['department_id'],
+                'name' => trim($m_row['dept_name']),
+                'is_hod' => (bool)$m_row['is_hod'],
+                'is_primary' => (bool)$m_row['is_primary']
+            ];
+            
+            // Set capability flags
+            $dept_lower = strtolower($m_row['dept_name']);
+            if (strpos($dept_lower, 'physio') !== false) $is_physio_specialist = true;
+            if (
+                strpos($dept_lower, 'strength') !== false
+                || strpos($dept_lower, 'conditioning') !== false
+                || strpos($dept_lower, 's&c') !== false
+                || strpos($dept_lower, 'snc') !== false
+                || $dept_lower === 's and c'
+            ) $is_snc_specialist = true;
+            if (strpos($dept_lower, 'biomech') !== false) $is_biomech_specialist = true;
+            if (strpos($dept_lower, 'psych') !== false) $is_psych_specialist = true;
         }
+        $map_stmt->close();
     }
-    // Resolve HOD status and department (users.is_hod, users.department_id → departments.name)
-    $hod_col = $conn->query("SHOW COLUMNS FROM users LIKE 'is_hod'");
-    $dept_col = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'");
-    if ($hod_col && $hod_col->num_rows > 0 && $dept_col && $dept_col->num_rows > 0) {
-        $stmt = $conn->prepare("SELECT is_hod, department_id FROM users WHERE id = ? AND role IN ('Specialist','Centre Head') LIMIT 1");
-        if ($stmt) {
-            $stmt->bind_param("i", $user_id);
-            $stmt->execute();
-            $r = $stmt->get_result();
-            if ($r && $row = $r->fetch_assoc()) {
-                $user_is_hod = (isset($row['is_hod']) && ($row['is_hod'] == 1 || $row['is_hod'] === '1' || $row['is_hod'] === true));
-                $user_dept_id = isset($row['department_id']) ? (int) $row['department_id'] : 0;
-                if ($user_is_hod && $user_dept_id > 0) {
-                    $is_hod = true;
-                    $hod_department_id = $user_dept_id;
-                    $d = $conn->query("SELECT name FROM departments WHERE id = " . $hod_department_id . " LIMIT 1");
-                    if ($d && $d->num_rows > 0) {
-                        $drow = $d->fetch_assoc();
-                        $hod_department_name = trim($drow['name'] ?? '');
-                    }
+
+    // 3. Resolve active HOD status
+    $hod_candidates = array_filter($user_departments, function($d) { return $d['is_hod']; });
+    if (!empty($hod_candidates)) {
+        $is_hod = true;
+        
+        // Pick active HOD department
+        $active_id = $_SESSION['active_hod_dept_id'] ?? 0;
+        $active_found = null;
+        if ($active_id > 0) {
+            foreach ($hod_candidates as $hc) {
+                if ($hc['id'] === $active_id) {
+                    $active_found = $hc;
+                    break;
                 }
             }
-            $stmt->close();
+        }
+        
+        // Fallback to primary or first candidate
+        if (!$active_found) {
+            foreach ($hod_candidates as $hc) {
+                if ($hc['is_primary']) {
+                    $active_found = $hc;
+                    break;
+                }
+            }
+        }
+        if (!$active_found) {
+            $active_found = reset($hod_candidates);
+        }
+        
+        if ($active_found) {
+            $hod_department_id = $active_found['id'];
+            $hod_department_name = $active_found['name'];
+            $_SESSION['active_hod_dept_id'] = $hod_department_id;
         }
     }
 }
 
+// Global variable for backward compatibility in parts of the dashboard
+$specialist_dept_name_raw = !empty($user_departments) ? $user_departments[0]['name'] : '';
+
 if ($is_super_user_specialist_view) {
+    // Existing super user logic remains...
     $fd_all = $conn->query("SELECT id, name FROM departments ORDER BY name ASC");
     if ($fd_all) {
         while ($fd_row = $fd_all->fetch_assoc()) {
             $super_user_hod_departments[] = $fd_row;
         }
+    }
+    if ($forced_hod_department_id <= 0) {
+        $forced_hod_department_id = $_SESSION['super_user_hod_department_id'] ?? 0;
     }
     if ($forced_hod_department_id <= 0) {
         $fd = $conn->query("SELECT id FROM departments ORDER BY name ASC LIMIT 1");
@@ -139,9 +169,8 @@ if ($is_super_user_specialist_view) {
         if ($dn && ($dnrow = $dn->fetch_assoc())) {
             $hod_department_name = trim((string) ($dnrow['name'] ?? ''));
         }
-    }
-    if ($hod_department_id > 0) {
         $_SESSION['super_user_hod_department_id'] = $hod_department_id;
+        $_SESSION['active_hod_dept_id'] = $hod_department_id; // Sync if super user
     }
 }
 
@@ -577,9 +606,24 @@ foreach ($specialist_list as $row) {
     $is_past = (time() > $ts);
     $is_session_ended = (time() > $end_ts);
 
+    // Resolve department for completion check (multi-dept specialist support)
+    $check_dept_name = trim((string)($row['department'] ?? '')); // from registrations join with staff
+    if ($check_dept_name === '') {
+        $patient_allotted_dept_id = (int)($row['allotted_department_id'] ?? 0);
+        if ($patient_allotted_dept_id > 0) {
+            $dn_q = $conn->query("SELECT name FROM departments WHERE id = $patient_allotted_dept_id LIMIT 1");
+            if ($dn_q && $dn_r = $dn_q->fetch_assoc()) {
+                $check_dept_name = $dn_r['name'];
+            }
+        }
+    }
+    if ($check_dept_name === '') {
+        $check_dept_name = $specialist_dept_name_raw; // fallback
+    }
+
     $kpi_completed = false;
     if ($kpi_staff_id > 0) {
-        $kpi_completed = specialist_dashboard_is_booked_session_completed($conn, $row, $kpi_staff_id, $specialist_dept_name_raw);
+        $kpi_completed = specialist_dashboard_is_booked_session_completed($conn, $row, $kpi_staff_id, $check_dept_name);
     }
 
     // If the session time has passed, consider it completed for the KPI count UNLESS it is extended
@@ -752,6 +796,17 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
     $has_active_extension = !empty($item['has_active_extension']);
     $now = time();
 
+    // Re-resolve department name for specific row context if multi-dept
+    $row_dept_name_for_url = trim((string)($row['department'] ?? ''));
+    if ($row_dept_name_for_url === '') {
+        $pad_id = (int)($row['allotted_department_id'] ?? 0);
+        if ($pad_id > 0) {
+            $dn_q2 = $conn->query("SELECT name FROM departments WHERE id = $pad_id LIMIT 1");
+            if ($dn_q2 && $dn_r2 = $dn_q2->fetch_assoc()) $row_dept_name_for_url = $dn_r2['name'];
+        }
+    }
+    if ($row_dept_name_for_url === '') $row_dept_name_for_url = $specialist_dept_name_raw;
+
     // Badges logic
     $badge_html = '';
     $is_today = (date('Y-m-d', $start_ts) === date('Y-m-d'));
@@ -768,16 +823,44 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
     if (!empty($row['sport_type']))
         $purpose = $row['sport_type'] . ' – ' . $purpose;
 
-    if ($is_physio_specialist)
+    // Determine Fill Report URL dynamically based on patient's allotted department
+    // This supports multi-department specialists by picking the form relevant to the patient.
+    $patient_dept_id = (int)($row['allotted_department_id'] ?? 0);
+    $patient_dept_name = strtolower(trim((string)($row['department'] ?? ''))); // fallback
+
+    // Map department ID/name to report URL
+    $fill_report_url = "";
+    
+    // We can use the specialist capability flags AND the patient's department to be precise.
+    if ($patient_dept_id > 0) {
+        // Query department name if not already in row
+        $dn_query = $conn->query("SELECT name FROM departments WHERE id = $patient_dept_id LIMIT 1");
+        if ($dn_query && $dn_row = $dn_query->fetch_assoc()) {
+            $patient_dept_name = strtolower(trim($dn_row['name']));
+        }
+    }
+
+    if (strpos($patient_dept_name, 'physio') !== false) {
         $fill_report_url = "specialist_clinical_workspace.php?registration_id=$reg_id&source=dashboard";
-    elseif ($is_snc_specialist)
+    } elseif (
+        strpos($patient_dept_name, 'strength') !== false
+        || strpos($patient_dept_name, 'conditioning') !== false
+        || strpos($patient_dept_name, 's&c') !== false
+        || strpos($patient_dept_name, 'snc') !== false
+    ) {
         $fill_report_url = "snc_session_report.php?registration_id=$reg_id&source=dashboard";
-    elseif ($is_biomech_specialist)
+    } elseif (strpos($patient_dept_name, 'biomech') !== false) {
         $fill_report_url = "biomech_testing.php?registration_id=$reg_id";
-    elseif ($is_psych_specialist)
+    } elseif (strpos($patient_dept_name, 'psych') !== false) {
         $fill_report_url = "psychology_session_report.php?registration_id=$reg_id&source=dashboard";
-    else
-        $fill_report_url = "view_profile.php?id=$reg_id";
+    } else {
+        // Fallback to legacy behavior if department not clear
+        if ($is_physio_specialist) $fill_report_url = "specialist_clinical_workspace.php?registration_id=$reg_id&source=dashboard";
+        elseif ($is_snc_specialist) $fill_report_url = "snc_session_report.php?registration_id=$reg_id&source=dashboard";
+        elseif ($is_biomech_specialist) $fill_report_url = "biomech_testing.php?registration_id=$reg_id";
+        elseif ($is_psych_specialist) $fill_report_url = "psychology_session_report.php?registration_id=$reg_id&source=dashboard";
+        else $fill_report_url = "view_profile.php?id=$reg_id";
+    }
 
     $is_future_date = (date('Y-m-d', $start_ts) > date('Y-m-d'));
     $row_class = 'hover:bg-white/80';
@@ -1314,14 +1397,33 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 </button>
                 <div>
                     <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Clinical Workspace</h1>
-                    <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest mt-1">
-                        Specialist<?php if ($is_hod): ?> <span class="text-blue-600 font-black">(HOD)</span><?php
-                        endif; ?></p>
+                    <div class="flex items-center gap-2 mt-1">
+                        <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest">
+                            Specialist<?php if ($is_hod): ?> <span class="text-blue-600 font-black">(HOD)</span><?php endif; ?>
+                        </p>
+                        
+                        <?php 
+                        $hod_count = count(array_filter($user_departments, function($d) { return $d['is_hod']; }));
+                        if ($is_hod && $hod_count > 1): ?>
+                            <form method="get" action="specialist_dashboard.php" class="flex items-center gap-1.5 ml-2">
+                                <span class="text-[10px] font-bold text-slate-400 uppercase">Queue:</span>
+                                <select name="active_hod_dept_id" onchange="this.form.submit()" 
+                                    class="text-[10px] font-extrabold bg-blue-50 text-blue-700 border border-blue-100 rounded px-1.5 py-0.5 focus:outline-none cursor-pointer hover:bg-blue-100 transition">
+                                    <?php foreach ($user_departments as $ud): if (!$ud['is_hod']) continue; ?>
+                                        <option value="<?php echo $ud['id']; ?>" <?php echo ($ud['id'] === $hod_department_id) ? 'selected' : ''; ?>>
+                                            <?php echo htmlspecialchars($ud['name']); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </form>
+                        <?php endif; ?>
+                    </div>
+                    
                     <?php if ($is_super_user_specialist_view): ?>
                         <form method="get" action="specialist_dashboard.php" class="mt-2 flex items-center gap-2">
                             <input type="hidden" name="super_user_hod" value="1">
                             <label for="hod_department_id"
-                                class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Department</label>
+                                class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Super-Admin View:</label>
                             <select id="hod_department_id" name="hod_department_id"
                                 class="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-semibold text-slate-700"
                                 onchange="this.form.submit()">
@@ -1331,9 +1433,6 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                     </option>
                                 <?php endforeach; ?>
                             </select>
-                            <a href="super_user_hod_dashboards.php"
-                                class="text-[11px] font-bold uppercase tracking-wider text-amber-700 hover:text-amber-800">All
-                                HOD views</a>
                         </form>
                     <?php endif; ?>
                 </div>

@@ -100,6 +100,7 @@ function it_nav_tab($label, $tab_id, $is_active, $icon = '') {
             it_nav_link('User & Access', 'it_dashboard.php?tab=users', $it_nav_active === 'user_access', '👥');
             it_nav_link('System Logs', 'it_dashboard.php?tab=logs', $it_nav_active === 'system_logs', '📋');
         }
+        it_nav_link('Departments', 'it_departments_management.php', $it_nav_active === 'departments', '🏢');
         ?>
         <?php it_nav_link('Reports Configuration', 'it_reports_configuration.php', $it_nav_active === 'reports_configuration', '📄'); ?>
         <?php it_nav_link('FAQ & Roles', 'it_faq_roles.php', $it_nav_active === 'faq_roles', '💡'); ?>
