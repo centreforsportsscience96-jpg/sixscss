@@ -2519,6 +2519,8 @@ $page_title = 'Projects & Workflow';
         let selectedDiscoveryKeys = new Set();
         let selectedDiscoveryTargetBucket = 1;
         let selectedDictionaryParam = null;
+        let schemaPersistTimer = null;
+        let schemaPersistInFlight = null;
 
         function currentWorkflowStatus() {
             return normalizedProjectStatus(state.activeProject?.coordination_status || 'Draft');
@@ -2589,6 +2591,47 @@ $page_title = 'Projects & Workflow';
             }))));
             const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: fd });
             return r.json();
+        }
+
+        function queueSchemaPersist() {
+            if (schemaPersistTimer) clearTimeout(schemaPersistTimer);
+            schemaPersistTimer = setTimeout(() => {
+                schemaPersistTimer = null;
+                schemaPersistInFlight = persistEntireMapping()
+                    .then((resp) => {
+                        if (!resp.ok) {
+                            throw new Error(resp.message || 'Failed to save schema changes');
+                        }
+                        return resp;
+                    })
+                    .catch((err) => {
+                        console.error('Schema autosave failed', err);
+                        showToast(err.message || 'Failed to save schema changes.');
+                    })
+                    .finally(() => {
+                        schemaPersistInFlight = null;
+                    });
+            }, 250);
+        }
+
+        async function flushSchemaPersist() {
+            if (schemaPersistTimer) {
+                clearTimeout(schemaPersistTimer);
+                schemaPersistTimer = null;
+                const resp = await persistEntireMapping();
+                if (!resp.ok) {
+                    throw new Error(resp.message || 'Failed to save schema changes');
+                }
+                return resp;
+            }
+            if (schemaPersistInFlight) {
+                return schemaPersistInFlight;
+            }
+            const resp = await persistEntireMapping();
+            if (!resp.ok) {
+                throw new Error(resp.message || 'Failed to save schema changes');
+            }
+            return resp;
         }
 
         async function addParamToMap(parameterId, name) {
@@ -3013,15 +3056,15 @@ $page_title = 'Projects & Workflow';
                 const fieldType = f.field_type || f.type || 'text';
                 const bucketValue = Number(f.field_category ?? (f.is_demographic ? 0 : 1));
                 return `
-                    <div class="p-4 bg-white border border-slate-200 rounded-xl shadow-sm space-y-3 overflow-visible">
+                    <div data-field-index="${absoluteIndex}" class="p-4 bg-white border border-slate-200 rounded-xl shadow-sm space-y-3 overflow-visible">
                         <div class="flex items-start justify-between gap-3">
                             <div class="flex-1">
                                 <p class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-1">Parameter</p>
-                                ${editable ? `<input type="text" value="${label}" onchange="updateMappedField(${absoluteIndex}, 'field_label', this.value)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500">` : `<p class="text-xs font-bold text-slate-800">${label}</p>`}
+                                ${editable ? `<input type="text" value="${label}" oninput="updateMappedField(${absoluteIndex}, 'field_label', this.value)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500">` : `<p class="text-xs font-bold text-slate-800">${label}</p>`}
                             </div>
                             <div class="flex gap-2">
                                 <button type="button" onclick="viewMappedField(${absoluteIndex})" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-black uppercase">View</button>
-                                ${editable ? `<button type="button" onclick="moveMappedField(${absoluteIndex}, ${bucketValue === 0 ? 1 : 0})" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 text-[10px] font-black uppercase">Edit</button>` : ''}
+                                ${editable ? `<button type="button" onclick="focusMappedField(${absoluteIndex})" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 text-[10px] font-black uppercase">Edit</button>` : ''}
                                 ${editable ? `<button type="button" onclick="removeMappedField(${absoluteIndex})" class="px-2 py-1 rounded-lg bg-red-50 text-red-600 text-[10px] font-black uppercase">Remove</button>` : ''}
                             </div>
                         </div>
@@ -3065,18 +3108,27 @@ $page_title = 'Projects & Workflow';
         }
 
         async function updateMappedField(index, key, value) {
+            if (!hodMappedFields[index]) return;
             hodMappedFields[index][key] = value;
             if (key === 'field_type') hodMappedFields[index].type = value;
             if (key === 'field_category') hodMappedFields[index].is_demographic = Number(value) === 0 ? 1 : 0;
-            await persistEntireMapping();
-            await loadHODMappedFields();
+            queueSchemaPersist();
         }
 
         async function moveMappedField(index, categoryValue) {
+            if (!hodMappedFields[index]) return;
             hodMappedFields[index].field_category = Number(categoryValue);
             hodMappedFields[index].is_demographic = Number(categoryValue) === 0 ? 1 : 0;
-            await persistEntireMapping();
-            await loadHODMappedFields();
+            renderHODFields(latestDiscoveries);
+            queueSchemaPersist();
+        }
+
+        function focusMappedField(index) {
+            const card = document.querySelector(`[data-field-index="${index}"]`);
+            const input = card?.querySelector('input[type="text"]');
+            if (!input) return;
+            input.focus();
+            if (typeof input.select === 'function') input.select();
         }
 
         function viewMappedField(index) {
@@ -3088,8 +3140,8 @@ $page_title = 'Projects & Workflow';
             const f = hodMappedFields[index];
             if (!confirm(`Remove "${f.field_label || f.label}" from this project?`)) return;
             hodMappedFields.splice(index, 1);
-            await persistEntireMapping();
-            await loadHODMappedFields();
+            renderHODFields(latestDiscoveries);
+            await flushSchemaPersist();
         }
 
         async function actionSaveHODParams() {
@@ -3099,7 +3151,7 @@ $page_title = 'Projects & Workflow';
             btn.disabled = true;
             btn.textContent = 'Saving...';
             try {
-                const saveResp = await persistEntireMapping();
+                const saveResp = await flushSchemaPersist();
                 if (!saveResp.ok) throw new Error(saveResp.message || 'Save failed');
                 const status = currentWorkflowStatus();
                 let d = { ok: true, message: 'Project schema saved.' };
