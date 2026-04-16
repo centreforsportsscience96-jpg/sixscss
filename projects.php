@@ -3199,11 +3199,19 @@ $page_title = 'Projects & Workflow';
         }
 
         async function loadHODMappedFields() {
-            if (!state.activeProjectId) return;
+            const requestedProjectId = Number(state.activeProjectId || 0);
+            if (!requestedProjectId) return;
+            // Prevent showing stale fields while the new project's mapping is loading.
+            hodMappedFields = [];
+            latestDiscoveries = [];
+            latestDiscoveryScope = 'project';
+            renderHODFields();
             try {
-                const r = await fetch(`api_dynamic_handler.php?action=get_project_parameter_mapping&projectId=${state.activeProjectId}`);
+                const r = await fetch(`api_dynamic_handler.php?action=get_project_parameter_mapping&projectId=${requestedProjectId}`);
                 const d = await r.json();
                 if (d.ok) {
+                    // If the user switched projects while this request was in-flight, ignore it.
+                    if (Number(state.activeProjectId || 0) !== requestedProjectId) return;
                     latestDiscoveryScope = d.discovery_scope || 'project';
                     hodMappedFields = d.fields || [];
                     latestDiscoveries = (d.discoveries && d.discoveries.length)

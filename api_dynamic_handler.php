@@ -2010,13 +2010,10 @@ if ($action === 'get_project_parameter_mapping') {
         exit;
     }
 
-    $fields = seed_project_mapping_from_legacy($conn, $projectId, $userId);
-    if (!$fields) {
-        $fields = get_project_family_mapping_rows($conn, $projectId);
-    }
-    if (!$fields) {
-        $fields = get_related_project_mapping_rows($conn, $projectId);
-    }
+    // Parameter Setup must be project-specific.
+    // Do NOT inherit mappings from family/related projects, otherwise newly assigned
+    // projects show old parameters from previous projects.
+    $fields = get_project_mapping_rows($conn, $projectId);
     $discoveries = discover_legacy_project_parameters($conn, $projectId);
     $discoveryScope = 'project';
     if (!$discoveries) {

@@ -2001,13 +2001,13 @@ if ($action === 'get_project_parameter_mapping') {
         exit;
     }
 
-    $fields = seed_project_mapping_from_legacy($conn, $projectId, $userId);
-    if (!$fields) {
-        $fields = get_project_family_mapping_rows($conn, $projectId);
-    }
-    if (!$fields) {
-        $fields = get_related_project_mapping_rows($conn, $projectId);
-    }
+    // IMPORTANT:
+    // Parameter Setup must be project-specific. Do NOT inherit mappings from "family"/related
+    // projects here; that caused HODs to see old project parameters when opening a new assignment.
+    //
+    // We only load mappings that belong to the current project (with a safe fallback to the
+    // legacy table for THIS project via get_project_mapping_rows()).
+    $fields = get_project_mapping_rows($conn, $projectId);
     $discoveries = discover_legacy_project_parameters($conn, $projectId);
     $discoveryScope = 'project';
     if (!$discoveries) {
