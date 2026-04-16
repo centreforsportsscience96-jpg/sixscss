@@ -1193,11 +1193,10 @@ $page_title = 'Projects & Workflow';
                 }
             }
             if (tabId === 'setup') {
-                if (state.activeProjectId) {
-                    selectProject(state.activeProjectId, 'setup');
-                } else {
-                    renderSetupListing();
-                }
+                // Do NOT call selectProject() here; selectProject() already switches tabs
+                // and loads HOD parameter state. Calling it again creates a loop and floods
+                // the API, leading to resource/fetch errors and disabled inputs.
+                if (!state.activeProjectId) renderSetupListing();
             }
         }
 
