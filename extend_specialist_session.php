@@ -152,9 +152,11 @@ if (strpos($dept_name, 'physio') !== false) {
         }
     }
 
-    $ext_check = $conn->prepare("SELECT extended_end FROM session_extensions WHERE registration_id = ? AND staff_id = ? AND extension_status IN ('pending','approved') ORDER BY extended_end DESC LIMIT 1");
+    $ext_check = $conn->prepare("SELECT extended_end FROM session_extensions WHERE registration_id = ? AND staff_id = ? AND original_start BETWEEN ? AND ? AND extension_status IN ('pending','approved') AND active_block = 1 ORDER BY extended_end DESC LIMIT 1");
     if ($ext_check) {
-        $ext_check->bind_param("ii", $registration_id, $staff_id);
+        $orig_start_floor_sql = date('Y-m-d H:i:00', $start_ts);
+        $orig_start_ceil_sql = date('Y-m-d H:i:59', $start_ts);
+        $ext_check->bind_param("iiss", $registration_id, $staff_id, $orig_start_floor_sql, $orig_start_ceil_sql);
         $ext_check->execute();
         $ext_res = $ext_check->get_result();
         if ($ext_res && $er = $ext_res->fetch_assoc()) {
@@ -166,13 +168,17 @@ if (strpos($dept_name, 'physio') !== false) {
         $ext_check->close();
     }
 
+    if ($current_end_ts < $session_end_ts) {
+        $current_end_ts = $session_end_ts;
+    }
+
     $extended_start_ts = $current_end_ts;
     $extended_end_ts = $current_end_ts + ($extension_increment * 60);
 }
 
 // Ensure overlaps are checked
 $curr_start_sql = date('Y-m-d H:i:s', $start_ts);
-$orig_start_sql = date('Y-m-d H:i:s', $start_ts); // Needed for INSERT
+$orig_start_sql = date('Y-m-d H:i:00', $start_ts); // Normalize to minute for stable slot matching
 
 $next_busy_start_ts = 0;
 $next_reg = $conn->prepare("
