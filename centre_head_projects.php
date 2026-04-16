@@ -809,7 +809,6 @@ $page_title = 'Centre Head Projects & Workflow';
             const cInit = document.getElementById('card-init-hod');
             const cApprove = document.getElementById('card-approve');
             const cLive = document.getElementById('card-live-tools');
-            const cLead = document.getElementById('card-assign-lead');
 
             // Hide initialize card if we've moved past Draft phase
             if (cInit) {
@@ -829,10 +828,6 @@ $page_title = 'Centre Head Projects & Workflow';
                 if (status === 'LIVE') updateLiveProjectUI();
             }
 
-            // Allow Lead Assignment for CH/IT always
-            if (cLead) {
-                cLead.classList.toggle('hidden', !isCH_or_IT);
-            }
             // --- END ROBUST LOGIC ---
 
             switchTab(targetTab);
@@ -1626,6 +1621,14 @@ $page_title = 'Centre Head Projects & Workflow';
             return 'Manage Workflow';
         }
 
+        function coordinationTargetTab(project) {
+            const phase = normalizedProjectStatus(project?.coordination_status || 'Draft');
+            if (phase === 'Draft' || phase === 'Pending HOD' || phase === 'Awaiting Lead Refinement' || phase === 'Awaiting Centre Head Approval') {
+                return 'setup';
+            }
+            return 'coordination';
+        }
+
         function statusBadgeClass(phase) {
             if (phase === 'Live') return 'bg-green-100 text-green-700';
             if (phase === 'Pending HOD') return 'bg-amber-100 text-amber-700';
@@ -1718,7 +1721,6 @@ $page_title = 'Centre Head Projects & Workflow';
             document.getElementById('card-init-hod')?.classList.toggle('hidden', status !== 'DRAFT');
             document.getElementById('card-approve')?.classList.toggle('hidden', !(state.isCH || state.isIT) || status !== 'AWAITING CENTRE HEAD APPROVAL');
             document.getElementById('card-live-tools')?.classList.toggle('hidden', status !== 'LIVE');
-            document.getElementById('card-assign-lead')?.classList.toggle('hidden', !(state.isCH || state.isIT));
             if (status === 'LIVE') updateLiveProjectUI();
 
             switchTab(targetTab);
@@ -1757,7 +1759,7 @@ $page_title = 'Centre Head Projects & Workflow';
                             <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${p.status === 'Published' ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-50 text-slate-400'}">${p.status}</span>
                         </td>
                         <td class="px-6 py-4 text-right">
-                            <button onclick="selectProject(${p.ProjectID}, '${coordinationActionLabel(p) === 'Set Parameters' ? 'setup' : 'coordination'}')" class="px-3 py-1.5 rounded-lg bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 transition-all">${coordinationActionLabel(p)}</button>
+                            <button onclick="selectProject(${p.ProjectID}, '${coordinationTargetTab(p)}')" class="px-3 py-1.5 rounded-lg bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 transition-all">${coordinationActionLabel(p)}</button>
                         </td>
                     </tr>
                 `;
@@ -1815,6 +1817,8 @@ $page_title = 'Centre Head Projects & Workflow';
         let selectedDiscoveryKeys = new Set();
         let selectedDiscoveryTargetBucket = 1;
         let selectedDictionaryParam = null;
+        let schemaPersistTimer = null;
+        let schemaPersistInFlight = null;
 
         function currentWorkflowStatus() {
             return normalizedProjectStatus(state.activeProject?.coordination_status || 'Draft');
@@ -1824,7 +1828,8 @@ $page_title = 'Centre Head Projects & Workflow';
             const status = currentWorkflowStatus();
             const isAssignedHOD = state.activeProject?.assigned_hod_id == state.userId;
             const isLead = state.activeProject?.lead_id == state.userId;
-            if (state.isCH || state.isIT) return true;
+            if (state.isCH && !state.isIT) return false;
+            if (state.isIT) return status !== 'Live';
             if (status === 'Live') return false;
             return Boolean((state.isHOD && isAssignedHOD) || isLead);
         }
@@ -1832,7 +1837,7 @@ $page_title = 'Centre Head Projects & Workflow';
         function setupSubmitLabel() {
             const status = currentWorkflowStatus();
             if (status === 'Awaiting Lead Refinement') return 'Send To Centre Head';
-            if (status === 'Awaiting Centre Head Approval') return 'Save Changes';
+            if (status === 'Awaiting Centre Head Approval') return state.isCH && !state.isIT ? 'Review Only' : 'Save Changes';
             if (status === 'Live') return 'Live Schema';
             return 'Send To Lead';
         }
@@ -1885,6 +1890,47 @@ $page_title = 'Centre Head Projects & Workflow';
             }))));
             const r = await fetch('api_centre_head_projects.php', { method: 'POST', body: fd });
             return r.json();
+        }
+
+        function queueSchemaPersist() {
+            if (schemaPersistTimer) clearTimeout(schemaPersistTimer);
+            schemaPersistTimer = setTimeout(() => {
+                schemaPersistTimer = null;
+                schemaPersistInFlight = persistEntireMapping()
+                    .then((resp) => {
+                        if (!resp.ok) {
+                            throw new Error(resp.message || 'Failed to save schema changes');
+                        }
+                        return resp;
+                    })
+                    .catch((err) => {
+                        console.error('Schema autosave failed', err);
+                        showToast(err.message || 'Failed to save schema changes.');
+                    })
+                    .finally(() => {
+                        schemaPersistInFlight = null;
+                    });
+            }, 250);
+        }
+
+        async function flushSchemaPersist() {
+            if (schemaPersistTimer) {
+                clearTimeout(schemaPersistTimer);
+                schemaPersistTimer = null;
+                const resp = await persistEntireMapping();
+                if (!resp.ok) {
+                    throw new Error(resp.message || 'Failed to save schema changes');
+                }
+                return resp;
+            }
+            if (schemaPersistInFlight) {
+                return schemaPersistInFlight;
+            }
+            const resp = await persistEntireMapping();
+            if (!resp.ok) {
+                throw new Error(resp.message || 'Failed to save schema changes');
+            }
+            return resp;
         }
 
         async function addParamToMap(parameterId, name) {
@@ -2309,15 +2355,15 @@ $page_title = 'Centre Head Projects & Workflow';
                 const fieldType = f.field_type || f.type || 'text';
                 const bucketValue = Number(f.field_category ?? (f.is_demographic ? 0 : 1));
                 return `
-                    <div class="p-4 bg-white border border-slate-200 rounded-xl shadow-sm space-y-3 overflow-visible">
+                    <div data-field-index="${absoluteIndex}" class="p-4 bg-white border border-slate-200 rounded-xl shadow-sm space-y-3 overflow-visible">
                         <div class="flex items-start justify-between gap-3">
                             <div class="flex-1">
                                 <p class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-1">Parameter</p>
-                                ${editable ? `<input type="text" value="${label}" onchange="updateMappedField(${absoluteIndex}, 'field_label', this.value)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500">` : `<p class="text-xs font-bold text-slate-800">${label}</p>`}
+                                ${editable ? `<input type="text" value="${label}" oninput="updateMappedField(${absoluteIndex}, 'field_label', this.value)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500">` : `<p class="text-xs font-bold text-slate-800">${label}</p>`}
                             </div>
                             <div class="flex gap-2">
                                 <button type="button" onclick="viewMappedField(${absoluteIndex})" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-black uppercase">View</button>
-                                ${editable ? `<button type="button" onclick="moveMappedField(${absoluteIndex}, ${bucketValue === 0 ? 1 : 0})" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 text-[10px] font-black uppercase">Edit</button>` : ''}
+                                ${editable ? `<button type="button" onclick="focusMappedField(${absoluteIndex})" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 text-[10px] font-black uppercase">Edit</button>` : ''}
                                 ${editable ? `<button type="button" onclick="removeMappedField(${absoluteIndex})" class="px-2 py-1 rounded-lg bg-red-50 text-red-600 text-[10px] font-black uppercase">Remove</button>` : ''}
                             </div>
                         </div>
@@ -2349,30 +2395,52 @@ $page_title = 'Centre Head Projects & Workflow';
         }
 
         function renderHODFields(discoveries = []) {
+            const editable = canEditProjectSchema();
             updateDiscoverySummary(discoveries);
             renderBucketFields('bucket-demo-fields', 0);
             renderBucketFields('bucket-testing-fields', 1);
+            document.querySelectorAll('[onclick^="addCustomFieldToBucket"]').forEach((btn) => {
+                btn.classList.toggle('hidden', !editable);
+            });
+            ['setup-discovery-category-filter', 'setup-discovery-search', 'discovery-target-bucket', 'dict-search-input', 'dict-target-bucket'].forEach((id) => {
+                const el = document.getElementById(id);
+                if (el) el.disabled = !editable;
+            });
+            document.querySelectorAll('[onclick="toggleAllDisplayedDiscoveries()"], [onclick="addSelectedDiscoveries()"], [onclick="addSelectedDictionaryParam()"]').forEach((btn) => {
+                btn.disabled = !editable;
+                btn.classList.toggle('opacity-60', !editable);
+                btn.classList.toggle('cursor-not-allowed', !editable);
+            });
             const submitBtn = document.getElementById('setup-submit-btn');
             if (submitBtn) {
                 submitBtn.textContent = setupSubmitLabel();
-                submitBtn.disabled = !canEditProjectSchema() || !hodMappedFields.length;
+                submitBtn.disabled = !editable || !hodMappedFields.length;
                 submitBtn.classList.toggle('opacity-60', submitBtn.disabled);
             }
         }
 
         async function updateMappedField(index, key, value) {
+            if (!hodMappedFields[index]) return;
             hodMappedFields[index][key] = value;
             if (key === 'field_type') hodMappedFields[index].type = value;
             if (key === 'field_category') hodMappedFields[index].is_demographic = Number(value) === 0 ? 1 : 0;
-            await persistEntireMapping();
-            await loadHODMappedFields();
+            queueSchemaPersist();
         }
 
         async function moveMappedField(index, categoryValue) {
+            if (!hodMappedFields[index]) return;
             hodMappedFields[index].field_category = Number(categoryValue);
             hodMappedFields[index].is_demographic = Number(categoryValue) === 0 ? 1 : 0;
-            await persistEntireMapping();
-            await loadHODMappedFields();
+            renderHODFields(latestDiscoveries);
+            queueSchemaPersist();
+        }
+
+        function focusMappedField(index) {
+            const card = document.querySelector(`[data-field-index="${index}"]`);
+            const input = card?.querySelector('input[type="text"]');
+            if (!input) return;
+            input.focus();
+            if (typeof input.select === 'function') input.select();
         }
 
         function viewMappedField(index) {
@@ -2384,8 +2452,8 @@ $page_title = 'Centre Head Projects & Workflow';
             const f = hodMappedFields[index];
             if (!confirm(`Remove "${f.field_label || f.label}" from this project?`)) return;
             hodMappedFields.splice(index, 1);
-            await persistEntireMapping();
-            await loadHODMappedFields();
+            renderHODFields(latestDiscoveries);
+            await flushSchemaPersist();
         }
 
         async function actionSaveHODParams() {
@@ -2395,7 +2463,7 @@ $page_title = 'Centre Head Projects & Workflow';
             btn.disabled = true;
             btn.textContent = 'Saving...';
             try {
-                const saveResp = await persistEntireMapping();
+                const saveResp = await flushSchemaPersist();
                 if (!saveResp.ok) throw new Error(saveResp.message || 'Save failed');
                 const status = currentWorkflowStatus();
                 let d = { ok: true, message: 'Project schema saved.' };
@@ -3009,3 +3077,4 @@ $page_title = 'Centre Head Projects & Workflow';
 </body>
 
 </html>
+

@@ -496,20 +496,6 @@ $page_title = 'Projects & Workflow';
                                         class="text-[9px] font-bold text-green-600 mt-2 hidden text-center">✓ Link
                                         copied to clipboard</div>
                                 </div>
-                                <div id="card-assign-lead"
-                                    class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
-                                    <span class="text-2xl block mb-4">👑</span>
-                                    <h3 class="font-bold text-slate-800">Lead Assignment</h3>
-                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">Assign or toggle a
-                                        Specialist as the Project Lead for this specific initiative.</p>
-                                    <select id="assign-spec-select"
-                                        class="w-full mb-3 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500">
-                                        <option value="">-- Choose Specialist --</option>
-                                    </select>
-                                    <button onclick="actionAssignLead()"
-                                        class="w-full py-2.5 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-blue-700 transition-all">Assign
-                                        Lead</button>
-                                </div>
                             </div>
 
                             <!-- Recent Registrations Section -->
@@ -1149,12 +1135,18 @@ $page_title = 'Projects & Workflow';
             activeProject: null,
             importerType: 'new'
         };
+        let currentEntryParams = [];
+        let testerFields = [];
+        let testerResultsCache = [];
+        let testerTesteesCache = [];
+        let testerSelectedTestee = null;
 
         // Initialize UI
         document.addEventListener('DOMContentLoaded', () => {
             loadProjects();
             loadDepartments();
             loadSpecialists();
+            loadAthletes();
 
             // Set initial tab based on role
             if (state.isCH || state.isIT) switchTab('manage');
@@ -1198,6 +1190,18 @@ $page_title = 'Projects & Workflow';
                     renderCoordinationListing();
                 }
             }
+            if (tabId === 'entry') {
+                syncEntryProjectOptions();
+                const entryProject = (document.getElementById('entry-project-select') || {}).value || '';
+                const testerProject = (document.getElementById('tester-project-select') || {}).value || '';
+                if (entryProject) {
+                    loadProjectForm();
+                    loadEntryFiles();
+                }
+                if (testerProject) {
+                    onTesterProjectChange();
+                }
+            }
             if (tabId === 'setup') {
                 if (state.activeProjectId) {
                     selectProject(state.activeProjectId, 'setup');
@@ -1219,6 +1223,7 @@ $page_title = 'Projects & Workflow';
                     updateProjectDropdowns();
                     syncExplorerProjectOptions();
                     syncTesteeProjectOptions();
+                    syncEntryProjectOptions();
                     renderProjectsTable(d.projects);
 
                     // Automatically render the active tab view if it depends on project data
@@ -1234,6 +1239,17 @@ $page_title = 'Projects & Workflow';
                     }
                     if (activeTab === 'explorer') {
                         loadExplorer();
+                    }
+                    if (activeTab === 'entry') {
+                        const entryProject = (document.getElementById('entry-project-select') || {}).value || '';
+                        const testerProject = (document.getElementById('tester-project-select') || {}).value || '';
+                        if (entryProject) {
+                            loadProjectForm();
+                            loadEntryFiles();
+                        }
+                        if (testerProject) {
+                            onTesterProjectChange();
+                        }
                     }
 
                 } else {
@@ -1521,7 +1537,6 @@ $page_title = 'Projects & Workflow';
             const cInit = document.getElementById('card-init-hod');
             const cApprove = document.getElementById('card-approve');
             const cLive = document.getElementById('card-live-tools');
-            const cLead = document.getElementById('card-assign-lead');
 
             // Hide initialize card if we've moved past Draft phase
             if (cInit) {
@@ -1541,10 +1556,6 @@ $page_title = 'Projects & Workflow';
                 if (status === 'LIVE') updateLiveProjectUI();
             }
 
-            // Allow Lead Assignment for CH/IT always
-            if (cLead) {
-                cLead.classList.toggle('hidden', !isCH_or_IT);
-            }
             // --- END ROBUST LOGIC ---
 
             switchTab(targetTab);
@@ -2334,6 +2345,14 @@ $page_title = 'Projects & Workflow';
             return 'Manage Workflow';
         }
 
+        function coordinationTargetTab(project) {
+            const phase = normalizedProjectStatus(project?.coordination_status || 'Draft');
+            if (phase === 'Draft' || phase === 'Pending HOD' || phase === 'Awaiting Lead Refinement' || phase === 'Awaiting Centre Head Approval') {
+                return 'setup';
+            }
+            return 'coordination';
+        }
+
         function statusBadgeClass(phase) {
             if (phase === 'Live') return 'bg-green-100 text-green-700';
             if (phase === 'Pending HOD') return 'bg-amber-100 text-amber-700';
@@ -2426,7 +2445,6 @@ $page_title = 'Projects & Workflow';
             document.getElementById('card-init-hod')?.classList.toggle('hidden', status !== 'DRAFT');
             document.getElementById('card-approve')?.classList.toggle('hidden', !(state.isCH || state.isIT) || status !== 'AWAITING CENTRE HEAD APPROVAL');
             document.getElementById('card-live-tools')?.classList.toggle('hidden', status !== 'LIVE');
-            document.getElementById('card-assign-lead')?.classList.toggle('hidden', !(state.isCH || state.isIT));
             if (status === 'LIVE') updateLiveProjectUI();
 
             switchTab(targetTab);
@@ -2465,7 +2483,7 @@ $page_title = 'Projects & Workflow';
                             <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${p.status === 'Published' ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-50 text-slate-400'}">${p.status}</span>
                         </td>
                         <td class="px-6 py-4 text-right">
-                            <button onclick="selectProject(${p.ProjectID}, '${coordinationActionLabel(p) === 'Set Parameters' ? 'setup' : 'coordination'}')" class="px-3 py-1.5 rounded-lg bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 transition-all">${coordinationActionLabel(p)}</button>
+                            <button onclick="selectProject(${p.ProjectID}, '${coordinationTargetTab(p)}')" class="px-3 py-1.5 rounded-lg bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 transition-all">${coordinationActionLabel(p)}</button>
                         </td>
                     </tr>
                 `;
@@ -2530,7 +2548,8 @@ $page_title = 'Projects & Workflow';
             const status = currentWorkflowStatus();
             const isAssignedHOD = state.activeProject?.assigned_hod_id == state.userId;
             const isLead = state.activeProject?.lead_id == state.userId;
-            if (state.isCH || state.isIT) return true;
+            if (state.isCH && !state.isIT) return false;
+            if (state.isIT) return status !== 'Live';
             if (status === 'Live') return false;
             return Boolean((state.isHOD && isAssignedHOD) || isLead);
         }
@@ -2538,7 +2557,7 @@ $page_title = 'Projects & Workflow';
         function setupSubmitLabel() {
             const status = currentWorkflowStatus();
             if (status === 'Awaiting Lead Refinement') return 'Send To Centre Head';
-            if (status === 'Awaiting Centre Head Approval') return 'Save Changes';
+            if (status === 'Awaiting Centre Head Approval') return state.isCH && !state.isIT ? 'Review Only' : 'Save Changes';
             if (status === 'Live') return 'Live Schema';
             return 'Send To Lead';
         }
@@ -3096,13 +3115,26 @@ $page_title = 'Projects & Workflow';
         }
 
         function renderHODFields(discoveries = []) {
+            const editable = canEditProjectSchema();
             updateDiscoverySummary(discoveries);
             renderBucketFields('bucket-demo-fields', 0);
             renderBucketFields('bucket-testing-fields', 1);
+            document.querySelectorAll('[onclick^="addCustomFieldToBucket"]').forEach((btn) => {
+                btn.classList.toggle('hidden', !editable);
+            });
+            ['setup-discovery-category-filter', 'setup-discovery-search', 'discovery-target-bucket', 'dict-search-input', 'dict-target-bucket'].forEach((id) => {
+                const el = document.getElementById(id);
+                if (el) el.disabled = !editable;
+            });
+            document.querySelectorAll('[onclick="toggleAllDisplayedDiscoveries()"], [onclick="addSelectedDiscoveries()"], [onclick="addSelectedDictionaryParam()"]').forEach((btn) => {
+                btn.disabled = !editable;
+                btn.classList.toggle('opacity-60', !editable);
+                btn.classList.toggle('cursor-not-allowed', !editable);
+            });
             const submitBtn = document.getElementById('setup-submit-btn');
             if (submitBtn) {
                 submitBtn.textContent = setupSubmitLabel();
-                submitBtn.disabled = !canEditProjectSchema() || !hodMappedFields.length;
+                submitBtn.disabled = !editable || !hodMappedFields.length;
                 submitBtn.classList.toggle('opacity-60', submitBtn.disabled);
             }
         }
@@ -3353,6 +3385,16 @@ $page_title = 'Projects & Workflow';
             return String(projects[0].ProjectID || '');
         }
 
+        function preferredEntryProjectId() {
+            const projects = visibleProjectsForCurrentView();
+            if (!projects.length) return '';
+            const activeProjectId = String(state.activeProjectId || '');
+            if (activeProjectId && projects.some(project => String(project.ProjectID || '') === activeProjectId)) {
+                return activeProjectId;
+            }
+            return String(projects[0].ProjectID || '');
+        }
+
         function explorerProjectOptionLabel(project) {
             const name = project?.ProjectName || 'Project';
             const files = Number(project?.file_count || 0);
@@ -3403,6 +3445,484 @@ $page_title = 'Projects & Workflow';
                     select.value = preferred;
                 }
             }
+        }
+
+        function syncEntryProjectOptions() {
+            const entrySelect = document.getElementById('entry-project-select');
+            const testerSelect = document.getElementById('tester-project-select');
+            const entryCurrent = entrySelect?.value || '';
+            const testerCurrent = testerSelect?.value || '';
+
+            if (entrySelect) {
+                entrySelect.innerHTML = '<option value="">-- Choose a Project --</option>';
+                visibleProjectsForCurrentView().forEach(project => {
+                    const option = document.createElement('option');
+                    option.value = String(project.ProjectID || '');
+                    option.textContent = project.ProjectName || 'Project';
+                    entrySelect.appendChild(option);
+                });
+                if (entryCurrent && Array.from(entrySelect.options).some(opt => opt.value === entryCurrent)) {
+                    entrySelect.value = entryCurrent;
+                } else {
+                    const preferred = preferredEntryProjectId();
+                    if (preferred && Array.from(entrySelect.options).some(opt => opt.value === preferred)) {
+                        entrySelect.value = preferred;
+                    }
+                }
+            }
+
+            if (testerSelect) {
+                testerSelect.innerHTML = '<option value="">-- Choose Project --</option>';
+                registrationLinkProjects().forEach(project => {
+                    const option = document.createElement('option');
+                    option.value = String(project.ProjectID || '');
+                    option.textContent = registrationProjectOptionLabel(project);
+                    testerSelect.appendChild(option);
+                });
+                if (testerCurrent && Array.from(testerSelect.options).some(opt => opt.value === testerCurrent)) {
+                    testerSelect.value = testerCurrent;
+                } else {
+                    const preferred = preferredTesteeProjectId();
+                    if (preferred && Array.from(testerSelect.options).some(opt => opt.value === preferred)) {
+                        testerSelect.value = preferred;
+                    }
+                }
+            }
+        }
+
+        function loadAthletes() {
+            fetch('api_dynamic_handler.php?action=get_athletes')
+                .then(r => r.json())
+                .then(data => {
+                    const select = document.getElementById('entry-athlete-select');
+                    if (!select) return;
+                    select.innerHTML = '<option value="">-- Choose Athlete --</option>';
+                    if (!data.ok || !Array.isArray(data.athletes)) return;
+                    data.athletes.forEach(athlete => {
+                        const option = document.createElement('option');
+                        option.value = athlete.AthleteID;
+                        option.textContent = athlete.AthleteName + (athlete.AthleteEmail ? ` (${athlete.AthleteEmail})` : '');
+                        select.appendChild(option);
+                    });
+                })
+                .catch(err => console.error('Athletes load failed', err));
+        }
+
+        function loadProjectForm() {
+            const projectId = (document.getElementById('entry-project-select') || {}).value || '';
+            const container = document.getElementById('dynamic-form-container');
+            const label = document.getElementById('current-project-label');
+            const categorySelect = document.getElementById('entry-category-select');
+
+            if (!projectId) {
+                currentEntryParams = [];
+                if (container) container.classList.add('hidden');
+                return;
+            }
+
+            fetch(`api_dynamic_handler.php?action=get_project_params&projectId=${encodeURIComponent(projectId)}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.ok) throw new Error(data.message || 'Failed to load project parameters.');
+                    currentEntryParams = Array.isArray(data.parameters) ? data.parameters : [];
+                    if (label) {
+                        const selectedOption = document.querySelector(`#entry-project-select option[value="${projectId}"]`);
+                        label.textContent = selectedOption ? selectedOption.textContent : 'Selected Project';
+                    }
+                    if (categorySelect) categorySelect.value = '';
+                    renderEntryForm();
+                    if (container) container.classList.remove('hidden');
+                })
+                .catch(err => {
+                    console.error('Project form load failed', err);
+                    currentEntryParams = [];
+                    if (container) container.classList.add('hidden');
+                });
+        }
+
+        function renderEntryForm() {
+            const form = document.getElementById('manual-entry-form');
+            const categorySelect = document.getElementById('entry-category-select');
+            if (!form) return;
+            const selectedCategory = String(categorySelect?.value || '').toLowerCase();
+            form.innerHTML = '';
+
+            const filteredParams = currentEntryParams.filter(param => {
+                if (!selectedCategory) return true;
+                const category = String(param.Category || 'Physical').toLowerCase();
+                return category === selectedCategory;
+            });
+
+            if (!filteredParams.length) {
+                form.innerHTML = '<p class="col-span-full py-4 text-center text-slate-400 font-medium tracking-wide">No metrics map to this context.</p>';
+                return;
+            }
+
+            filteredParams.forEach(param => {
+                const field = document.createElement('div');
+                field.innerHTML = `
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">${param.ParameterName}</label>
+                    <input type="number" step="any" data-pname="${param.ParameterName}" class="metric-input w-full px-4 py-2 bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none shadow-sm transition-all duration-200">
+                `;
+                form.appendChild(field);
+            });
+        }
+
+        function saveManualResult() {
+            const projectId = (document.getElementById('entry-project-select') || {}).value || '';
+            const athleteId = (document.getElementById('entry-athlete-select') || {}).value || '';
+            const fileId = (document.getElementById('entry-file-select') || {}).value || '';
+
+            if (!projectId || !athleteId) {
+                alert('Select Project and Athlete.');
+                return;
+            }
+
+            const metrics = {};
+            document.querySelectorAll('.metric-input').forEach(input => {
+                metrics[input.dataset.pname] = input.value;
+            });
+
+            const formData = new FormData();
+            formData.append('action', 'save_manual_result');
+            formData.append('projectId', projectId);
+            formData.append('athleteId', athleteId);
+            if (fileId) formData.append('fileId', fileId);
+            Object.entries(metrics).forEach(([key, value]) => {
+                formData.append(`metrics[${key}]`, value);
+            });
+
+            fetch('api_dynamic_handler.php', { method: 'POST', body: formData })
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.ok) throw new Error(data.message || 'Failed to save test results.');
+                    alert('Data saved successfully!');
+                    document.getElementById('manual-entry-form')?.reset();
+                })
+                .catch(err => alert(err.message || 'Could not save test results.'));
+        }
+
+        function onTesterProjectChange() {
+            const projectId = String((document.getElementById('tester-project-select') || {}).value || '');
+            const testeeSelect = document.getElementById('tester-testee-select');
+            const form = document.getElementById('tester-entry-form');
+            const exportBtn = document.getElementById('tester-export-btn');
+            const searchInput = document.getElementById('tester-testee-id-search');
+
+            testerFields = [];
+            testerResultsCache = [];
+            testerTesteesCache = [];
+            testerSelectedTestee = null;
+
+            if (exportBtn) exportBtn.disabled = true;
+            if (searchInput) searchInput.value = '';
+            if (testeeSelect) testeeSelect.innerHTML = '<option value="">-- Choose Testee --</option>';
+            if (form) form.innerHTML = '';
+            renderTesterDemographics(null);
+
+            if (!projectId) {
+                renderTesterResults([], []);
+                return;
+            }
+
+            fetch(`api_dynamic_handler.php?action=get_project_testees&projectId=${encodeURIComponent(projectId)}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (!testeeSelect || !data.ok || !Array.isArray(data.rows)) return;
+                    testerTesteesCache = data.rows;
+                    data.rows.forEach(testee => {
+                        const option = document.createElement('option');
+                        option.value = testee.id;
+                        option.textContent = (testee.unique_testee_id || '-') + ' · ' + (testee.full_name || '');
+                        testeeSelect.appendChild(option);
+                    });
+                });
+
+            fetch(`api_dynamic_handler.php?action=get_project_testing_fields&projectId=${encodeURIComponent(projectId)}`)
+                .then(r => r.json())
+                .then(data => {
+                    testerFields = (data.ok && Array.isArray(data.fields)) ? data.fields : [];
+                    renderTesterFormFields();
+                    loadTesterResultsForProject(projectId);
+                })
+                .catch(() => {
+                    testerFields = [];
+                    renderTesterFormFields();
+                    renderTesterResults([], []);
+                });
+        }
+
+        function onTesterTesteeChange() {
+            const select = document.getElementById('tester-testee-select');
+            const registrationId = Number((select || {}).value || 0);
+            if (!registrationId) {
+                testerSelectedTestee = null;
+                renderTesterDemographics(null);
+                return;
+            }
+            const row = testerTesteesCache.find(testee => Number(testee.id) === registrationId) || null;
+            testerSelectedTestee = row;
+            renderTesterDemographics(row);
+        }
+
+        function searchTesterByUniqueId() {
+            const input = document.getElementById('tester-testee-id-search');
+            const select = document.getElementById('tester-testee-select');
+            const value = String((input || {}).value || '').trim().toLowerCase();
+            if (!value) {
+                alert('Enter Testee ID to search.');
+                return;
+            }
+            const found = testerTesteesCache.find(testee => String(testee.unique_testee_id || '').toLowerCase() === value);
+            if (!found || !select) {
+                alert('No testee found for this ID in selected project.');
+                return;
+            }
+            select.value = String(found.id);
+            testerSelectedTestee = found;
+            onTesterTesteeChange();
+        }
+
+        function renderTesterDemographics(testeeRow) {
+            const panel = document.getElementById('tester-demographics-panel');
+            const body = document.getElementById('tester-demographics-body');
+            if (!panel || !body) return;
+            body.innerHTML = '';
+            if (!testeeRow) {
+                panel.classList.add('hidden');
+                return;
+            }
+
+            const escapeHtml = (value) => String(value == null ? '' : value)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+            const demographics = testeeRow.project_demographics && typeof testeeRow.project_demographics === 'object'
+                ? testeeRow.project_demographics
+                : {};
+            const coreFields = [
+                { label: 'Unique ID', key: 'Unique ID', value: testeeRow.unique_testee_id || '', readonly: true, cls: 'tester-demographic-core' },
+                { label: 'Name', key: 'Name', value: testeeRow.full_name || '', readonly: false, cls: 'tester-demographic-core editable' },
+                { label: 'Phone', key: 'Phone', value: testeeRow.phone || '', readonly: false, cls: 'tester-demographic-core editable' },
+                { label: 'Email', key: 'Email', value: testeeRow.email || '', readonly: false, cls: 'tester-demographic-core editable' }
+            ];
+
+            coreFields.forEach(field => {
+                const card = document.createElement('div');
+                card.className = 'bg-white border border-emerald-100 rounded-lg p-3';
+                card.innerHTML = `
+                    <p class="text-[10px] uppercase tracking-wider font-bold text-emerald-700">${escapeHtml(field.label)}</p>
+                    <input type="text" class="tester-demographic-input ${field.cls}" data-key="${escapeHtml(field.key)}" value="${escapeHtml(field.value)}" ${field.readonly ? 'readonly style="background:#f8fafc;"' : ''}>
+                `;
+                body.appendChild(card);
+            });
+
+            Object.keys(demographics).forEach(key => {
+                const card = document.createElement('div');
+                card.className = 'bg-white border border-emerald-100 rounded-lg p-3';
+                card.innerHTML = `
+                    <p class="text-[10px] uppercase tracking-wider font-bold text-emerald-700">${escapeHtml(key)}</p>
+                    <input type="text" class="tester-demographic-input" data-key="${escapeHtml(key)}" value="${escapeHtml(demographics[key])}">
+                `;
+                body.appendChild(card);
+            });
+
+            panel.classList.remove('hidden');
+        }
+
+        function renderTesterFormFields() {
+            const form = document.getElementById('tester-entry-form');
+            if (!form) return;
+            form.innerHTML = '';
+            if (!testerFields.length) {
+                form.innerHTML = '<p class="text-slate-400 text-sm col-span-full">No testing parameters configured. Mark project fields as non-demographic in Parameter Setup.</p>';
+                return;
+            }
+
+            testerFields.forEach(field => {
+                const wrap = document.createElement('div');
+                const fieldType = String(field.field_type || 'text').toLowerCase();
+                const inputType = ['number', 'date', 'email', 'tel', 'text'].includes(fieldType) ? fieldType : 'text';
+                wrap.innerHTML = `
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">${field.field_label}${Number(field.is_mandatory) ? ' *' : ''}</label>
+                    <input type="${inputType}" data-field-id="${field.id}" data-field-label="${String(field.field_label || '').replace(/"/g, '&quot;')}" class="tester-metric-input w-full px-4 py-2 bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" ${Number(field.is_mandatory) ? 'required' : ''}>
+                `;
+                form.appendChild(wrap);
+            });
+        }
+
+        function saveTesterDataEntry() {
+            const projectId = String((document.getElementById('tester-project-select') || {}).value || '');
+            const registrationId = String((document.getElementById('tester-testee-select') || {}).value || '');
+            if (!projectId || !registrationId) {
+                alert('Select project and testee.');
+                return;
+            }
+
+            const metrics = {};
+            let missing = '';
+            document.querySelectorAll('.tester-metric-input').forEach(input => {
+                const label = input.getAttribute('data-field-label') || '';
+                const value = String(input.value || '').trim();
+                if (input.hasAttribute('required') && value === '' && !missing) {
+                    missing = label || 'Required field';
+                }
+                metrics[label || ('field_' + (input.getAttribute('data-field-id') || ''))] = value;
+            });
+            if (missing) {
+                alert('Please fill mandatory field: ' + missing);
+                return;
+            }
+
+            const demographics = {};
+            let fullName = '';
+            let phone = '';
+            let email = '';
+            document.querySelectorAll('.tester-demographic-input').forEach(input => {
+                const key = String(input.getAttribute('data-key') || '').trim();
+                const value = String(input.value || '').trim();
+                if (!key || key === 'Unique ID') return;
+                if (key === 'Name') fullName = value;
+                if (key === 'Phone') phone = value;
+                if (key === 'Email') email = value;
+                demographics[key] = value;
+            });
+
+            const demographicsRequest = new FormData();
+            demographicsRequest.append('action', 'update_project_testee_demographics');
+            demographicsRequest.append('projectId', projectId);
+            demographicsRequest.append('registrationId', registrationId);
+            demographicsRequest.append('full_name', fullName);
+            demographicsRequest.append('phone', phone);
+            demographicsRequest.append('email', email);
+            demographicsRequest.append('demographics_json', JSON.stringify(demographics));
+
+            const metricsRequest = new FormData();
+            metricsRequest.append('action', 'save_project_testee_result');
+            metricsRequest.append('projectId', projectId);
+            metricsRequest.append('registrationId', registrationId);
+            metricsRequest.append('metrics_json', JSON.stringify(metrics));
+
+            fetch('api_dynamic_handler.php', { method: 'POST', body: demographicsRequest })
+                .then(r => r.json())
+                .then(demoResult => {
+                    if (!demoResult.ok) throw new Error(demoResult.message || 'Failed to save demographics.');
+                    return fetch('api_dynamic_handler.php', { method: 'POST', body: metricsRequest });
+                })
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.ok) throw new Error(data.message || 'Failed to save metrics.');
+                    alert('Complete form saved successfully.');
+                    document.querySelectorAll('.tester-metric-input').forEach(input => input.value = '');
+                    const registrationIdNum = Number(registrationId);
+                    const row = testerTesteesCache.find(testee => Number(testee.id) === registrationIdNum);
+                    if (row) {
+                        row.full_name = fullName || row.full_name;
+                        row.phone = phone || row.phone;
+                        row.email = email || row.email;
+                        row.project_demographics = demographics;
+                        testerSelectedTestee = row;
+                        renderTesterDemographics(row);
+                        const dropdown = document.getElementById('tester-testee-select');
+                        if (dropdown) {
+                            const option = Array.from(dropdown.options).find(opt => Number(opt.value) === registrationIdNum);
+                            if (option) option.textContent = (row.unique_testee_id || '-') + ' · ' + (row.full_name || '');
+                        }
+                    }
+                    loadTesterResultsForProject(projectId);
+                })
+                .catch(err => alert(err.message || 'Could not save complete form.'));
+        }
+
+        function loadTesterResultsForProject(projectId) {
+            fetch(`api_dynamic_handler.php?action=get_project_testee_results&projectId=${encodeURIComponent(projectId)}`)
+                .then(r => r.json())
+                .then(data => {
+                    testerResultsCache = (data.ok && Array.isArray(data.rows)) ? data.rows : [];
+                    renderTesterResults(testerResultsCache, testerFields);
+                    const exportBtn = document.getElementById('tester-export-btn');
+                    if (exportBtn) exportBtn.disabled = testerResultsCache.length === 0;
+                })
+                .catch(() => {
+                    testerResultsCache = [];
+                    renderTesterResults([], testerFields);
+                    const exportBtn = document.getElementById('tester-export-btn');
+                    if (exportBtn) exportBtn.disabled = true;
+                });
+        }
+
+        function renderTesterResults(rows, fields) {
+            const thead = document.getElementById('tester-results-thead');
+            const tbody = document.getElementById('tester-results-tbody');
+            if (!thead || !tbody) return;
+            const headers = ['Unique ID', 'Name', 'Phone', 'Email', 'Entered At'].concat((fields || []).map(field => field.field_label || 'Metric'));
+            thead.innerHTML = '<tr>' + headers.map(header => `<th class="p-3">${header}</th>`).join('') + '</tr>';
+            if (!rows || !rows.length) {
+                tbody.innerHTML = `<tr><td class="p-4 text-slate-400" colspan="${headers.length}">No tester entries yet.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = '';
+            rows.forEach(row => {
+                const tr = document.createElement('tr');
+                const columns = [row.testee_unique_id || '-', row.full_name || '-', row.phone || '-', row.email || '-', row.created_at || '-'];
+                (fields || []).forEach(field => {
+                    const key = field.field_label || '';
+                    const value = (row.metrics && Object.prototype.hasOwnProperty.call(row.metrics, key)) ? row.metrics[key] : '-';
+                    columns.push(value === '' ? '-' : value);
+                });
+                tr.innerHTML = columns.map(value => `<td class="p-3 text-slate-600">${String(value)}</td>`).join('');
+                tbody.appendChild(tr);
+            });
+        }
+
+        function exportTesterDataEntry() {
+            if (!testerResultsCache.length) {
+                alert('No rows to export.');
+                return;
+            }
+            const projectSelect = document.getElementById('tester-project-select');
+            const projectName = (projectSelect && projectSelect.options[projectSelect.selectedIndex])
+                ? projectSelect.options[projectSelect.selectedIndex].textContent
+                : 'project';
+            const labels = (testerFields || []).map(field => field.field_label || 'Metric');
+            const header = ['Unique ID', 'Name', 'Phone', 'Email', 'Entered At'].concat(labels);
+            const escapeCsv = (value) => `"${String(value == null ? '' : value).replace(/"/g, '""')}"`;
+            const lines = [header.map(escapeCsv).join(',')];
+            testerResultsCache.forEach(row => {
+                const values = [row.testee_unique_id || '', row.full_name || '', row.phone || '', row.email || '', row.created_at || ''];
+                labels.forEach(label => values.push((row.metrics && row.metrics[label] != null) ? row.metrics[label] : ''));
+                lines.push(values.map(escapeCsv).join(','));
+            });
+            const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `tester_results_${String(projectName || 'project').toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${new Date().toISOString().slice(0, 10)}.csv`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        function loadEntryFiles() {
+            const projectId = (document.getElementById('entry-project-select') || {}).value || '';
+            const select = document.getElementById('entry-file-select');
+            if (!select) return;
+            select.innerHTML = '<option value="">-- Manual Entry (No File) --</option>';
+            if (!projectId) return;
+
+            fetch(`api_dynamic_handler.php?action=get_project_files&projectId=${encodeURIComponent(projectId)}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (!data.ok || !Array.isArray(data.files)) return;
+                    data.files.forEach(file => {
+                        const option = document.createElement('option');
+                        option.value = file.FileID;
+                        option.textContent = file.FileName;
+                        select.appendChild(option);
+                    });
+                })
+                .catch(err => console.error('Entry files load failed', err));
         }
 
         function loadExplorerFiles() {

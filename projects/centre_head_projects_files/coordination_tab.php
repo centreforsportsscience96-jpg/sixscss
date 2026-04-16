@@ -110,20 +110,6 @@
                                         class="text-[9px] font-bold text-green-600 mt-2 hidden text-center">✓ Link
                                         copied to clipboard</div>
                                 </div>
-                                <div id="card-assign-lead"
-                                    class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
-                                    <span class="text-2xl block mb-4">👑</span>
-                                    <h3 class="font-bold text-slate-800">Lead Assignment</h3>
-                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">Assign or toggle a
-                                        Specialist as the Project Lead for this specific initiative.</p>
-                                    <select id="assign-spec-select"
-                                        class="w-full mb-3 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500">
-                                        <option value="">-- Choose Specialist --</option>
-                                    </select>
-                                    <button onclick="actionAssignLead()"
-                                        class="w-full py-2.5 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-blue-700 transition-all">Assign
-                                        Lead</button>
-                                </div>
                             </div>
 
                             <!-- Recent Registrations Section -->

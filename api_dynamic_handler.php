@@ -529,6 +529,27 @@ if (!function_exists('get_project_mapping_rows')) {
         return $rows;
     }
 }
+if (!function_exists('get_project_family_mapping_rows')) {
+    function get_project_family_mapping_rows(mysqli $conn, int $projectId): array
+    {
+        $familyIds = get_project_family_ids($conn, $projectId);
+        foreach ($familyIds as $familyProjectId) {
+            $familyProjectId = (int) $familyProjectId;
+            if ($familyProjectId <= 0 || $familyProjectId === $projectId) {
+                continue;
+            }
+            $rows = get_project_mapping_rows($conn, $familyProjectId);
+            if ($rows) {
+                return array_map(static function ($row) use ($projectId) {
+                    $row['ProjectID'] = $projectId;
+                    $row['source_origin'] = (string) ($row['source_origin'] ?? 'family_view');
+                    return $row;
+                }, $rows);
+            }
+        }
+        return [];
+    }
+}
 if (!function_exists('discover_legacy_project_parameters')) {
     function discover_legacy_project_parameters(mysqli $conn, int $projectId): array
     {
@@ -649,9 +670,96 @@ if (!function_exists('seed_project_mapping_from_legacy')) {
     function seed_project_mapping_from_legacy(mysqli $conn, int $projectId, int $userId = 0): array
     {
         $existing = get_project_mapping_rows($conn, $projectId);
+        $familyFallbackRows = [];
+        if (!$existing) {
+            $familyIds = get_project_family_ids($conn, $projectId);
+            foreach ($familyIds as $familyProjectId) {
+                $familyProjectId = (int) $familyProjectId;
+                if ($familyProjectId <= 0 || $familyProjectId === $projectId) {
+                    continue;
+                }
+                $familyRows = get_project_mapping_rows($conn, $familyProjectId);
+                if (!$familyRows) {
+                    continue;
+                }
+                if (!$familyFallbackRows) {
+                    $familyFallbackRows = array_map(static function ($row) use ($projectId) {
+                        $row['ProjectID'] = $projectId;
+                        return $row;
+                    }, $familyRows);
+                }
+
+                $insert = $conn->prepare("
+                    INSERT INTO Project_Parameters_Mapping
+                    (ProjectID, ParameterID, field_label, field_type, is_mandatory, field_category, sort_order, source_key, source_origin, created_by, updated_by)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'family_seed', ?, ?)
+                ");
+                foreach ($familyRows as $idx => $row) {
+                    $parameterId = (int) ($row['ParameterID'] ?? 0);
+                    $fieldLabel = trim((string) ($row['field_label'] ?? ''));
+                    if ($fieldLabel === '') {
+                        continue;
+                    }
+                    $fieldType = normalize_project_field_type($row['field_type'] ?? 'text');
+                    $isMandatory = (int) ($row['is_mandatory'] ?? 0);
+                    $fieldCategory = (int) ($row['field_category'] ?? 1);
+                    $sortOrder = (int) ($row['sort_order'] ?? $idx);
+                    $sourceKey = trim((string) ($row['source_key'] ?? $fieldLabel));
+                    $insert->bind_param("iissiiisii", $projectId, $parameterId, $fieldLabel, $fieldType, $isMandatory, $fieldCategory, $sortOrder, $sourceKey, $userId, $userId);
+                    $insert->execute();
+                }
+                $insert->close();
+                sync_project_compatibility_tables($conn, $projectId);
+                $existing = get_project_mapping_rows($conn, $projectId);
+                if ($existing) {
+                    break;
+                }
+            }
+        }
+        if (!$existing) {
+            $dictRows = [];
+            $dictStmt = $conn->prepare("
+                SELECT pp.ParameterID, pd.ParameterName, pd.Category, COALESCE(pd.visibility_level, 'Specialist') AS visibility_level
+                FROM Project_Parameters pp
+                INNER JOIN Parameters_Dictionary pd ON pd.ParameterID = pp.ParameterID
+                WHERE pp.ProjectID = ?
+                ORDER BY pp.ParameterID ASC
+            ");
+            $dictStmt->bind_param("i", $projectId);
+            $dictStmt->execute();
+            $dictRes = $dictStmt->get_result();
+            while ($row = $dictRes->fetch_assoc()) {
+                $dictRows[] = $row;
+            }
+            $dictStmt->close();
+
+            if ($dictRows) {
+                $insert = $conn->prepare("
+                    INSERT INTO Project_Parameters_Mapping
+                    (ProjectID, ParameterID, field_label, field_type, is_mandatory, field_category, sort_order, source_key, source_origin, created_by, updated_by)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'dictionary_seed', ?, ?)
+                ");
+                foreach ($dictRows as $idx => $row) {
+                    $parameterId = (int) ($row['ParameterID'] ?? 0);
+                    $fieldLabel = trim((string) ($row['ParameterName'] ?? ''));
+                    if ($fieldLabel === '') {
+                        continue;
+                    }
+                    $fieldType = 'text';
+                    $isMandatory = 0;
+                    $fieldCategory = default_field_category_from_label($fieldLabel, (string) ($row['visibility_level'] ?? ''));
+                    $sourceKey = $fieldLabel;
+                    $insert->bind_param("iissiiisii", $projectId, $parameterId, $fieldLabel, $fieldType, $isMandatory, $fieldCategory, $idx, $sourceKey, $userId, $userId);
+                    $insert->execute();
+                }
+                $insert->close();
+                sync_project_compatibility_tables($conn, $projectId);
+                $existing = get_project_mapping_rows($conn, $projectId);
+            }
+        }
         $discoveries = discover_legacy_project_parameters($conn, $projectId);
         if (!$discoveries) {
-            return $existing;
+            return $existing ?: $familyFallbackRows;
         }
 
         $existingLookup = [];
@@ -697,7 +805,8 @@ if (!function_exists('seed_project_mapping_from_legacy')) {
         $insert->close();
 
         sync_project_compatibility_tables($conn, $projectId);
-        return get_project_mapping_rows($conn, $projectId);
+        $finalRows = get_project_mapping_rows($conn, $projectId);
+        return $finalRows ?: $familyFallbackRows;
     }
 }
 // -----------------------------------------------------------------
@@ -1812,6 +1921,9 @@ if ($action === 'get_project_parameter_mapping') {
     }
 
     $fields = seed_project_mapping_from_legacy($conn, $projectId, $userId);
+    if (!$fields) {
+        $fields = get_project_family_mapping_rows($conn, $projectId);
+    }
     $discoveries = discover_legacy_project_parameters($conn, $projectId);
     $discoveryScope = 'project';
     if (!$discoveries) {
