@@ -1211,8 +1211,12 @@ $page_title = 'Centre Head Projects & Workflow';
         }
 
         async function actionApproveProject() {
+            const status = currentWorkflowStatus();
+            const actionName = (status === 'Verified')
+                ? 'centre_head_go_live_without_publish'
+                : 'approve_project_workflow';
             const formData = new FormData();
-            formData.append('action', 'approve_project_workflow');
+            formData.append('action', actionName);
             formData.append('projectId', state.activeProjectId);
 
             const r = await fetch('api_centre_head_projects.php', { method: 'POST', body: formData });
@@ -2554,8 +2558,12 @@ $page_title = 'Centre Head Projects & Workflow';
         }
 
         async function actionApproveProject() {
+            const status = currentWorkflowStatus();
+            const actionName = (status === 'Verified')
+                ? 'centre_head_go_live_without_publish'
+                : 'approve_project_workflow';
             const formData = new FormData();
-            formData.append('action', 'approve_project_workflow');
+            formData.append('action', actionName);
             formData.append('projectId', state.activeProjectId);
             const r = await fetch('api_centre_head_projects.php', { method: 'POST', body: formData });
             const d = await r.json();

@@ -2843,6 +2843,129 @@ if ($action === 'centre_head_approve_parameters') {
     exit;
 }
 
+if ($action === 'centre_head_go_live_without_publish') {
+    $projectId = (int) ($_POST['projectId'] ?? 0);
+    if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access()) {
+        echo json_encode(['ok' => false, 'message' => 'Unauthorized: Only Centre Head or IT can set LIVE.']);
+        exit;
+    }
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid project']);
+        exit;
+    }
+
+    sync_project_compatibility_tables($conn, $projectId);
+    $stmt = $conn->prepare("UPDATE Projects SET coordination_status = 'Live', status = 'Draft', slug = NULL WHERE ProjectID = ?");
+    $stmt->bind_param("i", $projectId);
+    $ok = $stmt->execute();
+    $stmt->close();
+    if (!$ok) {
+        echo json_encode(['ok' => false, 'message' => 'Failed to set LIVE without publish.']);
+        exit;
+    }
+
+    // Notify lead(s).
+    $leadsStmt = $conn->prepare("SELECT UserID FROM project_members WHERE ProjectID = ? AND is_lead = 1");
+    $leadsStmt->bind_param("i", $projectId);
+    $leadsStmt->execute();
+    $leadsRes = $leadsStmt->get_result();
+
+    $slugStmt = $conn->prepare("SELECT ProjectName FROM Projects WHERE ProjectID = ? LIMIT 1");
+    $slugStmt->bind_param("i", $projectId);
+    $slugStmt->execute();
+    $proj = $slugStmt->get_result()->fetch_assoc();
+    $slugStmt->close();
+
+    $projectName = (string) ($proj['ProjectName'] ?? '');
+    $subject = "Project LIVE: " . ($projectName !== '' ? $projectName : $projectId);
+    $body = "Centre Head has set this project to LIVE. Please open your Live Registry, create and publish the demographics registration link, then share it with athletes.";
+
+    $conn->query("CREATE TABLE IF NOT EXISTS system_messages (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        sender_user_id INT NOT NULL,
+        recipient_type ENUM('all', 'role', 'department', 'user') NOT NULL,
+        recipient_id VARCHAR(80) NOT NULL,
+        subject VARCHAR(255) NOT NULL,
+        body TEXT NOT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        KEY idx_recipient (recipient_type, recipient_id),
+        KEY idx_created (created_at)
+    )");
+
+    $senderUserId = (int) ($_SESSION['user_id'] ?? 0);
+    $msgIns = $conn->prepare("INSERT INTO system_messages (sender_user_id, recipient_type, recipient_id, subject, body) VALUES (?, 'user', ?, ?, ?)");
+    while ($leadRow = $leadsRes->fetch_assoc()) {
+        $leadUserId = (int) ($leadRow['UserID'] ?? 0);
+        if ($leadUserId <= 0) continue;
+        $recipientId = (string) $leadUserId;
+        $msgIns->bind_param("isss", $senderUserId, $recipientId, $subject, $body);
+        $msgIns->execute();
+    }
+    if (isset($msgIns)) $msgIns->close();
+    $leadsStmt->close();
+
+    echo json_encode(['ok' => true, 'message' => 'Project marked LIVE (registration link not published yet).']);
+    exit;
+}
+
+if ($action === 'lead_publish_registration_link') {
+    $projectId = (int) ($_POST['projectId'] ?? 0);
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid project']);
+        exit;
+    }
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
+    if ($userId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid user']);
+        exit;
+    }
+    if (!rbac_is_project_lead($conn, $projectId, $userId)) {
+        echo json_encode(['ok' => false, 'message' => 'Unauthorized']);
+        exit;
+    }
+
+    $stmt = $conn->prepare("SELECT ProjectName, COALESCE(slug, '') AS slug FROM Projects WHERE ProjectID = ? LIMIT 1");
+    $stmt->bind_param("i", $projectId);
+    $stmt->execute();
+    $proj = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    if (!$proj) {
+        echo json_encode(['ok' => false, 'message' => 'Project not found.']);
+        exit;
+    }
+
+    $slug = trim((string) ($proj['slug'] ?? ''));
+    if ($slug === '') {
+        $base = slugify_project_name((string) ($proj['ProjectName'] ?? ('project-' . $projectId)));
+        $slug = $base;
+        $n = 2;
+        while (true) {
+            $chk = $conn->prepare("SELECT ProjectID FROM Projects WHERE slug = ? AND ProjectID <> ? LIMIT 1");
+            $chk->bind_param("si", $slug, $projectId);
+            $chk->execute();
+            $exists = $chk->get_result()->fetch_assoc();
+            $chk->close();
+            if (!$exists) break;
+            $slug = $base . '-' . $n;
+            $n++;
+        }
+    }
+
+    sync_project_compatibility_tables($conn, $projectId);
+    $up = $conn->prepare("UPDATE Projects SET slug = ?, status = 'Published', coordination_status = 'Live' WHERE ProjectID = ?");
+    $up->bind_param("si", $slug, $projectId);
+    if ($up->execute()) {
+        $up->close();
+        $link = 'https://ilitmysport.com/register.php?project=' . rawurlencode($slug);
+        echo json_encode(['ok' => true, 'message' => 'Registration link created and published.', 'slug' => $slug, 'link' => $link]);
+        exit;
+    }
+    $up->close();
+    echo json_encode(['ok' => false, 'message' => 'Failed to publish registration link.']);
+    exit;
+}
+
 if ($action === 'approve_project_workflow') {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access()) {

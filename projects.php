@@ -497,12 +497,18 @@ $page_title = 'Projects & Workflow';
                                     <span class="text-2xl block mb-4">🔗</span>
                                     <h3 class="font-bold text-slate-800">Operational Tools</h3>
                                     <p class="text-xs text-slate-500 mt-2 mb-4 leading-relaxed">This project is LIVE.
-                                        You can now distribute the public registration link to athletes.</p>
+                                        Lead must create & publish the public registration link before athletes can register.</p>
                                     
                                     <div id="live-tools-link-display" class="mb-4"></div>
 
-                                    <button onclick="copyRegistrationLink()"
-                                        class="w-full py-2.5 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-blue-700 transition-all">Copy
+                                    <button id="lead-create-publish-registration-btn"
+                                        onclick="publishLeadRegistrationLink(state.activeProjectId)"
+                                        class="w-full py-2.5 bg-green-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-green-700 transition-all hidden">Create & Publish
+                                        Registration Link</button>
+
+                                    <button id="lead-copy-registration-btn"
+                                        onclick="copyRegistrationLink()"
+                                        class="w-full py-2.5 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-blue-700 transition-all hidden">Copy
                                         Registration Link</button>
                                     <div id="link-copy-success"
                                         class="text-[9px] font-bold text-green-600 mt-2 hidden text-center">✓ Link
@@ -1939,7 +1945,11 @@ $page_title = 'Projects & Workflow';
 
         async function actionApproveProject() {
             const formData = new FormData();
-            formData.append('action', 'approve_project_workflow');
+            const status = currentWorkflowStatus();
+            const actionName = (status === 'Verified')
+                ? 'centre_head_go_live_without_publish'
+                : 'approve_project_workflow';
+            formData.append('action', actionName);
             formData.append('projectId', state.activeProjectId);
 
             const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: formData });
@@ -2082,15 +2092,36 @@ $page_title = 'Projects & Workflow';
         function updateLiveProjectUI() {
             const container = document.getElementById('live-tools-link-display');
             if (!container || !state.activeProject) return;
-            const link = `https://ilitmysport.com/register.php?project=${encodeURIComponent(state.activeProject.slug || '')}`;
-            container.innerHTML = `
-                <div class="p-4 bg-blue-50 rounded-2xl border border-blue-100 flex items-center justify-between">
-                    <div class="flex-1 min-w-0 pr-4">
-                        <p class="text-[9px] font-black uppercase text-blue-400 tracking-widest mb-1">Direct Registration URL</p>
-                        <p class="text-xs font-bold text-blue-800 truncate">${link}</p>
+            const status = String(state.activeProject.status || '').toLowerCase();
+            const slug = String(state.activeProject.slug || '').trim();
+            const canCopy = (status === 'published' && slug !== '');
+
+            const createBtn = document.getElementById('lead-create-publish-registration-btn');
+            const copyBtn = document.getElementById('lead-copy-registration-btn');
+
+            if (createBtn) createBtn.classList.toggle('hidden', canCopy);
+            if (copyBtn) copyBtn.classList.toggle('hidden', !canCopy);
+
+            if (canCopy) {
+                const link = `https://ilitmysport.com/register.php?project=${encodeURIComponent(slug)}`;
+                container.innerHTML = `
+                    <div class="p-4 bg-blue-50 rounded-2xl border border-blue-100 flex items-center justify-between">
+                        <div class="flex-1 min-w-0 pr-4">
+                            <p class="text-[9px] font-black uppercase text-blue-400 tracking-widest mb-1">Direct Registration URL</p>
+                            <p class="text-xs font-bold text-blue-800 truncate">${link}</p>
+                        </div>
                     </div>
-                </div>
-            `;
+                `;
+            } else {
+                container.innerHTML = `
+                    <div class="p-4 bg-amber-50 rounded-2xl border border-amber-100 flex items-center justify-between">
+                        <div class="flex-1 min-w-0 pr-4">
+                            <p class="text-[9px] font-black uppercase text-amber-500 tracking-widest mb-1">Registration Link Not Published</p>
+                            <p class="text-xs font-bold text-amber-800">Lead must create & publish the demographics registration link.</p>
+                        </div>
+                    </div>
+                `;
+            }
         }
 
         function renderLiveRegistry() {
@@ -2110,7 +2141,10 @@ $page_title = 'Projects & Workflow';
             }
 
             body.innerHTML = filtered.map(p => {
-                const link = `https://ilitmysport.com/register.php?project=${encodeURIComponent(p.slug || '')}`;
+                const status = String(p.status || '').toLowerCase();
+                const slug = String(p.slug || '').trim();
+                const isPublished = status === 'published' && slug !== '';
+                const link = `https://ilitmysport.com/register.php?project=${encodeURIComponent(slug || '')}`;
                 return `
                     <tr class="hover:bg-slate-50 transition-colors">
                         <td class="px-6 py-4">
@@ -2123,10 +2157,16 @@ $page_title = 'Projects & Workflow';
                             <span class="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-green-100 text-green-700">Live</span>
                         </td>
                         <td class="px-6 py-4">
-                            <span class="text-xs font-medium text-slate-500 truncate block max-w-xs cursor-pointer hover:text-blue-600" onclick="copyValueToClipboard('${link}')">${link}</span>
+                            ${isPublished
+                                ? `<span class="text-xs font-medium text-slate-500 truncate block max-w-xs cursor-pointer hover:text-blue-600" onclick="copyValueToClipboard('${link}')">${link}</span>`
+                                : `<span class="text-xs font-medium text-slate-400 truncate block max-w-xs">Not published yet</span>`
+                            }
                         </td>
                         <td class="px-6 py-4 text-right">
-                            <button onclick="copyValueToClipboard('${link}')" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-[9px] font-black uppercase tracking-widest hover:bg-blue-700 transition-all shadow-sm">Copy URL</button>
+                            ${isPublished
+                                ? `<button onclick="copyValueToClipboard('${link}')" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-[9px] font-black uppercase tracking-widest hover:bg-blue-700 transition-all shadow-sm">Copy URL</button>`
+                                : `<button onclick="publishLeadRegistrationLink(${p.ProjectID})" class="px-3 py-1.5 rounded-lg bg-green-600 text-white text-[9px] font-black uppercase tracking-widest hover:bg-green-700 transition-all shadow-sm">Create & Publish</button>`
+                            }
                         </td>
                     </tr>
                 `;
@@ -2137,6 +2177,30 @@ $page_title = 'Projects & Workflow';
             navigator.clipboard.writeText(text).then(() => {
                 showToast('Link copied to clipboard!');
             });
+        }
+
+        async function publishLeadRegistrationLink(projectId) {
+            if (!projectId) return;
+            if (!confirm('Create & publish the demographics registration link for this LIVE project?')) return;
+
+            const fd = new FormData();
+            fd.append('action', 'lead_publish_registration_link');
+            fd.append('projectId', projectId);
+
+            try {
+                const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: fd });
+                const d = await r.json();
+                if (!d.ok) return alert(d.message || 'Failed to publish registration link');
+
+                showToast('Registration link published!');
+                await loadProjects();
+                await selectProject(projectId);
+                if (document.getElementById('content-live-registry') && !document.getElementById('content-live-registry').classList.contains('hidden')) {
+                    renderLiveRegistry();
+                }
+            } catch (e) {
+                alert('Network error while publishing registration link.');
+            }
         }
 
         async function openProjectLibraryProject(projectId) {
@@ -3299,8 +3363,12 @@ $page_title = 'Projects & Workflow';
         }
 
         async function actionApproveProject() {
+            const status = currentWorkflowStatus();
+            const actionName = (status === 'Verified')
+                ? 'centre_head_go_live_without_publish'
+                : 'approve_project_workflow';
             const formData = new FormData();
-            formData.append('action', 'approve_project_workflow');
+            formData.append('action', actionName);
             formData.append('projectId', state.activeProjectId);
             const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: formData });
             const d = await r.json();
@@ -3512,7 +3580,7 @@ $page_title = 'Projects & Workflow';
                 entrySelect.innerHTML = '<option value="">-- Choose a Project --</option>';
                 const candidates = visibleProjectsForCurrentView().filter(project => {
                     if (!state.isSpecialist) return true;
-                    return String(project.coordination_status || '').toLowerCase() === 'live';
+                    return String(project.status || '').toLowerCase() === 'published';
                 });
                 candidates.forEach(project => {
                     const option = document.createElement('option');
