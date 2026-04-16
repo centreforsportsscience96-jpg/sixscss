@@ -1119,6 +1119,9 @@ $page_title = 'Projects & Workflow';
             projects: [],
             activeProjectId: null,
             activeProject: null,
+            // Server-driven edit permission for the Parameter Setup UI.
+            // This avoids mismatches between "HOD" flags and actual workflow permissions.
+            setupCanEdit: false,
             importerType: 'new'
         };
         let currentEntryParams = [];
@@ -1433,6 +1436,7 @@ $page_title = 'Projects & Workflow';
         function exitSetupConsole() {
             state.activeProjectId = null;
             state.activeProject = null;
+            state.setupCanEdit = false;
             renderSetupListing();
 
             // Hide secondary UI markers
@@ -1478,6 +1482,7 @@ $page_title = 'Projects & Workflow';
                 selectedDiscoveryKeys = new Set();
                 setupDiscoveryFilter = 'all';
                 setupDiscoverySearch = '';
+                state.setupCanEdit = false;
                 document.getElementById('setup-listing')?.classList.add('hidden');
                 document.getElementById('hod-setup-active')?.classList.remove('hidden');
                 document.getElementById('active-setup-title').textContent = state.activeProject.ProjectName;
@@ -2532,6 +2537,10 @@ $page_title = 'Projects & Workflow';
         }
 
         function canEditProjectSchema() {
+            // Prefer server-driven permission when Parameter Setup is active.
+            if (state.setupCanEdit === true) return true;
+            if (state.setupCanEdit === false && state.activeProjectId) return false;
+
             const status = currentWorkflowStatus();
             const isAssignedHOD = state.activeProject?.assigned_hod_id == state.userId;
             const isLead = state.activeProject?.lead_id == state.userId;
@@ -3205,6 +3214,7 @@ $page_title = 'Projects & Workflow';
             hodMappedFields = [];
             latestDiscoveries = [];
             latestDiscoveryScope = 'project';
+            state.setupCanEdit = false;
             renderHODFields();
             try {
                 const r = await fetch(`api_dynamic_handler.php?action=get_project_parameter_mapping&projectId=${requestedProjectId}`);
@@ -3212,6 +3222,7 @@ $page_title = 'Projects & Workflow';
                 if (d.ok) {
                     // If the user switched projects while this request was in-flight, ignore it.
                     if (Number(state.activeProjectId || 0) !== requestedProjectId) return;
+                    state.setupCanEdit = Boolean(d.permissions?.can_manage);
                     latestDiscoveryScope = d.discovery_scope || 'project';
                     hodMappedFields = d.fields || [];
                     latestDiscoveries = (d.discoveries && d.discoveries.length)
