@@ -3079,6 +3079,10 @@ if ($action === 'get_assignable_specialists') {
         WHERE u.role IN ('Specialist', 'Counsellor', 'Centre Head', 'IT Support', 'Super Admin') OR u.is_hod = 1
         ORDER BY d.name ASC, u.name ASC
     ");
+    if (!$res) {
+        echo json_encode(['ok' => false, 'message' => 'Failed to load specialists.']);
+        exit;
+    }
     $list = [];
     while ($r = $res->fetch_assoc()) {
         $r['display_name'] = $r['name'] . ($r['dept_name'] ? " - " . $r['dept_name'] : "");

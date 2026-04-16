@@ -2959,7 +2959,7 @@ if ($action === 'lead_publish_registration_link') {
         }
     }
 
-    $sync_project_compatibility_tables($conn, $projectId);
+    sync_project_compatibility_tables($conn, $projectId);
     $up = $conn->prepare("UPDATE Projects SET slug = ?, status = 'Published', coordination_status = 'Live' WHERE ProjectID = ?");
     $up->bind_param("si", $slug, $projectId);
     if ($up->execute()) {
@@ -3085,6 +3085,10 @@ if ($action === 'get_assignable_specialists') {
         WHERE u.role IN ('Specialist', 'Counsellor', 'Centre Head', 'IT Support', 'Super Admin') OR u.is_hod = 1
         ORDER BY d.name ASC, u.name ASC
     ");
+    if (!$res) {
+        echo json_encode(['ok' => false, 'message' => 'Failed to load specialists.']);
+        exit;
+    }
     $list = [];
     while ($r = $res->fetch_assoc()) {
         $r['display_name'] = $r['name'] . ($r['dept_name'] ? " - " . $r['dept_name'] : "");

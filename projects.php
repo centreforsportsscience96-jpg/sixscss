@@ -2006,7 +2006,10 @@ $page_title = 'Projects & Workflow';
             // No strict isCH guard since IT and leads need it too
             try {
                 const r = await fetch('api_dynamic_handler.php?action=get_assignable_specialists');
-                const d = await r.json();
+                const raw = await r.text();
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                if (!raw.trim()) throw new Error('Empty response');
+                const d = JSON.parse(raw);
                 if (d.ok && d.users) {
                     const list = document.getElementById('lead-spec-list');
                     if (list) list.innerHTML = d.users.map(u => `
@@ -2021,6 +2024,8 @@ $page_title = 'Projects & Workflow';
                         drop.innerHTML = '<option value="">-- Choose Specialist --</option>' +
                             d.users.map(u => `<option value="${u.id}">${u.display_name}</option>`).join('');
                     }
+                } else {
+                    console.error('Load specialists failed', d.message || 'Unknown error');
                 }
             } catch (e) { console.error('Load specialists failed', e); }
         }
@@ -2189,7 +2194,10 @@ $page_title = 'Projects & Workflow';
 
             try {
                 const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: fd });
-                const d = await r.json();
+                const raw = await r.text();
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                if (!raw.trim()) throw new Error('Empty response');
+                const d = JSON.parse(raw);
                 if (!d.ok) return alert(d.message || 'Failed to publish registration link');
 
                 showToast('Registration link published!');
