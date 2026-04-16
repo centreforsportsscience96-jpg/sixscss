@@ -550,6 +550,96 @@ if (!function_exists('get_project_family_mapping_rows')) {
         return [];
     }
 }
+if (!function_exists('get_related_project_mapping_rows')) {
+    function get_related_project_mapping_rows(mysqli $conn, int $projectId): array
+    {
+        $metaStmt = $conn->prepare("
+            SELECT p.ProjectID, COALESCE(p.ProjectName, '') AS ProjectName, COALESCE(p.assigned_hod_id, 0) AS assigned_hod_id,
+                   COALESCE(p.created_by, 0) AS created_by, COALESCE(pm.UserID, 0) AS lead_id
+            FROM Projects p
+            LEFT JOIN project_members pm ON pm.ProjectID = p.ProjectID AND pm.is_lead = 1
+            WHERE p.ProjectID = ?
+            LIMIT 1
+        ");
+        $metaStmt->bind_param("i", $projectId);
+        $metaStmt->execute();
+        $target = $metaStmt->get_result()->fetch_assoc();
+        $metaStmt->close();
+        if (!$target) {
+            return [];
+        }
+
+        $targetName = normalize_project_family_key((string) ($target['ProjectName'] ?? ''));
+        $targetHod = (int) ($target['assigned_hod_id'] ?? 0);
+        $targetLead = (int) ($target['lead_id'] ?? 0);
+        $targetCreator = (int) ($target['created_by'] ?? 0);
+
+        $candidateRows = [];
+        $candidateSql = "
+            SELECT p.ProjectID, COALESCE(p.ProjectName, '') AS ProjectName, COALESCE(p.assigned_hod_id, 0) AS assigned_hod_id,
+                   COALESCE(p.created_by, 0) AS created_by, COALESCE(pm.UserID, 0) AS lead_id,
+                   COUNT(ppm.mapping_id) AS mapped_count
+            FROM Projects p
+            LEFT JOIN project_members pm ON pm.ProjectID = p.ProjectID AND pm.is_lead = 1
+            INNER JOIN Project_Parameters_Mapping ppm ON ppm.ProjectID = p.ProjectID
+            WHERE p.ProjectID <> ?
+            GROUP BY p.ProjectID, p.ProjectName, p.assigned_hod_id, p.created_by, pm.UserID
+            HAVING COUNT(ppm.mapping_id) > 0
+            ORDER BY p.ProjectID DESC
+        ";
+        $candidateStmt = $conn->prepare($candidateSql);
+        $candidateStmt->bind_param("i", $projectId);
+        $candidateStmt->execute();
+        $candidateRes = $candidateStmt->get_result();
+        while ($row = $candidateRes->fetch_assoc()) {
+            $score = 0;
+            $candidateName = normalize_project_family_key((string) ($row['ProjectName'] ?? ''));
+            if ($targetName !== '' && $candidateName === $targetName) {
+                $score += 100;
+            }
+            if ($targetHod > 0 && (int) ($row['assigned_hod_id'] ?? 0) === $targetHod) {
+                $score += 25;
+            }
+            if ($targetLead > 0 && (int) ($row['lead_id'] ?? 0) === $targetLead) {
+                $score += 20;
+            }
+            if ($targetCreator > 0 && (int) ($row['created_by'] ?? 0) === $targetCreator) {
+                $score += 10;
+            }
+            if ($score > 0) {
+                $row['_match_score'] = $score;
+                $candidateRows[] = $row;
+            }
+        }
+        $candidateStmt->close();
+
+        if (!$candidateRows) {
+            return [];
+        }
+
+        usort($candidateRows, static function ($a, $b) {
+            $scoreCmp = ((int) ($b['_match_score'] ?? 0)) <=> ((int) ($a['_match_score'] ?? 0));
+            if ($scoreCmp !== 0) {
+                return $scoreCmp;
+            }
+            $mappedCmp = ((int) ($b['mapped_count'] ?? 0)) <=> ((int) ($a['mapped_count'] ?? 0));
+            if ($mappedCmp !== 0) {
+                return $mappedCmp;
+            }
+            return ((int) ($b['ProjectID'] ?? 0)) <=> ((int) ($a['ProjectID'] ?? 0));
+        });
+
+        $rows = get_project_mapping_rows($conn, (int) ($candidateRows[0]['ProjectID'] ?? 0));
+        if (!$rows) {
+            return [];
+        }
+        return array_map(static function ($row) use ($projectId) {
+            $row['ProjectID'] = $projectId;
+            $row['source_origin'] = (string) ($row['source_origin'] ?? 'related_view');
+            return $row;
+        }, $rows);
+    }
+}
 if (!function_exists('discover_legacy_project_parameters')) {
     function discover_legacy_project_parameters(mysqli $conn, int $projectId): array
     {
@@ -1924,6 +2014,9 @@ if ($action === 'get_project_parameter_mapping') {
     if (!$fields) {
         $fields = get_project_family_mapping_rows($conn, $projectId);
     }
+    if (!$fields) {
+        $fields = get_related_project_mapping_rows($conn, $projectId);
+    }
     $discoveries = discover_legacy_project_parameters($conn, $projectId);
     $discoveryScope = 'project';
     if (!$discoveries) {
@@ -2324,6 +2417,18 @@ if ($action === 'get_project_testees') {
         echo json_encode(['ok' => false, 'message' => 'Valid project required']);
         exit;
     }
+    $demographicFields = [];
+    $mapped = seed_project_mapping_from_legacy($conn, $projectId, (int) ($_SESSION['user_id'] ?? 0));
+    foreach ($mapped as $field) {
+        if ((int) ($field['field_category'] ?? 1) !== 0) {
+            continue;
+        }
+        $label = trim((string) ($field['field_label'] ?? ''));
+        if ($label !== '') {
+            $demographicFields[] = $label;
+        }
+    }
+    $demographicFields = array_values(array_unique($demographicFields));
     $rows = [];
     $stmt = $conn->prepare("
         SELECT id, unique_testee_id, full_name, phone, email, reg_date, project_demographics_json
@@ -2346,7 +2451,7 @@ if ($action === 'get_project_testees') {
         $rows[] = $r;
     }
     $stmt->close();
-    echo json_encode(['ok' => true, 'rows' => $rows]);
+    echo json_encode(['ok' => true, 'rows' => $rows, 'demographic_fields' => $demographicFields]);
     exit;
 }
 
@@ -2418,7 +2523,7 @@ if ($action === 'save_project_testee_result') {
         echo json_encode(['ok' => false, 'message' => 'Invalid payload']);
         exit;
     }
-    $chk = $conn->prepare("SELECT unique_testee_id, COALESCE(project_demographics_json, '{}') AS project_demographics_json FROM registrations WHERE id = ? AND project_id = ? LIMIT 1");
+    $chk = $conn->prepare("SELECT unique_testee_id, COALESCE(full_name, '') AS full_name, COALESCE(email, '') AS email, COALESCE(project_demographics_json, '{}') AS project_demographics_json FROM registrations WHERE id = ? AND project_id = ? LIMIT 1");
     $chk->bind_param("ii", $registrationId, $projectId);
     $chk->execute();
     $reg = $chk->get_result()->fetch_assoc();
@@ -2428,6 +2533,14 @@ if ($action === 'save_project_testee_result') {
         exit;
     }
     $uid = (string) ($reg['unique_testee_id'] ?? '');
+    $athleteName = trim((string) ($reg['full_name'] ?? ''));
+    if ($athleteName === '') {
+        $athleteName = $uid !== '' ? $uid : ('Project Testee ' . $registrationId);
+    }
+    $athleteEmail = trim((string) ($reg['email'] ?? ''));
+    if ($athleteEmail === '') {
+        $athleteEmail = null;
+    }
     $demographics = json_decode((string) ($reg['project_demographics_json'] ?? '{}'), true);
     if (!is_array($demographics)) {
         $demographics = [];
@@ -2438,6 +2551,30 @@ if ($action === 'save_project_testee_result') {
 
     $conn->begin_transaction();
     try {
+        $sysAthleteUID = null;
+        if ($athleteEmail !== null) {
+            $athleteStmt = $conn->prepare("SELECT AthleteID FROM Athletes WHERE AthleteName = ? AND (AthleteEmail = ? OR AthleteEmail IS NULL) LIMIT 1");
+            $athleteStmt->bind_param("ss", $athleteName, $athleteEmail);
+        } else {
+            $athleteStmt = $conn->prepare("SELECT AthleteID FROM Athletes WHERE AthleteName = ? LIMIT 1");
+            $athleteStmt->bind_param("s", $athleteName);
+        }
+        $athleteStmt->execute();
+        $athleteRow = $athleteStmt->get_result()->fetch_assoc();
+        if ($athleteRow) {
+            $sysAthleteUID = (int) ($athleteRow['AthleteID'] ?? 0);
+        } else {
+            $insertAthlete = $conn->prepare("INSERT INTO Athletes (AthleteName, AthleteEmail) VALUES (?, ?)");
+            $insertAthlete->bind_param("ss", $athleteName, $athleteEmail);
+            $insertAthlete->execute();
+            $sysAthleteUID = (int) $conn->insert_id;
+            $insertAthlete->close();
+        }
+        $athleteStmt->close();
+        if ($sysAthleteUID <= 0) {
+            throw new Exception('Could not resolve athlete profile for this testee.');
+        }
+
         $ins = $conn->prepare("INSERT INTO project_testee_results (project_id, registration_id, testee_unique_id, metrics_json, entered_by) VALUES (?, ?, ?, ?, ?)");
         $ins->bind_param("iissi", $projectId, $registrationId, $uid, $metricsJsonNorm, $enteredBy);
         $ins->execute();
@@ -2450,14 +2587,14 @@ if ($action === 'save_project_testee_result') {
         $existing->close();
 
         if ($row) {
-            $upd = $conn->prepare("UPDATE Test_Results SET Metrics = ?, system_athlete_ref = ?, session_id = ? WHERE ResultID = ?");
+            $upd = $conn->prepare("UPDATE Test_Results SET AthleteID = ?, SysAthleteUID = ?, Metrics = ?, system_athlete_ref = ?, session_id = ? WHERE ResultID = ?");
             $resultId = (int) $row['ResultID'];
-            $upd->bind_param("sssi", $finalMetricsJson, $uid, $uid, $resultId);
+            $upd->bind_param("iisssi", $sysAthleteUID, $sysAthleteUID, $finalMetricsJson, $uid, $uid, $resultId);
             $upd->execute();
             $upd->close();
         } else {
-            $insResult = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, SysAthleteUID, system_athlete_ref, session_id) VALUES (?, 0, ?, 0, ?, ?)");
-            $insResult->bind_param("isss", $projectId, $finalMetricsJson, $uid, $uid);
+            $insResult = $conn->prepare("INSERT INTO Test_Results (ProjectID, AthleteID, Metrics, SysAthleteUID, system_athlete_ref, session_id) VALUES (?, ?, ?, ?, ?, ?)");
+            $insResult->bind_param("iisiss", $projectId, $sysAthleteUID, $finalMetricsJson, $sysAthleteUID, $uid, $uid);
             $insResult->execute();
             $insResult->close();
         }
@@ -2482,10 +2619,22 @@ if ($action === 'get_project_testee_results') {
         echo json_encode(['ok' => false, 'message' => 'Valid project required']);
         exit;
     }
+    $demographicFields = [];
+    $mapped = seed_project_mapping_from_legacy($conn, $projectId, (int) ($_SESSION['user_id'] ?? 0));
+    foreach ($mapped as $field) {
+        if ((int) ($field['field_category'] ?? 1) !== 0) {
+            continue;
+        }
+        $label = trim((string) ($field['field_label'] ?? ''));
+        if ($label !== '') {
+            $demographicFields[] = $label;
+        }
+    }
+    $demographicFields = array_values(array_unique($demographicFields));
     $rows = [];
     $stmt = $conn->prepare("
         SELECT r.id, r.project_id, r.registration_id, r.testee_unique_id, r.metrics_json, r.created_at,
-               reg.full_name, reg.phone, reg.email
+               reg.full_name, reg.phone, reg.email, COALESCE(reg.project_demographics_json, '{}') AS project_demographics_json
         FROM project_testee_results r
         INNER JOIN registrations reg ON reg.id = r.registration_id
         WHERE r.project_id = ?
@@ -2501,11 +2650,17 @@ if ($action === 'get_project_testee_results') {
             if (is_array($dec))
                 $rr['metrics'] = $dec;
         }
+        $rr['project_demographics'] = [];
+        $demoDec = json_decode((string) ($rr['project_demographics_json'] ?? '{}'), true);
+        if (is_array($demoDec)) {
+            $rr['project_demographics'] = $demoDec;
+        }
         unset($rr['metrics_json']);
+        unset($rr['project_demographics_json']);
         $rows[] = $rr;
     }
     $stmt->close();
-    echo json_encode(['ok' => true, 'rows' => $rows]);
+    echo json_encode(['ok' => true, 'rows' => $rows, 'demographic_fields' => $demographicFields]);
     exit;
 }
 

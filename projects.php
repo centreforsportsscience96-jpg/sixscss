@@ -764,21 +764,7 @@ $page_title = 'Projects & Workflow';
                     </div>
                 </div>
 
-                <!-- Tab: Data Entry (Specialist / Lead) -->
-                <div id="content-entry" class="tab-content">
-                    <div class="glass-card p-8 shadow-sm border border-slate-200">
-                        <h2 class="text-xl font-bold mb-4">📝 Data Collection</h2>
-                        <div id="entry-live-placeholder"
-                            class="text-center py-20 bg-slate-50 rounded-2xl border border-slate-100">
-                            <span class="text-4xl block mb-4">🔒</span>
-                            <p class="text-slate-500 font-bold">Data entry is only available for LIVE projects.</p>
-                        </div>
-                        <div id="entry-active" class="hidden">
-                            <!-- Reuse existing dynamic form logic -->
-                            <div id="dynamic-form-container"></div>
-                        </div>
-                    </div>
-                </div>
+                <?php include __DIR__ . '/projects/shared_projects_files/data_entry_tab.php'; ?>
 
                 <div id="content-explorer" class="tab-content">
                     <div class="glass-card p-8 shadow-sm border border-slate-200">
@@ -1140,6 +1126,7 @@ $page_title = 'Projects & Workflow';
         let testerResultsCache = [];
         let testerTesteesCache = [];
         let testerSelectedTestee = null;
+        let testerDemographicFields = [];
 
         // Initialize UI
         document.addEventListener('DOMContentLoaded', () => {
@@ -3613,6 +3600,7 @@ $page_title = 'Projects & Workflow';
             testerResultsCache = [];
             testerTesteesCache = [];
             testerSelectedTestee = null;
+            testerDemographicFields = [];
 
             if (exportBtn) exportBtn.disabled = true;
             if (searchInput) searchInput.value = '';
@@ -3630,6 +3618,7 @@ $page_title = 'Projects & Workflow';
                 .then(data => {
                     if (!testeeSelect || !data.ok || !Array.isArray(data.rows)) return;
                     testerTesteesCache = data.rows;
+                    testerDemographicFields = Array.isArray(data.demographic_fields) ? data.demographic_fields : [];
                     data.rows.forEach(testee => {
                         const option = document.createElement('option');
                         option.value = testee.id;
@@ -3701,29 +3690,29 @@ $page_title = 'Projects & Workflow';
             const demographics = testeeRow.project_demographics && typeof testeeRow.project_demographics === 'object'
                 ? testeeRow.project_demographics
                 : {};
-            const coreFields = [
-                { label: 'Unique ID', key: 'Unique ID', value: testeeRow.unique_testee_id || '', readonly: true, cls: 'tester-demographic-core' },
-                { label: 'Name', key: 'Name', value: testeeRow.full_name || '', readonly: false, cls: 'tester-demographic-core editable' },
-                { label: 'Phone', key: 'Phone', value: testeeRow.phone || '', readonly: false, cls: 'tester-demographic-core editable' },
-                { label: 'Email', key: 'Email', value: testeeRow.email || '', readonly: false, cls: 'tester-demographic-core editable' }
-            ];
+            const configuredFields = Array.isArray(testerDemographicFields) ? testerDemographicFields : [];
+            const demographicValueForField = (label) => {
+                const exactValue = demographics[label];
+                if (exactValue != null) return exactValue;
+                const normalized = String(label || '').trim().toLowerCase();
+                if (normalized === 'name') return testeeRow.full_name || '';
+                if (normalized === 'phone') return testeeRow.phone || '';
+                if (normalized === 'email') return testeeRow.email || '';
+                if (normalized === 'unique id') return testeeRow.unique_testee_id || '';
 
-            coreFields.forEach(field => {
+                const matchingKey = Object.keys(demographics).find((key) => String(key || '').trim().toLowerCase() === normalized);
+                return matchingKey ? demographics[matchingKey] : '';
+            };
+
+            configuredFields.forEach((fieldLabel) => {
+                const normalized = String(fieldLabel || '').trim().toLowerCase();
+                if (!normalized) return;
+                const isUniqueId = normalized === 'unique id';
                 const card = document.createElement('div');
                 card.className = 'bg-white border border-emerald-100 rounded-lg p-3';
                 card.innerHTML = `
-                    <p class="text-[10px] uppercase tracking-wider font-bold text-emerald-700">${escapeHtml(field.label)}</p>
-                    <input type="text" class="tester-demographic-input ${field.cls}" data-key="${escapeHtml(field.key)}" value="${escapeHtml(field.value)}" ${field.readonly ? 'readonly style="background:#f8fafc;"' : ''}>
-                `;
-                body.appendChild(card);
-            });
-
-            Object.keys(demographics).forEach(key => {
-                const card = document.createElement('div');
-                card.className = 'bg-white border border-emerald-100 rounded-lg p-3';
-                card.innerHTML = `
-                    <p class="text-[10px] uppercase tracking-wider font-bold text-emerald-700">${escapeHtml(key)}</p>
-                    <input type="text" class="tester-demographic-input" data-key="${escapeHtml(key)}" value="${escapeHtml(demographics[key])}">
+                    <p class="text-[10px] uppercase tracking-wider font-bold text-emerald-700">${escapeHtml(fieldLabel)}</p>
+                    <input type="text" class="tester-demographic-input" data-key="${escapeHtml(fieldLabel)}" value="${escapeHtml(demographicValueForField(fieldLabel))}" ${isUniqueId ? 'readonly style="background:#f8fafc;"' : ''}>
                 `;
                 body.appendChild(card);
             });
@@ -3813,7 +3802,7 @@ $page_title = 'Projects & Workflow';
                 .then(r => r.json())
                 .then(data => {
                     if (!data.ok) throw new Error(data.message || 'Failed to save metrics.');
-                    alert('Complete form saved successfully.');
+                    alert('This testee entry was saved successfully.');
                     document.querySelectorAll('.tester-metric-input').forEach(input => input.value = '');
                     const registrationIdNum = Number(registrationId);
                     const row = testerTesteesCache.find(testee => Number(testee.id) === registrationIdNum);
@@ -3835,11 +3824,42 @@ $page_title = 'Projects & Workflow';
                 .catch(err => alert(err.message || 'Could not save complete form.'));
         }
 
+        function finalizeTesterEntries() {
+            const projectId = String((document.getElementById('tester-project-select') || {}).value || '');
+            if (!projectId) {
+                alert('Select a project first.');
+                return;
+            }
+            if (!testerResultsCache.length) {
+                alert('Save at least one testee entry first.');
+                return;
+            }
+
+            const explorerProjectSelect = document.getElementById('explorer-project-select');
+            if (explorerProjectSelect) {
+                explorerProjectSelect.value = projectId;
+            }
+            switchTab('explorer');
+
+            setTimeout(() => {
+                loadExplorerFiles();
+                loadExplorerKPIs();
+                const fileSelect = document.getElementById('explorer-file-select');
+                if (fileSelect) {
+                    fileSelect.value = 'all';
+                }
+                loadProjectData();
+            }, 0);
+        }
+
         function loadTesterResultsForProject(projectId) {
             fetch(`api_dynamic_handler.php?action=get_project_testee_results&projectId=${encodeURIComponent(projectId)}`)
                 .then(r => r.json())
                 .then(data => {
                     testerResultsCache = (data.ok && Array.isArray(data.rows)) ? data.rows : [];
+                    if (Array.isArray(data.demographic_fields)) {
+                        testerDemographicFields = data.demographic_fields;
+                    }
                     renderTesterResults(testerResultsCache, testerFields);
                     const exportBtn = document.getElementById('tester-export-btn');
                     if (exportBtn) exportBtn.disabled = testerResultsCache.length === 0;
@@ -3856,7 +3876,9 @@ $page_title = 'Projects & Workflow';
             const thead = document.getElementById('tester-results-thead');
             const tbody = document.getElementById('tester-results-tbody');
             if (!thead || !tbody) return;
-            const headers = ['Unique ID', 'Name', 'Phone', 'Email', 'Entered At'].concat((fields || []).map(field => field.field_label || 'Metric'));
+            const demographicHeaders = (testerDemographicFields || []).filter(Boolean);
+            const metricHeaders = (fields || []).map(field => field.field_label || 'Metric');
+            const headers = ['Unique ID'].concat(demographicHeaders, ['Entered At'], metricHeaders);
             thead.innerHTML = '<tr>' + headers.map(header => `<th class="p-3">${header}</th>`).join('') + '</tr>';
             if (!rows || !rows.length) {
                 tbody.innerHTML = `<tr><td class="p-4 text-slate-400" colspan="${headers.length}">No tester entries yet.</td></tr>`;
@@ -3866,7 +3888,21 @@ $page_title = 'Projects & Workflow';
             tbody.innerHTML = '';
             rows.forEach(row => {
                 const tr = document.createElement('tr');
-                const columns = [row.testee_unique_id || '-', row.full_name || '-', row.phone || '-', row.email || '-', row.created_at || '-'];
+                const demographics = row.project_demographics && typeof row.project_demographics === 'object'
+                    ? row.project_demographics
+                    : {};
+                const demographicValues = demographicHeaders.map((header) => {
+                    const direct = demographics[header];
+                    if (direct != null && direct !== '') return direct;
+                    const normalized = String(header || '').trim().toLowerCase();
+                    if (normalized === 'name') return row.full_name || '-';
+                    if (normalized === 'phone') return row.phone || '-';
+                    if (normalized === 'email') return row.email || '-';
+                    if (normalized === 'unique id') return row.testee_unique_id || '-';
+                    const matchKey = Object.keys(demographics).find((key) => String(key || '').trim().toLowerCase() === normalized);
+                    return matchKey && demographics[matchKey] !== '' ? demographics[matchKey] : '-';
+                });
+                const columns = [row.testee_unique_id || '-'].concat(demographicValues, [row.created_at || '-']);
                 (fields || []).forEach(field => {
                     const key = field.field_label || '';
                     const value = (row.metrics && Object.prototype.hasOwnProperty.call(row.metrics, key)) ? row.metrics[key] : '-';
@@ -3886,12 +3922,27 @@ $page_title = 'Projects & Workflow';
             const projectName = (projectSelect && projectSelect.options[projectSelect.selectedIndex])
                 ? projectSelect.options[projectSelect.selectedIndex].textContent
                 : 'project';
+            const demographicHeaders = (testerDemographicFields || []).filter(Boolean);
             const labels = (testerFields || []).map(field => field.field_label || 'Metric');
-            const header = ['Unique ID', 'Name', 'Phone', 'Email', 'Entered At'].concat(labels);
+            const header = ['Unique ID'].concat(demographicHeaders, ['Entered At'], labels);
             const escapeCsv = (value) => `"${String(value == null ? '' : value).replace(/"/g, '""')}"`;
             const lines = [header.map(escapeCsv).join(',')];
             testerResultsCache.forEach(row => {
-                const values = [row.testee_unique_id || '', row.full_name || '', row.phone || '', row.email || '', row.created_at || ''];
+                const demographics = row.project_demographics && typeof row.project_demographics === 'object'
+                    ? row.project_demographics
+                    : {};
+                const demoValues = demographicHeaders.map((headerLabel) => {
+                    const direct = demographics[headerLabel];
+                    if (direct != null && direct !== '') return direct;
+                    const normalized = String(headerLabel || '').trim().toLowerCase();
+                    if (normalized === 'name') return row.full_name || '';
+                    if (normalized === 'phone') return row.phone || '';
+                    if (normalized === 'email') return row.email || '';
+                    if (normalized === 'unique id') return row.testee_unique_id || '';
+                    const matchKey = Object.keys(demographics).find((key) => String(key || '').trim().toLowerCase() === normalized);
+                    return matchKey ? demographics[matchKey] : '';
+                });
+                const values = [row.testee_unique_id || ''].concat(demoValues, [row.created_at || '']);
                 labels.forEach(label => values.push((row.metrics && row.metrics[label] != null) ? row.metrics[label] : ''));
                 lines.push(values.map(escapeCsv).join(','));
             });
@@ -3959,6 +4010,8 @@ $page_title = 'Projects & Workflow';
                         select.value = current;
                     } else if (data.files.length) {
                         select.value = String(data.files[0].FileID || '');
+                    } else {
+                        select.value = 'all';
                     }
                     if (select.value) {
                         loadProjectData();
