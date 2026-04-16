@@ -124,15 +124,17 @@ if ($is_super_user_specialist && $current_hod_department_id > 0) {
 
         <?php 
         $is_specialist_equivalent = ($current_role === 'Specialist' || $current_role === 'Centre Head' || stripos($current_role, 'Specialist') !== false);
+        $is_intern_context = ($nav_active === 'interns' || $nav_active === 'intern_feedback');
+        $mentor_nav_hidden_class = $is_intern_context ? '' : ' hidden';
         if ($is_specialist_equivalent || ($can_mentor ?? false) || ($has_internship_coordinator_permission ?? false)): 
         ?>
-        <a href="specialist_interns.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'interns' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+        <a href="specialist_interns.php" class="js-mentor-nav flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'interns' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm<?php echo $mentor_nav_hidden_class; ?>">
             <span class="text-lg">🎓</span> Mentorship
         </a>
         <?php endif; ?>
 
         <?php if ($is_specialist_equivalent || ($can_mentor ?? false) || ($has_internship_coordinator_permission ?? false)): ?>
-        <a href="intern_feedback_responses.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'intern_feedback' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+        <a href="intern_feedback_responses.php" class="js-mentor-nav flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'intern_feedback' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm<?php echo $mentor_nav_hidden_class; ?>">
             <span class="text-lg">💬</span> Intern feedback
         </a>
         <?php endif; ?>

@@ -2238,6 +2238,16 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 if (tabMentor) tabMentor.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + inactiveTabClass;
                 if (tabCounsellor) tabCounsellor.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + inactiveTabClass;
 
+                // Toggle mentor-related sidebar items
+                var mentorNavItems = document.querySelectorAll('.js-mentor-nav');
+                mentorNavItems.forEach(function(el) {
+                    if (role === 'mentor') {
+                        el.classList.remove('hidden');
+                    } else {
+                        el.classList.add('hidden');
+                    }
+                });
+
                 if (role === 'specialist') {
                     if (contentSpecialist) contentSpecialist.classList.remove('hidden');
                     if (navSpecialist) navSpecialist.classList.remove('hidden');
