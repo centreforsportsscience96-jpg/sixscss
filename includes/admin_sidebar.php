@@ -43,7 +43,7 @@ if (!isset($admin_has_internship_coordinator)) {
         <div class="text-xl font-bold tracking-wider flex items-center gap-2">
             <span class="text-blue-500 text-2xl">⚡</span> Sports Science Engine
         </div>
-        <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($active_role); ?></span><?php if (function_exists('rbac_is_super_user_admin_view') && rbac_is_super_user_admin_view()): ?> <span class="text-amber-600 font-semibold">(Super User)</span><?php endif; ?></p>
+        <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php echo htmlspecialchars($active_role === 'Admin' ? 'Admin / Front Desk' : $active_role); ?></span><?php if (function_exists('rbac_is_super_user_admin_view') && rbac_is_super_user_admin_view()): ?> <span class="text-amber-600 font-semibold">(Super User)</span><?php endif; ?></p>
     </div>
 
     <?php if (function_exists('rbac_is_super_user_admin_view') && rbac_is_super_user_admin_view()): ?>

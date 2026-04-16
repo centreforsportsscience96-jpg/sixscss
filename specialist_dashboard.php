@@ -678,7 +678,7 @@ foreach ($specialist_list as $row) {
     }
 
     // An active extension or 'Extended' status must keep the session live regardless of the time.
-    if ($has_active_extension || $row_status === 'extended') {
+    if ($has_active_extension || strtolower($row_status) === 'extended') {
         $kpi_completed = false;
     }
 
@@ -1445,7 +1445,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Clinical Workspace</h1>
                     <div class="flex items-center gap-2 mt-1">
                         <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest">
-                            Specialist<?php if ($is_hod): ?> <span class="text-blue-600 font-black">(HOD)</span><?php endif; ?>
+                            <?php echo htmlspecialchars($active_role === 'Admin' ? 'Admin / Front Desk' : $active_role); ?><?php if ($is_hod): ?> <span class="text-blue-600 font-black">(HOD)</span><?php endif; ?>
                         </p>
                         
                         <?php 
@@ -3518,6 +3518,8 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     var stopBtn = row.querySelector('.btn-stop-session');
                     var extendBtn = row.querySelector('.btn-extend-session');
 
+                    var isExtended = row.getAttribute('data-extension-active') === '1' || row.getAttribute('data-extension-pending') === '1';
+
                     if (!countdownEl || !completedEl) return;
 
                     if (extensionPending) {
@@ -3533,6 +3535,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                         var s = totalSeconds % 60;
                         countdownEl.textContent = '⏳ ' + m.toString().padStart(2, '0') + ':' + s.toString().padStart(2, '0');
                         countdownEl.classList.remove('hidden');
+                        completedEl.classList.add('hidden');
 
                         // Show Stop Session during first 15 mins
                         if (stopBtn) {
@@ -3546,8 +3549,17 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                             else extendBtn.classList.add('hidden');
                         }
                     } else if (now >= endTs) {
-                        countdownEl.classList.add('hidden');
-                        completedEl.classList.remove('hidden');
+                        if (isExtended) {
+                            // If extended but time passed, show Pending Note or similar?
+                            // For now, keep it live if JS thinks it's extended
+                            countdownEl.classList.add('hidden');
+                            completedEl.textContent = '⏳ Extended Session ended';
+                            completedEl.classList.remove('hidden');
+                        } else {
+                            countdownEl.classList.add('hidden');
+                            completedEl.textContent = '✅ Completed';
+                            completedEl.classList.remove('hidden');
+                        }
                         if (stopBtn) stopBtn.classList.add('hidden');
                         if (extendBtn) extendBtn.classList.add('hidden');
                     }
