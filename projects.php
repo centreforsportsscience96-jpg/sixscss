@@ -241,8 +241,12 @@ $page_title = 'Projects & Workflow';
                             <div class="workflow-step-icon">4</div>
                             <div class="workflow-step-label">Centre Head</div>
                         </div>
-                        <div class="workflow-step" data-status="Live">
+                        <div class="workflow-step" data-status="Verified">
                             <div class="workflow-step-icon">5</div>
+                            <div class="workflow-step-label">Verified</div>
+                        </div>
+                        <div class="workflow-step" data-status="Live">
+                            <div class="workflow-step-icon">6</div>
                             <div class="workflow-step-label">Go-Live</div>
                         </div>
                     </div>
@@ -470,9 +474,6 @@ $page_title = 'Projects & Workflow';
                                         <button onclick="selectProject(state.activeProjectId, 'setup')"
                                             class="w-full py-2.5 bg-slate-100 text-slate-600 text-[10px] font-black uppercase tracking-widest rounded-lg border border-slate-200 hover:bg-slate-200 transition-all">🔍
                                             Review Parameters</button>
-                                        <button onclick="actionApproveProject()"
-                                            class="w-full py-2.5 bg-green-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-green-700 transition-all">Grant
-                                            LIVE Approval</button>
                                         <?php if ($is_it_support || $is_centre_head): ?>
                                             <button onclick="actionITForceLive()"
                                                 class="w-full py-2 bg-blue-50 text-blue-600 text-[10px] font-black uppercase tracking-widest rounded-lg border border-blue-100 hover:bg-blue-100 transition-all">⚡
@@ -480,17 +481,34 @@ $page_title = 'Projects & Workflow';
                                         <?php endif; ?>
                                     </div>
                                 </div>
+                                <div id="card-verified-tools"
+                                    class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
+                                    <span class="text-2xl block mb-4">🛡️</span>
+                                    <h3 class="font-bold text-slate-800">Verified</h3>
+                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">Centre Head verified the setup.
+                                        Now send Go-Live to the Lead. Lead will create/distribute the registration link.</p>
+                                    <div class="space-y-2">
+                                        <button onclick="actionApproveProject()"
+                                            class="w-full py-2.5 bg-green-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-green-700 transition-all">Go Live</button>
+                                    </div>
+                                </div>
                                 <div id="card-live-tools"
                                     class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
                                     <span class="text-2xl block mb-4">🔗</span>
                                     <h3 class="font-bold text-slate-800">Operational Tools</h3>
                                     <p class="text-xs text-slate-500 mt-2 mb-4 leading-relaxed">This project is LIVE.
-                                        You can now distribute the public registration link to athletes.</p>
+                                        Lead must create & publish the public registration link before athletes can register.</p>
                                     
                                     <div id="live-tools-link-display" class="mb-4"></div>
 
-                                    <button onclick="copyRegistrationLink()"
-                                        class="w-full py-2.5 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-blue-700 transition-all">Copy
+                                    <button id="lead-create-publish-registration-btn"
+                                        onclick="publishLeadRegistrationLink(state.activeProjectId)"
+                                        class="w-full py-2.5 bg-green-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-green-700 transition-all hidden">Create & Publish
+                                        Registration Link</button>
+
+                                    <button id="lead-copy-registration-btn"
+                                        onclick="copyRegistrationLink()"
+                                        class="w-full py-2.5 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-blue-700 transition-all hidden">Copy
                                         Registration Link</button>
                                     <div id="link-copy-success"
                                         class="text-[9px] font-bold text-green-600 mt-2 hidden text-center">✓ Link
@@ -1119,6 +1137,9 @@ $page_title = 'Projects & Workflow';
             projects: [],
             activeProjectId: null,
             activeProject: null,
+            // Server-driven edit permission for the Parameter Setup UI.
+            // This avoids mismatches between "HOD" flags and actual workflow permissions.
+            setupCanEdit: false,
             importerType: 'new'
         };
         let currentEntryParams = [];
@@ -1190,11 +1211,10 @@ $page_title = 'Projects & Workflow';
                 }
             }
             if (tabId === 'setup') {
-                if (state.activeProjectId) {
-                    selectProject(state.activeProjectId, 'setup');
-                } else {
-                    renderSetupListing();
-                }
+                // Do NOT call selectProject() here; selectProject() already switches tabs
+                // and loads HOD parameter state. Calling it again creates a loop and floods
+                // the API, leading to resource/fetch errors and disabled inputs.
+                if (!state.activeProjectId) renderSetupListing();
             }
         }
 
@@ -1433,6 +1453,7 @@ $page_title = 'Projects & Workflow';
         function exitSetupConsole() {
             state.activeProjectId = null;
             state.activeProject = null;
+            state.setupCanEdit = false;
             renderSetupListing();
 
             // Hide secondary UI markers
@@ -1478,6 +1499,7 @@ $page_title = 'Projects & Workflow';
                 selectedDiscoveryKeys = new Set();
                 setupDiscoveryFilter = 'all';
                 setupDiscoverySearch = '';
+                state.setupCanEdit = false;
                 document.getElementById('setup-listing')?.classList.add('hidden');
                 document.getElementById('hod-setup-active')?.classList.remove('hidden');
                 document.getElementById('active-setup-title').textContent = state.activeProject.ProjectName;
@@ -1923,7 +1945,11 @@ $page_title = 'Projects & Workflow';
 
         async function actionApproveProject() {
             const formData = new FormData();
-            formData.append('action', 'approve_project_workflow');
+            const status = currentWorkflowStatus();
+            const actionName = (status === 'Verified')
+                ? 'centre_head_go_live_without_publish'
+                : 'approve_project_workflow';
+            formData.append('action', actionName);
             formData.append('projectId', state.activeProjectId);
 
             const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: formData });
@@ -1980,7 +2006,10 @@ $page_title = 'Projects & Workflow';
             // No strict isCH guard since IT and leads need it too
             try {
                 const r = await fetch('api_dynamic_handler.php?action=get_assignable_specialists');
-                const d = await r.json();
+                const raw = await r.text();
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                if (!raw.trim()) throw new Error('Empty response');
+                const d = JSON.parse(raw);
                 if (d.ok && d.users) {
                     const list = document.getElementById('lead-spec-list');
                     if (list) list.innerHTML = d.users.map(u => `
@@ -1995,6 +2024,8 @@ $page_title = 'Projects & Workflow';
                         drop.innerHTML = '<option value="">-- Choose Specialist --</option>' +
                             d.users.map(u => `<option value="${u.id}">${u.display_name}</option>`).join('');
                     }
+                } else {
+                    console.error('Load specialists failed', d.message || 'Unknown error');
                 }
             } catch (e) { console.error('Load specialists failed', e); }
         }
@@ -2066,22 +2097,48 @@ $page_title = 'Projects & Workflow';
         function updateLiveProjectUI() {
             const container = document.getElementById('live-tools-link-display');
             if (!container || !state.activeProject) return;
-            const link = `https://ilitmysport.com/register.php?project=${encodeURIComponent(state.activeProject.slug || '')}`;
-            container.innerHTML = `
-                <div class="p-4 bg-blue-50 rounded-2xl border border-blue-100 flex items-center justify-between">
-                    <div class="flex-1 min-w-0 pr-4">
-                        <p class="text-[9px] font-black uppercase text-blue-400 tracking-widest mb-1">Direct Registration URL</p>
-                        <p class="text-xs font-bold text-blue-800 truncate">${link}</p>
+            const status = String(state.activeProject.status || '').toLowerCase();
+            const slug = String(state.activeProject.slug || '').trim();
+            const canCopy = (status === 'published' && slug !== '');
+
+            const createBtn = document.getElementById('lead-create-publish-registration-btn');
+            const copyBtn = document.getElementById('lead-copy-registration-btn');
+
+            if (createBtn) createBtn.classList.toggle('hidden', canCopy);
+            if (copyBtn) copyBtn.classList.toggle('hidden', !canCopy);
+
+            if (canCopy) {
+                const link = `https://ilitmysport.com/register.php?project=${encodeURIComponent(slug)}`;
+                container.innerHTML = `
+                    <div class="p-4 bg-blue-50 rounded-2xl border border-blue-100 flex items-center justify-between">
+                        <div class="flex-1 min-w-0 pr-4">
+                            <p class="text-[9px] font-black uppercase text-blue-400 tracking-widest mb-1">Direct Registration URL</p>
+                            <p class="text-xs font-bold text-blue-800 truncate">${link}</p>
+                        </div>
                     </div>
-                </div>
-            `;
+                `;
+            } else {
+                container.innerHTML = `
+                    <div class="p-4 bg-amber-50 rounded-2xl border border-amber-100 flex items-center justify-between">
+                        <div class="flex-1 min-w-0 pr-4">
+                            <p class="text-[9px] font-black uppercase text-amber-500 tracking-widest mb-1">Registration Link Not Published</p>
+                            <p class="text-xs font-bold text-amber-800">Lead must create & publish the demographics registration link.</p>
+                        </div>
+                    </div>
+                `;
+            }
         }
 
         function renderLiveRegistry() {
             const body = document.getElementById('live-registry-body');
             if (!body) return;
 
-            const filtered = visibleProjectsForCurrentView().filter(p => (p.coordination_status || '').toLowerCase() === 'live');
+            // Lead-only view: Centre Head should not see/copy the registration link.
+            const filtered = visibleProjectsForCurrentView().filter(p => {
+                const isLive = (p.coordination_status || '').toLowerCase() === 'live';
+                const isMyLeadProject = String(p.lead_id || '') !== '' && Number(p.lead_id) === Number(state.userId);
+                return isLive && isMyLeadProject;
+            });
 
             if (filtered.length === 0) {
                 body.innerHTML = '<tr><td colspan="4" class="px-6 py-12 text-center text-slate-400 italic font-bold">No live projects currently assigned to you.</td></tr>';
@@ -2089,7 +2146,10 @@ $page_title = 'Projects & Workflow';
             }
 
             body.innerHTML = filtered.map(p => {
-                const link = `https://ilitmysport.com/register.php?project=${encodeURIComponent(p.slug || '')}`;
+                const status = String(p.status || '').toLowerCase();
+                const slug = String(p.slug || '').trim();
+                const isPublished = status === 'published' && slug !== '';
+                const link = `https://ilitmysport.com/register.php?project=${encodeURIComponent(slug || '')}`;
                 return `
                     <tr class="hover:bg-slate-50 transition-colors">
                         <td class="px-6 py-4">
@@ -2102,10 +2162,16 @@ $page_title = 'Projects & Workflow';
                             <span class="px-2 py-0.5 rounded text-[9px] font-black uppercase bg-green-100 text-green-700">Live</span>
                         </td>
                         <td class="px-6 py-4">
-                            <span class="text-xs font-medium text-slate-500 truncate block max-w-xs cursor-pointer hover:text-blue-600" onclick="copyValueToClipboard('${link}')">${link}</span>
+                            ${isPublished
+                                ? `<span class="text-xs font-medium text-slate-500 truncate block max-w-xs cursor-pointer hover:text-blue-600" onclick="copyValueToClipboard('${link}')">${link}</span>`
+                                : `<span class="text-xs font-medium text-slate-400 truncate block max-w-xs">Not published yet</span>`
+                            }
                         </td>
                         <td class="px-6 py-4 text-right">
-                            <button onclick="copyValueToClipboard('${link}')" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-[9px] font-black uppercase tracking-widest hover:bg-blue-700 transition-all shadow-sm">Copy URL</button>
+                            ${isPublished
+                                ? `<button onclick="copyValueToClipboard('${link}')" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-[9px] font-black uppercase tracking-widest hover:bg-blue-700 transition-all shadow-sm">Copy URL</button>`
+                                : `<button onclick="publishLeadRegistrationLink(${p.ProjectID})" class="px-3 py-1.5 rounded-lg bg-green-600 text-white text-[9px] font-black uppercase tracking-widest hover:bg-green-700 transition-all shadow-sm">Create & Publish</button>`
+                            }
                         </td>
                     </tr>
                 `;
@@ -2116,6 +2182,33 @@ $page_title = 'Projects & Workflow';
             navigator.clipboard.writeText(text).then(() => {
                 showToast('Link copied to clipboard!');
             });
+        }
+
+        async function publishLeadRegistrationLink(projectId) {
+            if (!projectId) return;
+            if (!confirm('Create & publish the demographics registration link for this LIVE project?')) return;
+
+            const fd = new FormData();
+            fd.append('action', 'lead_publish_registration_link');
+            fd.append('projectId', projectId);
+
+            try {
+                const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: fd });
+                const raw = await r.text();
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                if (!raw.trim()) throw new Error('Empty response');
+                const d = JSON.parse(raw);
+                if (!d.ok) return alert(d.message || 'Failed to publish registration link');
+
+                showToast('Registration link published!');
+                await loadProjects();
+                await selectProject(projectId);
+                if (document.getElementById('content-live-registry') && !document.getElementById('content-live-registry').classList.contains('hidden')) {
+                    renderLiveRegistry();
+                }
+            } catch (e) {
+                alert('Network error while publishing registration link.');
+            }
         }
 
         async function openProjectLibraryProject(projectId) {
@@ -2268,7 +2361,7 @@ $page_title = 'Projects & Workflow';
 
         // Legacy-to-Live workflow overrides
         function workflowPhases() {
-            return ['Draft', 'Pending HOD', 'Awaiting Lead Refinement', 'Awaiting Centre Head Approval', 'Live'];
+            return ['Draft', 'Pending HOD', 'Awaiting Lead Refinement', 'Awaiting Centre Head Approval', 'Verified', 'Live'];
         }
 
         function normalizedProjectStatus(status) {
@@ -2328,6 +2421,7 @@ $page_title = 'Projects & Workflow';
             const mappedCount = Number(project?.mapped_field_count || 0);
             if (phase === 'Draft' || phase === 'Pending HOD') return mappedCount > 0 ? 'Review Workflow' : 'Set Parameters';
             if (phase === 'Awaiting Lead Refinement' || phase === 'Awaiting Centre Head Approval') return 'Continue Workflow';
+            if (phase === 'Verified') return 'Go Live';
             if (phase === 'Live') return 'Open Project';
             return 'Manage Workflow';
         }
@@ -2342,6 +2436,7 @@ $page_title = 'Projects & Workflow';
 
         function statusBadgeClass(phase) {
             if (phase === 'Live') return 'bg-green-100 text-green-700';
+            if (phase === 'Verified') return 'bg-emerald-100 text-emerald-700';
             if (phase === 'Pending HOD') return 'bg-amber-100 text-amber-700';
             if (phase === 'Awaiting Lead Refinement') return 'bg-blue-100 text-blue-700';
             if (phase === 'Awaiting Centre Head Approval') return 'bg-violet-100 text-violet-700';
@@ -2431,8 +2526,10 @@ $page_title = 'Projects & Workflow';
 
             document.getElementById('card-init-hod')?.classList.toggle('hidden', status !== 'DRAFT');
             document.getElementById('card-approve')?.classList.toggle('hidden', !(state.isCH || state.isIT) || status !== 'AWAITING CENTRE HEAD APPROVAL');
-            document.getElementById('card-live-tools')?.classList.toggle('hidden', status !== 'LIVE');
-            if (status === 'LIVE') updateLiveProjectUI();
+            document.getElementById('card-verified-tools')?.classList.toggle('hidden', !(state.isCH || state.isIT) || status !== 'VERIFIED');
+            // Only the Lead should see the registration-link distribution tools.
+            document.getElementById('card-live-tools')?.classList.toggle('hidden', status !== 'LIVE' || !isLead);
+            if (status === 'LIVE' && isLead) updateLiveProjectUI();
 
             switchTab(targetTab);
             loadRegistrations(id);
@@ -2533,6 +2630,14 @@ $page_title = 'Projects & Workflow';
 
         function canEditProjectSchema() {
             const status = currentWorkflowStatus();
+            // Centre Head review stage must be view-only.
+            if (state.isCH && !state.isIT && (status === 'Awaiting Centre Head Approval' || status === 'Verified')) {
+                return false;
+            }
+
+            // Prefer server-driven permission when Parameter Setup is active.
+            if (state.setupCanEdit === true) return true;
+            if (state.setupCanEdit === false && state.activeProjectId) return false;
             const isAssignedHOD = state.activeProject?.assigned_hod_id == state.userId;
             const isLead = state.activeProject?.lead_id == state.userId;
             if (state.isCH && !state.isIT) return false;
@@ -2544,7 +2649,7 @@ $page_title = 'Projects & Workflow';
         function setupSubmitLabel() {
             const status = currentWorkflowStatus();
             if (status === 'Awaiting Lead Refinement') return 'Send To Centre Head';
-            if (status === 'Awaiting Centre Head Approval') return state.isCH && !state.isIT ? 'Review Only' : 'Save Changes';
+            if (status === 'Awaiting Centre Head Approval') return state.isCH && !state.isIT ? 'Approve' : 'Save Changes';
             if (status === 'Live') return 'Live Schema';
             return 'Send To Lead';
         }
@@ -3066,7 +3171,7 @@ $page_title = 'Projects & Workflow';
                         <div class="flex items-start justify-between gap-3">
                             <div class="flex-1">
                                 <p class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-1">Parameter</p>
-                                ${editable ? `<input type="text" value="${label}" oninput="updateMappedField(${absoluteIndex}, 'field_label', this.value)" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500">` : `<p class="text-xs font-bold text-slate-800">${label}</p>`}
+                                ${editable ? `<input type="text" value="${label}" oninput="updateMappedField(${absoluteIndex}, 'field_label', this.value)" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500 relative z-10">` : `<p class="text-xs font-bold text-slate-800">${label}</p>`}
                             </div>
                             <div class="flex gap-2">
                                 <button type="button" onclick="viewMappedField(${absoluteIndex})" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-black uppercase">View</button>
@@ -3076,7 +3181,7 @@ $page_title = 'Projects & Workflow';
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                             <label class="block text-[10px] font-black uppercase text-slate-500 tracking-widest">Type
-                                <select onchange="updateMappedField(${absoluteIndex}, 'field_type', this.value)" ${editable ? '' : 'disabled'} class="mt-1 w-full min-h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-lg text-[12px] font-bold text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-500 ${editable ? '' : 'opacity-60'}">
+                                <select onchange="updateMappedField(${absoluteIndex}, 'field_type', this.value)" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" ${editable ? '' : 'disabled'} class="mt-1 w-full min-h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-lg text-[12px] font-bold text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-500 relative z-20 ${editable ? '' : 'opacity-60'}">
                                     <option value="text" ${fieldType === 'text' ? 'selected' : ''}>Text</option>
                                     <option value="number" ${fieldType === 'number' ? 'selected' : ''}>Number</option>
                                     <option value="date" ${fieldType === 'date' ? 'selected' : ''}>Date</option>
@@ -3084,13 +3189,13 @@ $page_title = 'Projects & Workflow';
                                 </select>
                             </label>
                             <label class="block text-[10px] font-black uppercase text-slate-500 tracking-widest">Required
-                                <select onchange="updateMappedField(${absoluteIndex}, 'is_mandatory', Number(this.value))" ${editable ? '' : 'disabled'} class="mt-1 w-full min-h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-lg text-[12px] font-bold text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-500 ${editable ? '' : 'opacity-60'}">
+                                <select onchange="updateMappedField(${absoluteIndex}, 'is_mandatory', Number(this.value))" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" ${editable ? '' : 'disabled'} class="mt-1 w-full min-h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-lg text-[12px] font-bold text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-500 relative z-20 ${editable ? '' : 'opacity-60'}">
                                     <option value="0" ${Number(f.is_mandatory) ? '' : 'selected'}>Optional</option>
                                     <option value="1" ${Number(f.is_mandatory) ? 'selected' : ''}>Required</option>
                                 </select>
                             </label>
                             <label class="block text-[10px] font-black uppercase text-slate-500 tracking-widest">Bucket
-                                <select onchange="moveMappedField(${absoluteIndex}, Number(this.value))" ${editable ? '' : 'disabled'} class="mt-1 w-full min-h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-lg text-[12px] font-bold text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-500 ${editable ? '' : 'opacity-60'}">
+                                <select onchange="moveMappedField(${absoluteIndex}, Number(this.value))" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" ${editable ? '' : 'disabled'} class="mt-1 w-full min-h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-lg text-[12px] font-bold text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-500 relative z-20 ${editable ? '' : 'opacity-60'}">
                                     <option value="0" ${bucketValue === 0 ? 'selected' : ''}>Demographics</option>
                                     <option value="1" ${bucketValue === 1 ? 'selected' : ''}>Testing</option>
                                 </select>
@@ -3121,7 +3226,12 @@ $page_title = 'Projects & Workflow';
             const submitBtn = document.getElementById('setup-submit-btn');
             if (submitBtn) {
                 submitBtn.textContent = setupSubmitLabel();
-                submitBtn.disabled = !editable || !hodMappedFields.length;
+                const status = currentWorkflowStatus();
+                const isCentreHeadApproveStage = state.isCH && !state.isIT && status === 'Awaiting Centre Head Approval';
+                // Centre Head should be able to click "Approve" even though fields are read-only.
+                const allowSubmitWhenReadOnly = isCentreHeadApproveStage;
+                const needsFields = !isCentreHeadApproveStage;
+                submitBtn.disabled = (!allowSubmitWhenReadOnly ? !editable : false) || (needsFields && !hodMappedFields.length);
                 submitBtn.classList.toggle('opacity-60', submitBtn.disabled);
             }
         }
@@ -3164,15 +3274,35 @@ $page_title = 'Projects & Workflow';
         }
 
         async function actionSaveHODParams() {
-            if (!hodMappedFields.length) return alert('Add at least one parameter');
             const btn = document.getElementById('setup-submit-btn');
             if (!btn || btn.disabled) return;
+            if (!hodMappedFields.length) {
+                const status = currentWorkflowStatus();
+                const isCentreHeadApproveStage = state.isCH && !state.isIT && status === 'Awaiting Centre Head Approval';
+                if (!isCentreHeadApproveStage) return alert('Add at least one parameter');
+            }
             btn.disabled = true;
             btn.textContent = 'Saving...';
             try {
+                const status = currentWorkflowStatus();
+                const isCentreHeadApproveStage = state.isCH && !state.isIT && status === 'Awaiting Centre Head Approval';
+                if (isCentreHeadApproveStage) {
+                    // Centre Head review: read-only inputs, but "Approve" should move the project to Verified.
+                    const r = await fetch('api_dynamic_handler.php', {
+                        method: 'POST',
+                        body: new URLSearchParams({ action: 'centre_head_approve_parameters', projectId: state.activeProjectId })
+                    });
+                    const d = await r.json();
+                    alert(d.message || 'Approval failed');
+                    if (d.ok) {
+                        await loadProjects();
+                        await selectProject(state.activeProjectId, 'coordination');
+                    }
+                    return;
+                }
+
                 const saveResp = await flushSchemaPersist();
                 if (!saveResp.ok) throw new Error(saveResp.message || 'Save failed');
-                const status = currentWorkflowStatus();
                 let d = { ok: true, message: 'Project schema saved.' };
                 if (status === 'Awaiting Lead Refinement') {
                     const r = await fetch('api_dynamic_handler.php', {
@@ -3205,6 +3335,7 @@ $page_title = 'Projects & Workflow';
             hodMappedFields = [];
             latestDiscoveries = [];
             latestDiscoveryScope = 'project';
+            state.setupCanEdit = false;
             renderHODFields();
             try {
                 const r = await fetch(`api_dynamic_handler.php?action=get_project_parameter_mapping&projectId=${requestedProjectId}`);
@@ -3212,6 +3343,7 @@ $page_title = 'Projects & Workflow';
                 if (d.ok) {
                     // If the user switched projects while this request was in-flight, ignore it.
                     if (Number(state.activeProjectId || 0) !== requestedProjectId) return;
+                    state.setupCanEdit = Boolean(d.permissions?.can_manage);
                     latestDiscoveryScope = d.discovery_scope || 'project';
                     hodMappedFields = d.fields || [];
                     latestDiscoveries = (d.discoveries && d.discoveries.length)
@@ -3239,8 +3371,12 @@ $page_title = 'Projects & Workflow';
         }
 
         async function actionApproveProject() {
+            const status = currentWorkflowStatus();
+            const actionName = (status === 'Verified')
+                ? 'centre_head_go_live_without_publish'
+                : 'approve_project_workflow';
             const formData = new FormData();
-            formData.append('action', 'approve_project_workflow');
+            formData.append('action', actionName);
             formData.append('projectId', state.activeProjectId);
             const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: formData });
             const d = await r.json();
@@ -3450,7 +3586,11 @@ $page_title = 'Projects & Workflow';
 
             if (entrySelect) {
                 entrySelect.innerHTML = '<option value="">-- Choose a Project --</option>';
-                visibleProjectsForCurrentView().forEach(project => {
+                const candidates = visibleProjectsForCurrentView().filter(project => {
+                    if (!state.isSpecialist) return true;
+                    return String(project.status || '').toLowerCase() === 'published';
+                });
+                candidates.forEach(project => {
                     const option = document.createElement('option');
                     option.value = String(project.ProjectID || '');
                     option.textContent = project.ProjectName || 'Project';
