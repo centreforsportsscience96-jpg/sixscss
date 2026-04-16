@@ -44,8 +44,6 @@ if ($dr)
     $user_dept_id = (int) $dr['department_id'];
 $dq->close();
 
-require_once __DIR__ . '/includes/projects/tab_definitions.php';
-
 $page_title = 'Projects & Workflow';
 ?>
 <!DOCTYPE html>
@@ -252,8 +250,759 @@ $page_title = 'Projects & Workflow';
             </section>
 
             <!-- Role-Based Tabs -->
-            <?php include __DIR__ . '/includes/projects/components/tab_navigation.php'; ?>
-            <?php include __DIR__ . '/includes/projects/components/tab_contents.php'; ?>
+            <div class="flex flex-wrap gap-2" id="nav-tabs">
+                <?php if ($is_centre_head || $is_it_support): ?>
+                    <button onclick="switchTab('manage')" id="tab-btn-manage"
+                        class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Manage
+                        Projects</button>
+                    <button onclick="switchTab('importer')" id="tab-btn-importer"
+                        class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">CSV
+                        Importer</button>
+                <?php endif; ?>
+
+                <button onclick="switchTab('coordination')" id="tab-btn-coordination"
+                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Coordination</button>
+
+                <button onclick="switchTab('project-library')" id="tab-btn-project-library"
+                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Project
+                    Library</button>
+
+                <button onclick="switchTab('setup')" id="tab-btn-setup"
+                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all <?php echo ($is_hod || $is_it_support || $is_centre_head) ? '' : 'hidden'; ?>">Parameter
+                    Setup</button>
+
+                <button onclick="switchTab('entry')" id="tab-btn-entry"
+                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Data
+                    Entry</button>
+                <button onclick="switchTab('explorer')" id="tab-btn-explorer"
+                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Data
+                    Explorer</button>
+
+                <button onclick="switchTab('live-registry')" id="tab-btn-live-registry"
+                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Live Registry</button>
+
+                <?php if ($is_it_support): ?>
+                    <button onclick="switchTab('it-view')" id="tab-btn-it-view"
+                        class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">IT
+                        View</button>
+                <?php endif; ?>
+            </div>
+
+            <div id="tab-contents" class="mt-6">
+                <!-- Tab: Manage Projects (Centre Head) -->
+                <div id="content-manage" class="tab-content">
+                    <div class="glass-card p-6 shadow-sm border border-slate-200">
+                        <div class="flex items-center justify-between mb-6">
+                            <h2 class="text-xl font-bold flex items-center gap-2">🛡️ Project Registry</h2>
+                            <div class="flex gap-2">
+                                <button onclick="openCreateProjectModal()"
+                                    class="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white shadow-md hover:bg-blue-700 transition-all">+
+                                    Create New Project</button>
+                                <button onclick="switchTab('importer')"
+                                    class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200 transition-all">CSV
+                                    Loader</button>
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto rounded-xl border border-slate-100">
+                            <table class="w-full text-left">
+                                <thead
+                                    class="bg-slate-50 text-[10px] font-black uppercase text-slate-400 tracking-widest">
+                                    <tr>
+                                        <th class="px-6 py-4">Project</th>
+                                        <th class="px-6 py-4">Category</th>
+                                        <th class="px-6 py-4">Lead</th>
+                                        <th class="px-6 py-4">Workflow Status</th>
+                                        <th class="px-6 py-4">Coordination Status</th>
+                                        <th class="px-6 py-4 text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="registry-table-body" class="divide-y divide-slate-50 text-sm">
+                                    <!-- Loaded via JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: CSV Importer (Centre Head / Lead) -->
+                <div id="content-importer" class="tab-content">
+                    <div class="max-w-2xl mx-auto glass-card p-8 shadow-md border border-slate-200">
+                        <div class="mb-8">
+                            <h2 class="text-2xl font-black text-slate-800 leading-tight">🚀 Ingestion Guard</h2>
+                            <p class="text-sm text-slate-500 mt-1">Upload CSV data safely. Metadata creation is
+                                restricted to Centre Heads.</p>
+                        </div>
+                        <form id="importer-form" class="space-y-6">
+                            <input type="hidden" name="action" value="upload_csv">
+                            <div class="space-y-2">
+                                <label class="text-xs font-bold text-slate-500 uppercase tracking-wider">Project
+                                    Type</label>
+                                <div class="grid grid-cols-2 gap-4">
+                                    <button type="button" onclick="setImporterType('new')" id="btn-import-new"
+                                        class="py-3 rounded-xl text-sm font-bold bg-blue-600 text-white shadow-md transition-all">New
+                                        Project</button>
+                                    <button type="button" onclick="setImporterType('existing')" id="btn-import-exist"
+                                        class="py-3 rounded-xl text-sm font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all">Append
+                                        Existing</button>
+                                </div>
+                            </div>
+                            <div id="import-new-fields" class="space-y-4">
+                                <div>
+                                    <label class="block text-sm font-bold text-slate-700 mb-1">Project Name</label>
+                                    <input type="text" name="project_name"
+                                        class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                                </div>
+                            </div>
+                            <div id="import-exist-fields" class="space-y-4 hidden">
+                                <div>
+                                    <label class="block text-sm font-bold text-slate-700 mb-1">Select Project</label>
+                                    <select name="project_id" id="importer-project-select"
+                                        class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                                        <option value="">-- Choose Project --</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-bold text-slate-700 mb-1">Attach CSV</label>
+                                <div class="relative">
+                                    <input type="file" name="csv_file" accept=".csv" class="hidden" id="csv-input">
+                                    <label for="csv-input"
+                                        class="flex flex-col items-center justify-center p-8 border-2 border-dashed border-slate-200 bg-slate-50 rounded-2xl cursor-pointer hover:bg-slate-100 transition-all group">
+                                        <span class="text-3xl mb-2 group-hover:scale-110 transition-transform">📄</span>
+                                        <span id="csv-filename" class="text-sm font-bold text-slate-600">Click to Browse
+                                            or Drag file</span>
+                                        <span
+                                            class="text-[10px] text-slate-400 mt-1 uppercase font-black tracking-widest">CSV
+                                            format only</span>
+                                    </label>
+                                </div>
+                            </div>
+                            <button type="submit"
+                                class="w-full py-4 btn-premium text-white font-black rounded-xl uppercase tracking-widest text-sm">Start
+                                Safe Ingestion</button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Tab: My Coordination (Project Leads / CH) -->
+                <div id="content-coordination" class="tab-content">
+                    <div class="glass-card p-8 shadow-sm border border-slate-200">
+                        <div class="flex items-center justify-between mb-8">
+                            <div>
+                                <h2 class="text-xl font-bold">🎮 Coordination Console</h2>
+                                <p class="text-sm text-slate-500 mt-1">Manage project workflow and initiate stakeholder
+                                    reviews.</p>
+                            </div>
+                            <div id="coord-status-badge"
+                                class="px-4 py-2 rounded-full text-[10px] font-black uppercase tracking-widest bg-slate-100 text-slate-500">
+                                No project selected</div>
+                        </div>
+
+                        <div id="coord-listing" class="">
+                            <div class="overflow-x-auto rounded-2xl border border-slate-100">
+                                <table class="w-full text-left">
+                                    <thead
+                                        class="bg-slate-50 text-[10px] font-black uppercase text-slate-400 tracking-widest">
+                                        <tr>
+                                            <th class="px-6 py-4">Project</th>
+                                            <th class="px-6 py-4">Workflow Phase</th>
+                                            <th class="px-6 py-4">Stakeholders</th>
+                                            <th class="px-6 py-4">Operational Status</th>
+                                            <th class="px-6 py-4 text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="coord-listing-body" class="divide-y divide-slate-50 text-sm">
+                                        <tr>
+                                            <td colspan="5" class="p-12 text-center text-slate-400 font-bold italic">
+                                                Loading coordination registry...</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div id="coord-active" class="hidden space-y-12">
+                            <div class="flex items-center gap-4 mb-4">
+                                <button onclick="exitCoordinationConsole()"
+                                    class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-black uppercase hover:bg-slate-200 transition-all flex items-center gap-2">←
+                                    Back to Projects</button>
+                                <div class="h-4 w-px bg-slate-200"></div>
+                                <h3 id="active-coord-title"
+                                    class="text-sm font-black text-slate-800 uppercase tracking-tight">Project Name
+                                    Placeholder</h3>
+                            </div>
+                            <!-- Coordination Actions -->
+                            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                                <div id="card-init-hod"
+                                    class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow">
+                                    <span class="text-2xl block mb-4">🧬</span>
+                                    <h3 class="font-bold text-slate-800">Stakeholder Review</h3>
+                                    <p class="text-xs text-slate-500 mt-2 mb-4 leading-relaxed">Initiate a request for
+                                        the HOD to define and tag testing parameters for this project.</p>
+
+                                    <div id="hod-assigned-box"
+                                        class="mb-4 p-3 bg-blue-50 rounded-xl border border-blue-100 hidden">
+                                        <p class="text-[9px] font-black uppercase text-blue-400 tracking-widest">
+                                            Assigned HOD</p>
+                                        <p id="hod-assigned-name" class="text-xs font-bold text-blue-800">No HOD
+                                            assigned</p>
+                                    </div>
+
+                                    <div id="hod-selector-group">
+                                        <select id="request-dept-select" onchange="updateHODPreview(this.value)"
+                                            class="w-full mb-3 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500">
+                                            <option value="">-- Target Department --</option>
+                                        </select>
+                                        <div id="hod-preview" class="mb-3 text-[10px] text-slate-500 italic hidden">
+                                        </div>
+                                        <button onclick="actionInitiateHODReview()"
+                                            class="w-full py-2.5 bg-[#0a192f] text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-slate-800 transition-all">Initiate
+                                            HOD Review</button>
+                                    </div>
+                                </div>
+                                <div id="card-approve"
+                                    class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
+                                    <span class="text-2xl block mb-4">✅</span>
+                                    <h3 class="font-bold text-slate-800">Verification & Approval</h3>
+                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">Review HOD parameters
+                                        and grant final approval to move this project to LIVE status.</p>
+                                    <div class="space-y-2">
+                                        <button onclick="selectProject(state.activeProjectId, 'setup')"
+                                            class="w-full py-2.5 bg-slate-100 text-slate-600 text-[10px] font-black uppercase tracking-widest rounded-lg border border-slate-200 hover:bg-slate-200 transition-all">🔍
+                                            Review Parameters</button>
+                                        <button onclick="actionApproveProject()"
+                                            class="w-full py-2.5 bg-green-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-green-700 transition-all">Grant
+                                            LIVE Approval</button>
+                                        <?php if ($is_it_support || $is_centre_head): ?>
+                                            <button onclick="actionITForceLive()"
+                                                class="w-full py-2 bg-blue-50 text-blue-600 text-[10px] font-black uppercase tracking-widest rounded-lg border border-blue-100 hover:bg-blue-100 transition-all">⚡
+                                                Force Go-Live (Admin)</button>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                                <div id="card-live-tools"
+                                    class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
+                                    <span class="text-2xl block mb-4">🔗</span>
+                                    <h3 class="font-bold text-slate-800">Operational Tools</h3>
+                                    <p class="text-xs text-slate-500 mt-2 mb-4 leading-relaxed">This project is LIVE.
+                                        You can now distribute the public registration link to athletes.</p>
+                                    
+                                    <div id="live-tools-link-display" class="mb-4"></div>
+
+                                    <button onclick="copyRegistrationLink()"
+                                        class="w-full py-2.5 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-blue-700 transition-all">Copy
+                                        Registration Link</button>
+                                    <div id="link-copy-success"
+                                        class="text-[9px] font-bold text-green-600 mt-2 hidden text-center">✓ Link
+                                        copied to clipboard</div>
+                                </div>
+                                <div id="card-assign-lead"
+                                    class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
+                                    <span class="text-2xl block mb-4">👑</span>
+                                    <h3 class="font-bold text-slate-800">Lead Assignment</h3>
+                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">Assign or toggle a
+                                        Specialist as the Project Lead for this specific initiative.</p>
+                                    <select id="assign-spec-select"
+                                        class="w-full mb-3 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500">
+                                        <option value="">-- Choose Specialist --</option>
+                                    </select>
+                                    <button onclick="actionAssignLead()"
+                                        class="w-full py-2.5 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-blue-700 transition-all">Assign
+                                        Lead</button>
+                                </div>
+                            </div>
+
+                            <!-- Recent Registrations Section -->
+                            <div class="pt-12 border-t border-slate-100">
+                                <div class="flex items-center justify-between mb-6">
+                                    <h3 class="text-sm font-black text-slate-400 uppercase tracking-widest">Recent
+                                        Public Registrations</h3>
+                                    <span
+                                        class="px-2 py-0.5 rounded bg-blue-100 text-blue-600 text-[9px] font-black uppercase">Live
+                                        Bridge</span>
+                                </div>
+                                <div class="overflow-x-auto rounded-2xl border border-slate-100">
+                                    <table class="w-full text-left">
+                                        <thead
+                                            class="bg-slate-50 text-[9px] font-black uppercase text-slate-400 tracking-widest">
+                                            <tr>
+                                                <th class="px-6 py-3">Athlete ID</th>
+                                                <th class="px-6 py-3">Name</th>
+                                                <th class="px-6 py-3">Status</th>
+                                                <th class="px-6 py-3 text-right">Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="registrations-table-body" class="divide-y divide-slate-50 text-xs">
+                                            <tr>
+                                                <td colspan="4"
+                                                    class="px-6 py-8 text-center text-slate-400 font-bold italic">No
+                                                    recent registrations found</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+
+                <!-- Tab: Project Library -->
+                <div id="content-project-library" class="tab-content">
+                    <div class="glass-card p-8 shadow-sm border border-slate-200">
+                        <div class="flex items-center justify-between mb-8">
+                            <div>
+                                <h2 class="text-xl font-bold">Project Library</h2>
+                                <p class="text-sm text-slate-500 mt-1">Uploaded data projects on one side, centre-head-created testing projects on the other.</p>
+                            </div>
+                            <span class="px-4 py-2 rounded-full text-[10px] font-black uppercase tracking-widest bg-blue-100 text-blue-700">Ingestion Linked</span>
+                        </div>
+
+                        <div class="space-y-8">
+                            <div class="grid grid-cols-1 xl:grid-cols-2 gap-8">
+                                <div class="rounded-2xl border border-slate-200 overflow-hidden">
+                                    <div class="px-6 py-4 bg-slate-50 border-b border-slate-100">
+                                        <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">Uploaded Data Projects</p>
+                                        <p class="text-xs text-slate-500 mt-1">Projects already carrying imported files or legacy result data.</p>
+                                    </div>
+                                    <div class="overflow-x-auto">
+                                        <table class="w-full text-left">
+                                            <thead class="bg-slate-50 text-[10px] font-black uppercase text-slate-400 tracking-widest">
+                                                <tr>
+                                                    <th class="px-6 py-4">Project</th>
+                                                    <th class="px-6 py-4">Files</th>
+                                                    <th class="px-6 py-4">Data Rows</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="project-library-uploaded-body" class="divide-y divide-slate-50 text-sm">
+                                                <tr>
+                                                    <td colspan="3" class="px-6 py-12 text-center text-slate-400 italic font-bold">Loading uploaded projects...</td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+
+                                <div class="rounded-2xl border border-slate-200 overflow-hidden">
+                                    <div class="px-6 py-4 bg-blue-50/70 border-b border-blue-100">
+                                        <p class="text-[10px] font-black uppercase tracking-widest text-blue-500">Centre Head Testing Projects</p>
+                                        <p class="text-xs text-slate-500 mt-1">Projects created by Centre Head for workflow and parameter setup.</p>
+                                    </div>
+                                    <div class="overflow-x-auto">
+                                        <table class="w-full text-left">
+                                            <thead class="bg-slate-50 text-[10px] font-black uppercase text-slate-400 tracking-widest">
+                                                <tr>
+                                                    <th class="px-6 py-4">Project</th>
+                                                    <th class="px-6 py-4">Assigned HOD</th>
+                                                    <th class="px-6 py-4">Data Rows</th>
+                                                    <th class="px-6 py-4 text-right">Action</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="project-library-workflow-body" class="divide-y divide-slate-50 text-sm">
+                                                <tr>
+                                                    <td colspan="4" class="px-6 py-12 text-center text-slate-400 italic font-bold">Loading centre-head projects...</td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="rounded-2xl border border-slate-200 bg-slate-50/80 p-6">
+                                <div class="flex flex-col gap-2 text-slate-500">
+                                    <p class="text-sm font-bold text-slate-700">Uploaded project names are listed here without a separate view action.</p>
+                                    <p class="text-xs">Open the <b>Data Explorer</b> tab to inspect project files, ingested rows, and IT submissions properly.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: Parameter Setup (HOD Only) -->
+                <div id="content-setup" class="tab-content">
+                    <div class="glass-card p-8 shadow-sm border border-slate-200">
+                        <div class="flex items-center justify-between mb-8">
+                            <div>
+                                <h2 class="text-xl font-bold">🧬 Parameter Setup Module</h2>
+                                <p class="text-sm text-slate-500 mt-1">Define testing schemas and tag demographic fields
+                                    for approval.</p>
+                            </div>
+                        </div>
+                        <div id="setup-listing" class="">
+                            <div class="overflow-x-auto rounded-2xl border border-slate-100">
+                                <table class="w-full text-left">
+                                    <thead
+                                        class="bg-slate-50 text-[10px] font-black uppercase text-slate-400 tracking-widest">
+                                        <tr>
+                                            <th class="px-6 py-4">Project</th>
+                                            <th class="px-6 py-4">Workflow Phase</th>
+                                            <th class="px-6 py-4">Stakeholders</th>
+                                            <th class="px-6 py-4 text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="setup-listing-body" class="divide-y divide-slate-50 text-sm">
+                                        <tr>
+                                            <td colspan="4" class="p-12 text-center text-slate-400 font-bold italic">
+                                                Loading technical registry...</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div id="hod-setup-active" class="hidden space-y-8">
+                            <div class="flex items-center gap-4 mb-4">
+                                <button onclick="exitSetupConsole()"
+                                    class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-black uppercase hover:bg-slate-200 transition-all flex items-center gap-2">←
+                                    Back to Projects</button>
+                                <div class="h-4 w-px bg-slate-200"></div>
+                                <h3 id="active-setup-title"
+                                    class="text-sm font-black text-slate-800 uppercase tracking-tight">Project Name
+                                    Placeholder</h3>
+                            </div>
+
+                            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                                <div class="space-y-4">
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div>
+                                            <p class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Selected Project</p>
+                                            <div class="px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-700" id="setup-project-name-display">Awaiting project</div>
+                                        </div>
+                                        <div>
+                                            <p class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Project Category</p>
+                                            <div class="px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-700" id="setup-project-category-display">General</div>
+                                        </div>
+                                    </div>
+                                    <div class="p-4 bg-slate-50 rounded-2xl border border-slate-200">
+                                        <div class="flex items-center justify-between gap-3">
+                                            <div>
+                                                <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Selected Parameters</p>
+                                            </div>
+                                            <div id="setup-selected-pill" class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-black uppercase tracking-widest">0 Selected</div>
+                                        </div>
+                                    </div>
+                                    <div class="rounded-2xl border border-emerald-100 bg-emerald-50/50 p-4">
+                                        <div class="flex items-center justify-between mb-3">
+                                            <h3 class="text-sm font-black text-emerald-700 uppercase tracking-widest">Category A: Demographics</h3>
+                                            <div class="flex items-center gap-2">
+                                                <button type="button" onclick="addCustomFieldToBucket(0)" class="px-3 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-700 text-[10px] font-black uppercase tracking-widest hover:bg-emerald-100 transition-all">+ Add Field</button>
+                                                <span class="text-[9px] font-black uppercase tracking-widest text-emerald-500">Public</span>
+                                            </div>
+                                        </div>
+                                        <div id="bucket-demo-fields" class="space-y-3"></div>
+                                    </div>
+                                    <div class="rounded-2xl border border-blue-100 bg-blue-50/50 p-4">
+                                        <div class="flex items-center justify-between mb-3">
+                                            <h3 class="text-sm font-black text-blue-700 uppercase tracking-widest">Category B: Laboratory / Testing</h3>
+                                            <div class="flex items-center gap-2">
+                                                <button type="button" onclick="addCustomFieldToBucket(1)" class="px-3 py-1 rounded-lg bg-white border border-blue-200 text-blue-700 text-[10px] font-black uppercase tracking-widest hover:bg-blue-100 transition-all">+ Add Field</button>
+                                                <span class="text-[9px] font-black uppercase tracking-widest text-blue-500">Specialist</span>
+                                            </div>
+                                        </div>
+                                        <div id="bucket-testing-fields" class="space-y-3"></div>
+                                    </div>
+                                    <div id="hod-active-fields" class="space-y-3 hidden">
+                                        <!-- Fields will be shown here -->
+                                        <div
+                                            class="p-8 text-center border-2 border-dashed border-slate-200 rounded-2xl text-slate-400 text-xs font-bold italic">
+                                            No parameters mapped yet. Search dictionary to add.
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="space-y-4">
+                                    <div class="flex items-center justify-between">
+                                        <h3 class="text-sm font-black text-slate-400 uppercase tracking-widest">Available Metrics</h3>
+                                        <span class="text-[9px] font-black text-blue-500 animate-pulse">AUTO-DISCOVERED</span>
+                                    </div>
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div>
+                                            <p class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Filter by Category</p>
+                                            <select id="setup-discovery-category-filter" onchange="setDiscoveryCategoryFilter(this.value)" class="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                                                <option value="all">All Categories</option>
+                                                <option value="Physical">Physical</option>
+                                                <option value="Cognitive">Cognitive</option>
+                                                <option value="Nutrition">Nutrition</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <p class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Search Metrics</p>
+                                            <input type="text" id="setup-discovery-search" oninput="setDiscoverySearch(this.value)" placeholder="Search discovered metrics..." class="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                                        </div>
+                                    </div>
+                                    <div class="flex flex-wrap items-center gap-3">
+                                        <button type="button" onclick="toggleAllDisplayedDiscoveries()" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-600 text-[10px] font-black uppercase tracking-widest hover:bg-slate-200 transition-all">Select All</button>
+                                        <span id="legacy-discovery-pill" class="px-3 py-1 rounded-full bg-blue-100 text-blue-700 text-[10px] font-black uppercase tracking-widest">Awaiting Project</span>
+                                    </div>
+                                    <div id="legacy-discovery-list" class="space-y-3 max-h-[30rem] overflow-y-auto pr-1"></div>
+                                    <div id="discovery-target-controls" class="hidden grid grid-cols-1 md:grid-cols-[1fr_auto] gap-3">
+                                        <select id="discovery-target-bucket" onchange="selectedDiscoveryTargetBucket = Number(this.value)" class="w-full px-4 py-3 bg-white border border-slate-300 rounded-xl text-sm font-bold text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                                            <option value="0">Add selected to Demographics</option>
+                                            <option value="1" selected>Add selected to Testing</option>
+                                        </select>
+                                        <button type="button" onclick="addSelectedDiscoveries()" class="px-4 py-3 rounded-xl bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest hover:bg-blue-700 transition-all">Add Selected</button>
+                                    </div>
+                                    <div class="relative">
+                                        <input type="text" id="dict-search-input" oninput="searchDict(this.value)"
+                                            placeholder="Add parameter from dictionary..."
+                                            class="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm font-bold shadow-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                                        <div id="dict-results"
+                                            class="absolute left-0 right-0 mt-2 bg-white border border-slate-200 rounded-xl shadow-xl z-20 hidden overflow-hidden divide-y divide-slate-50">
+                                            <!-- Results via JS -->
+                                        </div>
+                                    </div>
+                                    <div class="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-3">
+                                        <select id="dict-target-bucket" class="w-full px-4 py-3 bg-white border border-slate-300 rounded-xl text-sm font-bold text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                                            <option value="0">Add to Demographics</option>
+                                            <option value="1">Add to Testing</option>
+                                        </select>
+                                        <button type="button" onclick="addSelectedDictionaryParam()" class="px-4 py-3 rounded-xl bg-slate-800 text-white text-[10px] font-black uppercase tracking-widest hover:bg-slate-900 transition-all">Add Parameter</button>
+                                    </div>
+                                    <div class="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                                        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">
+                                            Workflow Rules</p>
+                                        <ul class="text-[10px] text-slate-500 space-y-2">
+                                            <li>• <b>Demographic (Public)</b>: Field shown on registration link.</li>
+                                            <li>• <b>Laboratory (Testing)</b>: Specialist-only manual entry.</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="flex justify-end pt-8 border-t border-slate-100 gap-4">
+                                <div id="hod-setup-status" class="text-xs font-bold text-slate-400 flex items-center">
+                                </div>
+                                <button id="setup-submit-btn" onclick="actionSaveHODParams()"
+                                    class="px-8 py-3 btn-premium text-white font-black rounded-xl uppercase tracking-widest text-xs">Submit
+                                    Setup</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: Data Entry (Specialist / Lead) -->
+                <div id="content-entry" class="tab-content">
+                    <div class="glass-card p-8 shadow-sm border border-slate-200">
+                        <h2 class="text-xl font-bold mb-4">📝 Data Collection</h2>
+                        <div id="entry-live-placeholder"
+                            class="text-center py-20 bg-slate-50 rounded-2xl border border-slate-100">
+                            <span class="text-4xl block mb-4">🔒</span>
+                            <p class="text-slate-500 font-bold">Data entry is only available for LIVE projects.</p>
+                        </div>
+                        <div id="entry-active" class="hidden">
+                            <!-- Reuse existing dynamic form logic -->
+                            <div id="dynamic-form-container"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="content-explorer" class="tab-content">
+                    <div class="glass-card p-8 shadow-sm border border-slate-200">
+                        <div class="flex items-center justify-between mb-8">
+                            <div>
+                                <h2 class="text-xl font-bold">Project Data Explorer</h2>
+                                <p class="text-sm text-slate-500 mt-1">Embedded IT-style explorer for project files, ingested rows, and registrations.</p>
+                            </div>
+                            <span class="px-4 py-2 rounded-full text-[10px] font-black uppercase tracking-widest bg-blue-100 text-blue-700">In Projects Module</span>
+                        </div>
+
+                        <div class="mb-8 grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Select Project</label>
+                                <select id="explorer-project-select" onchange="loadExplorerFiles(); loadExplorerKPIs();" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="">-- Choose a Project --</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Select Category</label>
+                                <select id="explorer-category-select" onchange="loadExplorerFiles(); loadProjectData(); loadExplorerKPIs();" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <option value="">-- All Categories --</option>
+                                    <option value="Physical">Physical</option>
+                                    <option value="Cognitive">Cognitive</option>
+                                    <option value="Nutritional">Nutrition</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Select File</label>
+                                <select id="explorer-file-select" onchange="loadProjectData(); loadExplorerKPIs();" disabled class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50">
+                                    <option value="">-- Choose Project First --</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 mb-1">Search Athlete (Name or ID)</label>
+                                <input type="text" id="explorer-search" oninput="filterExplorerTable()" placeholder="e.g. John Doe / 123" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+                            <div class="bg-blue-50/50 border border-blue-100 rounded-xl p-5">
+                                <p class="text-xs font-bold text-blue-600 uppercase tracking-wider mb-1">Total Athletes</p>
+                                <p id="kpi-athletes" class="text-3xl font-black text-slate-800">0</p>
+                            </div>
+                            <div class="bg-purple-50/50 border border-purple-100 rounded-xl p-5">
+                                <p class="text-xs font-bold text-purple-600 uppercase tracking-wider mb-1">Total Sessions</p>
+                                <p id="kpi-files" class="text-3xl font-black text-slate-800">0</p>
+                            </div>
+                            <div class="bg-emerald-50/50 border border-emerald-100 rounded-xl p-5">
+                                <p class="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-1">Total Data Points</p>
+                                <p id="kpi-rows" class="text-3xl font-black text-slate-800">0</p>
+                            </div>
+                        </div>
+
+                        <div class="mb-4 flex justify-end">
+                            <button onclick="clearExplorer()" class="text-xs font-bold text-red-500 bg-red-50 px-3 py-1.5 rounded-lg hover:bg-red-100 transition-colors border border-red-200 shadow-sm">Close / Reset Viewer</button>
+                        </div>
+
+                        <div id="explorer-toolbar" class="mb-4 hidden flex items-center justify-between gap-3 flex-wrap">
+                            <p id="explorer-summary" class="text-xs font-semibold text-slate-500"></p>
+                            <div class="flex items-center gap-2">
+                                <button type="button" id="explorer-prev-btn" onclick="changeExplorerPage(-1)" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50" disabled>Previous</button>
+                                <span id="explorer-page-indicator" class="text-xs font-bold text-slate-500">Page 1</span>
+                                <button type="button" id="explorer-next-btn" onclick="changeExplorerPage(1)" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50" disabled>Next</button>
+                            </div>
+                        </div>
+
+                        <div id="explorer-table-container" class="overflow-x-auto border border-slate-100 rounded-xl hidden">
+                            <table class="w-full text-left border-collapse text-sm">
+                                <thead id="explorer-thead" class="bg-slate-50 text-slate-600 uppercase tracking-wider text-[10px] font-black"></thead>
+                                <tbody id="explorer-tbody" class="divide-y divide-slate-100"></tbody>
+                            </table>
+                        </div>
+                        <div id="explorer-empty" class="text-center py-20 text-slate-400 hidden">
+                            <p>No results found for this project.</p>
+                        </div>
+
+                        <div class="mt-8 border-t border-slate-100 pt-8">
+                            <h3 class="text-base font-bold text-[#0a192f] mb-3">Testee Submissions (IT View)</h3>
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Project</label>
+                                    <select id="it-testee-project-select" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg">
+                                        <option value="">-- Select Project --</option>
+                                    </select>
+                                </div>
+                                <div class="flex items-end gap-2">
+                                    <button type="button" onclick="loadTesteeSubmissions()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-800 text-white font-bold text-xs">View Submissions</button>
+                                    <button type="button" onclick="exportTesteeSubmissions()" id="it-export-testees-btn" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs disabled:opacity-50" disabled>Export CSV</button>
+                                </div>
+                                <div class="flex items-end">
+                                    <span id="it-testee-summary" class="text-xs text-slate-500"></span>
+                                </div>
+                            </div>
+                            <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white">
+                                <table class="w-full text-sm">
+                                    <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] tracking-wider">
+                                        <tr>
+                                            <th class="p-3 text-left">Unique ID</th>
+                                            <th class="p-3 text-left">Name</th>
+                                            <th class="p-3 text-left">Phone</th>
+                                            <th class="p-3 text-left">Email</th>
+                                            <th class="p-3 text-left">Submitted</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="it-testee-submissions-body">
+                                        <tr><td colspan="5" class="p-4 text-slate-400">Select a project to view submissions.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: IT View (Superuser) -->
+                <div id="content-it-view" class="tab-content">
+                    <div class="glass-card p-8 shadow-sm border border-slate-200">
+                        <div class="flex items-center justify-between mb-8">
+                            <div>
+                                <h2 class="text-xl font-bold">🛠️ Administrative IT View</h2>
+                                <p class="text-sm text-slate-500 mt-1">Force-management of projects and master database
+                                    synchronization.</p>
+                            </div>
+                            <div class="flex gap-2">
+                                <button onclick="loadMasterITDataset()"
+                                    class="px-4 py-2 bg-slate-100 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 transition-all">🔄
+                                    Refresh Dataset</button>
+                                <button onclick="exportMasterCSV()"
+                                    class="px-4 py-2 bg-green-600 rounded-xl text-xs font-bold text-white shadow-md hover:bg-green-700 transition-all">📊
+                                    Export CSV</button>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 xl:grid-cols-3 gap-8">
+                            <div class="xl:col-span-2 overflow-x-auto rounded-2xl border border-slate-100">
+                                <table class="w-full text-left">
+                                    <thead
+                                        class="bg-slate-50 text-[9px] font-black uppercase text-slate-400 tracking-widest">
+                                        <tr>
+                                            <th class="px-6 py-3">Project</th>
+                                            <th class="px-6 py-3">Athlete ID</th>
+                                            <th class="px-6 py-3">Name</th>
+                                            <th class="px-6 py-3">JSON Snapshot</th>
+                                            <th class="px-6 py-3 text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="it-master-body" class="divide-y divide-slate-50 text-xs">
+                                        <tr>
+                                            <td colspan="5"
+                                                class="px-6 py-12 text-center text-slate-400 italic font-bold">Loading
+                                                master database...</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="space-y-6">
+                                <div class="p-6 bg-slate-50 rounded-2xl border border-slate-200">
+                                    <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">
+                                        Workflow Override</h3>
+                                    <div class="space-y-3">
+                                        <button onclick="actionITForceLive()"
+                                            class="w-full py-3 bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-blue-700 transition-all shadow-md">⚡
+                                            Force Project Live</button>
+                                        <button onclick="actionITWipeData()"
+                                            class="w-full py-3 bg-red-50 text-red-600 border border-red-100 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-red-100 transition-all">🗑️
+                                            Wipe Results Data</button>
+                                    </div>
+                                </div>
+                                <div class="p-6 bg-slate-50 rounded-2xl border border-slate-200">
+                                    <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">Meta
+                                        Management</h3>
+                                    <p class="text-[10px] text-slate-500 mb-4">Direct mapping of the Parameters
+                                        Dictionary. Use caution when editing live projects.</p>
+                                    <button onclick="switchTab('setup')"
+                                        class="w-full py-3 bg-white border border-slate-200 text-slate-600 text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-slate-50 transition-all">Open
+                                        HOD Mapper</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: Live Registry (Custom Lead View) -->
+                <div id="content-live-registry" class="tab-content hidden">
+                    <div class="glass-card p-6 shadow-sm border border-slate-200">
+                        <div class="mb-6">
+                            <h2 class="text-xl font-bold flex items-center gap-2">🌐 Live Project Links</h2>
+                            <p class="text-[10px] font-black uppercase text-slate-400 tracking-widest mt-1">Direct registration links for active studies</p>
+                        </div>
+                        
+                        <div class="overflow-x-auto rounded-xl border border-slate-100">
+                            <table class="w-full text-left">
+                                <thead class="bg-slate-50 text-[10px] font-black uppercase text-slate-400 tracking-widest">
+                                    <tr>
+                                        <th class="px-6 py-4">Project Name</th>
+                                        <th class="px-6 py-4">Status</th>
+                                        <th class="px-6 py-4">Registration Link</th>
+                                        <th class="px-6 py-4 text-right">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="live-registry-body" class="divide-y divide-slate-50 text-sm font-semibold text-slate-700">
+                                    <tr id="live-registry-empty">
+                                        <td colspan="4" class="px-6 py-12 text-center text-slate-400 italic font-bold">No live projects available for your role.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
     </main>
 
@@ -394,7 +1143,6 @@ $page_title = 'Projects & Workflow';
             isSpecialist: <?php echo rbac_user_is_specialist_equivalent() ? 'true' : 'false'; ?>,
             isHOD: <?php echo $is_hod ? 'true' : 'false'; ?>,
             isIT: <?php echo $is_it_support ? 'true' : 'false'; ?>,
-            defaultTab: <?php echo json_encode($projects_default_tab); ?>,
             deptId: <?php echo $user_dept_id; ?>,
             projects: [],
             activeProjectId: null,
@@ -409,14 +1157,9 @@ $page_title = 'Projects & Workflow';
             loadSpecialists();
 
             // Set initial tab based on role
-            if (state.defaultTab) {
-                switchTab(state.defaultTab);
-            } else {
-                const firstTabButton = document.querySelector('#nav-tabs .tab-btn');
-                if (firstTabButton?.id) {
-                    switchTab(firstTabButton.id.replace('tab-btn-', ''));
-                }
-            }
+            if (state.isCH || state.isIT) switchTab('manage');
+            else if (state.isHOD || state.isSpecialist) switchTab('coordination');
+            else switchTab('entry');
 
             // Form listeners
             document.getElementById('importer-form').onsubmit = handleUpload;

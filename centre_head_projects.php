@@ -1593,6 +1593,10 @@ $page_title = 'Centre Head Projects & Workflow';
             return !isCentreHeadCreatedProject(project) && (Number(project?.file_count || 0) > 0 || Number(project?.legacy_result_count || 0) > 0);
         }
 
+        function isWorkflowSetupProject(project) {
+            return !isUploadedDataProject(project);
+        }
+
         function displayProjectCategory(project) {
             const raw = String(project?.Category ?? '').trim();
             return !raw || raw === '0' ? 'General' : raw;
@@ -1766,12 +1770,13 @@ $page_title = 'Centre Head Projects & Workflow';
             document.getElementById('setup-listing').classList.remove('hidden');
             document.getElementById('hod-setup-active').classList.add('hidden');
             const filtered = visibleProjectsForCurrentView().filter(p => {
-                if (!isCentreHeadCreatedProject(p) || Number(p.assigned_hod_id || 0) <= 0) return false;
+                if (!isWorkflowSetupProject(p)) return false;
                 if (state.isCH || state.isIT) return true;
+                if (Number(p.assigned_hod_id || 0) <= 0) return false;
                 return p.assigned_hod_id == state.userId || p.lead_id == state.userId;
             });
             if (!filtered.length) {
-                body.innerHTML = '<tr><td colspan="4" class="p-12 text-center text-slate-400 font-bold italic">No centre-head-assigned projects are ready for parameter setup.</td></tr>';
+                body.innerHTML = '<tr><td colspan="4" class="p-12 text-center text-slate-400 font-bold italic">No projects are available for parameter setup.</td></tr>';
                 return;
             }
             body.innerHTML = filtered.map(p => {
@@ -1792,7 +1797,10 @@ $page_title = 'Centre Head Projects & Workflow';
                             </div>
                         </td>
                         <td class="px-6 py-4 text-right">
-                            <button onclick="selectProject(${p.ProjectID}, 'setup')" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-[10px] font-black uppercase tracking-widest hover:bg-amber-600 transition-all">${setupActionLabel(p)}</button>
+                            ${Number(p.assigned_hod_id || 0) > 0
+                                ? `<button onclick="selectProject(${p.ProjectID}, 'setup')" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-[10px] font-black uppercase tracking-widest hover:bg-amber-600 transition-all">${setupActionLabel(p)}</button>`
+                                : `<button onclick="selectProject(${p.ProjectID}, 'setup')" class="px-3 py-1.5 rounded-lg bg-slate-700 text-white text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 transition-all">Open Setup</button>`
+                            }
                         </td>
                     </tr>
                 `;

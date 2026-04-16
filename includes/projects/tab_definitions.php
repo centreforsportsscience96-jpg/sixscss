@@ -86,6 +86,38 @@ foreach ($projects_tab_catalog as $tab_id => $tab_meta) {
     }
 }
 
+if ($projects_visible_tabs === []) {
+    // Backward-compatible fallback for accounts that predate per-tab permissions.
+    $legacy_visible_tabs = [
+        'coordination' => true,
+        'project-library' => true,
+        'entry' => true,
+        'explorer' => true,
+        'live-registry' => true,
+    ];
+
+    if ($projects_role_flags['is_centre_head'] || $projects_role_flags['is_it_support']) {
+        $legacy_visible_tabs['manage'] = true;
+        $legacy_visible_tabs['importer'] = true;
+        $legacy_visible_tabs['setup'] = true;
+    } elseif ($projects_role_flags['is_hod']) {
+        $legacy_visible_tabs['setup'] = true;
+    }
+
+    if ($projects_role_flags['is_it_support']) {
+        $legacy_visible_tabs['it-view'] = true;
+    }
+
+    foreach ($projects_tab_catalog as $tab_id => $tab_meta) {
+        if (!empty($legacy_visible_tabs[$tab_id])) {
+            $projects_visible_tabs[$tab_id] = [
+                'label' => $tab_meta['label'],
+                'permission' => (string) ($tab_meta['permission'] ?? ''),
+            ];
+        }
+    }
+}
+
 $projects_default_tab = '';
 foreach (['coordination', 'manage', 'entry', 'project-library', 'setup', 'explorer', 'live-registry', 'importer', 'it-view'] as $candidate_tab) {
     if (isset($projects_visible_tabs[$candidate_tab])) {
