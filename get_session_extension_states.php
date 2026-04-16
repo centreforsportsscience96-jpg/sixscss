@@ -40,6 +40,30 @@ foreach ($ids as $id) {
     $end_times[(string) $id] = 0;
 }
 $session_starts = [];
+
+$in = implode(',', $ids);
+$reg_q = $conn->query("SELECT id, appointment_date, appointment_time FROM registrations WHERE id IN ($in)");
+if ($reg_q) {
+    while ($rr = $reg_q->fetch_assoc()) {
+        $rid = (int) ($rr['id'] ?? 0);
+        $d = trim((string) ($rr['appointment_date'] ?? ''));
+        $t = trim((string) ($rr['appointment_time'] ?? ''));
+        if ($rid <= 0 || $d === '' || $t === '') {
+            continue;
+        }
+        $t2 = $t;
+        if (strlen($t2) === 5) {
+            $t2 .= ':00';
+        } elseif (preg_match('/^(\d{1,2}):(\d{2})/', $t2, $m)) {
+            $t2 = sprintf('%02d:%02d:00', (int) $m[1], (int) $m[2]);
+        }
+        $ts = strtotime($d . ' ' . $t2);
+        if ($ts) {
+            $session_starts[$rid] = (int) $ts;
+        }
+    }
+}
+
 if ($raw_keys !== '') {
     $key_parts = array_filter(array_map('trim', explode(',', $raw_keys)));
     foreach ($key_parts as $kp) {
@@ -48,17 +72,19 @@ if ($raw_keys !== '') {
             continue;
         $rid = (int) $pair[0];
         $start = trim((string) $pair[1]);
-        if ($rid > 0 && $start !== '') {
-            $session_starts[$rid] = $start;
+        if ($rid > 0 && $start !== '' && !isset($session_starts[$rid])) {
+            $ts = strtotime($start);
+            if ($ts) {
+                $session_starts[$rid] = (int) $ts;
+            }
         }
     }
 }
 $ext_tbl = $conn->query("SHOW TABLES LIKE 'session_extensions'");
 if ($ext_tbl && $ext_tbl->num_rows > 0) {
     if (!empty($session_starts)) {
-        $in = implode(',', $ids);
-        $q = $conn->query("
-            SELECT registration_id, original_start
+        $q = $conn->query(" 
+            SELECT registration_id, original_start, UNIX_TIMESTAMP(extended_end) AS extended_end_ts
             FROM session_extensions
             WHERE registration_id IN (" . $in . ")
               AND COALESCE(extension_status,'pending') IN ('pending','approved')
@@ -67,35 +93,26 @@ if ($ext_tbl && $ext_tbl->num_rows > 0) {
         if ($q) {
             while ($r = $q->fetch_assoc()) {
                 $rid_i = (int) ($r['registration_id'] ?? 0);
-                if ($rid_i <= 0 || empty($session_starts[$rid_i]))
+                if ($rid_i <= 0 || empty($session_starts[$rid_i])) {
                     continue;
-                $orig_start = trim((string) ($r['original_start'] ?? ''));
-                if ($orig_start !== '' && $orig_start === $session_starts[$rid_i]) {
-                    $states[(string) $rid_i] = true;
                 }
-            }
-        }
-    }
-
-    if (!empty($session_starts)) {
-        $in = implode(',', $ids);
-        $q2 = $conn->query("
-            SELECT registration_id, original_start, MAX(UNIX_TIMESTAMP(extended_end)) AS extended_end_ts
-            FROM session_extensions
-            WHERE registration_id IN (" . $in . ")
-              AND COALESCE(extension_status,'pending') IN ('pending','approved')
-              AND active_block = 1
-            GROUP BY registration_id, original_start
-        ");
-        if ($q2) {
-            while ($r2 = $q2->fetch_assoc()) {
-                $rid_i = (int) ($r2['registration_id'] ?? 0);
-                if ($rid_i <= 0 || empty($session_starts[$rid_i]))
+                $orig_start = trim((string) ($r['original_start'] ?? ''));
+                $orig_start_ts = $orig_start !== '' ? strtotime($orig_start) : false;
+                if (!$orig_start_ts) {
                     continue;
-                $orig_start = trim((string) ($r2['original_start'] ?? ''));
-                $extended_end_ts = (int) ($r2['extended_end_ts'] ?? 0);
-                if ($orig_start !== '' && $orig_start === $session_starts[$rid_i] && $extended_end_ts > 0) {
-                    $end_times[(string) $rid_i] = $extended_end_ts * 1000;
+                }
+                if (abs((int) $orig_start_ts - (int) $session_starts[$rid_i]) > 59) {
+                    continue;
+                }
+
+                $states[(string) $rid_i] = true;
+
+                $extended_end_ts = (int) ($r['extended_end_ts'] ?? 0);
+                if ($extended_end_ts > 0) {
+                    $cur = (int) (($end_times[(string) $rid_i] ?? 0) / 1000);
+                    if ($extended_end_ts > $cur) {
+                        $end_times[(string) $rid_i] = $extended_end_ts * 1000;
+                    }
                 }
             }
         }
