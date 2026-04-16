@@ -1832,6 +1832,11 @@ $page_title = 'Centre Head Projects & Workflow';
 
         function canEditProjectSchema() {
             const status = currentWorkflowStatus();
+            // Centre Head review stage must be view-only (no editing).
+            if (!state.isIT && state.isCH && (status === 'Awaiting Centre Head Approval' || status === 'Verified')) {
+                return false;
+            }
+
             const isAssignedHOD = state.activeProject?.assigned_hod_id == state.userId;
             const isLead = state.activeProject?.lead_id == state.userId;
             if (state.isCH && !state.isIT) return false;

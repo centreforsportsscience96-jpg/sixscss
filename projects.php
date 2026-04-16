@@ -2557,11 +2557,15 @@ $page_title = 'Projects & Workflow';
         }
 
         function canEditProjectSchema() {
+            const status = currentWorkflowStatus();
+            // Centre Head review stage must be view-only.
+            if (state.isCH && !state.isIT && (status === 'Awaiting Centre Head Approval' || status === 'Verified')) {
+                return false;
+            }
+
             // Prefer server-driven permission when Parameter Setup is active.
             if (state.setupCanEdit === true) return true;
             if (state.setupCanEdit === false && state.activeProjectId) return false;
-
-            const status = currentWorkflowStatus();
             const isAssignedHOD = state.activeProject?.assigned_hod_id == state.userId;
             const isLead = state.activeProject?.lead_id == state.userId;
             if (state.isCH && !state.isIT) return false;
