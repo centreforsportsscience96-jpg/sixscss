@@ -2002,12 +2002,16 @@ if ($action === 'get_project_parameter_mapping') {
     }
 
     // IMPORTANT:
-    // Parameter Setup must be project-specific. Do NOT inherit mappings from "family"/related
-    // projects here; that caused HODs to see old project parameters when opening a new assignment.
+    // Parameter Setup must be project-specific and should open as a fresh canvas unless this
+    // exact project already has workflow/manual mappings saved by a user.
     //
-    // We only load mappings that belong to the current project (with a safe fallback to the
-    // legacy table for THIS project via get_project_mapping_rows()).
-    $fields = get_project_mapping_rows($conn, $projectId);
+    // Auto-seeded rows for discovery/compatibility (family_seed, dictionary_seed, legacy,
+    // legacy_form_fields, etc.) must not be rendered as already-selected setup fields.
+    $allFields = get_project_mapping_rows($conn, $projectId);
+    $fields = array_values(array_filter($allFields, static function ($row) {
+        $origin = trim((string) ($row['source_origin'] ?? ''));
+        return in_array($origin, ['', 'workflow', 'manual'], true);
+    }));
     $discoveries = discover_legacy_project_parameters($conn, $projectId);
     $discoveryScope = 'project';
     if (!$discoveries) {

@@ -2010,10 +2010,15 @@ if ($action === 'get_project_parameter_mapping') {
         exit;
     }
 
-    // Parameter Setup must be project-specific.
-    // Do NOT inherit mappings from family/related projects, otherwise newly assigned
-    // projects show old parameters from previous projects.
-    $fields = get_project_mapping_rows($conn, $projectId);
+    // Parameter Setup must be project-specific and start fresh for new HOD assignments.
+    // Keep only mappings explicitly saved through the setup workflow/manual editing.
+    // Auto-seeded rows (family_seed, dictionary_seed, legacy, legacy_form_fields, etc.)
+    // should appear only as discovered metrics on the right, not as preselected setup fields.
+    $allFields = get_project_mapping_rows($conn, $projectId);
+    $fields = array_values(array_filter($allFields, static function ($row) {
+        $origin = trim((string) ($row['source_origin'] ?? ''));
+        return in_array($origin, ['', 'workflow', 'manual'], true);
+    }));
     $discoveries = discover_legacy_project_parameters($conn, $projectId);
     $discoveryScope = 'project';
     if (!$discoveries) {
