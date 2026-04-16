@@ -2828,6 +2828,28 @@ if ($action === 'submit_lead_refinement') {
     exit;
 }
 
+if ($action === 'centre_head_approve_parameters') {
+    $projectId = (int) ($_POST['projectId'] ?? 0);
+    if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access()) {
+        echo json_encode(['ok' => false, 'message' => 'Unauthorized: Only Centre Head or IT can approve this project.']);
+        exit;
+    }
+    if ($projectId <= 0) {
+        echo json_encode(['ok' => false, 'message' => 'Invalid project']);
+        exit;
+    }
+
+    $stmt = $conn->prepare("UPDATE Projects SET coordination_status = 'Verified' WHERE ProjectID = ?");
+    $stmt->bind_param("i", $projectId);
+    if ($stmt->execute()) {
+        echo json_encode(['ok' => true, 'message' => 'Project verified. Centre Head can now send Go-Live to the Lead.']);
+    } else {
+        echo json_encode(['ok' => false, 'message' => 'Failed to update verification status.']);
+    }
+    $stmt->close();
+    exit;
+}
+
 if ($action === 'approve_project_workflow') {
     $projectId = (int) ($_POST['projectId'] ?? 0);
     if (!rbac_has_centre_head_dashboard() && !rbac_session_has_it_console_access()) {
@@ -2867,7 +2889,43 @@ if ($action === 'approve_project_workflow') {
     $stmt = $conn->prepare("UPDATE Projects SET coordination_status = 'Live', status = 'Published', slug = ? WHERE ProjectID = ?");
     $stmt->bind_param("si", $slug, $projectId);
     if ($stmt->execute()) {
-        echo json_encode(['ok' => true, 'message' => 'Project is now LIVE.', 'slug' => $slug]);
+        // Notify project lead(s) so they know to create/distribute the registration link.
+        $leadsStmt = $conn->prepare("SELECT UserID FROM project_members WHERE ProjectID = ? AND is_lead = 1");
+        $leadsStmt->bind_param("i", $projectId);
+        $leadsStmt->execute();
+        $leadsRes = $leadsStmt->get_result();
+
+        $projectName = (string) ($project['ProjectName'] ?? '');
+        $subject = "Project is LIVE: " . ($projectName !== '' ? $projectName : $projectId);
+        $body = "Your project has been set to LIVE by Centre Head. Please open Live Registry in your dashboard, copy the registration link and share it with athletes.";
+
+        $conn->query("CREATE TABLE IF NOT EXISTS system_messages (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            sender_user_id INT NOT NULL,
+            recipient_type ENUM('all', 'role', 'department', 'user') NOT NULL,
+            recipient_id VARCHAR(80) NOT NULL,
+            subject VARCHAR(255) NOT NULL,
+            body TEXT NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_recipient (recipient_type, recipient_id),
+            KEY idx_created (created_at)
+        )");
+
+        $senderUserId = (int) ($_SESSION['user_id'] ?? 0);
+        $msgIns = $conn->prepare("INSERT INTO system_messages (sender_user_id, recipient_type, recipient_id, subject, body) VALUES (?, 'user', ?, ?, ?)");
+
+        while ($leadRow = $leadsRes->fetch_assoc()) {
+            $leadUserId = (int) ($leadRow['UserID'] ?? 0);
+            if ($leadUserId <= 0) continue;
+            $recipientId = (string) $leadUserId;
+            $msgIns->bind_param("isss", $senderUserId, $recipientId, $subject, $body);
+            $msgIns->execute();
+        }
+
+        if (isset($msgIns)) $msgIns->close();
+        $leadsStmt->close();
+
+        echo json_encode(['ok' => true, 'message' => 'Project is now LIVE. Lead has been notified.', 'slug' => $slug]);
     } else {
         echo json_encode(['ok' => false, 'message' => 'Failed to update status.']);
     }

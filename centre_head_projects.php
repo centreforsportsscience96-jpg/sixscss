@@ -233,8 +233,12 @@ $page_title = 'Centre Head Projects & Workflow';
                             <div class="workflow-step-icon">4</div>
                             <div class="workflow-step-label">Centre Head</div>
                         </div>
-                        <div class="workflow-step" data-status="Live">
+                        <div class="workflow-step" data-status="Verified">
                             <div class="workflow-step-icon">5</div>
+                            <div class="workflow-step-label">Verified</div>
+                        </div>
+                        <div class="workflow-step" data-status="Live">
+                            <div class="workflow-step-icon">6</div>
                             <div class="workflow-step-label">Go-Live</div>
                         </div>
                     </div>
@@ -1553,7 +1557,7 @@ $page_title = 'Centre Head Projects & Workflow';
 
         // Legacy-to-Live workflow overrides
         function workflowPhases() {
-            return ['Draft', 'Pending HOD', 'Awaiting Lead Refinement', 'Awaiting Centre Head Approval', 'Live'];
+            return ['Draft', 'Pending HOD', 'Awaiting Lead Refinement', 'Awaiting Centre Head Approval', 'Verified', 'Live'];
         }
 
         function normalizedProjectStatus(status) {
@@ -1617,6 +1621,7 @@ $page_title = 'Centre Head Projects & Workflow';
             const mappedCount = Number(project?.mapped_field_count || 0);
             if (phase === 'Draft' || phase === 'Pending HOD') return mappedCount > 0 ? 'Review Workflow' : 'Set Parameters';
             if (phase === 'Awaiting Lead Refinement' || phase === 'Awaiting Centre Head Approval') return 'Continue Workflow';
+            if (phase === 'Verified') return 'Go Live';
             if (phase === 'Live') return 'Open Project';
             return 'Manage Workflow';
         }
@@ -1631,6 +1636,7 @@ $page_title = 'Centre Head Projects & Workflow';
 
         function statusBadgeClass(phase) {
             if (phase === 'Live') return 'bg-green-100 text-green-700';
+            if (phase === 'Verified') return 'bg-emerald-100 text-emerald-700';
             if (phase === 'Pending HOD') return 'bg-amber-100 text-amber-700';
             if (phase === 'Awaiting Lead Refinement') return 'bg-blue-100 text-blue-700';
             if (phase === 'Awaiting Centre Head Approval') return 'bg-violet-100 text-violet-700';
@@ -1837,7 +1843,7 @@ $page_title = 'Centre Head Projects & Workflow';
         function setupSubmitLabel() {
             const status = currentWorkflowStatus();
             if (status === 'Awaiting Lead Refinement') return 'Send To Centre Head';
-            if (status === 'Awaiting Centre Head Approval') return state.isCH && !state.isIT ? 'Review Only' : 'Save Changes';
+            if (status === 'Awaiting Centre Head Approval') return state.isCH && !state.isIT ? 'Approve' : 'Save Changes';
             if (status === 'Live') return 'Live Schema';
             return 'Send To Lead';
         }
@@ -2414,7 +2420,11 @@ $page_title = 'Centre Head Projects & Workflow';
             const submitBtn = document.getElementById('setup-submit-btn');
             if (submitBtn) {
                 submitBtn.textContent = setupSubmitLabel();
-                submitBtn.disabled = !editable || !hodMappedFields.length;
+                const status = currentWorkflowStatus();
+                const isCentreHeadApproveStage = state.isCH && !state.isIT && status === 'Awaiting Centre Head Approval';
+                const needsFields = !isCentreHeadApproveStage;
+                const allowSubmitWhenReadOnly = isCentreHeadApproveStage;
+                submitBtn.disabled = (!allowSubmitWhenReadOnly ? !editable : false) || (needsFields && !hodMappedFields.length);
                 submitBtn.classList.toggle('opacity-60', submitBtn.disabled);
             }
         }
@@ -2457,15 +2467,30 @@ $page_title = 'Centre Head Projects & Workflow';
         }
 
         async function actionSaveHODParams() {
-            if (!hodMappedFields.length) return alert('Add at least one parameter');
             const btn = document.getElementById('setup-submit-btn');
             if (!btn || btn.disabled) return;
+            const status = currentWorkflowStatus();
+            const isCentreHeadApproveStage = state.isCH && !state.isIT && status === 'Awaiting Centre Head Approval';
+            if (!hodMappedFields.length && !isCentreHeadApproveStage) return alert('Add at least one parameter');
             btn.disabled = true;
             btn.textContent = 'Saving...';
             try {
+                if (isCentreHeadApproveStage) {
+                    const r = await fetch('api_centre_head_projects.php', {
+                        method: 'POST',
+                        body: new URLSearchParams({ action: 'centre_head_approve_parameters', projectId: state.activeProjectId })
+                    });
+                    const d = await r.json();
+                    alert(d.message || 'Approval failed');
+                    if (d.ok) {
+                        await loadProjects();
+                        await selectProject(state.activeProjectId, 'coordination');
+                    }
+                    return;
+                }
+
                 const saveResp = await flushSchemaPersist();
                 if (!saveResp.ok) throw new Error(saveResp.message || 'Save failed');
-                const status = currentWorkflowStatus();
                 let d = { ok: true, message: 'Project schema saved.' };
                 if (status === 'Awaiting Lead Refinement') {
                     const r = await fetch('api_centre_head_projects.php', {

@@ -241,8 +241,12 @@ $page_title = 'Projects & Workflow';
                             <div class="workflow-step-icon">4</div>
                             <div class="workflow-step-label">Centre Head</div>
                         </div>
-                        <div class="workflow-step" data-status="Live">
+                        <div class="workflow-step" data-status="Verified">
                             <div class="workflow-step-icon">5</div>
+                            <div class="workflow-step-label">Verified</div>
+                        </div>
+                        <div class="workflow-step" data-status="Live">
+                            <div class="workflow-step-icon">6</div>
                             <div class="workflow-step-label">Go-Live</div>
                         </div>
                     </div>
@@ -470,14 +474,22 @@ $page_title = 'Projects & Workflow';
                                         <button onclick="selectProject(state.activeProjectId, 'setup')"
                                             class="w-full py-2.5 bg-slate-100 text-slate-600 text-[10px] font-black uppercase tracking-widest rounded-lg border border-slate-200 hover:bg-slate-200 transition-all">🔍
                                             Review Parameters</button>
-                                        <button onclick="actionApproveProject()"
-                                            class="w-full py-2.5 bg-green-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-green-700 transition-all">Grant
-                                            LIVE Approval</button>
                                         <?php if ($is_it_support || $is_centre_head): ?>
                                             <button onclick="actionITForceLive()"
                                                 class="w-full py-2 bg-blue-50 text-blue-600 text-[10px] font-black uppercase tracking-widest rounded-lg border border-blue-100 hover:bg-blue-100 transition-all">⚡
                                                 Force Go-Live (Admin)</button>
                                         <?php endif; ?>
+                                    </div>
+                                </div>
+                                <div id="card-verified-tools"
+                                    class="p-6 bg-white border border-slate-200 rounded-2xl shadow-sm hover:shadow-md transition-shadow hidden">
+                                    <span class="text-2xl block mb-4">🛡️</span>
+                                    <h3 class="font-bold text-slate-800">Verified</h3>
+                                    <p class="text-xs text-slate-500 mt-2 mb-6 leading-relaxed">Centre Head verified the setup.
+                                        Now send Go-Live to the Lead. Lead will create/distribute the registration link.</p>
+                                    <div class="space-y-2">
+                                        <button onclick="actionApproveProject()"
+                                            class="w-full py-2.5 bg-green-600 text-white text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-green-700 transition-all">Go Live</button>
                                     </div>
                                 </div>
                                 <div id="card-live-tools"
@@ -2085,7 +2097,12 @@ $page_title = 'Projects & Workflow';
             const body = document.getElementById('live-registry-body');
             if (!body) return;
 
-            const filtered = visibleProjectsForCurrentView().filter(p => (p.coordination_status || '').toLowerCase() === 'live');
+            // Lead-only view: Centre Head should not see/copy the registration link.
+            const filtered = visibleProjectsForCurrentView().filter(p => {
+                const isLive = (p.coordination_status || '').toLowerCase() === 'live';
+                const isMyLeadProject = String(p.lead_id || '') !== '' && Number(p.lead_id) === Number(state.userId);
+                return isLive && isMyLeadProject;
+            });
 
             if (filtered.length === 0) {
                 body.innerHTML = '<tr><td colspan="4" class="px-6 py-12 text-center text-slate-400 italic font-bold">No live projects currently assigned to you.</td></tr>';
@@ -2272,7 +2289,7 @@ $page_title = 'Projects & Workflow';
 
         // Legacy-to-Live workflow overrides
         function workflowPhases() {
-            return ['Draft', 'Pending HOD', 'Awaiting Lead Refinement', 'Awaiting Centre Head Approval', 'Live'];
+            return ['Draft', 'Pending HOD', 'Awaiting Lead Refinement', 'Awaiting Centre Head Approval', 'Verified', 'Live'];
         }
 
         function normalizedProjectStatus(status) {
@@ -2332,6 +2349,7 @@ $page_title = 'Projects & Workflow';
             const mappedCount = Number(project?.mapped_field_count || 0);
             if (phase === 'Draft' || phase === 'Pending HOD') return mappedCount > 0 ? 'Review Workflow' : 'Set Parameters';
             if (phase === 'Awaiting Lead Refinement' || phase === 'Awaiting Centre Head Approval') return 'Continue Workflow';
+            if (phase === 'Verified') return 'Go Live';
             if (phase === 'Live') return 'Open Project';
             return 'Manage Workflow';
         }
@@ -2346,6 +2364,7 @@ $page_title = 'Projects & Workflow';
 
         function statusBadgeClass(phase) {
             if (phase === 'Live') return 'bg-green-100 text-green-700';
+            if (phase === 'Verified') return 'bg-emerald-100 text-emerald-700';
             if (phase === 'Pending HOD') return 'bg-amber-100 text-amber-700';
             if (phase === 'Awaiting Lead Refinement') return 'bg-blue-100 text-blue-700';
             if (phase === 'Awaiting Centre Head Approval') return 'bg-violet-100 text-violet-700';
@@ -2435,8 +2454,10 @@ $page_title = 'Projects & Workflow';
 
             document.getElementById('card-init-hod')?.classList.toggle('hidden', status !== 'DRAFT');
             document.getElementById('card-approve')?.classList.toggle('hidden', !(state.isCH || state.isIT) || status !== 'AWAITING CENTRE HEAD APPROVAL');
-            document.getElementById('card-live-tools')?.classList.toggle('hidden', status !== 'LIVE');
-            if (status === 'LIVE') updateLiveProjectUI();
+            document.getElementById('card-verified-tools')?.classList.toggle('hidden', !(state.isCH || state.isIT) || status !== 'VERIFIED');
+            // Only the Lead should see the registration-link distribution tools.
+            document.getElementById('card-live-tools')?.classList.toggle('hidden', status !== 'LIVE' || !isLead);
+            if (status === 'LIVE' && isLead) updateLiveProjectUI();
 
             switchTab(targetTab);
             loadRegistrations(id);
@@ -2552,7 +2573,7 @@ $page_title = 'Projects & Workflow';
         function setupSubmitLabel() {
             const status = currentWorkflowStatus();
             if (status === 'Awaiting Lead Refinement') return 'Send To Centre Head';
-            if (status === 'Awaiting Centre Head Approval') return state.isCH && !state.isIT ? 'Review Only' : 'Save Changes';
+            if (status === 'Awaiting Centre Head Approval') return state.isCH && !state.isIT ? 'Approve' : 'Save Changes';
             if (status === 'Live') return 'Live Schema';
             return 'Send To Lead';
         }
@@ -3129,7 +3150,12 @@ $page_title = 'Projects & Workflow';
             const submitBtn = document.getElementById('setup-submit-btn');
             if (submitBtn) {
                 submitBtn.textContent = setupSubmitLabel();
-                submitBtn.disabled = !editable || !hodMappedFields.length;
+                const status = currentWorkflowStatus();
+                const isCentreHeadApproveStage = state.isCH && !state.isIT && status === 'Awaiting Centre Head Approval';
+                // Centre Head should be able to click "Approve" even though fields are read-only.
+                const allowSubmitWhenReadOnly = isCentreHeadApproveStage;
+                const needsFields = !isCentreHeadApproveStage;
+                submitBtn.disabled = (!allowSubmitWhenReadOnly ? !editable : false) || (needsFields && !hodMappedFields.length);
                 submitBtn.classList.toggle('opacity-60', submitBtn.disabled);
             }
         }
@@ -3172,15 +3198,35 @@ $page_title = 'Projects & Workflow';
         }
 
         async function actionSaveHODParams() {
-            if (!hodMappedFields.length) return alert('Add at least one parameter');
             const btn = document.getElementById('setup-submit-btn');
             if (!btn || btn.disabled) return;
+            if (!hodMappedFields.length) {
+                const status = currentWorkflowStatus();
+                const isCentreHeadApproveStage = state.isCH && !state.isIT && status === 'Awaiting Centre Head Approval';
+                if (!isCentreHeadApproveStage) return alert('Add at least one parameter');
+            }
             btn.disabled = true;
             btn.textContent = 'Saving...';
             try {
+                const status = currentWorkflowStatus();
+                const isCentreHeadApproveStage = state.isCH && !state.isIT && status === 'Awaiting Centre Head Approval';
+                if (isCentreHeadApproveStage) {
+                    // Centre Head review: read-only inputs, but "Approve" should move the project to Verified.
+                    const r = await fetch('api_dynamic_handler.php', {
+                        method: 'POST',
+                        body: new URLSearchParams({ action: 'centre_head_approve_parameters', projectId: state.activeProjectId })
+                    });
+                    const d = await r.json();
+                    alert(d.message || 'Approval failed');
+                    if (d.ok) {
+                        await loadProjects();
+                        await selectProject(state.activeProjectId, 'coordination');
+                    }
+                    return;
+                }
+
                 const saveResp = await flushSchemaPersist();
                 if (!saveResp.ok) throw new Error(saveResp.message || 'Save failed');
-                const status = currentWorkflowStatus();
                 let d = { ok: true, message: 'Project schema saved.' };
                 if (status === 'Awaiting Lead Refinement') {
                     const r = await fetch('api_dynamic_handler.php', {
@@ -3460,7 +3506,11 @@ $page_title = 'Projects & Workflow';
 
             if (entrySelect) {
                 entrySelect.innerHTML = '<option value="">-- Choose a Project --</option>';
-                visibleProjectsForCurrentView().forEach(project => {
+                const candidates = visibleProjectsForCurrentView().filter(project => {
+                    if (!state.isSpecialist) return true;
+                    return String(project.coordination_status || '').toLowerCase() === 'live';
+                });
+                candidates.forEach(project => {
                     const option = document.createElement('option');
                     option.value = String(project.ProjectID || '');
                     option.textContent = project.ProjectName || 'Project';
