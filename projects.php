@@ -44,6 +44,8 @@ if ($dr)
     $user_dept_id = (int) $dr['department_id'];
 $dq->close();
 
+require_once __DIR__ . '/includes/projects/tab_definitions.php';
+
 $page_title = 'Projects & Workflow';
 ?>
 <!DOCTYPE html>
@@ -250,55 +252,8 @@ $page_title = 'Projects & Workflow';
             </section>
 
             <!-- Role-Based Tabs -->
-            <div class="flex flex-wrap gap-2" id="nav-tabs">
-                <?php if ($is_centre_head || $is_it_support): ?>
-                    <button onclick="switchTab('manage')" id="tab-btn-manage"
-                        class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Manage
-                        Projects</button>
-                    <button onclick="switchTab('importer')" id="tab-btn-importer"
-                        class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">CSV
-                        Importer</button>
-                <?php endif; ?>
-
-                <button onclick="switchTab('coordination')" id="tab-btn-coordination"
-                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Coordination</button>
-
-                <button onclick="switchTab('project-library')" id="tab-btn-project-library"
-                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Project
-                    Library</button>
-
-                <button onclick="switchTab('setup')" id="tab-btn-setup"
-                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all <?php echo ($is_hod || $is_it_support || $is_centre_head) ? '' : 'hidden'; ?>">Parameter
-                    Setup</button>
-
-                <button onclick="switchTab('entry')" id="tab-btn-entry"
-                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Data
-                    Entry</button>
-                <button onclick="switchTab('explorer')" id="tab-btn-explorer"
-                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Data
-                    Explorer</button>
-
-                <button onclick="switchTab('live-registry')" id="tab-btn-live-registry"
-                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Live Registry</button>
-
-                <?php if ($is_it_support): ?>
-                    <button onclick="switchTab('it-view')" id="tab-btn-it-view"
-                        class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">IT
-                        View</button>
-                <?php endif; ?>
-            </div>
-
-            <div id="tab-contents" class="mt-6">
-                <?php include __DIR__ . '/projects/manage_projects_tab.php'; ?>
-                <?php include __DIR__ . '/projects/csv_importer_tab.php'; ?>
-                <?php include __DIR__ . '/projects/coordination_tab.php'; ?>
-                <?php include __DIR__ . '/projects/project_library_tab.php'; ?>
-                <?php include __DIR__ . '/projects/parameter_setup_tab.php'; ?>
-                <?php include __DIR__ . '/projects/data_entry_tab.php'; ?>
-                <?php include __DIR__ . '/projects/data_explorer_tab.php'; ?>
-                <?php include __DIR__ . '/projects/it_view_tab.php'; ?>
-                <?php include __DIR__ . '/projects/live_registry_tab.php'; ?>
-            </div>
+            <?php include __DIR__ . '/includes/projects/components/tab_navigation.php'; ?>
+            <?php include __DIR__ . '/includes/projects/components/tab_contents.php'; ?>
         </div>
     </main>
 
@@ -439,6 +394,7 @@ $page_title = 'Projects & Workflow';
             isSpecialist: <?php echo rbac_user_is_specialist_equivalent() ? 'true' : 'false'; ?>,
             isHOD: <?php echo $is_hod ? 'true' : 'false'; ?>,
             isIT: <?php echo $is_it_support ? 'true' : 'false'; ?>,
+            defaultTab: <?php echo json_encode($projects_default_tab); ?>,
             deptId: <?php echo $user_dept_id; ?>,
             projects: [],
             activeProjectId: null,
@@ -453,9 +409,14 @@ $page_title = 'Projects & Workflow';
             loadSpecialists();
 
             // Set initial tab based on role
-            if (state.isCH || state.isIT) switchTab('manage');
-            else if (state.isHOD || state.isSpecialist) switchTab('coordination');
-            else switchTab('entry');
+            if (state.defaultTab) {
+                switchTab(state.defaultTab);
+            } else {
+                const firstTabButton = document.querySelector('#nav-tabs .tab-btn');
+                if (firstTabButton?.id) {
+                    switchTab(firstTabButton.id.replace('tab-btn-', ''));
+                }
+            }
 
             // Form listeners
             document.getElementById('importer-form').onsubmit = handleUpload;

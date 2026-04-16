@@ -74,7 +74,7 @@ $is_super_user_centre_head = function_exists('rbac_is_super_user_centre_head_vie
             <span class="text-lg">📣</span> Promotions
         </a>
 
-        <a href="projects.php"
+        <a href="centre_head_projects.php"
            class="flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-sm
                   <?php echo $nav_active === 'projects'
                       ? 'bg-blue-100 text-blue-600 font-bold'
