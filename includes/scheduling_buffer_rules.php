@@ -63,8 +63,19 @@ function scheduling_normalize_intervals(array $raw): array
 /**
  * Parse one session_allocations row into [start,end] SQL datetimes or null.
  */
-function scheduling_sa_row_interval(array $row): ?array
+function scheduling_sa_row_interval(mysqli $conn, array $row): ?array
 {
+    static $dept_durations = null;
+    if ($dept_durations === null) {
+        $dept_durations = [];
+        $dr = $conn->query("SELECT name, session_duration FROM departments");
+        if ($dr) {
+            while ($drow = $dr->fetch_assoc()) {
+                $dept_durations[strtolower(trim($drow['name']))] = (int)$drow['session_duration'];
+            }
+        }
+    }
+
     $date = trim((string)($row['scheduled_date'] ?? ''));
     $time = trim((string)($row['scheduled_time'] ?? ''));
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
@@ -76,8 +87,30 @@ function scheduling_sa_row_interval(array $row): ?array
     if (strlen($time) === 5) {
         $time .= ':00';
     }
+    
     $session_type = strtolower(trim((string)($row['session_type'] ?? 'regular')));
-    $mins = $session_type === 'counselling' ? 30 : 45;
+    $mins = 30; // base default
+
+    if ($session_type === 'counselling') {
+        $mins = $dept_durations['counselling'] ?? 30;
+    } else {
+        // Find registration's department
+        $reg_id = (int)($row['registration_id'] ?? 0);
+        if ($reg_id > 0) {
+            $rq = $conn->query("SELECT referred_to_department FROM registrations WHERE id = $reg_id LIMIT 1");
+            if ($rq && $rr = $rq->fetch_assoc()) {
+                $dept_name = strtolower(trim($rr['referred_to_department'] ?? ''));
+                if ($dept_name !== '' && isset($dept_durations[$dept_name])) {
+                    $mins = $dept_durations[$dept_name];
+                } else {
+                    // Try fallback
+                    $derived = scheduling_default_duration_for_service($conn, $dept_name);
+                    if ($derived !== null) $mins = $derived;
+                }
+            }
+        }
+    }
+
     $start = $date . ' ' . $time;
     $end = date('Y-m-d H:i:s', strtotime($start . ' +' . $mins . ' minutes'));
     $s_ts = strtotime($start);
@@ -138,7 +171,7 @@ function scheduling_get_staff_timelines_batch(mysqli $conn, array $staff_ids, in
                 if (!isset($map[$sid])) {
                     continue;
                 }
-                $iv = scheduling_sa_row_interval($row);
+                $iv = scheduling_sa_row_interval($conn, $row);
                 if ($iv) {
                     $map[$sid][] = ['s_ts' => $iv['s_ts'], 'e_ts' => $iv['e_ts'], 'src' => 'allocation'];
                 }
@@ -187,7 +220,7 @@ function scheduling_get_staff_timeline(mysqli $conn, int $staff_id, int $exclude
             $sa->execute();
             $sar = $sa->get_result();
             while ($sar && $row = $sar->fetch_assoc()) {
-                $iv = scheduling_sa_row_interval($row);
+                $iv = scheduling_sa_row_interval($conn, $row);
                 if ($iv) {
                     $out[] = ['s_ts' => $iv['s_ts'], 'e_ts' => $iv['e_ts'], 'src' => 'allocation'];
                 }
@@ -232,7 +265,7 @@ function scheduling_get_staff_timeline_excluding_registration_allocation(mysqli 
             $sa->execute();
             $sar = $sa->get_result();
             while ($sar && $row = $sar->fetch_assoc()) {
-                $iv = scheduling_sa_row_interval($row);
+                $iv = scheduling_sa_row_interval($conn, $row);
                 if ($iv) {
                     $out[] = ['s_ts' => $iv['s_ts'], 'e_ts' => $iv['e_ts'], 'src' => 'allocation'];
                 }
@@ -246,7 +279,7 @@ function scheduling_get_staff_timeline_excluding_registration_allocation(mysqli 
             $sa->execute();
             $sar = $sa->get_result();
             while ($sar && $row = $sar->fetch_assoc()) {
-                $iv = scheduling_sa_row_interval($row);
+                $iv = scheduling_sa_row_interval($conn, $row);
                 if ($iv) {
                     $out[] = ['s_ts' => $iv['s_ts'], 'e_ts' => $iv['e_ts'], 'src' => 'allocation'];
                 }
@@ -333,7 +366,7 @@ function scheduling_get_athlete_timeline(mysqli $conn, int $registration_id, int
             $sa->execute();
             $sar = $sa->get_result();
             while ($sar && $row = $sar->fetch_assoc()) {
-                $iv = scheduling_sa_row_interval($row);
+                $iv = scheduling_sa_row_interval($conn, $row);
                 if ($iv) {
                     $out[] = ['s_ts' => $iv['s_ts'], 'e_ts' => $iv['e_ts'], 'src' => 'allocation'];
                 }
@@ -430,22 +463,52 @@ function scheduling_validate_cancellation(mysqli $conn, int $appointment_id, int
 }
 
 /**
- * Default duration minutes from service_type name (physio 30, S&C 60).
+ * Default duration minutes from service_type name (fetched from departments table).
  */
-function scheduling_default_duration_for_service(string $service_type): ?int
+function scheduling_default_duration_for_service(mysqli $conn, string $service_type): ?int
 {
-    $s = strtolower(trim($service_type));
+    $s = trim($service_type);
     if ($s === '') {
         return null;
     }
-    if (strpos($s, 'vip') !== false) {
+    if (strpos(strtolower($s), 'vip') !== false) {
         return null;
     }
-    if (strpos($s, 'physio') !== false || strpos($s, 'physiotherapy') !== false) {
-        return 30;
+
+    $stmt = $conn->prepare("SELECT session_duration FROM departments WHERE name = ? LIMIT 1");
+    if ($stmt) {
+        $stmt->bind_param("s", $s);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        if ($res && $row = $res->fetch_assoc()) {
+            $stmt->close();
+            return (int)$row['session_duration'];
+        }
+        $stmt->close();
     }
-    if (strpos($s, 'snc') !== false || strpos($s, 'strength') !== false || strpos($s, 'conditioning') !== false) {
-        return 60;
+
+    // Fallback logic if department name doesn't match exactly
+    $sl = strtolower($s);
+    if (strpos($sl, 'physio') !== false || strpos($sl, 'physiotherapy') !== false) {
+        $name = 'Physiotherapy';
+    } elseif (strpos($sl, 'snc') !== false || strpos($sl, 'strength') !== false || strpos($sl, 'conditioning') !== false || strpos($sl, 's and c') !== false) {
+        $name = 'S and C';
+    } elseif (strpos($sl, 'counselling') !== false) {
+        $name = 'Counselling';
+    } else {
+        return null;
+    }
+
+    $stmt = $conn->prepare("SELECT session_duration FROM departments WHERE name = ? LIMIT 1");
+    if ($stmt) {
+        $stmt->bind_param("s", $name);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        if ($res && $row = $res->fetch_assoc()) {
+            $stmt->close();
+            return (int)$row['session_duration'];
+        }
+        $stmt->close();
     }
 
     return null;

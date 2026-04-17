@@ -38,6 +38,18 @@ if ($conn->connect_error) {
     die("Database Connection Failed.");
 }
 
+// Fetch department durations for frontend
+$dept_durations = [];
+$dr = $conn->query("SELECT name, session_duration, break_duration FROM departments");
+if ($dr) {
+    while ($row = $dr->fetch_assoc()) {
+        $dept_durations[$row['name']] = [
+            'session' => (int)$row['session_duration'],
+            'break' => (int)$row['break_duration']
+        ];
+    }
+}
+
 /**
  * Must match billing.php: "Completed" only when amount_paid parses to a number > 0.
  * A non-empty string like "0" or a value MySQL casts to 0 still counts as pending on Billing.
@@ -1328,36 +1340,18 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             <div>
                                 <select id="expressDepartment"
                                     class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none"
-                                    onchange="loadExpressSpecialists()">
+                                    onchange="onExpressDepartmentChange()">
                                     <option value="">— Choose department —</option>
-                                    <option value="Physiotherapy">Physiotherapy</option>
-                                    <option value="Biomechanics">Biomechanics</option>
-                                    <option value="S and C">S and C</option>
-                                    <option value="Physiology">Physiology</option>
-                                    <option value="Psychology">Psychology</option>
-                                    <option value="Nutrition">Nutrition</option>
+                                    <?php foreach ($dept_durations as $dname => $dur): ?>
+                                    <option value="<?php echo htmlspecialchars($dname); ?>"><?php echo htmlspecialchars($dname); ?></option>
+                                    <?php endforeach; ?>
                                 </select>
                             </div>
                             <div>
                                 <label class="block text-sm font-medium text-slate-500 mb-1">Select time slot</label>
                                 <div id="expressTimeSlots"
                                     class="grid grid-cols-4 gap-2 max-h-40 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner">
-                                    <?php
-                                    $now_hm = date('H:i');
-                                    $start = strtotime('09:00');
-                                    $end = strtotime('19:00');
-                                    while ($start <= $end) {
-                                        $t = date('H:i', $start);
-                                        $slot_end = strtotime('+30 minutes', $start);
-                                        $label = date('h:i A', $start) . ' - ' . date('h:i A', $slot_end);
-                                        $is_past = ($t <= $now_hm);
-                                        $btn_class = 'express-time-slot-btn px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 hover:border-blue-500 hover:bg-blue-50 transition';
-                                        if ($is_past)
-                                            $btn_class .= ' is-past-slot hidden opacity-60';
-                                        echo '<button type="button" class="' . $btn_class . '" onclick="selectExpressTimeSlot(\'' . $t . '\', this)">' . $label . '</button>';
-                                        $start = strtotime('+35 minutes', $start);
-                                    }
-                                    ?>
+                                    <div class="col-span-4 text-center text-slate-400 text-[10px] py-4">Please select a department to see slots</div>
                                 </div>
                                 <div class="mt-2">
                                     <label
@@ -1547,11 +1541,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             Appointment</button>
                     </div>
                 </div>
-            </div>
-        </div>
-    </main>
-
     <script>
+    const deptDurations = <?php echo json_encode($dept_durations); ?>;
     // --- Group Sessions (Frontdesk) ---
     function openGroupSessionsModal() {
         var modal = document.getElementById('groupSessionsModal');
@@ -1928,7 +1919,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             return 30;
         }
 
-        function renderDynamicSlots(container, baseTime, bookedTimes, date, isToday, allowOverride, sessionMins) {
+        function renderDynamicSlots(container, baseTime, bookedTimes, date, isToday, allowOverride, sessionMins, breakMins) {
             if (!container) return;
             container.innerHTML = '';
             if (!baseTime || !Array.isArray(bookedTimes)) return;
@@ -1937,7 +1928,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             var startMins = parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
             sessionMins = parseInt(sessionMins, 10);
             if (!sessionMins || sessionMins <= 0) sessionMins = 30;
-            var breakMins = 5;
+            breakMins = parseInt(breakMins, 10);
+            if (isNaN(breakMins)) breakMins = 5;
             var intervalMins = sessionMins + breakMins;
             var endLimitMins = 19 * 60 + 5;
             var now = new Date();
@@ -1984,14 +1976,17 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
             var deptEl = document.getElementById('expressDepartment');
             var selectedTimeEl = document.getElementById('expressTime');
             var unlockEl = document.getElementById('expressUnlock');
-            var sessionMins = getDepartmentSessionDurationMinutes(deptEl ? deptEl.value : '');
+            
+            var durs = getDepartmentDurations(deptEl ? deptEl.value : '');
+            var sessionMins = durs.session;
+            var breakMins = durs.break;
+
             var selectedTime = selectedTimeEl ? String(selectedTimeEl.value || '').trim().slice(0, 5) : '';
             var unlock = !!(unlockEl && unlockEl.checked);
             var now = new Date();
             var nowHm = now.getHours() * 60 + now.getMinutes();
             var startMins = 9 * 60;
             var endLimitMins = 19 * 60 + 5;
-            var breakMins = 5;
             var intervalMins = sessionMins + breakMins;
             var hasSelectedButton = false;
 
@@ -2125,6 +2120,62 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                 .catch(function () { });
             document.getElementById('expressBypassModal').classList.remove('hidden');
         }
+        function onExpressDepartmentChange() {
+            loadExpressSpecialists();
+            renderExpressSlots();
+        }
+
+        function renderExpressSlots() {
+            const dept = document.getElementById('expressDepartment').value;
+            const container = document.getElementById('expressTimeSlots');
+            if (!container) return;
+            
+            if (!dept || !deptDurations[dept]) {
+                container.innerHTML = '<div class="col-span-4 text-center text-slate-400 text-[10px] py-4">Please select a department to see slots</div>';
+                return;
+            }
+
+            const session = deptDurations[dept].session;
+            const bdur = deptDurations[dept].break;
+            const interval = session + bdur;
+
+            let html = '';
+            const now = new Date();
+            const nowH = now.getHours();
+            const nowM = now.getMinutes();
+            const nowHM = (nowH < 10 ? '0' : '') + nowH + ':' + (nowM < 10 ? '0' : '') + nowM;
+
+            // 9:00 AM to 7:00 PM
+            const startLimit = 9 * 60;
+            const endLimit = 19 * 60;
+
+            for (let mins = startLimit; mins + session <= endLimit + 5; mins += interval) {
+                const h = Math.floor(mins / 60);
+                const m = mins % 60;
+                const t = (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
+
+                const endMins = mins + session;
+                const eh = Math.floor(endMins / 60);
+                const em = endMins % 60;
+                
+                const formatTime = (hh, mm) => {
+                    const ampm = hh >= 12 ? 'PM' : 'AM';
+                    const h12 = hh % 12 || 12;
+                    return h12 + ':' + (mm < 10 ? '0' : '') + mm + ' ' + ampm;
+                };
+
+                const label = formatTime(h, m) + ' - ' + formatTime(eh, em);
+                const isPast = (t <= nowHM);
+                
+                let btnClass = 'express-time-slot-btn px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 hover:border-blue-500 hover:bg-blue-50 transition';
+                if (isPast) btnClass += ' is-past-slot hidden opacity-60';
+
+                html += `<button type="button" class="${btnClass}" onclick="selectExpressTimeSlot('${t}', this)">${label}</button>`;
+            }
+            container.innerHTML = html;
+            toggleExpressUnlockSlots(); // Ensure unlock logic applies if checked
+        }
+
         function loadExpressSpecialists(options) {
             options = options || {};
             var dept = document.getElementById('expressDepartment').value;
@@ -2466,6 +2517,13 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
         function closeBookAgainModal() {
             document.getElementById('bookAgainModal').classList.add('hidden');
         }
+
+        function getDepartmentDurations(dept) {
+            if (dept && deptDurations[dept]) {
+                return deptDurations[dept];
+            }
+            return { session: 30, break: 5 }; // Default fallback
+        }
         function loadBookAgainSlots() {
             var dept = document.getElementById('bookAgainDepartment').value;
             var date = document.getElementById('bookAgainDate').value;
@@ -2507,7 +2565,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                 // Shift upcoming slots!
                                 var today = new Date().toISOString().slice(0, 10);
                                 var unlock = document.getElementById('bookAgainUnlock') && document.getElementById('bookAgainUnlock').checked;
-                                renderDynamicSlots(list, timeInput.value, bookAgainBookedTimes, date, date === today, unlock, getDepartmentSessionDurationMinutes(dept));
+                                var durs = getDepartmentDurations(dept);
+                                renderDynamicSlots(list, timeInput.value, bookAgainBookedTimes, date, date === today, unlock, durs.session, durs.break);
                                 // Remark as active
                                 list.querySelectorAll('button').forEach(function (x) {
                                     if (x.dataset.time === timeInput.value) {
@@ -2629,7 +2688,11 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             card.className = 'counsellor-slot-card text-left px-4 py-3 rounded-xl border border-white/50 bg-white/50 hover:border-indigo-500 hover:bg-indigo-900/20 text-slate-600 hover:text-[#0a192f] transition flex flex-col gap-1';
                             card.dataset.start = slot.start;
                             card.dataset.end = slot.end;
-                            card.innerHTML = '<span class="font-bold text-sm flex items-center justify-between"><span>' + (slot.label || slot.start + ' – ' + slot.end) + '</span><span class="text-slate-500">🕐</span></span><span class="text-xs text-slate-500">30 minutes</span>';
+                            var durLabel = '30 minutes';
+                            if (deptDurations['Counselling']) {
+                                durLabel = deptDurations['Counselling'].session + ' minutes';
+                            }
+                            card.innerHTML = '<span class="font-bold text-sm flex items-center justify-between"><span>' + (slot.label || slot.start + ' – ' + slot.end) + '</span><span class="text-slate-500">🕐</span></span><span class="text-xs text-slate-500">' + durLabel + '</span>';
                             card.onclick = function () {
                                 document.querySelectorAll('.counsellor-slot-card').forEach(function (c) {
                                     c.classList.remove('border-indigo-500', 'bg-indigo-100', 'text-indigo-800', 'ring-2', 'ring-indigo-500');

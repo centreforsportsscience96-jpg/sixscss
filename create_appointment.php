@@ -76,7 +76,7 @@ if ($slot_date === $today && !$override_same_day_deadline) {
         exit;
     }
 }
-$def_dur = scheduling_default_duration_for_service($service_type);
+$def_dur = scheduling_default_duration_for_service($conn, $service_type);
 if ($def_dur !== null) {
     $duration_mins = $def_dur;
 }

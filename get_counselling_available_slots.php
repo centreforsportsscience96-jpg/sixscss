@@ -58,9 +58,20 @@ if ($client_now !== '' && preg_match('/^(\d{1,2}):(\d{2})$/', $client_now, $nm))
 }
 $now_hm = $is_today ? ($client_now !== '' ? $client_now : date('H:i')) : null;
 
-// 30-min counselling slot + 5-min break
+// 30-min counselling slot + 5-min break (defaults)
 $session_mins = 30;
 $break_mins = 5;
+
+$c_stmt = $conn->prepare("SELECT session_duration, break_duration FROM departments WHERE name = 'Counselling' LIMIT 1");
+if ($c_stmt) {
+    $c_stmt->execute();
+    $c_res = $c_stmt->get_result();
+    if ($c_res && $cr = $c_res->fetch_assoc()) {
+        $session_mins = (int)$cr['session_duration'];
+        $break_mins = (int)$cr['break_duration'];
+    }
+    $c_stmt->close();
+}
 $interval_mins = $session_mins + $break_mins;
 $start_mins = 9 * 60 + 0;
 $end_limit_mins = 19 * 60 + 5;
