@@ -1640,7 +1640,7 @@ $page_title = 'Projects & Workflow';
                             <td class="px-6 py-3 font-semibold text-slate-600">${reg.full_name}</td>
                             <td class="px-6 py-3">
                                 <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${reg.is_completed_test ? 'bg-green-50 text-green-600' : 'bg-amber-50 text-amber-600'}">
-                                    ${reg.is_completed_test ? 'Completed' : 'Pending Test'}
+                                    ${reg.is_completed_test ? 'Done' : 'Pending Test'}
                                 </span>
                             </td>
                             <td class="px-6 py-3 text-right">
