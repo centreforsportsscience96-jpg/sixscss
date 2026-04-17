@@ -7,9 +7,29 @@ if ($conn->connect_error) {
     die("Database connection failed.");
 }
 
-// Fetch all available departments
+// Handle Duration Update
+$success_msg = '';
+$error_msg = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_durations'])) {
+    $dept_id = (int)($_POST['dept_id'] ?? 0);
+    $session_dur = (int)($_POST['session_duration'] ?? 30);
+    $break_dur = (int)($_POST['break_duration'] ?? 5);
+
+    if ($dept_id > 0) {
+        $stmt = $conn->prepare("UPDATE departments SET session_duration = ?, break_duration = ? WHERE id = ?");
+        $stmt->bind_param("iii", $session_dur, $break_dur, $dept_id);
+        if ($stmt->execute()) {
+            $success_msg = "Durations updated successfully.";
+        } else {
+            $error_msg = "Failed to update durations.";
+        }
+        $stmt->close();
+    }
+}
+
+// Fetch all available departments with durations
 $departments = [];
-$dept_res = $conn->query("SELECT id, name FROM departments ORDER BY name ASC");
+$dept_res = $conn->query("SELECT id, name, session_duration, break_duration FROM departments ORDER BY name ASC");
 if ($dept_res) {
     while ($row = $dept_res->fetch_assoc()) {
         $departments[] = $row;
@@ -91,85 +111,156 @@ if ($spec_res) {
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
             <div class="max-w-6xl mx-auto">
+
+                <!-- Success/Error Messages -->
+                <?php if ($success_msg): ?>
+                    <div class="mb-6 p-4 bg-green-50 border border-green-200 text-green-700 rounded-2xl text-sm font-bold flex items-center gap-3 animate-in">
+                        <span>✅</span> <?php echo $success_msg; ?>
+                    </div>
+                <?php endif; ?>
+                <?php if ($error_msg): ?>
+                    <div class="mb-6 p-4 bg-red-50 border border-red-200 text-red-700 rounded-2xl text-sm font-bold flex items-center gap-3 animate-in">
+                        <span>⚠️</span> <?php echo $error_msg; ?>
+                    </div>
+                <?php endif; ?>
                 
-                <!-- Info Section -->
-                <div class="mb-8 p-6 bg-blue-600 rounded-3xl text-white shadow-xl shadow-blue-500/20 animate-in">
-                    <div class="flex items-center gap-4">
-                        <div class="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center text-2xl">🏢</div>
-                        <div>
-                            <h2 class="text-xl font-black">Multi-Department Matrix</h2>
-                            <p class="text-blue-100 text-sm font-medium mt-1">Designate Primary departments (for login defaults) and HOD status (for queue management) across all clinical verticals.</p>
+                <!-- Tab Controls -->
+                <div class="flex gap-4 mb-8 bg-white/50 backdrop-blur-xl p-2 rounded-2xl border border-white/50 w-fit animate-in">
+                    <button onclick="switchTab('mapping')" id="tab-btn-mapping" class="px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all bg-[#005af5] text-white shadow-lg shadow-blue-500/20">Specialist Mapping</button>
+                    <button onclick="switchTab('durations')" id="tab-btn-durations" class="px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all text-slate-500 hover:text-blue-600 hover:bg-white/80">Session Duration</button>
+                </div>
+
+                <!-- Specialist Mapping Panel -->
+                <div id="mapping-panel" class="animate-in">
+                    <!-- Info Section -->
+                    <div class="mb-8 p-6 bg-blue-600 rounded-3xl text-white shadow-xl shadow-blue-500/20">
+                        <div class="flex items-center gap-4">
+                            <div class="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center text-2xl">🏢</div>
+                            <div>
+                                <h2 class="text-xl font-black">Multi-Department Matrix</h2>
+                                <p class="text-blue-100 text-sm font-medium mt-1">Designate Primary departments (for login defaults) and HOD status (for queue management) across all clinical verticals.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Specialist Overview Table -->
+                    <div class="bg-white/80 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden">
+                        <div class="p-6 border-b border-white/50 flex justify-between items-center bg-slate-50/30">
+                            <h3 class="font-black text-[#0a192f] uppercase tracking-widest text-xs">Specialist Directory</h3>
+                            <div class="text-[10px] font-bold text-slate-400 uppercase bg-slate-100 px-3 py-1 rounded-full">
+                                <?php echo count($specialists); ?> Active Specialists
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left">
+                                <thead>
+                                    <tr class="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                        <th class="p-5">Name & Role</th>
+                                        <th class="p-5">Assigned Departments</th>
+                                        <th class="p-5">Roles</th>
+                                        <th class="p-5 text-right">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100 italic-last-row-fix">
+                                    <?php foreach ($specialists as $s): ?>
+                                        <tr class="hover:bg-slate-50/50 transition-colors">
+                                            <td class="p-5">
+                                                <div class="flex flex-col">
+                                                    <span class="text-sm font-black text-[#0a192f]"><?php echo htmlspecialchars($s['full_name']); ?></span>
+                                                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest"><?php echo htmlspecialchars($s['role']); ?> (ID: <?php echo $s['id']; ?>)</span>
+                                                </div>
+                                            </td>
+                                            <td class="p-5">
+                                                <div class="flex flex-wrap gap-1.5">
+                                                    <?php if (empty($s['mappings'])): ?>
+                                                        <span class="text-[10px] font-bold text-slate-400 italic">No departments assigned</span>
+                                                    <?php else: ?>
+                                                        <?php foreach ($s['mappings'] as $m): ?>
+                                                            <span class="px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest <?php echo $m['is_primary'] ? 'bg-blue-600 text-white shadow-sm shadow-blue-500/20' : 'bg-slate-100 text-slate-600 border border-slate-200'; ?>">
+                                                                <?php echo htmlspecialchars($m['dept_name']); ?>
+                                                                <?php if ($m['is_primary']): ?> (P)<?php endif; ?>
+                                                            </span>
+                                                        <?php endforeach; ?>
+                                                    <?php endif; ?>
+                                                </div>
+                                            </td>
+                                            <td class="p-5">
+                                                <div class="flex flex-wrap gap-1.5">
+                                                    <?php 
+                                                    $hod_depts = array_filter($s['mappings'], function($m) { return $m['is_hod']; });
+                                                    if (empty($hod_depts)): ?>
+                                                        <span class="text-[10px] font-bold text-slate-400 opacity-50">–</span>
+                                                    <?php else: ?>
+                                                        <span class="px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded-lg text-[9px] font-black uppercase tracking-widest">
+                                                            HOD (<?php echo count($hod_depts); ?>)
+                                                        </span>
+                                                    <?php endif; ?>
+                                                </div>
+                                            </td>
+                                            <td class="p-5 text-right">
+                                                <button type="button" 
+                                                    class="edit-mapping-btn px-4 py-2 bg-[#0a192f] hover:bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-slate-200 active:scale-95"
+                                                    data-user-id="<?php echo $s['id']; ?>"
+                                                    data-name="<?php echo htmlspecialchars($s['full_name']); ?>"
+                                                    data-mappings='<?php echo json_encode($s['mappings']); ?>'>
+                                                    Edit Mapping
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
                         </div>
                     </div>
                 </div>
 
-                <!-- Specialist Overview Table -->
-                <div class="bg-white/80 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
-                    <div class="p-6 border-b border-white/50 flex justify-between items-center bg-slate-50/30">
-                        <h3 class="font-black text-[#0a192f] uppercase tracking-widest text-xs">Specialist Directory</h3>
-                        <div class="text-[10px] font-bold text-slate-400 uppercase bg-slate-100 px-3 py-1 rounded-full">
-                            <?php echo count($specialists); ?> Active Specialists
+                <!-- Session Duration Panel -->
+                <div id="durations-panel" class="hidden animate-in">
+                    <!-- Info Section -->
+                    <div class="mb-8 p-6 bg-indigo-600 rounded-3xl text-white shadow-xl shadow-indigo-500/20">
+                        <div class="flex items-center gap-4">
+                            <div class="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center text-2xl">🕒</div>
+                            <div>
+                                <h2 class="text-xl font-black">Session & Break Intervals</h2>
+                                <p class="text-indigo-100 text-sm font-medium mt-1">Configure clinical session lengths and buffer times. Changes reflect in booking slots and specialist timelines.</p>
+                            </div>
                         </div>
                     </div>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left">
-                            <thead>
-                                <tr class="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                                    <th class="p-5">Name & Role</th>
-                                    <th class="p-5">Assigned Departments</th>
-                                    <th class="p-5">Roles</th>
-                                    <th class="p-5 text-right">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-100 italic-last-row-fix">
-                                <?php foreach ($specialists as $s): ?>
-                                    <tr class="hover:bg-slate-50/50 transition-colors">
-                                        <td class="p-5">
-                                            <div class="flex flex-col">
-                                                <span class="text-sm font-black text-[#0a192f]"><?php echo htmlspecialchars($s['full_name']); ?></span>
-                                                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest"><?php echo htmlspecialchars($s['role']); ?> (ID: <?php echo $s['id']; ?>)</span>
-                                            </div>
-                                        </td>
-                                        <td class="p-5">
-                                            <div class="flex flex-wrap gap-1.5">
-                                                <?php if (empty($s['mappings'])): ?>
-                                                    <span class="text-[10px] font-bold text-slate-400 italic">No departments assigned</span>
-                                                <?php else: ?>
-                                                    <?php foreach ($s['mappings'] as $m): ?>
-                                                        <span class="px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest <?php echo $m['is_primary'] ? 'bg-blue-600 text-white shadow-sm shadow-blue-500/20' : 'bg-slate-100 text-slate-600 border border-slate-200'; ?>">
-                                                            <?php echo htmlspecialchars($m['dept_name']); ?>
-                                                            <?php if ($m['is_primary']): ?> (P)<?php endif; ?>
-                                                        </span>
-                                                    <?php endforeach; ?>
-                                                <?php endif; ?>
-                                            </div>
-                                        </td>
-                                        <td class="p-5">
-                                            <div class="flex flex-wrap gap-1.5">
-                                                <?php 
-                                                $hod_depts = array_filter($s['mappings'], function($m) { return $m['is_hod']; });
-                                                if (empty($hod_depts)): ?>
-                                                    <span class="text-[10px] font-bold text-slate-400 opacity-50">–</span>
-                                                <?php else: ?>
-                                                    <span class="px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded-lg text-[9px] font-black uppercase tracking-widest">
-                                                        HOD (<?php echo count($hod_depts); ?>)
-                                                    </span>
-                                                <?php endif; ?>
-                                            </div>
-                                        </td>
-                                        <td class="p-5 text-right">
-                                            <button type="button" 
-                                                class="edit-mapping-btn px-4 py-2 bg-[#0a192f] hover:bg-slate-800 text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all shadow-lg shadow-slate-200 active:scale-95"
-                                                data-user-id="<?php echo $s['id']; ?>"
-                                                data-name="<?php echo htmlspecialchars($s['full_name']); ?>"
-                                                data-mappings='<?php echo json_encode($s['mappings']); ?>'>
-                                                Edit Mapping
-                                            </button>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        <?php foreach ($departments as $d): ?>
+                            <div class="bg-white/80 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 p-6 flex flex-col hover:border-blue-200 transition-all hover:shadow-blue-200/20 group">
+                                <div class="flex justify-between items-start mb-6">
+                                    <div class="flex flex-col">
+                                        <h4 class="text-sm font-black text-[#0a192f] uppercase tracking-wider"><?php echo htmlspecialchars($d['name']); ?></h4>
+                                        <span class="text-[10px] font-bold text-slate-400">Department ID: <?php echo $d['id']; ?></span>
+                                    </div>
+                                    <div class="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center group-hover:bg-blue-600 group-hover:text-white transition-colors">
+                                        ⏱️
+                                    </div>
+                                </div>
+
+                                <form method="POST" class="space-y-4">
+                                    <input type="hidden" name="dept_id" value="<?php echo $d['id']; ?>">
+                                    <div class="grid grid-cols-2 gap-4">
+                                        <div>
+                                            <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Session (Min)</label>
+                                            <input type="number" name="session_duration" value="<?php echo $d['session_duration']; ?>" 
+                                                class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2 text-sm font-black text-[#0a192f] focus:bg-white focus:border-blue-500 outline-none transition-all">
+                                        </div>
+                                        <div>
+                                            <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Break (Min)</label>
+                                            <input type="number" name="break_duration" value="<?php echo $d['break_duration']; ?>"
+                                                class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2 text-sm font-black text-[#0a192f] focus:bg-white focus:border-blue-500 outline-none transition-all">
+                                        </div>
+                                    </div>
+                                    <button type="submit" name="update_durations" 
+                                        class="w-full py-3 bg-[#0a192f] text-white rounded-xl text-[10px] font-black uppercase tracking-[0.2em] hover:bg-blue-600 transition-all shadow-lg active:scale-95">
+                                        Save Changes
+                                    </button>
+                                </form>
+                            </div>
+                        <?php endforeach; ?>
                     </div>
                 </div>
 
@@ -236,6 +327,31 @@ if ($spec_res) {
     </div>
 
     <script>
+        function switchTab(tab) {
+            const mappingPanel = document.getElementById('mapping-panel');
+            const durationsPanel = document.getElementById('durations-panel');
+            const mappingBtn = document.getElementById('tab-btn-mapping');
+            const durationsBtn = document.getElementById('tab-btn-durations');
+
+            if (tab === 'mapping') {
+                mappingPanel.classList.remove('hidden');
+                durationsPanel.classList.add('hidden');
+                mappingBtn.className = 'px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all bg-[#005af5] text-white shadow-lg shadow-blue-500/20';
+                durationsBtn.className = 'px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all text-slate-500 hover:text-blue-600 hover:bg-white/80';
+            } else {
+                mappingPanel.classList.add('hidden');
+                durationsPanel.classList.remove('hidden');
+                durationsBtn.className = 'px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all bg-[#005af5] text-white shadow-lg shadow-blue-500/20';
+                mappingBtn.className = 'px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all text-slate-500 hover:text-blue-600 hover:bg-white/80';
+            }
+            window.location.hash = tab;
+        }
+
+        window.onload = function() {
+            const hash = window.location.hash.replace('#', '');
+            if (hash === 'durations') switchTab('durations');
+        };
+
         document.addEventListener('DOMContentLoaded', function() {
             const modal = document.getElementById('mappingModal');
             const closeBtns = document.querySelectorAll('.close-modal');

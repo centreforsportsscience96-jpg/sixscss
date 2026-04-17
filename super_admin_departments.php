@@ -14,8 +14,30 @@ if ($conn->connect_error) { die("Database Connection Failed."); }
 $conn->query("CREATE TABLE IF NOT EXISTS departments (
     id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
+    session_duration INT DEFAULT 30,
+    break_duration INT DEFAULT 5,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 )");
+
+// Update schema if columns are missing
+$cr_dur = $conn->query("SHOW COLUMNS FROM departments LIKE 'session_duration'");
+if (!$cr_dur || $cr_dur->num_rows === 0) $conn->query("ALTER TABLE departments ADD COLUMN session_duration INT DEFAULT 30");
+$cr_brk = $conn->query("SHOW COLUMNS FROM departments LIKE 'break_duration'");
+if (!$cr_brk || $cr_brk->num_rows === 0) $conn->query("ALTER TABLE departments ADD COLUMN break_duration INT DEFAULT 5");
+
+// Ensure "Counselling" and "IT Support" departments exist
+foreach (['Counselling', 'IT Support'] as $special_dept) {
+    $check = $conn->prepare("SELECT id FROM departments WHERE name = ? LIMIT 1");
+    $check->bind_param("s", $special_dept);
+    $check->execute();
+    if ($check->get_result()->num_rows === 0) {
+        $ins = $conn->prepare("INSERT INTO departments (name) VALUES (?)");
+        $ins->bind_param("s", $special_dept);
+        $ins->execute();
+        $ins->close();
+    }
+    $check->close();
+}
 
 // Ensure users has department_id and is_hod
 $cr = $conn->query("SHOW COLUMNS FROM users LIKE 'department_id'");
@@ -111,37 +133,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_department']))
     $dept_id = (int)($_POST['delete_department'] ?? 0);
     if ($dept_id > 0) {
         $chk = $conn->query("SELECT name FROM departments WHERE id = $dept_id LIMIT 1");
-        if ($chk && $chk->num_rows > 0 && $chk->fetch_assoc()['name'] === 'IT Support') {
-            $error_msg = 'The IT Support department cannot be removed.';
-        } else {
-            $conn->query("UPDATE users SET department_id = NULL, is_hod = 0 WHERE department_id = $dept_id");
-            $conn->query("DELETE FROM departments WHERE id = $dept_id");
-            $success_msg = 'Department removed.';
+        if ($chk && $chk->num_rows > 0) {
+            $dname = $chk->fetch_assoc()['name'];
+            if (in_array($dname, ['IT Support', 'Counselling'])) {
+                $error_msg = "The '{$dname}' department cannot be removed.";
+            } else {
+                $conn->query("UPDATE users SET department_id = NULL, is_hod = 0 WHERE department_id = $dept_id");
+                $conn->query("DELETE FROM departments WHERE id = $dept_id");
+                $success_msg = 'Department removed.';
+            }
         }
     }
 }
 
-// Remove HOD, Specialist, or IT Support user
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_dept_user_id'])) {
-    $uid = (int)($_POST['delete_dept_user_id'] ?? 0);
-    if ($uid > 0) {
-        $conn->query("DELETE FROM users WHERE id = $uid AND (role = 'Specialist' OR role = 'IT Support')");
-        $success_msg = 'User removed.';
+// Update Department Durations
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_durations'])) {
+    $dept_id = (int)($_POST['dept_id'] ?? 0);
+    $session_dur = (int)($_POST['session_duration'] ?? 30);
+    $break_dur = (int)($_POST['break_duration'] ?? 5);
+    if ($dept_id > 0) {
+        $stmt = $conn->prepare("UPDATE departments SET session_duration = ?, break_duration = ? WHERE id = ?");
+        $stmt->bind_param("iii", $session_dur, $break_dur, $dept_id);
+        if ($stmt->execute()) {
+            $success_msg = "Durations updated.";
+        } else {
+            $error_msg = "Could not update durations.";
+        }
+        $stmt->close();
     }
 }
 
-// Ensure "IT Support" department exists (for IT Support role users; they are not Specialists)
-$it_dept_row = $conn->query("SELECT id FROM departments WHERE name = 'IT Support' LIMIT 1");
-if (!$it_dept_row || $it_dept_row->num_rows === 0) {
-    $conn->query("INSERT INTO departments (name) VALUES ('IT Support')");
-}
+// Ensure "IT Support" department ID is fetched for user mapping
 $it_dept_row = $conn->query("SELECT id FROM departments WHERE name = 'IT Support' LIMIT 1");
 if ($it_dept_row && $it_dept_row->num_rows > 0) {
     $it_dept_id = (int)$it_dept_row->fetch_assoc()['id'];
     $conn->query("UPDATE users SET department_id = $it_dept_id WHERE role = 'IT Support' AND department_id IS NULL");
 }
 
-$departments = $conn->query("SELECT id, name, created_at FROM departments ORDER BY name");
+$departments = $conn->query("SELECT id, name, session_duration, break_duration, created_at FROM departments ORDER BY name");
 $dept_list = [];
 if ($departments && $departments->num_rows > 0) {
     while ($row = $departments->fetch_assoc()) {
@@ -295,22 +324,34 @@ $conn->close();
             <div class="mb-4 p-4 bg-red-900/30 border border-red-600/50 text-red-300 rounded-xl"><?php echo htmlspecialchars($error_msg); ?></div>
             <?php endif; ?>
 
-            <!-- Step 1: Create Department -->
-            <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6 mb-6">
-                <div class="flex items-center gap-2 mb-1">
-                    <span class="flex items-center justify-center w-8 h-8 rounded-full bg-purple-600/30 text-purple-400 text-sm font-bold">1</span>
-                    <h2 class="text-lg font-bold text-slate-800">Create Department</h2>
-                </div>
-                <p class="text-slate-500 text-sm mb-4 ml-10">Add a new department. You must then assign an HOD/Consultant for that department; after that you can add Specialists.</p>
-                <form method="post" class="flex flex-wrap items-end gap-4 ml-10">
-                    <input type="hidden" name="add_department" value="1">
-                    <div class="flex-1 min-w-[200px]">
-                        <label class="block text-sm text-slate-500 mb-1">Department name</label>
-                        <input type="text" name="department_name" required maxlength="100" placeholder="e.g. Physiotherapy" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2 text-slate-700 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none">
-                    </div>
-                    <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-medium px-5 py-2 rounded-xl transition">Create Department</button>
-                </form>
+            <!-- Tab Navigation -->
+            <div class="flex gap-2 mb-6 bg-white/50 backdrop-blur-xl p-1.5 rounded-2xl border border-white/50 w-fit">
+                <button onclick="switchTab('management')" id="tab-btn-management" class="px-6 py-2.5 rounded-xl text-sm font-bold transition-all duration-300 bg-[#005af5] text-white shadow-lg shadow-blue-500/20">
+                    🏢 Management
+                </button>
+                <button onclick="switchTab('durations')" id="tab-btn-durations" class="px-6 py-2.5 rounded-xl text-sm font-bold transition-all duration-300 text-slate-500 hover:text-[#005af5] hover:bg-white">
+                    ⏱️ Session Duration
+                </button>
             </div>
+
+            <!-- Tab: Management -->
+            <div id="tab-management" class="space-y-6">
+                <!-- Step 1: Create Department -->
+                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6 mb-6">
+                    <div class="flex items-center gap-2 mb-1">
+                        <span class="flex items-center justify-center w-8 h-8 rounded-full bg-purple-600/30 text-purple-400 text-sm font-bold">1</span>
+                        <h2 class="text-lg font-bold text-slate-800">Create Department</h2>
+                    </div>
+                    <p class="text-slate-500 text-sm mb-4 ml-10">Add a new department. You must then assign an HOD/Consultant for that department; after that you can add Specialists.</p>
+                    <form method="post" class="flex flex-wrap items-end gap-4 ml-10">
+                        <input type="hidden" name="add_department" value="1">
+                        <div class="flex-1 min-w-[200px]">
+                            <label class="block text-sm text-slate-500 mb-1">Department name</label>
+                            <input type="text" name="department_name" required maxlength="100" placeholder="e.g. Physiotherapy" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2 text-slate-700 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none">
+                        </div>
+                        <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-medium px-5 py-2 rounded-xl transition">Create Department</button>
+                    </form>
+                </div>
 
             <?php if (empty($dept_list)): ?>
             <div class="bg-white/90/50 border border-white/50 rounded-2xl p-10 text-center text-slate-500">
@@ -435,6 +476,42 @@ $conn->close();
                     </div>
                 </div>
                 <?php endforeach; ?>
+            </div> <!-- End of tab-management -->
+
+            <!-- Tab: Session Durations -->
+            <div id="tab-durations" class="hidden space-y-4">
+                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-2xl p-6">
+                    <h2 class="text-lg font-bold text-slate-800 mb-2">Session durations</h2>
+                    <p class="text-slate-500 text-sm mb-6">Manage session and break durations for all clinical departments and counselling. These values determine the time slots shown during booking.</p>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <?php foreach ($dept_list as $dept): 
+                            $did = (int)$dept['id'];
+                            $sdur = (int)($dept['session_duration'] ?? 30);
+                            $bdur = (int)($dept['break_duration'] ?? 5);
+                        ?>
+                        <div class="bg-slate-50 rounded-2xl border border-slate-100 p-5 shadow-sm hover:shadow-md transition">
+                            <div class="flex justify-between items-start mb-4">
+                                <h3 class="font-bold text-slate-800"><?php echo htmlspecialchars($dept['name']); ?></h3>
+                                <span class="bg-blue-100 text-blue-600 text-[10px] font-black px-2 py-0.5 rounded-full uppercase">Interval: <?php echo $sdur + $bdur; ?>m</span>
+                            </div>
+                            <form method="post" class="space-y-4">
+                                <input type="hidden" name="update_durations" value="1">
+                                <input type="hidden" name="dept_id" value="<?php echo $did; ?>">
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-1.5">Session (mins)</label>
+                                    <input type="number" name="session_duration" value="<?php echo $sdur; ?>" required min="5" step="5" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm focus:border-blue-500 outline-none transition">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-1.5">Break (mins)</label>
+                                    <input type="number" name="break_duration" value="<?php echo $bdur; ?>" required min="0" step="1" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm focus:border-blue-500 outline-none transition">
+                                </div>
+                                <button type="submit" class="w-full bg-white hover:bg-blue-600 hover:text-white text-blue-600 border border-blue-600/30 font-bold py-2 rounded-xl text-xs transition shadow-sm">Save changes</button>
+                            </form>
+                        </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
             </div>
             <?php endif; ?>
         </div>
@@ -442,6 +519,29 @@ $conn->close();
 
     <!-- Mobile Sidebar Toggle Script -->
     <script>
+        function switchTab(tabName) {
+            const mgmtTab = document.getElementById('tab-management');
+            const durTab = document.getElementById('tab-durations');
+            const mgmtBtn = document.getElementById('tab-btn-management');
+            const durBtn = document.getElementById('tab-btn-durations');
+
+            if (tabName === 'management') {
+                mgmtTab.classList.remove('hidden');
+                durTab.classList.add('hidden');
+                mgmtBtn.classList.add('bg-[#005af5]', 'text-white', 'shadow-lg', 'shadow-blue-500/20');
+                mgmtBtn.classList.remove('text-slate-500');
+                durBtn.classList.remove('bg-[#005af5]', 'text-white', 'shadow-lg', 'shadow-blue-500/20');
+                durBtn.classList.add('text-slate-500');
+            } else {
+                mgmtTab.classList.add('hidden');
+                durTab.classList.remove('hidden');
+                durBtn.classList.add('bg-[#005af5]', 'text-white', 'shadow-lg', 'shadow-blue-500/20');
+                durBtn.classList.remove('text-slate-500');
+                mgmtBtn.classList.remove('bg-[#005af5]', 'text-white', 'shadow-lg', 'shadow-blue-500/20');
+                mgmtBtn.classList.add('text-slate-500');
+            }
+        }
+
         document.addEventListener('DOMContentLoaded', function() {
             var mobileMenuBtn = document.getElementById('mobile-menu-btn');
             var mobileSidebar = document.getElementById('mobile-sidebar');

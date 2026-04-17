@@ -308,7 +308,7 @@ if ($staff_id !== null) {
     $specialist_where .= " AND r.allotted_staff_id = " . $staff_id;
 }
 if ($has_counsellor_col) {
-    $specialist_where .= " AND (COALESCE(r.counselling_completed, 0) = 1 OR r.counsellor_staff_id IS NULL OR r.appointment_status = 'Allotted')";
+    $specialist_where .= " AND (COALESCE(r.counselling_completed, 0) = 1 OR r.counsellor_staff_id IS NULL OR COALESCE(r.appointment_status,'') IN ('Allotted','Extended'))";
 }
 $has_pp = $conn->query("SHOW TABLES LIKE 'patient_packages'")->num_rows > 0;
 $pp_cols = $has_pp ? ", pp.physio_total, pp.physio_used, pp.snc_total, pp.snc_used, pp.psych_total, pp.psych_used" : "";
@@ -361,7 +361,11 @@ if (!empty($specialist_list)) {
                     $rid = (int) ($er['registration_id'] ?? 0);
                     $orig_start = trim((string) ($er['original_start'] ?? ''));
                     if ($rid > 0 && $orig_start !== '') {
-                        $session_key = $rid . '|' . $orig_start;
+                        $orig_start_ts = strtotime($orig_start);
+                        if (!$orig_start_ts) {
+                            continue;
+                        }
+                        $session_key = $rid . '|' . date('Y-m-d H:i', $orig_start_ts);
                         $session_extended_by_session_key[$session_key] = true;
                         $extended_end = trim((string) ($er['extended_end'] ?? ''));
                         $extended_end_ts = $extended_end !== '' ? strtotime($extended_end) : false;
@@ -643,7 +647,7 @@ foreach ($specialist_list as $row) {
     } else {
         $session_duration_min = specialist_dashboard_session_duration_min($combined_dept_scan);
     }
-    $session_key = ((int) ($row['id'] ?? 0)) . '|' . date('Y-m-d H:i:s', $ts);
+    $session_key = ((int) ($row['id'] ?? 0)) . '|' . date('Y-m-d H:i', $ts);
     $default_end_ts = $ts + ($session_duration_min * 60);
     $end_ts = (int) ($session_extension_end_by_session_key[$session_key] ?? $default_end_ts);
     $has_active_extension = !empty($session_extended_by_session_key[$session_key]);
@@ -678,7 +682,7 @@ foreach ($specialist_list as $row) {
     }
 
     // An active extension or 'Extended' status must keep the session live regardless of the time.
-    if ($has_active_extension || $row_status === 'extended') {
+    if ($has_active_extension || strtolower($row_status) === 'extended') {
         $kpi_completed = false;
     }
 
@@ -733,7 +737,7 @@ if ($kpi_staff_id > 0) {
                 } else {
                     $session_duration_min_apd = specialist_dashboard_session_duration_min($apd_dept);
                 }
-                $session_key_apd = ((int) ($row_apd['reg_id'] ?? 0)) . '|' . date('Y-m-d H:i:s', $ts_apd);
+                $session_key_apd = ((int) ($row_apd['reg_id'] ?? 0)) . '|' . date('Y-m-d H:i', $ts_apd);
                 $default_end_ts_apd = $ts_apd + ($session_duration_min_apd * 60);
                 $end_ts_apd = (int) ($session_extension_end_by_session_key[$session_key_apd] ?? $default_end_ts_apd);
                 $has_active_extension_apd = !empty($session_extended_by_session_key[$session_key_apd]);
@@ -1445,7 +1449,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     <h1 class="text-2xl font-black text-slate-800 tracking-tight leading-tight">Clinical Workspace</h1>
                     <div class="flex items-center gap-2 mt-1">
                         <p class="text-[0.65rem] font-bold text-slate-400 uppercase tracking-widest">
-                            Specialist<?php if ($is_hod): ?> <span class="text-blue-600 font-black">(HOD)</span><?php endif; ?>
+                            <?php echo htmlspecialchars($active_role === 'Admin' ? 'Admin / Front Desk' : $active_role); ?><?php if ($is_hod): ?> <span class="text-blue-600 font-black">(HOD)</span><?php endif; ?>
                         </p>
                         
                         <?php 
@@ -3518,6 +3522,8 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     var stopBtn = row.querySelector('.btn-stop-session');
                     var extendBtn = row.querySelector('.btn-extend-session');
 
+                    var isExtended = row.getAttribute('data-extension-active') === '1' || row.getAttribute('data-extension-pending') === '1';
+
                     if (!countdownEl || !completedEl) return;
 
                     if (extensionPending) {
@@ -3533,6 +3539,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                         var s = totalSeconds % 60;
                         countdownEl.textContent = '⏳ ' + m.toString().padStart(2, '0') + ':' + s.toString().padStart(2, '0');
                         countdownEl.classList.remove('hidden');
+                        completedEl.classList.add('hidden');
 
                         // Show Stop Session during first 15 mins
                         if (stopBtn) {
@@ -3546,8 +3553,17 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                             else extendBtn.classList.add('hidden');
                         }
                     } else if (now >= endTs) {
-                        countdownEl.classList.add('hidden');
-                        completedEl.classList.remove('hidden');
+                        if (isExtended) {
+                            // If extended but time passed, show Pending Note or similar?
+                            // For now, keep it live if JS thinks it's extended
+                            countdownEl.classList.add('hidden');
+                            completedEl.textContent = '⏳ Extended Session ended';
+                            completedEl.classList.remove('hidden');
+                        } else {
+                            countdownEl.classList.add('hidden');
+                            completedEl.textContent = '✅ Completed';
+                            completedEl.classList.remove('hidden');
+                        }
                         if (stopBtn) stopBtn.classList.add('hidden');
                         if (extendBtn) extendBtn.classList.add('hidden');
                     }

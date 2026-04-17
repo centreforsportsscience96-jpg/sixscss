@@ -63,7 +63,13 @@ if ($active_role === '') {
             <div class="text-xl font-bold tracking-wider flex items-center gap-2">
                 <span class="text-blue-500 text-2xl">⚡</span> Sports Science Engine
             </div>
-            <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php echo $active_role; ?></span></p>
+            <p class="text-xs text-slate-500 mt-2">Logged in as: <span class="text-blue-400 font-bold"><?php 
+                $display_role = $active_role;
+                if (in_array($active_role, ['Admin', 'Front Desk', 'Frontdesk', 'Admin/Frontdesk', 'Specialist'], true)) {
+                    $display_role = 'Admin / Front Desk';
+                }
+                echo htmlspecialchars($display_role); 
+            ?></span></p>
         </div>
         
         <nav class="p-4 space-y-2 flex-1 min-h-0 overflow-y-auto">

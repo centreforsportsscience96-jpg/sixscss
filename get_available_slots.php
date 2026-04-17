@@ -142,7 +142,7 @@ $now_hm = $is_today ? date('H:i', strtotime('+15 minutes')) : null;
 
 $session_mins = 30;
 if ($department !== '') {
-    $derived_duration = scheduling_default_duration_for_service($department);
+    $derived_duration = scheduling_default_duration_for_service($conn, $department);
     if ($derived_duration !== null && $derived_duration > 0) {
         $session_mins = (int) $derived_duration;
     }
@@ -167,10 +167,22 @@ if ($is_today) {
     }
 }
 
-// Default slot logic: department duration + 5-min break, 9:00 AM to 7:05 PM
+// Default slot logic: department duration + break, 9:00 AM to 7:05 PM
 $slots = [];
 $break_mins = 5;
-$interval_mins = $session_mins + $break_mins; // 35
+if ($department !== '') {
+    $b_stmt = $conn->prepare("SELECT break_duration FROM departments WHERE name = ? LIMIT 1");
+    if ($b_stmt) {
+        $b_stmt->bind_param("s", $department);
+        $b_stmt->execute();
+        $b_res = $b_stmt->get_result();
+        if ($b_res && $br = $b_res->fetch_assoc()) {
+            $break_mins = (int)$br['break_duration'];
+        }
+        $b_stmt->close();
+    }
+}
+$interval_mins = $session_mins + $break_mins;
 $start_mins = 9 * 60 + 0;   // 9:00 AM
 $end_limit_mins = 19 * 60 + 5; // 7:05 PM
 for ($mins = $start_mins; $mins + $session_mins <= $end_limit_mins; $mins += $interval_mins) {

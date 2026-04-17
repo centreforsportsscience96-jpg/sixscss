@@ -16,10 +16,7 @@ $service_type = trim($_GET['service_type'] ?? '');
 if ($duration_mins <= 0) {
     $duration_mins = 30;
 }
-$def_dur = scheduling_default_duration_for_service($service_type);
-if ($def_dur !== null) {
-    $duration_mins = $def_dur;
-}
+// Duration logic moved below after db connection
 
 $start_ts = strtotime($start_raw);
 if (!$start_ts) {
@@ -36,6 +33,12 @@ if ($conn->connect_error) {
     echo json_encode(['ok' => false, 'message' => 'Database error']);
     exit;
 }
+
+$def_dur = scheduling_default_duration_for_service($conn, $service_type);
+if ($def_dur !== null) {
+    $duration_mins = $def_dur;
+}
+
 require_once __DIR__ . '/includes/consultant_leave_helper.php';
 consultant_leave_ensure_schema($conn);
 $slot_date_only = date('Y-m-d', $slot_s);
