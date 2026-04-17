@@ -292,7 +292,7 @@ $conn->close();
                     🏢 Departments
                 </a>
                 <a href="super_admin_coach_colleges.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
-                    🏫 Coach/Colleges
+                    🏫 Coach/College/Company
                 </a>
                 <a href="super_admin_branches.php" class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold rounded-xl transition-all text-sm">
                     📍 Branches
