@@ -142,13 +142,17 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
         .fc .fc-button-primary:not(:disabled).fc-button-active { background: #005af5; border-color: #005af5; }
         .fc .fc-timegrid-col.fc-day-today { background: rgba(0, 90, 245, 0.04); }
         .fc .fc-col-header-cell-cushion.fc-scrollgrid-sync-inner { padding: 10px 8px; font-weight: 500; font-size: 0.875rem; }
-        .fc-direction-ltr .fc-timegrid-slot-label-frame { text-align: center; padding: 2px 4px; font-size: 0.8125rem; color: #64748b; }
-        .fc .fc-timegrid-slot { height: 48px; }
+        .fc-direction-ltr .fc-timegrid-slot-label-frame { text-align: center; padding: 2px 4px; font-size: 0.75rem; color: #64748b; font-weight: 400; }
+        .fc .fc-timegrid-slot { height: 56px; }
         /* Fill flex column so time grid scrolls inside FullCalendar (9am–9pm), not clipped at ~noon */
         #calendar { min-height: 0; }
         #calendar .fc { height: 100%; }
-        .fc .fc-event .fc-event-main { padding: 6px 8px; }
-        .fc .fc-event-title { font-weight: 600; font-size: 0.8125rem; }
+        .fc .fc-event .fc-event-main { padding: 4px 6px; }
+        .fc .fc-event-title { font-weight: 600; font-size: 0.75rem; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .fc .fc-event-title-container { padding: 0; }
+        .fc .fc-event { border: 1px solid rgba(0, 0, 0, 0.1); }
+        .fc .fc-daygrid-event { margin-bottom: 1px; }
+        .fc .fc-timegrid-event { margin-right: 1px; border-radius: 3px; }
         .fab-btn { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: white; border: 1px solid #e2e8f0; color: #64748b; box-shadow: 0 4px 12px rgba(0,0,0,0.08); transition: all 0.2s; }
         .fab-btn:hover { background: #f1f5f9; color: #0a192f; }
         .booking-input { width: 100%; padding: 10px 12px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; color: #0f172a; outline: none; }
@@ -160,6 +164,29 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
         .booking-slot-btn.booking-slot-closed { opacity: 0.45; cursor: not-allowed; border-color: #e2e8f0; color: #94a3b8; background: #f8fafc; box-shadow: none; }
         .booking-slot-btn.booking-slot-closed:hover { border-color: #e2e8f0; background: #f8fafc; box-shadow: none; }
         #bookingTimeSlotGrid { min-height: 2.5rem; }
+        /* Enhanced calendar event spacing and readability */
+        .fc .fc-col-header-cell { padding: 5px 2px; background: #f8fafc; font-size: 0.8rem; font-weight: 500; line-height: 1.3; }
+        .fc .fc-daygrid-day { min-height: 70px; padding: 0; }
+        .fc .fc-daygrid-day-frame { min-height: 100%; }
+        .fc .fc-daygrid-day-events { margin: 0; min-height: auto; padding: 0; }
+        .fc .fc-daygrid-day-number { padding: 3px 3px; font-size: 0.8rem; font-weight: 500; }
+        .fc-daygrid-event { margin: 0 1px 1px 1px; padding: 1px 2px; border-radius: 2px; font-size: 0.7rem; line-height: 1.1; }
+        .fc-daygrid-event-harness { margin-bottom: 1px; }
+        .fc-daygrid-event .fc-event-title { padding: 0; font-weight: 500; }
+        .fc .fc-event-title { word-wrap: break-word; line-height: 1.1; overflow: hidden; white-space: normal; }
+        .fc-timegrid-event .fc-event-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .fc .fc-daygrid-body { border-top: 1px solid #e2e8f0; }
+        .fc .fc-timegrid-body { border-top: 1px solid #e2e8f0; }
+        .fc .fc-col-header { border-bottom: 2px solid #e2e8f0; background: #f8fafc; }
+        .fc .fc-timegrid-slot-label { padding: 2px 3px; text-align: center; }
+        .fc .fc-scrollgrid-sync-inner { padding: 5px 3px; }
+        .fc-direction-ltr .fc-daygrid-body table { margin: 0; }
+        .fc .fc-daygrid { margin: 0; }
+        .fc-theme-standard .fc-scrollgrid { border-width: 0 0 1px 0; }
+        .fc-h-event .fc-event-main { padding: 3px 4px; }
+        .fc .fc-timegrid-event { border-radius: 2px; margin-right: 1px; }
+        .fc .fc-button { font-size: 0.875rem; padding: 0.4rem 0.8rem; }
+        .fc .fc-daygrid-day-other { background: #f8fafc; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -196,90 +223,68 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
         } else { ?>
         <!-- Top Header -->
         <header class="border-b border-white/50 bg-white/80 backdrop-blur-xl z-20 flex-shrink-0">
-            <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 px-4 md:px-8 py-4">
-                <div class="flex items-center gap-3 shrink-0">
-                    <button type="button" id="mobile-menu-btn" class="<?php echo !empty($scheduler_embed) ? 'hidden' : 'md:hidden'; ?> text-slate-500 hover:text-[#005af5] focus:outline-none p-1" aria-label="Open menu">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 md:px-8 py-1.5">
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" id="mobile-menu-btn" class="<?php echo !empty($scheduler_embed) ? 'hidden' : 'md:hidden'; ?> text-slate-500 hover:text-[#005af5] focus:outline-none p-0.5" aria-label="Open menu">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
                         </svg>
                     </button>
-                    <h2 class="text-xl md:text-2xl font-bold text-[#0a192f] tracking-tight">Scheduler</h2>
+                    <h2 class="text-base md:text-lg font-bold text-[#0a192f] tracking-tight">Scheduler</h2>
                 </div>
-                <button type="button" id="btnNewBooking" class="shrink-0 bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-lg text-sm font-semibold shadow-lg shadow-blue-600/20 transition-all flex items-center gap-2 group ml-auto">
+                <button type="button" id="btnNewBooking" class="shrink-0 bg-blue-600 hover:bg-blue-500 text-white px-3 py-1 rounded text-xs font-semibold shadow-lg shadow-blue-600/20 transition-all flex items-center gap-1 group">
                     <i class="ph ph-plus font-bold transition-transform group-hover:rotate-90"></i>
-                    New Booking
+                    New
                 </button>
             </div>
         </header>
         <?php } ?>
 
         <!-- Filter Sub-Header -->
-        <div class="bg-white/90 backdrop-blur-xl border-b border-slate-200 z-10 px-4 md:px-8 py-3 flex-shrink-0">
-            <form action="" method="get" id="filterForm" class="flex flex-wrap items-end gap-4 w-full">
-                <?php if (!empty($scheduler_embed)): ?><input type="hidden" name="embed" value="1"><?php endif; ?>
-                <div class="flex flex-col gap-1 min-w-[140px] flex-1 sm:flex-none sm:min-w-[160px]">
-                    <label for="filterDepartment" class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
-                        <i class="ph ph-buildings text-sm"></i> Department
-                    </label>
-                    <div class="relative">
-                        <select id="filterDepartment" name="department" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] text-sm rounded-xl py-2 pl-3 pr-9 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
-                            <option value="">All Departments</option>
-                        </select>
-                        <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-400">
-                            <i class="ph ph-caret-down"></i>
-                        </div>
-                    </div>
+        <div class="bg-white/90 backdrop-blur-xl border-b border-slate-200 z-10 px-4 md:px-8 py-1 flex-shrink-0">
+            <form action="" method="get" id="filterForm" class="flex flex-wrap items-center gap-2 w-full">\n                <?php if (!empty($scheduler_embed)): ?><input type="hidden" name="embed" value="1"><?php endif; ?>
+                <div class="flex flex-col gap-0.5 flex-1 sm:flex-none sm:w-32">
+                    <label for="filterDepartment" class="text-[8px] font-bold text-slate-500 uppercase tracking-wider leading-tight\">Dept</label>
+                    <select id="filterDepartment" name="department" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] text-xs rounded py-0.5 pl-1.5 pr-6 appearance-none focus:ring-1 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer\">
+                        <option value=\"\">All</option>
+                    </select>
                 </div>
-                <div class="flex flex-col gap-1 min-w-[140px] flex-1 sm:flex-none sm:min-w-[160px]">
-                    <label for="filterStaff" class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
-                        <i class="ph ph-users text-sm"></i> Specialist
-                    </label>
-                    <div class="relative">
-                        <select id="filterStaff" name="specialist" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] text-sm rounded-xl py-2 pl-3 pr-9 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
-                            <option value="">All Specialists</option>
-                        </select>
-                        <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-400">
-                            <i class="ph ph-caret-down"></i>
-                        </div>
-                    </div>
+                <div class="flex flex-col gap-0.5 flex-1 sm:flex-none sm:w-32">
+                    <label for="filterStaff" class="text-[8px] font-bold text-slate-500 uppercase tracking-wider leading-tight\">Specialist</label>
+                    <select id="filterStaff" name="specialist" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] text-xs rounded py-0.5 pl-1.5 pr-6 appearance-none focus:ring-1 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer\">
+                        <option value=\"\">All</option>
+                    </select>
                 </div>
-                <div class="flex flex-col gap-1 min-w-[140px] flex-1 sm:flex-none sm:min-w-[180px]">
-                    <label for="filterResource" class="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
-                        <i class="ph ph-barbell text-sm"></i> Equipment / Room
-                    </label>
-                    <div class="relative">
-                        <select id="filterResource" name="equipment" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] text-sm rounded-xl py-2 pl-3 pr-9 appearance-none focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer">
-                            <option value="">All Facilities</option>
-                        </select>
-                        <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-slate-400">
-                            <i class="ph ph-caret-down"></i>
-                        </div>
-                    </div>
+                <div class="flex flex-col gap-0.5 flex-1 sm:flex-none sm:w-36">
+                    <label for="filterResource" class="text-[8px] font-bold text-slate-500 uppercase tracking-wider leading-tight\">Room</label>
+                    <select id="filterResource" name="equipment" class="w-full bg-slate-50 border border-slate-200 text-[#0a192f] text-xs rounded py-0.5 pl-1.5 pr-6 appearance-none focus:ring-1 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none transition-all cursor-pointer\">
+                        <option value=\"\">All</option>
+                    </select>
                 </div>
             </form>
         </div>
 
         <!-- Calendar Controls: Refresh + View mode. Prev/Next/Title come from FullCalendar toolbar below. -->
-        <div class="flex items-center justify-between px-8 py-3 border-b border-white/50 bg-white/50 flex-shrink-0">
-            <button type="button" id="calRefresh" class="px-4 py-2 bg-slate-100 border border-slate-200 rounded-lg text-sm font-medium text-[#0a192f] hover:bg-slate-200 transition-colors">↻ Refresh events</button>
-            <div id="viewModeBar" class="flex bg-slate-100 rounded-lg border border-slate-200 overflow-hidden text-sm font-medium shadow-sm">
-                <button type="button" id="viewMonth" class="view-mode-btn px-4 py-1.5 transition-colors text-slate-500 hover:bg-slate-200 border-r border-slate-200" data-fc-view="dayGridMonth">Month</button>
-                <button type="button" id="viewWeek" class="view-mode-btn px-4 py-1.5 transition-colors bg-blue-100 text-[#005af5] border-r border-slate-200" data-fc-view="timeGridWeek">Week</button>
-                <button type="button" id="viewDay" class="view-mode-btn px-4 py-1.5 transition-colors text-slate-500 hover:bg-slate-200" data-fc-view="timeGridDay">Day</button>
+        <div class="flex items-center justify-between px-4 md:px-8 py-1 border-b border-white/50 bg-white/50 flex-shrink-0 gap-2">
+            <button type="button" id="calRefresh" class="px-2 py-0.5 bg-slate-100 border border-slate-200 rounded text-[10px] font-medium text-[#0a192f] hover:bg-slate-200 transition-colors whitespace-nowrap">↻ Refresh</button>
+            <div id="viewModeBar" class="flex bg-slate-100 rounded border border-slate-200 overflow-hidden text-[10px] font-medium shadow-sm">
+                <button type="button" id="viewMonth" class="view-mode-btn px-2 py-0.5 transition-colors text-slate-500 hover:bg-slate-200 border-r border-slate-200" data-fc-view="dayGridMonth">Month</button>
+                <button type="button" id="viewWeek" class="view-mode-btn px-2 py-0.5 transition-colors bg-blue-100 text-[#005af5] border-r border-slate-200" data-fc-view="timeGridWeek">Week</button>
+                <button type="button" id="viewDay" class="view-mode-btn px-2 py-0.5 transition-colors text-slate-500 hover:bg-slate-200" data-fc-view="timeGridDay">Day</button>
             </div>
         </div>
 
         <!-- Calendar Grid (FullCalendar renders here): flex-1 + min-h-0 so height isn’t collapsed (was clipping after ~12pm) -->
-        <div class="flex-1 min-h-0 flex flex-col overflow-hidden bg-white/60 relative p-4">
-            <div class="flex flex-wrap items-center gap-4 text-xs text-slate-500 mb-3 shrink-0">
-                <span class="font-semibold text-slate-600">Legend</span>
-                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#2563eb]"></span>Appointment</span>
-                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#059669]"></span>Allotted</span>
-                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#7c3aed]"></span>Counselling</span>
-                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#4b5563]"></span>Completed</span>
-                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#dc2626]"></span>No-show</span>
+        <div class="flex-1 min-h-0 flex flex-col overflow-hidden bg-white/60 relative p-1.5">
+            <div class="flex flex-wrap items-center gap-1 text-[9px] text-slate-500 mb-1 shrink-0 px-2">
+                <span class="font-semibold text-slate-700">Legend:</span>
+                <span class="inline-flex items-center gap-0.5"><span class="w-1.5 h-1.5 rounded bg-[#2563eb]"></span><span>Appt</span></span>
+                <span class="inline-flex items-center gap-0.5"><span class="w-1.5 h-1.5 rounded bg-[#059669]"></span><span>Alloted</span></span>
+                <span class="inline-flex items-center gap-0.5"><span class="w-1.5 h-1.5 rounded bg-[#7c3aed]"></span><span>Counsel</span></span>
+                <span class="inline-flex items-center gap-0.5"><span class="w-1.5 h-1.5 rounded bg-[#4b5563]"></span><span>Done</span></span>
+                <span class="inline-flex items-center gap-0.5"><span class="w-1.5 h-1.5 rounded bg-[#dc2626]"></span><span>No-show</span></span>
             </div>
-            <div id="calendar" class="flex-1 min-h-0 w-full bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden"></div>
+            <div id="calendar" class="flex-1 min-h-0 w-full bg-white rounded border border-slate-200 shadow-sm overflow-hidden mx-1.5 mb-1.5"></div>
 
             <!-- Floating action buttons (bottom-right) removed for cleaner UI -->
         </div>
