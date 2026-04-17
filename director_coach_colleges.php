@@ -42,33 +42,111 @@ $coach_detail_count = 0;
 $coach_detail_collection = 0.0;
 
 if ($has_coach_registrations_table) {
+    $coach_cols = [];
+    $coach_cols_res = $conn->query("SHOW COLUMNS FROM coach_registrations");
+    if ($coach_cols_res) {
+        while ($coach_col = $coach_cols_res->fetch_assoc()) {
+            $field = (string)($coach_col['Field'] ?? '');
+            if ($field !== '') {
+                $coach_cols[strtolower($field)] = $field;
+            }
+        }
+    }
+
+    $coach_name_expr = "''";
+    if (isset($coach_cols['full_name'])) {
+        $coach_name_expr = "COALESCE(cr.`" . $coach_cols['full_name'] . "`,'')";
+    } elseif (isset($coach_cols['coach_name'])) {
+        $coach_name_expr = "COALESCE(cr.`" . $coach_cols['coach_name'] . "`,'')";
+    } else {
+        $first = isset($coach_cols['first_name']) ? "COALESCE(cr.`" . $coach_cols['first_name'] . "`,'')" : "''";
+        $middle = isset($coach_cols['middle_name']) ? "COALESCE(cr.`" . $coach_cols['middle_name'] . "`,'')" : "''";
+        $last = isset($coach_cols['last_name']) ? "COALESCE(cr.`" . $coach_cols['last_name'] . "`,'')" : "''";
+        $coach_name_expr = "CONCAT($first, ' ', $middle, ' ', $last)";
+    }
+
+    $coach_email_expr = isset($coach_cols['email']) ? "COALESCE(cr.`" . $coach_cols['email'] . "`,'')" : "''";
+    $coach_phone_expr = isset($coach_cols['phone_number'])
+        ? "COALESCE(cr.`" . $coach_cols['phone_number'] . "`,'')"
+        : (isset($coach_cols['phone']) ? "COALESCE(cr.`" . $coach_cols['phone'] . "`,'')" : "''");
+    $coach_institution_expr = isset($coach_cols['institution_name']) ? "COALESCE(cr.`" . $coach_cols['institution_name'] . "`,'')" : "''";
+    $coach_institution_type_expr = isset($coach_cols['institution_type']) ? "COALESCE(cr.`" . $coach_cols['institution_type'] . "`,'')" : "''";
+    $coach_order_expr = isset($coach_cols['created_at']) ? "cr.`" . $coach_cols['created_at'] . "`" : "cr.id";
+
+    $coach_stats_by_email = [];
+    $has_registrations_table = false;
+    $chk_regs = $conn->query("SHOW TABLES LIKE 'registrations'");
+    if ($chk_regs && $chk_regs->num_rows > 0) {
+        $has_registrations_table = true;
+    }
+    if ($has_registrations_table) {
+        $reg_cols = [];
+        $reg_cols_res = $conn->query("SHOW COLUMNS FROM registrations");
+        if ($reg_cols_res) {
+            while ($reg_col = $reg_cols_res->fetch_assoc()) {
+                $reg_field = strtolower((string)($reg_col['Field'] ?? ''));
+                if ($reg_field !== '') {
+                    $reg_cols[$reg_field] = true;
+                }
+            }
+        }
+        if (isset($reg_cols['coach_email'])) {
+            $sum_expr = "0";
+            if (isset($reg_cols['amount_paid'])) {
+                $sum_expr = "COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(12,2))), 0)";
+            }
+            $athlete_count_expr = "0";
+            if (isset($reg_cols['category'])) {
+                $athlete_count_expr = "SUM(CASE WHEN LOWER(TRIM(COALESCE(category,''))) IN ('athlete','special_athlete') THEN 1 ELSE 0 END)";
+            }
+            $coach_stats_sql = "
+                SELECT
+                    LOWER(TRIM(COALESCE(coach_email,''))) AS coach_email_key,
+                    COUNT(*) AS people_count,
+                    $athlete_count_expr AS athlete_count,
+                    $sum_expr AS total_collection
+                FROM registrations
+                WHERE COALESCE(TRIM(coach_email),'') <> ''
+                  AND LOWER(TRIM(COALESCE(coach_email,''))) LIKE '%@%'
+                GROUP BY LOWER(TRIM(COALESCE(coach_email,'')))
+            ";
+            $coach_stats_res = $conn->query($coach_stats_sql);
+            if ($coach_stats_res && $coach_stats_res->num_rows > 0) {
+                while ($stat = $coach_stats_res->fetch_assoc()) {
+                    $k = strtolower(trim((string)($stat['coach_email_key'] ?? '')));
+                    if ($k === '') {
+                        continue;
+                    }
+                    $coach_stats_by_email[$k] = [
+                        'people_count' => (int)($stat['people_count'] ?? 0),
+                        'athlete_count' => (int)($stat['athlete_count'] ?? 0),
+                        'total_collection' => (float)($stat['total_collection'] ?? 0),
+                    ];
+                }
+            }
+        }
+    }
+
     $coach_list_sql = "
         SELECT
             cr.id,
-            TRIM(CONCAT(COALESCE(cr.first_name,''), ' ', COALESCE(cr.middle_name,''), ' ', COALESCE(cr.last_name,''))) AS coach_name,
-            LOWER(TRIM(COALESCE(cr.email,''))) AS coach_email_key,
-            COALESCE(cr.email,'') AS coach_email,
-            COALESCE(cr.phone_number,'') AS phone_number,
-            COALESCE(cr.institution_name,'') AS institution_name,
-            COALESCE(cr.institution_type,'') AS institution_type,
-            COALESCE(rr.people_count, 0) AS people_count,
-            COALESCE(rr.total_collection, 0) AS total_collection
+            TRIM($coach_name_expr) AS coach_name,
+            LOWER(TRIM($coach_email_expr)) AS coach_email_key,
+            $coach_email_expr AS coach_email,
+            $coach_phone_expr AS phone_number,
+            $coach_institution_expr AS institution_name,
+            $coach_institution_type_expr AS institution_type
         FROM coach_registrations cr
-        LEFT JOIN (
-            SELECT
-                LOWER(TRIM(COALESCE(coach_email,''))) AS coach_email_key,
-                COUNT(*) AS people_count,
-                COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(12,2))), 0) AS total_collection
-            FROM registrations
-            WHERE COALESCE(TRIM(coach_email),'') <> ''
-              AND LOWER(TRIM(COALESCE(coach_email,''))) LIKE '%@%'
-            GROUP BY LOWER(TRIM(COALESCE(coach_email,'')))
-        ) rr ON rr.coach_email_key = LOWER(TRIM(COALESCE(cr.email,'')))
-        ORDER BY cr.created_at DESC, coach_name ASC
+        ORDER BY $coach_order_expr DESC, coach_name ASC
     ";
     $coach_list_res = $conn->query($coach_list_sql);
     if ($coach_list_res && $coach_list_res->num_rows > 0) {
         while ($row = $coach_list_res->fetch_assoc()) {
+            $email_key = strtolower(trim((string)($row['coach_email_key'] ?? '')));
+            $stats = $coach_stats_by_email[$email_key] ?? ['people_count' => 0, 'athlete_count' => 0, 'total_collection' => 0.0];
+            $row['people_count'] = (int)$stats['people_count'];
+            $row['athlete_count'] = (int)$stats['athlete_count'];
+            $row['total_collection'] = (float)$stats['total_collection'];
             $coaches[] = $row;
         }
     }
@@ -270,7 +348,7 @@ function ccc_money($amount)
                                         <th class="px-4 py-3 text-left">Email</th>
                                         <th class="px-4 py-3 text-left">Institution</th>
                                         <th class="px-4 py-3 text-right">Registered Under</th>
-                                        <th class="px-4 py-3 text-right">Collection</th>
+                                        <th class="px-4 py-3 text-right">No. of Athletes</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-100">
@@ -286,7 +364,7 @@ function ccc_money($amount)
                                                 <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($coach['coach_email'] ?? '—')); ?></td>
                                                 <td class="px-4 py-3 text-slate-600"><?php echo htmlspecialchars((string)($coach['institution_name'] ?? '—')); ?><?php echo !empty($coach['institution_type']) ? ' (' . htmlspecialchars((string)$coach['institution_type']) . ')' : ''; ?></td>
                                                 <td class="px-4 py-3 text-right font-bold text-slate-700"><?php echo (int)($coach['people_count'] ?? 0); ?></td>
-                                                <td class="px-4 py-3 text-right font-bold text-emerald-700"><?php echo ccc_money((float)($coach['total_collection'] ?? 0)); ?></td>
+                                                <td class="px-4 py-3 text-right font-bold text-slate-700"><?php echo (int)($coach['athlete_count'] ?? 0); ?></td>
                                             </tr>
                                         <?php endforeach; ?>
                                     <?php else: ?>
