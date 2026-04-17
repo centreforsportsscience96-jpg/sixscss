@@ -3,6 +3,11 @@ require_once __DIR__ . '/includes/session_init.php';
 
 rbac_require_director_dashboard();
 
+// Avoid hard-failing this dashboard when optional schema pieces are missing.
+if (function_exists('mysqli_report')) {
+    mysqli_report(MYSQLI_REPORT_OFF);
+}
+
 $conn = new mysqli('localhost', 'ilitmysport_admin', 'CSSsixs@123', 'ilitmysport_sportdb');
 if ($conn->connect_error) {
     die('Database connection failed.');
@@ -27,7 +32,7 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
 }
 
 $selected_coach_email = strtolower(trim((string)($_GET['coach_email'] ?? '')));
-$selected_college_id = (int)($_GET['college_id'] ?? 0);
+$selected_college_name = trim((string)($_GET['college'] ?? ''));
 $selected_company = trim((string)($_GET['company'] ?? ''));
 
 $coaches = [];
@@ -101,54 +106,34 @@ if ($active_tab === 'coach' && $selected_coach_email !== '') {
 }
 
 $colleges = [];
-$selected_college_name = '';
 $college_detail_rows = [];
 $college_detail_count = 0;
 $college_detail_collection = 0.0;
 
-if ($has_internship_colleges_table) {
-    $college_sql = "
-        SELECT
-            ic.id,
-            ic.college_name,
-            ic.coordinator_name,
-            ic.coordinator_phone,
-            ic.coordinator_email,
-            COALESCE(rr.intern_count, 0) AS intern_count,
-            COALESCE(rr.total_collection, 0) AS total_collection
-        FROM internship_colleges ic
-        LEFT JOIN (
-            SELECT
-                LOWER(TRIM(COALESCE(college,''))) AS college_key,
-                COUNT(*) AS intern_count,
-                COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(12,2))), 0) AS total_collection
-            FROM registrations
-            WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern'
-              AND COALESCE(TRIM(college),'') <> ''
-            GROUP BY LOWER(TRIM(COALESCE(college,'')))
-        ) rr ON rr.college_key = LOWER(TRIM(COALESCE(ic.college_name,'')))
-        ORDER BY ic.college_name ASC
-    ";
-    $college_res = $conn->query($college_sql);
-    if ($college_res && $college_res->num_rows > 0) {
-        while ($row = $college_res->fetch_assoc()) {
-            $colleges[] = $row;
-        }
+// College tab source: registrations.college (intern records).
+$college_sql = "
+    SELECT
+        MIN(r.id) AS id,
+        TRIM(COALESCE(r.college,'')) AS college_name,
+        MAX(NULLIF(TRIM(COALESCE(r.coord_name,'')), '')) AS coordinator_name,
+        MAX(NULLIF(TRIM(COALESCE(r.coord_phone,'')), '')) AS coordinator_phone,
+        MAX(NULLIF(TRIM(COALESCE(r.coord_email,'')), '')) AS coordinator_email,
+        COUNT(*) AS intern_count,
+        COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(r.amount_paid,'')),''),'N/A') AS DECIMAL(12,2))), 0) AS total_collection
+    FROM registrations r
+    WHERE LOWER(TRIM(COALESCE(r.category,''))) = 'intern'
+      AND COALESCE(TRIM(r.college),'') <> ''
+    GROUP BY LOWER(TRIM(COALESCE(r.college,''))), TRIM(COALESCE(r.college,''))
+    ORDER BY college_name ASC
+";
+$college_res = $conn->query($college_sql);
+if ($college_res && $college_res->num_rows > 0) {
+    while ($row = $college_res->fetch_assoc()) {
+        $colleges[] = $row;
     }
 }
 
-if ($active_tab === 'college' && $selected_college_id > 0) {
-    $sc = $has_internship_colleges_table ? $conn->prepare("SELECT college_name FROM internship_colleges WHERE id = ? LIMIT 1") : false;
-    if ($sc) {
-        $sc->bind_param('i', $selected_college_id);
-        $sc->execute();
-        $rc = $sc->get_result();
-        if ($rc && ($row = $rc->fetch_assoc())) {
-            $selected_college_name = trim((string)($row['college_name'] ?? ''));
-        }
-        $sc->close();
-    }
-
+if ($active_tab === 'college' && $selected_college_name !== '') {
     if ($selected_college_name !== '') {
         $st = $conn->prepare("SELECT id, full_name, email, phone, batch_code, college, reg_date, COALESCE(amount_paid,'') AS amount_paid FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' AND LOWER(TRIM(COALESCE(college,''))) = LOWER(TRIM(?)) ORDER BY reg_date DESC, id DESC");
         if ($st) {
@@ -369,7 +354,7 @@ function ccc_money($amount)
                                         <?php foreach ($colleges as $college): ?>
                                             <tr class="hover:bg-blue-50/40 transition-colors">
                                                 <td class="px-4 py-3 font-semibold text-slate-700">
-                                                    <a class="text-blue-700 hover:underline" href="?tab=college&amp;college_id=<?php echo (int)$college['id']; ?>">
+                                                    <a class="text-blue-700 hover:underline" href="?tab=college&amp;college=<?php echo rawurlencode((string)$college['college_name']); ?>">
                                                         <?php echo htmlspecialchars((string)$college['college_name']); ?>
                                                     </a>
                                                 </td>
