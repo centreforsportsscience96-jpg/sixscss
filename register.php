@@ -145,9 +145,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($error === '') {
-        $fullName = trim((string)($payload['Full Name'] ?? $payload['Name'] ?? $payload['Athlete Name'] ?? ''));
-        $phone = trim((string)($payload['Phone'] ?? $payload['Phone Number'] ?? $payload['Contact'] ?? ''));
-        $email = trim((string)($payload['Email'] ?? ''));
+        $payloadLookup = function (array $bag, array $keys): string {
+            foreach ($keys as $k) {
+                foreach ($bag as $bk => $bv) {
+                    if (strtolower(trim((string)$bk)) === strtolower(trim((string)$k))) {
+                        return trim((string)$bv);
+                    }
+                }
+            }
+            return '';
+        };
+        $fullName = $payloadLookup($payload, ['Full Name', 'Name', 'Athlete Name', 'Athletename']);
+        $phone = $payloadLookup($payload, ['Phone', 'Phone Number', 'Contact', 'Mobile']);
+        $email = $payloadLookup($payload, ['Email', 'E-mail', 'Athlete Email', 'Mail']);
         $dob = trim((string)($payload['DOB'] ?? $payload['Date of Birth'] ?? ''));
         if ($fullName === '') $fullName = 'Project Testee';
         if ($phone === '') $phone = '0000000000';

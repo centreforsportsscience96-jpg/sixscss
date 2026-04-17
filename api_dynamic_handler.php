@@ -2400,10 +2400,42 @@ if ($action === 'get_project_registrations') {
     while ($r = $res->fetch_assoc()) {
         $json = $r['project_demographics_json'] ?? null;
         $r['project_demographics'] = null;
+        $demographicBag = [];
         if (is_string($json) && trim($json) !== '') {
             $dec = json_decode($json, true);
-            if (is_array($dec))
+            if (is_array($dec)) {
                 $r['project_demographics'] = $dec;
+                $demographicBag = $dec;
+            }
+        }
+
+        $lookupFromDemographics = function (array $bag, array $keys): string {
+            foreach ($keys as $k) {
+                foreach ($bag as $bk => $bv) {
+                    if (strtolower(trim((string) $bk)) === strtolower(trim((string) $k))) {
+                        return trim((string) $bv);
+                    }
+                }
+            }
+            return '';
+        };
+        if (trim((string) ($r['full_name'] ?? '')) === '') {
+            $nameFallback = $lookupFromDemographics($demographicBag, ['Full Name', 'Name', 'Athlete Name', 'Athletename']);
+            if ($nameFallback !== '') {
+                $r['full_name'] = $nameFallback;
+            }
+        }
+        if (trim((string) ($r['phone'] ?? '')) === '') {
+            $phoneFallback = $lookupFromDemographics($demographicBag, ['Phone', 'Phone Number', 'Mobile', 'Contact']);
+            if ($phoneFallback !== '') {
+                $r['phone'] = $phoneFallback;
+            }
+        }
+        if (trim((string) ($r['email'] ?? '')) === '') {
+            $emailFallback = $lookupFromDemographics($demographicBag, ['Email', 'E-mail', 'Athlete Email', 'Mail']);
+            if ($emailFallback !== '') {
+                $r['email'] = $emailFallback;
+            }
         }
         unset($r['project_demographics_json']);
         $rows[] = $r;
@@ -2443,11 +2475,43 @@ if ($action === 'get_project_testees') {
     $res = $stmt->get_result();
     while ($r = $res->fetch_assoc()) {
         $r['project_demographics'] = null;
+        $demographicBag = [];
         $json = $r['project_demographics_json'] ?? null;
         if (is_string($json) && trim($json) !== '') {
             $dec = json_decode($json, true);
-            if (is_array($dec))
+            if (is_array($dec)) {
                 $r['project_demographics'] = $dec;
+                $demographicBag = $dec;
+            }
+        }
+
+        $lookupFromDemographics = function (array $bag, array $keys): string {
+            foreach ($keys as $k) {
+                foreach ($bag as $bk => $bv) {
+                    if (strtolower(trim((string) $bk)) === strtolower(trim((string) $k))) {
+                        return trim((string) $bv);
+                    }
+                }
+            }
+            return '';
+        };
+        if (trim((string) ($r['full_name'] ?? '')) === '') {
+            $nameFallback = $lookupFromDemographics($demographicBag, ['Full Name', 'Name', 'Athlete Name', 'Athletename']);
+            if ($nameFallback !== '') {
+                $r['full_name'] = $nameFallback;
+            }
+        }
+        if (trim((string) ($r['phone'] ?? '')) === '') {
+            $phoneFallback = $lookupFromDemographics($demographicBag, ['Phone', 'Phone Number', 'Mobile', 'Contact']);
+            if ($phoneFallback !== '') {
+                $r['phone'] = $phoneFallback;
+            }
+        }
+        if (trim((string) ($r['email'] ?? '')) === '') {
+            $emailFallback = $lookupFromDemographics($demographicBag, ['Email', 'E-mail', 'Athlete Email', 'Mail']);
+            if ($emailFallback !== '') {
+                $r['email'] = $emailFallback;
+            }
         }
         unset($r['project_demographics_json']);
         $rows[] = $r;
