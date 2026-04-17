@@ -134,10 +134,11 @@ if (is_array($ex_names)) {
         if ($nm === '') {
             continue;
         }
+        $repsValue = max(0, min(30, (int)($reps[$i] ?? 0)));
         $exercises[] = [
             'name' => $nm,
             'sets' => (int)($sets[$i] ?? 0),
-            'reps' => (int)($reps[$i] ?? 0),
+            'reps' => $repsValue,
             'load' => trim((string)($loads[$i] ?? '')),
             'rest' => (int)($rests[$i] ?? 0),
         ];

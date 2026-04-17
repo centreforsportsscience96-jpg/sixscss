@@ -275,7 +275,7 @@ $ro_btn = $snc_ro ? ' hidden' : '';
                         <tr>
                             <td class="px-4 py-2"><input type="text" name="exercise_name[]" class="input-base mt-0 py-1.5" placeholder="Exercise"<?php echo $snc_dis; ?>></td>
                             <td class="px-4 py-2"><input type="number" name="exercise_sets[]" class="input-base mt-0 py-1.5" placeholder="0"<?php echo $snc_dis; ?>></td>
-                            <td class="px-4 py-2"><input type="number" name="exercise_reps[]" class="input-base mt-0 py-1.5" placeholder="0"<?php echo $snc_dis; ?>></td>
+                            <td class="px-4 py-2"><input type="text" name="exercise_reps[]" class="input-base mt-0 py-1.5 snc-reps-input" placeholder="0" inputmode="numeric" pattern="[0-9]*" maxlength="2" data-max-reps="30"<?php echo $snc_dis; ?>></td>
                             <td class="px-4 py-2"><input type="text" name="exercise_load[]" class="input-base mt-0 py-1.5" placeholder="0"<?php echo $snc_dis; ?>></td>
                             <td class="px-4 py-2"><input type="number" name="exercise_rest[]" class="input-base mt-0 py-1.5" placeholder="0"<?php echo $snc_dis; ?>></td>
                             <td class="px-4 py-2 text-center">

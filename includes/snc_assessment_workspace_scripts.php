@@ -136,6 +136,20 @@ declare(strict_types=1);
     });
     updateWellnessChart();
 
+    function clampExerciseReps(raw) {
+        const n = parseInt(String(raw).replace(/[^0-9\-]/g, ''), 10);
+        if (Number.isNaN(n)) {
+            return '';
+        }
+        return String(Math.min(Math.max(n, 0), 30));
+    }
+
+    document.addEventListener('input', function (e) {
+        const repsInput = e.target && e.target.closest('input[name="exercise_reps[]"]');
+        if (!repsInput) return;
+        repsInput.value = clampExerciseReps(repsInput.value);
+    });
+
     function updateCalculations() {
         const s = parseFloat(skillDuration && skillDuration.value) || 0;
         const sc = parseFloat(scDuration && scDuration.value) || 0;
@@ -192,7 +206,7 @@ declare(strict_types=1);
         const tr = document.createElement('tr');
         tr.innerHTML = '<td class="px-4 py-2"><input type="text" name="exercise_name[]" class="input-base mt-0 py-1.5" placeholder="Exercise"></td>' +
             '<td class="px-4 py-2"><input type="number" name="exercise_sets[]" class="input-base mt-0 py-1.5" placeholder="0"></td>' +
-            '<td class="px-4 py-2"><input type="number" name="exercise_reps[]" class="input-base mt-0 py-1.5" placeholder="0"></td>' +
+            '<td class="px-4 py-2"><input type="text" name="exercise_reps[]" class="input-base mt-0 py-1.5 snc-reps-input" placeholder="0" inputmode="numeric" pattern="[0-9]*" maxlength="2" data-max-reps="30"></td>' +
             '<td class="px-4 py-2"><input type="text" name="exercise_load[]" class="input-base mt-0 py-1.5" placeholder="0"></td>' +
             '<td class="px-4 py-2"><input type="number" name="exercise_rest[]" class="input-base mt-0 py-1.5" placeholder="0"></td>' +
             '<td class="px-4 py-2 text-center"><button type="button" class="snc-ex-del text-red-500 hover:text-red-700 p-1"><i class="fas fa-trash"></i></button></td>';
@@ -216,7 +230,8 @@ declare(strict_types=1);
             if (nm.slice(-2) === '[]') {
                 const k = nm.slice(0, -2);
                 if (!data[k]) data[k] = [];
-                data[k].push(el.value);
+                const value = nm === 'exercise_reps[]' ? clampExerciseReps(el.value) : el.value;
+                data[k].push(value);
             } else {
                 data[nm] = el.value;
             }
@@ -262,12 +277,12 @@ declare(strict_types=1);
                 const tr = document.createElement('tr');
                 const en = (data.exercise_name[i] || '').replace(/"/g, '&quot;');
                 const es = (data.exercise_sets && data.exercise_sets[i]) || '';
-                const er = (data.exercise_reps && data.exercise_reps[i]) || '';
+                const er = clampExerciseReps((data.exercise_reps && data.exercise_reps[i]) || '');
                 const el = (data.exercise_load && data.exercise_load[i]) || '';
                 const erx = (data.exercise_rest && data.exercise_rest[i]) || '';
                 tr.innerHTML = '<td class="px-4 py-2"><input type="text" name="exercise_name[]" class="input-base mt-0 py-1.5" value="' + en + '"></td>' +
                     '<td class="px-4 py-2"><input type="number" name="exercise_sets[]" class="input-base mt-0 py-1.5" value="' + es + '"></td>' +
-                    '<td class="px-4 py-2"><input type="number" name="exercise_reps[]" class="input-base mt-0 py-1.5" value="' + er + '"></td>' +
+                    '<td class="px-4 py-2"><input type="text" name="exercise_reps[]" class="input-base mt-0 py-1.5 snc-reps-input" inputmode="numeric" pattern="[0-9]*" maxlength="2" data-max-reps="30" value="' + er + '"></td>' +
                     '<td class="px-4 py-2"><input type="text" name="exercise_load[]" class="input-base mt-0 py-1.5" value="' + String(el).replace(/"/g, '&quot;') + '"></td>' +
                     '<td class="px-4 py-2"><input type="number" name="exercise_rest[]" class="input-base mt-0 py-1.5" value="' + erx + '"></td>' +
                     '<td class="px-4 py-2 text-center"><button type="button" class="snc-ex-del text-red-500 hover:text-red-700 p-1"><i class="fas fa-trash"></i></button></td>';
