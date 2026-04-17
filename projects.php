@@ -259,10 +259,11 @@ $page_title = 'Projects & Workflow';
                     <button onclick="switchTab('manage')" id="tab-btn-manage"
                         class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Manage
                         Projects</button>
-                    <button onclick="switchTab('importer')" id="tab-btn-importer"
-                        class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">CSV
-                        Importer</button>
                 <?php endif; ?>
+
+                <button onclick="switchTab('importer')" id="tab-btn-importer"
+                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">CSV
+                    Importer</button>
 
                 <button onclick="switchTab('coordination')" id="tab-btn-coordination"
                     class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Coordination</button>
@@ -335,6 +336,7 @@ $page_title = 'Projects & Workflow';
                             <h2 class="text-2xl font-black text-slate-800 leading-tight">🚀 Ingestion Guard</h2>
                             <p class="text-sm text-slate-500 mt-1">Upload CSV data safely. Metadata creation is
                                 restricted to Centre Heads.</p>
+                            <p id="importer-role-hint" class="text-[11px] font-bold text-slate-400 mt-2 hidden"></p>
                         </div>
                         <form id="importer-form" class="space-y-6">
                             <input type="hidden" name="action" value="upload_csv">
@@ -1140,7 +1142,7 @@ $page_title = 'Projects & Workflow';
             // Server-driven edit permission for the Parameter Setup UI.
             // This avoids mismatches between "HOD" flags and actual workflow permissions.
             setupCanEdit: false,
-            importerType: 'new'
+            importerType: <?php echo ($is_centre_head || $is_it_support) ? "'new'" : "'existing'"; ?>
         };
         let currentEntryParams = [];
         let testerFields = [];
@@ -1160,6 +1162,28 @@ $page_title = 'Projects & Workflow';
             if (state.isCH || state.isIT) switchTab('manage');
             else if (state.isHOD || state.isSpecialist) switchTab('coordination');
             else switchTab('entry');
+
+            // Importer governance:
+            // - Centre Head / IT can start "new" (backend still enforces metadata rules).
+            // - Specialists / HODs can append to existing projects only.
+            try {
+                if (!state.isCH && !state.isIT) {
+                    setImporterType('existing');
+                    const btnNew = document.getElementById('btn-import-new');
+                    if (btnNew) {
+                        btnNew.disabled = true;
+                        btnNew.classList.add('opacity-40', 'cursor-not-allowed');
+                        btnNew.title = 'Only Centre Head can create new project metadata via CSV.';
+                    }
+                    const hint = document.getElementById('importer-role-hint');
+                    if (hint) {
+                        hint.textContent = 'Note: Your role can append CSVs to an existing project. New-project ingestion is restricted.';
+                        hint.classList.remove('hidden');
+                    }
+                } else {
+                    setImporterType(state.importerType || 'new');
+                }
+            } catch (e) { /* non-blocking */ }
 
             // Form listeners
             document.getElementById('importer-form').onsubmit = handleUpload;
