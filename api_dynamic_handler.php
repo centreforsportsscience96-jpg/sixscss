@@ -3079,11 +3079,11 @@ if ($action === 'update_param_visibility') {
 
 if ($action === 'get_assignable_specialists') {
     $res = $conn->query("
-        SELECT u.id, u.name, d.name AS dept_name, u.is_hod
+        SELECT u.id, u.username AS name, d.name AS dept_name, u.is_hod
         FROM users u
         LEFT JOIN departments d ON d.id = u.department_id
         WHERE u.role IN ('Specialist', 'Counsellor', 'Centre Head', 'IT Support', 'Super Admin') OR u.is_hod = 1
-        ORDER BY d.name ASC, u.name ASC
+        ORDER BY d.name ASC, u.username ASC
     ");
     if (!$res) {
         echo json_encode(['ok' => false, 'message' => 'Failed to load specialists.']);
@@ -3237,12 +3237,25 @@ if ($action === 'get_master_it_dataset') {
     }
 
     $res = $conn->query("
-        SELECT r.ResultID, p.ProjectName, tr.unique_testee_id, tr.full_name, r.Metrics, r.DateRecorded
+        SELECT r.ResultID, p.ProjectID, p.ProjectName, tr.unique_testee_id, tr.full_name, r.Metrics, r.DateRecorded
         FROM test_results r
         JOIN Projects p ON p.ProjectID = r.ProjectID
         LEFT JOIN registrations tr ON tr.unique_testee_id = r.system_athlete_ref
         ORDER BY r.DateRecorded DESC LIMIT 500
     ");
+    if (!$res) {
+        $res = $conn->query("
+            SELECT r.ResultID, p.ProjectID, p.ProjectName, tr.unique_testee_id, tr.full_name, r.Metrics, r.DateRecorded
+            FROM Test_Results r
+            JOIN Projects p ON p.ProjectID = r.ProjectID
+            LEFT JOIN registrations tr ON tr.unique_testee_id = r.system_athlete_ref
+            ORDER BY r.DateRecorded DESC LIMIT 500
+        ");
+    }
+    if (!$res) {
+        echo json_encode(['ok' => false, 'message' => 'Failed to load IT dataset.']);
+        exit;
+    }
     $data = [];
     while ($r = $res->fetch_assoc())
         $data[] = $r;

@@ -261,9 +261,11 @@ $page_title = 'Projects & Workflow';
                         Projects</button>
                 <?php endif; ?>
 
-                <button onclick="switchTab('importer')" id="tab-btn-importer"
-                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">CSV
-                    Importer</button>
+                <?php if ($is_centre_head || $is_it_support): ?>
+                    <button onclick="switchTab('importer')" id="tab-btn-importer"
+                        class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">CSV
+                        Importer</button>
+                <?php endif; ?>
 
                 <button onclick="switchTab('coordination')" id="tab-btn-coordination"
                     class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Coordination</button>
@@ -273,7 +275,7 @@ $page_title = 'Projects & Workflow';
                     Library</button>
 
                 <button onclick="switchTab('setup')" id="tab-btn-setup"
-                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all <?php echo ($is_hod || $is_it_support || $is_centre_head) ? '' : 'hidden'; ?>">Parameter
+                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all <?php echo ($is_hod || $is_it_support || $is_centre_head || rbac_user_is_specialist_equivalent()) ? '' : 'hidden'; ?>">Parameter
                     Setup</button>
 
                 <button onclick="switchTab('entry')" id="tab-btn-entry"
@@ -283,8 +285,10 @@ $page_title = 'Projects & Workflow';
                     class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Data
                     Explorer</button>
 
-                <button onclick="switchTab('live-registry')" id="tab-btn-live-registry"
-                    class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Live Registry</button>
+                <?php if ($is_centre_head || rbac_user_is_specialist_equivalent()): ?>
+                    <button onclick="switchTab('live-registry')" id="tab-btn-live-registry"
+                        class="tab-btn px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-500 border border-slate-200 shadow-sm hover:bg-slate-50 transition-all">Live Registry</button>
+                <?php endif; ?>
 
                 <?php if ($is_it_support): ?>
                     <button onclick="switchTab('it-view')" id="tab-btn-it-view"
@@ -329,66 +333,84 @@ $page_title = 'Projects & Workflow';
                     </div>
                 </div>
 
-                <!-- Tab: CSV Importer (Centre Head / Lead) -->
-                <div id="content-importer" class="tab-content">
-                    <div class="max-w-2xl mx-auto glass-card p-8 shadow-md border border-slate-200">
-                        <div class="mb-8">
-                            <h2 class="text-2xl font-black text-slate-800 leading-tight">🚀 Ingestion Guard</h2>
-                            <p class="text-sm text-slate-500 mt-1">Upload CSV data safely. Metadata creation is
-                                restricted to Centre Heads.</p>
-                            <p id="importer-role-hint" class="text-[11px] font-bold text-slate-400 mt-2 hidden"></p>
-                        </div>
-                        <form id="importer-form" class="space-y-6">
-                            <input type="hidden" name="action" value="upload_csv">
-                            <div class="space-y-2">
-                                <label class="text-xs font-bold text-slate-500 uppercase tracking-wider">Project
-                                    Type</label>
-                                <div class="grid grid-cols-2 gap-4">
-                                    <button type="button" onclick="setImporterType('new')" id="btn-import-new"
-                                        class="py-3 rounded-xl text-sm font-bold bg-blue-600 text-white shadow-md transition-all">New
-                                        Project</button>
-                                    <button type="button" onclick="setImporterType('existing')" id="btn-import-exist"
-                                        class="py-3 rounded-xl text-sm font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all">Append
-                                        Existing</button>
-                                </div>
+                <?php if ($is_centre_head || $is_it_support): ?>
+                    <!-- Tab: CSV Importer (Centre Head / IT only) -->
+                    <div id="content-importer" class="tab-content">
+                        <div class="max-w-2xl mx-auto glass-card p-8 shadow-md border border-slate-200">
+                            <div class="mb-8">
+                                <h2 class="text-2xl font-black text-slate-800 leading-tight">🚀 CSV Learning Engine</h2>
+                                <p class="text-sm text-slate-500 mt-1">Upload a CSV. The system can create a new project or append to an existing project while learning new headers.</p>
                             </div>
-                            <div id="import-new-fields" class="space-y-4">
-                                <div>
-                                    <label class="block text-sm font-bold text-slate-700 mb-1">Project Name</label>
-                                    <input type="text" name="project_name"
-                                        class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                            <form id="importer-form" class="space-y-6">
+                                <input type="hidden" name="action" value="upload_csv">
+
+                                <div class="space-y-2">
+                                    <label class="text-xs font-bold text-slate-500 uppercase tracking-wider">Project Type</label>
+                                    <div class="grid grid-cols-2 gap-4">
+                                        <button type="button" onclick="setImporterType('new')" id="btn-import-new"
+                                            class="py-3 rounded-xl text-sm font-bold bg-blue-600 text-white shadow-md transition-all">Create New Project</button>
+                                        <button type="button" onclick="setImporterType('existing')" id="btn-import-exist"
+                                            class="py-3 rounded-xl text-sm font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all">Use Existing Project</button>
+                                    </div>
                                 </div>
-                            </div>
-                            <div id="import-exist-fields" class="space-y-4 hidden">
+
+                                <div id="import-new-fields" class="space-y-4">
+                                    <div>
+                                        <label class="block text-sm font-bold text-slate-700 mb-1">Create New Project Name</label>
+                                        <input type="text" name="project_name" id="importer-project-name" placeholder="Enter new project name..."
+                                            class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                                    </div>
+                                </div>
+
+                                <div id="import-exist-fields" class="space-y-4 hidden">
+                                    <div>
+                                        <label class="block text-sm font-bold text-slate-700 mb-1">Select Existing Project</label>
+                                        <select name="project_id" id="importer-project-select" onchange="loadImporterExistingFiles()"
+                                            class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                                            <option value="">-- Select Project --</option>
+                                        </select>
+                                    </div>
+                                    <div id="importer-existing-files-container" class="hidden p-4 bg-slate-50 border border-slate-200 rounded-xl">
+                                        <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Existing Files In Project</label>
+                                        <ul id="importer-existing-files-list" class="space-y-1.5 text-xs text-slate-600 max-h-40 overflow-y-auto"></ul>
+                                    </div>
+                                </div>
+
                                 <div>
-                                    <label class="block text-sm font-bold text-slate-700 mb-1">Select Project</label>
-                                    <select name="project_id" id="importer-project-select"
+                                    <label class="block text-sm font-bold text-slate-700 mb-1">Parameter Category (for new CSV headers)</label>
+                                    <select name="parameter_category" id="importer-category-select" onchange="toggleNewCategoryInput()"
                                         class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all">
-                                        <option value="">-- Choose Project --</option>
+                                        <option value="Physical">Physical</option>
+                                        <option value="Cognitive">Cognitive</option>
+                                        <option value="Nutritional">Nutritional</option>
+                                        <option value="__new__">+ Add New Category</option>
                                     </select>
                                 </div>
-                            </div>
-                            <div>
-                                <label class="block text-sm font-bold text-slate-700 mb-1">Attach CSV</label>
-                                <div class="relative">
-                                    <input type="file" name="csv_file" accept=".csv" class="hidden" id="csv-input">
-                                    <label for="csv-input"
-                                        class="flex flex-col items-center justify-center p-8 border-2 border-dashed border-slate-200 bg-slate-50 rounded-2xl cursor-pointer hover:bg-slate-100 transition-all group">
-                                        <span class="text-3xl mb-2 group-hover:scale-110 transition-transform">📄</span>
-                                        <span id="csv-filename" class="text-sm font-bold text-slate-600">Click to Browse
-                                            or Drag file</span>
-                                        <span
-                                            class="text-[10px] text-slate-400 mt-1 uppercase font-black tracking-widest">CSV
-                                            format only</span>
-                                    </label>
+
+                                <div id="new-category-container" class="hidden">
+                                    <label class="block text-sm font-bold text-slate-700 mb-1">New Category Name</label>
+                                    <input type="text" name="new_parameter_category" id="new-category-input" placeholder="Type new category..."
+                                        class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all">
                                 </div>
-                            </div>
-                            <button type="submit"
-                                class="w-full py-4 btn-premium text-white font-black rounded-xl uppercase tracking-widest text-sm">Start
-                                Safe Ingestion</button>
-                        </form>
+
+                                <div>
+                                    <label class="block text-sm font-bold text-slate-700 mb-1">File Name / Session Name (Optional)</label>
+                                    <input type="text" name="file_custom_name" placeholder="e.g., Week 1 Post-Game, Pre-Season Testing..."
+                                        class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                                </div>
+
+                                <div>
+                                    <label class="block text-sm font-bold text-slate-700 mb-1">Attach CSV</label>
+                                    <input type="file" name="csv_file" accept=".csv" required class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500">
+                                </div>
+
+                                <button type="submit" id="upload-btn"
+                                    class="w-full py-4 btn-premium text-white font-black rounded-xl uppercase tracking-widest text-sm">Start Ingestion</button>
+                            </form>
+                            <div id="upload-status" class="mt-4 text-sm font-medium hidden"></div>
+                        </div>
                     </div>
-                </div>
+                <?php endif; ?>
 
                 <!-- Tab: My Coordination (Project Leads / CH) -->
                 <div id="content-coordination" class="tab-content">
@@ -820,7 +842,7 @@ $page_title = 'Projects & Workflow';
                             </div>
                             <div>
                                 <label class="block text-sm font-semibold text-slate-700 mb-1">Search Athlete (Name or ID)</label>
-                                <input type="text" id="explorer-search" oninput="filterExplorerTable()" placeholder="e.g. John Doe / 123" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                                <input type="text" id="explorer-search" oninput="filterExplorerTable()" placeholder="e.g. Name / ID" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
                             </div>
                         </div>
 
@@ -1142,7 +1164,7 @@ $page_title = 'Projects & Workflow';
             // Server-driven edit permission for the Parameter Setup UI.
             // This avoids mismatches between "HOD" flags and actual workflow permissions.
             setupCanEdit: false,
-            importerType: <?php echo ($is_centre_head || $is_it_support) ? "'new'" : "'existing'"; ?>
+            importerType: 'new'
         };
         let currentEntryParams = [];
         let testerFields = [];
@@ -1163,34 +1185,13 @@ $page_title = 'Projects & Workflow';
             else if (state.isHOD || state.isSpecialist) switchTab('coordination');
             else switchTab('entry');
 
-            // Importer governance:
-            // - Centre Head / IT can start "new" (backend still enforces metadata rules).
-            // - Specialists / HODs can append to existing projects only.
-            try {
-                if (!state.isCH && !state.isIT) {
-                    setImporterType('existing');
-                    const btnNew = document.getElementById('btn-import-new');
-                    if (btnNew) {
-                        btnNew.disabled = true;
-                        btnNew.classList.add('opacity-40', 'cursor-not-allowed');
-                        btnNew.title = 'Only Centre Head can create new project metadata via CSV.';
-                    }
-                    const hint = document.getElementById('importer-role-hint');
-                    if (hint) {
-                        hint.textContent = 'Note: Your role can append CSVs to an existing project. New-project ingestion is restricted.';
-                        hint.classList.remove('hidden');
-                    }
-                } else {
-                    setImporterType(state.importerType || 'new');
-                }
-            } catch (e) { /* non-blocking */ }
-
             // Form listeners
-            document.getElementById('importer-form').onsubmit = handleUpload;
-            document.getElementById('csv-input').onchange = (e) => {
-                document.getElementById('csv-filename').textContent = e.target.files[0]?.name || 'Click to Browse';
-                document.getElementById('csv-filename').classList.add('text-blue-600');
-            };
+            const importerForm = document.getElementById('importer-form');
+            if (importerForm) {
+                importerForm.onsubmit = handleUpload;
+                setImporterType('new');
+                loadImporterCategories();
+            }
 
             document.getElementById('global-project-select').onchange = (e) => {
                 selectProject(parseInt(e.target.value));
@@ -1297,12 +1298,16 @@ $page_title = 'Projects & Workflow';
             const registry = document.getElementById('registry-table-body');
             if (!registry) return;
 
-            if (!data || data.length === 0) {
+            const rows = state.isCH
+                ? (data || []).filter(p => Number(p.lead_id || 0) > 0)
+                : (data || []);
+
+            if (!rows || rows.length === 0) {
                 registry.innerHTML = '<tr><td colspan="6" class="p-8 text-center text-slate-400 font-bold italic">No projects found. Use "+ Create New Project" to begin.</td></tr>';
                 return;
             }
 
-            registry.innerHTML = data.map(p => {
+            registry.innerHTML = rows.map(p => {
                 const isMyLead = p.lead_id == state.userId;
                 const isMyHOD = p.assigned_hod_id == state.userId;
                 const statusCls = p.status === 'Published' ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700';
@@ -1541,7 +1546,8 @@ $page_title = 'Projects & Workflow';
             const setupTabBtn = document.getElementById('tab-btn-setup');
             if (setupTabBtn) {
                 const isRelevantHOD = state.isHOD && state.activeProject.assigned_hod_id == state.userId;
-                if (!state.isIT && !isRelevantHOD) setupTabBtn.classList.add('hidden');
+                const isProjectLead = state.activeProject.lead_id == state.userId;
+                if (!state.isIT && !state.isCH && !isRelevantHOD && !isProjectLead) setupTabBtn.classList.add('hidden');
                 else setupTabBtn.classList.remove('hidden');
             }
 
@@ -1983,34 +1989,159 @@ $page_title = 'Projects & Workflow';
         }
 
         function setImporterType(type) {
+            if (!state.isCH && !state.isIT) return;
             state.importerType = type;
-            document.getElementById('import-new-fields').classList.toggle('hidden', type !== 'new');
-            document.getElementById('import-exist-fields').classList.toggle('hidden', type !== 'existing');
+            const newFields = document.getElementById('import-new-fields');
+            const existingFields = document.getElementById('import-exist-fields');
+            const newBtn = document.getElementById('btn-import-new');
+            const existingBtn = document.getElementById('btn-import-exist');
 
-            document.getElementById('btn-import-new').className = type === 'new' ? 'py-3 rounded-xl text-sm font-bold bg-blue-600 text-white shadow-md transition-all' : 'py-3 rounded-xl text-sm font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all';
-            document.getElementById('btn-import-exist').className = type === 'existing' ? 'py-3 rounded-xl text-sm font-bold bg-blue-600 text-white shadow-md transition-all' : 'py-3 rounded-xl text-sm font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all';
+            if (newFields) newFields.classList.toggle('hidden', type !== 'new');
+            if (existingFields) existingFields.classList.toggle('hidden', type !== 'existing');
+            if (newBtn) newBtn.className = type === 'new' ? 'py-3 rounded-xl text-sm font-bold bg-blue-600 text-white shadow-md transition-all' : 'py-3 rounded-xl text-sm font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all';
+            if (existingBtn) existingBtn.className = type === 'existing' ? 'py-3 rounded-xl text-sm font-bold bg-blue-600 text-white shadow-md transition-all' : 'py-3 rounded-xl text-sm font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all';
+
+            if (type === 'existing') loadImporterExistingFiles();
+        }
+
+        function toggleNewCategoryInput() {
+            const categorySelect = document.getElementById('importer-category-select');
+            const container = document.getElementById('new-category-container');
+            if (!categorySelect || !container) return;
+            container.classList.toggle('hidden', categorySelect.value !== '__new__');
+        }
+
+        async function loadImporterCategories() {
+            const categorySelect = document.getElementById('importer-category-select');
+            if (!categorySelect) return;
+            try {
+                const r = await fetch('api_dynamic_handler.php?action=get_project_categories');
+                const d = await r.json();
+                if (d.ok && Array.isArray(d.categories) && d.categories.length > 0) {
+                    const cleaned = d.categories
+                        .map(c => {
+                            if (c && typeof c === 'object') {
+                                return c.category_name ?? c.category ?? c.name ?? c.value ?? '';
+                            }
+                            return c;
+                        })
+                        .map(v => String(v ?? '').trim())
+                        .filter(v => v !== '' && v !== '0');
+
+                    const options = [...new Set(cleaned)]
+                        .map(c => `<option value="${c.replace(/"/g, '&quot;')}">${c}</option>`)
+                        .join('');
+                    categorySelect.innerHTML = options + '<option value="__new__">+ Add New Category</option>';
+                }
+            } catch (e) {
+                console.error('Failed to load importer categories', e);
+            } finally {
+                toggleNewCategoryInput();
+            }
+        }
+
+        async function loadImporterExistingFiles() {
+            const projectSelect = document.getElementById('importer-project-select');
+            const wrap = document.getElementById('importer-existing-files-container');
+            const list = document.getElementById('importer-existing-files-list');
+            if (!projectSelect || !wrap || !list) return;
+
+            const projectId = projectSelect.value;
+            if (!projectId) {
+                wrap.classList.add('hidden');
+                list.innerHTML = '';
+                return;
+            }
+
+            list.innerHTML = '<li class="text-slate-400 italic">Loading files...</li>';
+            wrap.classList.remove('hidden');
+            try {
+                const r = await fetch(`api_dynamic_handler.php?action=get_project_files&projectId=${encodeURIComponent(projectId)}`);
+                const d = await r.json();
+                const files = (d.ok && Array.isArray(d.files)) ? d.files : [];
+                if (files.length === 0) {
+                    list.innerHTML = '<li class="text-slate-400 italic">No files uploaded yet.</li>';
+                    return;
+                }
+                list.innerHTML = files.map(f => {
+                    const name = f.file_name || f.FileName || 'Unnamed CSV';
+                    const category = f.category_name || f.category || '';
+                    const label = category ? `${name} (${category})` : name;
+                    return `<li class="px-3 py-2 bg-white rounded-lg border border-slate-200">${label}</li>`;
+                }).join('');
+            } catch (e) {
+                list.innerHTML = '<li class="text-red-500 italic">Failed to load existing files.</li>';
+            }
         }
 
         async function handleUpload(e) {
             e.preventDefault();
+            if (!state.isCH && !state.isIT) {
+                alert('CSV importer controls are restricted to Centre Head and IT.');
+                return;
+            }
+
+            const form = e.target;
+            const categorySelect = document.getElementById('importer-category-select');
+            const newCategoryInput = document.getElementById('new-category-input');
+            if (categorySelect && categorySelect.value === '__new__' && (!newCategoryInput || !newCategoryInput.value.trim())) {
+                alert('Please type a new category name.');
+                return;
+            }
+
+            const isNew = state.importerType === 'new';
+            const projectNameInput = document.getElementById('importer-project-name');
+            const projectSelect = document.getElementById('importer-project-select');
+            if (isNew && projectNameInput && !projectNameInput.value.trim()) {
+                alert('Please enter a new project name.');
+                return;
+            }
+            if (!isNew && projectSelect && !projectSelect.value) {
+                alert('Please select an existing project.');
+                return;
+            }
+
             const btn = e.target.querySelector('button[type="submit"]');
+            const status = document.getElementById('upload-status');
             btn.disabled = true;
-            btn.textContent = 'Ingesting Data...';
+            btn.textContent = 'Processing...';
+            if (status) {
+                status.classList.remove('hidden', 'text-red-600', 'text-green-600');
+                status.textContent = 'Uploading and processing CSV...';
+            }
 
             try {
-                const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: new FormData(e.target) });
+                const r = await fetch('api_dynamic_handler.php', { method: 'POST', body: new FormData(form) });
                 const d = await r.json();
                 if (d.ok) {
-                    alert('Ingestion Complete! Check Management Registry.');
+                    if (status) {
+                        status.classList.add('text-green-600');
+                        status.textContent = d.message || 'Ingestion complete.';
+                    }
                     loadProjects();
                     if (d.projectId) selectProject(d.projectId);
+                    form.reset();
+                    setImporterType('new');
+                    loadImporterCategories();
                 } else {
-                    alert('Error: ' + d.message);
+                    if (status) {
+                        status.classList.add('text-red-600');
+                        status.textContent = d.message || 'Upload failed.';
+                    } else {
+                        alert('Error: ' + d.message);
+                    }
                 }
-            } catch (err) { alert('Network error'); }
+            } catch (err) {
+                if (status) {
+                    status.classList.add('text-red-600');
+                    status.textContent = 'Network or server error.';
+                } else {
+                    alert('Network error');
+                }
+            }
             finally {
                 btn.disabled = false;
-                btn.textContent = 'Start Safe Ingestion';
+                btn.textContent = 'Start Ingestion';
             }
         }
 
@@ -2157,15 +2288,17 @@ $page_title = 'Projects & Workflow';
             const body = document.getElementById('live-registry-body');
             if (!body) return;
 
-            // Lead-only view: Centre Head should not see/copy the registration link.
+            const isCentreHeadView = Boolean(state.isCH);
             const filtered = visibleProjectsForCurrentView().filter(p => {
                 const isLive = (p.coordination_status || '').toLowerCase() === 'live';
+                if (!isLive) return false;
+                if (isCentreHeadView) return true;
                 const isMyLeadProject = String(p.lead_id || '') !== '' && Number(p.lead_id) === Number(state.userId);
-                return isLive && isMyLeadProject;
+                return isMyLeadProject;
             });
 
             if (filtered.length === 0) {
-                body.innerHTML = '<tr><td colspan="4" class="px-6 py-12 text-center text-slate-400 italic font-bold">No live projects currently assigned to you.</td></tr>';
+                body.innerHTML = `<tr><td colspan="4" class="px-6 py-12 text-center text-slate-400 italic font-bold">${isCentreHeadView ? 'No live projects available.' : 'No live projects currently assigned to you.'}</td></tr>`;
                 return;
             }
 
@@ -2192,9 +2325,13 @@ $page_title = 'Projects & Workflow';
                             }
                         </td>
                         <td class="px-6 py-4 text-right">
-                            ${isPublished
-                                ? `<button onclick="copyValueToClipboard('${link}')" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-[9px] font-black uppercase tracking-widest hover:bg-blue-700 transition-all shadow-sm">Copy URL</button>`
-                                : `<button onclick="publishLeadRegistrationLink(${p.ProjectID})" class="px-3 py-1.5 rounded-lg bg-green-600 text-white text-[9px] font-black uppercase tracking-widest hover:bg-green-700 transition-all shadow-sm">Create & Publish</button>`
+                            ${isCentreHeadView
+                                ? (isPublished
+                                    ? `<button onclick="copyValueToClipboard('${link}')" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-[9px] font-black uppercase tracking-widest hover:bg-blue-700 transition-all shadow-sm">Copy URL</button>`
+                                    : `<span class="text-[9px] font-black uppercase tracking-widest text-slate-400">Not Published</span>`)
+                                : (isPublished
+                                    ? `<button onclick="copyValueToClipboard('${link}')" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-[9px] font-black uppercase tracking-widest hover:bg-blue-700 transition-all shadow-sm">Copy URL</button>`
+                                    : `<button onclick="publishLeadRegistrationLink(${p.ProjectID})" class="px-3 py-1.5 rounded-lg bg-green-600 text-white text-[9px] font-black uppercase tracking-widest hover:bg-green-700 transition-all shadow-sm">Create & Publish</button>`)
                             }
                         </td>
                     </tr>
@@ -2565,7 +2702,9 @@ $page_title = 'Projects & Workflow';
             document.getElementById('coord-listing').classList.remove('hidden');
             document.getElementById('coord-active').classList.add('hidden');
             document.getElementById('coord-status-badge').textContent = 'Project Registry';
-            const filtered = visibleProjectsForCurrentView();
+            const filtered = visibleProjectsForCurrentView().filter(p =>
+                Number(p.assigned_hod_id || 0) > 0 && Number(p.lead_id || 0) > 0
+            );
             if (!filtered.length) {
                 body.innerHTML = '<tr><td colspan="5" class="p-12 text-center text-slate-400 font-bold italic">No projects available for coordination.</td></tr>';
                 return;

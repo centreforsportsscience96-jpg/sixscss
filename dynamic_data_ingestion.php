@@ -351,7 +351,7 @@ HTML;
                             <div class="relative">
                                 <span class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">🔍</span>
                                 <input type="text" id="explorer-search" oninput="filterExplorerTable()"
-                                    placeholder="e.g. John Doe / 123"
+                                    placeholder="e.g. Name/ ID"
                                     class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
                             </div>
                         </div>
