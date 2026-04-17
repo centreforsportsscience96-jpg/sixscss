@@ -1298,7 +1298,7 @@ $page_title = 'Projects & Workflow';
             const registry = document.getElementById('registry-table-body');
             if (!registry) return;
 
-            const rows = state.isCH
+            const rows = (state.isCH || state.isIT)
                 ? (data || []).filter(p => Number(p.lead_id || 0) > 0)
                 : (data || []);
 
