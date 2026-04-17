@@ -51,6 +51,20 @@ $acwr_ratio = (float)($payload['acwr_ratio'] ?? 0);
 $deep_squat = trim((string)($payload['deep_squat'] ?? ''));
 $pushup = trim((string)($payload['pushup'] ?? ''));
 $fms_score = trim((string)($payload['fms_score'] ?? ''));
+$report_payload_db = null;
+if (array_key_exists('report_payload', $payload)) {
+    if (is_array($payload['report_payload'])) {
+        $report_payload_db = json_encode($payload['report_payload'], JSON_UNESCAPED_UNICODE);
+    } else {
+        $report_payload_raw = trim((string)$payload['report_payload']);
+        if ($report_payload_raw !== '') {
+            $decoded = json_decode($report_payload_raw, true);
+            $report_payload_db = json_last_error() === JSON_ERROR_NONE
+                ? json_encode($decoded, JSON_UNESCAPED_UNICODE)
+                : $report_payload_raw;
+        }
+    }
+}
 
 // Complex JSON objects
 $match_dates = !empty($payload['match_dates']) ? json_encode($payload['match_dates']) : null;
@@ -70,6 +84,29 @@ if ($conn->connect_error) {
     snc_json(['ok' => false, 'message' => 'Database error.']);
 }
 $conn->set_charset('utf8mb4');
+
+// Ensure snc_session_reports table has all required columns
+$snc_tbl_ok = $conn->query("SHOW TABLES LIKE 'snc_session_reports'");
+if ($snc_tbl_ok && $snc_tbl_ok->num_rows > 0) {
+    // Add missing columns if they don't exist
+    $required_cols = [
+        'training_type' => "VARCHAR(50) NULL COMMENT 'Strength, Power, Agility, Speed, Endurance, Recovery'",
+        'duration_mins' => "INT NULL COMMENT 'Duration in minutes'",
+        'session_rpe' => "INT NULL COMMENT 'Session RPE (1-10)'",
+        'intensity' => "VARCHAR(80) NULL COMMENT 'Low / Moderate / High'",
+        'fatigue_level' => "INT NULL COMMENT 'Fatigue level (1-10)'",
+        'coach_notes' => "TEXT NULL COMMENT 'Coach notes and observations'",
+        'performance_metrics' => "JSON NULL COMMENT 'Stores performance data and metrics'",
+        'report_payload' => "LONGTEXT NULL COMMENT 'Full report snapshot as JSON'"
+    ];
+    
+    foreach ($required_cols as $col_name => $col_def) {
+        $col_check = $conn->query("SHOW COLUMNS FROM snc_session_reports LIKE '$col_name'");
+        if (!$col_check || $col_check->num_rows === 0) {
+            @$conn->query("ALTER TABLE snc_session_reports ADD COLUMN $col_name $col_def");
+        }
+    }
+}
 
 $st = $conn->prepare("
     SELECT s.staff_id, COALESCE(d.name, s.department, '') AS dept_name
@@ -132,8 +169,8 @@ $ins = $conn->prepare("
     session_load, sleep_duration, sleep_quality, stress_level, muscle_soreness, 
     acute_workload, chronic_workload, acwr_ratio, deep_squat, pushup, fms_score, 
     match_dates, skill_training_data, sc_training_data, exercise_log,
-    upper_body_screening, lower_body_screening, stability_screening, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+    upper_body_screening, lower_body_screening, stability_screening, report_payload, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
 ");
 
 if (!$ins) {
@@ -142,7 +179,7 @@ if (!$ins) {
 }
 
 $ins->bind_param(
-    "iiisddiiiidddssssssssss",
+    "iiisddiiiidddsssssssssss",
     $apt_id_nullable,
     $athlete_id,
     $staff_id,
@@ -165,7 +202,8 @@ $ins->bind_param(
     $exercise_log,
     $upper_body_screening,
     $lower_body_screening,
-    $stability_screening
+    $stability_screening,
+    $report_payload_db
 );
 
 $ok = $ins->execute();

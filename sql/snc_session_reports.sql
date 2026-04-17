@@ -6,6 +6,13 @@ CREATE TABLE snc_session_reports (
     specialist_id INT NOT NULL,
     report_date DATE NOT NULL,
 
+    -- Session Summary Fields
+    training_type VARCHAR(50) NULL COMMENT 'Strength, Power, Agility, Speed, Endurance, Recovery',
+    duration_mins INT NULL COMMENT 'Duration in minutes',
+    session_rpe INT NULL COMMENT 'Session RPE (1-10)',
+    intensity VARCHAR(80) NULL COMMENT 'Low / Moderate / High',
+    session_load DECIMAL(8,2) NULL COMMENT 'Duration × RPE',
+
     -- 1. Season Periodization Module
     season_phase VARCHAR(50) NULL COMMENT 'off_season, on_season, competition',
     match_dates JSON NULL COMMENT 'Stores dynamic array of match dates',
@@ -14,7 +21,6 @@ CREATE TABLE snc_session_reports (
     skill_training_data JSON NULL COMMENT 'Stores {type, duration, rpe_planned, rpe_perceived}',
     sc_training_data JSON NULL COMMENT 'Stores {type, duration, rpe_planned, rpe_perceived}',
     total_duration_hours DECIMAL(5,2) NULL,
-    session_load DECIMAL(8,2) NULL,
 
     -- 3. Exercise Log Module
     exercise_log JSON NULL COMMENT 'Stores array of objects: {exercise, sets, reps, load, rest}',
@@ -23,6 +29,7 @@ CREATE TABLE snc_session_reports (
     sleep_duration DECIMAL(4,2) NULL,
     sleep_quality INT NULL,
     stress_level INT NULL,
+    fatigue_level INT NULL COMMENT 'Alias for stress_level',
     muscle_soreness INT NULL,
 
     -- 5. ACWR Monitoring Module
@@ -43,8 +50,13 @@ CREATE TABLE snc_session_reports (
     fms_score VARCHAR(50) NULL,
     screening_summary TEXT NULL,
 
-    -- 7. Document & System Metadata
+    -- 7. Coach Notes & Performance Metrics
+    coach_notes TEXT NULL COMMENT 'Coach notes and observations',
+    performance_metrics JSON NULL COMMENT 'Stores performance data and metrics',
+
+    -- 8. Document & System Metadata
     pdf_file_path VARCHAR(255) NULL COMMENT 'Path to uploaded PDF if provided',
+    report_payload LONGTEXT NULL COMMENT 'Full report snapshot as JSON',
     report_status ENUM('Draft', 'Finalized') NOT NULL DEFAULT 'Draft',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

@@ -21,7 +21,29 @@ if ($conn->connect_error) {
     die('Database connection failed.');
 }
 $conn->set_charset('utf8mb4');
-// Schema verification skipped as table is updated.
+
+// Ensure snc_session_reports table has all required columns
+$snc_tbl_ok = $conn->query("SHOW TABLES LIKE 'snc_session_reports'");
+if ($snc_tbl_ok && $snc_tbl_ok->num_rows > 0) {
+    // Add missing columns if they don't exist
+    $required_cols = [
+        'training_type' => "VARCHAR(50) NULL COMMENT 'Strength, Power, Agility, Speed, Endurance, Recovery'",
+        'duration_mins' => "INT NULL COMMENT 'Duration in minutes'",
+        'session_rpe' => "INT NULL COMMENT 'Session RPE (1-10)'",
+        'intensity' => "VARCHAR(80) NULL COMMENT 'Low / Moderate / High'",
+        'fatigue_level' => "INT NULL COMMENT 'Fatigue level (1-10)'",
+        'coach_notes' => "TEXT NULL COMMENT 'Coach notes and observations'",
+        'performance_metrics' => "JSON NULL COMMENT 'Stores performance data and metrics'",
+        'report_payload' => "LONGTEXT NULL COMMENT 'Full report snapshot as JSON'"
+    ];
+    
+    foreach ($required_cols as $col_name => $col_def) {
+        $col_check = $conn->query("SHOW COLUMNS FROM snc_session_reports LIKE '$col_name'");
+        if (!$col_check || $col_check->num_rows === 0) {
+            @$conn->query("ALTER TABLE snc_session_reports ADD COLUMN $col_name $col_def");
+        }
+    }
+}
 
 $specialist = null;
 $st = $conn->prepare("
@@ -699,8 +721,23 @@ $snc_assessment_readonly = false;
             alertBox.classList.remove('hidden');
         }
         if (!form) return;
+        
+        // Prevent form submission when pressing Enter in input fields
+        form.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' && (e.target.tagName === 'INPUT' || (e.target.tagName === 'SELECT' && e.target.name !== 'submit'))) {
+                // Allow Enter in textareas
+                if (e.target.tagName !== 'TEXTAREA') {
+                    e.preventDefault();
+                }
+            }
+        });
+        
         form.addEventListener('submit', function (e) {
             e.preventDefault();
+
+            const snapshotPayload = (typeof window.collectSncAssessmentPayload === 'function')
+                ? window.collectSncAssessmentPayload()
+                : {};
 
             let payload = {
                 registration_id: document.querySelector('input[name="registration_id"]')?.value || '',
@@ -749,7 +786,9 @@ $snc_assessment_readonly = false;
                         load: inputs[3] ? inputs[3].value : '',
                         rest: inputs[4] ? inputs[4].value : ''
                     };
-                }).filter(ex => ex.exercise_name.trim() !== '')
+                }).filter(ex => ex.exercise_name.trim() !== ''),
+
+                report_payload: snapshotPayload
             };
 
             const screeningTables = document.querySelectorAll('#section-screening table');
