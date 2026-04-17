@@ -2,6 +2,11 @@
 ob_start();
 require_once __DIR__ . '/includes/session_init.php';
 
+// Prevent SQL warnings from hard-crashing this page; handle query failures gracefully.
+if (function_exists('mysqli_report')) {
+    mysqli_report(MYSQLI_REPORT_OFF);
+}
+
 if (!rbac_session_has_it_console_access()) {
     ob_end_clean();
     if (!isset($_SESSION['is_logged_in'])) {
@@ -497,8 +502,32 @@ $query_visitor = "
 ";
 $list_visitor = $conn->query($query_visitor);
 
-// 3) College / Company identities (have coach_email + college)
-$query_college_company = "
+// 3) College and Company identities
+$has_internship_colleges_table = false;
+$chk_ic = $conn->query("SHOW TABLES LIKE 'internship_colleges'");
+if ($chk_ic && $chk_ic->num_rows > 0) {
+    $has_internship_colleges_table = true;
+}
+
+// College tab: always source from registrations.college values.
+$query_college = "
+    SELECT
+        MAX(r.id) AS id,
+        '' AS coach_name,
+        MAX(COALESCE(r.coach_email,'')) AS coach_email,
+        TRIM(COALESCE(r.college,'')) AS college,
+        MIN(COALESCE(r.coach_access_active, 0)) AS coach_access_active,
+        MAX(COALESCE(r.coach_onboarded, 0)) AS coach_onboarded,
+        MAX(r.reg_date) AS reg_date,
+        NULL AS photo_path
+    FROM registrations r
+    WHERE COALESCE(TRIM(r.college),'') <> ''
+    GROUP BY LOWER(TRIM(COALESCE(r.college,''))), TRIM(COALESCE(r.college,''))
+    ORDER BY reg_date DESC
+";
+
+// Company tab remains a separate identity list.
+$identity_company_base = "
     SELECT MAX(r.id) AS id,
            MAX(COALESCE(r.coach_name,'')) AS coach_name,
            MAX(COALESCE(r.coach_email,'')) AS coach_email,
@@ -511,10 +540,27 @@ $query_college_company = "
     WHERE COALESCE(TRIM(r.coach_email),'') <> ''
       AND LOWER(TRIM(COALESCE(r.coach_email,''))) LIKE '%@%'
       AND COALESCE(TRIM(r.college),'') <> ''
+";
+if ($has_internship_colleges_table) {
+    $query_company = $identity_company_base . "
+      AND NOT EXISTS (
+          SELECT 1
+          FROM internship_colleges ic
+          WHERE LOWER(TRIM(COALESCE(ic.college_name,''))) = LOWER(TRIM(COALESCE(r.college,'')))
+      )
     GROUP BY r.coach_email, r.college
     ORDER BY reg_date DESC
-";
-$list_college_company = $conn->query($query_college_company);
+    ";
+} else {
+    $query_company = $identity_company_base . "
+      AND LOWER(TRIM(COALESCE(r.college,''))) NOT REGEXP '(college|university|institute|school)'
+    GROUP BY r.coach_email, r.college
+    ORDER BY reg_date DESC
+    ";
+}
+
+$list_college = $conn->query($query_college);
+$list_company = $conn->query($query_company);
 
 // 4) Coach identities (have coach_email but no college value)
 $query_coach = "
@@ -595,7 +641,8 @@ $list_coach = $conn->query($query_coach);
             <div class="mb-6 flex gap-2 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in p-2">
                 <button type="button" class="onboard-tab-btn px-4 py-2 rounded-2xl text-xs font-black tracking-widest transition-all bg-blue-600 text-white onboard-tab-active" data-tab="athlete">Athlete</button>
                 <button type="button" class="onboard-tab-btn px-4 py-2 rounded-2xl text-xs font-black tracking-widest transition-all bg-white text-slate-600 hover:bg-blue-50 onboard-tab" data-tab="visitor">Visitor</button>
-                <button type="button" class="onboard-tab-btn px-4 py-2 rounded-2xl text-xs font-black tracking-widest transition-all bg-white text-slate-600 hover:bg-blue-50 onboard-tab" data-tab="college-company">College / Company</button>
+                <button type="button" class="onboard-tab-btn px-4 py-2 rounded-2xl text-xs font-black tracking-widest transition-all bg-white text-slate-600 hover:bg-blue-50 onboard-tab" data-tab="college">College</button>
+                <button type="button" class="onboard-tab-btn px-4 py-2 rounded-2xl text-xs font-black tracking-widest transition-all bg-white text-slate-600 hover:bg-blue-50 onboard-tab" data-tab="company">Company</button>
                 <button type="button" class="onboard-tab-btn px-4 py-2 rounded-2xl text-xs font-black tracking-widest transition-all bg-white text-slate-600 hover:bg-blue-50 onboard-tab" data-tab="coach">Coach</button>
             </div>
 
@@ -817,11 +864,11 @@ $list_coach = $conn->query($query_coach);
                         </table>
                     </div>
 
-                    <div id="tab-college-company" class="tab-panel hidden">
+                    <div id="tab-college" class="tab-panel hidden">
                         <div class="p-4 border-b border-slate-100 bg-slate-50/40">
                             <div class="relative max-w-md">
                                 <span class="absolute inset-y-0 left-3 flex items-center text-slate-400">🔍</span>
-                                <input type="text" class="tab-search-input w-full bg-white border border-slate-200 rounded-xl py-2.5 pl-9 pr-3 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-200 transition-all shadow-sm" data-tab-search="college-company" placeholder="Search college/company by name or email...">
+                                <input type="text" class="tab-search-input w-full bg-white border border-slate-200 rounded-xl py-2.5 pl-9 pr-3 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-200 transition-all shadow-sm" data-tab-search="college" placeholder="Search colleges by name or email...">
                             </div>
                         </div>
                         <table class="w-full text-left">
@@ -834,8 +881,8 @@ $list_coach = $conn->query($query_coach);
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100">
-                                <?php if ($list_college_company && $list_college_company->num_rows > 0): ?>
-                                    <?php while ($row = $list_college_company->fetch_assoc()): ?>
+                                <?php if ($list_college && $list_college->num_rows > 0): ?>
+                                    <?php while ($row = $list_college->fetch_assoc()): ?>
                                         <?php
                                             $coach_email = trim((string)($row['coach_email'] ?? ''));
                                             $coach_name = (string)($row['coach_name'] ?? '');
@@ -844,7 +891,7 @@ $list_coach = $conn->query($query_coach);
                                             $college = (string)($row['college'] ?? '');
                                             $searchText = strtolower(($coach_name ?: $college) . ' ' . $coach_email);
                                         ?>
-                                        <tr class="hover:bg-slate-50/50 transition-colors list-row" data-tab="college-company" data-search="<?php echo htmlspecialchars($searchText); ?>">
+                                        <tr class="hover:bg-slate-50/50 transition-colors list-row" data-tab="college" data-search="<?php echo htmlspecialchars($searchText); ?>">
                                             <td class="p-5">
                                                 <div class="flex items-center gap-4">
                                                     <div class="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 text-xs font-black shrink-0 overflow-hidden">
@@ -861,7 +908,7 @@ $list_coach = $conn->query($query_coach);
                                             </td>
                                             <td class="p-5">
                                                 <span class="px-3 py-1 bg-white border border-slate-100 rounded-lg text-[9px] font-black uppercase tracking-widest text-slate-500">
-                                                    COLLEGE / COMPANY
+                                                    COLLEGE
                                                 </span>
                                             </td>
                                             <td class="p-5 text-center">
@@ -889,7 +936,85 @@ $list_coach = $conn->query($query_coach);
                                         </tr>
                                     <?php endwhile; ?>
                                 <?php else: ?>
-                                    <tr><td colspan="4" class="p-20 text-center text-slate-400 font-bold text-sm">No college/company identities found.</td></tr>
+                                    <tr><td colspan="4" class="p-20 text-center text-slate-400 font-bold text-sm">No college identities found.</td></tr>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div id="tab-company" class="tab-panel hidden">
+                        <div class="p-4 border-b border-slate-100 bg-slate-50/40">
+                            <div class="relative max-w-md">
+                                <span class="absolute inset-y-0 left-3 flex items-center text-slate-400">🔍</span>
+                                <input type="text" class="tab-search-input w-full bg-white border border-slate-200 rounded-xl py-2.5 pl-9 pr-3 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-200 transition-all shadow-sm" data-tab-search="company" placeholder="Search companies by name or email...">
+                            </div>
+                        </div>
+                        <table class="w-full text-left">
+                            <thead>
+                                <tr class="bg-slate-50/50 border-b border-slate-100 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                    <th class="p-5">Registry Identity</th>
+                                    <th class="p-5">Classification</th>
+                                    <th class="p-5 text-center">Dispatch Status</th>
+                                    <th class="p-5 text-right">Access Control</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <?php if ($list_company && $list_company->num_rows > 0): ?>
+                                    <?php while ($row = $list_company->fetch_assoc()): ?>
+                                        <?php
+                                            $coach_email = trim((string)($row['coach_email'] ?? ''));
+                                            $coach_name = (string)($row['coach_name'] ?? '');
+                                            $is_access_active = (int)($row['coach_access_active'] ?? 0) === 1;
+                                            $is_onboarded = (int)($row['coach_onboarded'] ?? 0) === 1;
+                                            $college = (string)($row['college'] ?? '');
+                                            $searchText = strtolower(($coach_name ?: $college) . ' ' . $coach_email);
+                                        ?>
+                                        <tr class="hover:bg-slate-50/50 transition-colors list-row" data-tab="company" data-search="<?php echo htmlspecialchars($searchText); ?>">
+                                            <td class="p-5">
+                                                <div class="flex items-center gap-4">
+                                                    <div class="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 text-xs font-black shrink-0 overflow-hidden">
+                                                        <?php
+                                                            $first = strtoupper(substr(($coach_name ?: $college), 0, 1));
+                                                            echo $first !== '' ? $first : 'C';
+                                                        ?>
+                                                    </div>
+                                                    <div class="flex flex-col">
+                                                        <span class="text-sm font-black text-[#0a192f] line-clamp-1"><?php echo htmlspecialchars(($coach_name ?: $college) ?: 'Company'); ?></span>
+                                                        <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($coach_email); ?></span>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td class="p-5">
+                                                <span class="px-3 py-1 bg-white border border-slate-100 rounded-lg text-[9px] font-black uppercase tracking-widest text-slate-500">
+                                                    COMPANY
+                                                </span>
+                                            </td>
+                                            <td class="p-5 text-center">
+                                                <span class="px-3 py-1 <?php echo !$is_onboarded ? 'bg-slate-100 text-slate-400 border-slate-200' : ($is_access_active ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : 'bg-red-50 text-red-600 border-red-100'); ?> border rounded-lg text-[9px] font-black uppercase tracking-widest"><?php echo !$is_onboarded ? 'Pending Onboard' : ($is_access_active ? 'Access Active' : 'Deactivated'); ?></span>
+                                            </td>
+                                            <td class="p-5 text-right">
+                                                <div class="flex items-center justify-end gap-2">
+                                                    <form method="POST" class="inline">
+                                                        <input type="hidden" name="onboard" value="1">
+                                                        <input type="hidden" name="onboard_type" value="coach">
+                                                        <input type="hidden" name="registration_id" value="<?php echo (int)($row['id'] ?? 0); ?>">
+                                                        <button type="submit" class="px-4 py-2 bg-white hover:bg-blue-50 text-blue-600 border border-slate-200 hover:border-blue-100 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Onboard Access</button>
+                                                    </form>
+                                                    <?php if ($is_onboarded && $is_access_active): ?>
+                                                        <form method="POST" class="inline" onsubmit="return confirm('Deactivate this user? They will not be able to login.');">
+                                                            <input type="hidden" name="deactivate" value="1">
+                                                            <input type="hidden" name="onboard_type" value="coach">
+                                                            <input type="hidden" name="registration_id" value="<?php echo (int)($row['id'] ?? 0); ?>">
+                                                            <input type="hidden" name="coach_email" value="<?php echo htmlspecialchars($coach_email); ?>">
+                                                            <button type="submit" class="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all">Deactivate</button>
+                                                        </form>
+                                                    <?php endif; ?>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    <?php endwhile; ?>
+                                <?php else: ?>
+                                    <tr><td colspan="4" class="p-20 text-center text-slate-400 font-bold text-sm">No company identities found.</td></tr>
                                 <?php endif; ?>
                             </tbody>
                         </table>
