@@ -44,8 +44,8 @@ $dr = $conn->query("SELECT name, session_duration, break_duration FROM departmen
 if ($dr) {
     while ($row = $dr->fetch_assoc()) {
         $dept_durations[$row['name']] = [
-            'session' => (int)$row['session_duration'],
-            'break' => (int)$row['break_duration']
+            'session' => (int) $row['session_duration'],
+            'break' => (int) $row['break_duration']
         ];
     }
 }
@@ -787,7 +787,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     }
                                     echo "<tr class='" . $row_classes . "' id='row-" . (int) $row['id'] . "' data-unattended='" . ($is_unattended ? "1" : "0") . "' data-selected-appt-ts='" . ($selected_appt_ts !== null ? (int) $selected_appt_ts : "") . "' data-reg-ts='" . ($reg_ts !== false ? (int) $reg_ts : "") . "'>";
                                     $is_vip_recent = !empty($recent_reg_vip_map[(int) $row['id']]);
-                                    echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name']);
+                                    echo "<td class='p-4 font-bold text-[#0a192f]'>" . htmlspecialchars($row['full_name'] ?? '');
                                     if ($is_vip_recent) {
                                         echo " <span title='VIP' class='inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-300 text-[10px] font-black uppercase tracking-wider align-middle'>👑 VIP</span>";
                                     }
@@ -795,7 +795,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     echo "</td>";
                                     echo "<td class='p-4'><span class='px-3 py-1 rounded-full text-xs font-medium border " . $badge . "'>" . $display_category . "</span></td>";
                                     echo "<td class='p-4 text-slate-600'>" . htmlspecialchars($purpose) . "</td>";
-                                    echo "<td class='p-4 text-slate-500'>" . htmlspecialchars($row['phone']) . "</td>";
+                                    echo "<td class='p-4 text-slate-500'>" . htmlspecialchars($row['phone'] ?? '') . "</td>";
                                     echo "<td class='p-4 text-slate-500'>" . date('M j, Y g:i A', strtotime($row['reg_date'])) . "</td>";
 
                                     $pref_date = $row['preferred_date'] ?? null;
@@ -836,7 +836,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                         }
                                         echo "</div>";
                                     }
-                                    echo "<button type='button' onclick='openNotesModal(" . (int) $row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block " . $notes_btn_class . " text-white px-3 py-2 rounded border text-xs transition shadow-sm w-full text-center'>Notes</button>";
+                                    echo "<button type='button' onclick='openNotesModal(" . (int) $row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'] ?? '')) . ")' class='inline-block " . $notes_btn_class . " text-white px-3 py-2 rounded border text-xs transition shadow-sm w-full text-center'>Notes</button>";
                                     echo "</div></td>";
                                     // $s_count calculation kept just in case it is needed conceptually later, but we aren't echoing the column.
                                     $s_count = (int) ($row['session_count'] ?? 1);
@@ -869,7 +869,7 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     }
                                     if ($has_initial_booking) {
                                         $assigned_spec_name = trim((string) ($row['specialist_name'] ?? ''));
-                                        echo "<button type='button' onclick='openBookAgainModal(" . (int) $row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ", " . json_encode($default_book_again_dept) . ", " . (int) $allotted_staff . ", " . json_encode($assigned_spec_name) . ")' class='inline-block bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg mr-2'>Book Again</button>";
+                                        echo "<button type='button' onclick='openBookAgainModal(" . (int) $row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'] ?? '')) . ", " . json_encode($default_book_again_dept) . ", " . (int) $allotted_staff . ", " . json_encode($assigned_spec_name) . ")' class='inline-block bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg mr-2'>Book Again</button>";
                                     } elseif (!empty($row['counselling_completed'])) {
                                         $has_payment = registration_payment_completed_for_billing($row['amount_paid'] ?? null);
                                         if (!$has_payment) {
@@ -881,8 +881,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                         if ($has_counsellor) {
                                             echo "<span class='inline-block bg-indigo-100 text-indigo-700 px-3 py-2 rounded border border-indigo-200 text-xs font-semibold mr-2'>With Counsellor</span>";
                                         } else {
-                                            echo "<button type='button' onclick='openCounsellorModal(" . (int) $row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg mr-2'>Assign for counselling</button>";
-                                            echo "<button type='button' onclick='openExpressBypassModal(" . (int) $row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'])) . ")' class='inline-block bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg' title='Same-day direct assignment'>Express Booking</button>";
+                                            echo "<button type='button' onclick='openCounsellorModal(" . (int) $row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'] ?? '')) . ")' class='inline-block bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg mr-2'>Assign for counselling</button>";
+                                            echo "<button type='button' onclick='openExpressBypassModal(" . (int) $row['id'] . ", " . json_encode(htmlspecialchars($row['full_name'] ?? '')) . ")' class='inline-block bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white px-4 py-2 rounded-lg text-xs font-bold transition shadow-md hover:shadow-lg' title='Same-day direct assignment'>Express Booking</button>";
                                         }
                                     }
                                     echo "</td>";
@@ -937,7 +937,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                                 Athletes: <span class="font-semibold"><?php echo (int) $athlete_count; ?></span>
                                             </p>
                                             <p class="text-slate-500 text-xs mt-2">
-                                                <?php echo htmlspecialchars($athlete_names); ?></p>
+                                                <?php echo htmlspecialchars($athlete_names); ?>
+                                            </p>
                                         </div>
                                         <div class="w-full md:w-auto">
                                             <?php if (!empty($gs['assigned_staff_id'])): ?>
@@ -1194,22 +1195,31 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
 
                             <div class="space-y-2">
                                 <label class="block text-sm font-medium text-slate-500">Athletes</label>
-                                <input id="groupAthleteSearch" type="text" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none" placeholder="Search athlete by name..." />
-                                <div id="groupAthletesList" class="max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white/60 p-3">
+                                <input id="groupAthleteSearch" type="text"
+                                    class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none"
+                                    placeholder="Search athlete by name..." />
+                                <div id="groupAthletesList"
+                                    class="max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white/60 p-3">
                                     <?php if ($group_athlete_candidates && $group_athlete_candidates->num_rows > 0): ?>
                                         <?php while ($a = $group_athlete_candidates->fetch_assoc()): ?>
-                                            <?php $aid = (int)($a['id'] ?? 0); ?>
-                                            <label class="group-athlete-option flex items-center gap-2 text-sm text-slate-700 py-1" data-athlete-name="<?php echo htmlspecialchars(strtolower(trim((string)($a['full_name'] ?? ''))), ENT_QUOTES); ?>">
-                                                <input type="checkbox" name="athlete_ids[]" value="<?php echo (int)$aid; ?>" class="h-4 w-4 rounded border-slate-200" />
-                                                <span class="font-medium group-athlete-name"><?php echo htmlspecialchars($a['full_name'] ?? ''); ?></span>
+                                            <?php $aid = (int) ($a['id'] ?? 0); ?>
+                                            <label
+                                                class="group-athlete-option flex items-center gap-2 text-sm text-slate-700 py-1"
+                                                data-athlete-name="<?php echo htmlspecialchars(strtolower(trim((string) ($a['full_name'] ?? ''))), ENT_QUOTES); ?>">
+                                                <input type="checkbox" name="athlete_ids[]" value="<?php echo (int) $aid; ?>"
+                                                    class="h-4 w-4 rounded border-slate-200" />
+                                                <span
+                                                    class="font-medium group-athlete-name"><?php echo htmlspecialchars($a['full_name'] ?? ''); ?></span>
                                             </label>
                                         <?php endwhile; ?>
                                     <?php else: ?>
                                         <p class="text-slate-500 text-sm">No athlete candidates found.</p>
                                     <?php endif; ?>
                                 </div>
-                                <p id="groupAthleteSearchEmpty" class="text-slate-500 text-xs hidden">No athletes match this search.</p>
-                                <p id="groupAthletesNoneHint" class="text-amber-400 text-xs hidden">Please select at least one athlete.</p>
+                                <p id="groupAthleteSearchEmpty" class="text-slate-500 text-xs hidden">No athletes match
+                                    this search.</p>
+                                <p id="groupAthletesNoneHint" class="text-amber-400 text-xs hidden">Please select at
+                                    least one athlete.</p>
                             </div>
                         </div>
 
@@ -1343,7 +1353,9 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                     onchange="onExpressDepartmentChange()">
                                     <option value="">— Choose department —</option>
                                     <?php foreach ($dept_durations as $dname => $dur): ?>
-                                    <option value="<?php echo htmlspecialchars($dname); ?>"><?php echo htmlspecialchars($dname); ?></option>
+                                        <option value="<?php echo htmlspecialchars($dname); ?>">
+                                            <?php echo htmlspecialchars($dname); ?>
+                                        </option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>
@@ -1351,7 +1363,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                 <label class="block text-sm font-medium text-slate-500 mb-1">Select time slot</label>
                                 <div id="expressTimeSlots"
                                     class="grid grid-cols-4 gap-2 max-h-40 overflow-y-auto rounded-lg border border-slate-300 p-2 bg-slate-50 shadow-inner">
-                                    <div class="col-span-4 text-center text-slate-400 text-[10px] py-4">Please select a department to see slots</div>
+                                    <div class="col-span-4 text-center text-slate-400 text-[10px] py-4">Please select a
+                                        department to see slots</div>
                                 </div>
                                 <div class="mt-2">
                                     <label
@@ -1407,7 +1420,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                 <option value="">— Choose specialist —</option>
                             </select>
                             <p id="counsellorListHint" class="text-slate-500 text-xs mt-2">Only specialists marked
-                                <strong>In Office</strong> today are listed.</p>
+                                <strong>In Office</strong> today are listed.
+                            </p>
                             <p id="counsellorListNone" class="text-amber-400/90 text-xs mt-2 hidden">No specialists in
                                 office today.</p>
                         </div>
@@ -1477,7 +1491,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                 <option value="">— Choose department —</option>
                                 <?php foreach ($dept_options as $d): ?>
                                     <option value="<?php echo htmlspecialchars($d['name'], ENT_QUOTES); ?>">
-                                        <?php echo htmlspecialchars($d['name']); ?></option>
+                                        <?php echo htmlspecialchars($d['name']); ?>
+                                    </option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
@@ -1541,1762 +1556,1762 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                             Appointment</button>
                     </div>
                 </div>
-    <script>
-    const deptDurations = <?php echo json_encode($dept_durations); ?>;
-    // --- Group Sessions (Frontdesk) ---
-    function openGroupSessionsModal() {
-        var modal = document.getElementById('groupSessionsModal');
-        if (!modal) return;
-        var nameEl = document.getElementById('groupSessionName');
-        var dateEl = document.getElementById('groupSessionDate');
-        var hintEl = document.getElementById('groupAthletesNoneHint');
-        var searchEl = document.getElementById('groupAthleteSearch');
-        if (nameEl) nameEl.value = '';
-        if (dateEl) {
-            var d = new Date();
-            var yyyy = d.getFullYear();
-            var mm = String(d.getMonth() + 1).padStart(2, '0');
-            var dd = String(d.getDate()).padStart(2, '0');
-            dateEl.value = yyyy + '-' + mm + '-' + dd;
-        }
-        if (hintEl) hintEl.classList.add('hidden');
-        if (searchEl) searchEl.value = '';
-        var checks = document.querySelectorAll('#groupAthletesList input[type="checkbox"]');
-        checks.forEach(function(c) { c.checked = false; });
-        filterGroupAthleteOptions('');
-        modal.classList.remove('hidden');
-    }
-
-    function closeGroupSessionsModal() {
-        var modal = document.getElementById('groupSessionsModal');
-        if (modal) modal.classList.add('hidden');
-    }
-
-    function filterGroupAthleteOptions(query) {
-        var normalized = String(query || '').toLowerCase().trim();
-        var hasVisible = false;
-        document.querySelectorAll('#groupAthletesList .group-athlete-option').forEach(function(row) {
-            var name = String(row.getAttribute('data-athlete-name') || '').toLowerCase();
-            var visible = normalized === '' || name.indexOf(normalized) !== -1;
-            row.classList.toggle('hidden', !visible);
-            if (visible) hasVisible = true;
-        });
-        var emptyEl = document.getElementById('groupAthleteSearchEmpty');
-        if (emptyEl) emptyEl.classList.toggle('hidden', hasVisible || normalized === '');
-    }
-
-        function createGroupSession() {
-            var nameEl = document.getElementById('groupSessionName');
-            var dateEl = document.getElementById('groupSessionDate');
-            var hintEl = document.getElementById('groupAthletesNoneHint');
-            var name = nameEl ? String(nameEl.value || '').trim() : '';
-            var scheduled_date = dateEl ? String(dateEl.value || '').trim() : '';
-            var selected = [];
-            document.querySelectorAll('#groupAthletesList input[type="checkbox"]:checked').forEach(function (cb) {
-                selected.push(cb.value);
-            });
-
-            if (!name) { alert('Please enter group name.'); return; }
-            if (!scheduled_date) { alert('Please select date.'); return; }
-            if (!selected.length) {
-                if (hintEl) hintEl.classList.remove('hidden');
-                alert('Please select at least one athlete.');
-                return;
-            }
-
-            var fd = new FormData();
-            fd.append('group_name', name);
-            fd.append('scheduled_date', scheduled_date);
-            selected.forEach(function (rid) { fd.append('athlete_ids[]', rid); });
-
-        fetch('create_group_session.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-            .then(function(r) { return r.json(); })
-            .then(function(data) {
-                if (!data || !data.ok) {
-                    alert((data && data.message) ? data.message : 'Could not create group.');
-                    return;
-                }
-                closeGroupSessionsModal();
-                window.location.reload();
-            })
-            .catch(function() {
-                alert('Request failed while creating group.');
-            });
-    }
-
-    var groupAthleteSearch = document.getElementById('groupAthleteSearch');
-    if (groupAthleteSearch) {
-        groupAthleteSearch.addEventListener('input', function() {
-            filterGroupAthleteOptions(this.value || '');
-        });
-    }
-
-        function assignGroupSession(groupSessionId) {
-            var select = document.getElementById('groupAssignStaffId-' + groupSessionId);
-            if (!select) return;
-            var staff_id = select.value ? parseInt(select.value, 10) : 0;
-            if (!staff_id) {
-                alert('Please choose a specialist.');
-                return;
-            }
-
-            var fd = new FormData();
-            fd.append('group_session_id', groupSessionId);
-            fd.append('staff_id', staff_id);
-
-            fetch('assign_group_session.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (!data || !data.ok) {
-                        alert((data && data.message) ? data.message : 'Could not assign group.');
-                        return;
-                    }
-                    window.location.reload();
-                })
-                .catch(function () {
-                    alert('Request failed while assigning group.');
-                });
-        }
-
-        var scheduleRegId = 0;
-        var counsellorRegId = 0;
-        var scheduleStaffId = 0;
-        var scheduleStaffName = '';
-        var scheduleTime = '';
-        var schedulePackage = null;
-
-        // Schedule Appointment Functions
-        function openScheduleModal(regId, regName) {
-            scheduleRegId = regId;
-            scheduleStaffId = 0;
-            scheduleStaffName = '';
-            scheduleTime = '';
-            schedulePackage = null;
-            document.getElementById('scheduleRegName').textContent = regName || ('Registration #' + regId);
-            var badgeEl = document.getElementById('schedulePackageBadge');
-            badgeEl.classList.add('hidden');
-            badgeEl.textContent = '';
-            document.getElementById('scheduleDepartment').value = '';
-            document.getElementById('inOfficeSection').classList.add('hidden');
-            document.getElementById('dateTimeSection').classList.add('hidden');
-            document.getElementById('bookBtn').disabled = true;
-            var allocateToDeptSection = document.getElementById('allocateToDeptSection');
-            if (allocateToDeptSection) allocateToDeptSection.classList.add('hidden');
-            document.getElementById('scheduleModal').classList.remove('hidden');
-            fetch('get_patient_package.php?registration_id=' + encodeURIComponent(regId))
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (data.ok && data.package) {
-                        schedulePackage = data.package;
-                        var p = data.package;
-                        var parts = ['Active Package: ' + (p.package_name || '—')];
-                        if (p.physio_total > 0) parts.push('Physio: ' + p.physio_used + '/' + p.physio_total + ' used');
-                        if (p.snc_total > 0) parts.push('S&C: ' + p.snc_used + '/' + p.snc_total + ' used');
-                        if (p.psych_total > 0) parts.push('Psych: ' + p.psych_used + '/' + p.psych_total + ' used');
-                        badgeEl.textContent = parts.join(' | ');
-                        badgeEl.classList.remove('hidden');
-                    }
-                    updateScheduleBookButtonState();
-                })
-                .catch(function () { });
-        }
-
-        function updateScheduleBookButtonState() {
-            var bookBtn = document.getElementById('bookBtn');
-            var dept = document.getElementById('scheduleDepartment').value;
-            if (!dept || dept === 'Specialists') {
-                if (scheduleStaffId > 0 && scheduleTime) bookBtn.disabled = false;
-                return;
-            }
-            var noCredits = false;
-            if (dept === 'Physiotherapy') {
-                if (!schedulePackage || schedulePackage.physio_total <= 0 || schedulePackage.physio_remaining <= 0) noCredits = true;
-            } else if (dept === 'S and C') {
-                if (!schedulePackage || schedulePackage.snc_total <= 0 || schedulePackage.snc_remaining <= 0) noCredits = true;
-            } else if (dept === 'Psychology') {
-                if (!schedulePackage || schedulePackage.psych_total <= 0 || schedulePackage.psych_remaining <= 0) noCredits = true;
-            }
-            if (noCredits) {
-                bookBtn.disabled = true;
-                return;
-            }
-            if (scheduleStaffId > 0 && scheduleTime) bookBtn.disabled = false;
-        }
-
-        function closeScheduleModal() {
-            document.getElementById('scheduleModal').classList.add('hidden');
-        }
-
-        function allocateToDepartmentOnly() {
-            var dept = document.getElementById('scheduleDepartment').value;
-            if (!dept || dept === 'Specialists') {
-                alert('Select a specific department (not Specialists) to allocate to department.');
-                return;
-            }
-            if (scheduleRegId <= 0) return;
-            var fd = new FormData();
-            fd.append('registration_id', scheduleRegId);
-            fd.append('department', dept);
-            fetch('send_to_department.php', { method: 'POST', body: fd })
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (data.ok) {
-                        alert(data.message || 'Allocated to department.');
-                        closeScheduleModal();
-                        window.location.reload();
-                    } else {
-                        alert(data.message || 'Failed.');
-                    }
-                })
-                .catch(function () { alert('Request failed.'); });
-        }
-
-        var allocateToDeptBtn = document.getElementById('allocateToDeptBtn');
-        if (allocateToDeptBtn) allocateToDeptBtn.addEventListener('click', allocateToDepartmentOnly);
-
-        document.getElementById('scheduleDepartment').addEventListener('change', function () {
-            var dept = this.value;
-            document.getElementById('inOfficeList').innerHTML = '';
-            document.getElementById('inOfficeNone').classList.add('hidden');
-            document.getElementById('dateTimeSection').classList.add('hidden');
-            document.getElementById('bookBtn').disabled = true;
-            scheduleStaffId = 0;
-            scheduleStaffName = '';
-            scheduleTime = '';
-            var allocateToDeptSection = document.getElementById('allocateToDeptSection');
-            if (allocateToDeptSection) {
-                if (dept && dept !== 'Specialists') {
-                    allocateToDeptSection.classList.remove('hidden');
-                } else {
-                    allocateToDeptSection.classList.add('hidden');
-                }
-            }
-            if (!dept) {
-                document.getElementById('inOfficeSection').classList.add('hidden');
-                document.getElementById('scheduleDateTimeSection').classList.add('hidden');
-                return;
-            }
-            document.getElementById('scheduleDateTimeSection').classList.remove('hidden');
-            document.getElementById('inOfficeSection').classList.remove('hidden');
-            var today = new Date().toISOString().slice(0, 10);
-            document.getElementById('schedulePreferredDate').value = today;
-            document.getElementById('schedulePreferredDate').min = today;
-            document.getElementById('schedulePreferredTime').value = '09:00';
-            loadScheduleSpecialists();
-        });
-        document.getElementById('schedulePreferredDate').addEventListener('change', loadScheduleSpecialists);
-        document.getElementById('schedulePreferredTime').addEventListener('change', loadScheduleSpecialists);
-
-        function loadScheduleSpecialists() {
-            var dept = document.getElementById('scheduleDepartment').value;
-            var date = document.getElementById('schedulePreferredDate').value;
-            var time = document.getElementById('schedulePreferredTime').value;
-            var list = document.getElementById('inOfficeList');
-            var noneEl = document.getElementById('inOfficeNone');
-            list.innerHTML = '';
-            noneEl.classList.add('hidden');
-            document.getElementById('bookBtn').disabled = true;
-            scheduleStaffId = 0;
-            scheduleStaffName = '';
-            scheduleTime = '';
-            if (!dept || !date || !time) return;
-            var url = 'get_in_office_specialists.php?department=' + encodeURIComponent(dept) + '&date=' + encodeURIComponent(date) + '&time=' + encodeURIComponent(time);
-            fetch(url)
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (data.ok && data.specialists && data.specialists.length > 0) {
-                        data.specialists.forEach(function (s) {
-                            var btn = document.createElement('button');
-                            btn.type = 'button';
-                            btn.className = 'block w-full text-left px-3 py-2 rounded-lg border border-slate-300 hover:border-green-500 hover:bg-green-900/20 text-slate-600 hover:text-green-300 transition';
-                            btn.textContent = s.full_name;
-                            btn.dataset.staffId = s.staff_id;
-                            btn.dataset.fullName = s.full_name;
-                            btn.onclick = function () {
-                                document.querySelectorAll('#inOfficeList button').forEach(function (b) { b.classList.remove('border-green-500', 'bg-green-100', 'text-green-800'); b.classList.add('border-slate-300', 'text-slate-600'); });
-                                this.classList.remove('border-slate-300', 'text-slate-600'); this.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
-                                scheduleStaffId = parseInt(this.dataset.staffId, 10);
-                                scheduleStaffName = this.dataset.fullName;
-                                scheduleTime = document.getElementById('schedulePreferredTime').value;
-                                updateScheduleBookButtonState();
-                            };
-                            list.appendChild(btn);
-                        });
-                    } else {
-                        noneEl.classList.remove('hidden');
-                    }
-                })
-                .catch(function () { noneEl.classList.remove('hidden'); });
-        }
-
-        function showDateTimeSection() {
-            var today = new Date().toISOString().slice(0, 10);
-            document.getElementById('scheduleDate').value = today;
-            document.getElementById('scheduleDate').min = today;
-            document.getElementById('dateTimeSection').classList.remove('hidden');
-            loadSlots();
-        }
-
-        document.getElementById('scheduleDate').addEventListener('change', loadSlots);
-
-        function loadSlots() {
-            var date = document.getElementById('scheduleDate').value;
-            document.getElementById('scheduleSlots').innerHTML = '';
-            document.getElementById('slotsNone').classList.add('hidden');
-            document.getElementById('bookBtn').disabled = true;
-            scheduleTime = '';
-            if (!date || scheduleStaffId <= 0) return;
-            fetch('get_available_slots.php?staff_id=' + scheduleStaffId + '&date=' + encodeURIComponent(date))
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    var container = document.getElementById('scheduleSlots');
-                    if (data.ok && data.slots && data.slots.length > 0) {
-                        data.slots.forEach(function (slot) {
-                            var btn = document.createElement('button');
-                            btn.type = 'button';
-                            btn.className = 'px-3 py-2 rounded-lg border border-slate-300 hover:border-blue-500 hover:bg-blue-900/20 text-slate-600 hover:text-blue-300 transition';
-                            btn.textContent = slot.label;
-                            btn.dataset.time = slot.time;
-                            btn.onclick = function () {
-                                document.querySelectorAll('#scheduleSlots button').forEach(function (b) { b.classList.remove('border-blue-500', 'bg-blue-100', 'text-blue-800'); b.classList.add('border-slate-300', 'text-slate-600'); });
-                                this.classList.remove('border-slate-300', 'text-slate-600'); this.classList.add('border-blue-500', 'bg-blue-100', 'text-blue-800');
-                                scheduleTime = this.dataset.time;
-                                document.getElementById('bookBtn').disabled = false;
-                            };
-                            container.appendChild(btn);
-                        });
-                    } else {
-                        document.getElementById('slotsNone').classList.remove('hidden');
-                    }
-                });
-        }
-
-        function bookAppointment() {
-            if (scheduleRegId <= 0 || scheduleStaffId <= 0 || !scheduleTime) return;
-            var date = document.getElementById('schedulePreferredDate').value;
-            var fd = new FormData();
-            fd.append('registration_id', scheduleRegId);
-            fd.append('staff_id', scheduleStaffId);
-            fd.append('appointment_date', date);
-            fd.append('appointment_time', scheduleTime);
-            fetch('book_appointment.php', { method: 'POST', body: fd })
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (data.ok) {
-                        alert('Appointment booked successfully.');
-                        closeScheduleModal();
-                        window.location.reload();
-                    } else {
-                        alert(data.message || 'Booking failed.');
-                    }
-                })
-                .catch(function () { alert('Request failed.'); });
-        }
-
-        // Express booking: Frontdesk books using HOD-assigned specialist.
-        var expressRegId = 0;
-        var expressStaffId = 0;
-        var expressBookedTimes = [];
-
-        function formatTimeLabel(h, m) {
-            var ampm = h >= 12 ? 'PM' : 'AM';
-            var h12 = h % 12;
-            if (h12 === 0) h12 = 12;
-            return h12 + ':' + (m < 10 ? '0' + m : m) + ' ' + ampm;
-        }
-
-        function getDepartmentSessionDurationMinutes(dept) {
-            var deptLower = String(dept || '').toLowerCase();
-            if (deptLower.indexOf('strength') !== -1 || deptLower.indexOf('conditioning') !== -1 || deptLower.indexOf('s&c') !== -1 || deptLower.indexOf('s & c') !== -1 || deptLower.indexOf('snc') !== -1) {
-                return 60;
-            }
-            if (deptLower.indexOf('psych') !== -1) {
-                return 45;
-            }
-            if (deptLower.indexOf('biomech') !== -1) {
-                return 60;
-            }
-            return 30;
-        }
-
-        function renderDynamicSlots(container, baseTime, bookedTimes, date, isToday, allowOverride, sessionMins, breakMins) {
-            if (!container) return;
-            container.innerHTML = '';
-            if (!baseTime || !Array.isArray(bookedTimes)) return;
-            var parts = baseTime.split(':');
-            if (parts.length < 2) return;
-            var startMins = parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
-            sessionMins = parseInt(sessionMins, 10);
-            if (!sessionMins || sessionMins <= 0) sessionMins = 30;
-            breakMins = parseInt(breakMins, 10);
-            if (isNaN(breakMins)) breakMins = 5;
-            var intervalMins = sessionMins + breakMins;
-            var endLimitMins = 19 * 60 + 5;
-            var now = new Date();
-            var nowMins = (now.getHours() * 60 + now.getMinutes()) + 15;
-            for (var mins = startMins; mins + sessionMins <= endLimitMins; mins += intervalMins) {
-                var h = Math.floor(mins / 60);
-                var m = mins % 60;
-                var timeStr = (h < 10 ? '0' + h : h) + ':' + (m < 10 ? '0' + m : m);
-                if (bookedTimes.indexOf(timeStr) !== -1) continue;
-                if (isToday && !allowOverride && mins <= nowMins) continue;
-                var eh = Math.floor((mins + sessionMins) / 60);
-                var em = (mins + sessionMins) % 60;
-                var btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'px-3 py-2 rounded-lg border border-slate-300 hover:border-green-500 hover:bg-green-100 text-slate-600 transition';
-                btn.textContent = formatTimeLabel(h, m) + ' - ' + formatTimeLabel(eh, em);
-                btn.dataset.time = timeStr;
-                btn.onclick = (function (ts, b) {
-                    return function () {
-                        container.querySelectorAll('button').forEach(function (x) {
-                            x.classList.remove('border-green-500', 'bg-green-100', 'text-green-800');
-                            x.classList.add('border-slate-300', 'text-slate-600');
-                        });
-                        b.classList.remove('border-slate-300', 'text-slate-600');
-                        b.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
-                        if (container.id === 'expressSlots') {
-                            var ti = document.getElementById('expressTime');
-                            if (ti) ti.value = ts;
-                            refreshExpressBookButton();
-                        } else if (container.id === 'bookAgainSlots') {
-                            var ti = document.getElementById('bookAgainTime');
-                            if (ti) ti.value = ts;
-                            refreshBookAgainButton();
+                <script>
+                    const deptDurations = <?php echo json_encode($dept_durations); ?>;
+                    // --- Group Sessions (Frontdesk) ---
+                    function openGroupSessionsModal() {
+                        var modal = document.getElementById('groupSessionsModal');
+                        if (!modal) return;
+                        var nameEl = document.getElementById('groupSessionName');
+                        var dateEl = document.getElementById('groupSessionDate');
+                        var hintEl = document.getElementById('groupAthletesNoneHint');
+                        var searchEl = document.getElementById('groupAthleteSearch');
+                        if (nameEl) nameEl.value = '';
+                        if (dateEl) {
+                            var d = new Date();
+                            var yyyy = d.getFullYear();
+                            var mm = String(d.getMonth() + 1).padStart(2, '0');
+                            var dd = String(d.getDate()).padStart(2, '0');
+                            dateEl.value = yyyy + '-' + mm + '-' + dd;
                         }
-                    };
-                })(timeStr, btn);
-                container.appendChild(btn);
-            }
-        }
+                        if (hintEl) hintEl.classList.add('hidden');
+                        if (searchEl) searchEl.value = '';
+                        var checks = document.querySelectorAll('#groupAthletesList input[type="checkbox"]');
+                        checks.forEach(function (c) { c.checked = false; });
+                        filterGroupAthleteOptions('');
+                        modal.classList.remove('hidden');
+                    }
 
-        function renderExpressInfoSlots() {
-            var container = document.getElementById('expressTimeSlots');
-            if (!container) return;
-            var deptEl = document.getElementById('expressDepartment');
-            var selectedTimeEl = document.getElementById('expressTime');
-            var unlockEl = document.getElementById('expressUnlock');
-            
-            var durs = getDepartmentDurations(deptEl ? deptEl.value : '');
-            var sessionMins = durs.session;
-            var breakMins = durs.break;
+                    function closeGroupSessionsModal() {
+                        var modal = document.getElementById('groupSessionsModal');
+                        if (modal) modal.classList.add('hidden');
+                    }
 
-            var selectedTime = selectedTimeEl ? String(selectedTimeEl.value || '').trim().slice(0, 5) : '';
-            var unlock = !!(unlockEl && unlockEl.checked);
-            var now = new Date();
-            var nowHm = now.getHours() * 60 + now.getMinutes();
-            var startMins = 9 * 60;
-            var endLimitMins = 19 * 60 + 5;
-            var intervalMins = sessionMins + breakMins;
-            var hasSelectedButton = false;
-
-            container.innerHTML = '';
-            for (var mins = startMins; mins + sessionMins <= endLimitMins; mins += intervalMins) {
-                var h = Math.floor(mins / 60);
-                var m = mins % 60;
-                var timeStr = (h < 10 ? '0' + h : h) + ':' + (m < 10 ? '0' + m : m);
-                var endMins = mins + sessionMins;
-                var eh = Math.floor(endMins / 60);
-                var em = endMins % 60;
-                var isPast = mins <= nowHm;
-                var btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'express-time-slot-btn px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 hover:border-blue-500 hover:bg-blue-50 transition';
-                if (isPast) btn.classList.add('is-past-slot', 'opacity-60');
-                if (isPast && !unlock) btn.classList.add('hidden');
-                btn.textContent = formatTimeLabel(h, m) + ' - ' + formatTimeLabel(eh, em);
-                btn.dataset.time = timeStr;
-                btn.onclick = (function(ts, button) {
-                    return function() {
-                        selectExpressTimeSlot(ts, button);
-                    };
-                })(timeStr, btn);
-                if (selectedTime === timeStr) {
-                    btn.classList.remove('border-slate-200', 'bg-white', 'text-slate-600');
-                    btn.classList.add('border-blue-500', 'bg-blue-900/10', 'text-blue-600');
-                    hasSelectedButton = true;
-                }
-                container.appendChild(btn);
-            }
-
-        }
-
-        function expressWalkInTimeFromInfo() {
-            var et = document.getElementById('expressTime');
-            return et ? String(et.value || '').trim() : '';
-        }
-        function setExpressSelectedSpecialistButton(list, button) {
-            if (!list || !button) return;
-            list.querySelectorAll('button').forEach(function (b) {
-                b.classList.remove('border-green-500', 'bg-green-100', 'text-green-800');
-                b.classList.add('border-slate-300', 'text-slate-600');
-            });
-            button.classList.remove('border-slate-300', 'text-slate-600');
-            button.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
-        }
-        /** Book is allowed with Appointment-tab slot OR with Info-tab time (same-day walk-in) when slots grid has no exact match. */
-        function refreshExpressBookButton() {
-            var btn = document.getElementById('expressAssignBtn');
-            if (!btn) return;
-            var dateEl = document.getElementById('expressDate');
-            var date = dateEl ? String(dateEl.value || '').trim() : '';
-            var expressTimeInput = document.getElementById('expressTime');
-            var apptTime = expressTimeInput ? expressTimeInput.value : '';
-            var ok = expressRegId > 0 && expressStaffId > 0 && date !== '' && apptTime !== '';
-            btn.disabled = !ok;
-
-            // Dynamic slot update
-            var today = new Date().toISOString().slice(0, 10);
-            var unlock = document.getElementById('expressUnlock') && document.getElementById('expressUnlock').checked;
-            if (apptTime && expressBookedTimes.length > 0) {
-                // We only want to trigger this if the change came from manual input, 
-                // but let's just always do it for consistency.
-                // Avoid recursion: only render if container is empty or we explicitly triggered it.
-                // Actually, we'll use a safer approach:
-            }
-        }
-
-        function onExpressTimeChange() {
-            var timeInput = document.getElementById('expressTime');
-            if (!timeInput) return;
-            timeInput.value = String(timeInput.value || '').trim().slice(0, 5);
-            renderExpressInfoSlots();
-            loadExpressSpecialists({ preserveSelectedSpecialist: true });
-            refreshExpressBookButton();
-        }
-        function setExpressActiveTab(tab) {
-            var infoBtn = document.getElementById('expressTabInfoBtn');
-            var infoTab = document.getElementById('expressTabInfo');
-            var isInfo = tab === 'info';
-            if (infoBtn) {
-                infoBtn.classList.toggle('border-blue-600', isInfo);
-                infoBtn.classList.toggle('text-blue-700', isInfo);
-                infoBtn.classList.toggle('border-transparent', !isInfo);
-                infoBtn.classList.toggle('text-slate-500', !isInfo);
-            }
-            if (infoTab) infoTab.classList.toggle('hidden', !isInfo);
-        }
-        function openExpressBypassModal(regId, regName) {
-            expressRegId = parseInt(regId, 10) || 0;
-            expressStaffId = 0;
-            document.getElementById('expressRegName').textContent = regName || ('Registration #' + regId);
-            var today = new Date().toISOString().slice(0, 10);
-            var d = document.getElementById('expressDate');
-            if (d) { d.value = today; d.min = today; }
-            expressBookedTimes = [];
-            var et = document.getElementById('expressTime');
-            if (et) et.value = '';
-            var eu = document.getElementById('expressUnlock');
-            if (eu) eu.checked = false;
-            document.querySelectorAll('.express-time-slot-btn').forEach(function (b) {
-                b.classList.remove('border-blue-500', 'bg-blue-900/10', 'text-blue-600');
-                b.classList.add('border-slate-200', 'bg-white', 'text-slate-600');
-            });
-            var ed = document.getElementById('expressDepartment');
-            if (ed) ed.value = '';
-            var esp = document.getElementById('expressSpecialists');
-            if (esp) esp.innerHTML = '';
-            var espNone = document.getElementById('expressSpecialistsNone');
-            if (espNone) espNone.classList.add('hidden');
-            var es = document.getElementById('expressSpecialistName');
-            if (es) es.value = '';
-            var esl = document.getElementById('expressSlots');
-            if (esl) esl.innerHTML = '';
-            var esn = document.getElementById('expressSlotsNone');
-            if (esn) esn.classList.add('hidden');
-            document.getElementById('expressAssignBtn').disabled = true;
-            renderExpressInfoSlots();
-            setExpressActiveTab('info');
-            fetch('get_athlete_info.php?registration_id=' + encodeURIComponent(String(expressRegId)), { credentials: 'same-origin' })
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (!data || !data.ok || !data.athlete) return;
-                    expressStaffId = parseInt(data.athlete.allotted_staff_id || '0', 10) || 0;
-                    var specName = String(data.athlete.specialist_name || '').trim();
-                    document.getElementById('expressSpecialistName').value = specName || (expressStaffId > 0 ? ('Staff #' + expressStaffId) : 'Not assigned by HOD');
-                    if (expressStaffId > 0) loadExpressSlots();
-                    refreshExpressBookButton();
-                })
-                .catch(function () { });
-            document.getElementById('expressBypassModal').classList.remove('hidden');
-        }
-        function onExpressDepartmentChange() {
-            loadExpressSpecialists();
-            renderExpressSlots();
-        }
-
-        function renderExpressSlots() {
-            const dept = document.getElementById('expressDepartment').value;
-            const container = document.getElementById('expressTimeSlots');
-            if (!container) return;
-            
-            if (!dept || !deptDurations[dept]) {
-                container.innerHTML = '<div class="col-span-4 text-center text-slate-400 text-[10px] py-4">Please select a department to see slots</div>';
-                return;
-            }
-
-            const session = deptDurations[dept].session;
-            const bdur = deptDurations[dept].break;
-            const interval = session + bdur;
-
-            let html = '';
-            const now = new Date();
-            const nowH = now.getHours();
-            const nowM = now.getMinutes();
-            const nowHM = (nowH < 10 ? '0' : '') + nowH + ':' + (nowM < 10 ? '0' : '') + nowM;
-
-            // 9:00 AM to 7:00 PM
-            const startLimit = 9 * 60;
-            const endLimit = 19 * 60;
-
-            for (let mins = startLimit; mins + session <= endLimit + 5; mins += interval) {
-                const h = Math.floor(mins / 60);
-                const m = mins % 60;
-                const t = (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
-
-                const endMins = mins + session;
-                const eh = Math.floor(endMins / 60);
-                const em = endMins % 60;
-                
-                const formatTime = (hh, mm) => {
-                    const ampm = hh >= 12 ? 'PM' : 'AM';
-                    const h12 = hh % 12 || 12;
-                    return h12 + ':' + (mm < 10 ? '0' : '') + mm + ' ' + ampm;
-                };
-
-                const label = formatTime(h, m) + ' - ' + formatTime(eh, em);
-                const isPast = (t <= nowHM);
-                
-                let btnClass = 'express-time-slot-btn px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 hover:border-blue-500 hover:bg-blue-50 transition';
-                if (isPast) btnClass += ' is-past-slot hidden opacity-60';
-
-                html += `<button type="button" class="${btnClass}" onclick="selectExpressTimeSlot('${t}', this)">${label}</button>`;
-            }
-            container.innerHTML = html;
-            toggleExpressUnlockSlots(); // Ensure unlock logic applies if checked
-        }
-
-        function loadExpressSpecialists(options) {
-            options = options || {};
-            var dept = document.getElementById('expressDepartment').value;
-            var timeInput = document.getElementById('expressTime');
-            var time = timeInput ? String(timeInput.value || '').trim().slice(0, 5) : '';
-            var list = document.getElementById('expressSpecialists');
-            var noneEl = document.getElementById('expressSpecialistsNone');
-            var preserveSelectedSpecialist = options.preserveSelectedSpecialist !== false;
-            var previousStaffId = preserveSelectedSpecialist ? (parseInt(String(expressStaffId || '0'), 10) || 0) : 0;
-            var specialistNameEl = document.getElementById('expressSpecialistName');
-            renderExpressInfoSlots();
-            if (!list || !noneEl) return;
-            list.innerHTML = '';
-            noneEl.classList.add('hidden');
-            if (!dept || !time) {
-                if (!time && specialistNameEl) specialistNameEl.value = '';
-                if (!time) expressStaffId = 0;
-                refreshExpressBookButton();
-                return;
-            }
-            var unlock = document.getElementById('expressUnlock') && document.getElementById('expressUnlock').checked ? '1' : '0';
-            var today = new Date().toISOString().slice(0, 10);
-            var url = 'get_in_office_specialists.php?department=' + encodeURIComponent(dept) + '&date=' + encodeURIComponent(today) + '&time=' + encodeURIComponent(time) + '&override_same_day_deadline=' + unlock;
-            fetch(url, { credentials: 'same-origin', cache: 'no-store' })
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    var matchedSelectedButton = null;
-                    if (data && data.ok && Array.isArray(data.specialists) && data.specialists.length > 0) {
-                        data.specialists.forEach(function (s) {
-                            var btn = document.createElement('button');
-                            var staffId = parseInt(String(s.staff_id || '0'), 10) || 0;
-                            btn.type = 'button';
-                            btn.className = 'block w-full text-left px-3 py-2 rounded-lg border border-slate-300 hover:border-green-500 hover:bg-green-100 text-slate-600 transition';
-                            btn.textContent = s.full_name;
-                            btn.dataset.staffId = String(staffId);
-                            btn.onclick = function () {
-                                setExpressSelectedSpecialistButton(list, btn);
-                                expressStaffId = parseInt(btn.dataset.staffId || '0', 10) || 0;
-                                if (specialistNameEl) specialistNameEl.value = btn.textContent || '';
-                                loadExpressSlots();
-                                refreshExpressBookButton();
-                            };
-                            if (preserveSelectedSpecialist && previousStaffId > 0 && staffId === previousStaffId) {
-                                matchedSelectedButton = btn;
-                            }
-                            list.appendChild(btn);
+                    function filterGroupAthleteOptions(query) {
+                        var normalized = String(query || '').toLowerCase().trim();
+                        var hasVisible = false;
+                        document.querySelectorAll('#groupAthletesList .group-athlete-option').forEach(function (row) {
+                            var name = String(row.getAttribute('data-athlete-name') || '').toLowerCase();
+                            var visible = normalized === '' || name.indexOf(normalized) !== -1;
+                            row.classList.toggle('hidden', !visible);
+                            if (visible) hasVisible = true;
                         });
-                        if (matchedSelectedButton) {
-                            setExpressSelectedSpecialistButton(list, matchedSelectedButton);
-                            expressStaffId = previousStaffId;
-                            if (specialistNameEl) specialistNameEl.value = matchedSelectedButton.textContent || '';
-                            loadExpressSlots();
-                        } else {
-                            expressStaffId = 0;
-                            if (specialistNameEl) specialistNameEl.value = '';
-                        }
-                    } else {
-                        expressStaffId = 0;
-                        if (specialistNameEl) specialistNameEl.value = '';
-                        noneEl.classList.remove('hidden');
+                        var emptyEl = document.getElementById('groupAthleteSearchEmpty');
+                        if (emptyEl) emptyEl.classList.toggle('hidden', hasVisible || normalized === '');
                     }
-                    refreshExpressBookButton();
-                })
-                .catch(function () {
-                    expressStaffId = 0;
-                    if (specialistNameEl) specialistNameEl.value = '';
-                    noneEl.classList.remove('hidden');
-                    refreshExpressBookButton();
-                });
-        }
 
-        function toggleExpressUnlockSlots() {
-            var unlocked = document.getElementById('expressUnlock') && document.getElementById('expressUnlock').checked;
-            document.querySelectorAll('.is-past-slot').forEach(function (b) {
-                if (unlocked) {
-                    b.classList.remove('hidden');
-                } else {
-                    b.classList.add('hidden');
-                }
-            });
-            loadExpressSpecialists();
-        }
-
-        function closeExpressBypassModal() {
-            document.getElementById('expressBypassModal').classList.add('hidden');
-        }
-        function loadExpressSlots() {
-            var dateEl = document.getElementById('expressDate');
-            var date = dateEl ? dateEl.value : '';
-            var deptEl = document.getElementById('expressDepartment');
-            var dept = deptEl ? String(deptEl.value || '').trim() : '';
-            var list = document.getElementById('expressSlots');
-            var noneEl = document.getElementById('expressSlotsNone');
-            if (list) list.innerHTML = '';
-            if (noneEl) noneEl.classList.add('hidden');
-            expressBookedTimes = [];
-            if (!date || expressStaffId <= 0 || !list) {
-                refreshExpressBookButton();
-                return;
-            }
-            var unlock = document.getElementById('expressUnlock') && document.getElementById('expressUnlock').checked ? '1' : '0';
-            var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(expressStaffId)) + '&date=' + encodeURIComponent(date) + '&department=' + encodeURIComponent(dept) + '&override_same_day_deadline=' + unlock;
-            fetch(url, { credentials: 'same-origin', cache: 'no-store' })
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (data && data.ok && Array.isArray(data.slots) && data.slots.length > 0) {
-                        expressBookedTimes = Array.isArray(data.booked_times) ? data.booked_times : [];
-                        data.slots.forEach(function (s) {
-                            var btn = document.createElement('button');
-                            btn.type = 'button';
-                            btn.className = 'block w-full text-left px-3 py-2 rounded-lg border border-slate-300 hover:border-green-500 hover:bg-green-100 text-slate-600 transition';
-                            btn.textContent = s.label || s.time;
-                            btn.dataset.time = s.time;
-                            btn.onclick = function () {
-                                list.querySelectorAll('button').forEach(function (b) {
-                                    b.classList.remove('border-green-500', 'bg-green-100', 'text-green-800');
-                                    b.classList.add('border-slate-300', 'text-slate-600');
-                                });
-                                btn.classList.remove('border-slate-300', 'text-slate-600');
-                                btn.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
-                                var timeInput = document.getElementById('expressTime');
-                                if (timeInput) timeInput.value = String(btn.dataset.time || '');
-                                refreshExpressBookButton();
-                                // Shift upcoming slots!
-                                var today = new Date().toISOString().slice(0, 10);
-                                var unlock = document.getElementById('expressUnlock') && document.getElementById('expressUnlock').checked;
-                                renderDynamicSlots(list, timeInput.value, expressBookedTimes, date, date === today, unlock, getDepartmentSessionDurationMinutes(dept));
-                                // Remark as active
-                                list.querySelectorAll('button').forEach(function (x) {
-                                    if (x.dataset.time === timeInput.value) {
-                                        x.classList.remove('border-slate-300', 'text-slate-600');
-                                        x.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
-                                    }
-                                });
-                            };
-                            list.appendChild(btn);
-                        });
-                    } else {
-                        if (noneEl) noneEl.classList.remove('hidden');
-                    }
-                    refreshExpressBookButton();
-                })
-                .catch(function () {
-                    if (noneEl) noneEl.classList.remove('hidden');
-                    refreshExpressBookButton();
-                });
-        }
-        function selectExpressTimeSlot(time, btn) {
-            var ti = document.getElementById('expressTime');
-            if (ti) ti.value = time;
-            document.querySelectorAll('.express-time-slot-btn').forEach(function (b) {
-                b.classList.remove('border-blue-500', 'bg-blue-900/10', 'text-blue-600');
-                b.classList.add('border-slate-200', 'bg-white', 'text-slate-600');
-            });
-            btn.classList.remove('border-slate-200', 'bg-white', 'text-slate-600');
-            btn.classList.add('border-blue-500', 'bg-blue-900/10', 'text-blue-600');
-            loadExpressSpecialists({ preserveSelectedSpecialist: true });
-        }
-        function submitExpressBypass() {
-            var date = document.getElementById('expressDate').value;
-            var apptTime = expressWalkInTimeFromInfo();
-            if (!date || !apptTime || expressRegId <= 0 || expressStaffId <= 0) {
-                alert('Choose department, walk-in time, and a specialist.');
-                return;
-            }
-            var fd = new FormData();
-            fd.append('registration_id', String(expressRegId));
-            fd.append('staff_id', String(expressStaffId));
-            fd.append('appointment_date', date);
-            fd.append('appointment_time', apptTime);
-            fd.append('express_booking', '1');
-            fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (data && data.ok) {
-                        alert(data.message || 'Appointment booked successfully.');
-                        closeExpressBypassModal();
-                        window.location.reload();
-                    } else {
-                        alert((data && data.message) ? data.message : 'Booking failed.');
-                    }
-                })
-                .catch(function () { alert('Request failed.'); });
-        }
-        if (document.getElementById('expressTabInfoBtn')) document.getElementById('expressTabInfoBtn').addEventListener('click', function () { setExpressActiveTab('info'); });
-        if (document.getElementById('expressDate')) document.getElementById('expressDate').addEventListener('change', loadExpressSlots);
-
-        var bookAgainRegId = 0;
-        var bookAgainStaffId = 0;
-        var bookAgainBookedTimes = [];
-
-        function refreshBookAgainButton() {
-            var btn = document.getElementById('bookAgainBtn');
-            if (!btn) return;
-            var timeInput = document.getElementById('bookAgainTime');
-            var time = timeInput ? timeInput.value : '';
-            btn.disabled = !(bookAgainStaffId > 0 && time !== '');
-        }
-
-        function onBookAgainTimeChange() {
-            var time = document.getElementById('bookAgainTime').value;
-            var container = document.getElementById('bookAgainSlots');
-            var date = document.getElementById('bookAgainDate').value;
-            var dept = document.getElementById('bookAgainDepartment').value;
-            var today = new Date().toISOString().slice(0, 10);
-            var unlock = document.getElementById('bookAgainUnlock') && document.getElementById('bookAgainUnlock').checked;
-            renderDynamicSlots(container, time, bookAgainBookedTimes, date, date === today, unlock, getDepartmentSessionDurationMinutes(dept));
-            refreshBookAgainButton();
-        }
-
-        function updateBookAgainStaffId() {
-            var altSelect = document.getElementById('bookAgainAltSpecialist');
-            if (altSelect && altSelect.value) {
-                bookAgainStaffId = parseInt(altSelect.value, 10);
-                loadBookAgainSlots();
-            }
-        }
-
-        function checkBookAgainSpecialistAttendance() {
-            var dept = document.getElementById('bookAgainDepartment').value;
-            var date = document.getElementById('bookAgainDate').value;
-            var today = new Date().toISOString().slice(0, 10);
-
-            var statusEl = document.getElementById('bookAgainSpecialistStatus');
-            var altSection = document.getElementById('bookAgainAltSection');
-            var altSelect = document.getElementById('bookAgainAltSpecialist');
-
-            if (date !== today || !dept) {
-                if (statusEl) statusEl.classList.add('hidden');
-                if (altSection) altSection.classList.add('hidden');
-                return;
-            }
-
-            // Fetch in-office specialists for the department
-            var url = 'get_in_office_specialists.php?department=' + encodeURIComponent(dept) + '&date=' + encodeURIComponent(date);
-            fetch(url, { credentials: 'same-origin', cache: 'no-store' })
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (data.ok && Array.isArray(data.specialists)) {
-                        var inOffice = false;
-                        altSelect.innerHTML = '<option value="">— Choose specialist —</option>';
-                        data.specialists.forEach(function (s) {
-                            if (parseInt(s.staff_id, 10) === bookAgainStaffId) {
-                                inOffice = true;
-                            }
-                            var opt = document.createElement('option');
-                            opt.value = s.staff_id;
-                            opt.textContent = s.full_name;
-                            if (parseInt(s.staff_id, 10) === bookAgainStaffId) opt.selected = true;
-                            altSelect.appendChild(opt);
+                    function createGroupSession() {
+                        var nameEl = document.getElementById('groupSessionName');
+                        var dateEl = document.getElementById('groupSessionDate');
+                        var hintEl = document.getElementById('groupAthletesNoneHint');
+                        var name = nameEl ? String(nameEl.value || '').trim() : '';
+                        var scheduled_date = dateEl ? String(dateEl.value || '').trim() : '';
+                        var selected = [];
+                        document.querySelectorAll('#groupAthletesList input[type="checkbox"]:checked').forEach(function (cb) {
+                            selected.push(cb.value);
                         });
 
-                        if (!inOffice && bookAgainStaffId > 0) {
-                            if (statusEl) statusEl.classList.remove('hidden');
-                            if (altSection) altSection.classList.remove('hidden');
-                        } else {
-                            if (statusEl) statusEl.classList.add('hidden');
-                            if (altSection) altSection.classList.remove('hidden'); // Always allow selection? 
-                            // The prompt says "also the frontdesk should be able to select some other specialist"
-                            // So I'll keep it visible if department is selected.
-                        }
-                    }
-                })
-                .catch(function () { });
-        }
-
-        function openBookAgainModal(regId, regName, defaultDepartment, assignedStaffId, assignedStaffName) {
-            bookAgainRegId = parseInt(regId, 10) || 0;
-            bookAgainStaffId = parseInt(assignedStaffId, 10) || 0;
-            document.getElementById('bookAgainRegName').textContent = regName || ('Registration #' + regId);
-            var deptEl = document.getElementById('bookAgainDepartment');
-            var dateEl = document.getElementById('bookAgainDate');
-            var specialistEl = document.getElementById('bookAgainAssignedSpecialist');
-            var slotsEl = document.getElementById('bookAgainSlots');
-            var noneEl = document.getElementById('bookAgainSlotsNone');
-            var hintEl = document.getElementById('bookAgainAssignedHint');
-            var btn = document.getElementById('bookAgainBtn');
-            var today = new Date().toISOString().slice(0, 10);
-            if (deptEl) deptEl.value = defaultDepartment || '';
-            if (dateEl) {
-                dateEl.min = today;
-                dateEl.value = today;
-            }
-            if (specialistEl) specialistEl.value = assignedStaffName || '';
-            if (hintEl) {
-                if (bookAgainStaffId > 0) {
-                    hintEl.classList.add('hidden');
-                } else {
-                    hintEl.classList.remove('hidden');
-                }
-            }
-            if (slotsEl) slotsEl.innerHTML = '';
-            if (noneEl) noneEl.classList.add('hidden');
-            var statusEl = document.getElementById('bookAgainSpecialistStatus');
-            if (statusEl) statusEl.classList.add('hidden');
-            var altSection = document.getElementById('bookAgainAltSection');
-            if (altSection) altSection.classList.add('hidden');
-            var altSelect = document.getElementById('bookAgainAltSpecialist');
-            if (altSelect) altSelect.innerHTML = '<option value="">— Choose specialist —</option>';
-            bookAgainBookedTimes = [];
-            var bu = document.getElementById('bookAgainUnlock');
-            if (bu) bu.checked = false;
-            var timeInput = document.getElementById('bookAgainTime');
-            if (timeInput) timeInput.value = '';
-            if (btn) btn.disabled = true;
-            if (bookAgainRegId > 0) {
-                fetch('get_athlete_info.php?registration_id=' + encodeURIComponent(String(bookAgainRegId)), { credentials: 'same-origin', cache: 'no-store' })
-                    .then(function (r) { return r.json(); })
-                    .then(function (data) {
-                        if (!data || !data.ok || !data.athlete) {
-                            loadBookAgainSlots();
+                        if (!name) { alert('Please enter group name.'); return; }
+                        if (!scheduled_date) { alert('Please select date.'); return; }
+                        if (!selected.length) {
+                            if (hintEl) hintEl.classList.remove('hidden');
+                            alert('Please select at least one athlete.');
                             return;
                         }
-                        var ath = data.athlete || {};
-                        var sid = parseInt(ath.allotted_staff_id || '0', 10) || 0;
-                        var sname = String(ath.specialist_name || '').trim();
-                        if (sid > 0) {
-                            bookAgainStaffId = sid;
+
+                        var fd = new FormData();
+                        fd.append('group_name', name);
+                        fd.append('scheduled_date', scheduled_date);
+                        selected.forEach(function (rid) { fd.append('athlete_ids[]', rid); });
+
+                        fetch('create_group_session.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                if (!data || !data.ok) {
+                                    alert((data && data.message) ? data.message : 'Could not create group.');
+                                    return;
+                                }
+                                closeGroupSessionsModal();
+                                window.location.reload();
+                            })
+                            .catch(function () {
+                                alert('Request failed while creating group.');
+                            });
+                    }
+
+                    var groupAthleteSearch = document.getElementById('groupAthleteSearch');
+                    if (groupAthleteSearch) {
+                        groupAthleteSearch.addEventListener('input', function () {
+                            filterGroupAthleteOptions(this.value || '');
+                        });
+                    }
+
+                    function assignGroupSession(groupSessionId) {
+                        var select = document.getElementById('groupAssignStaffId-' + groupSessionId);
+                        if (!select) return;
+                        var staff_id = select.value ? parseInt(select.value, 10) : 0;
+                        if (!staff_id) {
+                            alert('Please choose a specialist.');
+                            return;
                         }
-                        if (specialistEl) {
-                            specialistEl.value = sname || specialistEl.value || '';
+
+                        var fd = new FormData();
+                        fd.append('group_session_id', groupSessionId);
+                        fd.append('staff_id', staff_id);
+
+                        fetch('assign_group_session.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                if (!data || !data.ok) {
+                                    alert((data && data.message) ? data.message : 'Could not assign group.');
+                                    return;
+                                }
+                                window.location.reload();
+                            })
+                            .catch(function () {
+                                alert('Request failed while assigning group.');
+                            });
+                    }
+
+                    var scheduleRegId = 0;
+                    var counsellorRegId = 0;
+                    var scheduleStaffId = 0;
+                    var scheduleStaffName = '';
+                    var scheduleTime = '';
+                    var schedulePackage = null;
+
+                    // Schedule Appointment Functions
+                    function openScheduleModal(regId, regName) {
+                        scheduleRegId = regId;
+                        scheduleStaffId = 0;
+                        scheduleStaffName = '';
+                        scheduleTime = '';
+                        schedulePackage = null;
+                        document.getElementById('scheduleRegName').textContent = regName || ('Registration #' + regId);
+                        var badgeEl = document.getElementById('schedulePackageBadge');
+                        badgeEl.classList.add('hidden');
+                        badgeEl.textContent = '';
+                        document.getElementById('scheduleDepartment').value = '';
+                        document.getElementById('inOfficeSection').classList.add('hidden');
+                        document.getElementById('dateTimeSection').classList.add('hidden');
+                        document.getElementById('bookBtn').disabled = true;
+                        var allocateToDeptSection = document.getElementById('allocateToDeptSection');
+                        if (allocateToDeptSection) allocateToDeptSection.classList.add('hidden');
+                        document.getElementById('scheduleModal').classList.remove('hidden');
+                        fetch('get_patient_package.php?registration_id=' + encodeURIComponent(regId))
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                if (data.ok && data.package) {
+                                    schedulePackage = data.package;
+                                    var p = data.package;
+                                    var parts = ['Active Package: ' + (p.package_name || '—')];
+                                    if (p.physio_total > 0) parts.push('Physio: ' + p.physio_used + '/' + p.physio_total + ' used');
+                                    if (p.snc_total > 0) parts.push('S&C: ' + p.snc_used + '/' + p.snc_total + ' used');
+                                    if (p.psych_total > 0) parts.push('Psych: ' + p.psych_used + '/' + p.psych_total + ' used');
+                                    badgeEl.textContent = parts.join(' | ');
+                                    badgeEl.classList.remove('hidden');
+                                }
+                                updateScheduleBookButtonState();
+                            })
+                            .catch(function () { });
+                    }
+
+                    function updateScheduleBookButtonState() {
+                        var bookBtn = document.getElementById('bookBtn');
+                        var dept = document.getElementById('scheduleDepartment').value;
+                        if (!dept || dept === 'Specialists') {
+                            if (scheduleStaffId > 0 && scheduleTime) bookBtn.disabled = false;
+                            return;
                         }
-                        if (hintEl) {
-                            hintEl.classList.toggle('hidden', bookAgainStaffId > 0);
+                        var noCredits = false;
+                        if (dept === 'Physiotherapy') {
+                            if (!schedulePackage || schedulePackage.physio_total <= 0 || schedulePackage.physio_remaining <= 0) noCredits = true;
+                        } else if (dept === 'S and C') {
+                            if (!schedulePackage || schedulePackage.snc_total <= 0 || schedulePackage.snc_remaining <= 0) noCredits = true;
+                        } else if (dept === 'Psychology') {
+                            if (!schedulePackage || schedulePackage.psych_total <= 0 || schedulePackage.psych_remaining <= 0) noCredits = true;
                         }
-                        checkBookAgainSpecialistAttendance();
-                        loadBookAgainSlots();
-                    })
-                    .catch(function () {
-                        checkBookAgainSpecialistAttendance();
-                        loadBookAgainSlots();
+                        if (noCredits) {
+                            bookBtn.disabled = true;
+                            return;
+                        }
+                        if (scheduleStaffId > 0 && scheduleTime) bookBtn.disabled = false;
+                    }
+
+                    function closeScheduleModal() {
+                        document.getElementById('scheduleModal').classList.add('hidden');
+                    }
+
+                    function allocateToDepartmentOnly() {
+                        var dept = document.getElementById('scheduleDepartment').value;
+                        if (!dept || dept === 'Specialists') {
+                            alert('Select a specific department (not Specialists) to allocate to department.');
+                            return;
+                        }
+                        if (scheduleRegId <= 0) return;
+                        var fd = new FormData();
+                        fd.append('registration_id', scheduleRegId);
+                        fd.append('department', dept);
+                        fetch('send_to_department.php', { method: 'POST', body: fd })
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                if (data.ok) {
+                                    alert(data.message || 'Allocated to department.');
+                                    closeScheduleModal();
+                                    window.location.reload();
+                                } else {
+                                    alert(data.message || 'Failed.');
+                                }
+                            })
+                            .catch(function () { alert('Request failed.'); });
+                    }
+
+                    var allocateToDeptBtn = document.getElementById('allocateToDeptBtn');
+                    if (allocateToDeptBtn) allocateToDeptBtn.addEventListener('click', allocateToDepartmentOnly);
+
+                    document.getElementById('scheduleDepartment').addEventListener('change', function () {
+                        var dept = this.value;
+                        document.getElementById('inOfficeList').innerHTML = '';
+                        document.getElementById('inOfficeNone').classList.add('hidden');
+                        document.getElementById('dateTimeSection').classList.add('hidden');
+                        document.getElementById('bookBtn').disabled = true;
+                        scheduleStaffId = 0;
+                        scheduleStaffName = '';
+                        scheduleTime = '';
+                        var allocateToDeptSection = document.getElementById('allocateToDeptSection');
+                        if (allocateToDeptSection) {
+                            if (dept && dept !== 'Specialists') {
+                                allocateToDeptSection.classList.remove('hidden');
+                            } else {
+                                allocateToDeptSection.classList.add('hidden');
+                            }
+                        }
+                        if (!dept) {
+                            document.getElementById('inOfficeSection').classList.add('hidden');
+                            document.getElementById('scheduleDateTimeSection').classList.add('hidden');
+                            return;
+                        }
+                        document.getElementById('scheduleDateTimeSection').classList.remove('hidden');
+                        document.getElementById('inOfficeSection').classList.remove('hidden');
+                        var today = new Date().toISOString().slice(0, 10);
+                        document.getElementById('schedulePreferredDate').value = today;
+                        document.getElementById('schedulePreferredDate').min = today;
+                        document.getElementById('schedulePreferredTime').value = '09:00';
+                        loadScheduleSpecialists();
                     });
-            } else {
-                checkBookAgainSpecialistAttendance();
-                loadBookAgainSlots();
-            }
-            document.getElementById('bookAgainModal').classList.remove('hidden');
-        }
-        function closeBookAgainModal() {
-            document.getElementById('bookAgainModal').classList.add('hidden');
-        }
+                    document.getElementById('schedulePreferredDate').addEventListener('change', loadScheduleSpecialists);
+                    document.getElementById('schedulePreferredTime').addEventListener('change', loadScheduleSpecialists);
 
-        function getDepartmentDurations(dept) {
-            if (dept && deptDurations[dept]) {
-                return deptDurations[dept];
-            }
-            return { session: 30, break: 5 }; // Default fallback
-        }
-        function loadBookAgainSlots() {
-            var dept = document.getElementById('bookAgainDepartment').value;
-            var date = document.getElementById('bookAgainDate').value;
-            var list = document.getElementById('bookAgainSlots');
-            var noneEl = document.getElementById('bookAgainSlotsNone');
-            list.innerHTML = '';
-            noneEl.classList.add('hidden');
-            bookAgainBookedTimes = [];
-            var timeInput = document.getElementById('bookAgainTime');
-            if (timeInput) timeInput.value = '';
-            document.getElementById('bookAgainBtn').disabled = true;
+                    function loadScheduleSpecialists() {
+                        var dept = document.getElementById('scheduleDepartment').value;
+                        var date = document.getElementById('schedulePreferredDate').value;
+                        var time = document.getElementById('schedulePreferredTime').value;
+                        var list = document.getElementById('inOfficeList');
+                        var noneEl = document.getElementById('inOfficeNone');
+                        list.innerHTML = '';
+                        noneEl.classList.add('hidden');
+                        document.getElementById('bookBtn').disabled = true;
+                        scheduleStaffId = 0;
+                        scheduleStaffName = '';
+                        scheduleTime = '';
+                        if (!dept || !date || !time) return;
+                        var url = 'get_in_office_specialists.php?department=' + encodeURIComponent(dept) + '&date=' + encodeURIComponent(date) + '&time=' + encodeURIComponent(time);
+                        fetch(url)
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                if (data.ok && data.specialists && data.specialists.length > 0) {
+                                    data.specialists.forEach(function (s) {
+                                        var btn = document.createElement('button');
+                                        btn.type = 'button';
+                                        btn.className = 'block w-full text-left px-3 py-2 rounded-lg border border-slate-300 hover:border-green-500 hover:bg-green-900/20 text-slate-600 hover:text-green-300 transition';
+                                        btn.textContent = s.full_name;
+                                        btn.dataset.staffId = s.staff_id;
+                                        btn.dataset.fullName = s.full_name;
+                                        btn.onclick = function () {
+                                            document.querySelectorAll('#inOfficeList button').forEach(function (b) { b.classList.remove('border-green-500', 'bg-green-100', 'text-green-800'); b.classList.add('border-slate-300', 'text-slate-600'); });
+                                            this.classList.remove('border-slate-300', 'text-slate-600'); this.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
+                                            scheduleStaffId = parseInt(this.dataset.staffId, 10);
+                                            scheduleStaffName = this.dataset.fullName;
+                                            scheduleTime = document.getElementById('schedulePreferredTime').value;
+                                            updateScheduleBookButtonState();
+                                        };
+                                        list.appendChild(btn);
+                                    });
+                                } else {
+                                    noneEl.classList.remove('hidden');
+                                }
+                            })
+                            .catch(function () { noneEl.classList.remove('hidden'); });
+                    }
 
-            checkBookAgainSpecialistAttendance();
+                    function showDateTimeSection() {
+                        var today = new Date().toISOString().slice(0, 10);
+                        document.getElementById('scheduleDate').value = today;
+                        document.getElementById('scheduleDate').min = today;
+                        document.getElementById('dateTimeSection').classList.remove('hidden');
+                        loadSlots();
+                    }
 
-            if (!dept || !date || bookAgainStaffId <= 0) return;
-            var unlock = document.getElementById('bookAgainUnlock') && document.getElementById('bookAgainUnlock').checked ? '1' : '0';
-            var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(bookAgainStaffId)) + '&date=' + encodeURIComponent(date) + '&department=' + encodeURIComponent(dept) + '&override_same_day_deadline=' + unlock;
-            fetch(url, { credentials: 'same-origin', cache: 'no-store' })
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (data && data.ok && Array.isArray(data.slots) && data.slots.length > 0) {
-                        bookAgainBookedTimes = Array.isArray(data.booked_times) ? data.booked_times : [];
-                        data.slots.forEach(function (s) {
+                    document.getElementById('scheduleDate').addEventListener('change', loadSlots);
+
+                    function loadSlots() {
+                        var date = document.getElementById('scheduleDate').value;
+                        document.getElementById('scheduleSlots').innerHTML = '';
+                        document.getElementById('slotsNone').classList.add('hidden');
+                        document.getElementById('bookBtn').disabled = true;
+                        scheduleTime = '';
+                        if (!date || scheduleStaffId <= 0) return;
+                        fetch('get_available_slots.php?staff_id=' + scheduleStaffId + '&date=' + encodeURIComponent(date))
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                var container = document.getElementById('scheduleSlots');
+                                if (data.ok && data.slots && data.slots.length > 0) {
+                                    data.slots.forEach(function (slot) {
+                                        var btn = document.createElement('button');
+                                        btn.type = 'button';
+                                        btn.className = 'px-3 py-2 rounded-lg border border-slate-300 hover:border-blue-500 hover:bg-blue-900/20 text-slate-600 hover:text-blue-300 transition';
+                                        btn.textContent = slot.label;
+                                        btn.dataset.time = slot.time;
+                                        btn.onclick = function () {
+                                            document.querySelectorAll('#scheduleSlots button').forEach(function (b) { b.classList.remove('border-blue-500', 'bg-blue-100', 'text-blue-800'); b.classList.add('border-slate-300', 'text-slate-600'); });
+                                            this.classList.remove('border-slate-300', 'text-slate-600'); this.classList.add('border-blue-500', 'bg-blue-100', 'text-blue-800');
+                                            scheduleTime = this.dataset.time;
+                                            document.getElementById('bookBtn').disabled = false;
+                                        };
+                                        container.appendChild(btn);
+                                    });
+                                } else {
+                                    document.getElementById('slotsNone').classList.remove('hidden');
+                                }
+                            });
+                    }
+
+                    function bookAppointment() {
+                        if (scheduleRegId <= 0 || scheduleStaffId <= 0 || !scheduleTime) return;
+                        var date = document.getElementById('schedulePreferredDate').value;
+                        var fd = new FormData();
+                        fd.append('registration_id', scheduleRegId);
+                        fd.append('staff_id', scheduleStaffId);
+                        fd.append('appointment_date', date);
+                        fd.append('appointment_time', scheduleTime);
+                        fetch('book_appointment.php', { method: 'POST', body: fd })
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                if (data.ok) {
+                                    alert('Appointment booked successfully.');
+                                    closeScheduleModal();
+                                    window.location.reload();
+                                } else {
+                                    alert(data.message || 'Booking failed.');
+                                }
+                            })
+                            .catch(function () { alert('Request failed.'); });
+                    }
+
+                    // Express booking: Frontdesk books using HOD-assigned specialist.
+                    var expressRegId = 0;
+                    var expressStaffId = 0;
+                    var expressBookedTimes = [];
+
+                    function formatTimeLabel(h, m) {
+                        var ampm = h >= 12 ? 'PM' : 'AM';
+                        var h12 = h % 12;
+                        if (h12 === 0) h12 = 12;
+                        return h12 + ':' + (m < 10 ? '0' + m : m) + ' ' + ampm;
+                    }
+
+                    function getDepartmentSessionDurationMinutes(dept) {
+                        var deptLower = String(dept || '').toLowerCase();
+                        if (deptLower.indexOf('strength') !== -1 || deptLower.indexOf('conditioning') !== -1 || deptLower.indexOf('s&c') !== -1 || deptLower.indexOf('s & c') !== -1 || deptLower.indexOf('snc') !== -1) {
+                            return 60;
+                        }
+                        if (deptLower.indexOf('psych') !== -1) {
+                            return 45;
+                        }
+                        if (deptLower.indexOf('biomech') !== -1) {
+                            return 60;
+                        }
+                        return 30;
+                    }
+
+                    function renderDynamicSlots(container, baseTime, bookedTimes, date, isToday, allowOverride, sessionMins, breakMins) {
+                        if (!container) return;
+                        container.innerHTML = '';
+                        if (!baseTime || !Array.isArray(bookedTimes)) return;
+                        var parts = baseTime.split(':');
+                        if (parts.length < 2) return;
+                        var startMins = parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
+                        sessionMins = parseInt(sessionMins, 10);
+                        if (!sessionMins || sessionMins <= 0) sessionMins = 30;
+                        breakMins = parseInt(breakMins, 10);
+                        if (isNaN(breakMins)) breakMins = 5;
+                        var intervalMins = sessionMins + breakMins;
+                        var endLimitMins = 19 * 60 + 5;
+                        var now = new Date();
+                        var nowMins = (now.getHours() * 60 + now.getMinutes()) + 15;
+                        for (var mins = startMins; mins + sessionMins <= endLimitMins; mins += intervalMins) {
+                            var h = Math.floor(mins / 60);
+                            var m = mins % 60;
+                            var timeStr = (h < 10 ? '0' + h : h) + ':' + (m < 10 ? '0' + m : m);
+                            if (bookedTimes.indexOf(timeStr) !== -1) continue;
+                            if (isToday && !allowOverride && mins <= nowMins) continue;
+                            var eh = Math.floor((mins + sessionMins) / 60);
+                            var em = (mins + sessionMins) % 60;
                             var btn = document.createElement('button');
                             btn.type = 'button';
                             btn.className = 'px-3 py-2 rounded-lg border border-slate-300 hover:border-green-500 hover:bg-green-100 text-slate-600 transition';
-                            btn.textContent = s.label || s.time;
-                            btn.dataset.time = String(s.time || '');
-                            btn.onclick = function () {
-                                list.querySelectorAll('button').forEach(function (b) {
-                                    b.classList.remove('border-green-500', 'bg-green-100', 'text-green-800');
-                                    b.classList.add('border-slate-300', 'text-slate-600');
-                                });
-                                btn.classList.remove('border-slate-300', 'text-slate-600');
-                                btn.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
-                                var timeInput = document.getElementById('bookAgainTime');
-                                if (timeInput) timeInput.value = String(btn.dataset.time || '');
-                                refreshBookAgainButton();
-                                // Shift upcoming slots!
-                                var today = new Date().toISOString().slice(0, 10);
-                                var unlock = document.getElementById('bookAgainUnlock') && document.getElementById('bookAgainUnlock').checked;
-                                var durs = getDepartmentDurations(dept);
-                                renderDynamicSlots(list, timeInput.value, bookAgainBookedTimes, date, date === today, unlock, durs.session, durs.break);
-                                // Remark as active
-                                list.querySelectorAll('button').forEach(function (x) {
-                                    if (x.dataset.time === timeInput.value) {
-                                        x.classList.remove('border-slate-300', 'text-slate-600');
-                                        x.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
+                            btn.textContent = formatTimeLabel(h, m) + ' - ' + formatTimeLabel(eh, em);
+                            btn.dataset.time = timeStr;
+                            btn.onclick = (function (ts, b) {
+                                return function () {
+                                    container.querySelectorAll('button').forEach(function (x) {
+                                        x.classList.remove('border-green-500', 'bg-green-100', 'text-green-800');
+                                        x.classList.add('border-slate-300', 'text-slate-600');
+                                    });
+                                    b.classList.remove('border-slate-300', 'text-slate-600');
+                                    b.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
+                                    if (container.id === 'expressSlots') {
+                                        var ti = document.getElementById('expressTime');
+                                        if (ti) ti.value = ts;
+                                        refreshExpressBookButton();
+                                    } else if (container.id === 'bookAgainSlots') {
+                                        var ti = document.getElementById('bookAgainTime');
+                                        if (ti) ti.value = ts;
+                                        refreshBookAgainButton();
                                     }
-                                });
-                            };
-                            list.appendChild(btn);
-                        });
-                    } else {
-                        noneEl.classList.remove('hidden');
-                    }
-                })
-                .catch(function () {
-                    noneEl.classList.remove('hidden');
-                });
-        }
-        function submitBookAgain() {
-            var dept = document.getElementById('bookAgainDepartment').value;
-            var date = document.getElementById('bookAgainDate').value;
-            var timeInput = document.getElementById('bookAgainTime');
-            var time = timeInput ? timeInput.value : '';
-            if (!dept || !date || !time || bookAgainRegId <= 0 || bookAgainStaffId <= 0) {
-                alert('Please select department, date, and a time slot. HOD-assigned specialist is required.');
-                return;
-            }
-            var fd = new FormData();
-            fd.append('registration_id', String(bookAgainRegId));
-            fd.append('staff_id', String(bookAgainStaffId));
-            fd.append('appointment_date', date);
-            fd.append('appointment_time', time);
-            fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (data && data.ok) {
-                        alert(data.message || 'Appointment booked successfully.');
-                        closeBookAgainModal();
-                        window.location.reload();
-                    } else {
-                        alert((data && data.message) ? data.message : 'Booking failed.');
-                    }
-                })
-                .catch(function () { alert('Request failed.'); });
-        }
-
-        // Counsellor Assignment
-        var counsellorSelectedTime = '';
-        function openCounsellorModal(regId, regName) {
-            counsellorRegId = regId;
-            counsellorSelectedTime = '';
-            document.getElementById('counsellorRegName').textContent = regName || ('Registration #' + regId);
-            document.getElementById('counsellorStaffId').value = '';
-            var today = new Date().toISOString().slice(0, 10);
-            document.getElementById('counsellorDate').value = today;
-            document.getElementById('counsellorListNone').classList.add('hidden');
-            document.getElementById('counsellorSlotSection').classList.add('hidden');
-            document.getElementById('counsellorSlotGrid').innerHTML = '';
-            document.getElementById('assignCounsellorBtn').disabled = true;
-            loadCounsellorList();
-            document.getElementById('counsellorModal').classList.remove('hidden');
-        }
-        function loadCounsellorList() {
-            var date = document.getElementById('counsellorDate').value || new Date().toISOString().slice(0, 10);
-            var sel = document.getElementById('counsellorStaffId');
-            var none = document.getElementById('counsellorListNone');
-            sel.innerHTML = '<option value="">— Choose specialist —</option>';
-            none.classList.add('hidden');
-            document.getElementById('counsellorSlotSection').classList.add('hidden');
-            document.getElementById('counsellorSlotGrid').innerHTML = '';
-            counsellorSelectedTime = '';
-            document.getElementById('assignCounsellorBtn').disabled = true;
-            fetch('get_in_office_counsellors.php?counselling_date=' + encodeURIComponent(date))
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (data.ok && data.counsellors && data.counsellors.length > 0) {
-                        data.counsellors.forEach(function (c) {
-                            var opt = document.createElement('option');
-                            opt.value = c.staff_id;
-                            var label = c.full_name || 'Specialist';
-                            if (c.department && String(c.department).trim() !== '') {
-                                label += ' – ' + String(c.department).trim();
-                            }
-                            opt.textContent = label;
-                            sel.appendChild(opt);
-                        });
-                    } else {
-                        none.classList.remove('hidden');
-                    }
-                })
-                .catch(function () { none.classList.remove('hidden'); });
-        }
-        function loadCounsellorSlots() {
-            var date = document.getElementById('counsellorDate').value;
-            var staffId = document.getElementById('counsellorStaffId').value;
-            var section = document.getElementById('counsellorSlotSection');
-            var grid = document.getElementById('counsellorSlotGrid');
-            var noneEl = document.getElementById('counsellorSlotNone');
-            counsellorSelectedTime = '';
-            document.getElementById('assignCounsellorBtn').disabled = true;
-            if (!date || !staffId) {
-                section.classList.add('hidden');
-                return;
-            }
-            grid.innerHTML = '<p class="text-slate-500 col-span-3 py-4">Loading slots…</p>';
-            section.classList.remove('hidden');
-            noneEl.classList.add('hidden');
-            var now = new Date();
-            var todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
-            var nowParam = (date === todayStr) ? ('&now=' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0')) : '';
-            fetch('get_counselling_available_slots.php?date=' + encodeURIComponent(date) + '&staff_id=' + encodeURIComponent(staffId) + nowParam)
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    grid.innerHTML = '';
-                    if (data.ok && data.slots && data.slots.length > 0) {
-                        data.slots.forEach(function (slot) {
-                            var card = document.createElement('button');
-                            card.type = 'button';
-                            card.className = 'counsellor-slot-card text-left px-4 py-3 rounded-xl border border-white/50 bg-white/50 hover:border-indigo-500 hover:bg-indigo-900/20 text-slate-600 hover:text-[#0a192f] transition flex flex-col gap-1';
-                            card.dataset.start = slot.start;
-                            card.dataset.end = slot.end;
-                            var durLabel = '30 minutes';
-                            if (deptDurations['Counselling']) {
-                                durLabel = deptDurations['Counselling'].session + ' minutes';
-                            }
-                            card.innerHTML = '<span class="font-bold text-sm flex items-center justify-between"><span>' + (slot.label || slot.start + ' – ' + slot.end) + '</span><span class="text-slate-500">🕐</span></span><span class="text-xs text-slate-500">' + durLabel + '</span>';
-                            card.onclick = function () {
-                                document.querySelectorAll('.counsellor-slot-card').forEach(function (c) {
-                                    c.classList.remove('border-indigo-500', 'bg-indigo-100', 'text-indigo-800', 'ring-2', 'ring-indigo-500');
-                                    c.classList.add('border-slate-300', 'text-slate-600');
-                                });
-                                this.classList.remove('border-slate-300', 'text-slate-600');
-                                this.classList.add('border-indigo-500', 'bg-indigo-100', 'text-indigo-800', 'ring-2', 'ring-indigo-500');
-                                counsellorSelectedTime = this.dataset.start;
-                                document.getElementById('assignCounsellorBtn').disabled = false;
-                            };
-                            grid.appendChild(card);
-                        });
-                    } else {
-                        noneEl.classList.remove('hidden');
-                    }
-                })
-                .catch(function () { noneEl.classList.remove('hidden'); grid.innerHTML = ''; });
-        }
-
-        document.getElementById('counsellorDate').addEventListener('change', function () {
-            loadCounsellorList();
-            if (document.getElementById('counsellorStaffId').value) loadCounsellorSlots();
-        });
-
-        document.getElementById('counsellorStaffId').addEventListener('change', function () {
-            if (!document.getElementById('counsellorDate').value || !this.value) {
-                document.getElementById('counsellorSlotSection').classList.add('hidden');
-                return;
-            }
-            loadCounsellorSlots();
-        });
-
-        function closeCounsellorModal() {
-            document.getElementById('counsellorModal').classList.add('hidden');
-        }
-
-        function assignCounsellor() {
-            var staffId = document.getElementById('counsellorStaffId').value;
-            if (!staffId || counsellorRegId <= 0) {
-                alert('Please select a specialist.');
-                return;
-            }
-            if (!counsellorSelectedTime) {
-                alert('Please select a time slot.');
-                return;
-            }
-            var fd = new FormData();
-            fd.append('registration_id', counsellorRegId);
-            fd.append('counsellor_staff_id', staffId);
-            fd.append('counselling_date', document.getElementById('counsellorDate').value || new Date().toISOString().slice(0, 10));
-            fd.append('counselling_time', counsellorSelectedTime);
-            fetch('assign_counsellor.php', { method: 'POST', body: fd })
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (data.ok) {
-                        alert(data.message || 'Assigned.');
-                        closeCounsellorModal();
-                        window.location.reload();
-                    } else {
-                        alert(data.message || 'Failed.');
-                    }
-                })
-                .catch(function () { alert('Request failed.'); });
-        }
-
-        // Notes Modal Functions
-        function openNotesModal(regId, regName) {
-            document.getElementById('notesModalRegName').textContent = regName || ('Registration #' + regId);
-            document.getElementById('notesModalContent').innerHTML = '<p class="text-slate-500">Loading…</p>';
-            document.getElementById('notesModal').classList.remove('hidden');
-            fetch('get_registration_notes.php?registration_id=' + encodeURIComponent(regId))
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    var el = document.getElementById('notesModalContent');
-                    if (!data.ok) {
-                        el.innerHTML = '<p class="text-red-400">' + (data.message || 'Could not load notes.') + '</p>';
-                        return;
-                    }
-                    var notes = data.notes || [];
-                    var reg = data.registration || null;
-                    function esc(s) { return String(s || '').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-                    function nl(s) { return esc(s).replace(/\n/g, '<br>'); }
-                    function hasVipFlag(notesArr) {
-                        if (!Array.isArray(notesArr)) return false;
-                        for (var i = 0; i < notesArr.length; i++) {
-                            var n = notesArr[i] || {};
-                            var fd = n.form_data;
-                            if (fd && typeof fd === 'object' && String(fd.vip || '') === '1') return true;
+                                };
+                            })(timeStr, btn);
+                            container.appendChild(btn);
                         }
-                        return false;
                     }
-                    var vipBadge = '<span title="VIP" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-300 text-[10px] font-black uppercase tracking-wider">👑 VIP</span>';
-                    var notesNameEl = document.getElementById('notesModalRegName');
-                    var baseRegName = regName || ('Registration #' + regId);
-                    var anyVip = hasVipFlag(notes);
-                    if (notesNameEl) {
-                        notesNameEl.innerHTML = esc(baseRegName) + (anyVip ? (' ' + vipBadge) : '');
+
+                    function renderExpressInfoSlots() {
+                        var container = document.getElementById('expressTimeSlots');
+                        if (!container) return;
+                        var deptEl = document.getElementById('expressDepartment');
+                        var selectedTimeEl = document.getElementById('expressTime');
+                        var unlockEl = document.getElementById('expressUnlock');
+
+                        var durs = getDepartmentDurations(deptEl ? deptEl.value : '');
+                        var sessionMins = durs.session;
+                        var breakMins = durs.break;
+
+                        var selectedTime = selectedTimeEl ? String(selectedTimeEl.value || '').trim().slice(0, 5) : '';
+                        var unlock = !!(unlockEl && unlockEl.checked);
+                        var now = new Date();
+                        var nowHm = now.getHours() * 60 + now.getMinutes();
+                        var startMins = 9 * 60;
+                        var endLimitMins = 19 * 60 + 5;
+                        var intervalMins = sessionMins + breakMins;
+                        var hasSelectedButton = false;
+
+                        container.innerHTML = '';
+                        for (var mins = startMins; mins + sessionMins <= endLimitMins; mins += intervalMins) {
+                            var h = Math.floor(mins / 60);
+                            var m = mins % 60;
+                            var timeStr = (h < 10 ? '0' + h : h) + ':' + (m < 10 ? '0' + m : m);
+                            var endMins = mins + sessionMins;
+                            var eh = Math.floor(endMins / 60);
+                            var em = endMins % 60;
+                            var isPast = mins <= nowHm;
+                            var btn = document.createElement('button');
+                            btn.type = 'button';
+                            btn.className = 'express-time-slot-btn px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 hover:border-blue-500 hover:bg-blue-50 transition';
+                            if (isPast) btn.classList.add('is-past-slot', 'opacity-60');
+                            if (isPast && !unlock) btn.classList.add('hidden');
+                            btn.textContent = formatTimeLabel(h, m) + ' - ' + formatTimeLabel(eh, em);
+                            btn.dataset.time = timeStr;
+                            btn.onclick = (function (ts, button) {
+                                return function () {
+                                    selectExpressTimeSlot(ts, button);
+                                };
+                            })(timeStr, btn);
+                            if (selectedTime === timeStr) {
+                                btn.classList.remove('border-slate-200', 'bg-white', 'text-slate-600');
+                                btn.classList.add('border-blue-500', 'bg-blue-900/10', 'text-blue-600');
+                                hasSelectedButton = true;
+                            }
+                            container.appendChild(btn);
+                        }
+
                     }
-                    var html = '';
-                    if (reg) {
-                        html += '<div class="mb-6 p-4 bg-slate-50 border border-slate-200 shadow-inner border border-slate-300 rounded-xl text-sm">';
-                        html += '<div class="font-medium text-slate-500 uppercase tracking-wider mb-2">Registration</div>';
-                        html += '<div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-slate-600">';
-                        if (reg.category) html += '<div><span class="text-slate-500">Category:</span> ' + esc(reg.category) + '</div>';
-                        if (reg.sport_type) html += '<div><span class="text-slate-500">Sport:</span> ' + esc(reg.sport_type) + '</div>';
-                        if (reg.visit_purpose) html += '<div><span class="text-slate-500">Visit purpose:</span> ' + esc(reg.visit_purpose) + '</div>';
-                        if (reg.referred_to_department) html += '<div><span class="text-cyan-400">Referred to:</span> ' + esc(reg.referred_to_department) + '</div>';
-                        html += '</div></div>';
+
+                    function expressWalkInTimeFromInfo() {
+                        var et = document.getElementById('expressTime');
+                        return et ? String(et.value || '').trim() : '';
                     }
-                    if (notes.length === 0) {
-                        el.innerHTML = html + '<p class="text-slate-500">No counselling notes yet for this registration.</p>';
-                        return;
+                    function setExpressSelectedSpecialistButton(list, button) {
+                        if (!list || !button) return;
+                        list.querySelectorAll('button').forEach(function (b) {
+                            b.classList.remove('border-green-500', 'bg-green-100', 'text-green-800');
+                            b.classList.add('border-slate-300', 'text-slate-600');
+                        });
+                        button.classList.remove('border-slate-300', 'text-slate-600');
+                        button.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
                     }
-                    html += '<div class="space-y-4">';
-                    notes.forEach(function (n) {
-                        var dateStr = n.note_date ? new Date(n.note_date).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
-                        var specialist = esc(n.specialist_name || '—');
-                        var referDept = esc(n.refer_to_department || '');
-                        var text = nl(n.note_text || '');
-                        var referLine = referDept ? '<div class="text-cyan-400 text-sm mb-2 font-medium">Referred to: ' + referDept + '</div>' : '';
-                        var formBlock = '';
-                        if (n.form_data && typeof n.form_data === 'object') {
-                            var fd = n.form_data;
-                            var packageVal = '';
-                            var packageBreakdown = n.package_breakdown && typeof n.package_breakdown === 'object' ? n.package_breakdown : null;
-                            if (fd.selected_package) {
-                                if (fd.selected_package === 'Custom_Package') {
-                                    var cname = fd.custom_package_name && String(fd.custom_package_name).trim() ? String(fd.custom_package_name).trim() : 'Custom package';
-                                    var cp = parseInt(fd.custom_physio_total, 10) || 0;
-                                    var cs = parseInt(fd.custom_snc_total, 10) || 0;
-                                    var cy = parseInt(fd.custom_psych_total, 10) || 0;
-                                    var cd = parseInt(fd.custom_package_validity_days, 10) || 30;
-                                    packageVal = cname + ' — Physio ' + cp + ', S&C ' + cs + ', Psych ' + cy + ' (' + cd + ' days)';
+                    /** Book is allowed with Appointment-tab slot OR with Info-tab time (same-day walk-in) when slots grid has no exact match. */
+                    function refreshExpressBookButton() {
+                        var btn = document.getElementById('expressAssignBtn');
+                        if (!btn) return;
+                        var dateEl = document.getElementById('expressDate');
+                        var date = dateEl ? String(dateEl.value || '').trim() : '';
+                        var expressTimeInput = document.getElementById('expressTime');
+                        var apptTime = expressTimeInput ? expressTimeInput.value : '';
+                        var ok = expressRegId > 0 && expressStaffId > 0 && date !== '' && apptTime !== '';
+                        btn.disabled = !ok;
+
+                        // Dynamic slot update
+                        var today = new Date().toISOString().slice(0, 10);
+                        var unlock = document.getElementById('expressUnlock') && document.getElementById('expressUnlock').checked;
+                        if (apptTime && expressBookedTimes.length > 0) {
+                            // We only want to trigger this if the change came from manual input, 
+                            // but let's just always do it for consistency.
+                            // Avoid recursion: only render if container is empty or we explicitly triggered it.
+                            // Actually, we'll use a safer approach:
+                        }
+                    }
+
+                    function onExpressTimeChange() {
+                        var timeInput = document.getElementById('expressTime');
+                        if (!timeInput) return;
+                        timeInput.value = String(timeInput.value || '').trim().slice(0, 5);
+                        renderExpressInfoSlots();
+                        loadExpressSpecialists({ preserveSelectedSpecialist: true });
+                        refreshExpressBookButton();
+                    }
+                    function setExpressActiveTab(tab) {
+                        var infoBtn = document.getElementById('expressTabInfoBtn');
+                        var infoTab = document.getElementById('expressTabInfo');
+                        var isInfo = tab === 'info';
+                        if (infoBtn) {
+                            infoBtn.classList.toggle('border-blue-600', isInfo);
+                            infoBtn.classList.toggle('text-blue-700', isInfo);
+                            infoBtn.classList.toggle('border-transparent', !isInfo);
+                            infoBtn.classList.toggle('text-slate-500', !isInfo);
+                        }
+                        if (infoTab) infoTab.classList.toggle('hidden', !isInfo);
+                    }
+                    function openExpressBypassModal(regId, regName) {
+                        expressRegId = parseInt(regId, 10) || 0;
+                        expressStaffId = 0;
+                        document.getElementById('expressRegName').textContent = regName || ('Registration #' + regId);
+                        var today = new Date().toISOString().slice(0, 10);
+                        var d = document.getElementById('expressDate');
+                        if (d) { d.value = today; d.min = today; }
+                        expressBookedTimes = [];
+                        var et = document.getElementById('expressTime');
+                        if (et) et.value = '';
+                        var eu = document.getElementById('expressUnlock');
+                        if (eu) eu.checked = false;
+                        document.querySelectorAll('.express-time-slot-btn').forEach(function (b) {
+                            b.classList.remove('border-blue-500', 'bg-blue-900/10', 'text-blue-600');
+                            b.classList.add('border-slate-200', 'bg-white', 'text-slate-600');
+                        });
+                        var ed = document.getElementById('expressDepartment');
+                        if (ed) ed.value = '';
+                        var esp = document.getElementById('expressSpecialists');
+                        if (esp) esp.innerHTML = '';
+                        var espNone = document.getElementById('expressSpecialistsNone');
+                        if (espNone) espNone.classList.add('hidden');
+                        var es = document.getElementById('expressSpecialistName');
+                        if (es) es.value = '';
+                        var esl = document.getElementById('expressSlots');
+                        if (esl) esl.innerHTML = '';
+                        var esn = document.getElementById('expressSlotsNone');
+                        if (esn) esn.classList.add('hidden');
+                        document.getElementById('expressAssignBtn').disabled = true;
+                        renderExpressInfoSlots();
+                        setExpressActiveTab('info');
+                        fetch('get_athlete_info.php?registration_id=' + encodeURIComponent(String(expressRegId)), { credentials: 'same-origin' })
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                if (!data || !data.ok || !data.athlete) return;
+                                expressStaffId = parseInt(data.athlete.allotted_staff_id || '0', 10) || 0;
+                                var specName = String(data.athlete.specialist_name || '').trim();
+                                document.getElementById('expressSpecialistName').value = specName || (expressStaffId > 0 ? ('Staff #' + expressStaffId) : 'Not assigned by HOD');
+                                if (expressStaffId > 0) loadExpressSlots();
+                                refreshExpressBookButton();
+                            })
+                            .catch(function () { });
+                        document.getElementById('expressBypassModal').classList.remove('hidden');
+                    }
+                    function onExpressDepartmentChange() {
+                        loadExpressSpecialists();
+                        renderExpressSlots();
+                    }
+
+                    function renderExpressSlots() {
+                        const dept = document.getElementById('expressDepartment').value;
+                        const container = document.getElementById('expressTimeSlots');
+                        if (!container) return;
+
+                        if (!dept || !deptDurations[dept]) {
+                            container.innerHTML = '<div class="col-span-4 text-center text-slate-400 text-[10px] py-4">Please select a department to see slots</div>';
+                            return;
+                        }
+
+                        const session = deptDurations[dept].session;
+                        const bdur = deptDurations[dept].break;
+                        const interval = session + bdur;
+
+                        let html = '';
+                        const now = new Date();
+                        const nowH = now.getHours();
+                        const nowM = now.getMinutes();
+                        const nowHM = (nowH < 10 ? '0' : '') + nowH + ':' + (nowM < 10 ? '0' : '') + nowM;
+
+                        // 9:00 AM to 7:00 PM
+                        const startLimit = 9 * 60;
+                        const endLimit = 19 * 60;
+
+                        for (let mins = startLimit; mins + session <= endLimit + 5; mins += interval) {
+                            const h = Math.floor(mins / 60);
+                            const m = mins % 60;
+                            const t = (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
+
+                            const endMins = mins + session;
+                            const eh = Math.floor(endMins / 60);
+                            const em = endMins % 60;
+
+                            const formatTime = (hh, mm) => {
+                                const ampm = hh >= 12 ? 'PM' : 'AM';
+                                const h12 = hh % 12 || 12;
+                                return h12 + ':' + (mm < 10 ? '0' : '') + mm + ' ' + ampm;
+                            };
+
+                            const label = formatTime(h, m) + ' - ' + formatTime(eh, em);
+                            const isPast = (t <= nowHM);
+
+                            let btnClass = 'express-time-slot-btn px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 hover:border-blue-500 hover:bg-blue-50 transition';
+                            if (isPast) btnClass += ' is-past-slot hidden opacity-60';
+
+                            html += `<button type="button" class="${btnClass}" onclick="selectExpressTimeSlot('${t}', this)">${label}</button>`;
+                        }
+                        container.innerHTML = html;
+                        toggleExpressUnlockSlots(); // Ensure unlock logic applies if checked
+                    }
+
+                    function loadExpressSpecialists(options) {
+                        options = options || {};
+                        var dept = document.getElementById('expressDepartment').value;
+                        var timeInput = document.getElementById('expressTime');
+                        var time = timeInput ? String(timeInput.value || '').trim().slice(0, 5) : '';
+                        var list = document.getElementById('expressSpecialists');
+                        var noneEl = document.getElementById('expressSpecialistsNone');
+                        var preserveSelectedSpecialist = options.preserveSelectedSpecialist !== false;
+                        var previousStaffId = preserveSelectedSpecialist ? (parseInt(String(expressStaffId || '0'), 10) || 0) : 0;
+                        var specialistNameEl = document.getElementById('expressSpecialistName');
+                        renderExpressInfoSlots();
+                        if (!list || !noneEl) return;
+                        list.innerHTML = '';
+                        noneEl.classList.add('hidden');
+                        if (!dept || !time) {
+                            if (!time && specialistNameEl) specialistNameEl.value = '';
+                            if (!time) expressStaffId = 0;
+                            refreshExpressBookButton();
+                            return;
+                        }
+                        var unlock = document.getElementById('expressUnlock') && document.getElementById('expressUnlock').checked ? '1' : '0';
+                        var today = new Date().toISOString().slice(0, 10);
+                        var url = 'get_in_office_specialists.php?department=' + encodeURIComponent(dept) + '&date=' + encodeURIComponent(today) + '&time=' + encodeURIComponent(time) + '&override_same_day_deadline=' + unlock;
+                        fetch(url, { credentials: 'same-origin', cache: 'no-store' })
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                var matchedSelectedButton = null;
+                                if (data && data.ok && Array.isArray(data.specialists) && data.specialists.length > 0) {
+                                    data.specialists.forEach(function (s) {
+                                        var btn = document.createElement('button');
+                                        var staffId = parseInt(String(s.staff_id || '0'), 10) || 0;
+                                        btn.type = 'button';
+                                        btn.className = 'block w-full text-left px-3 py-2 rounded-lg border border-slate-300 hover:border-green-500 hover:bg-green-100 text-slate-600 transition';
+                                        btn.textContent = s.full_name;
+                                        btn.dataset.staffId = String(staffId);
+                                        btn.onclick = function () {
+                                            setExpressSelectedSpecialistButton(list, btn);
+                                            expressStaffId = parseInt(btn.dataset.staffId || '0', 10) || 0;
+                                            if (specialistNameEl) specialistNameEl.value = btn.textContent || '';
+                                            loadExpressSlots();
+                                            refreshExpressBookButton();
+                                        };
+                                        if (preserveSelectedSpecialist && previousStaffId > 0 && staffId === previousStaffId) {
+                                            matchedSelectedButton = btn;
+                                        }
+                                        list.appendChild(btn);
+                                    });
+                                    if (matchedSelectedButton) {
+                                        setExpressSelectedSpecialistButton(list, matchedSelectedButton);
+                                        expressStaffId = previousStaffId;
+                                        if (specialistNameEl) specialistNameEl.value = matchedSelectedButton.textContent || '';
+                                        loadExpressSlots();
+                                    } else {
+                                        expressStaffId = 0;
+                                        if (specialistNameEl) specialistNameEl.value = '';
+                                    }
                                 } else {
-                                    packageVal = String(fd.selected_package).replace(/_/g, ' ');
+                                    expressStaffId = 0;
+                                    if (specialistNameEl) specialistNameEl.value = '';
+                                    noneEl.classList.remove('hidden');
                                 }
-                            }
-                            formBlock = '<div class="mt-3 pt-3 border-t border-slate-200 text-sm space-y-2">';
-                            if (packageVal) {
-                                formBlock += '<div class="p-4 rounded-lg bg-amber-900/30 border-2 border-amber-500/60"><div class="text-amber-300 font-bold uppercase tracking-wider text-xs mb-1">Recommended package</div><div class="text-white font-semibold text-base">' + esc(packageVal) + '</div></div>';
-                            }
-                            if (packageBreakdown) {
-                                var pbPhys = parseInt(packageBreakdown.physio, 10) || 0;
-                                var pbSnc = parseInt(packageBreakdown.snc, 10) || 0;
-                                var pbPsych = parseInt(packageBreakdown.psych, 10) || 0;
-                                var pbTotal = parseInt(packageBreakdown.total, 10) || (pbPhys + pbSnc + pbPsych);
-                                var pbLabel = packageBreakdown.package_label ? esc(packageBreakdown.package_label) : '';
-                                var pbValidity = parseInt(packageBreakdown.validity_days, 10) || 0;
-
-                                formBlock += '<div class="p-4 rounded-lg bg-white border border-slate-200">';
-                                formBlock += '<div class="text-[11px] font-black uppercase tracking-wider text-slate-500 mb-2">Package Session Breakdown</div>';
-                                if (pbLabel) {
-                                    formBlock += '<div class="text-sm font-semibold text-slate-700 mb-3">' + pbLabel + '</div>';
-                                }
-                                formBlock += '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">';
-                                formBlock += '<div class="rounded-md border border-slate-200 px-3 py-2"><div class="text-[10px] uppercase tracking-wide text-slate-500">Physiotherapy</div><div class="text-base font-black text-slate-800">' + pbPhys + '</div></div>';
-                                formBlock += '<div class="rounded-md border border-slate-200 px-3 py-2"><div class="text-[10px] uppercase tracking-wide text-slate-500">Strength & Conditioning</div><div class="text-base font-black text-slate-800">' + pbSnc + '</div></div>';
-                                formBlock += '<div class="rounded-md border border-slate-200 px-3 py-2"><div class="text-[10px] uppercase tracking-wide text-slate-500">Psychology</div><div class="text-base font-black text-slate-800">' + pbPsych + '</div></div>';
-                                formBlock += '</div>';
-                                formBlock += '<div class="mt-3 text-xs text-slate-600"><span class="font-semibold">Total sessions:</span> ' + pbTotal + (pbValidity > 0 ? (' <span class="ml-2"><span class="font-semibold">Validity:</span> ' + pbValidity + ' day(s)</span>') : '') + '</div>';
-                                formBlock += '</div>';
-                            }
-                            var labels = { occupation: 'Occupation', other_occupation: 'Other occupation', department: 'Target department', physio_complaint: 'Chief complaint', problem_type: 'Type of problem', pain_area: 'Pain area', medical_history: 'Medical history', bio_assessment_category: 'Biomechanics category', snc_category: 'S&C category', snc_goals: 'S&C goals', integrated_goals: 'Integrated goals', referred_to: 'Referred to department', counsellor_remarks: 'Counsellor remarks', financial_consent: 'Financial consent', vip: 'VIP', vip_referred_by: 'VIP referred by' };
-                            ['occupation', 'other_occupation', 'department', 'physio_complaint', 'problem_type', 'pain_area', 'medical_history', 'bio_assessment_category', 'snc_category', 'snc_goals', 'integrated_goals', 'referred_to', 'counsellor_remarks'].forEach(function (k) {
-                                if (k === 'selected_package') return;
-                                var v = fd[k];
-                                if (v === undefined || v === null) return;
-                                if (Array.isArray(v)) v = v.join(', ');
-                                v = String(v).trim();
-                                if (v === '' || v === '0') return;
-                                var label = labels[k] || k;
-                                formBlock += '<div><span class="text-slate-500">' + esc(label) + ':</span> <span class="text-slate-600">' + nl(v) + '</span></div>';
+                                refreshExpressBookButton();
+                            })
+                            .catch(function () {
+                                expressStaffId = 0;
+                                if (specialistNameEl) specialistNameEl.value = '';
+                                noneEl.classList.remove('hidden');
+                                refreshExpressBookButton();
                             });
-                            if (fd.bio_tests && fd.bio_tests.length) formBlock += '<div><span class="text-slate-500">Bio tests:</span> <span class="text-slate-600">' + esc(fd.bio_tests.join(', ')) + '</span></div>';
-                            if (fd.psych_params && fd.psych_params.length) formBlock += '<div><span class="text-slate-500">Psychology params:</span> <span class="text-slate-600">' + esc(fd.psych_params.join(', ')) + '</span></div>';
-                            formBlock += '</div>';
+                    }
+
+                    function toggleExpressUnlockSlots() {
+                        var unlocked = document.getElementById('expressUnlock') && document.getElementById('expressUnlock').checked;
+                        document.querySelectorAll('.is-past-slot').forEach(function (b) {
+                            if (unlocked) {
+                                b.classList.remove('hidden');
+                            } else {
+                                b.classList.add('hidden');
+                            }
+                        });
+                        loadExpressSpecialists();
+                    }
+
+                    function closeExpressBypassModal() {
+                        document.getElementById('expressBypassModal').classList.add('hidden');
+                    }
+                    function loadExpressSlots() {
+                        var dateEl = document.getElementById('expressDate');
+                        var date = dateEl ? dateEl.value : '';
+                        var deptEl = document.getElementById('expressDepartment');
+                        var dept = deptEl ? String(deptEl.value || '').trim() : '';
+                        var list = document.getElementById('expressSlots');
+                        var noneEl = document.getElementById('expressSlotsNone');
+                        if (list) list.innerHTML = '';
+                        if (noneEl) noneEl.classList.add('hidden');
+                        expressBookedTimes = [];
+                        if (!date || expressStaffId <= 0 || !list) {
+                            refreshExpressBookButton();
+                            return;
                         }
-                        html += '<div class="border border-slate-300 rounded-lg p-4 bg-slate-50 border border-slate-200 shadow-inner"><div class="flex justify-between text-sm text-slate-500 mb-2"><span>' + dateStr + '</span><span>' + specialist + '</span></div>' + referLine + '<div class="text-slate-600 text-sm">' + (text || '—') + '</div>' + formBlock + '</div>';
-                    });
-                    html += '</div>';
-                    el.innerHTML = html;
-                })
-                .catch(function () {
-                    document.getElementById('notesModalContent').innerHTML = '<p class="text-red-400">Request failed.</p>';
-                });
-        }
-
-        function closeNotesModal() {
-            document.getElementById('notesModal').classList.add('hidden');
-        }
-
-        function escapeHtml(s) {
-            if (s == null) return '';
-            var d = document.createElement('div');
-            d.textContent = s;
-            return d.innerHTML;
-        }
-
-        function formatDate(str) {
-            if (!str) return '—';
-            var d = new Date(str);
-            return isNaN(d.getTime()) ? str : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-        }
-
-        function formatDateTime(str) {
-            if (!str) return '';
-            var d = new Date(str);
-            return isNaN(d.getTime()) ? str : d.toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' });
-        }
-
-        // Frontdesk tabs: Walk-ins, Group Sessions, Reschedule
-        (function () {
-            var tabButtons = document.querySelectorAll('.frontdesk-tab-btn');
-            var walkinsPanel = document.getElementById('frontdeskWalkinsPanel');
-            var groupsPanel = document.getElementById('frontdeskGroupsPanel');
-            var reschedulePanel = document.getElementById('frontdeskReschedulePanel');
-            if (!tabButtons.length || !walkinsPanel || !groupsPanel || !reschedulePanel) return;
-
-            function setActiveTab(tab) {
-                var t = tab || 'walkins';
-                walkinsPanel.classList.toggle('hidden', t !== 'walkins');
-                groupsPanel.classList.toggle('hidden', t !== 'groups');
-                reschedulePanel.classList.toggle('hidden', t !== 'reschedule');
-
-                tabButtons.forEach(function (btn) {
-                    var isActive = btn.getAttribute('data-tab') === t;
-                    btn.classList.toggle('bg-[#005af5]', isActive);
-                    btn.classList.toggle('text-white', isActive);
-                    btn.classList.toggle('shadow-sm', isActive);
-                    btn.classList.toggle('text-slate-600', !isActive);
-                    btn.classList.toggle('hover:text-[#005af5]', !isActive);
-                    btn.classList.toggle('hover:bg-white/80', !isActive);
-                });
-            }
-
-            tabButtons.forEach(function (btn) {
-                btn.addEventListener('click', function () {
-                    setActiveTab(btn.getAttribute('data-tab') || 'walkins');
-                });
-            });
-
-            setActiveTab('walkins');
-        })();
-    </script>
-
-    <!-- Quick Reschedule modal (date + slots + confirm) -->
-    <script>
-        var quickResRegId = 0;
-        var quickResStaffId = 0;
-        var quickResDefaultTime = '';
-        var quickResSelectedTime = '';
-
-        function closeQuickRescheduleModal() {
-            var modal = document.getElementById('quickRescheduleModal');
-            if (modal) {
-                modal.classList.add('hidden');
-                modal.style.display = 'none';
-            }
-        }
-
-        function openQuickRescheduleModal(regId, staffId, defaultDate, defaultTime, athleteName, reasonLabel) {
-            quickResRegId = parseInt(regId, 10) || 0;
-            quickResStaffId = parseInt(staffId, 10) || 0;
-            quickResDefaultTime = defaultTime || '';
-            quickResSelectedTime = '';
-
-            var modal = document.getElementById('quickRescheduleModal');
-            if (!modal) return;
-
-            var nameEl = document.getElementById('quickRescheduleAthleteName');
-            if (nameEl) nameEl.textContent = athleteName || ('Registration #' + regId);
-
-            var reasonEl = document.getElementById('quickRescheduleReason');
-            if (reasonEl) reasonEl.textContent = reasonLabel ? String(reasonLabel) : '';
-
-            var dateInput = document.getElementById('quickResDate');
-            var slotsEl = document.getElementById('quickResSlots');
-            var confirmBtn = document.getElementById('quickResConfirm');
-            if (!dateInput || !slotsEl || !confirmBtn) return;
-
-            var today = new Date().toISOString().slice(0, 10);
-            dateInput.min = today;
-
-            if (defaultDate && String(defaultDate) >= today) {
-                dateInput.value = String(defaultDate);
-            } else {
-                dateInput.value = today;
-            }
-
-            confirmBtn.disabled = true;
-            slotsEl.innerHTML = '<p class="text-xs text-slate-500">Loading slots…</p>';
-
-            // Force-show in case CSS class toggling is disrupted for any reason.
-            modal.classList.remove('hidden');
-            modal.style.display = 'block';
-            loadQuickRescheduleSlots();
-        }
-
-        function loadQuickRescheduleSlots() {
-            var dateInput = document.getElementById('quickResDate');
-            var slotsEl = document.getElementById('quickResSlots');
-            var confirmBtn = document.getElementById('quickResConfirm');
-            if (!dateInput || !slotsEl || !confirmBtn) return;
-
-            var date = dateInput.value;
-            confirmBtn.disabled = true;
-            quickResSelectedTime = '';
-
-            if (!quickResStaffId || !date) {
-                slotsEl.innerHTML = '<p class="text-xs text-slate-500">Select a date.</p>';
-                return;
-            }
-
-            slotsEl.innerHTML = '<p class="text-xs text-slate-500">Loading slots…</p>';
-
-            fetch('get_available_slots.php?staff_id=' + encodeURIComponent(quickResStaffId) + '&date=' + encodeURIComponent(date), { credentials: 'same-origin' })
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (!data || !data.ok) {
-                        slotsEl.innerHTML = '<p class="text-xs text-red-500">Could not load slots.</p>';
-                        return;
-                    }
-
-                    var slots = data.slots || [];
-                    if (slots.length === 0) {
-                        slotsEl.innerHTML = '<p class="text-xs text-slate-500">No slots available.</p>';
-                        return;
-                    }
-
-                    var wrap = document.createElement('div');
-                    wrap.className = 'flex flex-wrap gap-2 justify-end';
-
-                    slots.forEach(function (slot) {
-                        var btn = document.createElement('button');
-                        btn.type = 'button';
-                        btn.className = 'quick-res-slot-btn px-2 py-1 rounded-lg border border-slate-300 bg-white/60 hover:bg-blue-900/20 hover:border-blue-500 text-slate-600 text-xs transition';
-                        btn.textContent = slot.label;
-                        btn.dataset.time = slot.time;
-                        btn.onclick = function () {
-                            wrap.querySelectorAll('button[data-time]').forEach(function (b) {
-                                b.classList.remove('border-blue-500', 'bg-blue-100', 'text-blue-800');
-                                b.classList.add('border-slate-300', 'text-slate-600');
+                        var unlock = document.getElementById('expressUnlock') && document.getElementById('expressUnlock').checked ? '1' : '0';
+                        var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(expressStaffId)) + '&date=' + encodeURIComponent(date) + '&department=' + encodeURIComponent(dept) + '&override_same_day_deadline=' + unlock;
+                        fetch(url, { credentials: 'same-origin', cache: 'no-store' })
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                if (data && data.ok && Array.isArray(data.slots) && data.slots.length > 0) {
+                                    expressBookedTimes = Array.isArray(data.booked_times) ? data.booked_times : [];
+                                    data.slots.forEach(function (s) {
+                                        var btn = document.createElement('button');
+                                        btn.type = 'button';
+                                        btn.className = 'block w-full text-left px-3 py-2 rounded-lg border border-slate-300 hover:border-green-500 hover:bg-green-100 text-slate-600 transition';
+                                        btn.textContent = s.label || s.time;
+                                        btn.dataset.time = s.time;
+                                        btn.onclick = function () {
+                                            list.querySelectorAll('button').forEach(function (b) {
+                                                b.classList.remove('border-green-500', 'bg-green-100', 'text-green-800');
+                                                b.classList.add('border-slate-300', 'text-slate-600');
+                                            });
+                                            btn.classList.remove('border-slate-300', 'text-slate-600');
+                                            btn.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
+                                            var timeInput = document.getElementById('expressTime');
+                                            if (timeInput) timeInput.value = String(btn.dataset.time || '');
+                                            refreshExpressBookButton();
+                                            // Shift upcoming slots!
+                                            var today = new Date().toISOString().slice(0, 10);
+                                            var unlock = document.getElementById('expressUnlock') && document.getElementById('expressUnlock').checked;
+                                            renderDynamicSlots(list, timeInput.value, expressBookedTimes, date, date === today, unlock, getDepartmentSessionDurationMinutes(dept));
+                                            // Remark as active
+                                            list.querySelectorAll('button').forEach(function (x) {
+                                                if (x.dataset.time === timeInput.value) {
+                                                    x.classList.remove('border-slate-300', 'text-slate-600');
+                                                    x.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
+                                                }
+                                            });
+                                        };
+                                        list.appendChild(btn);
+                                    });
+                                } else {
+                                    if (noneEl) noneEl.classList.remove('hidden');
+                                }
+                                refreshExpressBookButton();
+                            })
+                            .catch(function () {
+                                if (noneEl) noneEl.classList.remove('hidden');
+                                refreshExpressBookButton();
                             });
-                            btn.classList.remove('border-slate-300', 'text-slate-600');
-                            btn.classList.add('border-blue-500', 'bg-blue-100', 'text-blue-800');
-                            quickResSelectedTime = slot.time;
-                            confirmBtn.disabled = false;
-                        };
-                        wrap.appendChild(btn);
+                    }
+                    function selectExpressTimeSlot(time, btn) {
+                        var ti = document.getElementById('expressTime');
+                        if (ti) ti.value = time;
+                        document.querySelectorAll('.express-time-slot-btn').forEach(function (b) {
+                            b.classList.remove('border-blue-500', 'bg-blue-900/10', 'text-blue-600');
+                            b.classList.add('border-slate-200', 'bg-white', 'text-slate-600');
+                        });
+                        btn.classList.remove('border-slate-200', 'bg-white', 'text-slate-600');
+                        btn.classList.add('border-blue-500', 'bg-blue-900/10', 'text-blue-600');
+                        loadExpressSpecialists({ preserveSelectedSpecialist: true });
+                    }
+                    function submitExpressBypass() {
+                        var date = document.getElementById('expressDate').value;
+                        var apptTime = expressWalkInTimeFromInfo();
+                        if (!date || !apptTime || expressRegId <= 0 || expressStaffId <= 0) {
+                            alert('Choose department, walk-in time, and a specialist.');
+                            return;
+                        }
+                        var fd = new FormData();
+                        fd.append('registration_id', String(expressRegId));
+                        fd.append('staff_id', String(expressStaffId));
+                        fd.append('appointment_date', date);
+                        fd.append('appointment_time', apptTime);
+                        fd.append('express_booking', '1');
+                        fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                if (data && data.ok) {
+                                    alert(data.message || 'Appointment booked successfully.');
+                                    closeExpressBypassModal();
+                                    window.location.reload();
+                                } else {
+                                    alert((data && data.message) ? data.message : 'Booking failed.');
+                                }
+                            })
+                            .catch(function () { alert('Request failed.'); });
+                    }
+                    if (document.getElementById('expressTabInfoBtn')) document.getElementById('expressTabInfoBtn').addEventListener('click', function () { setExpressActiveTab('info'); });
+                    if (document.getElementById('expressDate')) document.getElementById('expressDate').addEventListener('change', loadExpressSlots);
+
+                    var bookAgainRegId = 0;
+                    var bookAgainStaffId = 0;
+                    var bookAgainBookedTimes = [];
+
+                    function refreshBookAgainButton() {
+                        var btn = document.getElementById('bookAgainBtn');
+                        if (!btn) return;
+                        var timeInput = document.getElementById('bookAgainTime');
+                        var time = timeInput ? timeInput.value : '';
+                        btn.disabled = !(bookAgainStaffId > 0 && time !== '');
+                    }
+
+                    function onBookAgainTimeChange() {
+                        var time = document.getElementById('bookAgainTime').value;
+                        var container = document.getElementById('bookAgainSlots');
+                        var date = document.getElementById('bookAgainDate').value;
+                        var dept = document.getElementById('bookAgainDepartment').value;
+                        var today = new Date().toISOString().slice(0, 10);
+                        var unlock = document.getElementById('bookAgainUnlock') && document.getElementById('bookAgainUnlock').checked;
+                        renderDynamicSlots(container, time, bookAgainBookedTimes, date, date === today, unlock, getDepartmentSessionDurationMinutes(dept));
+                        refreshBookAgainButton();
+                    }
+
+                    function updateBookAgainStaffId() {
+                        var altSelect = document.getElementById('bookAgainAltSpecialist');
+                        if (altSelect && altSelect.value) {
+                            bookAgainStaffId = parseInt(altSelect.value, 10);
+                            loadBookAgainSlots();
+                        }
+                    }
+
+                    function checkBookAgainSpecialistAttendance() {
+                        var dept = document.getElementById('bookAgainDepartment').value;
+                        var date = document.getElementById('bookAgainDate').value;
+                        var today = new Date().toISOString().slice(0, 10);
+
+                        var statusEl = document.getElementById('bookAgainSpecialistStatus');
+                        var altSection = document.getElementById('bookAgainAltSection');
+                        var altSelect = document.getElementById('bookAgainAltSpecialist');
+
+                        if (date !== today || !dept) {
+                            if (statusEl) statusEl.classList.add('hidden');
+                            if (altSection) altSection.classList.add('hidden');
+                            return;
+                        }
+
+                        // Fetch in-office specialists for the department
+                        var url = 'get_in_office_specialists.php?department=' + encodeURIComponent(dept) + '&date=' + encodeURIComponent(date);
+                        fetch(url, { credentials: 'same-origin', cache: 'no-store' })
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                if (data.ok && Array.isArray(data.specialists)) {
+                                    var inOffice = false;
+                                    altSelect.innerHTML = '<option value="">— Choose specialist —</option>';
+                                    data.specialists.forEach(function (s) {
+                                        if (parseInt(s.staff_id, 10) === bookAgainStaffId) {
+                                            inOffice = true;
+                                        }
+                                        var opt = document.createElement('option');
+                                        opt.value = s.staff_id;
+                                        opt.textContent = s.full_name;
+                                        if (parseInt(s.staff_id, 10) === bookAgainStaffId) opt.selected = true;
+                                        altSelect.appendChild(opt);
+                                    });
+
+                                    if (!inOffice && bookAgainStaffId > 0) {
+                                        if (statusEl) statusEl.classList.remove('hidden');
+                                        if (altSection) altSection.classList.remove('hidden');
+                                    } else {
+                                        if (statusEl) statusEl.classList.add('hidden');
+                                        if (altSection) altSection.classList.remove('hidden'); // Always allow selection? 
+                                        // The prompt says "also the frontdesk should be able to select some other specialist"
+                                        // So I'll keep it visible if department is selected.
+                                    }
+                                }
+                            })
+                            .catch(function () { });
+                    }
+
+                    function openBookAgainModal(regId, regName, defaultDepartment, assignedStaffId, assignedStaffName) {
+                        bookAgainRegId = parseInt(regId, 10) || 0;
+                        bookAgainStaffId = parseInt(assignedStaffId, 10) || 0;
+                        document.getElementById('bookAgainRegName').textContent = regName || ('Registration #' + regId);
+                        var deptEl = document.getElementById('bookAgainDepartment');
+                        var dateEl = document.getElementById('bookAgainDate');
+                        var specialistEl = document.getElementById('bookAgainAssignedSpecialist');
+                        var slotsEl = document.getElementById('bookAgainSlots');
+                        var noneEl = document.getElementById('bookAgainSlotsNone');
+                        var hintEl = document.getElementById('bookAgainAssignedHint');
+                        var btn = document.getElementById('bookAgainBtn');
+                        var today = new Date().toISOString().slice(0, 10);
+                        if (deptEl) deptEl.value = defaultDepartment || '';
+                        if (dateEl) {
+                            dateEl.min = today;
+                            dateEl.value = today;
+                        }
+                        if (specialistEl) specialistEl.value = assignedStaffName || '';
+                        if (hintEl) {
+                            if (bookAgainStaffId > 0) {
+                                hintEl.classList.add('hidden');
+                            } else {
+                                hintEl.classList.remove('hidden');
+                            }
+                        }
+                        if (slotsEl) slotsEl.innerHTML = '';
+                        if (noneEl) noneEl.classList.add('hidden');
+                        var statusEl = document.getElementById('bookAgainSpecialistStatus');
+                        if (statusEl) statusEl.classList.add('hidden');
+                        var altSection = document.getElementById('bookAgainAltSection');
+                        if (altSection) altSection.classList.add('hidden');
+                        var altSelect = document.getElementById('bookAgainAltSpecialist');
+                        if (altSelect) altSelect.innerHTML = '<option value="">— Choose specialist —</option>';
+                        bookAgainBookedTimes = [];
+                        var bu = document.getElementById('bookAgainUnlock');
+                        if (bu) bu.checked = false;
+                        var timeInput = document.getElementById('bookAgainTime');
+                        if (timeInput) timeInput.value = '';
+                        if (btn) btn.disabled = true;
+                        if (bookAgainRegId > 0) {
+                            fetch('get_athlete_info.php?registration_id=' + encodeURIComponent(String(bookAgainRegId)), { credentials: 'same-origin', cache: 'no-store' })
+                                .then(function (r) { return r.json(); })
+                                .then(function (data) {
+                                    if (!data || !data.ok || !data.athlete) {
+                                        loadBookAgainSlots();
+                                        return;
+                                    }
+                                    var ath = data.athlete || {};
+                                    var sid = parseInt(ath.allotted_staff_id || '0', 10) || 0;
+                                    var sname = String(ath.specialist_name || '').trim();
+                                    if (sid > 0) {
+                                        bookAgainStaffId = sid;
+                                    }
+                                    if (specialistEl) {
+                                        specialistEl.value = sname || specialistEl.value || '';
+                                    }
+                                    if (hintEl) {
+                                        hintEl.classList.toggle('hidden', bookAgainStaffId > 0);
+                                    }
+                                    checkBookAgainSpecialistAttendance();
+                                    loadBookAgainSlots();
+                                })
+                                .catch(function () {
+                                    checkBookAgainSpecialistAttendance();
+                                    loadBookAgainSlots();
+                                });
+                        } else {
+                            checkBookAgainSpecialistAttendance();
+                            loadBookAgainSlots();
+                        }
+                        document.getElementById('bookAgainModal').classList.remove('hidden');
+                    }
+                    function closeBookAgainModal() {
+                        document.getElementById('bookAgainModal').classList.add('hidden');
+                    }
+
+                    function getDepartmentDurations(dept) {
+                        if (dept && deptDurations[dept]) {
+                            return deptDurations[dept];
+                        }
+                        return { session: 30, break: 5 }; // Default fallback
+                    }
+                    function loadBookAgainSlots() {
+                        var dept = document.getElementById('bookAgainDepartment').value;
+                        var date = document.getElementById('bookAgainDate').value;
+                        var list = document.getElementById('bookAgainSlots');
+                        var noneEl = document.getElementById('bookAgainSlotsNone');
+                        list.innerHTML = '';
+                        noneEl.classList.add('hidden');
+                        bookAgainBookedTimes = [];
+                        var timeInput = document.getElementById('bookAgainTime');
+                        if (timeInput) timeInput.value = '';
+                        document.getElementById('bookAgainBtn').disabled = true;
+
+                        checkBookAgainSpecialistAttendance();
+
+                        if (!dept || !date || bookAgainStaffId <= 0) return;
+                        var unlock = document.getElementById('bookAgainUnlock') && document.getElementById('bookAgainUnlock').checked ? '1' : '0';
+                        var url = 'get_available_slots.php?staff_id=' + encodeURIComponent(String(bookAgainStaffId)) + '&date=' + encodeURIComponent(date) + '&department=' + encodeURIComponent(dept) + '&override_same_day_deadline=' + unlock;
+                        fetch(url, { credentials: 'same-origin', cache: 'no-store' })
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                if (data && data.ok && Array.isArray(data.slots) && data.slots.length > 0) {
+                                    bookAgainBookedTimes = Array.isArray(data.booked_times) ? data.booked_times : [];
+                                    data.slots.forEach(function (s) {
+                                        var btn = document.createElement('button');
+                                        btn.type = 'button';
+                                        btn.className = 'px-3 py-2 rounded-lg border border-slate-300 hover:border-green-500 hover:bg-green-100 text-slate-600 transition';
+                                        btn.textContent = s.label || s.time;
+                                        btn.dataset.time = String(s.time || '');
+                                        btn.onclick = function () {
+                                            list.querySelectorAll('button').forEach(function (b) {
+                                                b.classList.remove('border-green-500', 'bg-green-100', 'text-green-800');
+                                                b.classList.add('border-slate-300', 'text-slate-600');
+                                            });
+                                            btn.classList.remove('border-slate-300', 'text-slate-600');
+                                            btn.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
+                                            var timeInput = document.getElementById('bookAgainTime');
+                                            if (timeInput) timeInput.value = String(btn.dataset.time || '');
+                                            refreshBookAgainButton();
+                                            // Shift upcoming slots!
+                                            var today = new Date().toISOString().slice(0, 10);
+                                            var unlock = document.getElementById('bookAgainUnlock') && document.getElementById('bookAgainUnlock').checked;
+                                            var durs = getDepartmentDurations(dept);
+                                            renderDynamicSlots(list, timeInput.value, bookAgainBookedTimes, date, date === today, unlock, durs.session, durs.break);
+                                            // Remark as active
+                                            list.querySelectorAll('button').forEach(function (x) {
+                                                if (x.dataset.time === timeInput.value) {
+                                                    x.classList.remove('border-slate-300', 'text-slate-600');
+                                                    x.classList.add('border-green-500', 'bg-green-100', 'text-green-800');
+                                                }
+                                            });
+                                        };
+                                        list.appendChild(btn);
+                                    });
+                                } else {
+                                    noneEl.classList.remove('hidden');
+                                }
+                            })
+                            .catch(function () {
+                                noneEl.classList.remove('hidden');
+                            });
+                    }
+                    function submitBookAgain() {
+                        var dept = document.getElementById('bookAgainDepartment').value;
+                        var date = document.getElementById('bookAgainDate').value;
+                        var timeInput = document.getElementById('bookAgainTime');
+                        var time = timeInput ? timeInput.value : '';
+                        if (!dept || !date || !time || bookAgainRegId <= 0 || bookAgainStaffId <= 0) {
+                            alert('Please select department, date, and a time slot. HOD-assigned specialist is required.');
+                            return;
+                        }
+                        var fd = new FormData();
+                        fd.append('registration_id', String(bookAgainRegId));
+                        fd.append('staff_id', String(bookAgainStaffId));
+                        fd.append('appointment_date', date);
+                        fd.append('appointment_time', time);
+                        fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                if (data && data.ok) {
+                                    alert(data.message || 'Appointment booked successfully.');
+                                    closeBookAgainModal();
+                                    window.location.reload();
+                                } else {
+                                    alert((data && data.message) ? data.message : 'Booking failed.');
+                                }
+                            })
+                            .catch(function () { alert('Request failed.'); });
+                    }
+
+                    // Counsellor Assignment
+                    var counsellorSelectedTime = '';
+                    function openCounsellorModal(regId, regName) {
+                        counsellorRegId = regId;
+                        counsellorSelectedTime = '';
+                        document.getElementById('counsellorRegName').textContent = regName || ('Registration #' + regId);
+                        document.getElementById('counsellorStaffId').value = '';
+                        var today = new Date().toISOString().slice(0, 10);
+                        document.getElementById('counsellorDate').value = today;
+                        document.getElementById('counsellorListNone').classList.add('hidden');
+                        document.getElementById('counsellorSlotSection').classList.add('hidden');
+                        document.getElementById('counsellorSlotGrid').innerHTML = '';
+                        document.getElementById('assignCounsellorBtn').disabled = true;
+                        loadCounsellorList();
+                        document.getElementById('counsellorModal').classList.remove('hidden');
+                    }
+                    function loadCounsellorList() {
+                        var date = document.getElementById('counsellorDate').value || new Date().toISOString().slice(0, 10);
+                        var sel = document.getElementById('counsellorStaffId');
+                        var none = document.getElementById('counsellorListNone');
+                        sel.innerHTML = '<option value="">— Choose specialist —</option>';
+                        none.classList.add('hidden');
+                        document.getElementById('counsellorSlotSection').classList.add('hidden');
+                        document.getElementById('counsellorSlotGrid').innerHTML = '';
+                        counsellorSelectedTime = '';
+                        document.getElementById('assignCounsellorBtn').disabled = true;
+                        fetch('get_in_office_counsellors.php?counselling_date=' + encodeURIComponent(date))
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                if (data.ok && data.counsellors && data.counsellors.length > 0) {
+                                    data.counsellors.forEach(function (c) {
+                                        var opt = document.createElement('option');
+                                        opt.value = c.staff_id;
+                                        var label = c.full_name || 'Specialist';
+                                        if (c.department && String(c.department).trim() !== '') {
+                                            label += ' – ' + String(c.department).trim();
+                                        }
+                                        opt.textContent = label;
+                                        sel.appendChild(opt);
+                                    });
+                                } else {
+                                    none.classList.remove('hidden');
+                                }
+                            })
+                            .catch(function () { none.classList.remove('hidden'); });
+                    }
+                    function loadCounsellorSlots() {
+                        var date = document.getElementById('counsellorDate').value;
+                        var staffId = document.getElementById('counsellorStaffId').value;
+                        var section = document.getElementById('counsellorSlotSection');
+                        var grid = document.getElementById('counsellorSlotGrid');
+                        var noneEl = document.getElementById('counsellorSlotNone');
+                        counsellorSelectedTime = '';
+                        document.getElementById('assignCounsellorBtn').disabled = true;
+                        if (!date || !staffId) {
+                            section.classList.add('hidden');
+                            return;
+                        }
+                        grid.innerHTML = '<p class="text-slate-500 col-span-3 py-4">Loading slots…</p>';
+                        section.classList.remove('hidden');
+                        noneEl.classList.add('hidden');
+                        var now = new Date();
+                        var todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+                        var nowParam = (date === todayStr) ? ('&now=' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0')) : '';
+                        fetch('get_counselling_available_slots.php?date=' + encodeURIComponent(date) + '&staff_id=' + encodeURIComponent(staffId) + nowParam)
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                grid.innerHTML = '';
+                                if (data.ok && data.slots && data.slots.length > 0) {
+                                    data.slots.forEach(function (slot) {
+                                        var card = document.createElement('button');
+                                        card.type = 'button';
+                                        card.className = 'counsellor-slot-card text-left px-4 py-3 rounded-xl border border-white/50 bg-white/50 hover:border-indigo-500 hover:bg-indigo-900/20 text-slate-600 hover:text-[#0a192f] transition flex flex-col gap-1';
+                                        card.dataset.start = slot.start;
+                                        card.dataset.end = slot.end;
+                                        var durLabel = '30 minutes';
+                                        if (deptDurations['Counselling']) {
+                                            durLabel = deptDurations['Counselling'].session + ' minutes';
+                                        }
+                                        card.innerHTML = '<span class="font-bold text-sm flex items-center justify-between"><span>' + (slot.label || slot.start + ' – ' + slot.end) + '</span><span class="text-slate-500">🕐</span></span><span class="text-xs text-slate-500">' + durLabel + '</span>';
+                                        card.onclick = function () {
+                                            document.querySelectorAll('.counsellor-slot-card').forEach(function (c) {
+                                                c.classList.remove('border-indigo-500', 'bg-indigo-100', 'text-indigo-800', 'ring-2', 'ring-indigo-500');
+                                                c.classList.add('border-slate-300', 'text-slate-600');
+                                            });
+                                            this.classList.remove('border-slate-300', 'text-slate-600');
+                                            this.classList.add('border-indigo-500', 'bg-indigo-100', 'text-indigo-800', 'ring-2', 'ring-indigo-500');
+                                            counsellorSelectedTime = this.dataset.start;
+                                            document.getElementById('assignCounsellorBtn').disabled = false;
+                                        };
+                                        grid.appendChild(card);
+                                    });
+                                } else {
+                                    noneEl.classList.remove('hidden');
+                                }
+                            })
+                            .catch(function () { noneEl.classList.remove('hidden'); grid.innerHTML = ''; });
+                    }
+
+                    document.getElementById('counsellorDate').addEventListener('change', function () {
+                        loadCounsellorList();
+                        if (document.getElementById('counsellorStaffId').value) loadCounsellorSlots();
                     });
 
-                    slotsEl.innerHTML = '';
-                    slotsEl.appendChild(wrap);
+                    document.getElementById('counsellorStaffId').addEventListener('change', function () {
+                        if (!document.getElementById('counsellorDate').value || !this.value) {
+                            document.getElementById('counsellorSlotSection').classList.add('hidden');
+                            return;
+                        }
+                        loadCounsellorSlots();
+                    });
 
-                    if (quickResDefaultTime) {
-                        wrap.querySelectorAll('button[data-time]').forEach(function (b) {
-                            if (b.dataset.time === quickResDefaultTime) b.click();
+                    function closeCounsellorModal() {
+                        document.getElementById('counsellorModal').classList.add('hidden');
+                    }
+
+                    function assignCounsellor() {
+                        var staffId = document.getElementById('counsellorStaffId').value;
+                        if (!staffId || counsellorRegId <= 0) {
+                            alert('Please select a specialist.');
+                            return;
+                        }
+                        if (!counsellorSelectedTime) {
+                            alert('Please select a time slot.');
+                            return;
+                        }
+                        var fd = new FormData();
+                        fd.append('registration_id', counsellorRegId);
+                        fd.append('counsellor_staff_id', staffId);
+                        fd.append('counselling_date', document.getElementById('counsellorDate').value || new Date().toISOString().slice(0, 10));
+                        fd.append('counselling_time', counsellorSelectedTime);
+                        fetch('assign_counsellor.php', { method: 'POST', body: fd })
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                if (data.ok) {
+                                    alert(data.message || 'Assigned.');
+                                    closeCounsellorModal();
+                                    window.location.reload();
+                                } else {
+                                    alert(data.message || 'Failed.');
+                                }
+                            })
+                            .catch(function () { alert('Request failed.'); });
+                    }
+
+                    // Notes Modal Functions
+                    function openNotesModal(regId, regName) {
+                        document.getElementById('notesModalRegName').textContent = regName || ('Registration #' + regId);
+                        document.getElementById('notesModalContent').innerHTML = '<p class="text-slate-500">Loading…</p>';
+                        document.getElementById('notesModal').classList.remove('hidden');
+                        fetch('get_registration_notes.php?registration_id=' + encodeURIComponent(regId))
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                var el = document.getElementById('notesModalContent');
+                                if (!data.ok) {
+                                    el.innerHTML = '<p class="text-red-400">' + (data.message || 'Could not load notes.') + '</p>';
+                                    return;
+                                }
+                                var notes = data.notes || [];
+                                var reg = data.registration || null;
+                                function esc(s) { return String(s || '').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+                                function nl(s) { return esc(s).replace(/\n/g, '<br>'); }
+                                function hasVipFlag(notesArr) {
+                                    if (!Array.isArray(notesArr)) return false;
+                                    for (var i = 0; i < notesArr.length; i++) {
+                                        var n = notesArr[i] || {};
+                                        var fd = n.form_data;
+                                        if (fd && typeof fd === 'object' && String(fd.vip || '') === '1') return true;
+                                    }
+                                    return false;
+                                }
+                                var vipBadge = '<span title="VIP" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-300 text-[10px] font-black uppercase tracking-wider">👑 VIP</span>';
+                                var notesNameEl = document.getElementById('notesModalRegName');
+                                var baseRegName = regName || ('Registration #' + regId);
+                                var anyVip = hasVipFlag(notes);
+                                if (notesNameEl) {
+                                    notesNameEl.innerHTML = esc(baseRegName) + (anyVip ? (' ' + vipBadge) : '');
+                                }
+                                var html = '';
+                                if (reg) {
+                                    html += '<div class="mb-6 p-4 bg-slate-50 border border-slate-200 shadow-inner border border-slate-300 rounded-xl text-sm">';
+                                    html += '<div class="font-medium text-slate-500 uppercase tracking-wider mb-2">Registration</div>';
+                                    html += '<div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-slate-600">';
+                                    if (reg.category) html += '<div><span class="text-slate-500">Category:</span> ' + esc(reg.category) + '</div>';
+                                    if (reg.sport_type) html += '<div><span class="text-slate-500">Sport:</span> ' + esc(reg.sport_type) + '</div>';
+                                    if (reg.visit_purpose) html += '<div><span class="text-slate-500">Visit purpose:</span> ' + esc(reg.visit_purpose) + '</div>';
+                                    if (reg.referred_to_department) html += '<div><span class="text-cyan-400">Referred to:</span> ' + esc(reg.referred_to_department) + '</div>';
+                                    html += '</div></div>';
+                                }
+                                if (notes.length === 0) {
+                                    el.innerHTML = html + '<p class="text-slate-500">No counselling notes yet for this registration.</p>';
+                                    return;
+                                }
+                                html += '<div class="space-y-4">';
+                                notes.forEach(function (n) {
+                                    var dateStr = n.note_date ? new Date(n.note_date).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+                                    var specialist = esc(n.specialist_name || '—');
+                                    var referDept = esc(n.refer_to_department || '');
+                                    var text = nl(n.note_text || '');
+                                    var referLine = referDept ? '<div class="text-cyan-400 text-sm mb-2 font-medium">Referred to: ' + referDept + '</div>' : '';
+                                    var formBlock = '';
+                                    if (n.form_data && typeof n.form_data === 'object') {
+                                        var fd = n.form_data;
+                                        var packageVal = '';
+                                        var packageBreakdown = n.package_breakdown && typeof n.package_breakdown === 'object' ? n.package_breakdown : null;
+                                        if (fd.selected_package) {
+                                            if (fd.selected_package === 'Custom_Package') {
+                                                var cname = fd.custom_package_name && String(fd.custom_package_name).trim() ? String(fd.custom_package_name).trim() : 'Custom package';
+                                                var cp = parseInt(fd.custom_physio_total, 10) || 0;
+                                                var cs = parseInt(fd.custom_snc_total, 10) || 0;
+                                                var cy = parseInt(fd.custom_psych_total, 10) || 0;
+                                                var cd = parseInt(fd.custom_package_validity_days, 10) || 30;
+                                                packageVal = cname + ' — Physio ' + cp + ', S&C ' + cs + ', Psych ' + cy + ' (' + cd + ' days)';
+                                            } else {
+                                                packageVal = String(fd.selected_package).replace(/_/g, ' ');
+                                            }
+                                        }
+                                        formBlock = '<div class="mt-3 pt-3 border-t border-slate-200 text-sm space-y-2">';
+                                        if (packageVal) {
+                                            formBlock += '<div class="p-4 rounded-lg bg-amber-900/30 border-2 border-amber-500/60"><div class="text-amber-300 font-bold uppercase tracking-wider text-xs mb-1">Recommended package</div><div class="text-white font-semibold text-base">' + esc(packageVal) + '</div></div>';
+                                        }
+                                        if (packageBreakdown) {
+                                            var pbPhys = parseInt(packageBreakdown.physio, 10) || 0;
+                                            var pbSnc = parseInt(packageBreakdown.snc, 10) || 0;
+                                            var pbPsych = parseInt(packageBreakdown.psych, 10) || 0;
+                                            var pbTotal = parseInt(packageBreakdown.total, 10) || (pbPhys + pbSnc + pbPsych);
+                                            var pbLabel = packageBreakdown.package_label ? esc(packageBreakdown.package_label) : '';
+                                            var pbValidity = parseInt(packageBreakdown.validity_days, 10) || 0;
+
+                                            formBlock += '<div class="p-4 rounded-lg bg-white border border-slate-200">';
+                                            formBlock += '<div class="text-[11px] font-black uppercase tracking-wider text-slate-500 mb-2">Package Session Breakdown</div>';
+                                            if (pbLabel) {
+                                                formBlock += '<div class="text-sm font-semibold text-slate-700 mb-3">' + pbLabel + '</div>';
+                                            }
+                                            formBlock += '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">';
+                                            formBlock += '<div class="rounded-md border border-slate-200 px-3 py-2"><div class="text-[10px] uppercase tracking-wide text-slate-500">Physiotherapy</div><div class="text-base font-black text-slate-800">' + pbPhys + '</div></div>';
+                                            formBlock += '<div class="rounded-md border border-slate-200 px-3 py-2"><div class="text-[10px] uppercase tracking-wide text-slate-500">Strength & Conditioning</div><div class="text-base font-black text-slate-800">' + pbSnc + '</div></div>';
+                                            formBlock += '<div class="rounded-md border border-slate-200 px-3 py-2"><div class="text-[10px] uppercase tracking-wide text-slate-500">Psychology</div><div class="text-base font-black text-slate-800">' + pbPsych + '</div></div>';
+                                            formBlock += '</div>';
+                                            formBlock += '<div class="mt-3 text-xs text-slate-600"><span class="font-semibold">Total sessions:</span> ' + pbTotal + (pbValidity > 0 ? (' <span class="ml-2"><span class="font-semibold">Validity:</span> ' + pbValidity + ' day(s)</span>') : '') + '</div>';
+                                            formBlock += '</div>';
+                                        }
+                                        var labels = { occupation: 'Occupation', other_occupation: 'Other occupation', department: 'Target department', physio_complaint: 'Chief complaint', problem_type: 'Type of problem', pain_area: 'Pain area', medical_history: 'Medical history', bio_assessment_category: 'Biomechanics category', snc_category: 'S&C category', snc_goals: 'S&C goals', integrated_goals: 'Integrated goals', referred_to: 'Referred to department', counsellor_remarks: 'Counsellor remarks', financial_consent: 'Financial consent', vip: 'VIP', vip_referred_by: 'VIP referred by' };
+                                        ['occupation', 'other_occupation', 'department', 'physio_complaint', 'problem_type', 'pain_area', 'medical_history', 'bio_assessment_category', 'snc_category', 'snc_goals', 'integrated_goals', 'referred_to', 'counsellor_remarks'].forEach(function (k) {
+                                            if (k === 'selected_package') return;
+                                            var v = fd[k];
+                                            if (v === undefined || v === null) return;
+                                            if (Array.isArray(v)) v = v.join(', ');
+                                            v = String(v).trim();
+                                            if (v === '' || v === '0') return;
+                                            var label = labels[k] || k;
+                                            formBlock += '<div><span class="text-slate-500">' + esc(label) + ':</span> <span class="text-slate-600">' + nl(v) + '</span></div>';
+                                        });
+                                        if (fd.bio_tests && fd.bio_tests.length) formBlock += '<div><span class="text-slate-500">Bio tests:</span> <span class="text-slate-600">' + esc(fd.bio_tests.join(', ')) + '</span></div>';
+                                        if (fd.psych_params && fd.psych_params.length) formBlock += '<div><span class="text-slate-500">Psychology params:</span> <span class="text-slate-600">' + esc(fd.psych_params.join(', ')) + '</span></div>';
+                                        formBlock += '</div>';
+                                    }
+                                    html += '<div class="border border-slate-300 rounded-lg p-4 bg-slate-50 border border-slate-200 shadow-inner"><div class="flex justify-between text-sm text-slate-500 mb-2"><span>' + dateStr + '</span><span>' + specialist + '</span></div>' + referLine + '<div class="text-slate-600 text-sm">' + (text || '—') + '</div>' + formBlock + '</div>';
+                                });
+                                html += '</div>';
+                                el.innerHTML = html;
+                            })
+                            .catch(function () {
+                                document.getElementById('notesModalContent').innerHTML = '<p class="text-red-400">Request failed.</p>';
+                            });
+                    }
+
+                    function closeNotesModal() {
+                        document.getElementById('notesModal').classList.add('hidden');
+                    }
+
+                    function escapeHtml(s) {
+                        if (s == null) return '';
+                        var d = document.createElement('div');
+                        d.textContent = s;
+                        return d.innerHTML;
+                    }
+
+                    function formatDate(str) {
+                        if (!str) return '—';
+                        var d = new Date(str);
+                        return isNaN(d.getTime()) ? str : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+                    }
+
+                    function formatDateTime(str) {
+                        if (!str) return '';
+                        var d = new Date(str);
+                        return isNaN(d.getTime()) ? str : d.toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' });
+                    }
+
+                    // Frontdesk tabs: Walk-ins, Group Sessions, Reschedule
+                    (function () {
+                        var tabButtons = document.querySelectorAll('.frontdesk-tab-btn');
+                        var walkinsPanel = document.getElementById('frontdeskWalkinsPanel');
+                        var groupsPanel = document.getElementById('frontdeskGroupsPanel');
+                        var reschedulePanel = document.getElementById('frontdeskReschedulePanel');
+                        if (!tabButtons.length || !walkinsPanel || !groupsPanel || !reschedulePanel) return;
+
+                        function setActiveTab(tab) {
+                            var t = tab || 'walkins';
+                            walkinsPanel.classList.toggle('hidden', t !== 'walkins');
+                            groupsPanel.classList.toggle('hidden', t !== 'groups');
+                            reschedulePanel.classList.toggle('hidden', t !== 'reschedule');
+
+                            tabButtons.forEach(function (btn) {
+                                var isActive = btn.getAttribute('data-tab') === t;
+                                btn.classList.toggle('bg-[#005af5]', isActive);
+                                btn.classList.toggle('text-white', isActive);
+                                btn.classList.toggle('shadow-sm', isActive);
+                                btn.classList.toggle('text-slate-600', !isActive);
+                                btn.classList.toggle('hover:text-[#005af5]', !isActive);
+                                btn.classList.toggle('hover:bg-white/80', !isActive);
+                            });
+                        }
+
+                        tabButtons.forEach(function (btn) {
+                            btn.addEventListener('click', function () {
+                                setActiveTab(btn.getAttribute('data-tab') || 'walkins');
+                            });
+                        });
+
+                        setActiveTab('walkins');
+                    })();
+                </script>
+
+                <!-- Quick Reschedule modal (date + slots + confirm) -->
+                <script>
+                    var quickResRegId = 0;
+                    var quickResStaffId = 0;
+                    var quickResDefaultTime = '';
+                    var quickResSelectedTime = '';
+
+                    function closeQuickRescheduleModal() {
+                        var modal = document.getElementById('quickRescheduleModal');
+                        if (modal) {
+                            modal.classList.add('hidden');
+                            modal.style.display = 'none';
+                        }
+                    }
+
+                    function openQuickRescheduleModal(regId, staffId, defaultDate, defaultTime, athleteName, reasonLabel) {
+                        quickResRegId = parseInt(regId, 10) || 0;
+                        quickResStaffId = parseInt(staffId, 10) || 0;
+                        quickResDefaultTime = defaultTime || '';
+                        quickResSelectedTime = '';
+
+                        var modal = document.getElementById('quickRescheduleModal');
+                        if (!modal) return;
+
+                        var nameEl = document.getElementById('quickRescheduleAthleteName');
+                        if (nameEl) nameEl.textContent = athleteName || ('Registration #' + regId);
+
+                        var reasonEl = document.getElementById('quickRescheduleReason');
+                        if (reasonEl) reasonEl.textContent = reasonLabel ? String(reasonLabel) : '';
+
+                        var dateInput = document.getElementById('quickResDate');
+                        var slotsEl = document.getElementById('quickResSlots');
+                        var confirmBtn = document.getElementById('quickResConfirm');
+                        if (!dateInput || !slotsEl || !confirmBtn) return;
+
+                        var today = new Date().toISOString().slice(0, 10);
+                        dateInput.min = today;
+
+                        if (defaultDate && String(defaultDate) >= today) {
+                            dateInput.value = String(defaultDate);
+                        } else {
+                            dateInput.value = today;
+                        }
+
+                        confirmBtn.disabled = true;
+                        slotsEl.innerHTML = '<p class="text-xs text-slate-500">Loading slots…</p>';
+
+                        // Force-show in case CSS class toggling is disrupted for any reason.
+                        modal.classList.remove('hidden');
+                        modal.style.display = 'block';
+                        loadQuickRescheduleSlots();
+                    }
+
+                    function loadQuickRescheduleSlots() {
+                        var dateInput = document.getElementById('quickResDate');
+                        var slotsEl = document.getElementById('quickResSlots');
+                        var confirmBtn = document.getElementById('quickResConfirm');
+                        if (!dateInput || !slotsEl || !confirmBtn) return;
+
+                        var date = dateInput.value;
+                        confirmBtn.disabled = true;
+                        quickResSelectedTime = '';
+
+                        if (!quickResStaffId || !date) {
+                            slotsEl.innerHTML = '<p class="text-xs text-slate-500">Select a date.</p>';
+                            return;
+                        }
+
+                        slotsEl.innerHTML = '<p class="text-xs text-slate-500">Loading slots…</p>';
+
+                        fetch('get_available_slots.php?staff_id=' + encodeURIComponent(quickResStaffId) + '&date=' + encodeURIComponent(date), { credentials: 'same-origin' })
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                if (!data || !data.ok) {
+                                    slotsEl.innerHTML = '<p class="text-xs text-red-500">Could not load slots.</p>';
+                                    return;
+                                }
+
+                                var slots = data.slots || [];
+                                if (slots.length === 0) {
+                                    slotsEl.innerHTML = '<p class="text-xs text-slate-500">No slots available.</p>';
+                                    return;
+                                }
+
+                                var wrap = document.createElement('div');
+                                wrap.className = 'flex flex-wrap gap-2 justify-end';
+
+                                slots.forEach(function (slot) {
+                                    var btn = document.createElement('button');
+                                    btn.type = 'button';
+                                    btn.className = 'quick-res-slot-btn px-2 py-1 rounded-lg border border-slate-300 bg-white/60 hover:bg-blue-900/20 hover:border-blue-500 text-slate-600 text-xs transition';
+                                    btn.textContent = slot.label;
+                                    btn.dataset.time = slot.time;
+                                    btn.onclick = function () {
+                                        wrap.querySelectorAll('button[data-time]').forEach(function (b) {
+                                            b.classList.remove('border-blue-500', 'bg-blue-100', 'text-blue-800');
+                                            b.classList.add('border-slate-300', 'text-slate-600');
+                                        });
+                                        btn.classList.remove('border-slate-300', 'text-slate-600');
+                                        btn.classList.add('border-blue-500', 'bg-blue-100', 'text-blue-800');
+                                        quickResSelectedTime = slot.time;
+                                        confirmBtn.disabled = false;
+                                    };
+                                    wrap.appendChild(btn);
+                                });
+
+                                slotsEl.innerHTML = '';
+                                slotsEl.appendChild(wrap);
+
+                                if (quickResDefaultTime) {
+                                    wrap.querySelectorAll('button[data-time]').forEach(function (b) {
+                                        if (b.dataset.time === quickResDefaultTime) b.click();
+                                    });
+                                }
+                            })
+                            .catch(function () {
+                                slotsEl.innerHTML = '<p class="text-xs text-red-500">Request failed.</p>';
+                            });
+                    }
+
+                    function confirmQuickReschedule() {
+                        var dateInput = document.getElementById('quickResDate');
+                        var confirmBtn = document.getElementById('quickResConfirm');
+                        if (!dateInput || !confirmBtn) return;
+
+                        var date = dateInput.value;
+                        var appointmentTime = quickResSelectedTime;
+
+                        if (!quickResRegId || !quickResStaffId || !date || !appointmentTime) {
+                            alert('Select a date and time slot first.');
+                            return;
+                        }
+
+                        confirmBtn.disabled = true;
+
+                        var fd = new FormData();
+                        fd.append('registration_id', quickResRegId);
+                        fd.append('staff_id', quickResStaffId);
+                        fd.append('appointment_date', date);
+                        fd.append('appointment_time', appointmentTime);
+
+                        fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                if (data && data.ok) {
+                                    window.location.reload();
+                                } else {
+                                    alert((data && data.message) ? data.message : 'Reschedule failed.');
+                                    confirmBtn.disabled = false;
+                                }
+                            })
+                            .catch(function () {
+                                alert('Request failed.');
+                                confirmBtn.disabled = false;
+                            });
+                    }
+
+                    function revokeStoppedSession(regId, btn) {
+                        var id = parseInt(regId, 10) || 0;
+                        if (!id) return;
+                        if (!confirm('Revoke this stopped session and restore the original slot?')) return;
+
+                        if (btn) btn.disabled = true;
+                        var fd = new FormData();
+                        fd.append('registration_id', String(id));
+
+                        fetch('revoke_stopped_session.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+                            .then(function (r) { return r.json(); })
+                            .then(function (data) {
+                                if (data && data.ok) {
+                                    var row = document.getElementById('reschedule-row-' + String(id));
+                                    if (row) row.remove();
+                                    window.location.reload();
+                                } else {
+                                    alert((data && data.message) ? data.message : 'Could not revoke stop.');
+                                    if (btn) btn.disabled = false;
+                                }
+                            })
+                            .catch(function () {
+                                alert('Request failed.');
+                                if (btn) btn.disabled = false;
+                            });
+                    }
+
+                    document.addEventListener('DOMContentLoaded', function () {
+                        var dateInput = document.getElementById('quickResDate');
+                        if (!dateInput) return;
+                        dateInput.addEventListener('change', function () {
+                            var modal = document.getElementById('quickRescheduleModal');
+                            if (modal && !modal.classList.contains('hidden')) {
+                                loadQuickRescheduleSlots();
+                            }
+                        });
+                    });
+
+                    function refreshWalkinUrgencyUI() {
+                        var nowSec = Math.floor(Date.now() / 1000);
+                        var urgentCount = 0;
+                        document.querySelectorAll('tr.walkin-reg-row').forEach(function (row) {
+                            var unattended = row.getAttribute('data-unattended') === '1';
+                            var apptTsRaw = row.getAttribute('data-selected-appt-ts');
+                            var apptTs = apptTsRaw ? parseInt(apptTsRaw, 10) : NaN;
+                            var regTsRaw = row.getAttribute('data-reg-ts');
+                            var regTs = regTsRaw ? parseInt(regTsRaw, 10) : NaN;
+
+                            var label = row.querySelector('.walkin-wait-label');
+                            if (!unattended) {
+                                if (label) { label.classList.add('hidden'); label.textContent = ''; }
+                                row.classList.remove('urgent-glow');
+                                return;
+                            }
+
+                            var baseTs = isFinite(apptTs) ? apptTs : regTs;
+                            if (!isFinite(baseTs)) {
+                                if (label) { label.classList.add('hidden'); label.textContent = ''; }
+                                row.classList.remove('urgent-glow');
+                                return;
+                            }
+
+                            var waitMins = Math.floor((nowSec - baseTs) / 60);
+                            var isUrgent = waitMins > 10;
+                            if (isUrgent) urgentCount++;
+
+                            if (label) {
+                                if (isUrgent) {
+                                    label.classList.remove('hidden');
+                                    label.textContent = '🕒 Waiting ' + waitMins + 'm';
+                                } else {
+                                    label.classList.add('hidden');
+                                    label.textContent = '';
+                                }
+                            }
+                            row.classList.toggle('urgent-glow', isUrgent);
+                        });
+
+                        var sidebarBadge = document.getElementById('registrationsUrgentBadge');
+                        if (sidebarBadge) {
+                            sidebarBadge.textContent = String(urgentCount);
+                            sidebarBadge.classList.toggle('hidden', urgentCount <= 0);
+                            sidebarBadge.classList.toggle('inline-flex', urgentCount > 0);
+                        }
+                        var tabBadge = document.getElementById('walkinsUrgentTabBadge');
+                        if (tabBadge) {
+                            tabBadge.textContent = String(urgentCount);
+                            tabBadge.classList.toggle('hidden', urgentCount <= 0);
+                            tabBadge.classList.toggle('inline-flex', urgentCount > 0);
+                        }
+                    }
+
+                    document.addEventListener('DOMContentLoaded', function () {
+                        refreshWalkinUrgencyUI();
+                        setInterval(refreshWalkinUrgencyUI, 20000);
+                    });
+                </script>
+
+
+                <!-- Mobile Sidebar Toggle Script -->
+                <script>
+                    document.addEventListener('DOMContentLoaded', function () {
+                        var mobileMenuBtn = document.getElementById('mobile-menu-btn');
+                        var mobileSidebar = document.getElementById('mobile-sidebar');
+                        var sidebarBackdrop = document.getElementById('sidebar-backdrop');
+
+                        if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
+                            mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
+                            function toggleSidebar() {
+                                var isClosed = mobileSidebar.classList.contains('-translate-x-full');
+                                if (isClosed) {
+                                    mobileSidebar.classList.remove('-translate-x-full');
+                                    sidebarBackdrop.classList.remove('hidden');
+                                } else {
+                                    mobileSidebar.classList.add('-translate-x-full');
+                                    sidebarBackdrop.classList.add('hidden');
+                                }
+                            }
+
+                            mobileMenuBtn.addEventListener('click', function (e) {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                toggleSidebar();
+                            });
+                            sidebarBackdrop.addEventListener('click', toggleSidebar);
+                        }
+                    });
+                    // Dynamic Intern Cluster Navigation
+                    document.addEventListener('click', function (e) {
+                        var btn = e.target.closest('a[href^="?batch_month_raw="]');
+                        if (btn) {
+                            e.preventDefault();
+                            var urlParams = new URLSearchParams(btn.search);
+                            var monthRaw = urlParams.get('batch_month_raw');
+                            var container = btn.closest('.bg-white\\/90');
+                            var batchList = container.querySelector('#intern-batch-list-container');
+                            var monthLabel = container.querySelector('.text-xs.font-black.text-slate-700');
+                            var arrows = container.querySelectorAll('a[href^="?batch_month_raw="]');
+
+                            if (!batchList || !monthLabel) return;
+
+                            // Update UI state for loading
+                            batchList.style.opacity = '0.5';
+                            batchList.style.pointerEvents = 'none';
+
+                            fetch('admin_dashboard.php?ajax_batches=1&batch_month_raw=' + monthRaw)
+                                .then(r => r.text())
+                                .then(html => {
+                                    batchList.innerHTML = html;
+                                    batchList.style.opacity = '1';
+                                    batchList.style.pointerEvents = 'auto';
+
+                                    // Update month label
+                                    var parts = monthRaw.split('-');
+                                    var year = parseInt(parts[0]);
+                                    var month = parseInt(parts[1]);
+                                    var dateObj = new Date(year, month - 1, 10);
+                                    var monthName = dateObj.toLocaleString('default', { month: 'long' });
+                                    monthLabel.textContent = monthName + ' ' + year;
+
+                                    // Update arrows logic
+                                    var d = new Date(year, month - 1, 1);
+                                    d.setMonth(d.getMonth() - 1);
+                                    var prevRaw = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+                                    d = new Date(year, month - 1, 1);
+                                    d.setMonth(d.getMonth() + 1);
+                                    var nextRaw = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+
+                                    arrows[0].href = '?batch_month_raw=' + prevRaw;
+                                    arrows[1].href = '?batch_month_raw=' + nextRaw;
+                                })
+                                .catch(() => {
+                                    batchList.style.opacity = '1';
+                                    batchList.style.pointerEvents = 'auto';
+                                });
+                        }
+                    });
+
+                    function filterWalkinTable() {
+                        var input = document.getElementById('walkinSearchInput');
+                        var filter = input.value.toLowerCase();
+                        var rows = document.querySelectorAll('.walkin-reg-row');
+
+                        rows.forEach(function (row) {
+                            // Check Name, Phone, and Category cells (0, 3, 1 respectively)
+                            var cells = row.getElementsByTagName('td');
+                            if (cells.length > 0) {
+                                var name = cells[0].textContent || cells[0].innerText;
+                                var category = cells[1].textContent || cells[1].innerText;
+                                var phone = cells[3].textContent || cells[3].innerText;
+
+                                var query = (name + " " + category + " " + phone).toLowerCase();
+
+                                if (query.indexOf(filter) > -1) {
+                                    row.style.display = "";
+                                } else {
+                                    row.style.display = "none";
+                                }
+                            }
                         });
                     }
-                })
-                .catch(function () {
-                    slotsEl.innerHTML = '<p class="text-xs text-red-500">Request failed.</p>';
-                });
-        }
-
-        function confirmQuickReschedule() {
-            var dateInput = document.getElementById('quickResDate');
-            var confirmBtn = document.getElementById('quickResConfirm');
-            if (!dateInput || !confirmBtn) return;
-
-            var date = dateInput.value;
-            var appointmentTime = quickResSelectedTime;
-
-            if (!quickResRegId || !quickResStaffId || !date || !appointmentTime) {
-                alert('Select a date and time slot first.');
-                return;
-            }
-
-            confirmBtn.disabled = true;
-
-            var fd = new FormData();
-            fd.append('registration_id', quickResRegId);
-            fd.append('staff_id', quickResStaffId);
-            fd.append('appointment_date', date);
-            fd.append('appointment_time', appointmentTime);
-
-            fetch('book_appointment.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (data && data.ok) {
-                        window.location.reload();
-                    } else {
-                        alert((data && data.message) ? data.message : 'Reschedule failed.');
-                        confirmBtn.disabled = false;
-                    }
-                })
-                .catch(function () {
-                    alert('Request failed.');
-                    confirmBtn.disabled = false;
-                });
-        }
-
-        function revokeStoppedSession(regId, btn) {
-            var id = parseInt(regId, 10) || 0;
-            if (!id) return;
-            if (!confirm('Revoke this stopped session and restore the original slot?')) return;
-
-            if (btn) btn.disabled = true;
-            var fd = new FormData();
-            fd.append('registration_id', String(id));
-
-            fetch('revoke_stopped_session.php', { method: 'POST', body: fd, credentials: 'same-origin' })
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (data && data.ok) {
-                        var row = document.getElementById('reschedule-row-' + String(id));
-                        if (row) row.remove();
-                        window.location.reload();
-                    } else {
-                        alert((data && data.message) ? data.message : 'Could not revoke stop.');
-                        if (btn) btn.disabled = false;
-                    }
-                })
-                .catch(function () {
-                    alert('Request failed.');
-                    if (btn) btn.disabled = false;
-                });
-        }
-
-        document.addEventListener('DOMContentLoaded', function () {
-            var dateInput = document.getElementById('quickResDate');
-            if (!dateInput) return;
-            dateInput.addEventListener('change', function () {
-                var modal = document.getElementById('quickRescheduleModal');
-                if (modal && !modal.classList.contains('hidden')) {
-                    loadQuickRescheduleSlots();
-                }
-            });
-        });
-
-        function refreshWalkinUrgencyUI() {
-            var nowSec = Math.floor(Date.now() / 1000);
-            var urgentCount = 0;
-            document.querySelectorAll('tr.walkin-reg-row').forEach(function (row) {
-                var unattended = row.getAttribute('data-unattended') === '1';
-                var apptTsRaw = row.getAttribute('data-selected-appt-ts');
-                var apptTs = apptTsRaw ? parseInt(apptTsRaw, 10) : NaN;
-                var regTsRaw = row.getAttribute('data-reg-ts');
-                var regTs = regTsRaw ? parseInt(regTsRaw, 10) : NaN;
-
-                var label = row.querySelector('.walkin-wait-label');
-                if (!unattended) {
-                    if (label) { label.classList.add('hidden'); label.textContent = ''; }
-                    row.classList.remove('urgent-glow');
-                    return;
-                }
-
-                var baseTs = isFinite(apptTs) ? apptTs : regTs;
-                if (!isFinite(baseTs)) {
-                    if (label) { label.classList.add('hidden'); label.textContent = ''; }
-                    row.classList.remove('urgent-glow');
-                    return;
-                }
-
-                var waitMins = Math.floor((nowSec - baseTs) / 60);
-                var isUrgent = waitMins > 10;
-                if (isUrgent) urgentCount++;
-
-                if (label) {
-                    if (isUrgent) {
-                        label.classList.remove('hidden');
-                        label.textContent = '🕒 Waiting ' + waitMins + 'm';
-                    } else {
-                        label.classList.add('hidden');
-                        label.textContent = '';
-                    }
-                }
-                row.classList.toggle('urgent-glow', isUrgent);
-            });
-
-            var sidebarBadge = document.getElementById('registrationsUrgentBadge');
-            if (sidebarBadge) {
-                sidebarBadge.textContent = String(urgentCount);
-                sidebarBadge.classList.toggle('hidden', urgentCount <= 0);
-                sidebarBadge.classList.toggle('inline-flex', urgentCount > 0);
-            }
-            var tabBadge = document.getElementById('walkinsUrgentTabBadge');
-            if (tabBadge) {
-                tabBadge.textContent = String(urgentCount);
-                tabBadge.classList.toggle('hidden', urgentCount <= 0);
-                tabBadge.classList.toggle('inline-flex', urgentCount > 0);
-            }
-        }
-
-        document.addEventListener('DOMContentLoaded', function () {
-            refreshWalkinUrgencyUI();
-            setInterval(refreshWalkinUrgencyUI, 20000);
-        });
-    </script>
-
-
-    <!-- Mobile Sidebar Toggle Script -->
-    <script>
-        document.addEventListener('DOMContentLoaded', function () {
-            var mobileMenuBtn = document.getElementById('mobile-menu-btn');
-            var mobileSidebar = document.getElementById('mobile-sidebar');
-            var sidebarBackdrop = document.getElementById('sidebar-backdrop');
-
-            if (mobileMenuBtn && mobileSidebar && sidebarBackdrop && !mobileMenuBtn.hasAttribute('data-sidebar-bound')) {
-                mobileMenuBtn.setAttribute('data-sidebar-bound', 'true');
-                function toggleSidebar() {
-                    var isClosed = mobileSidebar.classList.contains('-translate-x-full');
-                    if (isClosed) {
-                        mobileSidebar.classList.remove('-translate-x-full');
-                        sidebarBackdrop.classList.remove('hidden');
-                    } else {
-                        mobileSidebar.classList.add('-translate-x-full');
-                        sidebarBackdrop.classList.add('hidden');
-                    }
-                }
-
-                mobileMenuBtn.addEventListener('click', function (e) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    toggleSidebar();
-                });
-                sidebarBackdrop.addEventListener('click', toggleSidebar);
-            }
-        });
-        // Dynamic Intern Cluster Navigation
-        document.addEventListener('click', function (e) {
-            var btn = e.target.closest('a[href^="?batch_month_raw="]');
-            if (btn) {
-                e.preventDefault();
-                var urlParams = new URLSearchParams(btn.search);
-                var monthRaw = urlParams.get('batch_month_raw');
-                var container = btn.closest('.bg-white\\/90');
-                var batchList = container.querySelector('#intern-batch-list-container');
-                var monthLabel = container.querySelector('.text-xs.font-black.text-slate-700');
-                var arrows = container.querySelectorAll('a[href^="?batch_month_raw="]');
-
-                if (!batchList || !monthLabel) return;
-
-                // Update UI state for loading
-                batchList.style.opacity = '0.5';
-                batchList.style.pointerEvents = 'none';
-
-                fetch('admin_dashboard.php?ajax_batches=1&batch_month_raw=' + monthRaw)
-                    .then(r => r.text())
-                    .then(html => {
-                        batchList.innerHTML = html;
-                        batchList.style.opacity = '1';
-                        batchList.style.pointerEvents = 'auto';
-
-                        // Update month label
-                        var parts = monthRaw.split('-');
-                        var year = parseInt(parts[0]);
-                        var month = parseInt(parts[1]);
-                        var dateObj = new Date(year, month - 1, 10);
-                        var monthName = dateObj.toLocaleString('default', { month: 'long' });
-                        monthLabel.textContent = monthName + ' ' + year;
-
-                        // Update arrows logic
-                        var d = new Date(year, month - 1, 1);
-                        d.setMonth(d.getMonth() - 1);
-                        var prevRaw = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-                        d = new Date(year, month - 1, 1);
-                        d.setMonth(d.getMonth() + 1);
-                        var nextRaw = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-
-                        arrows[0].href = '?batch_month_raw=' + prevRaw;
-                        arrows[1].href = '?batch_month_raw=' + nextRaw;
-                    })
-                    .catch(() => {
-                        batchList.style.opacity = '1';
-                        batchList.style.pointerEvents = 'auto';
-                    });
-            }
-        });
-
-        function filterWalkinTable() {
-            var input = document.getElementById('walkinSearchInput');
-            var filter = input.value.toLowerCase();
-            var rows = document.querySelectorAll('.walkin-reg-row');
-
-            rows.forEach(function (row) {
-                // Check Name, Phone, and Category cells (0, 3, 1 respectively)
-                var cells = row.getElementsByTagName('td');
-                if (cells.length > 0) {
-                    var name = cells[0].textContent || cells[0].innerText;
-                    var category = cells[1].textContent || cells[1].innerText;
-                    var phone = cells[3].textContent || cells[3].innerText;
-
-                    var query = (name + " " + category + " " + phone).toLowerCase();
-
-                    if (query.indexOf(filter) > -1) {
-                        row.style.display = "";
-                    } else {
-                        row.style.display = "none";
-                    }
-                }
-            });
-        }
-    </script>
+                </script>
 </body>
 
 </html>
