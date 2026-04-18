@@ -11,17 +11,20 @@ $username = "ilitmysport_admin";
 $password = "CSSsixs@123";
 $dbname = "ilitmysport_sportdb";
 $conn = new mysqli($servername, $username, $password, $dbname);
-if ($conn->connect_error) { die("Database Connection Failed."); }
+if ($conn->connect_error) {
+    die("Database Connection Failed.");
+}
 
 $selected_college = isset($_GET['college']) ? trim($_GET['college']) : '';
-$selected_batch = isset($_GET['batch']) ? (int)$_GET['batch'] : null;
-if ($selected_batch <= 0) $selected_batch = null;
+$selected_batch = isset($_GET['batch']) ? (int) $_GET['batch'] : null;
+if ($selected_batch <= 0)
+    $selected_batch = null;
 
 $sql = "SELECT full_name FROM registrations WHERE category = 'intern'";
 $params = [];
 $types = '';
 if ($selected_college !== '') {
-    $sql .= " AND college = ?";
+    $sql .= " AND LOWER(TRIM(college)) = LOWER(TRIM(?))";
     $params[] = $selected_college;
     $types .= 's';
 }
@@ -57,6 +60,7 @@ if ($result && $result->num_rows > 0) {
 }
 
 fclose($out);
-if ($stmt) $stmt->close();
+if ($stmt)
+    $stmt->close();
 $conn->close();
 exit;
