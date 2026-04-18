@@ -519,8 +519,10 @@ $query_college = "
         MIN(COALESCE(r.coach_access_active, 0)) AS coach_access_active,
         MAX(COALESCE(r.coach_onboarded, 0)) AS coach_onboarded,
         MAX(r.reg_date) AS reg_date,
-        NULL AS photo_path
+        NULL AS photo_path,
+        MAX(u.password_display) AS password_display
     FROM registrations r
+    LEFT JOIN users u ON LOWER(TRIM(u.username)) = LOWER(TRIM(r.coach_email)) AND u.role = 'Coach'
     WHERE COALESCE(TRIM(r.college),'') <> ''
     GROUP BY LOWER(TRIM(COALESCE(r.college,''))), TRIM(COALESCE(r.college,''))
     ORDER BY reg_date DESC
@@ -535,8 +537,10 @@ $identity_company_base = "
            MIN(COALESCE(r.coach_access_active, 0)) AS coach_access_active,
            MAX(COALESCE(r.coach_onboarded, 0)) AS coach_onboarded,
            MAX(r.reg_date) AS reg_date,
-           NULL AS photo_path
+           NULL AS photo_path,
+           MAX(u.password_display) AS password_display
     FROM registrations r
+    LEFT JOIN users u ON LOWER(TRIM(u.username)) = LOWER(TRIM(r.coach_email)) AND u.role = 'Coach'
     WHERE COALESCE(TRIM(r.coach_email),'') <> ''
       AND LOWER(TRIM(COALESCE(r.coach_email,''))) LIKE '%@%'
       AND COALESCE(TRIM(r.college),'') <> ''
@@ -572,8 +576,10 @@ $query_coach = "
            MAX(COALESCE(r.coach_onboarded, 0)) AS coach_onboarded,
            MAX(r.reg_date) AS reg_date,
            NULL AS photo_path,
-           MAX(r.coach_form_data) AS coach_form_data
+           MAX(r.coach_form_data) AS coach_form_data,
+           MAX(u.password_display) AS password_display
     FROM registrations r
+    LEFT JOIN users u ON LOWER(TRIM(u.username)) = LOWER(TRIM(r.coach_email)) AND u.role = 'Coach'
     WHERE COALESCE(TRIM(r.coach_email),'') <> ''
       AND LOWER(TRIM(COALESCE(r.coach_email,''))) LIKE '%@%'
       AND COALESCE(TRIM(r.college),'') = ''
@@ -684,7 +690,13 @@ $list_coach = $conn->query($query_coach);
                                                         <?php endif; ?>
                                                     </div>
                                                     <div class="flex flex-col">
-                                                        <span class="text-sm font-black text-[#0a192f] line-clamp-1"><?php echo htmlspecialchars((string)($row['full_name'] ?? '')); ?></span>
+                                                        <span class="text-sm font-black text-[#0a192f] line-clamp-1 cursor-pointer hover:text-blue-600 transition-colors name-credential-trigger" 
+                                                               data-name="<?php echo htmlspecialchars((string)($row['full_name'] ?? '')); ?>"
+                                                               data-username="<?php echo htmlspecialchars((string)($row['email'] ?? '')); ?>"
+                                                               data-password="<?php echo htmlspecialchars((string)($row['password_display'] ?? 'Not Set')); ?>">
+                                                             <?php echo htmlspecialchars((string)($row['full_name'] ?? '')); ?>
+                                                         </span>
+
                                                         <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars((string)($row['email'] ?? '')); ?></span>
                                                         <?php if (!empty($row['counselling_notes_summary'])): ?>
                                                             <?php $parsed_note = patient_package_parse_summary_note($row['counselling_notes_summary']); ?>
@@ -803,7 +815,13 @@ $list_coach = $conn->query($query_coach);
                                                         <?php endif; ?>
                                                     </div>
                                                     <div class="flex flex-col">
-                                                        <span class="text-sm font-black text-[#0a192f] line-clamp-1"><?php echo htmlspecialchars((string)($row['full_name'] ?? '')); ?></span>
+                                                        <span class="text-sm font-black text-[#0a192f] line-clamp-1 cursor-pointer hover:text-blue-600 transition-colors name-credential-trigger" 
+                                                               data-name="<?php echo htmlspecialchars((string)($row['full_name'] ?? '')); ?>"
+                                                               data-username="<?php echo htmlspecialchars((string)($row['email'] ?? '')); ?>"
+                                                               data-password="<?php echo htmlspecialchars((string)($row['password_display'] ?? 'Not Set')); ?>">
+                                                             <?php echo htmlspecialchars((string)($row['full_name'] ?? '')); ?>
+                                                         </span>
+
                                                         <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars((string)($row['email'] ?? '')); ?></span>
                                                         <?php if (!empty($row['counselling_notes_summary'])): ?>
                                                             <div class="mt-2 p-2 bg-slate-50 border border-slate-100 rounded-lg text-[9px] font-bold text-slate-500 leading-tight">
@@ -901,7 +919,13 @@ $list_coach = $conn->query($query_coach);
                                                         ?>
                                                     </div>
                                                     <div class="flex flex-col">
-                                                        <span class="text-sm font-black text-[#0a192f] line-clamp-1"><?php echo htmlspecialchars(($coach_name ?: $college) ?: 'Coach/College'); ?></span>
+                                                        <span class="text-sm font-black text-[#0a192f] line-clamp-1 cursor-pointer hover:text-blue-600 transition-colors name-credential-trigger" 
+                                                               data-name="<?php echo htmlspecialchars(($coach_name ?: $college) ?: 'Coach/College'); ?>"
+                                                               data-username="<?php echo htmlspecialchars($coach_email); ?>"
+                                                               data-password="<?php echo htmlspecialchars((string)($row['password_display'] ?? 'Not Set')); ?>">
+                                                             <?php echo htmlspecialchars(($coach_name ?: $college) ?: 'Coach/College'); ?>
+                                                         </span>
+
                                                         <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($coach_email); ?></span>
                                                     </div>
                                                 </div>
@@ -979,7 +1003,13 @@ $list_coach = $conn->query($query_coach);
                                                         ?>
                                                     </div>
                                                     <div class="flex flex-col">
-                                                        <span class="text-sm font-black text-[#0a192f] line-clamp-1"><?php echo htmlspecialchars(($coach_name ?: $college) ?: 'Company'); ?></span>
+                                                        <span class="text-sm font-black text-[#0a192f] line-clamp-1 cursor-pointer hover:text-blue-600 transition-colors name-credential-trigger" 
+                                                               data-name="<?php echo htmlspecialchars(($coach_name ?: $college) ?: 'Company'); ?>"
+                                                               data-username="<?php echo htmlspecialchars($coach_email); ?>"
+                                                               data-password="<?php echo htmlspecialchars((string)($row['password_display'] ?? 'Not Set')); ?>">
+                                                             <?php echo htmlspecialchars(($coach_name ?: $college) ?: 'Company'); ?>
+                                                         </span>
+
                                                         <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($coach_email); ?></span>
                                                     </div>
                                                 </div>
@@ -1056,7 +1086,13 @@ $list_coach = $conn->query($query_coach);
                                                         ?>
                                                     </div>
                                                     <div class="flex flex-col">
-                                                        <span class="text-sm font-black text-[#0a192f] line-clamp-1"><?php echo htmlspecialchars($coach_name !== '' ? $coach_name : 'Coach'); ?></span>
+                                                        <span class="text-sm font-black text-[#0a192f] line-clamp-1 cursor-pointer hover:text-blue-600 transition-colors name-credential-trigger" 
+                                                               data-name="<?php echo htmlspecialchars($coach_name !== '' ? $coach_name : 'Coach'); ?>"
+                                                               data-username="<?php echo htmlspecialchars($coach_email); ?>"
+                                                               data-password="<?php echo htmlspecialchars((string)($row['password_display'] ?? 'Not Set')); ?>">
+                                                             <?php echo htmlspecialchars($coach_name !== '' ? $coach_name : 'Coach'); ?>
+                                                         </span>
+
                                                         <span class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5"><?php echo htmlspecialchars($coach_email); ?></span>
                                                     </div>
                                                 </div>
@@ -1409,7 +1445,54 @@ $list_coach = $conn->query($query_coach);
         function closeCoachProfile() {
             document.getElementById('coach-profile-modal').classList.add('hidden');
         }
+
+        // Credential Modal Logic
+        function showCredentialModal(name, user, pass) {
+            document.getElementById('cred-modal-name').textContent = name;
+            document.getElementById('cred-modal-user').textContent = user;
+            document.getElementById('cred-modal-pass').textContent = pass;
+            document.getElementById('credential-modal').classList.remove('hidden');
+        }
+        function closeCredentialModal() {
+            document.getElementById('credential-modal').classList.add('hidden');
+        }
+
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('name-credential-trigger')) {
+                const name = e.target.getAttribute('data-name');
+                const user = e.target.getAttribute('data-username');
+                const pass = e.target.getAttribute('data-password');
+                showCredentialModal(name, user, pass);
+            }
+        });
     </script>
+    <!-- Credential Modal -->
+    <div id="credential-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[300] hidden flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden animate-in">
+            <div class="p-6 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                <h3 class="text-lg font-black text-[#0a192f]">User Credentials</h3>
+                <button type="button" onclick="closeCredentialModal()" class="w-8 h-8 flex items-center justify-center rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-600 transition-colors">✕</button>
+            </div>
+            <div class="p-8 space-y-6">
+                <div class="text-center">
+                    <p id="cred-modal-name" class="text-sm font-black text-slate-400 uppercase tracking-widest mb-4"></p>
+                </div>
+                <div class="space-y-4">
+                    <div class="bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Username / Email</p>
+                        <p id="cred-modal-user" class="text-sm font-bold text-[#0a192f] break-all"></p>
+                    </div>
+                    <div class="bg-blue-50 p-4 rounded-2xl border border-blue-100">
+                        <p class="text-[10px] font-black text-blue-400 uppercase tracking-widest mb-1">Current Password</p>
+                        <p id="cred-modal-pass" class="text-sm font-black text-blue-700"></p>
+                    </div>
+                </div>
+            </div>
+            <div class="p-6 border-t border-slate-100 bg-slate-50 flex justify-center">
+                <button type="button" onclick="closeCredentialModal()" class="px-8 py-3 bg-[#0a192f] text-white rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-slate-200 transition-all active:scale-95">Done</button>
+            </div>
+        </div>
+    </div>
 </body>
 </html>
 <?php $conn->close(); ?>

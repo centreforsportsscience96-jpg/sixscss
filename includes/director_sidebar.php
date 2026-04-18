@@ -6,6 +6,7 @@
 $nav_active = $nav_active ?? '';
 $sidebar_label = 'Director Dashboard';
 $dashboard_href = 'director_dashboard.php';
+$director_projects_href = 'director_projects.php?v=' . (is_file(__DIR__ . '/../director_projects.php') ? (string) filemtime(__DIR__ . '/../director_projects.php') : '1');
 ?>
 <!-- Sidebar Backdrop -->
 <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden md:hidden"></div>
@@ -62,6 +63,9 @@ $dashboard_href = 'director_dashboard.php';
             </a>
             <a href="director_revenue.php" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'revenue' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
                 💰 Revenue
+            </a>
+            <a href="<?php echo htmlspecialchars($director_projects_href); ?>" class="flex items-center gap-3 px-4 py-3 <?php echo $nav_active === 'projects' ? 'bg-blue-100 text-blue-600 font-bold' : 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 font-semibold'; ?> rounded-xl transition-all text-sm">
+                📂 Projects
             </a>
         </div>
     </nav>

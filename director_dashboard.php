@@ -4,6 +4,7 @@ require_once __DIR__ . '/includes/session_init.php';
 rbac_require_director_dashboard();
 
 $page_role_label = 'Director';
+$director_projects_href = 'director_projects.php?v=' . (is_file(__DIR__ . '/director_projects.php') ? (string) filemtime(__DIR__ . '/director_projects.php') : '1');
 
 $servername = "localhost";
 $username = "ilitmysport_admin";
@@ -121,6 +122,12 @@ $total_revenue = (float)(($r && $row = $r->fetch_assoc()) ? $row['total'] : 0);
 $appointments_today_res = $conn->query("SELECT COUNT(*) FROM appointments WHERE DATE(start_time) = CURDATE()");
 $appointments_today = $appointments_today_res ? ($appointments_today_res->fetch_row()[0] ?? 0) : 0;
 
+$projects_total = 0;
+$projects_count_res = @$conn->query("SELECT COUNT(*) AS c FROM Projects");
+if ($projects_count_res && $prow = $projects_count_res->fetch_assoc()) {
+    $projects_total = (int) ($prow['c'] ?? 0);
+}
+
 // 7-day registration chart
 $reg_chart_data = [];
 $reg_chart_labels = [];
@@ -186,7 +193,7 @@ $max_reg = max($reg_chart_values) > 0 ? max($reg_chart_values) : 10;
             <?php endif; ?>
 
             <!-- Global KPI Cards -->
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 mb-8">
+            <div class="grid grid-cols-2 lg:grid-cols-5 gap-4 md:gap-6 mb-8">
                 <a href="director_revenue.php" class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl p-6 shadow-xl shadow-slate-200/50 hover:border-blue-200 transition-all group flex flex-col justify-between">
                     <div class="flex items-center justify-between mb-4">
                         <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl group-hover:scale-110 transition-transform">💰</div>
@@ -194,6 +201,15 @@ $max_reg = max($reg_chart_values) > 0 ? max($reg_chart_values) : 10;
                     </div>
                     <p class="text-[10px] text-slate-400 font-black uppercase tracking-widest">Revenue</p>
                     <p class="text-2xl font-black text-[#0a192f] mt-1">₹<?php echo number_format($total_revenue); ?></p>
+                </a>
+
+                <a href="<?php echo htmlspecialchars($director_projects_href); ?>" class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl p-6 shadow-xl shadow-slate-200/50 hover:border-blue-200 transition-all group flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="w-10 h-10 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center text-xl group-hover:scale-110 transition-transform">📂</div>
+                        <i class="ph ph-arrow-up-right text-slate-300 group-hover:text-blue-500 transition-colors"></i>
+                    </div>
+                    <p class="text-[10px] text-slate-400 font-black uppercase tracking-widest">Projects</p>
+                    <p class="text-2xl font-black text-[#0a192f] mt-1"><?php echo number_format($projects_total); ?></p>
                 </a>
 
                 <a href="director_staff_attendance.php" class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl p-6 shadow-xl shadow-slate-200/50 hover:border-blue-200 transition-all group flex flex-col justify-between">
