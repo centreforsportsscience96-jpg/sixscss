@@ -46,6 +46,10 @@ $conn->query("CREATE TABLE IF NOT EXISTS staff_holidays (
 )");
 
 $date_filter = isset($_GET['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date']) ? $_GET['date'] : date('Y-m-d');
+$status_filter = isset($_GET['status']) ? strtolower(trim((string)$_GET['status'])) : '';
+if (!in_array($status_filter, ['present', 'absent'], true)) {
+    $status_filter = '';
+}
 $isSunday = date('w', strtotime($date_filter)) === '0';
 $isHoliday = false;
 $hStmt = $conn->prepare("SELECT 1 FROM staff_holidays WHERE holiday_date = ? LIMIT 1");
@@ -77,6 +81,15 @@ if ($stmt) {
         $list[] = $row;
     }
     $stmt->close();
+}
+if ($status_filter === 'present') {
+    $list = array_values(array_filter($list, static function ($row) {
+        return ($row['status'] ?? '') === 'Present';
+    }));
+} elseif ($status_filter === 'absent') {
+    $list = array_values(array_filter($list, static function ($row) {
+        return ($row['status'] ?? '') !== 'Present';
+    }));
 }
 ?>
 <!DOCTYPE html>
@@ -114,8 +127,14 @@ if ($stmt) {
             </div>
             
             <div class="flex flex-wrap items-center gap-3">
-                <form method="GET" class="flex items-center gap-2 bg-white/80 backdrop-blur-xl border border-white/50 p-2 rounded-2xl shadow-sm">
+                <form method="GET" class="flex flex-wrap items-center gap-2 bg-white/80 backdrop-blur-xl border border-white/50 p-2 rounded-2xl shadow-sm">
                     <input type="date" name="date" value="<?php echo htmlspecialchars($date_filter); ?>" onchange="this.form.submit()" class="bg-transparent border-none text-xs font-black text-[#0a192f] focus:ring-0 cursor-pointer">
+                    <label class="sr-only" for="hub-status-filter">Status</label>
+                    <select id="hub-status-filter" name="status" onchange="this.form.submit()" class="bg-slate-50 border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest text-[#0a192f] px-3 py-2 pr-8 focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 cursor-pointer">
+                        <option value=""<?php echo $status_filter === '' ? ' selected' : ''; ?>>All staff</option>
+                        <option value="present"<?php echo $status_filter === 'present' ? ' selected' : ''; ?>>Present</option>
+                        <option value="absent"<?php echo $status_filter === 'absent' ? ' selected' : ''; ?>>Absent</option>
+                    </select>
                 </form>
 
                 <div class="relative group">
@@ -156,7 +175,7 @@ if ($stmt) {
                         <tbody class="divide-y divide-slate-100">
                             <?php if (empty($list)): ?>
                                 <tr>
-                                    <td colspan="5" class="p-20 text-center text-slate-400 font-bold uppercase tracking-widest text-xs">No records found for this cycle</td>
+                                    <td colspan="5" class="p-20 text-center text-slate-400 font-bold uppercase tracking-widest text-xs"><?php echo $status_filter !== '' ? 'No staff match the selected status for this date.' : 'No records found for this cycle'; ?></td>
                                 </tr>
                             <?php else: ?>
                                 <?php foreach ($list as $row): 
