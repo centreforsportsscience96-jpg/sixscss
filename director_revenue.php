@@ -6,14 +6,26 @@ rbac_require_director_dashboard();
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if ($conn->connect_error) { die("Database connection failed."); }
 
+$filter_type = $_GET['filter_type'] ?? 'all';
+$filter_date = $_GET['filter_date'] ?? '';
+$filter_month = $_GET['filter_month'] ?? '';
+
+$sql_filter = "";
+if ($filter_type === 'today') {
+    $sql_filter = " AND DATE(reg_date) = CURDATE()";
+} elseif ($filter_type === 'date' && !empty($filter_date)) {
+    $sql_filter = " AND DATE(reg_date) = '" . $conn->real_escape_string($filter_date) . "'";
+} elseif ($filter_type === 'month' && !empty($filter_month)) {
+    $sql_filter = " AND DATE_FORMAT(reg_date, '%Y-%m') = '" . $conn->real_escape_string($filter_month) . "'";
+}
+
 // Revenue from Interns (amount_paid in registrations, category = intern)
 $intern_revenue = 0;
-$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(TRIM(COALESCE(amount_paid,'')),'') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern'");
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(TRIM(COALESCE(amount_paid,'')),'') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' $sql_filter");
 if ($r && $row = $r->fetch_assoc()) $intern_revenue = (float)($row['total'] ?? 0);
 
 $intern_payments = [];
-$total_gst = 0;
-$q = $conn->query("SELECT id, full_name, category, amount_paid, gst_amount, payment_mode, payment_bank, reg_date FROM registrations WHERE TRIM(COALESCE(amount_paid,'')) != '' AND CAST(NULLIF(TRIM(amount_paid),'') AS DECIMAL(10,2)) > 0 ORDER BY reg_date DESC");
+$q = $conn->query("SELECT id, full_name, category, amount_paid, payment_mode, payment_bank, reg_date FROM registrations WHERE TRIM(COALESCE(amount_paid,'')) != '' AND CAST(NULLIF(TRIM(amount_paid),'') AS DECIMAL(10,2)) > 0 $sql_filter ORDER BY reg_date DESC");
 if ($q && $q->num_rows > 0) {
     while ($row = $q->fetch_assoc()) {
         $intern_payments[] = $row;
@@ -66,10 +78,85 @@ function fmtMoney($n) {
         ?>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
+            <!-- Timeframe Filter Section -->
+            <div class="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-6 bg-white/40 backdrop-blur-xl border border-white/50 p-6 md:p-8 rounded-[2rem] shadow-sm animate-in">
+                <div class="flex-1">
+                    <h3 class="text-sm font-black text-[#0a192f] uppercase tracking-widest mb-4 flex items-center gap-2">
+                        <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"></path></svg>
+                        Temporal Filter Strategy
+                    </h3>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <a href="?filter_type=today" class="px-5 py-3 <?php echo $filter_type === 'today' ? 'bg-blue-600 text-white shadow-xl shadow-blue-200 scale-105' : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'; ?> rounded-2xl text-[10px] font-black uppercase tracking-[0.15em] transition-all flex items-center gap-2 active:scale-95">
+                            <span class="w-2 h-2 rounded-full <?php echo $filter_type === 'today' ? 'bg-white animate-pulse' : 'bg-blue-500'; ?>"></span>
+                            Today
+                        </a>
+                        <a href="director_revenue.php" class="px-5 py-3 <?php echo $filter_type === 'all' ? 'bg-slate-800 text-white shadow-xl shadow-slate-200 scale-105' : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'; ?> rounded-2xl text-[10px] font-black uppercase tracking-[0.15em] transition-all active:scale-95">
+                            All Time
+                        </a>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-4">
+                    <div class="group relative">
+                        <label class="block text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] mb-2 ml-1 group-hover:text-blue-600 transition-colors">Calendar Precision</label>
+                        <input 
+                            type="date" 
+                            id="globalFilterDate"
+                            value="<?php echo htmlspecialchars($filter_date); ?>" 
+                            onchange="if(this.value){ window.location.href='?filter_type=date&filter_date='+this.value; }" 
+                            class="bg-white border border-slate-100 rounded-2xl px-5 py-3 text-xs font-bold text-[#0a192f] outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-400 transition-all shadow-sm cursor-pointer"
+                        >
+                    </div>
+                    
+                    <?php
+                    $cur_m = ""; $cur_y = "";
+                    if ($filter_type === 'month' && !empty($filter_month)) {
+                        list($cur_y, $cur_m) = explode('-', $filter_month);
+                    }
+                    ?>
+                    <div class="flex items-end gap-2">
+                        <div class="group relative">
+                            <label class="block text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] mb-2 ml-1 group-hover:text-purple-600 transition-colors">Month</label>
+                            <select id="selFilterMonth" class="bg-white border border-slate-100 rounded-2xl px-4 py-3 text-xs font-bold text-[#0a192f] outline-none focus:ring-4 focus:ring-purple-500/10 focus:border-purple-400 transition-all shadow-sm cursor-pointer appearance-none min-w-[120px]">
+                                <option value="">Select Month</option>
+                                <?php
+                                $months = ["01"=>"January", "02"=>"February", "03"=>"March", "04"=>"April", "05"=>"May", "06"=>"June", "07"=>"July", "08"=>"August", "09"=>"September", "10"=>"October", "11"=>"November", "12"=>"December"];
+                                foreach($months as $m_num => $m_name) {
+                                    $sel = ($cur_m === $m_num) ? 'selected' : '';
+                                    echo "<option value='$m_num' $sel>$m_name</option>";
+                                }
+                                ?>
+                            </select>
+                        </div>
+                        <div class="group relative">
+                            <label class="block text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] mb-2 ml-1 group-hover:text-purple-600 transition-colors">Year</label>
+                            <select id="selFilterYear" class="bg-white border border-slate-100 rounded-2xl px-4 py-3 text-xs font-bold text-[#0a192f] outline-none focus:ring-4 focus:ring-purple-500/10 focus:border-purple-400 transition-all shadow-sm cursor-pointer appearance-none min-w-[100px]">
+                                <option value="">Select Year</option>
+                                <?php
+                                $start_y = 2024;
+                                $end_y = (int)date('Y') + 1;
+                                for($y=$end_y; $y>=$start_y; $y--) {
+                                    $sel = ((string)$y === $cur_y) ? 'selected' : '';
+                                    echo "<option value='$y' $sel>$y</option>";
+                                }
+                                ?>
+                            </select>
+                        </div>
+                        <button onclick="var m=document.getElementById('selFilterMonth').value; var y=document.getElementById('selFilterYear').value; if(m&&y){ window.location.href='?filter_type=month&filter_month='+y+'-'+m; }else{ alert('Please select both Month and Year'); }" class="h-[42px] px-4 bg-purple-50 text-purple-600 hover:bg-purple-100 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all">Go</button>
+                    </div>
+                </div>
+            </div>
+
             <div class="mb-8">
                 <div id="internRevenueCard" class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl p-8 shadow-xl shadow-slate-200/50 flex items-center justify-between cursor-pointer hover:border-blue-200/50 transition-all group active:scale-[0.98]" role="button" tabindex="0">
                     <div>
-                        <p class="text-[10px] text-slate-400 font-black uppercase tracking-widest leading-relaxed mb-2">Cumulative Intern Revenue</p>
+                        <?php
+                        $revenue_label = "Cumulative Intern Revenue";
+                        if ($filter_type === 'today') $revenue_label = "Today's Intern Revenue";
+                        elseif ($filter_type === 'date' && !empty($filter_date)) $revenue_label = "Revenue for " . date('M d, Y', strtotime($filter_date));
+                        elseif ($filter_type === 'month' && !empty($filter_month)) $revenue_label = "Revenue for " . date('F Y', strtotime($filter_month . '-01'));
+                        ?>
+                        <p class="text-[10px] text-slate-400 font-black uppercase tracking-widest leading-relaxed mb-2"><?php echo $revenue_label; ?></p>
                         <p class="text-4xl font-black text-[#0a192f] tracking-tight group-hover:text-blue-600 transition-colors"><?php echo fmtMoney($intern_revenue); ?></p>
                         <p class="text-slate-400 text-[10px] font-bold mt-4 uppercase tracking-widest flex items-center gap-2 italic">
                             <span class="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse"></span>
@@ -117,6 +204,27 @@ function fmtMoney($n) {
                                         <option value="visitor">Visitor</option>
                                     </select>
                                 </div>
+                                <div class="w-full md:w-56">
+                                    <select
+                                        id="auditTrailPaymentFilter"
+                                        class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3 px-4 text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-200 transition-all"
+                                    >
+                                        <option value="">All Payment Modes</option>
+                                        <option value="cash">Cash</option>
+                                        <option value="online">Online Payment</option>
+                                    </select>
+                                </div>
+                                <div class="w-full md:w-56">
+                                    <select
+                                        id="auditTrailBankFilter"
+                                        class="w-full bg-slate-50 border border-slate-100 rounded-2xl py-3 px-4 text-sm font-semibold outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-200 transition-all"
+                                    >
+                                        <option value="">All Banks / Protocols</option>
+                                        <option value="bank of baroda">Bank of Baroda</option>
+                                        <option value="canara">Canara Bank</option>
+                                        <option value="virtual">Virtual / Other</option>
+                                    </select>
+                                </div>
                                 <div class="flex-1 relative">
                                     <input
                                         type="text"
@@ -154,6 +262,8 @@ function fmtMoney($n) {
                                     <?php foreach (array_slice($intern_payments, 0, 50) as $p): ?>
                                         <?php
                                         $category = strtolower(trim((string)($p['category'] ?? '')));
+                                        $payment_mode = strtolower(trim((string)($p['payment_mode'] ?? '')));
+                                        $payment_bank = strtolower(trim((string)($p['payment_bank'] ?? '')));
                                         $search_blob = strtolower(
                                             trim(($p['full_name'] ?? '') . ' ' .
                                             ($p['id'] ?? '') . ' ' .
@@ -164,7 +274,12 @@ function fmtMoney($n) {
                                             (string)($p['amount_paid'] ?? ''))
                                         );
                                         ?>
-                                        <tr class="hover:bg-slate-50/50 transition-colors" data-search="<?php echo htmlspecialchars($search_blob, ENT_QUOTES, 'UTF-8'); ?>" data-type="<?php echo htmlspecialchars($category, ENT_QUOTES, 'UTF-8'); ?>">
+                                        <tr class="hover:bg-slate-50/50 transition-colors" 
+                                            data-search="<?php echo htmlspecialchars($search_blob, ENT_QUOTES, 'UTF-8'); ?>" 
+                                            data-type="<?php echo htmlspecialchars($category, ENT_QUOTES, 'UTF-8'); ?>"
+                                            data-mode="<?php echo htmlspecialchars($payment_mode, ENT_QUOTES, 'UTF-8'); ?>"
+                                            data-bank="<?php echo htmlspecialchars($payment_bank, ENT_QUOTES, 'UTF-8'); ?>"
+                                        >
                                             <td class="p-5">
                                                 <div class="flex flex-col">
                                                     <span class="text-sm font-bold text-[#0a192f] uppercase tracking-tight"><?php echo htmlspecialchars($p['full_name']); ?></span>
@@ -218,6 +333,8 @@ function fmtMoney($n) {
 
             var searchEl = document.getElementById('auditTrailSearch');
             var typeEl = document.getElementById('auditTrailTypeFilter');
+            var payEl = document.getElementById('auditTrailPaymentFilter');
+            var bankEl = document.getElementById('auditTrailBankFilter');
             var clearBtn = document.getElementById('auditTrailClearBtn');
             var tbody = document.getElementById('auditTrailTbody');
             var noMatchRow = document.getElementById('auditNoMatchRow');
@@ -227,13 +344,21 @@ function fmtMoney($n) {
                 var applyAuditFilters = function() {
                     var q = searchEl ? (searchEl.value || '').trim().toLowerCase() : '';
                     var selectedType = typeEl ? (typeEl.value || '').trim().toLowerCase() : '';
+                    var selectedPay = payEl ? (payEl.value || '').trim().toLowerCase() : '';
+                    var selectedBank = bankEl ? (bankEl.value || '').trim().toLowerCase() : '';
                     var visible = 0;
                     rows.forEach(function(tr) {
                         var text = (tr.getAttribute('data-search') || '');
                         var rowType = (tr.getAttribute('data-type') || '').toLowerCase();
+                        var rowPay = (tr.getAttribute('data-mode') || '').toLowerCase();
+                        var rowBank = (tr.getAttribute('data-bank') || '').toLowerCase();
+
                         var searchMatch = q === '' || text.indexOf(q) !== -1;
                         var typeMatch = selectedType === '' || rowType === selectedType;
-                        var show = searchMatch && typeMatch;
+                        var payMatch = selectedPay === '' || rowPay === selectedPay;
+                        var bankMatch = selectedBank === '' || rowBank.indexOf(selectedBank) !== -1;
+
+                        var show = searchMatch && typeMatch && payMatch && bankMatch;
                         tr.style.display = show ? '' : 'none';
                         if (show) visible++;
                     });
@@ -241,6 +366,8 @@ function fmtMoney($n) {
                 };
                 if (searchEl) searchEl.addEventListener('input', applyAuditFilters);
                 if (typeEl) typeEl.addEventListener('change', applyAuditFilters);
+                if (payEl) payEl.addEventListener('change', applyAuditFilters);
+                if (bankEl) bankEl.addEventListener('change', applyAuditFilters);
                 applyAuditFilters();
             }
 
@@ -248,6 +375,8 @@ function fmtMoney($n) {
                 clearBtn.addEventListener('click', function() {
                     searchEl.value = '';
                     if (typeEl) typeEl.value = '';
+                    if (payEl) payEl.value = '';
+                    if (bankEl) bankEl.value = '';
                     searchEl.dispatchEvent(new Event('input', { bubbles: true }));
                     searchEl.focus();
                 });
