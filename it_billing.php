@@ -39,8 +39,8 @@ function default_invoice_template_config() {
         'default_description' => 'Physiotherapy / Strength & Conditioning Sessions',
         'default_hsn' => '9993',
         'default_payment_mode' => 'Online payment',
-        'default_cgst_rate' => '5',
-        'default_sgst_rate' => '5',
+        'default_cgst_rate' => '9',
+        'default_sgst_rate' => '9',
         'bank_accounts' => [
             [
                 'holder' => "Six Sports & Business Solutions INC",
@@ -392,6 +392,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             set_referral_session_count($conn, $source, 0);
             $msg = 'Session counter for "' . htmlspecialchars($source) . '" reset to 0.';
         }
+    } elseif (isset($_POST['update_category_mapping'])) {
+        $cat = trim((string)($_POST['billing_category'] ?? ''));
+        $selected_ids = is_array($_POST['treatment_ids'] ?? null) ? $_POST['treatment_ids'] : [];
+        $amounts = is_array($_POST['override_amounts'] ?? null) ? $_POST['override_amounts'] : [];
+        
+        if ($cat !== '') {
+            $conn->query("DELETE FROM billing_category_mappings WHERE billing_category = '" . $conn->real_escape_string($cat) . "'");
+            if ($selected_ids) {
+                $st = $conn->prepare("INSERT INTO billing_category_mappings (billing_category, treatment_id, override_amount, is_suggested) VALUES (?, ?, ?, 1)");
+                foreach ($selected_ids as $tid) {
+                    $tid_int = (int)$tid;
+                    $ovr = (isset($amounts[$tid]) && trim((string)$amounts[$tid]) !== '') ? (float)$amounts[$tid] : null;
+                    $st->bind_param("sid", $cat, $tid_int, $ovr);
+                    $st->execute();
+                }
+                $st->close();
+            }
+            $msg = 'Suggested treatments for ' . $cat . ' updated.';
+        }
+    } elseif (isset($_POST['delete_category_box'])) {
+        $cat = trim((string)($_POST['billing_category'] ?? ''));
+        if ($cat !== '') {
+            $conn->query("DELETE FROM billing_category_mappings WHERE billing_category = '" . $conn->real_escape_string($cat) . "'");
+            $msg = 'Category "' . $cat . '" and its mappings deleted.';
+        }
     } elseif (isset($_POST['delete_completed_record'])) {
         $rid = (int)($_POST['registration_id'] ?? 0);
         if ($rid > 0) {
@@ -452,8 +477,7 @@ $tr = $conn->query("SELECT
     " . ($tp_has_full_body_opt ? "has_full_body_option" : "0 AS has_full_body_option") . ",
     " . ($tp_has_full_body_amt ? "full_body_amount" : "NULL AS full_body_amount") . ",
     " . ($tp_has_per_region_opt ? "has_per_region_option" : "0 AS has_per_region_option") . ",
-    " . ($tp_has_per_region_amt ? "per_region_amount" : "NULL AS per_region_amount") . ",
-    is_extra_treatment, is_active
+    " . ($tp_has_per_region_amt ? "per_region_amount" : "NULL AS per_region_amount") . ", is_extra_treatment, is_active
     FROM treatment_prices ORDER BY treatment_name ASC");
 while ($tr && ($row = $tr->fetch_assoc())) $treatments[] = $row;
 
@@ -466,6 +490,12 @@ while ($rr && ($row = $rr->fetch_assoc())) $regs[] = $row;
 $invoice_templates = [];
 $tp = $conn->query("SELECT id, template_name, template_html, template_config, is_active FROM invoice_templates ORDER BY is_active DESC, updated_at DESC, id DESC");
 while ($tp && ($row = $tp->fetch_assoc())) $invoice_templates[] = $row;
+
+$category_mappings = [];
+$cm = $conn->query("SELECT billing_category, treatment_id, override_amount FROM billing_category_mappings");
+while ($cm && ($row = $cm->fetch_assoc())) {
+    $category_mappings[$row['billing_category']][$row['treatment_id']] = $row['override_amount'] !== null ? (float)$row['override_amount'] : null;
+}
 
 $conn->close();
 ?>
@@ -581,6 +611,82 @@ $conn->close();
                             </form>
                         </div>
                     </details>
+                </div>
+
+                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
+                    <h2 class="font-bold text-base mb-4 flex items-center gap-2"><span class="text-indigo-500">🏷️</span> Category-Specific Base Treatments</h2>
+                    <p class="text-xs text-slate-500 mb-4">Define which treatments appear/suggest by default when a specific billing category (like DYES or GETHNA) is detected.</p>
+                    
+                    <div class="space-y-4">
+                        <?php 
+                        $default_cats = ['DYES', 'GETHNA', 'VIP', 'Regular'];
+                        $mapped_cats = array_keys($category_mappings);
+                        $all_cats = array_unique(array_merge($default_cats, $mapped_cats));
+                        
+                        foreach ($all_cats as $cat): 
+                            $is_removable = !in_array($cat, $default_cats, true);
+                        ?>
+                            <details class="border border-slate-100 rounded-xl bg-slate-50/30 overflow-hidden">
+                                <summary class="cursor-pointer px-4 py-3 font-semibold text-sm hover:bg-slate-100 transition flex items-center justify-between">
+                                    <span><?php echo htmlspecialchars($cat); ?> Treatments</span>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-600"><?php echo count($category_mappings[$cat] ?? []); ?> mapped</span>
+                                        <?php if ($is_removable): ?>
+                                            <form method="post" action="it_billing.php" onsubmit="return confirm('Delete this company box and all its mappings?')" class="inline">
+                                                <input type="hidden" name="delete_category_box" value="1">
+                                                <input type="hidden" name="billing_category" value="<?php echo htmlspecialchars($cat); ?>">
+                                                <button class="text-rose-500 hover:text-rose-700 p-1">🗑️</button>
+                                            </form>
+                                        <?php endif; ?>
+                                    </div>
+                                </summary>
+                                <div class="p-4 bg-white">
+                                    <form method="post" action="it_billing.php" class="space-y-3">
+                                        <input type="hidden" name="update_category_mapping" value="1">
+                                        <input type="hidden" name="billing_category" value="<?php echo htmlspecialchars($cat); ?>">
+                                        
+                                        <div class="space-y-2 max-h-[200px] overflow-y-auto border border-slate-100 rounded-lg p-2">
+                                            <div class="text-[10px] font-bold text-slate-400 uppercase flex justify-between px-2 mb-1">
+                                                <span>Treatment</span>
+                                                <span>Custom Amount (Optional)</span>
+                                            </div>
+                                            <?php foreach ($treatments as $t): if (!empty($t['is_extra_treatment'])) continue; 
+                                                $is_mapped = isset($category_mappings[$cat][$t['id']]);
+                                                $ovr_amt = $is_mapped ? $category_mappings[$cat][$t['id']] : null;
+                                            ?>
+                                                <div class="flex items-center justify-between gap-4 py-1 px-2 hover:bg-slate-50 rounded transition">
+                                                    <label class="flex items-center gap-2 text-xs cursor-pointer flex-1">
+                                                        <input type="checkbox" name="treatment_ids[]" value="<?php echo $t['id']; ?>" <?php echo $is_mapped ? 'checked' : ''; ?> class="rounded text-indigo-600">
+                                                        <span><?php echo htmlspecialchars($t['treatment_name']); ?></span>
+                                                    </label>
+                                                    <div class="flex items-center gap-1">
+                                                        <span class="text-[10px] text-slate-400">₹</span>
+                                                        <input type="number" step="0.01" min="0" name="override_amounts[<?php echo $t['id']; ?>]" value="<?php echo $ovr_amt !== null ? $ovr_amt : ''; ?>" placeholder="<?php echo number_format($t['amount'], 2); ?>" class="w-20 px-1 py-0.5 border border-slate-200 rounded text-right text-xs focus:border-indigo-400 outline-none">
+                                                    </div>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                        <button class="w-full px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium transition">Update <?php echo htmlspecialchars($cat); ?> List & Amounts</button>
+                                    </form>
+                                </div>
+                            </details>
+                        <?php endforeach; ?>
+                    </div>
+
+                    <div class="mt-4 pt-4 border-t border-slate-100">
+                        <details class="text-xs">
+                            <summary class="cursor-pointer text-indigo-600 hover:text-indigo-800 font-medium">+ Add New Company / Category Mapping</summary>
+                            <div class="mt-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                                <form method="post" action="it_billing.php" class="space-y-2">
+                                    <input type="hidden" name="update_category_mapping" value="1">
+                                    <label class="block text-[10px] font-bold text-slate-500 uppercase">Company Name</label>
+                                    <input name="billing_category" list="referred_by_suggestions" placeholder="e.g. SAI, JSW, etc." required class="w-full px-3 py-1.5 border border-slate-200 rounded-lg focus:border-indigo-400 outline-none transition">
+                                    <p class="text-[10px] text-slate-400">After creating, you can expand its box above to select treatments and set amounts.</p>
+                                    <button class="w-full px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg font-medium transition">Create Box</button>
+                                </form>
+                            </div>
+                        </details>
+                    </div>
                 </div>
 
                 <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">

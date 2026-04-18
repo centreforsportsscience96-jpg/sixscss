@@ -112,8 +112,17 @@ try {
     ]);
 
     $athlete_total = billing_athlete_total_from_payloads($computed['invoice_payloads']);
+    $athlete_gst = 0.0;
+    foreach ($computed['invoice_payloads'] as $p) {
+        if (strcasecmp($p['billed_to'] ?? '', 'Athlete') === 0) {
+            $athlete_gst += (float)($p['cgst_amount'] ?? 0) + (float)($p['sgst_amount'] ?? 0);
+        }
+    }
+
     $resolved_category = strtoupper(trim((string)($computed['preview']['billing_category'] ?? $billing_category)));
     $amount_paid_str = number_format($athlete_total, 2, '.', '');
+    $gst_paid_str = number_format($athlete_gst, 2, '.', '');
+
     if ($resolved_category === 'VIP' && !$payment_applicable) {
         $payment_mode_label = 'VIP - Payment Not Applicable';
     } elseif ($opted_for_installment) {
@@ -129,7 +138,7 @@ try {
         }
     }
 
-    foreach (['amount_paid', 'payment_mode', 'billing_category'] as $col) {
+    foreach (['amount_paid', 'payment_mode', 'billing_category', 'gst_amount'] as $col) {
         $cr = $conn->query("SHOW COLUMNS FROM registrations LIKE '" . $conn->real_escape_string($col) . "'");
         if (!$cr || $cr->num_rows === 0) {
             if ($col === 'amount_paid') {
@@ -141,15 +150,18 @@ try {
             if ($col === 'billing_category') {
                 $conn->query("ALTER TABLE registrations ADD COLUMN billing_category ENUM('DYES','GETHNA','VIP','Regular') NULL DEFAULT NULL");
             }
+            if ($col === 'gst_amount') {
+                $conn->query("ALTER TABLE registrations ADD COLUMN gst_amount DECIMAL(10,2) DEFAULT 0.00");
+            }
         }
     }
 
     $billing_category_save = in_array($resolved_category, ['DYES', 'GETHNA', 'VIP', 'Regular'], true) ? $resolved_category : 'Regular';
-    $stUp = $conn->prepare("UPDATE registrations SET amount_paid = ?, payment_mode = ?, billing_category = ? WHERE id = ?");
+    $stUp = $conn->prepare("UPDATE registrations SET amount_paid = ?, payment_mode = ?, billing_category = ?, gst_amount = ? WHERE id = ?");
     if (!$stUp) {
         throw new Exception('Could not update payment status.');
     }
-    $stUp->bind_param("sssi", $amount_paid_str, $payment_mode_label, $billing_category_save, $athlete_id);
+    $stUp->bind_param("sssdi", $amount_paid_str, $payment_mode_label, $billing_category_save, $gst_paid_str, $athlete_id);
     if (!$stUp->execute()) {
         $stUp->close();
         throw new Exception('Failed to mark payment complete.');

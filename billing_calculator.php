@@ -117,6 +117,21 @@ function ensure_billing_schema(mysqli $conn) {
     $conn->query("INSERT INTO billing_controls (control_key, control_value) VALUES ('dyes_session_count', '0')
                   ON DUPLICATE KEY UPDATE control_key = control_key");
 
+    $conn->query("CREATE TABLE IF NOT EXISTS billing_category_mappings (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        billing_category VARCHAR(32) NOT NULL,
+        treatment_id INT NOT NULL,
+        override_amount DECIMAL(10,2) NULL DEFAULT NULL,
+        is_suggested TINYINT(1) NOT NULL DEFAULT 1,
+        UNIQUE KEY idx_cat_treatment (billing_category, treatment_id)
+    )");
+    
+    // Ensure override_amount exists if table was created before
+    $res = $conn->query("SHOW COLUMNS FROM billing_category_mappings LIKE 'override_amount'");
+    if ($res && $res->num_rows === 0) {
+        $conn->query("ALTER TABLE billing_category_mappings ADD COLUMN override_amount DECIMAL(10,2) NULL DEFAULT NULL AFTER treatment_id");
+    }
+
     $conn->query("CREATE TABLE IF NOT EXISTS treatment_prices (
         id INT AUTO_INCREMENT PRIMARY KEY,
         treatment_code VARCHAR(64) NOT NULL UNIQUE,
@@ -156,6 +171,9 @@ function ensure_billing_schema(mysqli $conn) {
         athlete_id INT NOT NULL,
         billed_to VARCHAR(50) NOT NULL,
         total_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+        gst_rate DECIMAL(5,2) NOT NULL DEFAULT 10.00,
+        cgst_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+        sgst_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
         installment_plan TINYINT(1) NOT NULL DEFAULT 0,
         number_of_installments INT NOT NULL DEFAULT 1,
         status VARCHAR(32) NOT NULL DEFAULT 'Generated',
@@ -186,6 +204,16 @@ function ensure_billing_schema(mysqli $conn) {
     $tpl_cfg_col = $conn->query("SHOW COLUMNS FROM invoice_templates LIKE 'template_config'");
     if (!$tpl_cfg_col || $tpl_cfg_col->num_rows === 0) {
         $conn->query("ALTER TABLE invoice_templates ADD COLUMN template_config MEDIUMTEXT NULL AFTER template_html");
+    }
+    $gst_col = $conn->query("SHOW COLUMNS FROM registrations LIKE 'gst_amount'");
+    if (!$gst_col || $gst_col->num_rows === 0) {
+        $conn->query("ALTER TABLE registrations ADD COLUMN gst_amount DECIMAL(10,2) DEFAULT 0.00");
+    }
+    $inv_gst_col = $conn->query("SHOW COLUMNS FROM invoices LIKE 'gst_rate'");
+    if (!$inv_gst_col || $inv_gst_col->num_rows === 0) {
+        $conn->query("ALTER TABLE invoices ADD COLUMN gst_rate DECIMAL(5,2) NOT NULL DEFAULT 10.00 AFTER total_amount");
+        $conn->query("ALTER TABLE invoices ADD COLUMN cgst_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00 AFTER gst_rate");
+        $conn->query("ALTER TABLE invoices ADD COLUMN sgst_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00 AFTER cgst_amount");
     }
     $conn->query("CREATE TABLE IF NOT EXISTS completed_bill_invoice_status (
         registration_id INT PRIMARY KEY,
@@ -425,6 +453,25 @@ function get_dyes_session_count(mysqli $conn) {
     return 0;
 }
 
+function get_category_suggested_treatment_ids(mysqli $conn, string $category) {
+    $cat = strtoupper(trim($category));
+    // Normalize to what's stored in mapping table
+    if ($cat === 'REGULAR') $cat = 'Regular';
+    elseif ($cat === 'VIP') $cat = 'VIP';
+    elseif ($cat === 'DYES') $cat = 'DYES';
+    elseif ($cat === 'GETHNA') $cat = 'GETHNA';
+
+    $st = $conn->prepare("SELECT treatment_id FROM billing_category_mappings WHERE billing_category = ?");
+    if (!$st) return [];
+    $st->bind_param("s", $cat);
+    $st->execute();
+    $r = $st->get_result();
+    $ids = [];
+    while ($r && ($row = $r->fetch_assoc())) $ids[] = (int)$row['treatment_id'];
+    $st->close();
+    return $ids;
+}
+
 function set_dyes_session_count(mysqli $conn, int $count) {
     $v = max(0, $count);
     $st = $conn->prepare("INSERT INTO billing_controls (control_key, control_value) VALUES ('dyes_session_count', ?)
@@ -439,6 +486,15 @@ function set_dyes_session_count(mysqli $conn, int $count) {
  * Generic session counter functions for any referral source.
  * Uses billing_controls table with key format: session_count_{SOURCE}
  */
+function get_all_category_mappings(mysqli $conn) {
+    $r = $conn->query("SELECT billing_category, treatment_id, override_amount FROM billing_category_mappings");
+    $out = [];
+    while ($r && ($row = $r->fetch_assoc())) {
+        $out[$row['billing_category']][$row['treatment_id']] = $row['override_amount'] !== null ? (float)$row['override_amount'] : null;
+    }
+    return $out;
+}
+
 function get_referral_session_count(mysqli $conn, string $source) {
     $key = 'session_count_' . strtolower(trim($source));
     $st = $conn->prepare("SELECT control_value FROM billing_controls WHERE control_key = ? LIMIT 1");
@@ -479,30 +535,43 @@ function get_all_referral_session_counters(mysqli $conn) {
     return $out;
 }
 
-function fetch_treatments_by_ids(mysqli $conn, array $ids) {
+function fetch_treatments_by_ids(mysqli $conn, array $ids, string $category = 'Regular') {
     $ids = array_values(array_filter(array_map('intval', $ids), function ($x) { return $x > 0; }));
     if (!$ids) return [];
+    
+    // Normalize category for mapping table
+    $cat = strtoupper(trim($category));
+    if ($cat === 'REGULAR') $cat = 'Regular';
+    elseif ($cat === 'VIP') $cat = 'VIP';
+    elseif ($cat === 'DYES') $cat = 'DYES';
+    elseif ($cat === 'GETHNA') $cat = 'GETHNA';
+
     $ph = implode(',', array_fill(0, count($ids), '?'));
-    $types = str_repeat('i', count($ids));
+    $types = "s" . str_repeat('i', count($ids));
+    
     $sql = "SELECT
-                id,
-                treatment_name,
-                amount,
-                has_full_body_option,
-                full_body_amount,
-                has_per_region_option,
-                per_region_amount,
-                CASE
-                    WHEN amount > 0 THEN amount
-                    WHEN has_full_body_option = 1 AND COALESCE(full_body_amount, 0) > 0 THEN full_body_amount
-                    WHEN has_per_region_option = 1 AND COALESCE(per_region_amount, 0) > 0 THEN per_region_amount
-                    ELSE 0
-                END AS effective_amount,
-                is_extra_treatment
-            FROM treatment_prices
-            WHERE (is_active = 1 OR is_extra_treatment = 1) AND id IN ($ph)";
+                tp.id,
+                tp.treatment_name,
+                tp.amount,
+                tp.has_full_body_option,
+                tp.full_body_amount,
+                tp.has_per_region_option,
+                tp.per_region_amount,
+                COALESCE(bcm.override_amount, 
+                    CASE
+                        WHEN tp.amount > 0 THEN tp.amount
+                        WHEN tp.has_full_body_option = 1 AND COALESCE(tp.full_body_amount, 0) > 0 THEN tp.full_body_amount
+                        WHEN tp.has_per_region_option = 1 AND COALESCE(tp.per_region_amount, 0) > 0 THEN tp.per_region_amount
+                        ELSE 0
+                    END
+                ) AS effective_amount,
+                tp.is_extra_treatment
+            FROM treatment_prices tp
+            LEFT JOIN billing_category_mappings bcm ON tp.id = bcm.treatment_id AND bcm.billing_category = ?
+            WHERE (tp.is_active = 1 OR tp.is_extra_treatment = 1) AND tp.id IN ($ph)";
+            
     $st = $conn->prepare($sql);
-    $st->bind_param($types, ...$ids);
+    $st->bind_param($types, $cat, ...$ids);
     $st->execute();
     $r = $st->get_result();
     $out = [];
@@ -590,46 +659,28 @@ function suggested_base_treatment_ids_from_visit_purpose(mysqli $conn, $visit_pu
     $visit = strtoupper(trim((string)$visit_purpose_raw));
     if ($visit === '') return [];
 
-    // Required mapping:
-    // - Consultancy Injury => Physiotherapy
-    // - Consultancy Performance => S&C + Psychology
-    $needs_physio = (strpos($visit, 'CONSULTANCY INJURY') !== false) || (strpos($visit, 'INJURY') !== false);
-    $needs_perf = (strpos($visit, 'CONSULTANCY PERFORMANCE') !== false) || (strpos($visit, 'PERFORMANCE') !== false);
-
-    $wanted_codes = [];
-    if ($needs_physio) $wanted_codes[] = 'PHYSIO_CONSULT';
-    if ($needs_perf) {
-        $wanted_codes[] = 'SNC_SESSION';
-        $wanted_codes[] = 'PSYCH_SESSION';
+    $ids = [];
+    // Broad matching for Injury/Physio
+    if (stripos($visit, 'INJURY') !== false || stripos($visit, 'Physio') !== false) {
+        $r = $conn->query("SELECT id FROM treatment_prices WHERE (treatment_name LIKE '%Physiotherapy%' OR treatment_code = 'PHYSIO_CONSULT') AND is_extra_treatment=0 LIMIT 1");
+        if ($r && $row = $r->fetch_assoc()) $ids[] = (int)$row['id'];
+    } 
+    
+    // Broad matching for Performance/S&C/Psych
+    if (stripos($visit, 'PERFORMANCE') !== false || stripos($visit, 'S&C') !== false || stripos($visit, 'Psychology') !== false || stripos($visit, 'S&C') !== false) {
+        $r = $conn->query("SELECT id FROM treatment_prices WHERE (treatment_name LIKE '%S&C%' OR treatment_name LIKE '%Psychology%' OR treatment_code IN ('SNC_SESSION', 'PSYCH_SESSION')) AND is_extra_treatment=0");
+        while ($r && $row = $r->fetch_assoc()) {
+            $val = (int)$row['id'];
+            if (!in_array($val, $ids)) $ids[] = $val;
+        }
     }
-    if (!$wanted_codes) return [];
-
-    $ph = implode(',', array_fill(0, count($wanted_codes), '?'));
-    $types = str_repeat('s', count($wanted_codes));
-    $sql = "SELECT id, treatment_code FROM treatment_prices
-            WHERE is_active = 1 AND is_extra_treatment = 0 AND treatment_code IN ($ph)";
-    $st = $conn->prepare($sql);
-    if (!$st) return [];
-    $st->bind_param($types, ...$wanted_codes);
-    $st->execute();
-    $r = $st->get_result();
-    $by_code = [];
-    while ($r && ($row = $r->fetch_assoc())) {
-        $by_code[(string)$row['treatment_code']] = (int)$row['id'];
-    }
-    $st->close();
-
-    // Preserve expected order from mapping.
-    $out = [];
-    foreach ($wanted_codes as $code) {
-        if (isset($by_code[$code])) $out[] = $by_code[$code];
-    }
-    return $out;
+    return $ids;
 }
 
 function next_invoice_number() {
     return 'INV-' . date('Ymd') . '-' . strtoupper(substr(md5(uniqid('', true)), 0, 8));
 }
+
 
 function get_active_invoice_template_html(mysqli $conn) {
     $r = $conn->query("SELECT template_html FROM invoice_templates WHERE is_active = 1 ORDER BY id DESC LIMIT 1");
@@ -644,14 +695,17 @@ function insert_invoice(mysqli $conn, array $payload) {
     $athlete_id = (int)$payload['athlete_id'];
     $billed_to = (string)$payload['billed_to'];
     $total_amount = (float)$payload['total_amount'];
+    $gst_rate = (float)($payload['gst_rate'] ?? 18.00);
+    $cgst_amount = (float)($payload['cgst_amount'] ?? 0.00);
+    $sgst_amount = (float)($payload['sgst_amount'] ?? 0.00);
     $installment_plan = !empty($payload['installment_plan']) ? 1 : 0;
     $number_of_installments = max(1, (int)($payload['number_of_installments'] ?? 1));
     $status = (string)($payload['status'] ?? 'Generated');
     $notes = (string)($payload['notes'] ?? '');
 
-    $st = $conn->prepare("INSERT INTO invoices (invoice_id, athlete_id, billed_to, total_amount, installment_plan, number_of_installments, status, notes)
-                          VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-    $st->bind_param("sisdiiss", $invoice_id, $athlete_id, $billed_to, $total_amount, $installment_plan, $number_of_installments, $status, $notes);
+    $st = $conn->prepare("INSERT INTO invoices (invoice_id, athlete_id, billed_to, total_amount, gst_rate, cgst_amount, sgst_amount, installment_plan, number_of_installments, status, notes)
+                          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $st->bind_param("sisddddiiss", $invoice_id, $athlete_id, $billed_to, $total_amount, $gst_rate, $cgst_amount, $sgst_amount, $installment_plan, $number_of_installments, $status, $notes);
     $ok = $st->execute();
     $pk = $ok ? (int)$conn->insert_id : 0;
     $st->close();
@@ -720,7 +774,7 @@ function billing_compute_payment(mysqli $conn, array $input) {
         $package_label = trim((string)($package_details['label'] ?? ''));
     }
 
-    $treatments = fetch_treatments_by_ids($conn, $treatment_ids);
+    $treatments = fetch_treatments_by_ids($conn, $treatment_ids, $category);
     $extras = fetch_extra_treatments_by_selection($conn, $extra_treatment_ids);
 
     $regular_total = 0.0;
@@ -908,6 +962,23 @@ function billing_compute_payment(mysqli $conn, array $input) {
             break;
     }
 
+    // New: Inject GST calculation into all 'Athlete' billed payloads
+    foreach ($invoice_payloads as &$p) {
+        if (strcasecmp($p['billed_to'], 'Athlete') === 0) {
+            $gst_rate = 18.00;
+            $p['gst_rate'] = $gst_rate;
+            $p['cgst_amount'] = round(($p['total_amount'] * ($gst_rate / 2)) / 100, 2);
+            $p['sgst_amount'] = round(($p['total_amount'] * ($gst_rate / 2)) / 100, 2);
+            $p['total_amount_inclusive'] = $p['total_amount'] + $p['cgst_amount'] + $p['sgst_amount'];
+        } else {
+            $p['gst_rate'] = 0;
+            $p['cgst_amount'] = 0;
+            $p['sgst_amount'] = 0;
+            $p['total_amount_inclusive'] = $p['total_amount'];
+        }
+    }
+    unset($p);
+
     return ['preview' => $preview, 'invoice_payloads' => $invoice_payloads];
 }
 
@@ -917,7 +988,7 @@ function billing_athlete_total_from_payloads(array $invoice_payloads) {
     foreach ($invoice_payloads as $p) {
         $bt = trim((string)($p['billed_to'] ?? ''));
         if (strcasecmp($bt, 'Athlete') === 0) {
-            $athlete_total += (float)($p['total_amount'] ?? 0);
+            $athlete_total += (float)($p['total_amount_inclusive'] ?? $p['total_amount'] ?? 0);
         }
     }
     return $athlete_total;
@@ -943,6 +1014,8 @@ function create_invoice_for_completed_bill(mysqli $conn, int $athlete_id, float 
         'athlete_id' => $athlete_id,
         'billed_to' => 'Athlete',
         'total_amount' => $amount,
+        'default_cgst_rate' => '9',
+        'default_sgst_rate' => '9',
         'installment_plan' => 0,
         'number_of_installments' => 1,
         'status' => 'Generated',
