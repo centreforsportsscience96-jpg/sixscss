@@ -221,7 +221,7 @@ $recent_regs = $conn->query("
     LEFT JOIN staff s ON s.staff_id = r.allotted_staff_id
     LEFT JOIN users u ON u.id = s.user_id
     LEFT JOIN departments d ON d.id = u.department_id
-    WHERE LOWER(TRIM(COALESCE(r.category,''))) != 'intern' 
+    WHERE LOWER(TRIM(COALESCE(r.category,''))) NOT IN ('intern', 'coach') 
       AND r.project_id IS NULL 
     ORDER BY r.reg_date DESC 
     LIMIT 25
