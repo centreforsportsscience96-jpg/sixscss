@@ -235,7 +235,7 @@ $max_reg = max($reg_chart_values) > 0 ? max($reg_chart_values) : 10;
                         <div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-xl group-hover:scale-110 transition-transform">📅</div>
                         <i class="ph ph-arrow-up-right text-slate-300 group-hover:text-blue-500 transition-colors"></i>
                     </div>
-                    <p class="text-[10px] text-slate-400 font-black uppercase tracking-widest">Today's Visits</p>
+                    <p class="text-[10px] text-slate-400 font-black uppercase tracking-widest">Today's Registration</p>
                     <p class="text-2xl font-black text-[#0a192f] mt-1"><?php echo $appointments_today; ?></p>
                 </a>
             </div>
