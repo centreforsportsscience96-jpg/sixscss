@@ -149,6 +149,26 @@ function it_nav_tab($label, $tab_id, $is_active, $icon = '') {
             mobileMenuBtn.addEventListener('click', toggleSidebar);
             sidebarBackdrop.addEventListener('click', toggleSidebar);
         }
+
+        // Scroll persistence logic
+        var sidebarNav = document.querySelector('#mobile-sidebar nav');
+        if (sidebarNav) {
+            // Restore position
+            var savedPos = localStorage.getItem('itSidebarScrollPos');
+            if (savedPos !== null) {
+                sidebarNav.scrollTop = parseInt(savedPos, 10);
+            }
+            // Save position on scroll
+            sidebarNav.addEventListener('scroll', function() {
+                localStorage.setItem('itSidebarScrollPos', sidebarNav.scrollTop);
+            }, { passive: true });
+            // Extra safety: save on link clicks
+            sidebarNav.querySelectorAll('a').forEach(function(el) {
+                el.addEventListener('click', function() {
+                    localStorage.setItem('itSidebarScrollPos', sidebarNav.scrollTop);
+                });
+            });
+        }
     });
 </script>
 

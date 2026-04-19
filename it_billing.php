@@ -17,6 +17,9 @@ if (!$allowed) {
 $conn = billing_db_connect();
 ensure_billing_schema($conn);
 
+$view_month = isset($_GET['m']) ? (int)$_GET['m'] : (int)date('m');
+$view_year = isset($_GET['y']) ? (int)$_GET['y'] : (int)date('Y');
+
 $has_col = function($name) use ($conn) {
     $db = $conn->real_escape_string($conn->query("SELECT DATABASE() AS d")->fetch_assoc()['d'] ?? '');
     $col = $conn->real_escape_string($name);
@@ -424,6 +427,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $conn->query("DELETE FROM completed_bill_invoice_status WHERE registration_id = $rid");
             $msg = "Record #$rid has been moved back to Pending Bills.";
         }
+    } elseif (isset($_POST['add_and_map_treatment'])) {
+        $cat = trim((string)($_POST['billing_category'] ?? ''));
+        $name = trim((string)($_POST['treatment_name'] ?? ''));
+        $amount = (float)($_POST['amount'] ?? 0);
+        $code = trim((string)($_POST['treatment_code'] ?? ''));
+
+        if ($cat === '' || $name === '') {
+            $err = 'Category and treatment name are required.';
+        } else {
+            if ($code === '') {
+                $code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '_', $name)) . '_' . rand(100, 999);
+            }
+            // 1. Create treatment
+            $st = $conn->prepare("INSERT INTO treatment_prices (treatment_code, treatment_name, amount, is_active) VALUES (?, ?, ?, 1)");
+            if ($st) {
+                $st->bind_param("ssd", $code, $name, $amount);
+                if ($st->execute()) {
+                    $new_tid = $conn->insert_id;
+                    $st->close();
+                    // 2. Map to category
+                    $st2 = $conn->prepare("INSERT INTO billing_category_mappings (billing_category, treatment_id, override_amount, is_suggested) VALUES (?, ?, ?, 1)");
+                    if ($st2) {
+                        $st2->bind_param("sid", $cat, $new_tid, $amount);
+                        $st2->execute();
+                        $st2->close();
+                    }
+                    $msg = 'New treatment "' . htmlspecialchars($name) . '" created and mapped to ' . $cat . '.';
+                } else {
+                    $err = 'Could not create treatment (Duplicate code or DB error: ' . $conn->error . ').';
+                }
+            } else {
+                $err = 'Prepare failed: ' . $conn->error;
+            }
+        }
     }
 }
 
@@ -441,11 +478,11 @@ while ($rl_q && ($rl_row = $rl_q->fetch_assoc())) {
 
 // Data fetching for Management Tab
 $intern_revenue = 0; $athlete_revenue = 0; $visitor_revenue = 0;
-$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'intern'");
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'intern' AND MONTH(reg_date) = $view_month AND YEAR(reg_date) = $view_year");
 if ($r && $row = $r->fetch_assoc()) $intern_revenue = (float)$row['total'];
-$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category IN ('athlete', 'special_athlete')");
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category IN ('athlete', 'special_athlete') AND MONTH(reg_date) = $view_month AND YEAR(reg_date) = $view_year");
 if ($r && $row = $r->fetch_assoc()) $athlete_revenue = (float)$row['total'];
-$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'visitor'");
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'visitor' AND MONTH(reg_date) = $view_month AND YEAR(reg_date) = $view_year");
 if ($r && $row = $r->fetch_assoc()) $visitor_revenue = (float)$row['total'];
 
 $completed_bills = [];
@@ -668,6 +705,19 @@ $conn->close();
                                         </div>
                                         <button class="w-full px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium transition">Update <?php echo htmlspecialchars($cat); ?> List & Amounts</button>
                                     </form>
+
+                                    <!-- Quick Add & Map New Treatment -->
+                                    <div class="mt-4 pt-4 border-t border-slate-100">
+                                        <h4 class="text-[10px] font-bold text-slate-400 uppercase mb-2">Add & Map New Treatment to <?php echo htmlspecialchars($cat); ?></h4>
+                                        <form method="post" action="it_billing.php" class="flex flex-wrap gap-2">
+                                            <input type="hidden" name="add_and_map_treatment" value="1">
+                                            <input type="hidden" name="billing_category" value="<?php echo htmlspecialchars($cat); ?>">
+                                            <input type="text" name="treatment_name" placeholder="Treatment Name (e.g. Special Physio)" required class="flex-1 min-w-[140px] px-3 py-1.5 border border-slate-200 rounded-lg text-xs focus:border-indigo-400 outline-none">
+                                            <input type="number" step="0.01" min="0" name="amount" placeholder="Amount (₹)" required class="w-24 px-3 py-1.5 border border-slate-200 rounded-lg text-xs focus:border-indigo-400 outline-none">
+                                            <button class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-medium transition shadow-sm">+ Add & Map</button>
+                                        </form>
+                                        <p class="text-[9px] text-slate-400 mt-1">This will create a new system-wide treatment and immediately assign it to the <?php echo htmlspecialchars($cat); ?> category list.</p>
+                                    </div>
                                 </div>
                             </details>
                         <?php endforeach; ?>
@@ -952,18 +1002,34 @@ $conn->close();
         function fmtMoney($v) { return '₹' . number_format((float)$v, 2); }
         ?>
         <div class="space-y-8">
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-                    <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Intern Revenue</p>
-                    <p class="text-3xl font-black text-[#0a192f]"><?php echo fmtMoney($intern_revenue); ?></p>
+            <div class="flex flex-wrap items-center justify-between gap-6">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 flex-1">
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                        <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Intern Revenue</p>
+                        <p class="text-3xl font-black text-[#0a192f]"><?php echo fmtMoney($intern_revenue); ?></p>
+                    </div>
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                        <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Athlete Revenue</p>
+                        <p class="text-3xl font-black text-[#0a192f]"><?php echo fmtMoney($athlete_revenue); ?></p>
+                    </div>
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                        <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Visitor Revenue</p>
+                        <p class="text-3xl font-black text-[#0a192f]"><?php echo fmtMoney($visitor_revenue); ?></p>
+                    </div>
                 </div>
-                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-                    <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Athlete Revenue</p>
-                    <p class="text-3xl font-black text-[#0a192f]"><?php echo fmtMoney($athlete_revenue); ?></p>
-                </div>
-                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-                    <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Visitor Revenue</p>
-                    <p class="text-3xl font-black text-[#0a192f]"><?php echo fmtMoney($visitor_revenue); ?></p>
+
+                <!-- Month Navigator -->
+                <div class="flex items-center gap-4 bg-white border border-slate-200 rounded-2xl px-5 py-3 shadow-sm h-fit">
+                    <button onclick="changeRevenueMonth(-1)" class="p-1.5 hover:bg-slate-100 rounded-xl transition text-slate-600 hover:text-blue-600">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                    </button>
+                    <div class="text-center min-w-[140px]">
+                        <span class="block text-[10px] text-slate-400 uppercase font-bold tracking-widest mb-0.5">Revenue Month</span>
+                        <span class="text-base font-bold text-[#0a192f]"><?php echo date('F Y', mktime(0, 0, 0, $view_month, 1, $view_year)); ?></span>
+                    </div>
+                    <button onclick="changeRevenueMonth(1)" class="p-1.5 hover:bg-slate-100 rounded-xl transition text-slate-600 hover:text-blue-600">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                    </button>
                 </div>
             </div>
 
@@ -981,7 +1047,7 @@ $conn->close();
                         </select>
                     </div>
                 </div>
-                <div class="overflow-x-auto">
+                <div class="overflow-x-auto overflow-y-auto max-h-[450px] border border-slate-100 rounded-lg custom-scrollbar">
                     <table class="w-full text-left text-sm">
                         <thead>
                             <tr class="border-b border-slate-100 text-slate-500 font-bold">
@@ -1041,7 +1107,7 @@ $conn->close();
             <!-- Management Pending Bills Section -->
             <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
                 <h2 class="text-lg font-bold mb-4">Pending Bills Tracker</h2>
-                <div class="overflow-x-auto">
+                <div class="overflow-x-auto overflow-y-auto max-h-[400px] border border-slate-100 rounded-lg custom-scrollbar">
                     <table class="w-full text-left text-sm">
                         <thead>
                             <tr class="border-b border-slate-100 text-slate-500 font-bold">
@@ -1168,6 +1234,16 @@ $conn->close();
                     });
             });
         });
+
+        window.changeRevenueMonth = function(offset) {
+            var m = <?php echo $view_month; ?>;
+            var y = <?php echo $view_year; ?>;
+            var date = new Date(y, m - 1 + offset, 1);
+            var url = new URL(window.location.href);
+            url.searchParams.set('m', date.getMonth() + 1);
+            url.searchParams.set('y', date.getFullYear());
+            window.location.href = url.toString();
+        };
     })();
     </script>
 </body>
