@@ -23,7 +23,7 @@ function rbac_user_is_admin_equivalent(?string $role = null): bool
 {
     $r = $role ?? rbac_session_effective_role();
 
-    return in_array($r, ['Admin', 'Front Desk', 'Frontdesk', 'Admin/Frontdesk'], true);
+    return in_array($r, ['Admin', 'Front Desk', 'Frontdesk', 'Admin/Frontdesk', 'Admin / Front Desk'], true);
 }
 
 /**
