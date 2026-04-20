@@ -169,7 +169,6 @@ $page_title = 'Projects & Workflow';
             transform: translateY(-2px);
             box-shadow: 0 6px 20px rgba(37, 99, 235, 0.3);
         }
-
     </style>
 </head>
 
@@ -1147,6 +1146,7 @@ $page_title = 'Projects & Workflow';
             </footer>
         </div>
     </div>
+
 
     <script>
         // State Management
