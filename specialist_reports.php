@@ -191,7 +191,18 @@ if ($staff_id !== null && $staff_id > 0) {
                                     }
 
                                     $reg_id = (int)($row['id'] ?? 0);
-                                    [, $session_dept_name] = dept_session_resolve_department($conn, $reg_id, (int) ($row['allotted_staff_id'] ?? 0), 0);
+                                    $session_staff_id = (int) ($row['allotted_staff_id'] ?? 0);
+                                    $session_assigned_dept_id = (int) ($row['allotted_department_id'] ?? 0);
+                                    $session_dept_name = '';
+                                    if ($session_staff_id > 0 && $session_assigned_dept_id > 0 && dept_session_staff_is_mapped_to_department($conn, $session_staff_id, $session_assigned_dept_id)) {
+                                        $dnq = $conn->query('SELECT name FROM departments WHERE id = ' . $session_assigned_dept_id . ' LIMIT 1');
+                                        if ($dnq && ($dnr = $dnq->fetch_assoc())) {
+                                            $session_dept_name = trim((string) ($dnr['name'] ?? ''));
+                                        }
+                                    }
+                                    if ($session_dept_name === '') {
+                                        [, $session_dept_name] = dept_session_resolve_department($conn, $reg_id, $session_staff_id, 0);
+                                    }
                                     $session_dept_name = strtolower(trim((string) $session_dept_name));
                                     if (strpos($session_dept_name, 'physio') !== false) {
                                         $fill_report_url = "specialist_clinical_workspace.php?registration_id=" . $reg_id . "&source=dashboard";

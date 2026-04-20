@@ -910,18 +910,23 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
     if (!empty($row['sport_type']))
         $purpose = $row['sport_type'] . ' – ' . $purpose;
 
-    // Determine Fill Report URL dynamically based on patient's allotted department
     $session_date_str = date('Y-m-d', $start_ts);
     $appt_id = (int)($row['appointment_id'] ?? 0);
-    [$patient_dept_id, $patient_dept_name] = dept_session_resolve_department($conn, $reg_id, (int) ($row['allotted_staff_id'] ?? 0), $appt_id, $session_date_str);
-    
-    // If resolver failed to find a specific session department, use the specialist's primary department as fallback
-    if ($patient_dept_id <= 0) {
-        $dn_q = $conn->query("SELECT name FROM departments WHERE id = $primary_dept_id LIMIT 1");
+    $assigned_staff_id = (int) ($row['allotted_staff_id'] ?? 0);
+    $assigned_dept_id = (int) ($row['allotted_department_id'] ?? 0);
+    $patient_dept_id = 0;
+    $patient_dept_name = '';
+
+    if ($assigned_staff_id > 0 && $assigned_dept_id > 0 && dept_session_staff_is_mapped_to_department($conn, $assigned_staff_id, $assigned_dept_id)) {
+        $dn_q = $conn->query("SELECT name FROM departments WHERE id = " . $assigned_dept_id . " LIMIT 1");
         if ($dn_q && ($dn_r = $dn_q->fetch_assoc())) {
-            $patient_dept_name = $dn_r['name'];
-            $patient_dept_id = $primary_dept_id;
+            $patient_dept_id = $assigned_dept_id;
+            $patient_dept_name = trim((string) ($dn_r['name'] ?? ''));
         }
+    }
+
+    if ($patient_dept_id <= 0) {
+        [$patient_dept_id, $patient_dept_name] = dept_session_resolve_department($conn, $reg_id, $assigned_staff_id, $appt_id, $session_date_str);
     }
     
     $patient_dept_name_lc = strtolower(trim((string) $patient_dept_name));
@@ -1792,16 +1797,19 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                                         $row_time = sprintf('%02d:%02d:00', (int) $tm[1], (int) $tm[2]);
                                                     }
                                                     
-                                                    // Resolve department for Fill Report - use helper function for proper resolution
                                                     $dept_staff_id = (int) ($row['allotted_staff_id'] ?? 0);
-                                                    [$p_dept_id, $p_dept_name] = dept_session_resolve_department($conn, $rid, $dept_staff_id, 0, $row_date);
-                                                    
-                                                    // Fallback to specialist's primary department if unresolved
-                                                    if ($p_dept_id <= 0) {
-                                                        $dn_q = $conn->query("SELECT name FROM departments WHERE id = $primary_dept_id LIMIT 1");
+                                                    $row_assigned_dept_id = (int) ($row['allotted_department_id'] ?? 0);
+                                                    $p_dept_id = 0;
+                                                    $p_dept_name = '';
+                                                    if ($dept_staff_id > 0 && $row_assigned_dept_id > 0 && dept_session_staff_is_mapped_to_department($conn, $dept_staff_id, $row_assigned_dept_id)) {
+                                                        $dn_q = $conn->query("SELECT name FROM departments WHERE id = " . $row_assigned_dept_id . " LIMIT 1");
                                                         if ($dn_q && ($dn_r = $dn_q->fetch_assoc())) {
-                                                            $p_dept_name = $dn_r['name'];
+                                                            $p_dept_id = $row_assigned_dept_id;
+                                                            $p_dept_name = trim((string) ($dn_r['name'] ?? ''));
                                                         }
+                                                    }
+                                                    if ($p_dept_id <= 0) {
+                                                        [$p_dept_id, $p_dept_name] = dept_session_resolve_department($conn, $rid, $dept_staff_id, 0, $row_date);
                                                     }
                                                     
                                                     $dept_report_name_lc = strtolower(trim((string) $p_dept_name));

@@ -182,6 +182,31 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
     }
 
     if ($registrationId > 0) {
+        $regAllottedId = 0;
+        $regAllottedName = '';
+        $regReferredId = 0;
+        $regReferredName = '';
+
+        $stReg = $conn->prepare("
+            SELECT r.allotted_department_id, COALESCE(d1.name, '') AS allotted_department_name,
+                   r.referred_to_department_id, COALESCE(d2.name, '') AS referred_department_name
+            FROM registrations r
+            LEFT JOIN departments d1 ON d1.id = r.allotted_department_id
+            LEFT JOIN departments d2 ON d2.id = r.referred_to_department_id
+            WHERE r.id = ?
+            LIMIT 1
+        ");
+        if ($stReg) {
+            $stReg->bind_param('i', $registrationId);
+            $stReg->execute();
+            $regRow = $stReg->get_result()->fetch_assoc();
+            $stReg->close();
+            $regAllottedId = (int) ($regRow['allotted_department_id'] ?? 0);
+            $regAllottedName = trim((string) ($regRow['allotted_department_name'] ?? ''));
+            $regReferredId = (int) ($regRow['referred_to_department_id'] ?? 0);
+            $regReferredName = trim((string) ($regRow['referred_department_name'] ?? ''));
+        }
+
         dept_session_ensure_session_allocations_department_column($conn);
         $sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
         if ($sa && $sa->num_rows > 0) {
@@ -210,7 +235,52 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
                     }
                 }
             }
+        }
 
+        if ($staffId > 0) {
+            $stAp = $conn->prepare("SELECT a.department_id, COALESCE(d.name, '') AS department_name
+                FROM appointments a
+                LEFT JOIN departments d ON d.id = a.department_id
+                WHERE a.registration_id = ? AND a.staff_id = ? AND a.department_id IS NOT NULL AND a.department_id > 0
+                ORDER BY a.start_time DESC, a.id DESC
+                LIMIT 1");
+            if ($stAp) {
+                $stAp->bind_param('ii', $registrationId, $staffId);
+                $stAp->execute();
+                $apRow = $stAp->get_result()->fetch_assoc();
+                $stAp->close();
+                $apDeptId = (int) ($apRow['department_id'] ?? 0);
+                if ($apDeptId > 0 && dept_session_staff_is_mapped_to_department($conn, $staffId, $apDeptId)) {
+                    return [$apDeptId, trim((string) ($apRow['department_name'] ?? '')), 'appointments_staff'];
+                }
+            }
+
+            $stReq = $conn->prepare("SELECT ar.department_id, COALESCE(d.name, '') AS department_name
+                FROM appointment_requests ar
+                LEFT JOIN departments d ON d.id = ar.department_id
+                WHERE ar.registration_id = ? AND ar.assigned_staff_id = ? AND ar.department_id IS NOT NULL AND ar.department_id > 0
+                ORDER BY COALESCE(ar.assigned_at, ar.created_at) DESC, ar.id DESC
+                LIMIT 1");
+            if ($stReq) {
+                $stReq->bind_param('ii', $registrationId, $staffId);
+                $stReq->execute();
+                $reqRow = $stReq->get_result()->fetch_assoc();
+                $stReq->close();
+                $reqDeptId = (int) ($reqRow['department_id'] ?? 0);
+                if ($reqDeptId > 0 && dept_session_staff_is_mapped_to_department($conn, $staffId, $reqDeptId)) {
+                    return [$reqDeptId, trim((string) ($reqRow['department_name'] ?? '')), 'appointment_request_staff'];
+                }
+            }
+        }
+
+        if ($staffId > 0 && $regAllottedId > 0 && dept_session_staff_is_mapped_to_department($conn, $staffId, $regAllottedId)) {
+            return [$regAllottedId, $regAllottedName, 'registration_allotted_mapped'];
+        }
+        if ($staffId > 0 && $regReferredId > 0 && dept_session_staff_is_mapped_to_department($conn, $staffId, $regReferredId)) {
+            return [$regReferredId, $regReferredName, 'registration_referred_mapped'];
+        }
+
+        if ($sa && $sa->num_rows > 0) {
             $date_filter = ($date !== '') ? " AND sa.scheduled_date = ? " : "";
             $st = $conn->prepare("
                 SELECT sa.department_id, COALESCE(d.name, '') AS department_name
@@ -236,34 +306,11 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
             }
         }
 
-        $st = $conn->prepare("
-            SELECT r.allotted_department_id, COALESCE(d1.name, '') AS allotted_department_name,
-                   r.referred_to_department_id, COALESCE(d2.name, '') AS referred_department_name,
-                   r.appointment_date
-            FROM registrations r
-            LEFT JOIN departments d1 ON d1.id = r.allotted_department_id
-            LEFT JOIN departments d2 ON d2.id = r.referred_to_department_id
-            WHERE r.id = ?
-            LIMIT 1
-        ");
-        if ($st) {
-            $st->bind_param('i', $registrationId);
-            $st->execute();
-            $row = $st->get_result()->fetch_assoc();
-            $st->close();
-            
-            // If date matches registrations appointment_date, we have high confidence in allotted_department_id
-            $reg_date = trim((string)($row['appointment_date'] ?? ''));
-            $date_match = ($date !== '' && $reg_date !== '' && $reg_date === $date);
-
-            $allottedId = (int) ($row['allotted_department_id'] ?? 0);
-            if ($allottedId > 0) {
-                return [$allottedId, trim((string) ($row['allotted_department_name'] ?? '')), 'registration_allotted'];
-            }
-            $referredId = (int) ($row['referred_to_department_id'] ?? 0);
-            if ($referredId > 0) {
-                return [$referredId, trim((string) ($row['referred_department_name'] ?? '')), 'registration_referred'];
-            }
+        if ($regAllottedId > 0) {
+            return [$regAllottedId, $regAllottedName, 'registration_allotted'];
+        }
+        if ($regReferredId > 0) {
+            return [$regReferredId, $regReferredName, 'registration_referred'];
         }
     }
 
