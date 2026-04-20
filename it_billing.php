@@ -461,6 +461,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $err = 'Prepare failed: ' . $conn->error;
             }
         }
+    } elseif (isset($_POST['create_bank'])) {
+        $name = trim((string)($_POST['bank_name'] ?? ''));
+        if ($name === '') {
+            $err = 'Bank name is required.';
+        } else {
+            $st = $conn->prepare("INSERT INTO billing_banks (bank_name, is_active) VALUES (?, 1)");
+            if ($st) {
+                $st->bind_param("s", $name);
+                if ($st->execute()) $msg = 'Bank "' . htmlspecialchars($name) . '" created.';
+                else $err = 'Could not create bank (Duplicate name or DB error).';
+                $st->close();
+            }
+        }
+    } elseif (isset($_POST['update_bank'])) {
+        $id = (int)($_POST['bank_id'] ?? 0);
+        $name = trim((string)($_POST['bank_name'] ?? ''));
+        $is_active = !empty($_POST['is_active']) ? 1 : 0;
+        if ($id > 0 && $name !== '') {
+            $st = $conn->prepare("UPDATE billing_banks SET bank_name = ?, is_active = ? WHERE id = ?");
+            if ($st) {
+                $st->bind_param("sii", $name, $is_active, $id);
+                $st->execute();
+                $st->close();
+                $msg = 'Bank updated.';
+            }
+        }
+    } elseif (isset($_POST['delete_bank'])) {
+        $id = (int)($_POST['bank_id'] ?? 0);
+        if ($id > 0) {
+            $st = $conn->prepare("DELETE FROM billing_banks WHERE id = ?");
+            if ($st) {
+                $st->bind_param("i", $id);
+                $st->execute();
+                $st->close();
+                $msg = 'Bank deleted.';
+            }
+        }
     }
 }
 
@@ -486,7 +523,7 @@ $r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_p
 if ($r && $row = $r->fetch_assoc()) $visitor_revenue = (float)$row['total'];
 
 $completed_bills = [];
-$q_completed = $conn->query("SELECT r.id, r.full_name, r.category, r.amount_paid, r.payment_mode, r.reg_date,
+$q_completed = $conn->query("SELECT r.id, r.full_name, r.category, r.amount_paid, r.payment_mode, r.bank, r.reg_date,
                                     COALESCE(r.address, '') AS address, COALESCE(r.city, '') AS city, COALESCE(r.state, '') AS state, COALESCE(r.postal_code, '') AS postal_code,
                                     COALESCE(c.invoice_id, '') AS generated_invoice_id,
                                     COALESCE(c.is_invoice_generated, 0) AS is_invoice_generated,
@@ -533,6 +570,10 @@ $cm = $conn->query("SELECT billing_category, treatment_id, override_amount FROM 
 while ($cm && ($row = $cm->fetch_assoc())) {
     $category_mappings[$row['billing_category']][$row['treatment_id']] = $row['override_amount'] !== null ? (float)$row['override_amount'] : null;
 }
+
+$banks = [];
+$br = $conn->query("SELECT id, bank_name, is_active FROM billing_banks ORDER BY bank_name ASC");
+while ($br && ($row = $br->fetch_assoc())) $banks[] = $row;
 
 $conn->close();
 ?>
@@ -753,6 +794,45 @@ $conn->close();
                         <label class="inline-flex items-center gap-2 text-sm"><input type="checkbox" name="is_extra_treatment" value="1" class="rounded"> Extra treatment</label>
                         <button class="w-full px-3 py-2 bg-[#0a192f] hover:bg-[#112240] text-white rounded-lg font-medium transition">+ Add Treatment</button>
                     </form>
+                </div>
+
+                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
+                    <h2 class="font-bold text-base mb-4 flex items-center gap-2"><span class="text-blue-500">🏦</span> Manage Banks</h2>
+                    <p class="text-xs text-slate-500 mb-4">Add or manage bank options for the billing module dropdown.</p>
+                    
+                    <div class="space-y-4 mb-6">
+                        <?php if (empty($banks)): ?>
+                            <p class="text-sm text-slate-400 italic">No banks added yet.</p>
+                        <?php else: ?>
+                            <div class="space-y-2 max-h-[200px] overflow-y-auto border border-slate-100 rounded-lg p-2">
+                                <?php foreach ($banks as $bank): ?>
+                                    <div class="flex items-center justify-between gap-2 py-2 px-2 hover:bg-slate-50 rounded border-b border-slate-50 last:border-0 transition">
+                                        <form method="post" action="it_billing.php" class="flex items-center gap-2 flex-1">
+                                            <input type="hidden" name="bank_id" value="<?php echo $bank['id']; ?>">
+                                            <input type="text" name="bank_name" value="<?php echo htmlspecialchars($bank['bank_name']); ?>" required class="flex-1 px-2 py-1 border border-slate-200 rounded text-xs focus:border-blue-400 outline-none">
+                                            <label class="flex items-center gap-1 text-[10px] text-slate-500">
+                                                <input type="checkbox" name="is_active" value="1" <?php echo $bank['is_active'] ? 'checked' : ''; ?> class="rounded"> Active
+                                            </label>
+                                            <button name="update_bank" value="1" class="px-2 py-1 bg-blue-600 text-white rounded text-[10px] font-medium">Save</button>
+                                        </form>
+                                        <form method="post" action="it_billing.php" onsubmit="return confirm('Delete this bank option?')">
+                                            <input type="hidden" name="bank_id" value="<?php echo $bank['id']; ?>">
+                                            <button name="delete_bank" value="1" class="text-rose-500 hover:text-rose-700 text-xs">🗑️</button>
+                                        </form>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="pt-4 border-t border-slate-100">
+                        <h4 class="text-xs font-bold text-slate-600 mb-2">Add New Bank</h4>
+                        <form method="post" action="it_billing.php" class="flex gap-2">
+                            <input type="hidden" name="create_bank" value="1">
+                            <input type="text" name="bank_name" placeholder="Bank Name (e.g. ICICI Bank)" required class="flex-1 px-3 py-2 border border-slate-200 rounded-lg text-sm focus:border-blue-400 outline-none">
+                            <button class="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-sm font-medium transition shadow-sm">Add</button>
+                        </form>
+                    </div>
                 </div>
             </div>
 
@@ -1059,6 +1139,7 @@ $conn->close();
                                 <th class="py-3 px-4">Category</th>
                                 <th class="py-3 px-4">Amount</th>
                                 <th class="py-3 px-4">Mode</th>
+                                <th class="py-3 px-4">Bank</th>
                                 <th class="py-3 px-4">Status</th>
                                 <th class="py-3 px-4 text-right">IT Overrides</th>
                             </tr>
@@ -1077,6 +1158,7 @@ $conn->close();
                                 <td class="py-4 px-4 capitalize"><?php echo htmlspecialchars($cat); ?></td>
                                 <td class="py-4 px-4 font-bold text-blue-600"><?php echo fmtMoney($amt); ?></td>
                                 <td class="py-4 px-4 text-slate-500"><?php echo htmlspecialchars($b['payment_mode'] ?: '—'); ?></td>
+                                <td class="py-4 px-4 text-slate-500"><?php echo htmlspecialchars($b['bank'] ?? '—'); ?></td>
                                 <td class="py-4 px-4">
                                     <?php if ($is_mail_sent): ?>
                                         <span class="px-2 py-1 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">MAIL SENT</span>

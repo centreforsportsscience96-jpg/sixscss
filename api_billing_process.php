@@ -124,6 +124,8 @@ try {
     $amount_paid_str = number_format($athlete_total, 2, '.', '');
     $gst_paid_str = number_format($athlete_gst, 2, '.', '');
 
+    $bank_name = trim((string)($_POST['bank'] ?? ''));
+
     if ($resolved_category === 'VIP' && !$payment_applicable) {
         $payment_mode_label = 'VIP - Payment Not Applicable';
     } elseif ($opted_for_installment) {
@@ -139,7 +141,7 @@ try {
         }
     }
 
-    foreach (['amount_paid', 'payment_mode', 'billing_category', 'gst_amount'] as $col) {
+    foreach (['amount_paid', 'payment_mode', 'billing_category', 'gst_amount', 'bank'] as $col) {
         $cr = $conn->query("SHOW COLUMNS FROM registrations LIKE '" . $conn->real_escape_string($col) . "'");
         if (!$cr || $cr->num_rows === 0) {
             if ($col === 'amount_paid') {
@@ -154,15 +156,18 @@ try {
             if ($col === 'gst_amount') {
                 $conn->query("ALTER TABLE registrations ADD COLUMN gst_amount DECIMAL(10,2) DEFAULT 0.00");
             }
+            if ($col === 'bank') {
+                $conn->query("ALTER TABLE registrations ADD COLUMN bank VARCHAR(100) NULL DEFAULT NULL AFTER payment_mode");
+            }
         }
     }
 
     $billing_category_save = in_array($resolved_category, ['DYES', 'GETHNA', 'VIP', 'Regular', 'Athlete', 'Visitor', 'Special Athlete'], true) ? $resolved_category : 'Regular';
-    $stUp = $conn->prepare("UPDATE registrations SET amount_paid = ?, payment_mode = ?, billing_category = ?, gst_amount = ? WHERE id = ?");
+    $stUp = $conn->prepare("UPDATE registrations SET amount_paid = ?, payment_mode = ?, billing_category = ?, gst_amount = ?, bank = ? WHERE id = ?");
     if (!$stUp) {
         throw new Exception('Could not update payment status.');
     }
-    $stUp->bind_param("sssdi", $amount_paid_str, $payment_mode_label, $billing_category_save, $gst_paid_str, $athlete_id);
+    $stUp->bind_param("sssdsi", $amount_paid_str, $payment_mode_label, $billing_category_save, $gst_paid_str, $bank_name, $athlete_id);
     if (!$stUp->execute()) {
         $stUp->close();
         throw new Exception('Failed to mark payment complete.');

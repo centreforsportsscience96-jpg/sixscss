@@ -119,6 +119,18 @@ function ensure_billing_schema(mysqli $conn) {
     $conn->query("INSERT INTO billing_controls (control_key, control_value) VALUES ('dyes_session_count', '0')
                   ON DUPLICATE KEY UPDATE control_key = control_key");
 
+    $conn->query("CREATE TABLE IF NOT EXISTS billing_banks (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        bank_name VARCHAR(100) NOT NULL UNIQUE,
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )");
+
+    $bcol = $conn->query("SHOW COLUMNS FROM registrations LIKE 'bank'");
+    if (!$bcol || $bcol->num_rows === 0) {
+        $conn->query("ALTER TABLE registrations ADD COLUMN bank VARCHAR(100) NULL DEFAULT NULL AFTER payment_mode");
+    }
+
     $conn->query("CREATE TABLE IF NOT EXISTS billing_category_mappings (
         id INT AUTO_INCREMENT PRIMARY KEY,
         billing_category VARCHAR(32) NOT NULL,

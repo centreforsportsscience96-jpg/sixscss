@@ -68,6 +68,11 @@ try {
     while ($r && ($row = $r->fetch_assoc())) $treatments[] = $row;
 
     $categoryMappings = get_all_category_mappings($conn);
+
+    $banks = [];
+    $br = $conn->query("SELECT id, bank_name FROM billing_banks WHERE is_active = 1 ORDER BY bank_name ASC");
+    while ($br && ($row = $br->fetch_assoc())) $banks[] = $row;
+
     $conn->close();
 
     echo json_encode([
@@ -84,6 +89,7 @@ try {
         'suggested_base_treatment_ids' => $suggestedBaseIds,
         'package_details' => $packageDetails,
         'category_mappings' => $categoryMappings,
+        'banks' => $banks,
     ]);
 } catch (Throwable $e) {
     if (isset($conn) && $conn instanceof mysqli) $conn->close();

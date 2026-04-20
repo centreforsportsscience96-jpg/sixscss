@@ -254,6 +254,13 @@ $conn->close();
                         <select id="module_payment_mode" name="payment_mode" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2">
                             <option value="Cash">Cash</option>
                             <option value="Online">Online</option>
+                            <option value="Card">Card</option>
+                        </select>
+                    </div>
+                    <div id="module_bank_wrap" class="hidden">
+                        <label for="module_bank" class="block text-sm font-semibold mb-2">Bank</label>
+                        <select id="module_bank" name="bank" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2">
+                            <option value="">Select Bank</option>
                         </select>
                     </div>
                     <div id="module_utr_wrap" class="hidden">
@@ -294,6 +301,8 @@ $conn->close();
     var splitPreview = document.getElementById('splitPreview');
     var saveMsg = document.getElementById('saveMsg');
     var modulePaymentMode = document.getElementById('module_payment_mode');
+    var moduleBankWrap = document.getElementById('module_bank_wrap');
+    var moduleBank = document.getElementById('module_bank');
     var moduleUtrWrap = document.getElementById('module_utr_wrap');
     var moduleUtrLast4 = document.getElementById('module_utr_last4');
     var dyesPanel = document.getElementById('dyesPanel');
@@ -703,6 +712,20 @@ $conn->close();
                 currentSuggestedBaseIds = data.suggested_base_treatment_ids || [];
                 currentPackageDetails = data.package_details || null;
                 currentCategoryMappings = data.category_mappings || {};
+                
+                // Fill bank dropdown
+                if (moduleBank) {
+                    moduleBank.innerHTML = '<option value="">Select Bank</option>';
+                    if (data.banks && data.banks.length > 0) {
+                        data.banks.forEach(function(b) {
+                            var opt = document.createElement('option');
+                            opt.value = b.bank_name;
+                            opt.textContent = b.bank_name;
+                            moduleBank.appendChild(opt);
+                        });
+                    }
+                }
+
                 refillTreatments();
                 if (autoFillRequested) {
                     autoFillDefaultsForQuickPay();
@@ -763,11 +786,19 @@ $conn->close();
         });
     }
     function syncModulePaymentMode() {
-        if (!modulePaymentMode || !moduleUtrWrap || !moduleUtrLast4) return;
-        var isOnline = String(modulePaymentMode.value || '').toLowerCase() === 'online';
+        if (!modulePaymentMode || !moduleUtrWrap || !moduleUtrLast4 || !moduleBankWrap || !moduleBank) return;
+        var mode = String(modulePaymentMode.value || '').toLowerCase();
+        var isOnline = (mode === 'online');
+        var isCard = (mode === 'card');
+        
         moduleUtrWrap.classList.toggle('hidden', !isOnline);
         moduleUtrLast4.required = isOnline;
+        
+        moduleBankWrap.classList.toggle('hidden', !(isOnline || isCard));
+        moduleBank.required = (isOnline || isCard);
+        
         if (!isOnline) moduleUtrLast4.value = '';
+        if (!isOnline && !isCard) moduleBank.value = '';
     }
     if (modulePaymentMode) {
         modulePaymentMode.addEventListener('change', syncModulePaymentMode);
