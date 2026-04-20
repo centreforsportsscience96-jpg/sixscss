@@ -3722,6 +3722,112 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
         })();
     </script>
 
+    <script>
+        // Fallback tab handlers for role tabs + patient subtabs.
+        // Keeps UI interactive even if the main dashboard script exits early.
+        document.addEventListener('DOMContentLoaded', function () {
+            var mentorBtn = document.getElementById('tabMentor');
+            var counsellorBtn = document.getElementById('tabCounsellor');
+            var specialistBtn = document.getElementById('tabSpecialist');
+
+            var specialistPanel = document.getElementById('content-specialist');
+            var counsellorPanel = document.getElementById('content-counsellor');
+
+            var patientTabAllotted = document.getElementById('patientTabAllotted');
+            var patientTabDept = document.getElementById('patientTabDept');
+            var patientTabAppt = document.getElementById('patientTabApptRequests');
+
+            var patientListAllotted = document.getElementById('patientListAllotted');
+            var patientListDept = document.getElementById('patientListDept');
+            var patientListAppt = document.getElementById('patientListApptRequests');
+
+            var roleActiveClasses = ['bg-[#005af5]/10', 'border-b-0', 'border-[#005af5]/20', 'text-[#005af5]', 'shadow-sm', 'font-semibold'];
+            var roleInactiveClasses = ['text-slate-500', 'hover:text-[#005af5]', 'hover:bg-white'];
+            var patientActiveClasses = ['bg-[#005af5]/10', 'border', 'border-[#005af5]/20', 'text-[#005af5]', 'shadow-sm'];
+            var patientInactiveClasses = ['text-slate-500', 'hover:text-[#005af5]', 'hover:bg-white'];
+
+            function setClasses(el, onClasses, offClasses, active) {
+                if (!el) return;
+                if (active) {
+                    offClasses.forEach(function (c) { el.classList.remove(c); });
+                    onClasses.forEach(function (c) { el.classList.add(c); });
+                } else {
+                    onClasses.forEach(function (c) { el.classList.remove(c); });
+                    offClasses.forEach(function (c) { el.classList.add(c); });
+                }
+            }
+
+            function showRole(role) {
+                if (specialistPanel) specialistPanel.classList.add('hidden');
+                if (counsellorPanel) counsellorPanel.classList.add('hidden');
+
+                setClasses(specialistBtn, roleActiveClasses, roleInactiveClasses, role === 'specialist');
+                setClasses(counsellorBtn, roleActiveClasses, roleInactiveClasses, role === 'counsellor');
+                setClasses(mentorBtn, roleActiveClasses, roleInactiveClasses, role === 'mentor');
+
+                if (role === 'counsellor') {
+                    if (counsellorPanel) counsellorPanel.classList.remove('hidden');
+                    window.location.hash = 'counsellor';
+                } else if (role === 'specialist') {
+                    if (specialistPanel) specialistPanel.classList.remove('hidden');
+                    window.location.hash = 'specialist';
+                }
+            }
+
+            function showPatientPanel(tab, panel) {
+                [patientListAllotted, patientListDept, patientListAppt].forEach(function (p) {
+                    if (p) p.classList.add('hidden');
+                });
+                [patientTabAllotted, patientTabDept, patientTabAppt].forEach(function (t) {
+                    setClasses(t, patientActiveClasses, patientInactiveClasses, t === tab);
+                });
+                if (panel) panel.classList.remove('hidden');
+            }
+
+            if (mentorBtn) {
+                mentorBtn.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    window.location.href = 'specialist_interns.php?filter=interns-list#interns-list';
+                });
+            }
+
+            if (counsellorBtn) {
+                counsellorBtn.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    showRole('counsellor');
+                });
+            }
+
+            if (specialistBtn) {
+                specialistBtn.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    showRole('specialist');
+                });
+            }
+
+            if (patientTabAllotted) {
+                patientTabAllotted.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    showPatientPanel(patientTabAllotted, patientListAllotted);
+                });
+            }
+
+            if (patientTabDept) {
+                patientTabDept.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    showPatientPanel(patientTabDept, patientListDept);
+                });
+            }
+
+            if (patientTabAppt) {
+                patientTabAppt.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    showPatientPanel(patientTabAppt, patientListAppt);
+                });
+            }
+        });
+    </script>
+
     <!-- Patient Session History Modal -->
     <div id="historyModal" class="hidden fixed inset-0 z-[100] flex items-center justify-center p-4">
         <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm" onclick="closeHistoryModal()"></div>
