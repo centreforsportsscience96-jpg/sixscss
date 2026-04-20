@@ -1236,7 +1236,6 @@
             if (referredBy === 'Coach') {
                 if (!val('coachName')) missing.push('Coach / Trainer Name');
                 if (!/^[0-9]{10}$/.test(val('coachPhone'))) missing.push('Coach / Trainer Phone (10 digits)');
-                if (!val('coachEmail')) missing.push('Coach / Trainer Email');
             }
 
             if (missing.length === 0) return null;
@@ -1526,14 +1525,7 @@
                     form.querySelector('[name="coachPhone"]')?.focus();
                     return;
                 }
-                if (!(coachEmail && coachEmail.trim())) {
-                    e.preventDefault();
-                    errEl.textContent = 'Please enter Coach / Trainer email when "Coach" is selected in "Select the type of Organization".';
-                    errEl.classList.remove('hidden');
-                    errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    form.querySelector('[name="coachEmail"]')?.focus();
-                    return;
-                }
+
             }
 
             var sportSelect = form.querySelector('#sportSelect');

@@ -2,6 +2,7 @@
 ini_set('display_errors', 1);
 error_reporting(E_ALL);
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/department_session_helpers.php';
 
 if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     header("Location: login.html");
@@ -56,32 +57,18 @@ if ($user_id > 0) {
     }
 
     if ($staff_id !== null && $staff_id > 0) {
-        $st_dept = $conn->prepare("
-            SELECT COALESCE(d.name, s.department, '') AS dept_name
-            FROM staff s
-            LEFT JOIN users u ON u.id = s.user_id
-            LEFT JOIN departments d ON d.id = u.department_id
-            WHERE s.staff_id = ?
-            LIMIT 1
-        ");
-        if ($st_dept) {
-            $st_dept->bind_param("i", $staff_id);
-            $st_dept->execute();
-            $dr = $st_dept->get_result();
-            if ($dr && ($drow = $dr->fetch_assoc())) {
-                $dept_name = strtolower(trim((string)($drow['dept_name'] ?? '')));
-                $is_physio_specialist = (strpos($dept_name, 'physio') !== false);
-                $is_snc_specialist = (
-                    strpos($dept_name, 'strength') !== false
-                    || strpos($dept_name, 'conditioning') !== false
-                    || strpos($dept_name, 's&c') !== false
-                    || strpos($dept_name, 'snc') !== false
-                    || $dept_name === 's and c'
-                );
-                $is_biomech_specialist = (strpos($dept_name, 'biomech') !== false);
-                $is_psych_specialist = (strpos($dept_name, 'psych') !== false);
-            }
-            $st_dept->close();
+        foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $mapped_department) {
+            $dept_name = strtolower(trim((string) ($mapped_department['name'] ?? '')));
+            $is_physio_specialist = $is_physio_specialist || (strpos($dept_name, 'physio') !== false);
+            $is_snc_specialist = $is_snc_specialist || (
+                strpos($dept_name, 'strength') !== false
+                || strpos($dept_name, 'conditioning') !== false
+                || strpos($dept_name, 's&c') !== false
+                || strpos($dept_name, 'snc') !== false
+                || $dept_name === 's and c'
+            );
+            $is_biomech_specialist = $is_biomech_specialist || (strpos($dept_name, 'biomech') !== false);
+            $is_psych_specialist = $is_psych_specialist || (strpos($dept_name, 'psych') !== false);
         }
     }
 }
@@ -204,13 +191,20 @@ if ($staff_id !== null && $staff_id > 0) {
                                     }
 
                                     $reg_id = (int)($row['id'] ?? 0);
-                                    if ($is_physio_specialist) {
+                                    [, $session_dept_name] = dept_session_resolve_department($conn, $reg_id, (int) ($row['allotted_staff_id'] ?? 0), 0);
+                                    $session_dept_name = strtolower(trim((string) $session_dept_name));
+                                    if (strpos($session_dept_name, 'physio') !== false) {
                                         $fill_report_url = "specialist_clinical_workspace.php?registration_id=" . $reg_id . "&source=dashboard";
-                                    } elseif ($is_snc_specialist) {
+                                    } elseif (
+                                        strpos($session_dept_name, 'strength') !== false
+                                        || strpos($session_dept_name, 'conditioning') !== false
+                                        || strpos($session_dept_name, 's&c') !== false
+                                        || strpos($session_dept_name, 'snc') !== false
+                                    ) {
                                         $fill_report_url = "snc_session_report.php?registration_id=" . $reg_id . "&source=dashboard";
-                                    } elseif ($is_biomech_specialist) {
+                                    } elseif (strpos($session_dept_name, 'biomech') !== false) {
                                         $fill_report_url = "biomech_testing.php?registration_id=" . $reg_id;
-                                    } elseif ($is_psych_specialist) {
+                                    } elseif (strpos($session_dept_name, 'psych') !== false) {
                                         $fill_report_url = "psychology_session_report.php?registration_id=" . $reg_id . "&source=dashboard";
                                     } else {
                                         $fill_report_url = "view_profile.php?id=" . $reg_id;

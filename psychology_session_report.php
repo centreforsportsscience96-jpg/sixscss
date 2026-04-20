@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/report_edit_access.php';
+require_once __DIR__ . '/includes/department_session_helpers.php';
 
 if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     header("Location: login.html");
@@ -43,7 +44,15 @@ if (!$spec) {
 $staff_id = (int)$spec['staff_id'];
 $spec_name = (string)$spec['full_name'];
 $dept = strtolower(trim((string)$spec['dept_name']));
-if (strpos($dept, 'psych') === false) {
+$is_psych = false;
+foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $mapped_department) {
+    if (dept_session_kind_matches_name('psych', (string) ($mapped_department['name'] ?? ''))) {
+        $is_psych = true;
+        break;
+    }
+}
+$is_psych = $is_psych || dept_session_kind_matches_name('psych', $dept);
+if (!$is_psych) {
     $conn->close();
     http_response_code(403);
     echo "Access denied: This module is only for Psychology specialists.";
@@ -59,6 +68,15 @@ $a->close();
 if (!$ath) {
     $conn->close();
     header("Location: specialist_dashboard.php#specialist");
+    exit;
+}
+
+dept_session_ensure_report_department_column($conn, 'psychology_session_reports');
+[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id);
+if ($session_department_id > 0 && !dept_session_kind_matches_name('psych', $session_department_name)) {
+    $conn->close();
+    http_response_code(403);
+    echo "Access denied: this session is not assigned under Psychology.";
     exit;
 }
 

@@ -2,6 +2,7 @@
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/scheduling_buffer_rules.php';
 require_once __DIR__ . '/includes/appointment_mail_helper.php';
+require_once __DIR__ . '/includes/department_session_helpers.php';
 header('Content-Type: application/json; charset=utf-8');
 
 if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
@@ -65,17 +66,33 @@ if (!$belongs_to_hod) {
     exit;
 }
 
-$staff_row = $conn->query("SELECT s.staff_id, u.department_id FROM staff s LEFT JOIN users u ON u.id = s.user_id AND u.role IN ('Specialist','Centre Head','Department Head') WHERE s.staff_id = $staff_id LIMIT 1");
+$staff_row = $conn->query("
+    SELECT s.staff_id, s.user_id, u.department_id 
+    FROM staff s 
+    LEFT JOIN users u ON u.id = s.user_id AND u.role IN ('Specialist','Centre Head','Department Head') 
+    WHERE s.staff_id = $staff_id 
+    LIMIT 1
+");
 if (!$staff_row || $staff_row->num_rows === 0) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Invalid specialist']);
     exit;
 }
 $s = $staff_row->fetch_assoc();
-$staff_dept_id = (int)($s['department_id'] ?? 0);
-if ($staff_dept_id !== $hod_dept_id) {
+$target_user_id = (int)($s['user_id'] ?? 0);
+$is_in_dept = false;
+if ((int)($s['department_id'] ?? 0) === $hod_dept_id) {
+    $is_in_dept = true;
+} else if ($target_user_id > 0) {
+    $map_chk = $conn->query("SELECT 1 FROM user_department_mapping WHERE user_id = $target_user_id AND department_id = $hod_dept_id LIMIT 1");
+    if ($map_chk && $map_chk->num_rows > 0) {
+        $is_in_dept = true;
+    }
+}
+
+if (!$is_in_dept) {
     $conn->close();
-    echo json_encode(['ok' => false, 'message' => 'Specialist must be from your department']);
+    echo json_encode(['ok' => false, 'message' => 'Specialist must be mapped to your department']);
     exit;
 }
 
@@ -175,12 +192,12 @@ if ($conflictStmt) {
 }
 
 $upd = $has_slot_payload
-    ? $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ?, referred_to_department_id = NULL WHERE id = ?")
-    : $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', referred_to_department_id = NULL WHERE id = ?");
+    ? $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, allotted_department_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ?, referred_to_department_id = NULL WHERE id = ?")
+    : $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, allotted_department_id = ?, appointment_status = 'Allotted', referred_to_department_id = NULL WHERE id = ?");
 if ($has_slot_payload) {
-    $upd->bind_param("issi", $staff_id, $appointment_date, $appointment_time, $registration_id);
+    $upd->bind_param("iissi", $staff_id, $hod_dept_id, $appointment_date, $appointment_time, $registration_id);
 } else {
-    $upd->bind_param("ii", $staff_id, $registration_id);
+    $upd->bind_param("iii", $staff_id, $hod_dept_id, $registration_id);
 }
 $done = $upd->execute() && $upd->affected_rows > 0;
 $upd->close();
@@ -191,6 +208,7 @@ if ($done) {
         id INT AUTO_INCREMENT PRIMARY KEY,
         registration_id INT NOT NULL,
         staff_id INT NOT NULL,
+        department_id INT NULL,
         session_type VARCHAR(20) NOT NULL DEFAULT 'counselling',
         scheduled_date DATE NOT NULL,
         scheduled_time TIME NULL,
@@ -201,10 +219,11 @@ if ($done) {
         INDEX idx_staff (staff_id),
         INDEX idx_scheduled (scheduled_date, scheduled_time)
     )");
+    dept_session_ensure_session_allocations_department_column($conn);
     if ($has_slot_payload) {
-        $ins = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, session_type, scheduled_date, scheduled_time, status) VALUES (?, ?, 'regular', ?, ?, 'scheduled')");
+        $ins = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, department_id, session_type, scheduled_date, scheduled_time, status) VALUES (?, ?, ?, 'regular', ?, ?, 'scheduled')");
         if ($ins) {
-            $ins->bind_param("iiss", $registration_id, $staff_id, $appointment_date, $appointment_time);
+            $ins->bind_param("iiiss", $registration_id, $staff_id, $hod_dept_id, $appointment_date, $appointment_time);
             if (!$ins->execute()) {
                 error_log('assign_patient_to_specialist: session_allocations INSERT failed: ' . $conn->error);
             }

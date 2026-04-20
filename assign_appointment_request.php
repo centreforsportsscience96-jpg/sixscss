@@ -85,14 +85,31 @@ if ((int)$row['department_id'] !== $hod_dept_id && !($my_staff_id > 0 && $req_as
     exit;
 }
 
-$staff_row = $conn->query("SELECT s.staff_id, u.department_id FROM staff s LEFT JOIN users u ON u.id = s.user_id AND u.role = 'Specialist' WHERE s.staff_id = " . $staff_id . " LIMIT 1");
+$staff_row = $conn->query("
+    SELECT s.staff_id, s.user_id, u.department_id 
+    FROM staff s 
+    LEFT JOIN users u ON u.id = s.user_id AND u.role = 'Specialist' 
+    WHERE s.staff_id = " . $staff_id . " 
+    LIMIT 1
+");
 if (!$staff_row || $staff_row->num_rows === 0) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Invalid specialist']);
     exit;
 }
 $s = $staff_row->fetch_assoc();
-if ((int)($s['department_id'] ?? 0) !== $hod_dept_id && !($my_staff_id > 0 && $req_assigned_staff_id === $my_staff_id)) {
+$target_user_id = (int)($s['user_id'] ?? 0);
+$is_in_dept = false;
+if ((int)($s['department_id'] ?? 0) === $hod_dept_id) {
+    $is_in_dept = true;
+} else if ($target_user_id > 0) {
+    $map_chk = $conn->query("SELECT 1 FROM user_department_mapping WHERE user_id = $target_user_id AND department_id = $hod_dept_id LIMIT 1");
+    if ($map_chk && $map_chk->num_rows > 0) {
+        $is_in_dept = true;
+    }
+}
+
+if (!$is_in_dept && !($my_staff_id > 0 && $req_assigned_staff_id === $my_staff_id)) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Specialist must be from your department']);
     exit;
@@ -129,8 +146,8 @@ try {
             if ($c === 'appointment_time') $conn->query("ALTER TABLE registrations ADD COLUMN appointment_time TIME NULL DEFAULT NULL");
         }
     }
-    $upd2 = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ? WHERE id = ?");
-    $upd2->bind_param("issi", $staff_id, $appointment_date, $appointment_time, $registration_id);
+    $upd2 = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, allotted_department_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ?, referred_to_department_id = NULL WHERE id = ?");
+    $upd2->bind_param("iissi", $staff_id, $hod_dept_id, $appointment_date, $appointment_time, $registration_id);
     $upd2->execute();
     $upd2->close();
 
@@ -148,14 +165,16 @@ try {
         INDEX idx_staff (staff_id),
         INDEX idx_scheduled (scheduled_date, scheduled_time)
     )");
-    $ins = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, session_type, scheduled_date, scheduled_time, status) VALUES (?, ?, 'regular', ?, ?, 'scheduled')");
+    require_once __DIR__ . '/includes/department_session_helpers.php';
+    dept_session_ensure_session_allocations_department_column($conn);
+    $ins = $conn->prepare("INSERT INTO session_allocations (registration_id, staff_id, department_id, session_type, scheduled_date, scheduled_time, status) VALUES (?, ?, ?, 'regular', ?, ?, 'scheduled')");
     if ($ins) {
         $norm_date = date('Y-m-d', strtotime($appointment_date));
         $norm_time = $appointment_time;
         if (preg_match('/^(\d{1,2}):(\d{2})/', $norm_time, $m)) {
             $norm_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
         }
-        $ins->bind_param("iiss", $registration_id, $staff_id, $norm_date, $norm_time);
+        $ins->bind_param("iiisss", $registration_id, $staff_id, $hod_dept_id, $norm_date, $norm_time);
         $ins->execute();
         $ins->close();
     }

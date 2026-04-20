@@ -98,7 +98,7 @@ if (!$cr_cs || $cr_cs->num_rows === 0) {
 }
 
 // 3. FETCH QUICK STATS
-$athlete_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category IN ('athlete', 'special_athlete') AND project_id IS NULL")->fetch_row()[0] ?? 0;
+$athlete_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category IN ('athlete', 'special_athlete', 'super_athlete') AND project_id IS NULL")->fetch_row()[0] ?? 0;
 $intern_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category='intern'")->fetch_row()[0] ?? 0;
 $visitor_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category='visitor' AND project_id IS NULL")->fetch_row()[0] ?? 0;
 
@@ -221,10 +221,9 @@ $recent_regs = $conn->query("
     LEFT JOIN staff s ON s.staff_id = r.allotted_staff_id
     LEFT JOIN users u ON u.id = s.user_id
     LEFT JOIN departments d ON d.id = u.department_id
-    WHERE LOWER(TRIM(COALESCE(r.category,''))) IN ('athlete', 'visitor', 'special_athlete', 'super_athlete', 'existing_registration', 'existing') 
+    WHERE LOWER(TRIM(COALESCE(r.category,''))) IN ('athlete', 'visitor', 'special_athlete', 'super_athlete') 
       AND r.project_id IS NULL 
     ORDER BY r.reg_date DESC 
-    LIMIT 25
 ");
 
 // VIP map for recent registrations (based on latest counselling form_data.vip = '1')
@@ -291,7 +290,7 @@ $unattended_where = $has_counsellor_staff_col
 $urgent_scan = $conn->query("
     SELECT preferred_date, preferred_time_slot, reg_date
     FROM registrations
-    WHERE LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'visitor', 'special_athlete', 'super_athlete', 'existing_registration', 'existing')
+    WHERE LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'visitor', 'special_athlete', 'super_athlete')
       AND project_id IS NULL
       AND $unattended_where
 ");
