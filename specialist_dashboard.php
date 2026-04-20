@@ -272,6 +272,25 @@ if ($user_id > 0) {
     $can_counsellor = !empty($perm_names['counsellor']);
     $can_people_dept = !empty($perm_names['people_allocated_to_department']);
     $can_appt_requests = !empty($perm_names['appointment_requests']);
+    
+    // Provide sensible defaults for Specialist roles - if no explicit permissions, enable tabs for specialists
+    if ($active_role === 'Specialist' || rbac_user_is_specialist_equivalent()) {
+        // All specialists should have access to mentor tab
+        if (!$can_mentor && !empty($user_departments)) {
+            $can_mentor = true;
+        }
+        // All specialists with staff_id should have access to counsellor tab
+        if (!$can_counsellor && $staff_id !== null) {
+            $can_counsellor = true;
+        }
+        // HODs should have access to department allocation tabs
+        if ($is_hod && !$can_people_dept) {
+            $can_people_dept = true;
+        }
+        if ($is_hod && !$can_appt_requests) {
+            $can_appt_requests = true;
+        }
+    }
 }
 if ($is_super_user_specialist_view) {
     // Super User HOD mode: allow department allocation and request tabs for selected department.
@@ -1567,11 +1586,10 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     <span id="badge-tab-specialist" class="glass-badge ml-1.5 hidden">🔴 0</span>
                 <?php endif; ?>
             </button>
-            <?php if ($can_mentor): ?><button type="button" id="tabMentor"
+            <button type="button" id="tabMentor"
                     class="role-tab px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white"
-                    data-role="mentor">Mentor</button><?php
-            endif; ?>
-            <?php if ($can_counsellor): ?><button type="button" id="tabCounsellor"
+                    data-role="mentor">Mentor</button>
+            <button type="button" id="tabCounsellor"
                     class="role-tab relative px-5 py-3 rounded-t-lg font-medium transition text-slate-500 hover:text-[#005af5] hover:bg-white"
                     data-role="counsellor">
                     Counsellor
@@ -1581,8 +1599,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     <?php else: ?>
                         <span id="badge-tab-counsellor" class="glass-badge ml-1.5 hidden">🔴 0</span>
                     <?php endif; ?>
-                </button><?php
-            endif; ?>
+                </button>
         </div>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8">
@@ -1636,29 +1653,23 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                             📅</div>
                     </button>
                 </div>
-                <?php if ($show_patient_subtabs): ?>
-                    <div class="flex flex-wrap gap-1 mb-4 border-b border-white/50">
-                        <button type="button" id="patientTabAllotted"
-                            class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 bg-[#005af5]/10 border border-[#005af5]/20 text-[#005af5] shadow-sm"
-                            data-list="allotted">My Patients <span id="badge-subtab-allotted"
-                                class="glass-badge<?php echo $allotted_count > 0 ? '' : ' hidden'; ?>">🔴
-                                <?php echo min($allotted_count, 99); ?></span></button>
-                        <?php if ($is_hod): ?>
-                            <button type="button" id="patientTabDept"
-                                class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 text-slate-500 hover:text-[#005af5] hover:bg-white"
-                                data-list="dept">Dept Queue <span id="badge-subtab-dept"
-                                    class="glass-badge<?php echo $dept_allocated_count > 0 ? '' : ' hidden'; ?>">🔴
-                                    <?php echo min($dept_allocated_count, 99); ?></span></button>
-                        <?php endif; ?>
-                        <?php if ($is_hod || $can_appt_requests): ?>
-                            <button type="button" id="patientTabApptRequests"
-                                class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 text-slate-500 hover:text-[#005af5] hover:bg-white"
-                                data-list="appt_requests">Appointments <span id="badge-subtab-appt"
-                                    class="glass-badge<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴
-                                    <?php echo min($appointment_requests_count, 99); ?></span></button>
-                        <?php endif; ?>
-                    </div>
-                <?php endif; ?>
+                <div class="flex flex-wrap gap-1 mb-4 border-b border-white/50">
+                    <button type="button" id="patientTabAllotted"
+                        class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 bg-[#005af5]/10 border border-[#005af5]/20 text-[#005af5] shadow-sm"
+                        data-list="allotted">My Patients <span id="badge-subtab-allotted"
+                            class="glass-badge<?php echo $allotted_count > 0 ? '' : ' hidden'; ?>">🔴
+                            <?php echo min($allotted_count, 99); ?></span></button>
+                    <button type="button" id="patientTabDept"
+                        class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 text-slate-500 hover:text-[#005af5] hover:bg-white"
+                        data-list="dept">Dept Queue <span id="badge-subtab-dept"
+                            class="glass-badge<?php echo $dept_allocated_count > 0 ? '' : ' hidden'; ?>">🔴
+                            <?php echo min($dept_allocated_count, 99); ?></span></button>
+                    <button type="button" id="patientTabApptRequests"
+                        class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 text-slate-500 hover:text-[#005af5] hover:bg-white"
+                        data-list="appt_requests">Appointments <span id="badge-subtab-appt"
+                            class="glass-badge<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴
+                            <?php echo min($appointment_requests_count, 99); ?></span></button>
+                </div>
                 <div id="patientListAllotted"
                     class="patient-list-panel">
                     <!-- Today's Queue Section -->
@@ -1858,7 +1869,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     </div>
                 <?php endif; ?>
                 <?php if ($is_hod || $can_appt_requests): ?>
-                    <div id="patientListApptRequests" class="patient-list-panel<?php echo $show_patient_subtabs ? ' hidden' : ''; ?>">
+                    <div id="patientListApptRequests" class="patient-list-panel hidden">
                         <div
                             class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                             <div class="p-6 border-b border-white/50">
@@ -2288,16 +2299,29 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             var navMentor = document.getElementById('nav-mentor');
             var navCounsellor = document.getElementById('nav-counsellor');
 
-            var activeTabClass = 'bg-blue-50 text-blue-600 border border-b-0 border-blue-100 font-black shadow-sm';
-            var inactiveTabClass = 'text-slate-400 hover:text-blue-600 hover:bg-blue-50 font-bold';
+            // CSS classes for active and inactive tabs
+            var activeClasses = ['bg-[#005af5]/10', 'border-b-0', 'border-[#005af5]/20', 'text-[#005af5]', 'shadow-sm', 'font-semibold'];
+            var inactiveClasses = ['text-slate-500', 'hover:text-[#005af5]', 'hover:bg-white'];
+
+            function setTabActive(tab, isActive) {
+                if (!tab) return;
+                if (isActive) {
+                    inactiveClasses.forEach(function(c) { tab.classList.remove(c); });
+                    activeClasses.forEach(function(c) { tab.classList.add(c); });
+                } else {
+                    activeClasses.forEach(function(c) { tab.classList.remove(c); });
+                    inactiveClasses.forEach(function(c) { tab.classList.add(c); });
+                }
+            }
 
             function setActiveRole(role) {
                 activeRole = role;
                 [contentSpecialist, contentMentor, contentCounsellor].forEach(function (el) { if (el) el.classList.add('hidden'); });
                 [navSpecialist, navMentor, navCounsellor].forEach(function (el) { if (el) el.classList.add('hidden'); });
-                if (tabSpecialist) tabSpecialist.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + inactiveTabClass;
-                if (tabMentor) tabMentor.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + inactiveTabClass;
-                if (tabCounsellor) tabCounsellor.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + inactiveTabClass;
+                
+                setTabActive(tabSpecialist, false);
+                setTabActive(tabMentor, false);
+                setTabActive(tabCounsellor, false);
 
                 // Toggle mentor-related sidebar items
                 var mentorNavItems = document.querySelectorAll('.js-mentor-nav');
@@ -2312,14 +2336,14 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 if (role === 'specialist') {
                     if (contentSpecialist) contentSpecialist.classList.remove('hidden');
                     if (navSpecialist) navSpecialist.classList.remove('hidden');
-                    if (tabSpecialist) tabSpecialist.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + activeTabClass;
+                    setTabActive(tabSpecialist, true);
                 } else if (role === 'mentor') {
                     // Mentor role is now handled by specialist_interns.php
-                    if (tabMentor) tabMentor.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + activeTabClass;
+                    setTabActive(tabMentor, true);
                 } else {
                     if (contentCounsellor) contentCounsellor.classList.remove('hidden');
                     if (navCounsellor) navCounsellor.classList.remove('hidden');
-                    if (tabCounsellor) tabCounsellor.className = 'role-tab px-5 py-3 rounded-t-lg transition-all ' + activeTabClass;
+                    setTabActive(tabCounsellor, true);
                 }
                 window.location.hash = role;
             }
@@ -2329,9 +2353,14 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             if (tabCounsellor) tabCounsellor.addEventListener('click', function () { setActiveRole('counsellor'); });
 
             var hash = (window.location.hash || '').replace('#', '');
-            if (hash === 'mentor' && tabMentor) { window.location.href = 'specialist_interns.php?filter=interns-list#interns-list'; return; }
-            if (hash === 'counsellor' && tabCounsellor) setActiveRole('counsellor');
-            else setActiveRole('specialist');
+            if (hash === 'mentor' && tabMentor) { 
+                window.location.href = 'specialist_interns.php?filter=interns-list#interns-list'; 
+                return; 
+            } else if (hash === 'counsellor' && tabCounsellor) { 
+                setActiveRole('counsellor');
+            } else {
+                setActiveRole('specialist');
+            }
 
             // HOD: Patient list sub-tabs (Allotted / Allocated to Dept / Booked Appointments)
             var patientTabAllotted = document.getElementById('patientTabAllotted');
