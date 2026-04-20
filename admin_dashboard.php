@@ -221,7 +221,7 @@ $recent_regs = $conn->query("
     LEFT JOIN staff s ON s.staff_id = r.allotted_staff_id
     LEFT JOIN users u ON u.id = s.user_id
     LEFT JOIN departments d ON d.id = u.department_id
-    WHERE LOWER(TRIM(COALESCE(r.category,''))) NOT IN ('intern', 'coach') 
+    WHERE LOWER(TRIM(COALESCE(r.category,''))) IN ('athlete', 'visitor', 'special_athlete', 'super_athlete', 'existing_registration', 'existing') 
       AND r.project_id IS NULL 
     ORDER BY r.reg_date DESC 
     LIMIT 25
@@ -291,7 +291,7 @@ $unattended_where = $has_counsellor_staff_col
 $urgent_scan = $conn->query("
     SELECT preferred_date, preferred_time_slot, reg_date
     FROM registrations
-    WHERE LOWER(TRIM(COALESCE(category,''))) != 'intern'
+    WHERE LOWER(TRIM(COALESCE(category,''))) IN ('athlete', 'visitor', 'special_athlete', 'super_athlete', 'existing_registration', 'existing')
       AND project_id IS NULL
       AND $unattended_where
 ");
@@ -753,6 +753,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                         $badge = "bg-yellow-500/20 text-yellow-400 border-yellow-500/50";
                                     if ($row['category'] == 'visitor')
                                         $badge = "bg-green-500/20 text-green-400 border-green-500/50";
+                                    if ($row['category'] == 'existing_registration' || $row['category'] == 'existing')
+                                        $badge = "bg-teal-500/20 text-teal-400 border-teal-500/50";
 
                                     // Determine what to show in the "Purpose" column
                                     $purpose = (string) ($row['visit_purpose'] ?? '');
