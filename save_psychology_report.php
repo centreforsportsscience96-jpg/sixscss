@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/department_session_helpers.php';
 header('Content-Type: application/json; charset=utf-8');
 
 function psych_json(array $payload): void
@@ -36,6 +37,7 @@ if ($conn->connect_error) {
 $conn->set_charset('utf8mb4');
 require_once __DIR__ . '/includes/report_edit_access.php';
 report_edit_ensure_tables($conn);
+dept_session_ensure_report_department_column($conn, 'psychology_session_reports');
 
 $st = $conn->prepare("
     SELECT s.staff_id, COALESCE(d.name, s.department, '') AS dept_name
@@ -55,9 +57,23 @@ if (!$spec) {
 }
 $staff_id = (int)$spec['staff_id'];
 $dept = strtolower(trim((string)$spec['dept_name']));
-if (strpos($dept, 'psych') === false) {
+$is_psych = false;
+foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $mapped_department) {
+    if (dept_session_kind_matches_name('psych', (string) ($mapped_department['name'] ?? ''))) {
+        $is_psych = true;
+        break;
+    }
+}
+$is_psych = $is_psych || dept_session_kind_matches_name('psych', $dept);
+if (!$is_psych) {
     $conn->close();
     psych_json(['ok' => false, 'message' => 'Only Psychology specialists can save this report.']);
+}
+
+[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id);
+if ($session_department_id > 0 && !dept_session_kind_matches_name('psych', $session_department_name)) {
+    $conn->close();
+    psych_json(['ok' => false, 'message' => 'This active session is not assigned under Psychology.']);
 }
 
 $rq = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
@@ -97,7 +113,7 @@ $conn->query("CREATE TABLE IF NOT EXISTS psychology_session_reports (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
 if ($edit_report_id > 0) {
-    $chk = $conn->prepare("SELECT id, athlete_id, specialist_id FROM psychology_session_reports WHERE id = ? LIMIT 1");
+    $chk = $conn->prepare("SELECT id, athlete_id, specialist_id, appointment_id, department_id FROM psychology_session_reports WHERE id = ? LIMIT 1");
     if (!$chk) {
         $conn->close();
         psych_json(['ok' => false, 'message' => 'Could not verify report.']);
@@ -109,6 +125,25 @@ if ($edit_report_id > 0) {
     if (!$existing || (int)$existing['athlete_id'] !== $registration_id || (int)$existing['specialist_id'] !== $staff_id) {
         $conn->close();
         psych_json(['ok' => false, 'message' => 'Report not found.']);
+    }
+    $existing_department_id = (int) ($existing['department_id'] ?? 0);
+    $existing_department_name = '';
+    if ($existing_department_id > 0) {
+        $dpt = $conn->prepare("SELECT name FROM departments WHERE id = ? LIMIT 1");
+        if ($dpt) {
+            $dpt->bind_param('i', $existing_department_id);
+            $dpt->execute();
+            $drow = $dpt->get_result()->fetch_assoc();
+            $dpt->close();
+            $existing_department_name = trim((string) ($drow['name'] ?? ''));
+        }
+    }
+    if ($existing_department_name === '') {
+        [, $existing_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, (int) ($existing['appointment_id'] ?? 0));
+    }
+    if ($existing_department_name !== '' && !dept_session_kind_matches_name('psych', $existing_department_name)) {
+        $conn->close();
+        psych_json(['ok' => false, 'message' => 'This report does not belong to a Psychology session.']);
     }
     if (!report_edit_has_active_grant($conn, $user_id, 'psychology_report', $edit_report_id)) {
         $conn->close();
@@ -126,13 +161,13 @@ if ($edit_report_id > 0) {
         report_edit_consume_grant($conn, $user_id, 'psychology_report', $edit_report_id);
     }
 } else {
-    $ins = $conn->prepare("INSERT INTO psychology_session_reports (appointment_id, athlete_id, specialist_id, report_payload, created_at) VALUES (?, ?, ?, ?, NOW())");
+    $ins = $conn->prepare("INSERT INTO psychology_session_reports (appointment_id, athlete_id, specialist_id, report_payload, department_id, created_at) VALUES (?, ?, ?, ?, ?, NOW())");
     if (!$ins) {
         $conn->close();
         psych_json(['ok' => false, 'message' => 'Insert failed.']);
     }
     $apt_nullable = $appointment_id > 0 ? $appointment_id : null;
-    $ins->bind_param("iiis", $apt_nullable, $registration_id, $staff_id, $payload_json);
+    $ins->bind_param("iiisi", $apt_nullable, $registration_id, $staff_id, $payload_json, $session_department_id);
     $ok = $ins->execute();
     $ins->close();
 }

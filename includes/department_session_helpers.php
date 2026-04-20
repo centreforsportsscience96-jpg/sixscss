@@ -1,0 +1,261 @@
+<?php
+declare(strict_types=1);
+
+function dept_session_normalize_name(string $value): string
+{
+    $value = strtolower(trim($value));
+    $value = str_replace('&', ' and ', $value);
+    $value = preg_replace('/\s+/', ' ', $value);
+    return trim((string) $value);
+}
+
+function dept_session_kind_matches_name(string $kind, string $departmentName): bool
+{
+    $kind = strtolower(trim($kind));
+    $name = dept_session_normalize_name($departmentName);
+    if ($name === '') {
+        return false;
+    }
+    if ($kind === 'physio') {
+        return strpos($name, 'physio') !== false;
+    }
+    if ($kind === 'snc') {
+        return strpos($name, 'strength') !== false
+            || strpos($name, 'conditioning') !== false
+            || strpos($name, 'snc') !== false
+            || $name === 's and c';
+    }
+    if ($kind === 'psych') {
+        return strpos($name, 'psych') !== false;
+    }
+    if ($kind === 'biomech') {
+        return strpos($name, 'biomech') !== false;
+    }
+    return false;
+}
+
+function dept_session_get_user_mapped_departments(mysqli $conn, int $userId): array
+{
+    if ($userId <= 0) {
+        return [];
+    }
+
+    $departments = [];
+    $mapTable = $conn->query("SHOW TABLES LIKE 'user_department_mapping'");
+    if ($mapTable && $mapTable->num_rows > 0) {
+        $st = $conn->prepare("
+            SELECT udm.department_id, COALESCE(d.name, '') AS department_name, udm.is_primary
+            FROM user_department_mapping udm
+            LEFT JOIN departments d ON d.id = udm.department_id
+            WHERE udm.user_id = ?
+            ORDER BY udm.is_primary DESC, udm.department_id ASC
+        ");
+        if ($st) {
+            $st->bind_param('i', $userId);
+            $st->execute();
+            $res = $st->get_result();
+            while ($res && ($row = $res->fetch_assoc())) {
+                $deptId = (int) ($row['department_id'] ?? 0);
+                if ($deptId <= 0) {
+                    continue;
+                }
+                $departments[$deptId] = [
+                    'id' => $deptId,
+                    'name' => trim((string) ($row['department_name'] ?? '')),
+                    'is_primary' => !empty($row['is_primary']),
+                ];
+            }
+            $st->close();
+        }
+    }
+
+    if (!empty($departments)) {
+        return array_values($departments);
+    }
+
+    $st = $conn->prepare("
+        SELECT COALESCE(u.department_id, 0) AS department_id, COALESCE(d.name, '') AS department_name
+        FROM users u
+        LEFT JOIN departments d ON d.id = u.department_id
+        WHERE u.id = ?
+        LIMIT 1
+    ");
+    if (!$st) {
+        return [];
+    }
+    $st->bind_param('i', $userId);
+    $st->execute();
+    $row = $st->get_result()->fetch_assoc();
+    $st->close();
+    $deptId = (int) ($row['department_id'] ?? 0);
+    if ($deptId <= 0) {
+        return [];
+    }
+    return [[
+        'id' => $deptId,
+        'name' => trim((string) ($row['department_name'] ?? '')),
+        'is_primary' => true,
+    ]];
+}
+
+function dept_session_get_staff_mapped_departments(mysqli $conn, int $staffId): array
+{
+    if ($staffId <= 0) {
+        return [];
+    }
+    $st = $conn->prepare("SELECT user_id FROM staff WHERE staff_id = ? LIMIT 1");
+    if (!$st) {
+        return [];
+    }
+    $st->bind_param('i', $staffId);
+    $st->execute();
+    $row = $st->get_result()->fetch_assoc();
+    $st->close();
+    $userId = (int) ($row['user_id'] ?? 0);
+    if ($userId <= 0) {
+        return [];
+    }
+    return dept_session_get_user_mapped_departments($conn, $userId);
+}
+
+function dept_session_staff_is_mapped_to_department(mysqli $conn, int $staffId, int $departmentId): bool
+{
+    if ($staffId <= 0 || $departmentId <= 0) {
+        return false;
+    }
+    foreach (dept_session_get_staff_mapped_departments($conn, $staffId) as $department) {
+        if ((int) ($department['id'] ?? 0) === $departmentId) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function dept_session_ensure_session_allocations_department_column(mysqli $conn): void
+{
+    $table = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+    if (!$table || $table->num_rows === 0) {
+        return;
+    }
+    $col = $conn->query("SHOW COLUMNS FROM session_allocations LIKE 'department_id'");
+    if (!$col || $col->num_rows === 0) {
+        @$conn->query("ALTER TABLE session_allocations ADD COLUMN department_id INT NULL AFTER staff_id");
+    }
+}
+
+function dept_session_ensure_report_department_column(mysqli $conn, string $tableName): void
+{
+    $safeTable = preg_replace('/[^a-zA-Z0-9_]/', '', $tableName);
+    if ($safeTable === '') {
+        return;
+    }
+    $table = $conn->query("SHOW TABLES LIKE '" . $conn->real_escape_string($safeTable) . "'");
+    if (!$table || $table->num_rows === 0) {
+        return;
+    }
+    $col = $conn->query("SHOW COLUMNS FROM `$safeTable` LIKE 'department_id'");
+    if (!$col || $col->num_rows === 0) {
+        @$conn->query("ALTER TABLE `$safeTable` ADD COLUMN department_id INT NULL AFTER appointment_id");
+    }
+}
+
+function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, int $staffId = 0, int $appointmentId = 0): array
+{
+    if ($appointmentId > 0) {
+        $st = $conn->prepare("
+            SELECT a.department_id, COALESCE(d.name, '') AS department_name
+            FROM appointments a
+            LEFT JOIN departments d ON d.id = a.department_id
+            WHERE a.id = ?
+            LIMIT 1
+        ");
+        if ($st) {
+            $st->bind_param('i', $appointmentId);
+            $st->execute();
+            $row = $st->get_result()->fetch_assoc();
+            $st->close();
+            $deptId = (int) ($row['department_id'] ?? 0);
+            if ($deptId > 0) {
+                return [$deptId, trim((string) ($row['department_name'] ?? '')), 'appointment'];
+            }
+        }
+    }
+
+    if ($registrationId > 0) {
+        dept_session_ensure_session_allocations_department_column($conn);
+        $sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
+        if ($sa && $sa->num_rows > 0) {
+            if ($staffId > 0) {
+                $st = $conn->prepare("
+                    SELECT sa.department_id, COALESCE(d.name, '') AS department_name
+                    FROM session_allocations sa
+                    LEFT JOIN departments d ON d.id = sa.department_id
+                    WHERE sa.registration_id = ? AND sa.staff_id = ?
+                    ORDER BY sa.updated_at DESC, sa.id DESC
+                    LIMIT 1
+                ");
+                if ($st) {
+                    $st->bind_param('ii', $registrationId, $staffId);
+                    $st->execute();
+                    $row = $st->get_result()->fetch_assoc();
+                    $st->close();
+                    $deptId = (int) ($row['department_id'] ?? 0);
+                    if ($deptId > 0) {
+                        return [$deptId, trim((string) ($row['department_name'] ?? '')), 'session_allocation'];
+                    }
+                }
+            }
+
+            $st = $conn->prepare("
+                SELECT sa.department_id, COALESCE(d.name, '') AS department_name
+                FROM session_allocations sa
+                LEFT JOIN departments d ON d.id = sa.department_id
+                WHERE sa.registration_id = ?
+                ORDER BY sa.updated_at DESC, sa.id DESC
+                LIMIT 1
+            ");
+            if ($st) {
+                $st->bind_param('i', $registrationId);
+                $st->execute();
+                $row = $st->get_result()->fetch_assoc();
+                $st->close();
+                $deptId = (int) ($row['department_id'] ?? 0);
+                if ($deptId > 0) {
+                    return [$deptId, trim((string) ($row['department_name'] ?? '')), 'session_allocation'];
+                }
+            }
+        }
+
+        $st = $conn->prepare("
+            SELECT r.allotted_department_id, COALESCE(d1.name, '') AS allotted_department_name,
+                   r.referred_to_department_id, COALESCE(d2.name, '') AS referred_department_name
+            FROM registrations r
+            LEFT JOIN departments d1 ON d1.id = r.allotted_department_id
+            LEFT JOIN departments d2 ON d2.id = r.referred_to_department_id
+            WHERE r.id = ?
+            LIMIT 1
+        ");
+        if ($st) {
+            $st->bind_param('i', $registrationId);
+            $st->execute();
+            $row = $st->get_result()->fetch_assoc();
+            $st->close();
+            $allottedId = (int) ($row['allotted_department_id'] ?? 0);
+            if ($allottedId > 0) {
+                return [$allottedId, trim((string) ($row['allotted_department_name'] ?? '')), 'registration_allotted'];
+            }
+            $referredId = (int) ($row['referred_to_department_id'] ?? 0);
+            if ($referredId > 0) {
+                return [$referredId, trim((string) ($row['referred_department_name'] ?? '')), 'registration_referred'];
+            }
+        }
+    }
+
+    $mapped = dept_session_get_staff_mapped_departments($conn, $staffId);
+    if (count($mapped) === 1) {
+        $only = $mapped[0];
+        return [(int) ($only['id'] ?? 0), trim((string) ($only['name'] ?? '')), 'staff_mapping'];
+    }
+
+    return [0, '', 'unknown'];
+}

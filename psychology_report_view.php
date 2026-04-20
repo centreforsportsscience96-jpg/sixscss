@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/department_session_helpers.php';
 
 if (!isset($_SESSION['is_logged_in'])) {
     header('Location: login.html');
@@ -27,6 +28,7 @@ if ($conn->connect_error) {
     die('Database connection failed.');
 }
 $conn->set_charset('utf8mb4');
+dept_session_ensure_report_department_column($conn, 'psychology_session_reports');
 
 $stmtReg = $conn->prepare("SELECT r.id, r.full_name FROM registrations r INNER JOIN users u ON LOWER(TRIM(COALESCE(r.email, ''))) = LOWER(TRIM(COALESCE(u.username, ''))) WHERE u.id = ? AND u.role IN ('Athlete', 'Visitor') AND LOWER(TRIM(COALESCE(r.category, ''))) IN ('athlete', 'special_athlete', 'visitor') ORDER BY r.reg_date DESC LIMIT 1");
 if (!$stmtReg) {
@@ -53,7 +55,7 @@ if (!$tbl || $tbl->num_rows === 0) {
 }
 
 $rq = $conn->prepare('
-    SELECT psr.id, psr.report_payload, psr.created_at, COALESCE(s.full_name, \'\') AS specialist_name
+    SELECT psr.id, psr.report_payload, psr.created_at, psr.appointment_id, psr.department_id, psr.specialist_id, COALESCE(s.full_name, \'\') AS specialist_name
     FROM psychology_session_reports psr
     LEFT JOIN staff s ON s.staff_id = psr.specialist_id
     WHERE psr.id = ? AND psr.athlete_id = ? AND psr.specialist_id IS NOT NULL AND psr.specialist_id > 0
@@ -63,9 +65,30 @@ $rq->bind_param('ii', $report_id, $reg_id);
 $rq->execute();
 $row = $rq->get_result()->fetch_assoc();
 $rq->close();
-$conn->close();
 
 if (!$row) {
+    $conn->close();
+    header('Location: athlete_dashboard.php?page=reports');
+    exit;
+}
+
+$dept_name = '';
+$dept_id = (int) ($row['department_id'] ?? 0);
+if ($dept_id > 0) {
+    $dq = $conn->prepare('SELECT name FROM departments WHERE id = ? LIMIT 1');
+    if ($dq) {
+        $dq->bind_param('i', $dept_id);
+        $dq->execute();
+        $dr = $dq->get_result()->fetch_assoc();
+        $dq->close();
+        $dept_name = trim((string) ($dr['name'] ?? ''));
+    }
+}
+if ($dept_name === '') {
+    [, $dept_name] = dept_session_resolve_department($conn, $reg_id, (int) ($row['specialist_id'] ?? 0), (int) ($row['appointment_id'] ?? 0));
+}
+$conn->close();
+if ($dept_name !== '' && !dept_session_kind_matches_name('psych', $dept_name)) {
     header('Location: athlete_dashboard.php?page=reports');
     exit;
 }

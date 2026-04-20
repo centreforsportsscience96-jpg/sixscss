@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/department_session_helpers.php';
 
 if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     header('Location: login.html');
@@ -68,13 +69,14 @@ if (!$specialist) {
 $staff_id = (int)($specialist['staff_id'] ?? 0);
 $specialist_name = (string)($specialist['full_name'] ?? 'Specialist');
 $dept_name = strtolower(trim((string)($specialist['dept_name'] ?? '')));
-$is_snc = (
-    strpos($dept_name, 'strength') !== false
-    || strpos($dept_name, 'conditioning') !== false
-    || strpos($dept_name, 's&c') !== false
-    || strpos($dept_name, 'snc') !== false
-    || $dept_name === 's and c'
-);
+$is_snc = false;
+foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $mapped_department) {
+    if (dept_session_kind_matches_name('snc', (string) ($mapped_department['name'] ?? ''))) {
+        $is_snc = true;
+        break;
+    }
+}
+$is_snc = $is_snc || dept_session_kind_matches_name('snc', $dept_name);
 if (!$is_snc) {
     $conn->close();
     http_response_code(403);
@@ -96,6 +98,14 @@ $a->close();
 if (!$athlete) {
     $conn->close();
     header('Location: specialist_dashboard.php#specialist');
+    exit;
+}
+
+[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id);
+if ($session_department_id > 0 && !dept_session_kind_matches_name('snc', $session_department_name)) {
+    $conn->close();
+    http_response_code(403);
+    echo 'Access denied: this session is not assigned under Strength & Conditioning.';
     exit;
 }
 

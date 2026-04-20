@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/report_edit_access.php';
+require_once __DIR__ . '/includes/department_session_helpers.php';
 
 if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     header('Location: login.html');
@@ -23,6 +24,7 @@ if ($conn->connect_error) {
 }
 $conn->set_charset('utf8mb4');
 report_edit_ensure_tables($conn);
+dept_session_ensure_report_department_column($conn, 'snc_session_reports');
 
 $st = $conn->prepare("
     SELECT s.staff_id, COALESCE(d.name, s.department, '') AS dept_name
@@ -43,13 +45,14 @@ if (!$spec) {
 }
 $staff_id = (int)($spec['staff_id'] ?? 0);
 $dept = strtolower(trim((string)($spec['dept_name'] ?? '')));
-$is_snc = (
-    strpos($dept, 'strength') !== false
-    || strpos($dept, 'conditioning') !== false
-    || strpos($dept, 's&c') !== false
-    || strpos($dept, 'snc') !== false
-    || $dept === 's and c'
-);
+$is_snc = false;
+foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $mapped_department) {
+    if (dept_session_kind_matches_name('snc', (string) ($mapped_department['name'] ?? ''))) {
+        $is_snc = true;
+        break;
+    }
+}
+$is_snc = $is_snc || dept_session_kind_matches_name('snc', $dept);
 if (!$is_snc) {
     $conn->close();
     http_response_code(403);
@@ -57,7 +60,7 @@ if (!$is_snc) {
     exit;
 }
 
-$rq = $conn->prepare('SELECT id, specialist_id FROM snc_session_reports WHERE id = ? LIMIT 1');
+$rq = $conn->prepare('SELECT id, specialist_id, athlete_id, appointment_id, department_id FROM snc_session_reports WHERE id = ? LIMIT 1');
 $rq->bind_param('i', $report_id);
 $rq->execute();
 $row = $rq->get_result()->fetch_assoc();
@@ -65,6 +68,28 @@ $rq->close();
 if (!$row || (int)$row['specialist_id'] !== $staff_id) {
     $conn->close();
     header('Location: specialist_dashboard.php#specialist');
+    exit;
+}
+
+$report_department_id = (int) ($row['department_id'] ?? 0);
+$report_department_name = '';
+if ($report_department_id > 0) {
+    $dq = $conn->prepare('SELECT name FROM departments WHERE id = ? LIMIT 1');
+    if ($dq) {
+        $dq->bind_param('i', $report_department_id);
+        $dq->execute();
+        $dr = $dq->get_result()->fetch_assoc();
+        $dq->close();
+        $report_department_name = trim((string) ($dr['name'] ?? ''));
+    }
+}
+if ($report_department_name === '') {
+    [, $report_department_name] = dept_session_resolve_department($conn, (int) ($row['athlete_id'] ?? 0), $staff_id, (int) ($row['appointment_id'] ?? 0));
+}
+if ($report_department_name !== '' && !dept_session_kind_matches_name('snc', $report_department_name)) {
+    $conn->close();
+    http_response_code(403);
+    echo 'Access denied.';
     exit;
 }
 

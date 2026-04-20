@@ -3,6 +3,7 @@ ini_set('display_errors', 1);
 error_reporting(E_ALL);
 date_default_timezone_set('Asia/Kolkata');
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/department_session_helpers.php';
 
 // Handle active HOD department switching
 if (isset($_GET['active_hod_dept_id'])) {
@@ -444,7 +445,7 @@ if ($is_hod && $hod_department_id > 0) {
             LEFT JOIN departments d ON d.id = u.department_id
             INNER JOIN specialist_attendance a ON a.user_id = u.id AND a.attendance_date = '" . $conn->real_escape_string($today) . "'
             AND a.start_type = 'in_office' AND a.end_ts IS NULL
-            WHERE (u.role IN ('Specialist','Centre Head') OR u.role = 'Department Head') AND u.department_id = " . $hod_department_id . "
+            WHERE (u.role IN ('Specialist','Centre Head') OR u.role = 'Department Head')
             ORDER BY u.is_hod ASC, u.full_name ASC, u.username ASC
         ");
     } else {
@@ -452,7 +453,7 @@ if ($is_hod && $hod_department_id > 0) {
             SELECT u.id AS user_id, u.username, u.full_name, COALESCE(d.name, '') AS dept_name
             FROM users u
             LEFT JOIN departments d ON d.id = u.department_id
-            WHERE (u.role IN ('Specialist','Centre Head') OR u.role = 'Department Head') AND u.department_id = " . $hod_department_id . "
+            WHERE (u.role IN ('Specialist','Centre Head') OR u.role = 'Department Head')
             ORDER BY u.is_hod ASC, u.full_name ASC, u.username ASC
         ");
     }
@@ -471,6 +472,9 @@ if ($is_hod && $hod_department_id > 0) {
             $staff_row = $conn->query("SELECT staff_id, full_name, department FROM staff WHERE user_id = $uid LIMIT 1");
             if ($staff_row && $staff_row->num_rows > 0) {
                 $s = $staff_row->fetch_assoc();
+                if (!dept_session_staff_is_mapped_to_department($conn, (int) $s['staff_id'], (int) $hod_department_id)) {
+                    continue;
+                }
                 $hod_department_specialists[] = [
                     'staff_id' => (int) $s['staff_id'],
                     'full_name' => trim($s['full_name'] ?? '') !== '' && strpos($s['full_name'], '@') === false ? $s['full_name'] : $name,
@@ -875,20 +879,11 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
 
     // Determine Fill Report URL dynamically based on patient's allotted department
     // This supports multi-department specialists by picking the form relevant to the patient.
-    $patient_dept_id = (int)($row['allotted_department_id'] ?? 0);
-    $patient_dept_name = strtolower(trim((string)($row['department'] ?? ''))); // fallback
+    [$patient_dept_id, $patient_dept_name] = dept_session_resolve_department($conn, $reg_id, (int) ($row['allotted_staff_id'] ?? 0), 0);
+    $patient_dept_name = strtolower(trim((string) $patient_dept_name));
 
     // Map department ID/name to report URL
     $fill_report_url = "";
-    
-    // We can use the specialist capability flags AND the patient's department to be precise.
-    if ($patient_dept_id > 0) {
-        // Query department name if not already in row
-        $dn_query = $conn->query("SELECT name FROM departments WHERE id = $patient_dept_id LIMIT 1");
-        if ($dn_query && $dn_row = $dn_query->fetch_assoc()) {
-            $patient_dept_name = strtolower(trim($dn_row['name']));
-        }
-    }
 
     if (strpos($patient_dept_name, 'physio') !== false) {
         $fill_report_url = "specialist_clinical_workspace.php?registration_id=$reg_id&source=dashboard";

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/report_edit_access.php';
+require_once __DIR__ . '/includes/department_session_helpers.php';
 
 if (!isset($_SESSION['is_logged_in'])) {
     header('Location: login.html');
@@ -25,6 +26,7 @@ if ($conn->connect_error) {
 }
 $conn->set_charset('utf8mb4');
 report_edit_ensure_tables($conn);
+dept_session_ensure_report_department_column($conn, 'physio_session_reports');
 
 $can_edit_report = false;
 $pending_edit_request = false;
@@ -67,6 +69,26 @@ if ($athlete_mode) {
     $report = $rq->get_result()->fetch_assoc();
     $rq->close();
     if (!$report) {
+        $conn->close();
+        header('Location: athlete_dashboard.php?page=reports');
+        exit;
+    }
+    $dept_name = '';
+    $dept_id = (int) ($report['department_id'] ?? 0);
+    if ($dept_id > 0) {
+        $dq = $conn->prepare('SELECT name FROM departments WHERE id = ? LIMIT 1');
+        if ($dq) {
+            $dq->bind_param('i', $dept_id);
+            $dq->execute();
+            $dr = $dq->get_result()->fetch_assoc();
+            $dq->close();
+            $dept_name = trim((string) ($dr['name'] ?? ''));
+        }
+    }
+    if ($dept_name === '') {
+        [, $dept_name] = dept_session_resolve_department($conn, (int) ($report['athlete_id'] ?? 0), (int) ($report['specialist_id'] ?? 0), (int) ($report['appointment_id'] ?? 0));
+    }
+    if ($dept_name !== '' && !dept_session_kind_matches_name('physio', $dept_name)) {
         $conn->close();
         header('Location: athlete_dashboard.php?page=reports');
         exit;
@@ -115,7 +137,14 @@ if ($athlete_mode) {
     $staff_id = (int) ($spec['staff_id'] ?? 0);
     $spec_name = (string) ($spec['full_name'] ?? 'Specialist');
     $dept = strtolower(trim((string) ($spec['dept_name'] ?? '')));
-    if (strpos($dept, 'physio') === false) {
+    $physio_mapped = false;
+    foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $mapped_department) {
+        if (dept_session_kind_matches_name('physio', (string) ($mapped_department['name'] ?? ''))) {
+            $physio_mapped = true;
+            break;
+        }
+    }
+    if (!$physio_mapped && !dept_session_kind_matches_name('physio', $dept)) {
         $conn->close();
         http_response_code(403);
         echo 'Access denied.';
@@ -141,6 +170,27 @@ if ($athlete_mode) {
     if (!$report || (int) $report['specialist_id'] !== $staff_id) {
         $conn->close();
         header('Location: specialist_dashboard.php#specialist');
+        exit;
+    }
+    $dept_name = '';
+    $dept_id = (int) ($report['department_id'] ?? 0);
+    if ($dept_id > 0) {
+        $dq = $conn->prepare('SELECT name FROM departments WHERE id = ? LIMIT 1');
+        if ($dq) {
+            $dq->bind_param('i', $dept_id);
+            $dq->execute();
+            $dr = $dq->get_result()->fetch_assoc();
+            $dq->close();
+            $dept_name = trim((string) ($dr['name'] ?? ''));
+        }
+    }
+    if ($dept_name === '') {
+        [, $dept_name] = dept_session_resolve_department($conn, (int) ($report['athlete_id'] ?? 0), $staff_id, (int) ($report['appointment_id'] ?? 0));
+    }
+    if ($dept_name !== '' && !dept_session_kind_matches_name('physio', $dept_name)) {
+        $conn->close();
+        http_response_code(403);
+        echo 'Access denied.';
         exit;
     }
 

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/department_session_helpers.php';
 header('Content-Type: application/json; charset=utf-8');
 
 function snc_json(array $payload): void
@@ -84,6 +85,7 @@ if ($conn->connect_error) {
     snc_json(['ok' => false, 'message' => 'Database error.']);
 }
 $conn->set_charset('utf8mb4');
+dept_session_ensure_report_department_column($conn, 'snc_session_reports');
 
 // Ensure snc_session_reports table has all required columns
 $snc_tbl_ok = $conn->query("SHOW TABLES LIKE 'snc_session_reports'");
@@ -127,16 +129,23 @@ if (!$specialist) {
 
 $staff_id = (int)($specialist['staff_id'] ?? 0);
 $dept_name = strtolower(trim((string)($specialist['dept_name'] ?? '')));
-$is_snc = (
-    strpos($dept_name, 'strength') !== false
-    || strpos($dept_name, 'conditioning') !== false
-    || strpos($dept_name, 's&c') !== false
-    || strpos($dept_name, 'snc') !== false
-    || $dept_name === 's and c'
-);
+$is_snc = false;
+foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $mapped_department) {
+    if (dept_session_kind_matches_name('snc', (string) ($mapped_department['name'] ?? ''))) {
+        $is_snc = true;
+        break;
+    }
+}
+$is_snc = $is_snc || dept_session_kind_matches_name('snc', $dept_name);
 if (!$is_snc) {
     $conn->close();
     snc_json(['ok' => false, 'message' => 'Only Strength & Conditioning specialists can submit this report.']);
+}
+
+[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id);
+if ($session_department_id > 0 && !dept_session_kind_matches_name('snc', $session_department_name)) {
+    $conn->close();
+    snc_json(['ok' => false, 'message' => 'This active session is not assigned under Strength & Conditioning.']);
 }
 
 $rq = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
@@ -169,8 +178,8 @@ $ins = $conn->prepare("
     session_load, sleep_duration, sleep_quality, stress_level, muscle_soreness, 
     acute_workload, chronic_workload, acwr_ratio, deep_squat, pushup, fms_score, 
     match_dates, skill_training_data, sc_training_data, exercise_log,
-    upper_body_screening, lower_body_screening, stability_screening, report_payload, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+    upper_body_screening, lower_body_screening, stability_screening, report_payload, department_id, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
 ");
 
 if (!$ins) {
@@ -179,7 +188,7 @@ if (!$ins) {
 }
 
 $ins->bind_param(
-    "iiisddiiiidddsssssssssss",
+    "iiisddiiiidddsssssssssssi",
     $apt_id_nullable,
     $athlete_id,
     $staff_id,
@@ -203,7 +212,8 @@ $ins->bind_param(
     $upper_body_screening,
     $lower_body_screening,
     $stability_screening,
-    $report_payload_db
+    $report_payload_db,
+    $session_department_id
 );
 
 $ok = $ins->execute();

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/department_session_helpers.php';
 
 if (!isset($_SESSION['is_logged_in']) || !rbac_user_is_specialist_equivalent()) {
     header("Location: login.html");
@@ -86,7 +87,7 @@ ensure_physio_reporting_tables($conn);
 // Specialist must be in Physiotherapy department.
 $staff_id = 0;
 $spec_name = 'Specialist';
-$spec_department = '';
+$physio_mapped = false;
 $st = $conn->prepare("
     SELECT s.staff_id, s.full_name, COALESCE(d.name, s.department, '') AS dept_name
     FROM staff s
@@ -107,8 +108,13 @@ if (!$spec) {
 }
 $staff_id = (int)($spec['staff_id'] ?? 0);
 $spec_name = (string)($spec['full_name'] ?? 'Specialist');
-$spec_department = strtolower(trim((string)($spec['dept_name'] ?? '')));
-if (strpos($spec_department, 'physio') === false) {
+foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $mapped_department) {
+    if (dept_session_kind_matches_name('physio', (string) ($mapped_department['name'] ?? ''))) {
+        $physio_mapped = true;
+        break;
+    }
+}
+if (!$physio_mapped && !dept_session_kind_matches_name('physio', (string) ($spec['dept_name'] ?? ''))) {
     $conn->close();
     http_response_code(403);
     echo "Access denied: Clinical workspace is only available for Physiotherapy specialists.";
@@ -124,6 +130,27 @@ $ath->close();
 if (!$athlete) {
     $conn->close();
     header("Location: specialist_scheduler.php");
+    exit;
+}
+
+$activeReg = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
+if ($activeReg) {
+    $activeReg->bind_param("ii", $registration_id, $staff_id);
+    $activeReg->execute();
+    $activeRow = $activeReg->get_result()->fetch_assoc();
+    $activeReg->close();
+    if (!$activeRow) {
+        $conn->close();
+        header("Location: specialist_dashboard.php#specialist");
+        exit;
+    }
+}
+
+[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $registration_id, $staff_id, $appointment_id);
+if ($session_department_id > 0 && !dept_session_kind_matches_name('physio', $session_department_name)) {
+    $conn->close();
+    http_response_code(403);
+    echo "Access denied: this session is not assigned under Physiotherapy.";
     exit;
 }
 

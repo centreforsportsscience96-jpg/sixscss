@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/department_session_helpers.php';
 header('Content-Type: application/json; charset=utf-8');
 
 date_default_timezone_set('Asia/Kolkata');
@@ -167,9 +168,38 @@ while ($row = $res->fetch_assoc()) {
         continue;
     }
 
-    $row_dept_id = (int)($row['department_id'] ?? 0);
-    $row_dept_name = (string)($row['department_name'] ?? '');
-    $row_dept_key = dept_key($row_dept_name);
+    $mapped_departments = dept_session_get_staff_mapped_departments($conn, $sid);
+    $row_dept_id = 0;
+    $row_dept_name = '';
+    $row_dept_key = '';
+    foreach ($mapped_departments as $mapped_department) {
+        $mapped_id = (int) ($mapped_department['id'] ?? 0);
+        $mapped_name = trim((string) ($mapped_department['name'] ?? ''));
+        $mapped_key = dept_key($mapped_name);
+        $matches_filter = false;
+
+        if ($department_id > 0) {
+            $matches_filter = ($mapped_id > 0 && $mapped_id === $department_id)
+                || ($target_key !== '' && $mapped_key !== '' && $mapped_key === $target_key);
+        } elseif ($target_key !== '' && $department !== 'Specialists') {
+            $matches_filter = ($mapped_key !== '' && $mapped_key === $target_key);
+        } else {
+            $matches_filter = true;
+        }
+
+        if ($matches_filter) {
+            $row_dept_id = $mapped_id;
+            $row_dept_name = $mapped_name;
+            $row_dept_key = $mapped_key;
+            break;
+        }
+    }
+
+    if ($row_dept_id <= 0 && $row_dept_name === '') {
+        $row_dept_id = (int)($row['department_id'] ?? 0);
+        $row_dept_name = (string)($row['department_name'] ?? '');
+        $row_dept_key = dept_key($row_dept_name);
+    }
 
     if ($department_id > 0) {
         $same_id = ($row_dept_id > 0 && $row_dept_id === $department_id);

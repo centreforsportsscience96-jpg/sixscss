@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
+require_once __DIR__ . '/includes/department_session_helpers.php';
 
 header('Content-Type: application/json');
 
@@ -52,6 +53,37 @@ $cs->close();
 if (!$case) {
     echo json_encode(['success' => false, 'message' => 'Case not found']);
     exit;
+}
+
+dept_session_ensure_report_department_column($conn, 'physio_session_reports');
+$physio_mapped = false;
+foreach (dept_session_get_staff_mapped_departments($conn, $staff_id) as $mapped_department) {
+    if (dept_session_kind_matches_name('physio', (string) ($mapped_department['name'] ?? ''))) {
+        $physio_mapped = true;
+        break;
+    }
+}
+if (!$physio_mapped) {
+    echo json_encode(['success' => false, 'message' => 'Only Physiotherapy specialists can submit this report.']);
+    exit;
+}
+
+[$session_department_id, $session_department_name] = dept_session_resolve_department($conn, $athlete_id, $staff_id, $appointment_id);
+if ($session_department_id > 0 && !dept_session_kind_matches_name('physio', $session_department_name)) {
+    echo json_encode(['success' => false, 'message' => 'This active session is not assigned under Physiotherapy.']);
+    exit;
+}
+
+$rq = $conn->prepare("SELECT id FROM registrations WHERE id = ? AND allotted_staff_id = ? AND COALESCE(appointment_status,'') IN ('Allotted','Extended') LIMIT 1");
+if ($rq) {
+    $rq->bind_param("ii", $athlete_id, $staff_id);
+    $rq->execute();
+    $reg = $rq->get_result()->fetch_assoc();
+    $rq->close();
+    if (!$reg) {
+        echo json_encode(['success' => false, 'message' => 'This athlete is not in your active allotted list.']);
+        exit;
+    }
 }
 
 $workflow = trim((string)($payload['workflow_action'] ?? 'draft'));
@@ -124,12 +156,12 @@ $query = "INSERT INTO physio_session_reports (
     rom_data, mmt_data, joint_play, accessory_joint_movement, additional_exam_notes,
     special_tests, final_diagnosis,
     patient_education, treatment_notes, home_advice,
-    report_status, report_phase_step
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    report_status, report_phase_step, department_id
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
 $stmt = $conn->prepare($query);
 $stmt->bind_param(
-    "iissssisssssssssssssssssssssssi",
+    "iissssisssssssssssssssssssssssii",
     $case_id, $appointment_id, $report_date,
     $chief_complaints, $hopi,
     $pain_location, $vas_score, $pain_type, $aggravating_factors, $relieving_factors,
@@ -139,7 +171,7 @@ $stmt->bind_param(
     $rom_data, $mmt_data, $joint_play, $accessory_joint_movement, $additional_exam_notes,
     $special_tests, $final_diagnosis,
     $patient_education, $treatment_notes, $home_advice,
-    $status, $phase_step_now
+    $status, $phase_step_now, $session_department_id
 );
 
 $ok_save = $stmt->execute();

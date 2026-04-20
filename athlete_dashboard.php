@@ -2,6 +2,7 @@
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/booking_department_helpers.php';
 require_once __DIR__ . '/includes/patient_package_helpers.php';
+require_once __DIR__ . '/includes/department_session_helpers.php';
 
 $session_role = rbac_session_effective_role();
 if (!rbac_session_is_athlete_or_visitor()) {
@@ -625,12 +626,31 @@ if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
         $hasSncTrainingType = $stSncCol && $stSncCol->num_rows > 0;
         $selectTrainingType = $hasSncTrainingType ? "sr.training_type" : "'' AS training_type";
 
-        $stSncList = $conn->prepare("SELECT sr.id, sr.created_at, $selectTrainingType, COALESCE(s.full_name, '') AS specialist_name FROM snc_session_reports sr LEFT JOIN staff s ON s.staff_id = sr.specialist_id WHERE sr.athlete_id = ? AND sr.specialist_id IS NOT NULL AND sr.specialist_id > 0 ORDER BY sr.created_at DESC LIMIT 100");
+        dept_session_ensure_report_department_column($conn, 'snc_session_reports');
+        $stSncList = $conn->prepare("SELECT sr.id, sr.created_at, sr.appointment_id, sr.department_id, $selectTrainingType, COALESCE(s.full_name, '') AS specialist_name FROM snc_session_reports sr LEFT JOIN staff s ON s.staff_id = sr.specialist_id WHERE sr.athlete_id = ? AND sr.specialist_id IS NOT NULL AND sr.specialist_id > 0 ORDER BY sr.created_at DESC LIMIT 100");
         if ($stSncList) {
             $stSncList->bind_param('i', $regIdForReport);
             $stSncList->execute();
             $rsSnc = $stSncList->get_result();
             while ($rsSnc && ($rw = $rsSnc->fetch_assoc())) {
+                $dept_name = '';
+                $dept_id = (int) ($rw['department_id'] ?? 0);
+                if ($dept_id > 0) {
+                    $dq = $conn->prepare('SELECT name FROM departments WHERE id = ? LIMIT 1');
+                    if ($dq) {
+                        $dq->bind_param('i', $dept_id);
+                        $dq->execute();
+                        $dr = $dq->get_result()->fetch_assoc();
+                        $dq->close();
+                        $dept_name = trim((string) ($dr['name'] ?? ''));
+                    }
+                }
+                if ($dept_name === '') {
+                    [, $dept_name] = dept_session_resolve_department($conn, $regIdForReport, 0, (int) ($rw['appointment_id'] ?? 0));
+                }
+                if ($dept_name !== '' && !dept_session_kind_matches_name('snc', $dept_name)) {
+                    continue;
+                }
                 $sid = (int) ($rw['id'] ?? 0);
                 $stype = trim((string) ($rw['training_type'] ?? ''));
                 $typeDisp = $stype !== '' ? str_replace('_', ' ', $stype) : 'S&C session';
@@ -647,12 +667,31 @@ if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
         $hasPhyReportStatus = $stPhyCol && $stPhyCol->num_rows > 0;
         $selectReportStatus = $hasPhyReportStatus ? "pr.report_status" : "'' AS report_status";
 
-        $stPh = $conn->prepare("SELECT pr.id, pr.created_at, $selectReportStatus, COALESCE(st.full_name, '') AS specialist_name FROM physio_session_reports pr INNER JOIN physio_cases pc ON pc.id = pr.case_id LEFT JOIN staff st ON st.staff_id = pc.specialist_id WHERE pc.athlete_id = ? AND pc.specialist_id IS NOT NULL AND pc.specialist_id > 0 ORDER BY pr.created_at DESC LIMIT 100");
+        dept_session_ensure_report_department_column($conn, 'physio_session_reports');
+        $stPh = $conn->prepare("SELECT pr.id, pr.created_at, pr.appointment_id, pr.department_id, $selectReportStatus, COALESCE(st.full_name, '') AS specialist_name FROM physio_session_reports pr INNER JOIN physio_cases pc ON pc.id = pr.case_id LEFT JOIN staff st ON st.staff_id = pc.specialist_id WHERE pc.athlete_id = ? AND pc.specialist_id IS NOT NULL AND pc.specialist_id > 0 ORDER BY pr.created_at DESC LIMIT 100");
         if ($stPh) {
             $stPh->bind_param('i', $regIdForReport);
             $stPh->execute();
             $rph = $stPh->get_result();
             while ($rph && ($rw = $rph->fetch_assoc())) {
+                $dept_name = '';
+                $dept_id = (int) ($rw['department_id'] ?? 0);
+                if ($dept_id > 0) {
+                    $dq = $conn->prepare('SELECT name FROM departments WHERE id = ? LIMIT 1');
+                    if ($dq) {
+                        $dq->bind_param('i', $dept_id);
+                        $dq->execute();
+                        $dr = $dq->get_result()->fetch_assoc();
+                        $dq->close();
+                        $dept_name = trim((string) ($dr['name'] ?? ''));
+                    }
+                }
+                if ($dept_name === '') {
+                    [, $dept_name] = dept_session_resolve_department($conn, $regIdForReport, 0, (int) ($rw['appointment_id'] ?? 0));
+                }
+                if ($dept_name !== '' && !dept_session_kind_matches_name('physio', $dept_name)) {
+                    continue;
+                }
                 $pid = (int) ($rw['id'] ?? 0);
                 $rs = trim((string) ($rw['report_status'] ?? ''));
                 $lbl = $rs !== '' ? $rs : 'Physiotherapy session';
@@ -664,12 +703,31 @@ if ($page === 'reports' && $profile_data && !empty($profile_data['id'])) {
 
     $tblPsych = $conn->query("SHOW TABLES LIKE 'psychology_session_reports'");
     if ($tblPsych && $tblPsych->num_rows > 0) {
-        $stPsy = $conn->prepare("SELECT psr.id, psr.created_at, COALESCE(s.full_name, '') AS specialist_name FROM psychology_session_reports psr LEFT JOIN staff s ON s.staff_id = psr.specialist_id WHERE psr.athlete_id = ? AND psr.specialist_id IS NOT NULL AND psr.specialist_id > 0 ORDER BY psr.created_at DESC LIMIT 100");
+        dept_session_ensure_report_department_column($conn, 'psychology_session_reports');
+        $stPsy = $conn->prepare("SELECT psr.id, psr.created_at, psr.appointment_id, psr.department_id, COALESCE(s.full_name, '') AS specialist_name FROM psychology_session_reports psr LEFT JOIN staff s ON s.staff_id = psr.specialist_id WHERE psr.athlete_id = ? AND psr.specialist_id IS NOT NULL AND psr.specialist_id > 0 ORDER BY psr.created_at DESC LIMIT 100");
         if ($stPsy) {
             $stPsy->bind_param('i', $regIdForReport);
             $stPsy->execute();
             $rpsy = $stPsy->get_result();
             while ($rpsy && ($rw = $rpsy->fetch_assoc())) {
+                $dept_name = '';
+                $dept_id = (int) ($rw['department_id'] ?? 0);
+                if ($dept_id > 0) {
+                    $dq = $conn->prepare('SELECT name FROM departments WHERE id = ? LIMIT 1');
+                    if ($dq) {
+                        $dq->bind_param('i', $dept_id);
+                        $dq->execute();
+                        $dr = $dq->get_result()->fetch_assoc();
+                        $dq->close();
+                        $dept_name = trim((string) ($dr['name'] ?? ''));
+                    }
+                }
+                if ($dept_name === '') {
+                    [, $dept_name] = dept_session_resolve_department($conn, $regIdForReport, 0, (int) ($rw['appointment_id'] ?? 0));
+                }
+                if ($dept_name !== '' && !dept_session_kind_matches_name('psych', $dept_name)) {
+                    continue;
+                }
                 $xid = (int) ($rw['id'] ?? 0);
                 $athlete_reports_feed[] = $pushReport('psych', $xid, (string) ($rw['created_at'] ?? ''), 'Psychology session', trim((string) ($rw['specialist_name'] ?? '')), 'psychology_report_view.php?report_id=' . $xid . '&source=athlete_reports');
             }
