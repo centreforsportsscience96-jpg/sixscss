@@ -268,14 +268,26 @@ if (!$can_skip_package_requirement && $tbl_pp && $tbl_pp->num_rows > 0 && $credi
 
 $conn->begin_transaction();
 try {
-    $stmt = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ? WHERE id = ?");
+    $dept_id = 0;
+    $ud = $conn->prepare("SELECT u.department_id FROM users u INNER JOIN staff s ON s.user_id = u.id WHERE s.staff_id = ? LIMIT 1");
+    if ($ud) {
+        $ud->bind_param("i", $staff_id);
+        $ud->execute();
+        $ur = $ud->get_result()->fetch_assoc();
+        $ud->close();
+        if ($ur && !empty($ur['department_id'])) {
+            $dept_id = (int)$ur['department_id'];
+        }
+    }
+
+    $stmt = $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ?, allotted_department_id = ? WHERE id = ?");
     if (!$stmt) {
         $conn->rollback();
         $conn->close();
         echo json_encode(['ok' => false, 'message' => 'Update failed']);
         exit;
     }
-    $stmt->bind_param("issi", $staff_id, $appointment_date, $appointment_time, $registration_id);
+    $stmt->bind_param("issii", $staff_id, $appointment_date, $appointment_time, $dept_id, $registration_id);
     $done = $stmt->execute() && $stmt->affected_rows > 0;
     $stmt->close();
     if (!$done) {
@@ -316,17 +328,6 @@ try {
         $ins->close();
     }
 
-    $dept_id = 0;
-    $ud = $conn->prepare("SELECT u.department_id FROM users u INNER JOIN staff s ON s.user_id = u.id WHERE s.staff_id = ? LIMIT 1");
-    if ($ud) {
-        $ud->bind_param("i", $staff_id);
-        $ud->execute();
-        $ur = $ud->get_result()->fetch_assoc();
-        $ud->close();
-        if ($ur && !empty($ur['department_id'])) {
-            $dept_id = (int)$ur['department_id'];
-        }
-    }
     
     $conn->query("CREATE TABLE IF NOT EXISTS appointment_requests (
         id INT AUTO_INCREMENT PRIMARY KEY,

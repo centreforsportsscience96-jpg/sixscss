@@ -175,8 +175,8 @@ if ($conflictStmt) {
 }
 
 $upd = $has_slot_payload
-    ? $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ?, allotted_department_id = NULL, referred_to_department_id = NULL WHERE id = ?")
-    : $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', allotted_department_id = NULL, referred_to_department_id = NULL WHERE id = ?");
+    ? $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', appointment_date = ?, appointment_time = ?, referred_to_department_id = NULL WHERE id = ?")
+    : $conn->prepare("UPDATE registrations SET allotted_staff_id = ?, appointment_status = 'Allotted', referred_to_department_id = NULL WHERE id = ?");
 if ($has_slot_payload) {
     $upd->bind_param("issi", $staff_id, $appointment_date, $appointment_time, $registration_id);
 } else {
