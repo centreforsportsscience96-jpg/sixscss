@@ -85,14 +85,31 @@ if ((int)$row['department_id'] !== $hod_dept_id && !($my_staff_id > 0 && $req_as
     exit;
 }
 
-$staff_row = $conn->query("SELECT s.staff_id, u.department_id FROM staff s LEFT JOIN users u ON u.id = s.user_id AND u.role = 'Specialist' WHERE s.staff_id = " . $staff_id . " LIMIT 1");
+$staff_row = $conn->query("
+    SELECT s.staff_id, s.user_id, u.department_id 
+    FROM staff s 
+    LEFT JOIN users u ON u.id = s.user_id AND u.role = 'Specialist' 
+    WHERE s.staff_id = " . $staff_id . " 
+    LIMIT 1
+");
 if (!$staff_row || $staff_row->num_rows === 0) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Invalid specialist']);
     exit;
 }
 $s = $staff_row->fetch_assoc();
-if ((int)($s['department_id'] ?? 0) !== $hod_dept_id && !($my_staff_id > 0 && $req_assigned_staff_id === $my_staff_id)) {
+$target_user_id = (int)($s['user_id'] ?? 0);
+$is_in_dept = false;
+if ((int)($s['department_id'] ?? 0) === $hod_dept_id) {
+    $is_in_dept = true;
+} else if ($target_user_id > 0) {
+    $map_chk = $conn->query("SELECT 1 FROM user_department_mapping WHERE user_id = $target_user_id AND department_id = $hod_dept_id LIMIT 1");
+    if ($map_chk && $map_chk->num_rows > 0) {
+        $is_in_dept = true;
+    }
+}
+
+if (!$is_in_dept && !($my_staff_id > 0 && $req_assigned_staff_id === $my_staff_id)) {
     $conn->close();
     echo json_encode(['ok' => false, 'message' => 'Specialist must be from your department']);
     exit;

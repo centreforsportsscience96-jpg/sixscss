@@ -450,20 +450,24 @@ if ($is_hod && $hod_department_id > 0) {
     $att_tbl = $conn->query("SHOW TABLES LIKE 'specialist_attendance'");
     if ($att_tbl && $att_tbl->num_rows > 0) {
         $hod_users = $conn->query("
-            SELECT u.id AS user_id, u.username, u.full_name, COALESCE(d.name, '') AS dept_name
+            SELECT DISTINCT u.id AS user_id, u.username, u.full_name, COALESCE(d.name, '') AS dept_name
             FROM users u
             LEFT JOIN departments d ON d.id = u.department_id
+            LEFT JOIN user_department_mapping udm ON udm.user_id = u.id AND udm.department_id = " . (int)$hod_department_id . "
             INNER JOIN specialist_attendance a ON a.user_id = u.id AND a.attendance_date = '" . $conn->real_escape_string($today) . "'
             AND a.start_type = 'in_office' AND a.end_ts IS NULL
-            WHERE (u.role IN ('Specialist','Centre Head') OR u.role = 'Department Head') AND u.department_id = " . $hod_department_id . "
+            WHERE (u.role IN ('Specialist','Centre Head') OR u.role = 'Department Head') 
+            AND (u.department_id = " . (int)$hod_department_id . " OR udm.id IS NOT NULL)
             ORDER BY u.is_hod ASC, u.full_name ASC, u.username ASC
         ");
     } else {
         $hod_users = $conn->query("
-            SELECT u.id AS user_id, u.username, u.full_name, COALESCE(d.name, '') AS dept_name
+            SELECT DISTINCT u.id AS user_id, u.username, u.full_name, COALESCE(d.name, '') AS dept_name
             FROM users u
             LEFT JOIN departments d ON d.id = u.department_id
-            WHERE (u.role IN ('Specialist','Centre Head') OR u.role = 'Department Head') AND u.department_id = " . $hod_department_id . "
+            LEFT JOIN user_department_mapping udm ON udm.user_id = u.id AND udm.department_id = " . (int)$hod_department_id . "
+            WHERE (u.role IN ('Specialist','Centre Head') OR u.role = 'Department Head') 
+            AND (u.department_id = " . (int)$hod_department_id . " OR udm.id IS NOT NULL)
             ORDER BY u.is_hod ASC, u.full_name ASC, u.username ASC
         ");
     }
