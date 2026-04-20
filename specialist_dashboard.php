@@ -81,6 +81,7 @@ if ($user_id > 0) {
         $map_stmt->bind_param("i", $user_id);
         $map_stmt->execute();
         $map_res = $map_stmt->get_result();
+        $primary_dept_id = 0;
         while ($m_row = $map_res->fetch_assoc()) {
             $user_departments[] = [
                 'id' => (int)$m_row['department_id'],
@@ -89,6 +90,10 @@ if ($user_id > 0) {
                 'is_primary' => (bool)$m_row['is_primary']
             ];
             
+            if ($m_row['is_primary']) {
+                $primary_dept_id = (int)$m_row['department_id'];
+            }
+
             // Set capability flags
             $dept_lower = strtolower($m_row['dept_name']);
             if (strpos($dept_lower, 'physio') !== false) $is_physio_specialist = true;
@@ -832,7 +837,7 @@ usort($other_sessions_list, function ($a, $b) {
 /**
  * Helper to render a patient row with dynamic badges
  */
-function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept_name_raw, $is_physio_specialist, $is_snc_specialist, $is_biomech_specialist, $is_psych_specialist, $highlight = false)
+function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept_name_raw, $is_physio_specialist, $is_snc_specialist, $is_biomech_specialist, $is_psych_specialist, $primary_dept_id, $highlight = false)
 {
     $row = $item['row'];
     $start_ts = $item['start_ts'];
@@ -910,12 +915,26 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
     } elseif (strpos($patient_dept_name, 'psych') !== false) {
         $fill_report_url = "psychology_session_report.php?registration_id=$reg_id&source=dashboard";
     } else {
-        // Fallback to legacy behavior if department not clear
-        if ($is_physio_specialist) $fill_report_url = "specialist_clinical_workspace.php?registration_id=$reg_id&source=dashboard";
-        elseif ($is_snc_specialist) $fill_report_url = "snc_session_report.php?registration_id=$reg_id&source=dashboard";
-        elseif ($is_biomech_specialist) $fill_report_url = "biomech_testing.php?registration_id=$reg_id";
-        elseif ($is_psych_specialist) $fill_report_url = "psychology_session_report.php?registration_id=$reg_id&source=dashboard";
-        else $fill_report_url = "view_profile.php?id=$reg_id";
+        // Fallback based on primary department mapping
+        $dn_q = $conn->query("SELECT name FROM departments WHERE id = $primary_dept_id LIMIT 1");
+        $primary_dn = ($dn_q && $dn_r = $dn_q->fetch_assoc()) ? strtolower($dn_r['name']) : '';
+        
+        if (strpos($primary_dn, 'physio') !== false) {
+            $fill_report_url = "specialist_clinical_workspace.php?registration_id=$reg_id&source=dashboard";
+        } elseif (strpos($primary_dn, 'biomech') !== false) {
+            $fill_report_url = "biomech_testing.php?registration_id=$reg_id";
+        } elseif (strpos($primary_dn, 'psych') !== false) {
+            $fill_report_url = "psychology_session_report.php?registration_id=$reg_id&source=dashboard";
+        } elseif (strpos($primary_dn, 'strength') !== false || strpos($primary_dn, 'snc') !== false) {
+            $fill_report_url = "snc_session_report.php?registration_id=$reg_id&source=dashboard";
+        } else {
+            // Legacy role-based fallback if primary department is not one of the major clinical ones
+            if ($is_physio_specialist) $fill_report_url = "specialist_clinical_workspace.php?registration_id=$reg_id&source=dashboard";
+            elseif ($is_snc_specialist) $fill_report_url = "snc_session_report.php?registration_id=$reg_id&source=dashboard";
+            elseif ($is_biomech_specialist) $fill_report_url = "biomech_testing.php?registration_id=$reg_id";
+            elseif ($is_psych_specialist) $fill_report_url = "psychology_session_report.php?registration_id=$reg_id&source=dashboard";
+            else $fill_report_url = "view_profile.php?id=$reg_id";
+        }
     }
 
     $is_future_date = (date('Y-m-d', $start_ts) > date('Y-m-d'));
@@ -1688,7 +1707,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                     <?php
                                     if (!empty($today_queue_list)) {
                                         foreach ($today_queue_list as $item) {
-                                            render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept_name_raw, $is_physio_specialist, $is_snc_specialist, $is_biomech_specialist, $is_psych_specialist, true);
+                                            render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept_name_raw, $is_physio_specialist, $is_snc_specialist, $is_biomech_specialist, $is_psych_specialist, $primary_dept_id, true);
                                         }
                                     } else {
                                         echo "<tr><td colspan='5' class='p-8 text-center text-slate-500'>No sessions scheduled for today.</td></tr>";
@@ -1725,7 +1744,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                     <?php
                                     if (!empty($other_sessions_list)) {
                                         foreach ($other_sessions_list as $item) {
-                                            render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept_name_raw, $is_physio_specialist, $is_snc_specialist, $is_biomech_specialist, $is_psych_specialist);
+                                            render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept_name_raw, $is_physio_specialist, $is_snc_specialist, $is_biomech_specialist, $is_psych_specialist, $primary_dept_id, false);
                                         }
                                     } else {
                                         echo "<tr><td colspan='5' class='p-8 text-center text-slate-400'>No past or future sessions found.</td></tr>";

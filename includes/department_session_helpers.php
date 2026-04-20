@@ -238,7 +238,8 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
 
         $st = $conn->prepare("
             SELECT r.allotted_department_id, COALESCE(d1.name, '') AS allotted_department_name,
-                   r.referred_to_department_id, COALESCE(d2.name, '') AS referred_department_name
+                   r.referred_to_department_id, COALESCE(d2.name, '') AS referred_department_name,
+                   r.appointment_date
             FROM registrations r
             LEFT JOIN departments d1 ON d1.id = r.allotted_department_id
             LEFT JOIN departments d2 ON d2.id = r.referred_to_department_id
@@ -267,9 +268,16 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
     }
 
     $mapped = dept_session_get_staff_mapped_departments($conn, $staffId);
-    if (count($mapped) === 1) {
-        $only = $mapped[0];
-        return [(int) ($only['id'] ?? 0), trim((string) ($only['name'] ?? '')), 'staff_mapping'];
+    if (!empty($mapped)) {
+        $primary = null;
+        foreach ($mapped as $m) {
+            if (!empty($m['is_primary'])) {
+                $primary = $m;
+                break;
+            }
+        }
+        $target = $primary ?: $mapped[0];
+        return [(int) ($target['id'] ?? 0), trim((string) ($target['name'] ?? '')), 'staff_mapping'];
     }
 
     return [0, '', 'unknown'];
