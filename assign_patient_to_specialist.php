@@ -48,7 +48,10 @@ if (!$u || !$has_hod || empty($u['is_hod'])) {
     exit;
 }
 
-$hod_dept_id = $has_dept ? (int)($u['department_id'] ?? 0) : 0;
+$hod_dept_id = (int)($_POST['hod_dept_id'] ?? 0);
+if ($hod_dept_id <= 0) {
+    $hod_dept_id = $has_dept ? (int)($u['department_id'] ?? 0) : 0;
+}
 
 $reg = $conn->query("SELECT id, allotted_department_id, referred_to_department_id FROM registrations WHERE id = $registration_id AND LOWER(TRIM(COALESCE(category,''))) != 'intern' LIMIT 1");
 if (!$reg || $reg->num_rows === 0) {

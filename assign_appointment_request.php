@@ -65,7 +65,10 @@ if (!$is_authorized) {
     exit;
 }
 
-$hod_dept_id = $has_dept ? (int)($u['department_id'] ?? 0) : 0;
+$hod_dept_id = (int)($_POST['hod_dept_id'] ?? 0);
+if ($hod_dept_id <= 0) {
+    $hod_dept_id = $has_dept ? (int)($u['department_id'] ?? 0) : 0;
+}
 
 $req = $conn->query("SELECT id, registration_id, department_id, requested_date, slot_start_time, slot_end_time, status FROM appointment_requests WHERE id = " . $request_id . " LIMIT 1");
 if (!$req || $req->num_rows === 0) {
@@ -174,7 +177,7 @@ try {
         if (preg_match('/^(\d{1,2}):(\d{2})/', $norm_time, $m)) {
             $norm_time = sprintf('%02d:%02d:00', (int)$m[1], (int)$m[2]);
         }
-        $ins->bind_param("iiisss", $registration_id, $staff_id, $hod_dept_id, $norm_date, $norm_time);
+        $ins->bind_param("iiiss", $registration_id, $staff_id, $hod_dept_id, $norm_date, $norm_time);
         $ins->execute();
         $ins->close();
     }

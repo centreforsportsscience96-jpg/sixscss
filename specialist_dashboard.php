@@ -320,7 +320,7 @@ $has_pp = $conn->query("SHOW TABLES LIKE 'patient_packages'")->num_rows > 0;
 $pp_cols = $has_pp ? ", pp.physio_total, pp.physio_used, pp.snc_total, pp.snc_used, pp.psych_total, pp.psych_used" : "";
 $pp_join = $has_pp ? " LEFT JOIN patient_packages pp ON pp.registration_id = r.id AND pp.status = 'Active' AND pp.validity_end_date >= CURDATE() AND pp.id = (SELECT MAX(p2.id) FROM patient_packages p2 WHERE p2.registration_id = r.id AND p2.status = 'Active' AND p2.validity_end_date >= CURDATE())" : "";
 $my_patients = $conn->query("
-    SELECT r.*, s.full_name as specialist_name, s.department " . $pp_cols . "
+    SELECT r.*, r.allotted_department_id AS allotted_department_id, r.category AS category, s.full_name as specialist_name, s.department " . $pp_cols . "
     FROM registrations r
     LEFT JOIN staff s ON r.allotted_staff_id = s.staff_id
     " . $pp_join . "
@@ -717,7 +717,7 @@ if ($kpi_staff_id > 0) {
     $check_ap = $conn->query("SHOW TABLES LIKE 'appointments'");
     if ($check_ap && $check_ap->num_rows > 0) {
         $st_ap_direct = $conn->prepare("
-            SELECT a.id, a.registration_id, a.department_id, a.start_time, a.status, r.full_name, r.id AS reg_id, r.category, r.sport_type, r.visit_purpose
+            SELECT a.id, a.registration_id, a.department_id, a.start_time, a.status, r.full_name, r.id AS reg_id, r.allotted_department_id, r.category, r.sport_type, r.visit_purpose
             FROM appointments a
             INNER JOIN registrations r ON r.id = a.registration_id
             WHERE a.staff_id = ? AND a.status = 'Scheduled' AND a.start_time >= CURDATE()
@@ -767,7 +767,7 @@ if ($kpi_staff_id > 0) {
                     'row' => [
                         'id' => $row_apd['reg_id'],
                         'appointment_id' => $row_apd['id'],
-                        'allotted_department_id' => $row_apd['department_id'],
+                        'allotted_department_id' => (int)($row_apd['allotted_department_id'] ?? 0) > 0 ? (int)$row_apd['allotted_department_id'] : (int)$row_apd['department_id'],
                         'full_name' => $row_apd['full_name'],
                         'appointment_date' => date('Y-m-d', $ts_apd),
                         'appointment_time' => date('H:i:s', $ts_apd),
@@ -892,49 +892,36 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
         $purpose = $row['sport_type'] . ' – ' . $purpose;
 
     // Determine Fill Report URL dynamically based on patient's allotted department
-    // This supports multi-department specialists by picking the form relevant to the patient.
     $session_date_str = date('Y-m-d', $start_ts);
     $appt_id = (int)($row['appointment_id'] ?? 0);
     [$patient_dept_id, $patient_dept_name] = dept_session_resolve_department($conn, $reg_id, (int) ($row['allotted_staff_id'] ?? 0), $appt_id, $session_date_str);
-    $patient_dept_name = strtolower(trim((string) $patient_dept_name));
+    
+    // If resolver failed to find a specific session department, use the specialist's primary department as fallback
+    if ($patient_dept_id <= 0) {
+        $dn_q = $conn->query("SELECT name FROM departments WHERE id = $primary_dept_id LIMIT 1");
+        if ($dn_q && ($dn_r = $dn_q->fetch_assoc())) {
+            $patient_dept_name = $dn_r['name'];
+            $patient_dept_id = $primary_dept_id;
+        }
+    }
+    
+    $patient_dept_name_lc = strtolower(trim((string) $patient_dept_name));
+    $fill_report_url = "view_profile.php?id=$reg_id";
 
-    // Map department ID/name to report URL
-    $fill_report_url = "";
-
-    if (strpos($patient_dept_name, 'physio') !== false) {
+    if (strpos($patient_dept_name_lc, 'physio') !== false) {
         $fill_report_url = "specialist_clinical_workspace.php?registration_id=$reg_id&source=dashboard";
     } elseif (
-        strpos($patient_dept_name, 'strength') !== false
-        || strpos($patient_dept_name, 'conditioning') !== false
-        || strpos($patient_dept_name, 's&c') !== false
-        || strpos($patient_dept_name, 'snc') !== false
+        strpos($patient_dept_name_lc, 'strength') !== false
+        || strpos($patient_dept_name_lc, 'conditioning') !== false
+        || strpos($patient_dept_name_lc, 's&c') !== false
+        || strpos($patient_dept_name_lc, 'snc') !== false
+        || strpos($patient_dept_name_lc, 's & c') !== false
     ) {
         $fill_report_url = "snc_session_report.php?registration_id=$reg_id&source=dashboard";
-    } elseif (strpos($patient_dept_name, 'biomech') !== false) {
+    } elseif (strpos($patient_dept_name_lc, 'biomech') !== false) {
         $fill_report_url = "biomech_testing.php?registration_id=$reg_id";
-    } elseif (strpos($patient_dept_name, 'psych') !== false) {
+    } elseif (strpos($patient_dept_name_lc, 'psych') !== false) {
         $fill_report_url = "psychology_session_report.php?registration_id=$reg_id&source=dashboard";
-    } else {
-        // Fallback based on primary department mapping
-        $dn_q = $conn->query("SELECT name FROM departments WHERE id = $primary_dept_id LIMIT 1");
-        $primary_dn = ($dn_q && $dn_r = $dn_q->fetch_assoc()) ? strtolower($dn_r['name']) : '';
-        
-        if (strpos($primary_dn, 'physio') !== false) {
-            $fill_report_url = "specialist_clinical_workspace.php?registration_id=$reg_id&source=dashboard";
-        } elseif (strpos($primary_dn, 'biomech') !== false) {
-            $fill_report_url = "biomech_testing.php?registration_id=$reg_id";
-        } elseif (strpos($primary_dn, 'psych') !== false) {
-            $fill_report_url = "psychology_session_report.php?registration_id=$reg_id&source=dashboard";
-        } elseif (strpos($primary_dn, 'strength') !== false || strpos($primary_dn, 'snc') !== false) {
-            $fill_report_url = "snc_session_report.php?registration_id=$reg_id&source=dashboard";
-        } else {
-            // Legacy role-based fallback if primary department is not one of the major clinical ones
-            if ($is_physio_specialist) $fill_report_url = "specialist_clinical_workspace.php?registration_id=$reg_id&source=dashboard";
-            elseif ($is_snc_specialist) $fill_report_url = "snc_session_report.php?registration_id=$reg_id&source=dashboard";
-            elseif ($is_biomech_specialist) $fill_report_url = "biomech_testing.php?registration_id=$reg_id";
-            elseif ($is_psych_specialist) $fill_report_url = "psychology_session_report.php?registration_id=$reg_id&source=dashboard";
-            else $fill_report_url = "view_profile.php?id=$reg_id";
-        }
     }
 
     $is_future_date = (date('Y-m-d', $start_ts) > date('Y-m-d'));
@@ -1651,25 +1638,21 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                 </div>
                 <?php if ($show_patient_subtabs): ?>
                     <div class="flex flex-wrap gap-1 mb-4 border-b border-white/50">
+                        <button type="button" id="patientTabAllotted"
+                            class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 bg-[#005af5]/10 border border-[#005af5]/20 text-[#005af5] shadow-sm"
+                            data-list="allotted">My Patients <span id="badge-subtab-allotted"
+                                class="glass-badge<?php echo $allotted_count > 0 ? '' : ' hidden'; ?>">🔴
+                                <?php echo min($allotted_count, 99); ?></span></button>
                         <?php if ($is_hod): ?>
-                            <button type="button" id="patientTabAllotted"
-                                class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 bg-[#005af5]/10 border border-[#005af5]/20 text-[#005af5] shadow-sm"
-                                data-list="allotted">My Patients <span id="badge-subtab-allotted"
-                                    class="glass-badge<?php echo $allotted_count > 0 ? '' : ' hidden'; ?>">🔴
-                                    <?php echo min($allotted_count, 99); ?></span></button>
                             <button type="button" id="patientTabDept"
                                 class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 text-slate-500 hover:text-[#005af5] hover:bg-white"
                                 data-list="dept">Dept Queue <span id="badge-subtab-dept"
                                     class="glass-badge<?php echo $dept_allocated_count > 0 ? '' : ' hidden'; ?>">🔴
                                     <?php echo min($dept_allocated_count, 99); ?></span></button>
+                        <?php endif; ?>
+                        <?php if ($is_hod || $can_appt_requests): ?>
                             <button type="button" id="patientTabApptRequests"
                                 class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 text-slate-500 hover:text-[#005af5] hover:bg-white"
-                                data-list="appt_requests">Appointments <span id="badge-subtab-appt"
-                                    class="glass-badge<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴
-                                    <?php echo min($appointment_requests_count, 99); ?></span></button>
-                        <?php else: ?>
-                            <button type="button" id="patientTabApptRequests"
-                                class="patient-list-tab flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold transition flex items-center justify-center gap-2 bg-[#005af5]/10 border border-[#005af5]/20 text-[#005af5] shadow-sm"
                                 data-list="appt_requests">Appointments <span id="badge-subtab-appt"
                                     class="glass-badge<?php echo $appointment_requests_count > 0 ? '' : ' hidden'; ?>">🔴
                                     <?php echo min($appointment_requests_count, 99); ?></span></button>
@@ -1797,6 +1780,39 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                                     if (preg_match('/^(\d{1,2}):(\d{2})/', $row_time_raw, $tm)) {
                                                         $row_time = sprintf('%02d:%02d:00', (int) $tm[1], (int) $tm[2]);
                                                     }
+                                                    
+                                                    // Resolve department for Fill Report - use helper function for proper resolution
+                                                    $dept_staff_id = (int) ($row['allotted_staff_id'] ?? 0);
+                                                    [$p_dept_id, $p_dept_name] = dept_session_resolve_department($conn, $rid, $dept_staff_id, 0, $row_date);
+                                                    
+                                                    // Fallback to specialist's primary department if unresolved
+                                                    if ($p_dept_id <= 0) {
+                                                        $dn_q = $conn->query("SELECT name FROM departments WHERE id = $primary_dept_id LIMIT 1");
+                                                        if ($dn_q && ($dn_r = $dn_q->fetch_assoc())) {
+                                                            $p_dept_name = $dn_r['name'];
+                                                        }
+                                                    }
+                                                    
+                                                    $dept_report_name_lc = strtolower(trim((string) $p_dept_name));
+                                                    
+                                                    // Determine Fill Report URL based on resolved department
+                                                    $fill_report_url = "view_profile.php?id=$rid";
+                                                    if (strpos($dept_report_name_lc, 'physio') !== false) {
+                                                        $fill_report_url = "specialist_clinical_workspace.php?registration_id=$rid&source=dashboard";
+                                                    } elseif (
+                                                        strpos($dept_report_name_lc, 'strength') !== false
+                                                        || strpos($dept_report_name_lc, 'conditioning') !== false
+                                                        || strpos($dept_report_name_lc, 's&c') !== false
+                                                        || strpos($dept_report_name_lc, 'snc') !== false
+                                                        || strpos($dept_report_name_lc, 's & c') !== false
+                                                    ) {
+                                                        $fill_report_url = "snc_session_report.php?registration_id=$rid&source=dashboard";
+                                                    } elseif (strpos($dept_report_name_lc, 'biomech') !== false) {
+                                                        $fill_report_url = "biomech_testing.php?registration_id=$rid";
+                                                    } elseif (strpos($dept_report_name_lc, 'psych') !== false) {
+                                                        $fill_report_url = "psychology_session_report.php?registration_id=$rid&source=dashboard";
+                                                    }
+                                                    
                                                     echo "<tr class='hover:bg-white/80 transition' data-reg-id='" . $rid . "' data-session-date='" . htmlspecialchars($row_date, ENT_QUOTES) . "' data-session-time='" . htmlspecialchars($row_time, ENT_QUOTES) . "'>";
                                                     echo "<td class='p-4 font-bold text-[#0a192f]' data-label='Patient'>" . htmlspecialchars($row['full_name']) . "</td>";
                                                     echo "<td class='p-4 text-slate-600' data-label='Purpose'>" . htmlspecialchars($purpose) . "</td>";
@@ -1809,12 +1825,17 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                                         echo "<span class='text-slate-400 italic'>Unassigned</span>";
                                                     }
                                                     echo "</td>";
+                                                    echo "<td class='p-4 text-right'>";
+                                                    echo "<div class='flex flex-col sm:flex-row gap-2 justify-end'>";
+                                                    echo "<a href='" . htmlspecialchars($fill_report_url, ENT_QUOTES, 'UTF-8') . "' class='inline-block bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded border border-emerald-600 text-xs transition font-semibold'>Fill Report</a>";
                                                     $row_dept_name = trim((string) ($row['department'] ?? ''));
                                                     if ($row_dept_name === '') {
                                                         $row_dept_name = trim((string) $hod_department_name);
                                                     }
                                                     $btn_text = (!empty($row['allotted_staff_id'])) ? 'Reassign' : 'Assign';
-                                                    echo "<td class='p-4 text-right'><button type='button' class='assign-patient-btn w-full sm:w-auto bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-reg-id='" . $rid . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "' data-department='" . htmlspecialchars($row_dept_name, ENT_QUOTES) . "' data-department-id='" . (int) $hod_department_id . "'>" . $btn_text . "</button></td>";
+                                                    echo "<button type='button' class='assign-patient-btn bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition font-semibold' data-reg-id='" . $rid . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "' data-department='" . htmlspecialchars($row_dept_name, ENT_QUOTES) . "' data-department-id='" . (int) $hod_department_id . "'>" . $btn_text . "</button>";
+                                                    echo "</div>";
+                                                    echo "</td>";
                                                     echo "</tr>";
                                                 }
                                             } else {
@@ -1837,7 +1858,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     </div>
                 <?php endif; ?>
                 <?php if ($is_hod || $can_appt_requests): ?>
-                    <div id="patientListApptRequests" class="patient-list-panel<?php echo $is_hod ? ' hidden' : ''; ?>">
+                    <div id="patientListApptRequests" class="patient-list-panel<?php echo $show_patient_subtabs ? ' hidden' : ''; ?>">
                         <div
                             class="bg-white/90 backdrop-blur-2xl shadow-sm border border-white/50 rounded-2xl overflow-hidden">
                             <div class="p-6 border-b border-white/50">
@@ -2254,6 +2275,8 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
 
     <script>
         document.addEventListener('DOMContentLoaded', function () {
+            const HOD_DEPARTMENT_ID = <?php echo (int)($hod_department_id ?? 0); ?>;
+            const HOD_DEPARTMENT_NAME = '<?php echo addslashes($hod_department_name ?? ''); ?>';
             var activeRole = 'specialist';
             var tabSpecialist = document.getElementById('tabSpecialist');
             var tabMentor = document.getElementById('tabMentor');
@@ -2317,37 +2340,60 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
             var patientListAllotted = document.getElementById('patientListAllotted');
             var patientListDept = document.getElementById('patientListDept');
             var patientListApptRequests = document.getElementById('patientListApptRequests');
-            if (patientTabAllotted && patientListAllotted) {
-                var activePatientTab = 'bg-[#005af5]/10 border border-b-0 border-[#005af5]/20 text-[#005af5] shadow-sm font-semibold';
-                var inactivePatientTab = 'text-slate-500 hover:text-[#005af5] hover:bg-white';
-                patientTabAllotted.addEventListener('click', function () {
-                    patientTabAllotted.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + activePatientTab;
-                    if (patientTabDept) patientTabDept.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
-                    if (patientTabApptRequests) patientTabApptRequests.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
-                    patientListAllotted.classList.remove('hidden');
-                    if (patientListDept) patientListDept.classList.add('hidden');
-                    if (patientListApptRequests) patientListApptRequests.classList.add('hidden');
+
+            var activePatientTabClasses = ['bg-[#005af5]/10', 'border', 'border-[#005af5]/20', 'text-[#005af5]', 'shadow-sm'];
+            var inactivePatientTabClasses = ['text-slate-500', 'hover:text-[#005af5]', 'hover:bg-white'];
+
+            function switchPatientTab(activeTab, activePanel) {
+                [patientTabAllotted, patientTabDept, patientTabApptRequests].forEach(function(tab) {
+                    if (!tab) return;
+                    activePatientTabClasses.forEach(function(c) { tab.classList.remove(c); });
+                    inactivePatientTabClasses.forEach(function(c) { tab.classList.add(c); });
                 });
-                if (patientTabDept && patientListDept) {
-                    patientTabDept.addEventListener('click', function () {
-                        patientTabDept.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + activePatientTab;
-                        patientTabAllotted.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
-                        if (patientTabApptRequests) patientTabApptRequests.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
-                        patientListDept.classList.remove('hidden');
-                        patientListAllotted.classList.add('hidden');
-                        if (patientListApptRequests) patientListApptRequests.classList.add('hidden');
-                    });
+                [patientListAllotted, patientListDept, patientListApptRequests].forEach(function(panel) {
+                    if (panel) panel.classList.add('hidden');
+                });
+
+                if (activeTab) {
+                    inactivePatientTabClasses.forEach(function(c) { activeTab.classList.remove(c); });
+                    activePatientTabClasses.forEach(function(c) { activeTab.classList.add(c); });
                 }
-                if (patientTabApptRequests && patientListApptRequests) {
-                    patientTabApptRequests.addEventListener('click', function () {
-                        patientTabApptRequests.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + activePatientTab;
-                        patientTabAllotted.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
-                        if (patientTabDept) patientTabDept.className = 'patient-list-tab px-4 py-2 rounded-t-lg font-medium transition ' + inactivePatientTab;
-                        patientListApptRequests.classList.remove('hidden');
-                        patientListAllotted.classList.add('hidden');
-                        if (patientListDept) patientListDept.classList.add('hidden');
-                    });
+                if (activePanel) {
+                    activePanel.classList.remove('hidden');
                 }
+            }
+
+            if (patientTabAllotted) {
+                patientTabAllotted.addEventListener('click', function () {
+                    switchPatientTab(patientTabAllotted, patientListAllotted);
+                });
+            }
+            if (patientTabDept) {
+                patientTabDept.addEventListener('click', function () {
+                    switchPatientTab(patientTabDept, patientListDept);
+                });
+            }
+            if (patientTabApptRequests) {
+                patientTabApptRequests.addEventListener('click', function () {
+                    switchPatientTab(patientTabApptRequests, patientListApptRequests);
+                });
+            }
+
+            // KPI Card Click Listeners for quick tab switching
+            var todayKpiCard = document.querySelector('.kpi-card:nth-child(1)'); // Today's Queue
+            if (todayKpiCard && patientTabAllotted) {
+                todayKpiCard.style.cursor = 'pointer';
+                todayKpiCard.addEventListener('click', function() {
+                    switchPatientTab(patientTabAllotted, patientListAllotted);
+                    patientTabAllotted.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                });
+            }
+            var apptKpiCard = document.getElementById('appointmentsKpiCard');
+            if (apptKpiCard && patientTabApptRequests) {
+                apptKpiCard.addEventListener('click', function() {
+                    switchPatientTab(patientTabApptRequests, patientListApptRequests);
+                    patientTabApptRequests.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                });
             }
 
             // HOD: Assign patient to specialist — open modal, then pick date + slot
@@ -2589,6 +2635,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     fd.append('appointment_time', parts[0]);
                     var ovr = document.getElementById('assignModalOverrideDeadline');
                     if (ovr && ovr.checked) fd.append('override_same_day_deadline', '1');
+                    fd.append('hod_dept_id', HOD_DEPARTMENT_ID);
                     assignModalConfirm.disabled = true;
                     fetch('assign_patient_to_specialist.php', { method: 'POST', body: fd })
                         .then(function (r) { return r.json(); })
@@ -2720,6 +2767,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     var fd = new FormData();
                     fd.append('registration_id', regId);
                     fd.append('staff_id', staffId);
+                    fd.append('hod_dept_id', HOD_DEPARTMENT_ID);
                     confirmDeptAssignBtn.disabled = true;
                     fetch('assign_patient_to_specialist.php', { method: 'POST', body: fd, credentials: 'same-origin' })
                         .then(function (r) { return r.json(); })
@@ -2778,6 +2826,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                     var fd = new FormData();
                     fd.append('request_id', requestId);
                     fd.append('staff_id', staffId);
+                    fd.append('hod_dept_id', HOD_DEPARTMENT_ID);
                     fetch('assign_appointment_request.php', { method: 'POST', body: fd })
                         .then(function (r) { return r.json(); })
                         .then(function (data) {
