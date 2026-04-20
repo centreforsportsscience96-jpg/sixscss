@@ -475,6 +475,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['onboard']) && isset($
     exit;
 }
 
+// Handle Manual Company Addition
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_manual_company'])) {
+    $cname = trim($_POST['company_name'] ?? '');
+    $cemail = trim($_POST['company_email'] ?? '');
+    if ($cname !== '' && $cemail !== '') {
+        $stmt = $conn->prepare("INSERT INTO registrations (full_name, email, category, college, coach_name, coach_email, reg_date) VALUES (?, ?, 'company', ?, ?, ?, NOW())");
+        $stmt->bind_param("sssss", $cname, $cemail, $cname, $cname, $cemail);
+        if ($stmt->execute()) {
+            ob_end_clean();
+            header('Location: it_athlete_visitors.php?manual_add=success');
+            exit;
+        }
+    }
+}
+
 $get_onboard = $_GET['onboard'] ?? '';
 $get_resend = $_GET['resend'] ?? '';
 $get_deactivate = $_GET['deactivate'] ?? '';
@@ -631,6 +646,10 @@ $list_coach = $conn->query($query_coach);
                 <div class="mb-6 p-4 bg-red-500/10 border border-red-500/20 text-red-600 rounded-2xl text-sm font-bold animate-in">Failed to provision system access. Verify email syntax.</div>
             <?php elseif ($get_onboard === 'coach_error'): ?>
                 <div class="mb-6 p-4 bg-red-500/10 border border-red-500/20 text-red-600 rounded-2xl text-sm font-bold animate-in">Failed to dispatch Coach/College credentials. Verify email syntax.</div>
+            <?php endif; ?>
+
+            <?php if (isset($_GET['manual_add']) && $_GET['manual_add'] === 'success'): ?>
+                <div class="mb-6 p-4 bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 rounded-2xl text-sm font-bold animate-in">Company added to registry successfully. You can now provision access.</div>
             <?php endif; ?>
 
             <?php if ($get_resend === 'success'): ?>
@@ -967,11 +986,15 @@ $list_coach = $conn->query($query_coach);
                     </div>
 
                     <div id="tab-company" class="tab-panel hidden">
-                        <div class="p-4 border-b border-slate-100 bg-slate-50/40">
-                            <div class="relative max-w-md">
+                        <div class="p-4 border-b border-slate-100 bg-slate-50/40 flex items-center justify-between gap-4">
+                            <div class="relative flex-1 max-w-md">
                                 <span class="absolute inset-y-0 left-3 flex items-center text-slate-400">🔍</span>
                                 <input type="text" class="tab-search-input w-full bg-white border border-slate-200 rounded-xl py-2.5 pl-9 pr-3 text-sm font-semibold outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-200 transition-all shadow-sm" data-tab-search="company" placeholder="Search companies by name or email...">
                             </div>
+                            <button type="button" onclick="openAddCompanyModal()" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black uppercase tracking-widest transition-all shadow-lg shadow-blue-200 active:scale-95 flex items-center gap-2">
+                                <span class="text-base">+</span>
+                                <span>Add Company</span>
+                            </button>
                         </div>
                         <table class="w-full text-left">
                             <thead>
@@ -1465,6 +1488,13 @@ $list_coach = $conn->query($query_coach);
                 showCredentialModal(name, user, pass);
             }
         });
+
+        function openAddCompanyModal() {
+            document.getElementById('add-company-modal').classList.remove('hidden');
+        }
+        function closeAddCompanyModal() {
+            document.getElementById('add-company-modal').classList.add('hidden');
+        }
     </script>
     <!-- Credential Modal -->
     <div id="credential-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[300] hidden flex items-center justify-center p-4">
@@ -1491,6 +1521,34 @@ $list_coach = $conn->query($query_coach);
             <div class="p-6 border-t border-slate-100 bg-slate-50 flex justify-center">
                 <button type="button" onclick="closeCredentialModal()" class="px-8 py-3 bg-[#0a192f] text-white rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-slate-200 transition-all active:scale-95">Done</button>
             </div>
+        </div>
+    </div>
+
+    <!-- Manual Add Company Modal -->
+    <div id="add-company-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[300] hidden flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden animate-in">
+            <div class="p-6 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+                <h3 class="text-lg font-black text-[#0a192f]">Add Manual Company</h3>
+                <button type="button" onclick="closeAddCompanyModal()" class="w-8 h-8 flex items-center justify-center rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-600 transition-colors">✕</button>
+            </div>
+            <form method="POST">
+                <input type="hidden" name="add_manual_company" value="1">
+                <div class="p-8 space-y-5">
+                    <div>
+                        <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1 ml-1">Company Name</label>
+                        <input required type="text" name="company_name" class="w-full bg-slate-50 border border-slate-100 rounded-2xl p-4 text-sm font-bold text-[#0a192f] placeholder:text-slate-300 focus:border-blue-200 outline-none transition-all" placeholder="e.g. Acme Corporation">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1 ml-1">Company Email</label>
+                        <input required type="email" name="company_email" class="w-full bg-slate-50 border border-slate-100 rounded-2xl p-4 text-sm font-bold text-[#0a192f] placeholder:text-slate-300 focus:border-blue-200 outline-none transition-all" placeholder="contact@acme.com">
+                    </div>
+                    <p class="text-[10px] text-slate-400 font-bold italic leading-relaxed">Identity will be added to the registry. You must still "Onboard Access" to provide portal credentials.</p>
+                </div>
+                <div class="p-6 border-t border-slate-100 bg-slate-50 flex gap-3">
+                    <button type="button" onclick="closeAddCompanyModal()" class="flex-1 px-6 py-4 bg-white border border-slate-200 text-slate-400 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all">Cancel</button>
+                    <button type="submit" class="flex-1 px-6 py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-blue-200 transition-all active:scale-95">Add Company</button>
+                </div>
+            </form>
         </div>
     </div>
 </body>

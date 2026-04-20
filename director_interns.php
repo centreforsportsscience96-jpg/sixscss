@@ -62,12 +62,46 @@ if ($interns_list && $interns_list->num_rows > 0) {
     }
 }
 
-$batch_counts = [];
 $cap_per_batch = 50;
-$batch_res = $conn->query("SELECT batch_number, COUNT(*) AS c FROM registrations WHERE category = 'intern' AND batch_number IS NOT NULL GROUP BY batch_number ORDER BY batch_number");
-if ($batch_res) while ($r = $batch_res->fetch_assoc()) $batch_counts[(int)$r['batch_number']] = (int)$r['c'];
-$current_batch = $batch_counts ? max(array_keys($batch_counts)) : 0;
 $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category = 'intern'")->fetch_row()[0] ?? 0;
+
+// Monthly Registrations
+$cur_month_start = date('Y-m-01 00:00:00');
+$cur_month_end = date('Y-m-t 23:59:59');
+$monthly_reg_res = $conn->query("SELECT COUNT(*) FROM registrations WHERE category = 'intern' AND reg_date >= '$cur_month_start' AND reg_date <= '$cur_month_end'");
+$monthly_reg_count = $monthly_reg_res ? ($monthly_reg_res->fetch_row()[0] ?? 0) : 0;
+
+// Intern Clusters Logic
+$selected_intern_month_raw = trim($_GET['intern_month'] ?? '');
+if (preg_match('/^\d{4}-\d{2}$/', $selected_intern_month_raw)) {
+    $selected_intern_month = $selected_intern_month_raw;
+} else {
+    $selected_intern_month = date('Y-m');
+}
+$cl_month_start = $selected_intern_month . '-01 00:00:00';
+$cl_month_end = date('Y-m-t', strtotime($selected_intern_month . '-01')) . ' 23:59:59';
+$prev_month = date('Y-m', strtotime($selected_intern_month . '-01 -1 month'));
+$next_month = date('Y-m', strtotime($selected_intern_month . '-01 +1 month'));
+$display_month = date('M Y', strtotime($selected_intern_month . '-01'));
+
+$batch_counts = [];
+$stmt_batch = $conn->prepare("SELECT COUNT(*) AS c FROM registrations WHERE category = 'intern' AND reg_date >= ? AND reg_date <= ?");
+if ($stmt_batch) {
+    $stmt_batch->bind_param("ss", $cl_month_start, $cl_month_end);
+    $stmt_batch->execute();
+    $batch_res = $stmt_batch->get_result();
+    if ($r = $batch_res->fetch_assoc()) {
+        $total_monthly_interns = (int)$r['c'];
+        $remaining = $total_monthly_interns;
+        $cluster_idx = 1;
+        while ($remaining > 0) {
+            $batch_counts[$cluster_idx] = min($cap_per_batch, $remaining);
+            $remaining -= $cap_per_batch;
+            $cluster_idx++;
+        }
+    }
+    $stmt_batch->close();
+}
 
 $tab = isset($_GET['tab']) ? strtolower(trim((string)$_GET['tab'])) : 'registry';
 if (!in_array($tab, ['registry', 'feedback'], true)) {
@@ -161,7 +195,7 @@ if ($tab === 'feedback') {
             <?php else: ?>
 
                 <!-- Stats Bar -->
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8 items-start">
                     <div class="bg-white/90 backdrop-blur-2xl border border-white/50 p-6 rounded-3xl shadow-xl shadow-slate-200/50 flex items-center justify-between">
                         <div>
                             <p class="text-[10px] text-slate-400 font-black uppercase tracking-widest mb-1">Total Registrations</p>
@@ -169,19 +203,43 @@ if ($tab === 'feedback') {
                         </div>
                         <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-500 flex items-center justify-center text-xl">👥</div>
                     </div>
+
                     <div class="bg-white/90 backdrop-blur-2xl border border-white/50 p-6 rounded-3xl shadow-xl shadow-slate-200/50 flex items-center justify-between">
                         <div>
-                            <p class="text-[10px] text-slate-400 font-black uppercase tracking-widest mb-1">Active Batch</p>
-                            <p class="text-3xl font-black text-[#0a192f]">#<?php echo $current_batch; ?></p>
+                            <p class="text-[10px] text-slate-400 font-black uppercase tracking-widest mb-1">Registrations (This Month)</p>
+                            <p class="text-3xl font-black text-[#0a192f]"><?php echo (int)$monthly_reg_count; ?></p>
                         </div>
-                        <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-500 flex items-center justify-center text-xl">🏷️</div>
+                        <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-500 flex items-center justify-center text-xl">📅</div>
                     </div>
-                    <div class="bg-blue-600 p-6 rounded-3xl shadow-xl shadow-blue-200/50 flex items-center justify-between text-white">
-                        <div>
-                            <p class="text-[10px] opacity-80 font-black uppercase tracking-widest mb-1">Batch Capacity</p>
-                            <p class="text-3xl font-black"><?php echo $cap_per_batch; ?></p>
+
+                    <div class="bg-blue-600 p-6 rounded-3xl shadow-xl shadow-blue-200/50 text-white">
+                        <div class="flex items-center justify-between gap-2 mb-4">
+                            <div class="flex items-center gap-2">
+                                <div class="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center text-white flex-shrink-0">🎓</div>
+                                <h2 class="text-[10px] font-black uppercase tracking-widest">Intern Clusters</h2>
+                            </div>
+                            <div class="flex items-center gap-1.5 bg-black/10 p-1 rounded-lg border border-white/10 shrink-0">
+                                <button type="button" id="btn-cluster-prev" data-month="<?php echo $prev_month; ?>" class="w-5 h-5 rounded-md bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors">
+                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                                </button>
+                                <span id="lbl-cluster-month" class="text-[8px] font-black tracking-widest uppercase text-center min-w-[40px] text-white"><?php echo $display_month; ?></span>
+                                <button type="button" id="btn-cluster-next" data-month="<?php echo $next_month; ?>" class="w-5 h-5 rounded-md bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors">
+                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                                </button>
+                            </div>
                         </div>
-                        <div class="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center text-xl">📊</div>
+                        <div id="intern-cluster-list" class="space-y-2 relative">
+                            <?php if (!empty($batch_counts)): ?>
+                                <?php foreach ($batch_counts as $bn => $cnt): ?>
+                                    <div class="flex items-center justify-between p-2.5 bg-white/10 border border-white/10 rounded-xl">
+                                        <span class="text-[9px] font-black uppercase tracking-widest">Cluster <?php echo (int)$bn; ?></span>
+                                        <span class="text-xs font-black"><?php echo (int)$cnt; ?>/<?php echo $cap_per_batch; ?></span>
+                                    </div>
+                                <?php endforeach; ?>
+                            <?php else: ?>
+                                <div class="p-2.5 bg-white/10 border border-white/10 rounded-xl text-[10px] font-bold text-blue-100">No data.</div>
+                            <?php endif; ?>
+                        </div>
                     </div>
                 </div>
 
@@ -301,6 +359,34 @@ if ($tab === 'feedback') {
                 });
                 if (noMatchRow) noMatchRow.classList.toggle('hidden', visible > 0 || q === '');
             });
+        }
+
+        const listDiv = document.getElementById('intern-cluster-list');
+        const lblMonth = document.getElementById('lbl-cluster-month');
+        const btnPrev = document.getElementById('btn-cluster-prev');
+        const btnNext = document.getElementById('btn-cluster-next');
+
+        async function fetchClusters(month) {
+            if(!listDiv) return;
+            listDiv.style.opacity = '0.5';
+            try {
+                const res = await fetch(`api_dashboard_intern_clusters.php?intern_month=${month}`);
+                const data = await res.json();
+                if (data.html) {
+                    listDiv.innerHTML = data.html;
+                    lblMonth.textContent = data.display_month;
+                    btnPrev.setAttribute('data-month', data.prev_month);
+                    btnNext.setAttribute('data-month', data.next_month);
+                }
+            } catch (e) {
+                console.error('Failed to update clusters', e);
+            }
+            listDiv.style.opacity = '1';
+        }
+
+        if (btnPrev && btnNext) {
+            btnPrev.addEventListener('click', function() { fetchClusters(this.getAttribute('data-month')); });
+            btnNext.addEventListener('click', function() { fetchClusters(this.getAttribute('data-month')); });
         }
     })();
     </script>
