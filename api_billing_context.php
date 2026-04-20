@@ -67,7 +67,9 @@ try {
         ORDER BY is_extra_treatment ASC, treatment_name ASC");
     while ($r && ($row = $r->fetch_assoc())) $treatments[] = $row;
 
+    $categoryMappings = get_all_category_mappings($conn);
     $conn->close();
+
     echo json_encode([
         'ok' => true,
         'athlete' => [
@@ -81,7 +83,7 @@ try {
         'treatments' => $treatments,
         'suggested_base_treatment_ids' => $suggestedBaseIds,
         'package_details' => $packageDetails,
-        'category_mappings' => get_all_category_mappings($conn),
+        'category_mappings' => $categoryMappings,
     ]);
 } catch (Throwable $e) {
     if (isset($conn) && $conn instanceof mysqli) $conn->close();

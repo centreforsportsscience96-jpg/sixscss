@@ -316,6 +316,7 @@ $conn->close();
     var selectedBaseIds = [];
     var currentPackageDetails = null;
     var currentCategoryMappings = {};
+    var selectedExtraTokens = [];
 
     function money(v) { return 'Rs. ' + (Number(v || 0).toFixed(2)); }
     function selectedValues(selectEl) {
@@ -389,13 +390,22 @@ $conn->close();
         // VIP options must appear only for VIP category.
         vipDecisionPanel.classList.toggle('hidden', cat !== 'VIP');
         
-        regularPanel.classList.toggle('hidden', cat !== 'Regular');
-        extraWrap.classList.toggle('hidden', !(cat === 'DYES' || cat === 'GETHNA'));
-        if (cat !== 'DYES' && cat !== 'GETHNA') {
+        // Show Regular panel (installments, etc.) for Regular and new categories
+        var isRegularLike = (cat === 'Regular' || cat === 'Athlete' || cat === 'Visitor' || cat === 'Special Athlete');
+        regularPanel.classList.toggle('hidden', !isRegularLike);
+        
+        // Extra treatment toggle was historically for DYES/GETHNA but let's show it for all 
+        // if that's what the user expects, or keep it for programs.
+        // Given the request, showing it for the new categories seems appropriate.
+        var showExtraToggle = (cat === 'DYES' || cat === 'GETHNA' || cat === 'Athlete' || cat === 'Visitor' || cat === 'Special Athlete');
+        extraWrap.classList.toggle('hidden', !showExtraToggle);
+
+        if (!showExtraToggle) {
             extraCheck.checked = false;
             selectedExtraTokens = [];
             renderSelectedExtraTreatments();
         }
+
         if (cat === 'DYES') document.getElementById('dyesCount').textContent = String(dyesCount || 0);
         
         categoryBadge.classList.remove('hidden');

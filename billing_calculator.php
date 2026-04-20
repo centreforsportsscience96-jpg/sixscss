@@ -106,7 +106,9 @@ HTML;
 function ensure_billing_schema(mysqli $conn) {
     $col = $conn->query("SHOW COLUMNS FROM registrations LIKE 'billing_category'");
     if (!$col || $col->num_rows === 0) {
-        $conn->query("ALTER TABLE registrations ADD COLUMN billing_category ENUM('DYES','GETHNA','VIP','Regular') NULL DEFAULT NULL");
+        $conn->query("ALTER TABLE registrations ADD COLUMN billing_category ENUM('DYES','GETHNA','VIP','Regular','Athlete','Visitor','Special Athlete') NULL DEFAULT NULL");
+    } else {
+        $conn->query("ALTER TABLE registrations MODIFY COLUMN billing_category ENUM('DYES','GETHNA','VIP','Regular','Athlete','Visitor','Special Athlete') NULL DEFAULT NULL");
     }
 
     $conn->query("CREATE TABLE IF NOT EXISTS billing_controls (
@@ -440,7 +442,15 @@ function detect_billing_category(mysqli $conn, int $athlete_id) {
         if (strpos($referred, 'VIP') !== false) return 'VIP';
     }
 
-    // Default for all other referral sources/options.
+    // Default: Return the registration category if it's one of our core types, 
+    // otherwise fallback to 'Regular'.
+    $reg_cat = trim((string)($row['category'] ?? ''));
+    $reg_cat_upper = strtoupper($reg_cat);
+    
+    if ($reg_cat_upper === 'ATHLETE') return 'Athlete';
+    if ($reg_cat_upper === 'VISITOR') return 'Visitor';
+    if ($reg_cat_upper === 'SPECIAL_ATHLETE') return 'Special Athlete';
+
     return 'Regular';
 }
 
@@ -745,7 +755,13 @@ function billing_compute_payment(mysqli $conn, array $input) {
     $category = (string)($input['billing_category'] ?? detect_billing_category($conn, $athlete_id));
     $categoryNorm = strtoupper(trim($category));
     if ($categoryNorm === 'REGULAR') $category = 'Regular';
-    elseif (in_array($categoryNorm, ['DYES', 'GETHNA', 'VIP'], true)) $category = $categoryNorm;
+    elseif (in_array($categoryNorm, ['DYES', 'GETHNA', 'VIP', 'ATHLETE', 'VISITOR', 'SPECIAL ATHLETE'], true)) {
+        // Map normalized uppercase back to pretty case for the switch
+        if ($categoryNorm === 'ATHLETE') $category = 'Athlete';
+        elseif ($categoryNorm === 'VISITOR') $category = 'Visitor';
+        elseif ($categoryNorm === 'SPECIAL ATHLETE') $category = 'Special Athlete';
+        else $category = $categoryNorm;
+    }
     else $category = 'Regular';
 
     $extra_treatment = !empty($input['extra_treatment']);
@@ -907,12 +923,17 @@ function billing_compute_payment(mysqli $conn, array $input) {
             }
             break;
 
+        case 'Athlete':
+        case 'Visitor':
+        case 'Special Athlete':
         case 'Regular':
         default:
+            $billed_to_label = in_array($category, ['Athlete', 'Visitor', 'Special Athlete'], true) ? $category : 'Athlete';
+            
             if ($vip_billing_mode === 'vip_pays') {
                 $invoice_payloads[] = [
                     'athlete_id' => $athlete_id,
-                    'billed_to' => 'Athlete',
+                    'billed_to' => $billed_to_label,
                     'total_amount' => $vip_custom_amount,
                     'installment_plan' => $opted_for_installment ? 1 : 0,
                     'number_of_installments' => $opted_for_installment ? $number_of_installments : 1,
@@ -924,7 +945,7 @@ function billing_compute_payment(mysqli $conn, array $input) {
             } elseif ($vip_billing_mode === 'vip_not_pays') {
                 $invoice_payloads[] = [
                     'athlete_id' => $athlete_id,
-                    'billed_to' => 'Athlete',
+                    'billed_to' => $billed_to_label,
                     'total_amount' => 0,
                     'installment_plan' => 0,
                     'number_of_installments' => 1,
@@ -946,12 +967,12 @@ function billing_compute_payment(mysqli $conn, array $input) {
                 if ($extra_treatment) {
                     foreach ($extras as $e) $lines[] = ['description' => 'Extra: ' . $e['treatment_name'], 'amount' => (float)($e['effective_amount'] ?? $e['amount'] ?? 0)];
                 }
-                if (!$lines) $lines[] = ['description' => 'Regular Session', 'amount' => $amount];
+                if (!$lines) $lines[] = ['description' => $category . ' Session', 'amount' => $amount];
             }
 
             $invoice_payloads[] = [
                 'athlete_id' => $athlete_id,
-                'billed_to' => 'Athlete',
+                'billed_to' => $billed_to_label,
                 'total_amount' => $amount,
                 'installment_plan' => $opted_for_installment ? 1 : 0,
                 'number_of_installments' => $opted_for_installment ? $number_of_installments : 1,
@@ -964,7 +985,8 @@ function billing_compute_payment(mysqli $conn, array $input) {
 
     // New: Inject GST calculation into all 'Athlete' billed payloads
     foreach ($invoice_payloads as &$p) {
-        if (strcasecmp($p['billed_to'], 'Athlete') === 0) {
+        $bt = $p['billed_to'] ?? '';
+        if (strcasecmp($bt, 'Athlete') === 0 || strcasecmp($bt, 'Visitor') === 0 || strcasecmp($bt, 'Special Athlete') === 0) {
             $gst_rate = 18.00;
             $p['gst_rate'] = $gst_rate;
             $p['cgst_amount'] = round(($p['total_amount'] * ($gst_rate / 2)) / 100, 2);
@@ -982,16 +1004,21 @@ function billing_compute_payment(mysqli $conn, array $input) {
     return ['preview' => $preview, 'invoice_payloads' => $invoice_payloads];
 }
 
-/** Sum of amounts billed to the athlete (for registrations.amount_paid). */
-function billing_athlete_total_from_payloads(array $invoice_payloads) {
+/** 
+ * Sum of amounts billed to the athlete/visitor (for registrations.amount_paid).
+ * @param array $invoice_payloads
+ * @return float
+ */
+function billing_athlete_total_from_payloads(array $invoice_payloads): float {
     $athlete_total = 0.0;
     foreach ($invoice_payloads as $p) {
         $bt = trim((string)($p['billed_to'] ?? ''));
-        if (strcasecmp($bt, 'Athlete') === 0) {
+        // Include any category that is billed to the individual (not DYES/GETHNA/etc)
+        if (in_array(strtolower($bt), ['athlete', 'visitor', 'special athlete'], true)) {
             $athlete_total += (float)($p['total_amount_inclusive'] ?? $p['total_amount'] ?? 0);
         }
     }
-    return $athlete_total;
+    return (float)$athlete_total;
 }
 
 function calculate_and_create_invoices(mysqli $conn, array $input) {

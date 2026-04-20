@@ -111,10 +111,11 @@ try {
         'package_details' => $package_details,
     ]);
 
-    $athlete_total = billing_athlete_total_from_payloads($computed['invoice_payloads']);
+    $athlete_total = (float)billing_athlete_total_from_payloads($computed['invoice_payloads']);
     $athlete_gst = 0.0;
     foreach ($computed['invoice_payloads'] as $p) {
-        if (strcasecmp($p['billed_to'] ?? '', 'Athlete') === 0) {
+        $bt = $p['billed_to'] ?? '';
+        if (strcasecmp($bt, 'Athlete') === 0 || strcasecmp($bt, 'Visitor') === 0 || strcasecmp($bt, 'Special Athlete') === 0) {
             $athlete_gst += (float)($p['cgst_amount'] ?? 0) + (float)($p['sgst_amount'] ?? 0);
         }
     }
@@ -148,7 +149,7 @@ try {
                 $conn->query("ALTER TABLE registrations ADD COLUMN payment_mode VARCHAR(50) NULL DEFAULT NULL");
             }
             if ($col === 'billing_category') {
-                $conn->query("ALTER TABLE registrations ADD COLUMN billing_category ENUM('DYES','GETHNA','VIP','Regular') NULL DEFAULT NULL");
+                $conn->query("ALTER TABLE registrations ADD COLUMN billing_category ENUM('DYES','GETHNA','VIP','Regular','Athlete','Visitor','Special Athlete') NULL DEFAULT NULL");
             }
             if ($col === 'gst_amount') {
                 $conn->query("ALTER TABLE registrations ADD COLUMN gst_amount DECIMAL(10,2) DEFAULT 0.00");
@@ -156,7 +157,7 @@ try {
         }
     }
 
-    $billing_category_save = in_array($resolved_category, ['DYES', 'GETHNA', 'VIP', 'Regular'], true) ? $resolved_category : 'Regular';
+    $billing_category_save = in_array($resolved_category, ['DYES', 'GETHNA', 'VIP', 'Regular', 'Athlete', 'Visitor', 'Special Athlete'], true) ? $resolved_category : 'Regular';
     $stUp = $conn->prepare("UPDATE registrations SET amount_paid = ?, payment_mode = ?, billing_category = ?, gst_amount = ? WHERE id = ?");
     if (!$stUp) {
         throw new Exception('Could not update payment status.');

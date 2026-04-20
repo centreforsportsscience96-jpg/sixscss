@@ -656,7 +656,7 @@ $conn->close();
                     
                     <div class="space-y-4">
                         <?php 
-                        $default_cats = ['DYES', 'GETHNA', 'VIP', 'Regular'];
+                        $default_cats = ['DYES', 'GETHNA', 'VIP', 'Regular', 'Athlete', 'Visitor', 'Special Athlete'];
                         $mapped_cats = array_keys($category_mappings);
                         $all_cats = array_unique(array_merge($default_cats, $mapped_cats));
                         
@@ -830,6 +830,9 @@ $conn->close();
                                                 <option value="DYES" <?php echo $cur === 'DYES' ? 'selected' : ''; ?>>DYES</option>
                                                 <option value="GETHNA" <?php echo $cur === 'GETHNA' ? 'selected' : ''; ?>>GETHNA</option>
                                                 <option value="VIP" <?php echo $cur === 'VIP' ? 'selected' : ''; ?>>VIP</option>
+                                                <option value="Athlete" <?php echo $cur === 'Athlete' ? 'selected' : ''; ?>>Athlete</option>
+                                                <option value="Visitor" <?php echo $cur === 'Visitor' ? 'selected' : ''; ?>>Visitor</option>
+                                                <option value="Special Athlete" <?php echo $cur === 'Special Athlete' ? 'selected' : ''; ?>>Special Athlete</option>
                                                 <option value="Regular" <?php echo $cur === 'Regular' ? 'selected' : ''; ?>>Regular</option>
                                             </select>
                                         </td>
@@ -1044,6 +1047,7 @@ $conn->close();
                             <option value="intern">Interns</option>
                             <option value="athlete">Athletes</option>
                             <option value="visitor">Visitors</option>
+                            <option value="special_athlete">Special Athletes</option>
                         </select>
                     </div>
                 </div>

@@ -500,6 +500,7 @@ function fmtMoney($n) {
                                 <option value="intern">Interns</option>
                                 <option value="athlete">Athletes</option>
                                 <option value="visitor">Visitors</option>
+                                <option value="special_athlete">Special Athletes</option>
                             </select>
                         </label>
                     </div>
@@ -577,6 +578,7 @@ function fmtMoney($n) {
                                 <option value="intern">Interns</option>
                                 <option value="athlete">Athletes</option>
                                 <option value="visitor">Visitors</option>
+                                <option value="special_athlete">Special Athletes</option>
                             </select>
                         </label>
                     </div>
@@ -1442,6 +1444,12 @@ function fmtMoney($n) {
                 invCgstRate.value = tplIntern.default_cgst_rate || '9';
                 invSgstRate.value = tplIntern.default_sgst_rate || '9';
                 invBankDetails.value = tplIntern.bank_details_text || invBankDetails.value;
+            } else if (['athlete', 'visitor', 'special_athlete', 'special athlete'].indexOf(currentInvoiceCategory) >= 0) {
+                invDesc.value = tplStandard.default_description || 'Physiotherapy / Strength & Conditioning Sessions';
+                invHsn.value = tplStandard.default_hsn || '9993';
+                invCgstRate.value = '9'; // 18% GST (9+9)
+                invSgstRate.value = '9';
+                invBankDetails.value = tplStandard.bank_details_text || invBankDetails.value;
             } else {
                 invDesc.value = tplStandard.default_description || 'Physiotherapy / Strength & Conditioning Sessions';
                 invHsn.value = tplStandard.default_hsn || '9993';
