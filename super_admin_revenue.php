@@ -6,14 +6,54 @@ rbac_require_super_admin_or_director();
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if ($conn->connect_error) { die("Database connection failed."); }
 
+$period_type = strtolower(trim((string)($_GET['period_type'] ?? 'monthly')));
+$allowed_period_types = ['monthly', 'quarterly', 'half_yearly'];
+if (!in_array($period_type, $allowed_period_types, true)) {
+    $period_type = 'monthly';
+}
+
+$current_year = (int)date('Y');
+$filter_month = trim((string)($_GET['filter_month'] ?? date('m')));
+$filter_year = trim((string)($_GET['filter_year'] ?? (string)$current_year));
+
+if (!preg_match('/^(0[1-9]|1[0-2])$/', $filter_month)) {
+    $filter_month = date('m');
+}
+if (!preg_match('/^\d{4}$/', $filter_year)) {
+    $filter_year = (string)$current_year;
+}
+
+$year_int = (int)$filter_year;
+$month_int = (int)$filter_month;
+if ($year_int < 2020 || $year_int > ($current_year + 1)) {
+    $year_int = $current_year;
+    $filter_year = (string)$current_year;
+}
+
+$period_start_month = $month_int;
+$period_end_month = $month_int;
+
+if ($period_type === 'quarterly') {
+    $quarter_index = intdiv($month_int - 1, 3);
+    $period_start_month = ($quarter_index * 3) + 1;
+    $period_end_month = $period_start_month + 2;
+} elseif ($period_type === 'half_yearly') {
+    $period_start_month = ($month_int <= 6) ? 1 : 7;
+    $period_end_month = ($month_int <= 6) ? 6 : 12;
+}
+
+$period_start = sprintf('%04d-%02d-01', $year_int, $period_start_month);
+$period_end = date('Y-m-t', strtotime(sprintf('%04d-%02d-01', $year_int, $period_end_month)));
+$sql_filter = " AND DATE(reg_date) BETWEEN '" . $conn->real_escape_string($period_start) . "' AND '" . $conn->real_escape_string($period_end) . "'";
+
 // Revenue from Interns (amount_paid in registrations, category = intern)
 $intern_revenue = 0;
-$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(TRIM(COALESCE(amount_paid,'')),'') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern'");
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(TRIM(COALESCE(amount_paid,'')),'') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern' $sql_filter");
 if ($r && $row = $r->fetch_assoc()) $intern_revenue = (float)($row['total'] ?? 0);
 
 $intern_payments = [];
 $total_gst = 0;
-$q = $conn->query("SELECT id, full_name, category, amount_paid, gst_amount, payment_mode, payment_bank, reg_date FROM registrations WHERE TRIM(COALESCE(amount_paid,'')) != '' AND CAST(NULLIF(TRIM(amount_paid),'') AS DECIMAL(10,2)) > 0 ORDER BY reg_date DESC");
+$q = $conn->query("SELECT id, full_name, category, amount_paid, gst_amount, payment_mode, payment_bank, reg_date FROM registrations WHERE TRIM(COALESCE(amount_paid,'')) != '' AND CAST(NULLIF(TRIM(amount_paid),'') AS DECIMAL(10,2)) > 0 $sql_filter ORDER BY reg_date DESC");
 if ($q && $q->num_rows > 0) {
     while ($row = $q->fetch_assoc()) {
         $intern_payments[] = $row;
@@ -66,10 +106,67 @@ function fmtMoney($n) {
         ?>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
+            <div class="mb-8 bg-white/55 backdrop-blur-xl border border-white/70 p-6 md:p-7 rounded-3xl shadow-sm animate-in">
+                <h3 class="text-[11px] font-black text-[#0a192f] uppercase tracking-[0.2em] mb-5 flex items-center gap-2">
+                    <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                    Revenue Period Filter
+                </h3>
+                <form method="get" class="grid grid-cols-1 md:grid-cols-4 gap-4 md:gap-3 items-end">
+                    <div class="group relative">
+                        <label for="periodType" class="block text-[10px] font-black text-slate-500 uppercase tracking-[0.18em] mb-2 ml-1">Period Type</label>
+                        <select id="periodType" name="period_type" class="w-full bg-white/90 border border-slate-200 rounded-xl px-4 py-3 text-xs font-bold text-[#0a192f] outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-300 transition-all shadow-sm appearance-none">
+                            <option value="monthly" <?php echo $period_type === 'monthly' ? 'selected' : ''; ?>>Monthly</option>
+                            <option value="quarterly" <?php echo $period_type === 'quarterly' ? 'selected' : ''; ?>>Quarterly</option>
+                            <option value="half_yearly" <?php echo $period_type === 'half_yearly' ? 'selected' : ''; ?>>Half-Yearly</option>
+                        </select>
+                    </div>
+                    <div class="group relative">
+                        <label for="filterMonth" class="block text-[10px] font-black text-slate-500 uppercase tracking-[0.18em] mb-2 ml-1">Month</label>
+                        <select id="filterMonth" name="filter_month" class="w-full bg-white/90 border border-slate-200 rounded-xl px-4 py-3 text-xs font-bold text-[#0a192f] outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-300 transition-all shadow-sm appearance-none">
+                            <?php
+                            $months = ["01"=>"January", "02"=>"February", "03"=>"March", "04"=>"April", "05"=>"May", "06"=>"June", "07"=>"July", "08"=>"August", "09"=>"September", "10"=>"October", "11"=>"November", "12"=>"December"];
+                            foreach($months as $m_num => $m_name) {
+                                $sel = ($filter_month === $m_num) ? 'selected' : '';
+                                echo "<option value='$m_num' $sel>$m_name</option>";
+                            }
+                            ?>
+                        </select>
+                    </div>
+                    <div class="group relative">
+                        <label for="filterYear" class="block text-[10px] font-black text-slate-500 uppercase tracking-[0.18em] mb-2 ml-1">Year</label>
+                        <select id="filterYear" name="filter_year" class="w-full bg-white/90 border border-slate-200 rounded-xl px-4 py-3 text-xs font-bold text-[#0a192f] outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-300 transition-all shadow-sm appearance-none">
+                            <?php
+                            $start_y = 2024;
+                            $end_y = (int)date('Y') + 1;
+                            for ($y = $end_y; $y >= $start_y; $y--) {
+                                $sel = ((string)$y === $filter_year) ? 'selected' : '';
+                                echo "<option value='$y' $sel>$y</option>";
+                            }
+                            ?>
+                        </select>
+                    </div>
+                    <button type="submit" class="h-[46px] px-5 bg-slate-900 text-white hover:bg-slate-700 rounded-xl text-[11px] font-black uppercase tracking-[0.14em] transition-all shadow-lg shadow-slate-300/40">
+                        Apply
+                    </button>
+                </form>
+            </div>
+
             <div class="mb-8">
                 <div id="internRevenueCard" class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl p-8 shadow-xl shadow-slate-200/50 flex items-center justify-between cursor-pointer hover:border-blue-200/50 transition-all group active:scale-[0.98]" role="button" tabindex="0">
                     <div>
-                        <p class="text-[10px] text-slate-400 font-black uppercase tracking-widest leading-relaxed mb-2">Cumulative Intern Revenue</p>
+                        <?php
+                        $period_start_ts = strtotime($period_start);
+                        $period_end_ts = strtotime($period_end);
+                        $revenue_label = 'Monthly Intern Revenue - ' . date('F Y', $period_start_ts);
+                        if ($period_type === 'quarterly') {
+                            $quarter_num = (int)floor(($period_start_month - 1) / 3) + 1;
+                            $revenue_label = 'Quarterly Intern Revenue - Q' . $quarter_num . ' ' . $year_int . ' (' . date('M', $period_start_ts) . '-' . date('M', $period_end_ts) . ')';
+                        } elseif ($period_type === 'half_yearly') {
+                            $half_label = $period_start_month === 1 ? 'H1' : 'H2';
+                            $revenue_label = 'Half-Yearly Intern Revenue - ' . $half_label . ' ' . $year_int . ' (' . date('M', $period_start_ts) . '-' . date('M', $period_end_ts) . ')';
+                        }
+                        ?>
+                        <p class="text-[10px] text-slate-400 font-black uppercase tracking-widest leading-relaxed mb-2"><?php echo $revenue_label; ?></p>
                         <p class="text-4xl font-black text-[#0a192f] tracking-tight group-hover:text-blue-600 transition-colors"><?php echo fmtMoney($intern_revenue); ?></p>
                         <p class="text-slate-400 text-[10px] font-bold mt-4 uppercase tracking-widest flex items-center gap-2 italic">
                             <span class="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse"></span>

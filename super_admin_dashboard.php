@@ -115,7 +115,7 @@ $staff_count = $staff_count_res ? ($staff_count_res->fetch_row()[0] ?? 0) : 0;
 $pending_leaves_res = $conn->query("SELECT COUNT(*) FROM consultant_leave_applications WHERE status = 'pending'");
 $pending_leaves = $pending_leaves_res ? ($pending_leaves_res->fetch_row()[0] ?? 0) : 0;
 
-$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(TRIM(COALESCE(amount_paid,'')),'') AS DECIMAL(10,2))), 0) AS total FROM registrations");
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(TRIM(COALESCE(amount_paid,'')),'') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE LOWER(TRIM(COALESCE(category,''))) = 'intern'");
 $total_revenue = (float)(($r && $row = $r->fetch_assoc()) ? $row['total'] : 0);
 
 $appointments_today_res = $conn->query("SELECT COUNT(*) FROM appointments WHERE DATE(start_time) = CURDATE()");

@@ -6,18 +6,45 @@ rbac_require_director_dashboard();
 $conn = new mysqli("localhost", "ilitmysport_admin", "CSSsixs@123", "ilitmysport_sportdb");
 if ($conn->connect_error) { die("Database connection failed."); }
 
-$filter_type = $_GET['filter_type'] ?? 'all';
-$filter_date = $_GET['filter_date'] ?? '';
-$filter_month = $_GET['filter_month'] ?? '';
-
-$sql_filter = "";
-if ($filter_type === 'today') {
-    $sql_filter = " AND DATE(reg_date) = CURDATE()";
-} elseif ($filter_type === 'date' && !empty($filter_date)) {
-    $sql_filter = " AND DATE(reg_date) = '" . $conn->real_escape_string($filter_date) . "'";
-} elseif ($filter_type === 'month' && !empty($filter_month)) {
-    $sql_filter = " AND DATE_FORMAT(reg_date, '%Y-%m') = '" . $conn->real_escape_string($filter_month) . "'";
+$period_type = strtolower(trim((string)($_GET['period_type'] ?? 'monthly')));
+$allowed_period_types = ['monthly', 'quarterly', 'half_yearly'];
+if (!in_array($period_type, $allowed_period_types, true)) {
+    $period_type = 'monthly';
 }
+
+$current_year = (int)date('Y');
+$filter_month = trim((string)($_GET['filter_month'] ?? date('m')));
+$filter_year = trim((string)($_GET['filter_year'] ?? (string)$current_year));
+
+if (!preg_match('/^(0[1-9]|1[0-2])$/', $filter_month)) {
+    $filter_month = date('m');
+}
+if (!preg_match('/^\d{4}$/', $filter_year)) {
+    $filter_year = (string)$current_year;
+}
+
+$year_int = (int)$filter_year;
+$month_int = (int)$filter_month;
+if ($year_int < 2020 || $year_int > ($current_year + 1)) {
+    $year_int = $current_year;
+    $filter_year = (string)$current_year;
+}
+
+$period_start_month = $month_int;
+$period_end_month = $month_int;
+
+if ($period_type === 'quarterly') {
+    $quarter_index = intdiv($month_int - 1, 3);
+    $period_start_month = ($quarter_index * 3) + 1;
+    $period_end_month = $period_start_month + 2;
+} elseif ($period_type === 'half_yearly') {
+    $period_start_month = ($month_int <= 6) ? 1 : 7;
+    $period_end_month = ($month_int <= 6) ? 6 : 12;
+}
+
+$period_start = sprintf('%04d-%02d-01', $year_int, $period_start_month);
+$period_end = date('Y-m-t', strtotime(sprintf('%04d-%02d-01', $year_int, $period_end_month)));
+$sql_filter = " AND DATE(reg_date) BETWEEN '" . $conn->real_escape_string($period_start) . "' AND '" . $conn->real_escape_string($period_end) . "'";
 
 // Revenue from Interns (amount_paid in registrations, category = intern)
 $intern_revenue = 0;
@@ -25,7 +52,8 @@ $r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(TRIM(COALESCE(amount_paid,'')
 if ($r && $row = $r->fetch_assoc()) $intern_revenue = (float)($row['total'] ?? 0);
 
 $intern_payments = [];
-$q = $conn->query("SELECT id, full_name, category, amount_paid, payment_mode, payment_bank, reg_date FROM registrations WHERE TRIM(COALESCE(amount_paid,'')) != '' AND CAST(NULLIF(TRIM(amount_paid),'') AS DECIMAL(10,2)) > 0 $sql_filter ORDER BY reg_date DESC");
+$total_gst = 0;
+$q = $conn->query("SELECT id, full_name, category, amount_paid, gst_amount, payment_mode, payment_bank, reg_date FROM registrations WHERE TRIM(COALESCE(amount_paid,'')) != '' AND CAST(NULLIF(TRIM(amount_paid),'') AS DECIMAL(10,2)) > 0 $sql_filter ORDER BY reg_date DESC");
 if ($q && $q->num_rows > 0) {
     while ($row = $q->fetch_assoc()) {
         $intern_payments[] = $row;
@@ -78,83 +106,65 @@ function fmtMoney($n) {
         ?>
 
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
-            <!-- Timeframe Filter Section -->
-            <div class="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-6 bg-white/40 backdrop-blur-xl border border-white/50 p-6 md:p-8 rounded-[2rem] shadow-sm animate-in">
-                <div class="flex-1">
-                    <h3 class="text-sm font-black text-[#0a192f] uppercase tracking-widest mb-4 flex items-center gap-2">
-                        <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"></path></svg>
-                        Temporal Filter Strategy
-                    </h3>
-                    <div class="flex flex-wrap items-center gap-3">
-                        <a href="?filter_type=today" class="px-5 py-3 <?php echo $filter_type === 'today' ? 'bg-blue-600 text-white shadow-xl shadow-blue-200 scale-105' : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'; ?> rounded-2xl text-[10px] font-black uppercase tracking-[0.15em] transition-all flex items-center gap-2 active:scale-95">
-                            <span class="w-2 h-2 rounded-full <?php echo $filter_type === 'today' ? 'bg-white animate-pulse' : 'bg-blue-500'; ?>"></span>
-                            Today
-                        </a>
-                        <a href="director_revenue.php" class="px-5 py-3 <?php echo $filter_type === 'all' ? 'bg-slate-800 text-white shadow-xl shadow-slate-200 scale-105' : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'; ?> rounded-2xl text-[10px] font-black uppercase tracking-[0.15em] transition-all active:scale-95">
-                            All Time
-                        </a>
-                    </div>
-                </div>
-
-                <div class="flex flex-wrap items-center gap-4">
+            <div class="mb-8 bg-white/55 backdrop-blur-xl border border-white/70 p-6 md:p-7 rounded-3xl shadow-sm animate-in">
+                <h3 class="text-[11px] font-black text-[#0a192f] uppercase tracking-[0.2em] mb-5 flex items-center gap-2">
+                    <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                    Revenue Period Filter
+                </h3>
+                <form method="get" class="grid grid-cols-1 md:grid-cols-4 gap-4 md:gap-3 items-end">
                     <div class="group relative">
-                        <label class="block text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] mb-2 ml-1 group-hover:text-blue-600 transition-colors">Calendar Precision</label>
-                        <input 
-                            type="date" 
-                            id="globalFilterDate"
-                            value="<?php echo htmlspecialchars($filter_date); ?>" 
-                            onchange="if(this.value){ window.location.href='?filter_type=date&filter_date='+this.value; }" 
-                            class="bg-white border border-slate-100 rounded-2xl px-5 py-3 text-xs font-bold text-[#0a192f] outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-400 transition-all shadow-sm cursor-pointer"
-                        >
+                        <label for="periodType" class="block text-[10px] font-black text-slate-500 uppercase tracking-[0.18em] mb-2 ml-1">Period Type</label>
+                        <select id="periodType" name="period_type" class="w-full bg-white/90 border border-slate-200 rounded-xl px-4 py-3 text-xs font-bold text-[#0a192f] outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-300 transition-all shadow-sm appearance-none">
+                            <option value="monthly" <?php echo $period_type === 'monthly' ? 'selected' : ''; ?>>Monthly</option>
+                            <option value="quarterly" <?php echo $period_type === 'quarterly' ? 'selected' : ''; ?>>Quarterly</option>
+                            <option value="half_yearly" <?php echo $period_type === 'half_yearly' ? 'selected' : ''; ?>>Half-Yearly</option>
+                        </select>
                     </div>
-                    
-                    <?php
-                    $cur_m = ""; $cur_y = "";
-                    if ($filter_type === 'month' && !empty($filter_month)) {
-                        list($cur_y, $cur_m) = explode('-', $filter_month);
-                    }
-                    ?>
-                    <div class="flex items-end gap-2">
-                        <div class="group relative">
-                            <label class="block text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] mb-2 ml-1 group-hover:text-purple-600 transition-colors">Month</label>
-                            <select id="selFilterMonth" class="bg-white border border-slate-100 rounded-2xl px-4 py-3 text-xs font-bold text-[#0a192f] outline-none focus:ring-4 focus:ring-purple-500/10 focus:border-purple-400 transition-all shadow-sm cursor-pointer appearance-none min-w-[120px]">
-                                <option value="">Select Month</option>
-                                <?php
-                                $months = ["01"=>"January", "02"=>"February", "03"=>"March", "04"=>"April", "05"=>"May", "06"=>"June", "07"=>"July", "08"=>"August", "09"=>"September", "10"=>"October", "11"=>"November", "12"=>"December"];
-                                foreach($months as $m_num => $m_name) {
-                                    $sel = ($cur_m === $m_num) ? 'selected' : '';
-                                    echo "<option value='$m_num' $sel>$m_name</option>";
-                                }
-                                ?>
-                            </select>
-                        </div>
-                        <div class="group relative">
-                            <label class="block text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] mb-2 ml-1 group-hover:text-purple-600 transition-colors">Year</label>
-                            <select id="selFilterYear" class="bg-white border border-slate-100 rounded-2xl px-4 py-3 text-xs font-bold text-[#0a192f] outline-none focus:ring-4 focus:ring-purple-500/10 focus:border-purple-400 transition-all shadow-sm cursor-pointer appearance-none min-w-[100px]">
-                                <option value="">Select Year</option>
-                                <?php
-                                $start_y = 2024;
-                                $end_y = (int)date('Y') + 1;
-                                for($y=$end_y; $y>=$start_y; $y--) {
-                                    $sel = ((string)$y === $cur_y) ? 'selected' : '';
-                                    echo "<option value='$y' $sel>$y</option>";
-                                }
-                                ?>
-                            </select>
-                        </div>
-                        <button onclick="var m=document.getElementById('selFilterMonth').value; var y=document.getElementById('selFilterYear').value; if(m&&y){ window.location.href='?filter_type=month&filter_month='+y+'-'+m; }else{ alert('Please select both Month and Year'); }" class="h-[42px] px-4 bg-purple-50 text-purple-600 hover:bg-purple-100 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all">Go</button>
+                    <div class="group relative">
+                        <label for="filterMonth" class="block text-[10px] font-black text-slate-500 uppercase tracking-[0.18em] mb-2 ml-1">Month</label>
+                        <select id="filterMonth" name="filter_month" class="w-full bg-white/90 border border-slate-200 rounded-xl px-4 py-3 text-xs font-bold text-[#0a192f] outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-300 transition-all shadow-sm appearance-none">
+                            <?php
+                            $months = ["01"=>"January", "02"=>"February", "03"=>"March", "04"=>"April", "05"=>"May", "06"=>"June", "07"=>"July", "08"=>"August", "09"=>"September", "10"=>"October", "11"=>"November", "12"=>"December"];
+                            foreach($months as $m_num => $m_name) {
+                                $sel = ($filter_month === $m_num) ? 'selected' : '';
+                                echo "<option value='$m_num' $sel>$m_name</option>";
+                            }
+                            ?>
+                        </select>
                     </div>
-                </div>
+                    <div class="group relative">
+                        <label for="filterYear" class="block text-[10px] font-black text-slate-500 uppercase tracking-[0.18em] mb-2 ml-1">Year</label>
+                        <select id="filterYear" name="filter_year" class="w-full bg-white/90 border border-slate-200 rounded-xl px-4 py-3 text-xs font-bold text-[#0a192f] outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-300 transition-all shadow-sm appearance-none">
+                            <?php
+                            $start_y = 2024;
+                            $end_y = (int)date('Y') + 1;
+                            for ($y = $end_y; $y >= $start_y; $y--) {
+                                $sel = ((string)$y === $filter_year) ? 'selected' : '';
+                                echo "<option value='$y' $sel>$y</option>";
+                            }
+                            ?>
+                        </select>
+                    </div>
+                    <button type="submit" class="h-[46px] px-5 bg-slate-900 text-white hover:bg-slate-700 rounded-xl text-[11px] font-black uppercase tracking-[0.14em] transition-all shadow-lg shadow-slate-300/40">
+                        Apply
+                    </button>
+                </form>
             </div>
 
             <div class="mb-8">
                 <div id="internRevenueCard" class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl p-8 shadow-xl shadow-slate-200/50 flex items-center justify-between cursor-pointer hover:border-blue-200/50 transition-all group active:scale-[0.98]" role="button" tabindex="0">
                     <div>
                         <?php
-                        $revenue_label = "Cumulative Intern Revenue";
-                        if ($filter_type === 'today') $revenue_label = "Today's Intern Revenue";
-                        elseif ($filter_type === 'date' && !empty($filter_date)) $revenue_label = "Revenue for " . date('M d, Y', strtotime($filter_date));
-                        elseif ($filter_type === 'month' && !empty($filter_month)) $revenue_label = "Revenue for " . date('F Y', strtotime($filter_month . '-01'));
+                        $period_start_ts = strtotime($period_start);
+                        $period_end_ts = strtotime($period_end);
+                        $revenue_label = 'Monthly Intern Revenue - ' . date('F Y', $period_start_ts);
+                        if ($period_type === 'quarterly') {
+                            $quarter_num = (int)floor(($period_start_month - 1) / 3) + 1;
+                            $revenue_label = 'Quarterly Intern Revenue - Q' . $quarter_num . ' ' . $year_int . ' (' . date('M', $period_start_ts) . '-' . date('M', $period_end_ts) . ')';
+                        } elseif ($period_type === 'half_yearly') {
+                            $half_label = $period_start_month === 1 ? 'H1' : 'H2';
+                            $revenue_label = 'Half-Yearly Intern Revenue - ' . $half_label . ' ' . $year_int . ' (' . date('M', $period_start_ts) . '-' . date('M', $period_end_ts) . ')';
+                        }
                         ?>
                         <p class="text-[10px] text-slate-400 font-black uppercase tracking-widest leading-relaxed mb-2"><?php echo $revenue_label; ?></p>
                         <p class="text-4xl font-black text-[#0a192f] tracking-tight group-hover:text-blue-600 transition-colors"><?php echo fmtMoney($intern_revenue); ?></p>
