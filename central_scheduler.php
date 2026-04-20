@@ -188,6 +188,9 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
         .fc .fc-timegrid-event { border-radius: 2px; margin-right: 1px; }
         .fc .fc-button { font-size: 0.875rem; padding: 0.4rem 0.8rem; }
         .fc .fc-daygrid-day-other { background: #f8fafc; }
+        .fc-popover { border-radius: 12px !important; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05) !important; border: 1px solid #e2e8f0 !important; }
+        .fc-popover-header { background: #f8fafc !important; padding: 8px 12px !important; border-top-left-radius: 12px !important; border-top-right-radius: 12px !important; }
+        .fc-popover-body { max-height: 400px; overflow-y: auto !important; padding: 8px !important; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-[#f4f8fb] via-[#edf3f8] to-[#e0eaf5] text-[#0a192f] antialiased flex h-screen overflow-hidden relative">
@@ -2160,6 +2163,7 @@ $can_drag = in_array($active_role, ['Super Admin', 'Director', 'Admin', 'Frontde
                 slotEventOverlap: false,
                 eventMaxStack: 3,
                 eventMinHeight: 26,
+                dayMaxEvents: 3,
                 dayHeaderContent: function(arg) {
                     var d = arg.date;
                     var now = new Date();

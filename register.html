@@ -333,7 +333,7 @@
                                     class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
                                     <option value="">select an option</option>
                                     <option value="DYES">DYES</option>
-                                    <option value="GETHNA">GETHNA</option>
+                                    <option value="GETHNA">GETHNAA</option>
                                     <option value="Organization">Organization</option>
                                     <option value="College">College</option>
                                     <option value="Coach">Coach</option>
@@ -351,8 +351,7 @@
                                             <option value="">Select Coach / Trainer</option>
                                             <option value="other">Other</option>
                                         </select>
-                                        <input type="text" id="coachNameOther"
-                                            placeholder="Enter Coach / Trainer name"
+                                        <input type="text" id="coachNameOther" placeholder="Enter Coach / Trainer name"
                                             class="w-full px-4 py-2 border border-gray-300 rounded-lg mt-2 hidden">
                                         <input type="hidden" name="coachName" id="coachName">
                                     </div>
@@ -1237,7 +1236,6 @@
             if (referredBy === 'Coach') {
                 if (!val('coachName')) missing.push('Coach / Trainer Name');
                 if (!/^[0-9]{10}$/.test(val('coachPhone'))) missing.push('Coach / Trainer Phone (10 digits)');
-                if (!val('coachEmail')) missing.push('Coach / Trainer Email');
             }
 
             if (missing.length === 0) return null;
@@ -1527,14 +1525,7 @@
                     form.querySelector('[name="coachPhone"]')?.focus();
                     return;
                 }
-                if (!(coachEmail && coachEmail.trim())) {
-                    e.preventDefault();
-                    errEl.textContent = 'Please enter Coach / Trainer email when "Coach" is selected in "Select the type of Organization".';
-                    errEl.classList.remove('hidden');
-                    errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    form.querySelector('[name="coachEmail"]')?.focus();
-                    return;
-                }
+
             }
 
             var sportSelect = form.querySelector('#sportSelect');

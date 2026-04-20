@@ -17,6 +17,9 @@ if (!$allowed) {
 $conn = billing_db_connect();
 ensure_billing_schema($conn);
 
+$view_month = isset($_GET['m']) ? (int)$_GET['m'] : (int)date('m');
+$view_year = isset($_GET['y']) ? (int)$_GET['y'] : (int)date('Y');
+
 $has_col = function($name) use ($conn) {
     $db = $conn->real_escape_string($conn->query("SELECT DATABASE() AS d")->fetch_assoc()['d'] ?? '');
     $col = $conn->real_escape_string($name);
@@ -39,8 +42,8 @@ function default_invoice_template_config() {
         'default_description' => 'Physiotherapy / Strength & Conditioning Sessions',
         'default_hsn' => '9993',
         'default_payment_mode' => 'Online payment',
-        'default_cgst_rate' => '5',
-        'default_sgst_rate' => '5',
+        'default_cgst_rate' => '9',
+        'default_sgst_rate' => '9',
         'bank_accounts' => [
             [
                 'holder' => "Six Sports & Business Solutions INC",
@@ -392,12 +395,71 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             set_referral_session_count($conn, $source, 0);
             $msg = 'Session counter for "' . htmlspecialchars($source) . '" reset to 0.';
         }
+    } elseif (isset($_POST['update_category_mapping'])) {
+        $cat = trim((string)($_POST['billing_category'] ?? ''));
+        $selected_ids = is_array($_POST['treatment_ids'] ?? null) ? $_POST['treatment_ids'] : [];
+        $amounts = is_array($_POST['override_amounts'] ?? null) ? $_POST['override_amounts'] : [];
+        
+        if ($cat !== '') {
+            $conn->query("DELETE FROM billing_category_mappings WHERE billing_category = '" . $conn->real_escape_string($cat) . "'");
+            if ($selected_ids) {
+                $st = $conn->prepare("INSERT INTO billing_category_mappings (billing_category, treatment_id, override_amount, is_suggested) VALUES (?, ?, ?, 1)");
+                foreach ($selected_ids as $tid) {
+                    $tid_int = (int)$tid;
+                    $ovr = (isset($amounts[$tid]) && trim((string)$amounts[$tid]) !== '') ? (float)$amounts[$tid] : null;
+                    $st->bind_param("sid", $cat, $tid_int, $ovr);
+                    $st->execute();
+                }
+                $st->close();
+            }
+            $msg = 'Suggested treatments for ' . $cat . ' updated.';
+        }
+    } elseif (isset($_POST['delete_category_box'])) {
+        $cat = trim((string)($_POST['billing_category'] ?? ''));
+        if ($cat !== '') {
+            $conn->query("DELETE FROM billing_category_mappings WHERE billing_category = '" . $conn->real_escape_string($cat) . "'");
+            $msg = 'Category "' . $cat . '" and its mappings deleted.';
+        }
     } elseif (isset($_POST['delete_completed_record'])) {
         $rid = (int)($_POST['registration_id'] ?? 0);
         if ($rid > 0) {
             $conn->query("UPDATE registrations SET amount_paid = NULL, payment_mode = NULL WHERE id = $rid");
             $conn->query("DELETE FROM completed_bill_invoice_status WHERE registration_id = $rid");
             $msg = "Record #$rid has been moved back to Pending Bills.";
+        }
+    } elseif (isset($_POST['add_and_map_treatment'])) {
+        $cat = trim((string)($_POST['billing_category'] ?? ''));
+        $name = trim((string)($_POST['treatment_name'] ?? ''));
+        $amount = (float)($_POST['amount'] ?? 0);
+        $code = trim((string)($_POST['treatment_code'] ?? ''));
+
+        if ($cat === '' || $name === '') {
+            $err = 'Category and treatment name are required.';
+        } else {
+            if ($code === '') {
+                $code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '_', $name)) . '_' . rand(100, 999);
+            }
+            // 1. Create treatment
+            $st = $conn->prepare("INSERT INTO treatment_prices (treatment_code, treatment_name, amount, is_active) VALUES (?, ?, ?, 1)");
+            if ($st) {
+                $st->bind_param("ssd", $code, $name, $amount);
+                if ($st->execute()) {
+                    $new_tid = $conn->insert_id;
+                    $st->close();
+                    // 2. Map to category
+                    $st2 = $conn->prepare("INSERT INTO billing_category_mappings (billing_category, treatment_id, override_amount, is_suggested) VALUES (?, ?, ?, 1)");
+                    if ($st2) {
+                        $st2->bind_param("sid", $cat, $new_tid, $amount);
+                        $st2->execute();
+                        $st2->close();
+                    }
+                    $msg = 'New treatment "' . htmlspecialchars($name) . '" created and mapped to ' . $cat . '.';
+                } else {
+                    $err = 'Could not create treatment (Duplicate code or DB error: ' . $conn->error . ').';
+                }
+            } else {
+                $err = 'Prepare failed: ' . $conn->error;
+            }
         }
     }
 }
@@ -416,11 +478,11 @@ while ($rl_q && ($rl_row = $rl_q->fetch_assoc())) {
 
 // Data fetching for Management Tab
 $intern_revenue = 0; $athlete_revenue = 0; $visitor_revenue = 0;
-$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'intern'");
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'intern' AND MONTH(reg_date) = $view_month AND YEAR(reg_date) = $view_year");
 if ($r && $row = $r->fetch_assoc()) $intern_revenue = (float)$row['total'];
-$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category IN ('athlete', 'special_athlete')");
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category IN ('athlete', 'special_athlete') AND MONTH(reg_date) = $view_month AND YEAR(reg_date) = $view_year");
 if ($r && $row = $r->fetch_assoc()) $athlete_revenue = (float)$row['total'];
-$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'visitor'");
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'visitor' AND MONTH(reg_date) = $view_month AND YEAR(reg_date) = $view_year");
 if ($r && $row = $r->fetch_assoc()) $visitor_revenue = (float)$row['total'];
 
 $completed_bills = [];
@@ -452,8 +514,7 @@ $tr = $conn->query("SELECT
     " . ($tp_has_full_body_opt ? "has_full_body_option" : "0 AS has_full_body_option") . ",
     " . ($tp_has_full_body_amt ? "full_body_amount" : "NULL AS full_body_amount") . ",
     " . ($tp_has_per_region_opt ? "has_per_region_option" : "0 AS has_per_region_option") . ",
-    " . ($tp_has_per_region_amt ? "per_region_amount" : "NULL AS per_region_amount") . ",
-    is_extra_treatment, is_active
+    " . ($tp_has_per_region_amt ? "per_region_amount" : "NULL AS per_region_amount") . ", is_extra_treatment, is_active
     FROM treatment_prices ORDER BY treatment_name ASC");
 while ($tr && ($row = $tr->fetch_assoc())) $treatments[] = $row;
 
@@ -466,6 +527,12 @@ while ($rr && ($row = $rr->fetch_assoc())) $regs[] = $row;
 $invoice_templates = [];
 $tp = $conn->query("SELECT id, template_name, template_html, template_config, is_active FROM invoice_templates ORDER BY is_active DESC, updated_at DESC, id DESC");
 while ($tp && ($row = $tp->fetch_assoc())) $invoice_templates[] = $row;
+
+$category_mappings = [];
+$cm = $conn->query("SELECT billing_category, treatment_id, override_amount FROM billing_category_mappings");
+while ($cm && ($row = $cm->fetch_assoc())) {
+    $category_mappings[$row['billing_category']][$row['treatment_id']] = $row['override_amount'] !== null ? (float)$row['override_amount'] : null;
+}
 
 $conn->close();
 ?>
@@ -581,6 +648,95 @@ $conn->close();
                             </form>
                         </div>
                     </details>
+                </div>
+
+                <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
+                    <h2 class="font-bold text-base mb-4 flex items-center gap-2"><span class="text-indigo-500">🏷️</span> Category-Specific Base Treatments</h2>
+                    <p class="text-xs text-slate-500 mb-4">Define which treatments appear/suggest by default when a specific billing category (like DYES or GETHNA) is detected.</p>
+                    
+                    <div class="space-y-4">
+                        <?php 
+                        $default_cats = ['DYES', 'GETHNA', 'VIP', 'Regular'];
+                        $mapped_cats = array_keys($category_mappings);
+                        $all_cats = array_unique(array_merge($default_cats, $mapped_cats));
+                        
+                        foreach ($all_cats as $cat): 
+                            $is_removable = !in_array($cat, $default_cats, true);
+                        ?>
+                            <details class="border border-slate-100 rounded-xl bg-slate-50/30 overflow-hidden">
+                                <summary class="cursor-pointer px-4 py-3 font-semibold text-sm hover:bg-slate-100 transition flex items-center justify-between">
+                                    <span><?php echo htmlspecialchars($cat); ?> Treatments</span>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-600"><?php echo count($category_mappings[$cat] ?? []); ?> mapped</span>
+                                        <?php if ($is_removable): ?>
+                                            <form method="post" action="it_billing.php" onsubmit="return confirm('Delete this company box and all its mappings?')" class="inline">
+                                                <input type="hidden" name="delete_category_box" value="1">
+                                                <input type="hidden" name="billing_category" value="<?php echo htmlspecialchars($cat); ?>">
+                                                <button class="text-rose-500 hover:text-rose-700 p-1">🗑️</button>
+                                            </form>
+                                        <?php endif; ?>
+                                    </div>
+                                </summary>
+                                <div class="p-4 bg-white">
+                                    <form method="post" action="it_billing.php" class="space-y-3">
+                                        <input type="hidden" name="update_category_mapping" value="1">
+                                        <input type="hidden" name="billing_category" value="<?php echo htmlspecialchars($cat); ?>">
+                                        
+                                        <div class="space-y-2 max-h-[200px] overflow-y-auto border border-slate-100 rounded-lg p-2">
+                                            <div class="text-[10px] font-bold text-slate-400 uppercase flex justify-between px-2 mb-1">
+                                                <span>Treatment</span>
+                                                <span>Custom Amount (Optional)</span>
+                                            </div>
+                                            <?php foreach ($treatments as $t): if (!empty($t['is_extra_treatment'])) continue; 
+                                                $is_mapped = isset($category_mappings[$cat][$t['id']]);
+                                                $ovr_amt = $is_mapped ? $category_mappings[$cat][$t['id']] : null;
+                                            ?>
+                                                <div class="flex items-center justify-between gap-4 py-1 px-2 hover:bg-slate-50 rounded transition">
+                                                    <label class="flex items-center gap-2 text-xs cursor-pointer flex-1">
+                                                        <input type="checkbox" name="treatment_ids[]" value="<?php echo $t['id']; ?>" <?php echo $is_mapped ? 'checked' : ''; ?> class="rounded text-indigo-600">
+                                                        <span><?php echo htmlspecialchars($t['treatment_name']); ?></span>
+                                                    </label>
+                                                    <div class="flex items-center gap-1">
+                                                        <span class="text-[10px] text-slate-400">₹</span>
+                                                        <input type="number" step="0.01" min="0" name="override_amounts[<?php echo $t['id']; ?>]" value="<?php echo $ovr_amt !== null ? $ovr_amt : ''; ?>" placeholder="<?php echo number_format($t['amount'], 2); ?>" class="w-20 px-1 py-0.5 border border-slate-200 rounded text-right text-xs focus:border-indigo-400 outline-none">
+                                                    </div>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                        <button class="w-full px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium transition">Update <?php echo htmlspecialchars($cat); ?> List & Amounts</button>
+                                    </form>
+
+                                    <!-- Quick Add & Map New Treatment -->
+                                    <div class="mt-4 pt-4 border-t border-slate-100">
+                                        <h4 class="text-[10px] font-bold text-slate-400 uppercase mb-2">Add & Map New Treatment to <?php echo htmlspecialchars($cat); ?></h4>
+                                        <form method="post" action="it_billing.php" class="flex flex-wrap gap-2">
+                                            <input type="hidden" name="add_and_map_treatment" value="1">
+                                            <input type="hidden" name="billing_category" value="<?php echo htmlspecialchars($cat); ?>">
+                                            <input type="text" name="treatment_name" placeholder="Treatment Name (e.g. Special Physio)" required class="flex-1 min-w-[140px] px-3 py-1.5 border border-slate-200 rounded-lg text-xs focus:border-indigo-400 outline-none">
+                                            <input type="number" step="0.01" min="0" name="amount" placeholder="Amount (₹)" required class="w-24 px-3 py-1.5 border border-slate-200 rounded-lg text-xs focus:border-indigo-400 outline-none">
+                                            <button class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-medium transition shadow-sm">+ Add & Map</button>
+                                        </form>
+                                        <p class="text-[9px] text-slate-400 mt-1">This will create a new system-wide treatment and immediately assign it to the <?php echo htmlspecialchars($cat); ?> category list.</p>
+                                    </div>
+                                </div>
+                            </details>
+                        <?php endforeach; ?>
+                    </div>
+
+                    <div class="mt-4 pt-4 border-t border-slate-100">
+                        <details class="text-xs">
+                            <summary class="cursor-pointer text-indigo-600 hover:text-indigo-800 font-medium">+ Add New Company / Category Mapping</summary>
+                            <div class="mt-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                                <form method="post" action="it_billing.php" class="space-y-2">
+                                    <input type="hidden" name="update_category_mapping" value="1">
+                                    <label class="block text-[10px] font-bold text-slate-500 uppercase">Company Name</label>
+                                    <input name="billing_category" list="referred_by_suggestions" placeholder="e.g. SAI, JSW, etc." required class="w-full px-3 py-1.5 border border-slate-200 rounded-lg focus:border-indigo-400 outline-none transition">
+                                    <p class="text-[10px] text-slate-400">After creating, you can expand its box above to select treatments and set amounts.</p>
+                                    <button class="w-full px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg font-medium transition">Create Box</button>
+                                </form>
+                            </div>
+                        </details>
+                    </div>
                 </div>
 
                 <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
@@ -846,18 +1002,34 @@ $conn->close();
         function fmtMoney($v) { return '₹' . number_format((float)$v, 2); }
         ?>
         <div class="space-y-8">
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-                    <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Intern Revenue</p>
-                    <p class="text-3xl font-black text-[#0a192f]"><?php echo fmtMoney($intern_revenue); ?></p>
+            <div class="flex flex-wrap items-center justify-between gap-6">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 flex-1">
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                        <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Intern Revenue</p>
+                        <p class="text-3xl font-black text-[#0a192f]"><?php echo fmtMoney($intern_revenue); ?></p>
+                    </div>
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                        <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Athlete Revenue</p>
+                        <p class="text-3xl font-black text-[#0a192f]"><?php echo fmtMoney($athlete_revenue); ?></p>
+                    </div>
+                    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                        <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Visitor Revenue</p>
+                        <p class="text-3xl font-black text-[#0a192f]"><?php echo fmtMoney($visitor_revenue); ?></p>
+                    </div>
                 </div>
-                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-                    <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Athlete Revenue</p>
-                    <p class="text-3xl font-black text-[#0a192f]"><?php echo fmtMoney($athlete_revenue); ?></p>
-                </div>
-                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-                    <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-2">Visitor Revenue</p>
-                    <p class="text-3xl font-black text-[#0a192f]"><?php echo fmtMoney($visitor_revenue); ?></p>
+
+                <!-- Month Navigator -->
+                <div class="flex items-center gap-4 bg-white border border-slate-200 rounded-2xl px-5 py-3 shadow-sm h-fit">
+                    <button onclick="changeRevenueMonth(-1)" class="p-1.5 hover:bg-slate-100 rounded-xl transition text-slate-600 hover:text-blue-600">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                    </button>
+                    <div class="text-center min-w-[140px]">
+                        <span class="block text-[10px] text-slate-400 uppercase font-bold tracking-widest mb-0.5">Revenue Month</span>
+                        <span class="text-base font-bold text-[#0a192f]"><?php echo date('F Y', mktime(0, 0, 0, $view_month, 1, $view_year)); ?></span>
+                    </div>
+                    <button onclick="changeRevenueMonth(1)" class="p-1.5 hover:bg-slate-100 rounded-xl transition text-slate-600 hover:text-blue-600">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                    </button>
                 </div>
             </div>
 
@@ -875,7 +1047,7 @@ $conn->close();
                         </select>
                     </div>
                 </div>
-                <div class="overflow-x-auto">
+                <div class="overflow-x-auto overflow-y-auto max-h-[450px] border border-slate-100 rounded-lg custom-scrollbar">
                     <table class="w-full text-left text-sm">
                         <thead>
                             <tr class="border-b border-slate-100 text-slate-500 font-bold">
@@ -935,7 +1107,7 @@ $conn->close();
             <!-- Management Pending Bills Section -->
             <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
                 <h2 class="text-lg font-bold mb-4">Pending Bills Tracker</h2>
-                <div class="overflow-x-auto">
+                <div class="overflow-x-auto overflow-y-auto max-h-[400px] border border-slate-100 rounded-lg custom-scrollbar">
                     <table class="w-full text-left text-sm">
                         <thead>
                             <tr class="border-b border-slate-100 text-slate-500 font-bold">
@@ -1062,6 +1234,16 @@ $conn->close();
                     });
             });
         });
+
+        window.changeRevenueMonth = function(offset) {
+            var m = <?php echo $view_month; ?>;
+            var y = <?php echo $view_year; ?>;
+            var date = new Date(y, m - 1 + offset, 1);
+            var url = new URL(window.location.href);
+            url.searchParams.set('m', date.getMonth() + 1);
+            url.searchParams.set('y', date.getFullYear());
+            window.location.href = url.toString();
+        };
     })();
     </script>
 </body>

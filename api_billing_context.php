@@ -23,6 +23,8 @@ try {
     $category = detect_billing_category($conn, $athlete_id);
     $dyesCount = get_dyes_session_count($conn);
     $suggestedBaseIds = suggested_base_treatment_ids_from_visit_purpose($conn, $ath['visit_purpose'] ?? '');
+    $catSuggestedIds = get_category_suggested_treatment_ids($conn, $category);
+    $suggestedBaseIds = array_values(array_unique(array_merge($suggestedBaseIds, $catSuggestedIds)));
     $packageDetails = get_counselling_selected_package($conn, $athlete_id);
 
     $has_col = function($name) use ($conn) {
@@ -79,6 +81,7 @@ try {
         'treatments' => $treatments,
         'suggested_base_treatment_ids' => $suggestedBaseIds,
         'package_details' => $packageDetails,
+        'category_mappings' => get_all_category_mappings($conn),
     ]);
 } catch (Throwable $e) {
     if (isset($conn) && $conn instanceof mysqli) $conn->close();

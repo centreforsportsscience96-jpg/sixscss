@@ -12,9 +12,13 @@ $r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(TRIM(COALESCE(amount_paid,'')
 if ($r && $row = $r->fetch_assoc()) $intern_revenue = (float)($row['total'] ?? 0);
 
 $intern_payments = [];
-$q = $conn->query("SELECT id, full_name, category, amount_paid, payment_mode, payment_bank, reg_date FROM registrations WHERE TRIM(COALESCE(amount_paid,'')) != '' AND CAST(NULLIF(TRIM(amount_paid),'') AS DECIMAL(10,2)) > 0 ORDER BY reg_date DESC");
+$total_gst = 0;
+$q = $conn->query("SELECT id, full_name, category, amount_paid, gst_amount, payment_mode, payment_bank, reg_date FROM registrations WHERE TRIM(COALESCE(amount_paid,'')) != '' AND CAST(NULLIF(TRIM(amount_paid),'') AS DECIMAL(10,2)) > 0 ORDER BY reg_date DESC");
 if ($q && $q->num_rows > 0) {
-    while ($row = $q->fetch_assoc()) $intern_payments[] = $row;
+    while ($row = $q->fetch_assoc()) {
+        $intern_payments[] = $row;
+        $total_gst += (float)($row['gst_amount'] ?? 0);
+    }
 }
 $conn->close();
 
@@ -77,6 +81,17 @@ function fmtMoney($n) {
                     </div>
                 </div>
 
+                <div class="mt-6 bg-emerald-600 border border-emerald-500 rounded-3xl p-8 shadow-xl shadow-emerald-200/50 flex items-center justify-between text-white">
+                    <div>
+                        <p class="text-[10px] text-emerald-100 font-black uppercase tracking-widest leading-relaxed mb-2">Total GST Collected</p>
+                        <p class="text-4xl font-black tracking-tight"><?php echo fmtMoney($total_gst); ?></p>
+                        <p class="text-emerald-100 text-[10px] font-bold mt-4 uppercase tracking-widest">Calculated from verified receipts</p>
+                    </div>
+                    <div class="w-20 h-20 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center text-white text-3xl">
+                        <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 14l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    </div>
+                </div>
+
                 <?php if (!empty($intern_payments)): ?>
                 <div id="recentPaymentsList" class="mt-8 bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden animate-in">
                     <div class="p-8 border-b border-slate-100 flex items-center justify-between">
@@ -131,7 +146,8 @@ function fmtMoney($n) {
                                     <th class="p-5">Payee Identity</th>
                                     <th class="p-5 text-center">Protocol / Bank</th>
                                     <th class="p-5 text-center">Stamp</th>
-                                    <th class="p-5 text-right">Credit Amount</th>
+                                    <th class="p-5 text-right">GST</th>
+                                    <th class="p-5 text-right">Total Credit</th>
                                 </tr>
                             </thead>
                              <tbody class="divide-y divide-slate-100" id="auditTrailTbody">
@@ -163,6 +179,9 @@ function fmtMoney($n) {
                                     </td>
                                     <td class="p-5 text-center font-bold text-slate-500 text-xs uppercase tracking-tighter">
                                         <?php echo $p['reg_date'] ? date('M d, Y', strtotime($p['reg_date'])) : 'PENDING'; ?>
+                                    </td>
+                                    <td class="p-5 text-right font-bold text-slate-400 text-xs italic">
+                                        <?php echo (float)($p['gst_amount'] ?? 0) > 0 ? fmtMoney($p['gst_amount']) : '—'; ?>
                                     </td>
                                     <td class="p-5 text-right font-black text-[#0a192f] text-sm tracking-tight italic">
                                         <?php echo fmtMoney($p['amount_paid']); ?>

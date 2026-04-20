@@ -3300,38 +3300,30 @@ if ($action === 'get_master_it_dataset') {
         exit;
     }
 
-    $sqlBody = "
-        SELECT r.ResultID, p.ProjectID, p.ProjectName,
-               COALESCE(NULLIF(TRIM(tr.unique_testee_id), ''), NULLIF(TRIM(r.system_athlete_ref), '')) AS unique_testee_id,
-               tr.full_name, r.Metrics, r.DateRecorded
-        FROM %s r
-        INNER JOIN Projects p ON p.ProjectID = r.ProjectID
+    $res = $conn->query("
+        SELECT r.ResultID, p.ProjectID, p.ProjectName, tr.unique_testee_id, tr.full_name, r.Metrics, r.DateRecorded
+        FROM test_results r
+        JOIN Projects p ON p.ProjectID = r.ProjectID
         LEFT JOIN registrations tr ON tr.unique_testee_id = r.system_athlete_ref
-        ORDER BY r.DateRecorded DESC
-        LIMIT 500
-    ";
-    $res = $conn->query(sprintf($sqlBody, 'test_results'));
+        ORDER BY r.DateRecorded DESC LIMIT 500
+    ");
     if (!$res) {
-        $res = $conn->query(sprintf($sqlBody, 'Test_Results'));
+        $res = $conn->query("
+            SELECT r.ResultID, p.ProjectID, p.ProjectName, tr.unique_testee_id, tr.full_name, r.Metrics, r.DateRecorded
+            FROM Test_Results r
+            JOIN Projects p ON p.ProjectID = r.ProjectID
+            LEFT JOIN registrations tr ON tr.unique_testee_id = r.system_athlete_ref
+            ORDER BY r.DateRecorded DESC LIMIT 500
+        ");
     }
     if (!$res) {
         echo json_encode(['ok' => false, 'message' => 'Failed to load IT dataset.']);
         exit;
     }
     $data = [];
-    while ($r = $res->fetch_assoc()) {
+    while ($r = $res->fetch_assoc())
         $data[] = $r;
-    }
-    $jsonFlags = JSON_UNESCAPED_UNICODE;
-    if (defined('JSON_INVALID_UTF8_SUBSTITUTE')) {
-        $jsonFlags |= JSON_INVALID_UTF8_SUBSTITUTE;
-    }
-    $out = json_encode(['ok' => true, 'dataset' => $data], $jsonFlags);
-    if ($out === false) {
-        echo json_encode(['ok' => false, 'message' => 'JSON encoding failed: ' . json_last_error_msg()]);
-        exit;
-    }
-    echo $out;
+    echo json_encode(['ok' => true, 'dataset' => $data]);
     exit;
 }
 

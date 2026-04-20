@@ -314,8 +314,8 @@ $conn->close();
     var billingEmbedMode = <?php echo $is_embed ? 'true' : 'false'; ?>;
     var currentSuggestedBaseIds = [];
     var selectedBaseIds = [];
-    var selectedExtraTokens = [];
     var currentPackageDetails = null;
+    var currentCategoryMappings = {};
 
     function money(v) { return 'Rs. ' + (Number(v || 0).toFixed(2)); }
     function selectedValues(selectEl) {
@@ -334,6 +334,13 @@ $conn->close();
         }, 0);
     }
     function displayAmount(item) {
+        if (item && item.id && currentCategoryMappings && currentCategory) {
+            var tid = parseInt(item.id, 10);
+            var mappings = currentCategoryMappings[currentCategory] || {};
+            if (mappings[tid] !== undefined && mappings[tid] !== null) {
+                return Number(mappings[tid]);
+            }
+        }
         var eff = Number(item.effective_amount || 0);
         var base = Number(item.amount || 0);
         return eff > 0 ? eff : base;
@@ -496,6 +503,9 @@ $conn->close();
             opt.textContent = label;
             extraPicker.appendChild(opt);
         }
+        var mappedIds = currentCategoryMappings[currentCategory] || [];
+        var filterActive = mappedIds.length > 0;
+
         currentTreatments.forEach(function (t) {
             var isExtra = String(t.is_extra_treatment) === '1';
             if (isExtra) {
@@ -521,6 +531,12 @@ $conn->close();
                     );
                 }
             } else {
+                // Filtering logic for base treatments
+                var tidInt = parseInt(t.id, 10);
+                if (filterActive && !mappedIds.hasOwnProperty(tidInt)) {
+                    return; // Skip if not mapped and filtering is active
+                }
+
                 var opt = document.createElement('option');
                 opt.value = t.id;
                 opt.textContent = t.treatment_name + ' (Rs. ' + Number(displayAmount(t)).toFixed(2) + ')';
@@ -591,27 +607,30 @@ $conn->close();
         }
     }
 
+    function getGstRate(cat) {
+        // Standard rate is 18% (9% CGST + 9% SGST)
+        return 18.00;
+    }
+
     function renderSplitPreview() {
         if (!currentCategory) {
             splitPreview.classList.add('hidden');
             return;
         }
         var hasPkg = !!(currentPackageDetails && Number(currentPackageDetails.amount || 0) > 0);
-        if (hasPkg) {
-            var pAmt = Number(currentPackageDetails.amount || 0);
-            var installmentsPkg = installmentCheck && installmentCheck.checked ? Math.max(1, parseInt(document.getElementById('number_of_installments').value || '1', 10)) : 1;
-            var pkgHtml = '<b>Package:</b> ' + String(currentPackageDetails.label || currentPackageDetails.selected_package || 'Selected Package')
-                + ' | <b>Athlete pays:</b> ' + money(pAmt);
-            if (installmentsPkg > 1) pkgHtml += ' | <b>Per installment:</b> ' + money(pAmt / installmentsPkg) + ' (' + installmentsPkg + ' parts)';
-            splitPreview.classList.remove('hidden');
-            splitPreview.innerHTML = pkgHtml;
-            return;
-        }
         var baseItems = byIds(selectedBaseIds);
         var extraItems = extraItemsFromSelections(selectedExtraTokens);
-        var base = sum(baseItems);
+        var base = hasPkg ? Number(currentPackageDetails.amount || 0) : sum(baseItems);
         var extra = extraCheck.checked ? sum(extraItems) : 0;
+        var subtotal = base + extra;
+        
+        var gstRate = getGstRate(currentCategory);
+        var gstAmount = (subtotal * gstRate) / 100;
+        var totalPayable = subtotal + gstAmount;
+
         var html = '';
+        var installments = installmentCheck && installmentCheck.checked ? Math.max(1, parseInt(document.getElementById('number_of_installments').value || '1', 10)) : 1;
+
         if (currentCategory === 'VIP') {
             var mode = (document.querySelector('input[name="vip_billing_mode"]:checked') || {}).value || 'regular';
             if (mode === 'vip_not_pays') {
@@ -620,18 +639,30 @@ $conn->close();
                 return;
             } else if (mode === 'vip_pays') {
                 var custom = parseFloat(document.getElementById('vip_custom_amount').value || '0');
+                // For custom VIP pay, we'll assume GST is ALREADY INCLUDED or handled similarly.
+                // But let's show it as the total.
                 splitPreview.classList.remove('hidden');
-                splitPreview.innerHTML = '<b>VIP Status:</b> Payment Applicable | <b>Chargeable Amount:</b> ' + money(custom);
+                splitPreview.innerHTML = '<b>VIP Status:</b> Payment Applicable | <b>Chargeable Amount (Total):</b> ' + money(custom);
                 return;
             }
         }
+
+        // Generic calculation for DYES, GETHNA, and Regular
+        var label = 'Athlete';
+        if (currentCategory === 'DYES') label = 'DYES/Athlete';
+        else if (currentCategory === 'GETHNA') label = 'GETHNA/Athlete';
+
+        html = '<div class="space-y-1">';
+        if (hasPkg) html += '<div><b>Package:</b> ' + String(currentPackageDetails.label || currentPackageDetails.selected_package || 'Selected Package') + '</div>';
+        html += '<div class="flex justify-between items-center border-b border-slate-200 pb-1 mb-1"><span>Subtotal:</span> <span>' + money(subtotal) + '</span></div>';
+        html += '<div class="flex justify-between items-center text-slate-500 text-xs italic"><span>GST (' + gstRate + '%):</span> <span>' + money(gstAmount) + '</span></div>';
+        html += '<div class="flex justify-between items-center text-lg font-black text-blue-600 mt-1"><span>Total Payable:</span> <span>' + money(totalPayable) + '</span></div>';
         
-        if (currentCategory === 'DYES') {
-            var installments = installmentCheck && installmentCheck.checked ? Math.max(1, parseInt(document.getElementById('number_of_installments').value || '1', 10)) : 1;
-            var total = base + extra;
-            html = '<b>Athlete pays:</b> ' + money(total);
-            if (installments > 1) html += ' | <b>Per installment:</b> ' + money(total / installments) + ' (' + installments + ' parts)';
+        if (installments > 1) {
+            html += '<div class="text-[10px] text-emerald-600 font-bold mt-2 pt-2 border-t border-emerald-100">Per installment: ' + money(totalPayable / installments) + ' (' + installments + ' parts)</div>';
         }
+        html += '</div>';
+
         splitPreview.classList.remove('hidden');
         splitPreview.innerHTML = html;
     }
@@ -661,6 +692,7 @@ $conn->close();
                 currentTreatments = data.treatments || [];
                 currentSuggestedBaseIds = data.suggested_base_treatment_ids || [];
                 currentPackageDetails = data.package_details || null;
+                currentCategoryMappings = data.category_mappings || {};
                 refillTreatments();
                 if (autoFillRequested) {
                     autoFillDefaultsForQuickPay();

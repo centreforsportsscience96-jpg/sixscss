@@ -26,18 +26,20 @@ $conn = new mysqli($servername, $username, $password, $dbname);
 if ($conn->connect_error) { die("Database Connection Failed."); }
 ensure_billing_schema($conn);
 
-// Revenue = sum of amount_paid per category (amount_paid is VARCHAR; cast to numeric for sum)
+$view_month = isset($_GET['m']) ? (int)$_GET['m'] : (int)date('m');
+$view_year = isset($_GET['y']) ? (int)$_GET['y'] : (int)date('Y');
+
 $intern_revenue = 0;
 $athlete_revenue = 0;
 $visitor_revenue = 0;
 
-$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'intern'");
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'intern' AND MONTH(reg_date) = $view_month AND YEAR(reg_date) = $view_year");
 if ($r && $row = $r->fetch_assoc()) $intern_revenue = (float)($row['total'] ?? 0);
 
-$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category IN ('athlete', 'special_athlete')");
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category IN ('athlete', 'special_athlete') AND MONTH(reg_date) = $view_month AND YEAR(reg_date) = $view_year");
 if ($r && $row = $r->fetch_assoc()) $athlete_revenue = (float)($row['total'] ?? 0);
 
-$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'visitor'");
+$r = $conn->query("SELECT COALESCE(SUM(CAST(NULLIF(NULLIF(TRIM(COALESCE(amount_paid,'')),''),'N/A') AS DECIMAL(10,2))), 0) AS total FROM registrations WHERE category = 'visitor' AND MONTH(reg_date) = $view_month AND YEAR(reg_date) = $view_year");
 if ($r && $row = $r->fetch_assoc()) $visitor_revenue = (float)($row['total'] ?? 0);
 
 // Completed bills: has amount_paid set
@@ -111,6 +113,7 @@ if ($has_session_allocations) {
         FROM registrations r
         INNER JOIN session_allocations sa ON sa.registration_id = r.id WHERE (r.project_id IS NULL OR r.project_id = 0) AND LOWER(TRIM(COALESCE(sa.session_type, ''))) = 'regular'
           AND LOWER(TRIM(COALESCE(sa.status, ''))) IN ('completed', 'complete', 'done')
+          AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
           AND (
                 r.amount_paid IS NULL
                 OR TRIM(COALESCE(r.amount_paid, '')) = ''
@@ -133,6 +136,7 @@ if ($has_session_allocations) {
         FROM registrations r
         INNER JOIN session_allocations sa ON sa.registration_id = r.id WHERE (r.project_id IS NULL OR r.project_id = 0) AND LOWER(TRIM(COALESCE(sa.session_type, ''))) = 'regular'
           AND LOWER(TRIM(COALESCE(sa.status, ''))) IN ('completed', 'complete', 'done')
+          AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
           AND (
                 r.amount_paid IS NULL
                 OR TRIM(COALESCE(r.amount_paid, '')) = ''
@@ -151,8 +155,8 @@ if ($has_session_allocations) {
 // Fallback if session_allocations is unavailable or has no matching rows.
 if (empty($pending_bills)) {
     $pending_fallback_sql = $has_billing_category_col
-        ? "SELECT id, full_name, category, COALESCE(billing_category, '') AS billing_category, phone, reg_date FROM registrations WHERE (project_id IS NULL OR project_id = 0) AND (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '' OR TRIM(COALESCE(amount_paid,'')) = '0' OR TRIM(COALESCE(amount_paid,'')) = '0.00' OR UPPER(TRIM(COALESCE(amount_paid,''))) = 'N/A') ORDER BY reg_date DESC"
-        : "SELECT id, full_name, category, '' AS billing_category, phone, reg_date FROM registrations WHERE (project_id IS NULL OR project_id = 0) AND (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '' OR TRIM(COALESCE(amount_paid,'')) = '0' OR TRIM(COALESCE(amount_paid,'')) = '0.00' OR UPPER(TRIM(COALESCE(amount_paid,''))) = 'N/A') ORDER BY reg_date DESC";
+        ? "SELECT id, full_name, category, COALESCE(billing_category, '') AS billing_category, phone, reg_date FROM registrations WHERE (project_id IS NULL OR project_id = 0) AND LOWER(TRIM(COALESCE(category, ''))) != 'coach' AND (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '' OR TRIM(COALESCE(amount_paid,'')) = '0' OR TRIM(COALESCE(amount_paid,'')) = '0.00' OR UPPER(TRIM(COALESCE(amount_paid,''))) = 'N/A') ORDER BY reg_date DESC"
+        : "SELECT id, full_name, category, '' AS billing_category, phone, reg_date FROM registrations WHERE (project_id IS NULL OR project_id = 0) AND LOWER(TRIM(COALESCE(category, ''))) != 'coach' AND (amount_paid IS NULL OR TRIM(COALESCE(amount_paid,'')) = '' OR TRIM(COALESCE(amount_paid,'')) = '0' OR TRIM(COALESCE(amount_paid,'')) = '0.00' OR UPPER(TRIM(COALESCE(amount_paid,''))) = 'N/A') ORDER BY reg_date DESC";
     $q_pending = $conn->query($pending_fallback_sql);
     if ($q_pending) {
         while ($row = $q_pending->fetch_assoc()) $pending_bills[] = $row;
@@ -199,6 +203,7 @@ $pending_unbilled_sql = $has_patient_packages ? "
         )
     WHERE LOWER(TRIM(COALESCE(a.status, ''))) = 'completed'
       AND LOWER(TRIM(COALESCE(a.billing_status, 'unbilled'))) = 'unbilled'
+      AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
       AND (
             pp.id IS NULL
             OR (
@@ -234,6 +239,7 @@ $pending_unbilled_sql = $has_patient_packages ? "
         )
     WHERE LOWER(TRIM(COALESCE(a.status, ''))) = 'completed'
       AND LOWER(TRIM(COALESCE(a.billing_status, 'unbilled'))) = 'unbilled'
+      AND LOWER(TRIM(COALESCE(r.category, ''))) != 'coach'
     ORDER BY a.start_time DESC, a.id DESC
 ";
 $pq = null;
@@ -257,8 +263,8 @@ if (empty($pending_bills) && !empty($pending_unbilled_sessions)) {
     if (!empty($pending_ids)) {
         $id_list = implode(',', array_map('intval', array_keys($pending_ids)));
         $pending_from_sessions_sql = $has_billing_category_col
-            ? "SELECT id, full_name, category, COALESCE(billing_category, '') AS billing_category, phone, reg_date FROM registrations WHERE id IN (" . $id_list . ") ORDER BY reg_date DESC"
-            : "SELECT id, full_name, category, '' AS billing_category, phone, reg_date FROM registrations WHERE id IN (" . $id_list . ") ORDER BY reg_date DESC";
+            ? "SELECT id, full_name, category, COALESCE(billing_category, '') AS billing_category, phone, reg_date FROM registrations WHERE id IN (" . $id_list . ") AND LOWER(TRIM(COALESCE(category, ''))) != 'coach' ORDER BY reg_date DESC"
+            : "SELECT id, full_name, category, '' AS billing_category, phone, reg_date FROM registrations WHERE id IN (" . $id_list . ") AND LOWER(TRIM(COALESCE(category, ''))) != 'coach' ORDER BY reg_date DESC";
         $q_pending_from_sessions = $conn->query($pending_from_sessions_sql);
         while ($q_pending_from_sessions && ($row = $q_pending_from_sessions->fetch_assoc())) {
             $pending_bills[] = $row;
@@ -429,6 +435,20 @@ function fmtMoney($n) {
                 <h1 class="text-2xl font-bold text-[#0a192f]">Billing</h1>
                 <p class="text-slate-500 text-sm mt-1">Revenue from Interns, Athletes, and Visitors (amount paid).</p>
             </div>
+
+            <!-- Month Navigator -->
+            <div class="hidden md:flex items-center gap-4 bg-white/90 backdrop-blur-xl border border-slate-200 rounded-2xl px-5 py-2.5 shadow-sm">
+                <button onclick="changeRevenueMonth(-1)" class="p-1.5 hover:bg-slate-100 rounded-xl transition text-slate-600 hover:text-[#005af5]">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                </button>
+                <div class="text-center min-w-[140px]">
+                    <span class="block text-[10px] text-slate-400 uppercase font-bold tracking-widest mb-0.5">Report Period</span>
+                    <span class="text-base font-bold text-[#0a192f]"><?php echo date('F Y', mktime(0, 0, 0, $view_month, 1, $view_year)); ?></span>
+                </div>
+                <button onclick="changeRevenueMonth(1)" class="p-1.5 hover:bg-slate-100 rounded-xl transition text-slate-600 hover:text-[#005af5]">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                </button>
+            </div>
             <a href="admin_dashboard.php" class="bg-white hover:bg-slate-50 text-[#0a192f] border border-slate-200 shadow-sm px-5 py-2 rounded-lg font-medium transition">← Back to Dashboard</a>
         </header>
 
@@ -593,7 +613,7 @@ function fmtMoney($n) {
                                     echo "<td class='py-3 pr-4 text-[#0a192f]'>" . htmlspecialchars($cat_display) . "</td>";
                                     echo "<td class='py-3 pr-4 text-slate-500'>" . $pphone . "</td>";
                                     echo "<td class='py-3 pr-4 text-slate-500'>" . $date . "</td>";
-                                    echo "<td class='py-3'><div class='flex flex-wrap gap-2'><button type='button' class='billing-pay-btn px-3 py-1.5 bg-green-600 hover:bg-green-500 text-white text-sm rounded-lg border border-green-600 transition' data-reg-id='" . $rid . "' data-name=\"" . htmlspecialchars($b['full_name'] ?? '', ENT_QUOTES) . "\">Pay</button></div></td>";
+                                    echo "<td class='py-3'><div class='flex flex-wrap gap-2'><button type='button' class='billing-pay-btn px-3 py-1.5 bg-green-600 hover:bg-green-500 text-white text-sm rounded-lg border border-green-600 transition' data-reg-id='" . $rid . "' data-name=\"" . htmlspecialchars($b['full_name'] ?? '', ENT_QUOTES) . "\" data-category=\"" . htmlspecialchars($cat, ENT_QUOTES) . "\">Pay</button></div></td>";
                                     echo "</tr>";
                                 }
                             }
@@ -956,10 +976,16 @@ function fmtMoney($n) {
             });
         }
 
-        function openInlineBillingWindow(regId, regName) {
+        function openInlineBillingWindow(regId, regName, regCategory) {
             if (!inlineBillingWindow || !inlineBillingIframe) return;
             var rid = (regId || '').toString().trim();
             if (!rid) return;
+
+            var category = (regCategory || '').toLowerCase();
+            if (category === 'intern' || category === 'interns') {
+                window.location.href = 'view_profile.php?id=' + encodeURIComponent(rid);
+                return;
+            }
             var now = Date.now();
             if (now < inlineBillingPayDebounceUntil) return;
             inlineBillingPayDebounceUntil = now + 400;
@@ -1068,7 +1094,8 @@ function fmtMoney($n) {
             btn.addEventListener('click', function() {
                 var rid = this.getAttribute('data-reg-id');
                 var rname = this.getAttribute('data-name');
-                openInlineBillingWindow(rid, rname);
+                var rcat = this.getAttribute('data-category') || '';
+                openInlineBillingWindow(rid, rname, rcat);
             });
         });
         // Deep link from Front Desk: admin_dashboard.php "Proceed to pay" → billing.php?pay=REG_ID
@@ -1089,7 +1116,7 @@ function fmtMoney($n) {
             }
             var btn = document.querySelector('.billing-pay-btn[data-reg-id="' + qPay + '"]');
             if (btn) {
-                openInlineBillingWindow(btn.getAttribute('data-reg-id'), btn.getAttribute('data-name'));
+                openInlineBillingWindow(btn.getAttribute('data-reg-id'), btn.getAttribute('data-name'), btn.getAttribute('data-category') || '');
                 setTimeout(function() {
                     pendingSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }, 100);
@@ -1638,6 +1665,16 @@ function fmtMoney($n) {
         document.getElementById('historyCloseBtn').addEventListener('click', closeHistory);
         document.getElementById('historyBackdrop').addEventListener('click', closeHistory);
         document.getElementById('historyCloseFooterBtn').addEventListener('click', closeHistory);
+
+        window.changeRevenueMonth = function(offset) {
+            var m = <?php echo $view_month; ?>;
+            var y = <?php echo $view_year; ?>;
+            var date = new Date(y, m - 1 + offset, 1);
+            var url = new URL(window.location.href);
+            url.searchParams.set('m', date.getMonth() + 1);
+            url.searchParams.set('y', date.getFullYear());
+            window.location.href = url.toString();
+        };
 
     })();
     </script>

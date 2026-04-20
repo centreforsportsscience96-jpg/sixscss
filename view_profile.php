@@ -27,6 +27,7 @@ if ($conn->connect_error) {
 $profile_id = $_GET['id'] ?? 0;
 $show_counselling_notes = isset($_GET['show_counselling_notes']) && $_GET['show_counselling_notes'] === '1';
 $profile_data = null;
+$access_denied = false;
 
 if ($profile_id > 0) {
     $stmt = $conn->prepare("SELECT * FROM registrations WHERE id = ?");
@@ -36,27 +37,36 @@ if ($profile_id > 0) {
 
     if ($result->num_rows > 0) {
         $profile_data = $result->fetch_assoc();
-        $role = $_SESSION['role'] ?? '';
+        $role = rbac_session_effective_role();
+        
         if ($role === 'Coach') {
             $coach_email = $_SESSION['coach_email'] ?? '';
             $pe = strtolower(trim($profile_data['coord_email'] ?? ''));
             $ce = strtolower(trim($profile_data['coach_email'] ?? ''));
             if ($coach_email === '' || ($pe !== $coach_email && $ce !== $coach_email)) {
                 $profile_data = null;
+                $access_denied = true;
             } elseif (($_SESSION['coach_login_type'] ?? 'coach') === 'coordinator') {
                 $sess_col = trim((string)($_SESSION['coordinator_college'] ?? ''));
                 if ($sess_col !== '') {
                     $pc = trim((string)($profile_data['college'] ?? ''));
                     if (strcasecmp($pc, $sess_col) !== 0) {
                         $profile_data = null;
+                        $access_denied = true;
                     }
                 }
             }
         } else {
-$allowed_roles = ['Super Admin', 'Director', 'Admin', 'Specialist', 'Counsellor'];
+            // Administrative/Specialist check
+            $is_admin = rbac_user_is_admin_equivalent($role);
+            $is_specialist = rbac_user_is_specialist_equivalent($role);
+            $is_super_admin = in_array($role, ['Super Admin', 'Director', 'IT Support'], true);
+            $is_counsellor = ($role === 'Counsellor');
             $is_registrant = isset($_SESSION['registration_id']) && (int) $_SESSION['registration_id'] === (int) $profile_id;
-            if (!in_array($role, $allowed_roles, true) && !$is_registrant) {
+
+            if (!$is_admin && !$is_specialist && !$is_super_admin && !$is_counsellor && !$is_registrant) {
                 $profile_data = null;
+                $access_denied = true;
             }
         }
     }
@@ -785,8 +795,13 @@ if (($is_super_admin || $show_counselling_notes) && $profile_id > 0) {
                     <div
                         class="w-20 h-20 bg-red-500/20 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4 text-4xl">
                         !</div>
-                    <h2 class="text-2xl font-bold text-[#0a192f] mb-2">Record Not Found</h2>
-                    <p class="text-slate-500">The requested profile ID does not exist in the database.</p>
+                    <?php if ($access_denied): ?>
+                        <h2 class="text-2xl font-bold text-[#0a192f] mb-2">Access Denied</h2>
+                        <p class="text-slate-500">You do not have permission to view this profile.</p>
+                    <?php else: ?>
+                        <h2 class="text-2xl font-bold text-[#0a192f] mb-2">Record Not Found</h2>
+                        <p class="text-slate-500">The requested profile ID does not exist in the database.</p>
+                    <?php endif; ?>
                 </div>
             <?php endif; ?>
 

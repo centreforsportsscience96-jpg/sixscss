@@ -140,11 +140,13 @@ $sql = "SELECT
             COALESCE(NULLIF(TRIM(s.full_name), ''), NULLIF(TRIM(u.full_name), ''), u.username, CONCAT('Staff #', s.staff_id)) AS full_name,
             COALESCE(NULLIF(TRIM(s.department), ''), COALESCE(d.name, ''), 'General') AS department_name,
             COALESCE(u.department_id, 0) AS department_id,
-            LOWER(TRIM(COALESCE(u.role, s.role, ''))) AS role_name
+            LOWER(TRIM(COALESCE(u.role, s.role, ''))) AS role_name,
+            udm.department_id as mapped_department_id
         FROM staff s
         INNER JOIN users u ON u.id = s.user_id
         $attendance_join
         LEFT JOIN departments d ON d.id = u.department_id
+        LEFT JOIN user_department_mapping udm ON udm.user_id = u.id" . ($department_id > 0 ? " AND udm.department_id = " . (int)$department_id : "") . "
         ORDER BY full_name";
 $res = $conn->query($sql);
 if (!$res) {
@@ -158,6 +160,9 @@ while ($row = $res->fetch_assoc()) {
     $sid = (int)($row['staff_id'] ?? 0);
     if ($sid <= 0) continue;
     
+    // Deduplicate because of mapping join
+    if (isset($specialists[$sid])) continue;
+
     // Exclude if already booked in scheduler
     if (isset($booked_staff_ids[$sid])) continue;
     // Exclude if on leave
@@ -168,48 +173,20 @@ while ($row = $res->fetch_assoc()) {
         continue;
     }
 
-    $mapped_departments = dept_session_get_staff_mapped_departments($conn, $sid);
-    $row_dept_id = 0;
-    $row_dept_name = '';
-    $row_dept_key = '';
-    foreach ($mapped_departments as $mapped_department) {
-        $mapped_id = (int) ($mapped_department['id'] ?? 0);
-        $mapped_name = trim((string) ($mapped_department['name'] ?? ''));
-        $mapped_key = dept_key($mapped_name);
-        $matches_filter = false;
-
-        if ($department_id > 0) {
-            $matches_filter = ($mapped_id > 0 && $mapped_id === $department_id)
-                || ($target_key !== '' && $mapped_key !== '' && $mapped_key === $target_key);
-        } elseif ($target_key !== '' && $department !== 'Specialists') {
-            $matches_filter = ($mapped_key !== '' && $mapped_key === $target_key);
-        } else {
-            $matches_filter = true;
-        }
-
-        if ($matches_filter) {
-            $row_dept_id = $mapped_id;
-            $row_dept_name = $mapped_name;
-            $row_dept_key = $mapped_key;
-            break;
-        }
-    }
-
-    if ($row_dept_id <= 0 && $row_dept_name === '') {
-        $row_dept_id = (int)($row['department_id'] ?? 0);
-        $row_dept_name = (string)($row['department_name'] ?? '');
-        $row_dept_key = dept_key($row_dept_name);
-    }
+    $row_dept_id = (int)($row['department_id'] ?? 0);
+    $row_mapped_dept_id = (int)($row['mapped_department_id'] ?? 0);
+    $row_dept_name = (string)($row['department_name'] ?? '');
+    $row_dept_key = dept_key($row_dept_name);
 
     if ($department_id > 0) {
-        $same_id = ($row_dept_id > 0 && $row_dept_id === $department_id);
+        $same_id = ($row_dept_id > 0 && $row_dept_id === $department_id) || ($row_mapped_dept_id > 0 && $row_mapped_dept_id === $department_id);
         $same_name = ($target_key !== '' && $row_dept_key !== '' && $row_dept_key === $target_key);
         if (!$same_id && !$same_name) continue;
     } elseif ($target_key !== '' && $department !== 'Specialists') {
         if ($row_dept_key !== $target_key) continue;
     }
 
-    $specialists[] = [
+    $specialists[$sid] = [
         'staff_id' => $sid,
         'full_name' => (string)($row['full_name'] ?? ('Staff #' . $sid)),
         'department' => $row_dept_name !== '' ? $row_dept_name : 'General',
@@ -217,6 +194,8 @@ while ($row = $res->fetch_assoc()) {
         'availability_message' => 'Available',
     ];
 }
+
+$specialists = array_values($specialists);
 
 $conn->close();
 echo json_encode(['ok' => true, 'specialists' => $specialists]);

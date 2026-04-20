@@ -423,13 +423,24 @@ if ($is_hod && $hod_department_id > 0) {
     if (!$cr_dept || $cr_dept->num_rows === 0) {
         $conn->query("ALTER TABLE registrations ADD COLUMN allotted_department_id INT NULL DEFAULT NULL");
     }
-    $dept_alloc = $conn->query("
-        SELECT r.* FROM registrations r
-        WHERE r.allotted_department_id = " . $hod_department_id . "
-        AND (r.allotted_staff_id IS NULL OR r.allotted_staff_id = 0)
+    $dept_alloc_sql = "
+        SELECT r.*, s.full_name as assigned_specialist_name 
+        FROM registrations r 
+        LEFT JOIN staff s ON r.allotted_staff_id = s.staff_id
+        LEFT JOIN users u ON s.user_id = u.id
+        LEFT JOIN user_department_mapping udm ON udm.user_id = u.id AND udm.department_id = " . (int)$hod_department_id . "
+        WHERE (
+            r.allotted_department_id = " . (int)$hod_department_id . "
+            OR (
+                r.allotted_staff_id > 0 
+                AND (u.department_id = " . (int)$hod_department_id . " OR udm.id IS NOT NULL)
+                AND r.appointment_status IN ('Allotted', 'Extended')
+            )
+        )
         AND LOWER(TRIM(COALESCE(r.category,''))) != 'intern'
         ORDER BY r.reg_date DESC
-    ");
+    ";
+    $dept_alloc = $conn->query($dept_alloc_sql);
     if ($dept_alloc && $dept_alloc->num_rows > 0) {
         while ($r = $dept_alloc->fetch_assoc())
             $dept_allocated_list[] = $r;
@@ -440,20 +451,24 @@ if ($is_hod && $hod_department_id > 0) {
     $att_tbl = $conn->query("SHOW TABLES LIKE 'specialist_attendance'");
     if ($att_tbl && $att_tbl->num_rows > 0) {
         $hod_users = $conn->query("
-            SELECT u.id AS user_id, u.username, u.full_name, COALESCE(d.name, '') AS dept_name
+            SELECT DISTINCT u.id AS user_id, u.username, u.full_name, COALESCE(d.name, '') AS dept_name
             FROM users u
             LEFT JOIN departments d ON d.id = u.department_id
+            LEFT JOIN user_department_mapping udm ON udm.user_id = u.id AND udm.department_id = " . (int)$hod_department_id . "
             INNER JOIN specialist_attendance a ON a.user_id = u.id AND a.attendance_date = '" . $conn->real_escape_string($today) . "'
             AND a.start_type = 'in_office' AND a.end_ts IS NULL
-            WHERE (u.role IN ('Specialist','Centre Head') OR u.role = 'Department Head')
+            WHERE (u.role IN ('Specialist','Centre Head') OR u.role = 'Department Head') 
+            AND (u.department_id = " . (int)$hod_department_id . " OR udm.id IS NOT NULL)
             ORDER BY u.is_hod ASC, u.full_name ASC, u.username ASC
         ");
     } else {
         $hod_users = $conn->query("
-            SELECT u.id AS user_id, u.username, u.full_name, COALESCE(d.name, '') AS dept_name
+            SELECT DISTINCT u.id AS user_id, u.username, u.full_name, COALESCE(d.name, '') AS dept_name
             FROM users u
             LEFT JOIN departments d ON d.id = u.department_id
-            WHERE (u.role IN ('Specialist','Centre Head') OR u.role = 'Department Head')
+            LEFT JOIN user_department_mapping udm ON udm.user_id = u.id AND udm.department_id = " . (int)$hod_department_id . "
+            WHERE (u.role IN ('Specialist','Centre Head') OR u.role = 'Department Head') 
+            AND (u.department_id = " . (int)$hod_department_id . " OR udm.id IS NOT NULL)
             ORDER BY u.is_hod ASC, u.full_name ASC, u.username ASC
         ");
     }
@@ -1749,6 +1764,7 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                                 <th class="p-4 font-medium">Sport / Purpose</th>
                                                 <th class="p-4 font-medium">Session time</th>
                                                 <th class="p-4 font-medium">Contact</th>
+                                                <th class="p-4 font-medium">Specialist</th>
                                                 <th class="p-4 font-medium text-right">Action</th>
                                             </tr>
                                         </thead>
@@ -1771,15 +1787,23 @@ function specialist_dashboard_is_booked_session_completed(mysqli $conn, array $r
                                                     echo "<td class='p-4 text-slate-600' data-label='Purpose'>" . htmlspecialchars($purpose) . "</td>";
                                                     echo "<td class='p-4 text-slate-600' data-label='Time'><span class='bg-slate-50 px-2 py-1 rounded text-xs font-medium dept-session-time'>" . specialist_dashboard_session_time_label($row) . "</span></td>";
                                                     echo "<td class='p-4 text-slate-500' data-label='Contact'>" . htmlspecialchars($row['phone'] ?? '—') . "</td>";
+                                                    echo "<td class='p-4 text-slate-600' data-label='Specialist'>";
+                                                    if (!empty($row['allotted_staff_id']) && !empty($row['assigned_specialist_name'])) {
+                                                        echo "<span class='inline-flex items-center gap-1.5 px-2 py-1 rounded bg-blue-50 text-blue-700 text-[10px] font-bold border border-blue-100 uppercase tracking-tighter'>" . htmlspecialchars($row['assigned_specialist_name']) . "</span>";
+                                                    } else {
+                                                        echo "<span class='text-slate-400 italic'>Unassigned</span>";
+                                                    }
+                                                    echo "</td>";
                                                     $row_dept_name = trim((string) ($row['department'] ?? ''));
                                                     if ($row_dept_name === '') {
                                                         $row_dept_name = trim((string) $hod_department_name);
                                                     }
-                                                    echo "<td class='p-4 text-right'><button type='button' class='assign-patient-btn w-full sm:w-auto bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-reg-id='" . $rid . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "' data-department='" . htmlspecialchars($row_dept_name, ENT_QUOTES) . "' data-department-id='" . (int) $hod_department_id . "'>Assign</button></td>";
+                                                    $btn_text = (!empty($row['allotted_staff_id'])) ? 'Reassign' : 'Assign';
+                                                    echo "<td class='p-4 text-right'><button type='button' class='assign-patient-btn w-full sm:w-auto bg-[#005af5] hover:bg-blue-700 text-white px-3 py-2 rounded border border-[#005af5] text-xs transition' data-reg-id='" . $rid . "' data-name='" . htmlspecialchars($row['full_name'], ENT_QUOTES) . "' data-department='" . htmlspecialchars($row_dept_name, ENT_QUOTES) . "' data-department-id='" . (int) $hod_department_id . "'>" . $btn_text . "</button></td>";
                                                     echo "</tr>";
                                                 }
                                             } else {
-                                                echo "<tr><td colspan='5' class='p-8 text-center text-slate-500'>No patients allocated to the department. Front desk sends athletes here after payment using &quot;Send to Department&quot; on the dashboard.</td></tr>";
+                                                echo "<tr><td colspan='6' class='p-8 text-center text-slate-500'>No patients allocated to the department. Front desk sends athletes here after payment using &quot;Send to Department&quot; on the dashboard.</td></tr>";
                                             }
                                             ?>
                                         </tbody>
