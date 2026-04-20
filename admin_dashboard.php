@@ -752,6 +752,8 @@ if ($counsellor_staff_list && $counsellor_staff_list->num_rows > 0) {
                                         $badge = "bg-yellow-500/20 text-yellow-400 border-yellow-500/50";
                                     if ($row['category'] == 'visitor')
                                         $badge = "bg-green-500/20 text-green-400 border-green-500/50";
+                                    if ($row['category'] == 'existing_registration' || $row['category'] == 'existing')
+                                        $badge = "bg-teal-500/20 text-teal-400 border-teal-500/50";
 
                                     // Determine what to show in the "Purpose" column
                                     $purpose = (string) ($row['visit_purpose'] ?? '');
