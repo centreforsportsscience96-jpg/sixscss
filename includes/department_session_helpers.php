@@ -159,7 +159,7 @@ function dept_session_ensure_report_department_column(mysqli $conn, string $tabl
     }
 }
 
-function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, int $staffId = 0, int $appointmentId = 0): array
+function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, int $staffId = 0, int $appointmentId = 0, string $date = ''): array
 {
     if ($appointmentId > 0) {
         $st = $conn->prepare("
@@ -186,16 +186,21 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
         $sa = $conn->query("SHOW TABLES LIKE 'session_allocations'");
         if ($sa && $sa->num_rows > 0) {
             if ($staffId > 0) {
+                $date_filter = ($date !== '') ? " AND sa.scheduled_date = ? " : "";
                 $st = $conn->prepare("
                     SELECT sa.department_id, COALESCE(d.name, '') AS department_name
                     FROM session_allocations sa
                     LEFT JOIN departments d ON d.id = sa.department_id
-                    WHERE sa.registration_id = ? AND sa.staff_id = ?
+                    WHERE sa.registration_id = ? AND sa.staff_id = ? $date_filter
                     ORDER BY sa.updated_at DESC, sa.id DESC
                     LIMIT 1
                 ");
                 if ($st) {
-                    $st->bind_param('ii', $registrationId, $staffId);
+                    if ($date !== '') {
+                        $st->bind_param('iis', $registrationId, $staffId, $date);
+                    } else {
+                        $st->bind_param('ii', $registrationId, $staffId);
+                    }
                     $st->execute();
                     $row = $st->get_result()->fetch_assoc();
                     $st->close();
@@ -206,16 +211,21 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
                 }
             }
 
+            $date_filter = ($date !== '') ? " AND sa.scheduled_date = ? " : "";
             $st = $conn->prepare("
                 SELECT sa.department_id, COALESCE(d.name, '') AS department_name
                 FROM session_allocations sa
                 LEFT JOIN departments d ON d.id = sa.department_id
-                WHERE sa.registration_id = ?
+                WHERE sa.registration_id = ? $date_filter
                 ORDER BY sa.updated_at DESC, sa.id DESC
                 LIMIT 1
             ");
             if ($st) {
-                $st->bind_param('i', $registrationId);
+                if ($date !== '') {
+                    $st->bind_param('is', $registrationId, $date);
+                } else {
+                    $st->bind_param('i', $registrationId);
+                }
                 $st->execute();
                 $row = $st->get_result()->fetch_assoc();
                 $st->close();
@@ -240,6 +250,11 @@ function dept_session_resolve_department(mysqli $conn, int $registrationId = 0, 
             $st->execute();
             $row = $st->get_result()->fetch_assoc();
             $st->close();
+            
+            // If date matches registrations appointment_date, we have high confidence in allotted_department_id
+            $reg_date = trim((string)($row['appointment_date'] ?? ''));
+            $date_match = ($date !== '' && $reg_date !== '' && $reg_date === $date);
+
             $allottedId = (int) ($row['allotted_department_id'] ?? 0);
             if ($allottedId > 0) {
                 return [$allottedId, trim((string) ($row['allotted_department_name'] ?? '')), 'registration_allotted'];

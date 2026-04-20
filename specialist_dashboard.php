@@ -676,16 +676,8 @@ foreach ($specialist_list as $row) {
     $is_session_ended = (time() > $end_ts);
 
     // Resolve department for completion check (multi-dept specialist support)
-    $check_dept_name = trim((string)($row['department'] ?? '')); // from registrations join with staff
-    if ($check_dept_name === '') {
-        $patient_allotted_dept_id = (int)($row['allotted_department_id'] ?? 0);
-        if ($patient_allotted_dept_id > 0) {
-            $dn_q = $conn->query("SELECT name FROM departments WHERE id = $patient_allotted_dept_id LIMIT 1");
-            if ($dn_q && $dn_r = $dn_q->fetch_assoc()) {
-                $check_dept_name = $dn_r['name'];
-            }
-        }
-    }
+    $row_appt_id = (int)($row['appointment_id'] ?? 0);
+    [$check_dept_id, $check_dept_name] = dept_session_resolve_department($conn, (int)($row['id'] ?? 0), $kpi_staff_id, $row_appt_id, date('Y-m-d', $ts));
     if ($check_dept_name === '') {
         $check_dept_name = $specialist_dept_name_raw; // fallback
     }
@@ -720,7 +712,7 @@ if ($kpi_staff_id > 0) {
     $check_ap = $conn->query("SHOW TABLES LIKE 'appointments'");
     if ($check_ap && $check_ap->num_rows > 0) {
         $st_ap_direct = $conn->prepare("
-            SELECT a.id, a.registration_id, a.start_time, a.status, r.full_name, r.id AS reg_id, r.category, r.sport_type, r.visit_purpose
+            SELECT a.id, a.registration_id, a.department_id, a.start_time, a.status, r.full_name, r.id AS reg_id, r.category, r.sport_type, r.visit_purpose
             FROM appointments a
             INNER JOIN registrations r ON r.id = a.registration_id
             WHERE a.staff_id = ? AND a.status = 'Scheduled' AND a.start_time >= CURDATE()
@@ -769,6 +761,8 @@ if ($kpi_staff_id > 0) {
                 $appointments_kpi_list[] = [
                     'row' => [
                         'id' => $row_apd['reg_id'],
+                        'appointment_id' => $row_apd['id'],
+                        'allotted_department_id' => $row_apd['department_id'],
                         'full_name' => $row_apd['full_name'],
                         'appointment_date' => date('Y-m-d', $ts_apd),
                         'appointment_time' => date('H:i:s', $ts_apd),
@@ -894,7 +888,9 @@ function render_specialist_patient_row($item, $conn, $staff_id, $specialist_dept
 
     // Determine Fill Report URL dynamically based on patient's allotted department
     // This supports multi-department specialists by picking the form relevant to the patient.
-    [$patient_dept_id, $patient_dept_name] = dept_session_resolve_department($conn, $reg_id, (int) ($row['allotted_staff_id'] ?? 0), 0);
+    $session_date_str = date('Y-m-d', $start_ts);
+    $appt_id = (int)($row['appointment_id'] ?? 0);
+    [$patient_dept_id, $patient_dept_name] = dept_session_resolve_department($conn, $reg_id, (int) ($row['allotted_staff_id'] ?? 0), $appt_id, $session_date_str);
     $patient_dept_name = strtolower(trim((string) $patient_dept_name));
 
     // Map department ID/name to report URL
