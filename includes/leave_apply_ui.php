@@ -39,7 +39,7 @@ if (!$conn_leave_ui->connect_error) {
     }
 
     if ($dept_id > 0) {
-        $dp = $conn_leave_ui->prepare("SELECT id, COALESCE(NULLIF(TRIM(full_name), ''), username) AS display_name, is_hod FROM users WHERE department_id = ? ORDER BY is_hod DESC, display_name ASC");
+        $dp = $conn_leave_ui->prepare("SELECT id, COALESCE(NULLIF(TRIM(full_name), ''), username) AS display_name, is_hod FROM users WHERE department_id = ? OR role = 'IT Support' ORDER BY is_hod DESC, display_name ASC");
         if ($dp) {
             $dp->bind_param("i", $dept_id);
             $dp->execute();
@@ -58,7 +58,7 @@ if (!$conn_leave_ui->connect_error) {
         $default_hod_user_id = (int)$department_people_options[0]['id'];
     }
     if (empty($department_people_options)) {
-        $fb = $conn_leave_ui->prepare("SELECT id, COALESCE(NULLIF(TRIM(full_name), ''), username) AS display_name FROM users WHERE role IN ('Specialist', 'Department Head', 'Admin') AND id != ? ORDER BY display_name ASC LIMIT 60");
+        $fb = $conn_leave_ui->prepare("SELECT id, COALESCE(NULLIF(TRIM(full_name), ''), username) AS display_name FROM users WHERE role IN ('Specialist', 'Department Head', 'Admin', 'IT Support', 'Frontdesk') AND id != ? ORDER BY display_name ASC LIMIT 60");
         if ($fb) {
             $fb->bind_param('i', $current_user_id);
             $fb->execute();
