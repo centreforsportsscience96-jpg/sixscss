@@ -153,7 +153,7 @@ $nav_active_class = 'block px-4 py-3 bg-blue-100 text-[#005af5] font-semibold ro
                 <a href="central_scheduler.php" class="<?php echo $nav_link_class; ?>">📅 Scheduler</a>
                 <a href="super_admin_interns.php" class="<?php echo $nav_link_class; ?>">🎓 Interns</a>
                 <a href="super_admin_departments.php" class="<?php echo $nav_link_class; ?>">🏢 Departments</a>
-                <a href="super_admin_coach_colleges.php" class="<?php echo $nav_link_class; ?>">🏫 Coach/College/Company</a>
+                <a href="super_admin_coach_colleges.php" class="<?php echo $nav_link_class; ?>">🏫 Organization</a>
                 <a href="super_admin_branches.php" class="<?php echo $nav_link_class; ?>">🏢 Branches</a>
                 <a href="super_admin_revenue.php" class="<?php echo $nav_link_class; ?>">💰 Revenue</a>
                 <a href="internal_messages.php" class="<?php echo $nav_active_class; ?>">📨 Messages & Notifications</a>

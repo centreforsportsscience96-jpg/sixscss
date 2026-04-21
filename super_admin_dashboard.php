@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/session_init.php';
 require_once __DIR__ . '/includes/revenue_dashboard_helpers.php';
+require_once __DIR__ . '/includes/staff_count_helpers.php';
 
 rbac_require_super_admin_dashboard();
 
@@ -110,8 +111,7 @@ $current_batch = $batch_counts ? max(array_keys($batch_counts)) : 0;
 $intern_reg_count = $conn->query("SELECT COUNT(*) FROM registrations WHERE category = 'intern'")->fetch_row()[0] ?? 0;
 
 // Analytics & KPI Queries
-$staff_count_res = $conn->query("SELECT COUNT(*) FROM users WHERE role != 'Interns'");
-$staff_count = $staff_count_res ? ($staff_count_res->fetch_row()[0] ?? 0) : 0;
+$staff_count = dashboard_fetch_total_staff($conn);
 
 $pending_leaves_res = $conn->query("SELECT COUNT(*) FROM consultant_leave_applications WHERE status = 'pending'");
 $pending_leaves = $pending_leaves_res ? ($pending_leaves_res->fetch_row()[0] ?? 0) : 0;
@@ -279,7 +279,7 @@ $max_reg = max($reg_chart_values) > 0 ? max($reg_chart_values) : 10;
                                     <option value="Specialist">SPECIALIST</option>
                                     <option value="Interns">INTERN</option>
                                     <option value="Athlete">ATHLETE</option>
-                                    <option value="Coach">COACH/COLLEGE</option>
+                                    <option value="Coach">ORGANIZATION</option>
                                 </select>
                             </div>
                             <button type="submit" name="create_user" class="w-full px-6 py-4 bg-[#0a192f] hover:bg-slate-800 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-slate-200 transition-all active:scale-95">Authorize Identity</button>

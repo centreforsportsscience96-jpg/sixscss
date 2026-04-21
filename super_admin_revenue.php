@@ -67,38 +67,46 @@ function revenue_fmt_growth(?float $value): string
         $it_header_extra = '<a href="' . rbac_super_admin_area_dashboard_href() . '" class="bg-slate-100 hover:bg-slate-200 text-[#0a192f] border border-slate-200 px-4 py-2 flex items-center gap-2 rounded-lg font-bold text-xs shadow-sm transition-all focus:ring-2 focus:ring-[#005af5]/20">&larr; Dashboard</a>';
         require __DIR__ . '/includes/it_header.php';
         ?>
-
         <div class="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar">
 
-            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 mb-8">
-                <div class="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl p-8 shadow-xl shadow-slate-200/50">
-                    <p class="text-[10px] text-slate-400 font-black uppercase tracking-widest leading-relaxed mb-2">Total Revenue</p>
-                    <p class="text-4xl font-black text-[#0a192f] tracking-tight"><?php echo revenue_fmt_money($current_summary['total_revenue']); ?></p>
-                    <p class="text-slate-400 text-[10px] font-bold mt-4 uppercase tracking-widest">Overall Billed Amount</p>
-                    <p class="text-[11px] font-bold mt-3 <?php echo $revenue_growth !== null && $revenue_growth < 0 ? 'text-red-500' : 'text-emerald-600'; ?>">
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 mb-8">
+                <div class="xl:col-span-5 bg-white/95 backdrop-blur-2xl border border-white/60 rounded-3xl p-7 md:p-8 shadow-xl shadow-slate-200/50 min-h-[220px] flex flex-col justify-between">
+                    <div class="flex items-start justify-between gap-4">
+                        <div>
+                            <p class="text-[10px] text-slate-400 font-black uppercase tracking-widest leading-relaxed mb-2">Total Revenue</p>
+                            <p class="text-4xl md:text-5xl font-black text-[#0a192f] tracking-tight"><?php echo revenue_fmt_money($current_summary['total_revenue']); ?></p>
+                        </div>
+                        <span class="inline-flex items-center rounded-full bg-emerald-50 text-emerald-700 px-3 py-1 text-[10px] font-black uppercase tracking-[0.16em]">Primary KPI</span>
+                    </div>
+                    <p class="text-[11px] font-bold mt-5 <?php echo $revenue_growth !== null && $revenue_growth < 0 ? 'text-red-500' : 'text-emerald-600'; ?>">
                         <?php echo revenue_fmt_growth($revenue_growth); ?>
                     </p>
                 </div>
 
-                <div class="bg-blue-600 border border-blue-500 rounded-3xl p-8 shadow-xl shadow-blue-200/50 text-white">
-                    <p class="text-[10px] text-blue-100 font-black uppercase tracking-widest leading-relaxed mb-2">Revenue From Interns</p>
-                    <p class="text-4xl font-black tracking-tight"><?php echo revenue_fmt_money($current_summary['intern_revenue']); ?></p>
-                    <p class="text-blue-100 text-[10px] font-bold mt-4 uppercase tracking-widest">Current Range</p>
-                    <p class="text-[11px] font-bold mt-3"><?php echo revenue_fmt_growth($intern_growth); ?></p>
-                </div>
+                <div class="xl:col-span-7 grid grid-cols-1 md:grid-cols-3 gap-5">
+                    <div class="bg-blue-600 border border-blue-500 rounded-3xl p-7 shadow-xl shadow-blue-200/50 text-white min-h-[220px] flex flex-col justify-between">
+                        <div>
+                            <p class="text-[10px] text-blue-100 font-black uppercase tracking-widest leading-relaxed mb-2">Revenue From Interns</p>
+                            <p class="text-3xl md:text-4xl font-black tracking-tight"><?php echo revenue_fmt_money($current_summary['intern_revenue']); ?></p>
+                        </div>
+                        <p class="text-[11px] font-bold mt-4"><?php echo revenue_fmt_growth($intern_growth); ?></p>
+                    </div>
 
-                <div class="bg-indigo-600 border border-indigo-500 rounded-3xl p-8 shadow-xl shadow-indigo-200/50 text-white">
-                    <p class="text-[10px] text-indigo-100 font-black uppercase tracking-widest leading-relaxed mb-2">Revenue From Athletes</p>
-                    <p class="text-4xl font-black tracking-tight"><?php echo revenue_fmt_money($current_summary['athlete_revenue']); ?></p>
-                    <p class="text-indigo-100 text-[10px] font-bold mt-4 uppercase tracking-widest">Current Range</p>
-                    <p class="text-[11px] font-bold mt-3"><?php echo revenue_fmt_growth($athlete_growth); ?></p>
-                </div>
+                    <div class="bg-indigo-600 border border-indigo-500 rounded-3xl p-7 shadow-xl shadow-indigo-200/50 text-white min-h-[220px] flex flex-col justify-between">
+                        <div>
+                            <p class="text-[10px] text-indigo-100 font-black uppercase tracking-widest leading-relaxed mb-2">Revenue From Athletes</p>
+                            <p class="text-3xl md:text-4xl font-black tracking-tight"><?php echo revenue_fmt_money($current_summary['athlete_revenue']); ?></p>
+                        </div>
+                        <p class="text-[11px] font-bold mt-4"><?php echo revenue_fmt_growth($athlete_growth); ?></p>
+                    </div>
 
-                <div class="bg-amber-500 border border-amber-400 rounded-3xl p-8 shadow-xl shadow-amber-200/50 text-white">
-                    <p class="text-[10px] text-amber-50 font-black uppercase tracking-widest leading-relaxed mb-2">Revenue From Visitors</p>
-                    <p class="text-4xl font-black tracking-tight"><?php echo revenue_fmt_money($current_summary['visitor_revenue']); ?></p>
-                    <p class="text-amber-50 text-[10px] font-bold mt-4 uppercase tracking-widest">Current Range</p>
-                    <p class="text-[11px] font-bold mt-3"><?php echo revenue_fmt_growth($visitor_growth); ?></p>
+                    <div class="bg-amber-500 border border-amber-400 rounded-3xl p-7 shadow-xl shadow-amber-200/50 text-white min-h-[220px] flex flex-col justify-between">
+                        <div>
+                            <p class="text-[10px] text-amber-50 font-black uppercase tracking-widest leading-relaxed mb-2">Revenue From Visitors</p>
+                            <p class="text-3xl md:text-4xl font-black tracking-tight"><?php echo revenue_fmt_money($current_summary['visitor_revenue']); ?></p>
+                        </div>
+                        <p class="text-[11px] font-bold mt-4"><?php echo revenue_fmt_growth($visitor_growth); ?></p>
+                    </div>
                 </div>
 
             </div>
